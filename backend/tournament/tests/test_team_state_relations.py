@@ -1,8 +1,10 @@
 from asgiref.sync import async_to_sync
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
 from django.db.models.signals import m2m_changed
 from django.test import TestCase
+from django.urls import reverse as url_reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from league.models import League, LeagueUser
@@ -142,16 +144,33 @@ class TeamStateRelationTests(TestCase):
         team.members.add(self.player)
         self.assertTrue(_is_pre_draft_team(team))
 
-    def _exception_matrix(self, *, sql: bool) -> None:
-        for reverse in (False, True):
+    def _exception_matrix(
+        self,
+        *,
+        sql: bool,
+        field: str = "dropin_members",
+        reverse_name: str = "teams_as_dropin",
+        user: CustomUser | None = None,
+        directions: tuple[bool, ...] = (False, True),
+    ) -> None:
+        user = user or self.player
+        through = getattr(Team, field).through
+        table = through._meta.db_table
+        for reverse in directions:
             for operation in ("add", "remove", "set", "clear"):
                 manager = (
-                    self.player.teams_as_dropin if reverse else self.team.dropin_members
+                    getattr(user, reverse_name)
+                    if reverse
+                    else getattr(self.team, field)
                 )
-                target = self.team if reverse else self.player
-                manager.clear()
+                target = self.team if reverse else user
+                manager.remove(target)
                 if operation in ("remove", "clear"):
                     manager.add(target)
+                    if user.pk == self.captain.pk:
+                        team = Team.objects.get(pk=self.team.pk)
+                        team.captain = self.captain
+                        team.save()
                 before = self.state_count()
                 logs = TeamLog.objects.count()
 
@@ -177,46 +196,130 @@ class TeamStateRelationTests(TestCase):
                 ) -> object:
                     if (
                         query.lstrip().upper().startswith(("INSERT", "DELETE"))
-                        and "app_team_dropin_members" in query
+                        and table in query
                     ):
                         raise DatabaseError("sql failed")
                     return execute(query, params, many, context)
 
-                with self.subTest(reverse=reverse, operation=operation):
-                    if sql:
-                        with (
-                            connection.execute_wrapper(fail_sql),
-                            self.assertRaisesRegex(DatabaseError, "sql failed"),
-                        ):
-                            invoke()
-                    else:
-                        m2m_changed.connect(
-                            fail_signal, sender=Team.dropin_members.through
-                        )
-                        try:
-                            with self.assertRaisesRegex(RuntimeError, "post failed"):
+                with self.subTest(field=field, reverse=reverse, operation=operation):
+                    with self.captureOnCommitCallbacks() as callbacks:
+                        if sql:
+                            with (
+                                connection.execute_wrapper(fail_sql),
+                                self.assertRaisesRegex(DatabaseError, "sql failed"),
+                            ):
                                 invoke()
-                        finally:
-                            m2m_changed.disconnect(
-                                fail_signal, sender=Team.dropin_members.through
-                            )
+                        else:
+                            m2m_changed.connect(fail_signal, sender=through)
+                            try:
+                                with self.assertRaisesRegex(
+                                    RuntimeError, "post failed"
+                                ):
+                                    invoke()
+                            finally:
+                                m2m_changed.disconnect(fail_signal, sender=through)
+                    self.assertEqual(callbacks, [])
                     self.assertEqual(self.state_count(), before)
                     self.assertEqual(TeamLog.objects.count(), logs)
-                    invoke()
+                    with self.captureOnCommitCallbacks() as callbacks:
+                        invoke()
+                    self.assertTrue(callbacks)
                     self.assertEqual(self.state_count(), before + 1)
                     with self.assertRaisesMessage(RuntimeError, "related manager"):
-                        Team.dropin_members.through.objects.create(
-                            team=self.team, customuser=self.captain
-                        )
+                        through.objects.create(team=self.team, customuser=self.captain)
 
     def test_relation_sql_failure_cleans_owner(self) -> None:
         self._exception_matrix(sql=True)
+        self._exception_matrix(
+            sql=True, field="members", reverse_name="teams_as_member"
+        )
 
     def test_post_signal_exception_cleans_owner(self) -> None:
         self._exception_matrix(sql=False)
+        self._exception_matrix(
+            sql=False, field="members", reverse_name="teams_as_member"
+        )
 
     def test_reverse_relation_exception_rollback_and_retry(self) -> None:
-        self._exception_matrix(sql=False)
+        for sql in (False, True):
+            self._exception_matrix(
+                sql=sql,
+                field="members",
+                reverse_name="teams_as_member",
+                user=self.captain,
+                directions=(True,),
+            )
+
+    def test_captain_removal_records_one_succession_and_state(self) -> None:
+        before = self.state_count()
+        logs = set(TeamLog.objects.values_list("pk", flat=True))
+        self.team.members.remove(self.captain)
+        self.team.refresh_from_db()
+        self.assertEqual(self.team.captain_id, self.player.pk)
+        self.assertEqual(self.state_count(), before + 1)
+        new_logs = TeamLog.objects.exclude(pk__in=logs).filter(
+            team_snapshot_id=self.team.pk
+        )
+        self.assertEqual(
+            list(new_logs.values_list("action", flat=True)), ["system_succession"]
+        )
+        latest = TeamState.objects.filter(team_identity_id=self.team.pk).latest(
+            "revision"
+        )
+        self.assertEqual(new_logs.get().after_state_id, latest.pk)
+
+    def test_reverse_tournament_clear_removes_live_rosters(self) -> None:
+        self.tournament.users.add(self.player)
+        before = self.state_count()
+        self.player.tournaments.clear()
+        self.assertFalse(self.tournament.users.filter(pk=self.player.pk).exists())
+        self.assertFalse(self.team.members.filter(pk=self.player.pk).exists())
+        self.assertEqual(self.state_count(), before + 1)
+
+    def _fill_all_rosters(self) -> None:
+        self.team.dropin_members.add(self.player)
+        self.team.left_members.add(self.captain)
+        self.team.league_users.add(self.lu)
+
+    def test_tournament_instance_delete_with_full_rosters(self) -> None:
+        self._fill_all_rosters()
+        team_ids = [self.team.pk, self.other.pk]
+        self.tournament.delete()
+        self.assertFalse(Team.objects.filter(pk__in=team_ids).exists())
+        for field in ("members", "dropin_members", "left_members", "league_users"):
+            through = getattr(Team, field).through
+            self.assertFalse(
+                through.objects.filter(team_id__in=team_ids).exists(), field
+            )
+
+    def test_tournament_api_delete_with_full_rosters(self) -> None:
+        self._fill_all_rosters()
+        staff = CustomUser.objects.create_user(username="relation_staff")
+        staff.is_staff = True
+        staff.is_superuser = True
+        staff.save()
+        client = APIClient()
+        client.force_authenticate(staff)
+        resp = client.delete(
+            url_reverse("tournaments-detail", args=[self.tournament.pk])
+        )
+        self.assertEqual(resp.status_code, 204, resp.content)
+        self.assertFalse(Tournament.objects.filter(pk=self.tournament.pk).exists())
+        self.assertFalse(Team.objects.filter(pk=self.team.pk).exists())
+
+    def test_user_without_roster_rows_can_be_deleted(self) -> None:
+        loner = CustomUser.objects.create_user(username="relation_loner")
+        self.tournament.users.add(loner)
+        loner.delete()
+        self.assertFalse(CustomUser.objects.filter(pk=loner.pk).exists())
+
+    def test_rostered_user_delete_still_refused(self) -> None:
+        with (
+            self.assertRaisesMessage(RuntimeError, "related manager"),
+            transaction.atomic(),
+        ):
+            self.player.delete()
+        self.assertTrue(self.team.members.filter(pk=self.player.pk).exists())
 
     def test_owner_cascade_delete_is_supported(self) -> None:
         Team.objects.filter(pk=self.other.pk).delete()

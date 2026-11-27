@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from importlib import import_module
 from threading import get_ident
+from types import ModuleType
 from typing import Any
 
 from django.apps import apps
@@ -19,6 +20,22 @@ _post_actions: ContextVar[
 _capabilities: ContextVar[
     tuple[tuple[type[models.Model], str, int, object, frozenset[int]], ...]
 ] = ContextVar("roster_write_capabilities", default=())
+
+
+# tournament.models and tournament.signals import this module, so resolve lazily.
+def _team_model() -> type[models.Model]:
+    return apps.get_model("tournament", "Team")
+
+
+def _tournament_signals() -> ModuleType:
+    return import_module("tournament.signals")
+
+
+# draft.signals imports tournament.models; draft may also be uninstalled.
+def _tenure_handler() -> Callable[..., None] | None:
+    if not apps.is_installed("draft"):
+        return None
+    return import_module("draft.signals").herodraft_chat_roster_tenure
 
 
 @contextmanager
@@ -37,6 +54,8 @@ def require_relation_write(
     model: type[models.Model], using: str, ids: Collection[int]
 ) -> None:
     wanted = set(ids)
+    if not wanted:
+        return
     for candidate, db, thread, connection, allowed in reversed(_capabilities.get()):
         if (
             candidate is model
@@ -49,11 +68,11 @@ def require_relation_write(
     raise RuntimeError("Roster writes require the recorded related manager.")
 
 
-def relation_owner_ids(manager: Any, objs: Collection[Any]) -> set[int]:
+def relation_owner_ids(manager: Any, objs: Collection[Any], using: str) -> set[int]:
     if not manager.reverse:
         return {manager.instance.pk}
     return {
-        *manager.through.objects.using(manager._db or "default")
+        *manager.through.objects.using(using)
         .nocache()
         .filter(**{manager.source_field_name: manager.instance})
         .values_list(f"{manager.target_field_name}_id", flat=True),
@@ -65,11 +84,11 @@ def relation_owner_ids(manager: Any, objs: Collection[Any]) -> set[int]:
 def roster_operation(manager: Any, objs: Collection[Any]) -> Iterator[None]:
     using = router.db_for_write(manager.through, instance=manager.instance)
     with transaction.atomic(using=using):
-        ids = relation_owner_ids(manager, objs)
+        ids = relation_owner_ids(manager, objs, using)
         if manager.through._meta.db_table == "app_tournament_users":
-            Team = apps.get_model("tournament", "Team")
             team_ids = list(
-                Team.objects.using(using)
+                _team_model()
+                .objects.using(using)
                 .nocache()
                 .filter(tournament_id__in=ids, placement__isnull=True)
                 .order_by("pk")
@@ -106,13 +125,10 @@ def dispatch_roster_change(
     using: str = "default",
     **kwargs: object,
 ) -> None:
-    if sender is not apps.get_model("tournament", "Team").members.through:
+    if sender is not _team_model().members.through:
         return
-    signals = import_module("tournament.signals")
-    if apps.is_installed("draft"):
-        tenure = import_module("draft.signals").herodraft_chat_roster_tenure
-    else:
-        tenure = None
+    signals = _tournament_signals()
+    tenure = _tenure_handler()
     if action.startswith("pre_"):
         signals.handle_team_member_removal(
             sender, instance, action, pk_set, reverse=reverse, using=using
@@ -144,8 +160,7 @@ def _run_post(
     reverse: bool,
     using: str,
 ) -> None:
-    Team = apps.get_model("tournament", "Team")
-    signals = import_module("tournament.signals")
+    Team = _team_model()
     current = (
         instance
         if reverse
@@ -164,18 +179,17 @@ def _run_post(
                 current.members.using(using).nocache().values_list("pk", flat=True)
             )
         if removed:
-            signals.handle_team_member_removal(
+            _tournament_signals().handle_team_member_removal(
                 sender, current, action, removed, reverse=reverse, using=using
             )
-    if apps.is_installed("draft"):
-        import_module("draft.signals").herodraft_chat_roster_tenure(
-            sender, instance, action, changed, reverse=reverse, using=using
-        )
+    tenure = _tenure_handler()
+    if tenure is not None:
+        tenure(sender, instance, action, changed, reverse=reverse, using=using)
 
 
 @contextmanager
 def team_roster_deletion(team_ids: Collection[int], using: str) -> Iterator[None]:
-    Team = apps.get_model("tournament", "Team")
+    Team = _team_model()
     with team_state_change(team_ids, using=using), ExitStack() as stack:
         for field in ("members", "dropin_members", "left_members", "league_users"):
             stack.enter_context(

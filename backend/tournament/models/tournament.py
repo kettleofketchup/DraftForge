@@ -1,8 +1,8 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.apps import apps
 from django.conf import settings
-from django.db import models
+from django.db import models, router
 from django.db.models import QuerySet
 
 from app.cache_utils import invalidate_obj
@@ -26,18 +26,21 @@ if TYPE_CHECKING:
 User = settings.AUTH_USER_MODEL
 
 
+def _team_ids(tournament_ids: Any, using: str) -> list[int]:
+    # team.py imports this module.
+    Team = apps.get_model("tournament", "Team")
+    return list(
+        Team.objects.using(using)
+        .nocache()
+        .filter(tournament_id__in=tournament_ids)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
 class TournamentQuerySet(models.QuerySet):
     def delete(self) -> tuple[int, dict[str, int]]:
-        Team = apps.get_model("tournament", "Team")
-        with team_roster_deletion(
-            list(
-                Team.objects.using(self.db)
-                .nocache()
-                .filter(tournament_id__in=self.values("pk"))
-                .values_list("pk", flat=True)
-            ),
-            self.db,
-        ):
+        with team_roster_deletion(_team_ids(self.values("pk"), self.db), self.db):
             return super().delete()
 
 
@@ -162,6 +165,13 @@ class Tournament(models.Model):
             invalidate_obj(self.league)
             if self.league.organization:
                 invalidate_obj(self.league.organization)
+
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
+        using = using or router.db_for_write(type(self), instance=self)
+        with team_roster_deletion(_team_ids([self.pk], using), using):
+            return super().delete(using=using, keep_parents=keep_parents)
 
     class Meta:
         db_table = "app_tournament"
