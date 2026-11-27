@@ -6,6 +6,7 @@ from tournament.models.team_log import (
     TeamLog,
     with_captain_acquired_at,
 )
+from tournament.models.team_state import TeamState
 from tournament.models.tournament import Tournament
 
 __all__ = [
@@ -14,6 +15,7 @@ __all__ = [
     "Game",
     "Team",
     "TeamLog",
+    "TeamState",
     "Tournament",
     "with_captain_acquired_at",
 ]
