@@ -62,6 +62,7 @@ from draft.tests.ws_helpers import (
 )
 from league.models import League
 from org.models import Organization
+from tests.legacy_team_data import legacy_add_member, legacy_remove_member
 from tournament.models import Game, Team, Tournament
 from tournament.services.team_management import follow_captain
 
@@ -1088,11 +1089,7 @@ class ChatDeliveryTest(ChatSendFixture):
         try:
             cap_a = await self.connect_as(self.cap_a)
             mem_a = await self.connect_as(self.mem_a)
-            await database_sync_to_async(
-                Team.members.through.objects.filter(
-                    team_id=self.team_a.pk, customuser_id=self.mem_a.pk
-                ).delete
-            )()
+            await database_sync_to_async(legacy_remove_member)(self.team_a, self.mem_a)
             with capture_logs() as logs:
                 group = team_group_name(self.draft.pk, self.team_a.pk)
                 layer = get_channel_layer()
@@ -1176,18 +1173,13 @@ class ChatDeliveryTest(ChatSendFixture):
 
     async def test_regroup_on_send_before_publish(self) -> None:
         sentinel = "regroup-send-2e8f"
-        through = Team.members.through
         try:
             mover = await self.connect_as(self.mem_a)
 
             @database_sync_to_async
             def move_without_signals() -> None:
-                through.objects.filter(
-                    team_id=self.team_a.pk, customuser_id=self.mem_a.pk
-                ).delete()
-                through.objects.create(
-                    team_id=self.team_b.pk, customuser_id=self.mem_a.pk
-                )
+                legacy_remove_member(self.team_a, self.mem_a)
+                legacy_add_member(self.team_b, self.mem_a)
 
             await move_without_signals()
             await mover.send_json_to(
@@ -1349,11 +1341,7 @@ class ChatDegradedRecoveryTest(ChatSendFixture):
             with self.flaky_resolve_for(self.mem_a, 1):
                 await self.send_chat(cap_a, "trip")
                 await read_until_types(mem_a, {"chat_error"})
-            await database_sync_to_async(
-                Team.members.through.objects.filter(
-                    team_id=self.team_a.pk, customuser_id=self.mem_a.pk
-                ).delete
-            )()
+            await database_sync_to_async(legacy_remove_member)(self.team_a, self.mem_a)
             await self.send_chat(cap_a, sentinel, "cid-2")
             history = await read_history_with_role(mem_a, "spectator")
             self.assertNotIn(sentinel, json.dumps(history))
@@ -1482,11 +1470,9 @@ class ChatDeliveryCacheTest(ChatSendFixture):
                 mem_a = await self.connect_as(self.mem_a)
                 await self.send_chat(cap_a, "warm", "w")
                 await read_until_type(mem_a, "chat_message")
-                await database_sync_to_async(
-                    Team.members.through.objects.filter(
-                        team_id=self.team_a.pk, customuser_id=self.mem_a.pk
-                    ).delete
-                )()
+                await database_sync_to_async(legacy_remove_member)(
+                    self.team_a, self.mem_a
+                )
                 clock[0] += CHAT_DELIVERY_CACHE_S
                 await self.send_chat(cap_a, "expired-7c3d", "x")
                 history = await read_history_with_role(mem_a, "spectator")
@@ -1501,9 +1487,7 @@ class ChatRosterPromotionTest(ChatSendFixture):
         sentinel = "promote-91aa"
         try:
             comm = await self.connect_as(self.spectator)
-            await database_sync_to_async(Team.members.through.objects.create)(
-                team_id=self.team_a.pk, customuser_id=self.spectator.pk
-            )
+            await database_sync_to_async(legacy_add_member)(self.team_a, self.spectator)
             reply = await self.send_chat(comm, sentinel)
             self.assertEqual(reply["type"], "chat_error")
             self.assertEqual(reply["code"], "not_participant")

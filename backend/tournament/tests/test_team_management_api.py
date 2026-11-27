@@ -265,7 +265,7 @@ class ResponseSerializerTests(TeamManagementFixture, TestCase):
         team_management.rename(
             self.team, "New", actor=self.actor, via=TeamLogVia.WEB, reason="typo"
         )
-        row = TeamLogSerializer(TeamLog.objects.get(team_snapshot_id=self.team.pk)).data
+        row = TeamLogSerializer(self.only_log()).data
         self.assertEqual(set(row), TEAM_LOG_KEYS)
         self.assertEqual(row["actor"]["pk"], self.actor.pk)
         self.assertIn("username", row["actor"])
@@ -418,7 +418,7 @@ class TeamApiFixture(TeamManagementFixture):
         return client.post(action_url(pk, path), body, format="json")
 
     def log_count(self) -> int:
-        return TeamLog.objects.filter(team_snapshot_id=self.team.pk).count()
+        return self.operation_logs().filter(team_snapshot_id=self.team.pk).count()
 
     def other_org_tournament(self) -> Tournament:
         org = Organization.objects.create(name="Elsewhere Org")
@@ -592,7 +592,7 @@ class RosterActionTests(TeamApiFixture, TestCase):
 
     def logs(self) -> list[TeamLog]:
         return list(
-            TeamLog.objects.filter(team_snapshot_id=self.team.pk).order_by("pk")
+            self.operation_logs().filter(team_snapshot_id=self.team.pk).order_by("pk")
         )
 
     def assert_logged(self, resp: Any, reason: str) -> TeamLog:
@@ -1152,7 +1152,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         resp = self.history(query="?page_size=2")
         self.assertEqual(resp.status_code, 200, resp.content)
         data = resp.json()
-        self.assertEqual(data["count"], 3)
+        self.assertEqual(data["count"], 4)
         self.assertEqual(len(data["results"]), 2)
         self.assertIsNotNone(data["next"])
         latest = data["results"][0]
@@ -1164,7 +1164,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
     def test_default_page_size_is_25(self) -> None:
         self.bulk_logs(30)
         data = self.history().json()
-        self.assertEqual(data["count"], 30)
+        self.assertEqual(data["count"], 31)
         self.assertEqual(len(data["results"]), 25)
 
     def bulk_logs(self, n: int) -> None:
@@ -1184,7 +1184,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         self.bulk_logs(101)
         resp = self.history(query="?page_size=1000")
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()["count"], 101)
+        self.assertEqual(resp.json()["count"], 102)
         self.assertEqual(len(resp.json()["results"]), 100)
         self.assertEqual(self.history(query="?page=99").status_code, 404)
 
@@ -1214,7 +1214,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
             reason="event team row",
         )
         resp = self.history()
-        self.assertEqual(self.actions(resp), ["rename"])
+        self.assertEqual(self.actions(resp), ["rename", "creation"])
         self.assertEqual(resp.json()["results"][0]["reason"], "to Visible")
 
     def test_survives_deletion(self) -> None:
@@ -1222,7 +1222,9 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         Team.objects.filter(pk=self.team.pk).delete()
         for user in (self.site_staff, self.org_staff, self.league_admin):
             with self.subTest(user=user.username):
-                self.assertEqual(self.actions(self.history(user)), ["rename"])
+                self.assertEqual(
+                    self.actions(self.history(user)), ["rename", "creation"]
+                )
         resp = self.history(self.outsider)
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(resp.json()["code"], "not_permitted")
@@ -1231,8 +1233,12 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         self.rename_to("Orphan")
         Team.objects.filter(pk=self.team.pk).delete()
         Tournament.objects.filter(pk=self.tournament.pk).delete()
-        self.assertEqual(self.actions(self.history(self.org_staff)), ["rename"])
-        self.assertEqual(self.actions(self.history(self.site_staff)), ["rename"])
+        self.assertEqual(
+            self.actions(self.history(self.org_staff)), ["rename", "creation"]
+        )
+        self.assertEqual(
+            self.actions(self.history(self.site_staff)), ["rename", "creation"]
+        )
         for user in (self.outsider, self.league_admin):
             with self.subTest(user=user.username):
                 resp = self.history(user)
@@ -1245,24 +1251,24 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
             tournament_id=None, organization_id=None, team=None
         )
         Team.objects.filter(pk=self.team.pk).delete()
-        self.assertEqual(self.actions(self.history()), ["rename"])
+        self.assertEqual(self.actions(self.history()), ["rename", "creation"])
         self.assertEqual(self.history(self.org_staff).status_code, 403)
 
     def test_tournamentless_live_team(self) -> None:
         loose = Team.objects.create(tournament=None, name="Loose", captain=self.m1)
         resp = self.history(team_pk=loose.pk)
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()["count"], 0)
+        self.assertEqual(resp.json()["count"], 1)
         for user in (self.outsider, self.org_staff):
             with self.subTest(user=user.username):
                 resp = self.history(user, team_pk=loose.pk)
                 self.assertEqual(resp.status_code, 403)
                 self.assertEqual(resp.json()["code"], "not_permitted")
 
-    def test_live_team_without_rows_is_empty_page(self) -> None:
+    def test_live_team_has_required_creation_history(self) -> None:
         resp = self.history(self.league_admin)
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()["count"], 0)
+        self.assertEqual(resp.json()["count"], 1)
 
     def test_cross_org_move(self) -> None:
         self.rename_to("Before Move")
@@ -1279,15 +1285,15 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
             self.actions(self.history(new_staff)), ["rename", "legacy_patch"]
         )
         old = self.history(self.org_staff)
-        self.assertEqual(self.actions(old), ["rename"])
+        self.assertEqual(self.actions(old), ["rename", "creation"])
         self.assertEqual(old.json()["results"][0]["team_name"], "Before Move")
         self.assertEqual(
-            self.actions(self.history()), ["rename", "legacy_patch", "rename"]
+            self.actions(self.history()),
+            ["rename", "legacy_patch", "rename", "creation"],
         )
 
     def test_queries_flat(self) -> None:
         def count(n: int) -> int:
-            TeamLog.objects.all().delete()
             self.bulk_logs(n)
             TeamLog.objects.filter(team_snapshot_id=self.team.pk).update(
                 target_user=self.m1
@@ -1330,7 +1336,7 @@ class LegacyDeleteTests(TeamApiFixture, TestCase):
         resp = self.delete()
         self.assertEqual(resp.status_code, 204, resp.content)
         self.assertFalse(Team.objects.nocache().filter(pk=pk).exists())
-        rows = list(TeamLog.objects.filter(team_snapshot_id=pk))
+        rows = list(self.operation_logs().filter(team_snapshot_id=pk))
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row.action, TeamLogAction.TEAM_DELETED)

@@ -1,14 +1,18 @@
 from enum import StrEnum
+from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router
 from django.db.models import QuerySet
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from tournament.fields import RecordedRosterManyToManyField
 from tournament.models.game import Game
 from tournament.models.tournament import Tournament
+from tournament.services.team_state_recording import team_state_change
+from tournament.services.team_state_relations import team_roster_deletion
 
 User = settings.AUTH_USER_MODEL
 
@@ -30,7 +34,17 @@ _LEADERSHIP_MESSAGES: dict[LeadershipProblem, str] = {
 }
 
 
+class TeamQuerySet(models.QuerySet):
+    def delete(self) -> tuple[int, dict[str, int]]:
+        with team_roster_deletion(
+            list(self.nocache().values_list("pk", flat=True)), self.db
+        ):
+            return super().delete()
+
+
 class Team(models.Model):
+    objects = TeamQuerySet.as_manager()
+
     tournament = models.ForeignKey(
         Tournament,
         related_name="teams",
@@ -60,17 +74,29 @@ class Team(models.Model):
         null=True,
         help_text="Order in which a team picks their players in the draft",
     )
-    members = models.ManyToManyField(User, related_name="teams_as_member", blank=True)
-    dropin_members = models.ManyToManyField(
-        User, related_name="teams_as_dropin", blank=True
+    members = RecordedRosterManyToManyField(
+        User,
+        through="tournament.TeamMember",
+        related_name="teams_as_member",
+        blank=True,
     )
-    left_members = models.ManyToManyField(
-        User, related_name="teams_as_left", blank=True
+    dropin_members = RecordedRosterManyToManyField(
+        User,
+        through="tournament.TeamDropinMember",
+        related_name="teams_as_dropin",
+        blank=True,
+    )
+    left_members = RecordedRosterManyToManyField(
+        User,
+        through="tournament.TeamLeftMember",
+        related_name="teams_as_left",
+        blank=True,
     )
 
     # LeagueUser-based membership (org-scoped MMR system)
-    league_users = models.ManyToManyField(
+    league_users = RecordedRosterManyToManyField(
         "league.LeagueUser",
+        through="tournament.TeamLeagueUser",
         related_name="teams",
         blank=True,
         help_text="Team members as LeagueUser (for org-scoped MMR)",
@@ -90,12 +116,31 @@ class Team(models.Model):
 
     class Meta:
         db_table = "app_team"
+        base_manager_name = "objects"
+        default_manager_name = "objects"
         indexes = [
             models.Index(fields=["tournament"]),
             models.Index(fields=["name"]),
             models.Index(fields=["captain"]),
             models.Index(fields=["deputy_captain"]),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        adding = self._state.adding
+        with team_state_change(
+            [self.pk] if self.pk and not adding else [], using=using
+        ) as change:
+            super().save(*args, **kwargs)
+            if adding:
+                change.before[self.pk] = None
+
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
+        using = using or router.db_for_write(type(self), instance=self)
+        with team_roster_deletion([self.pk], using):
+            return super().delete(using=using, keep_parents=keep_parents)
 
     @staticmethod
     def leadership_errors(

@@ -8,17 +8,11 @@ from django.test import SimpleTestCase, TransactionTestCase
 from backend.test_runner import flush_run_cache_after_transaction_tests
 from tests.immutable_history import suspend_immutable_triggers, validate_test_connection
 from tournament.models import Team, TeamState
-from tournament.services.team_state_payload import capture_team_payloads
 
 
 def insert_state(identity: int) -> TeamState:
     team = Team.objects.create(pk=identity, name="Teardown")
-    return TeamState.objects.create(
-        team_identity_id=identity,
-        revision=1,
-        origin="creation",
-        payload=capture_team_payloads([team], using="default")[identity],
-    )
+    return TeamState.objects.get(team_identity_id=team.pk)
 
 
 def assert_protected(case: unittest.TestCase) -> None:

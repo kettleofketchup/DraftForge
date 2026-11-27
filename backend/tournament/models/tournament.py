@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from django.apps import apps
 from django.conf import settings
 from django.db import models
 from django.db.models import QuerySet
@@ -15,6 +16,8 @@ from tournament.choices import (
     DraftStyles,
     GameMode,
 )
+from tournament.fields import RecordedRosterManyToManyField
+from tournament.services.team_state_relations import team_roster_deletion
 
 if TYPE_CHECKING:
     from draft.models import DraftOptions
@@ -23,7 +26,24 @@ if TYPE_CHECKING:
 User = settings.AUTH_USER_MODEL
 
 
+class TournamentQuerySet(models.QuerySet):
+    def delete(self) -> tuple[int, dict[str, int]]:
+        Team = apps.get_model("tournament", "Team")
+        with team_roster_deletion(
+            list(
+                Team.objects.using(self.db)
+                .nocache()
+                .filter(tournament_id__in=self.values("pk"))
+                .values_list("pk", flat=True)
+            ),
+            self.db,
+        ):
+            return super().delete()
+
+
 class Tournament(models.Model):
+    objects = TournamentQuerySet.as_manager()
+
     STATE_CHOICES = [
         ("future", "Future"),
         ("in_progress", "In Progress"),
@@ -38,7 +58,7 @@ class Tournament(models.Model):
         default="UTC",
         help_text="Tournament timezone (e.g., 'America/New_York', 'Europe/London')",
     )
-    users = models.ManyToManyField(User, related_name="tournaments")
+    users = RecordedRosterManyToManyField(User, related_name="tournaments")
     # teams: reverse accessor of Team.tournament
     winning_team = models.OneToOneField(
         "tournament.Team",

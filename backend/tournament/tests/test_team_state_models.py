@@ -17,12 +17,8 @@ class TeamStateModelTests(TestCase):
     def setUp(self) -> None:
         self.team = Team.objects.create(name="Original")
         self.payload = capture_team_payloads([self.team], using="default")[self.team.pk]
-        self.state = TeamState.objects.create(
-            team_identity_id=self.team.pk,
-            revision=1,
-            origin="creation",
-            payload=self.payload,
-        )
+        self.state = TeamState.objects.get(team_identity_id=self.team.pk, revision=1)
+        self.assertEqual(self.state.payload, self.payload)
 
     def test_unique_revision_and_protected_ledger_references(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
