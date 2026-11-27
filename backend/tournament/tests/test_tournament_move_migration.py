@@ -3,7 +3,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import connection, models
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.loader import MigrationLoader
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from structlog.testing import capture_logs
 
@@ -257,6 +257,7 @@ class TournamentMoveMigrationTests(TransactionTestCase):
             self.assertEqual(_schema_rows(), schema_head)
             self._assert_links(tournament)
 
+    @override_settings(CACHEOPS_ENABLED=False)
     def test_grants_follow_relabelled_contenttypes(self) -> None:
         team_ct = ContentType.objects.get_or_create(app_label=TOURNAMENT, model="team")[
             0
@@ -268,7 +269,25 @@ class TournamentMoveMigrationTests(TransactionTestCase):
 
         self._migrate(BEFORE_MOVE)
         self.assertEqual(self._labels({"t": team_ct.pk}), {"t": (APP, "team")})
-        self.assertTrue(CustomUser.objects.get(pk=user.pk).has_perm("app.change_team"))
+        historical_apps = (
+            MigrationExecutor(connection)
+            .loader.project_state(
+                [target for target in BEFORE_MOVE if target[1] is not None]
+            )
+            .apps
+        )
+        historical_user = (
+            historical_apps.get_model("app", "CustomUser")
+            .objects.using(connection.alias)
+            .get(pk=user.pk)
+        )
+        permission_user = CustomUser(
+            pk=historical_user.pk,
+            is_active=historical_user.is_active,
+            is_superuser=historical_user.is_superuser,
+        )
+        permission_user._state.db = connection.alias
+        self.assertTrue(permission_user.has_perm("app.change_team"))
 
         self._forward()
         self.assertEqual(self._labels({"t": team_ct.pk}), {"t": (TOURNAMENT, "team")})
