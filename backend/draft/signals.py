@@ -2,7 +2,7 @@ from asgiref.sync import async_to_sync
 from cacheops.invalidation import invalidate_dict
 from channels import layers
 from django.db import transaction
-from django.db.models.signals import m2m_changed, pre_delete, pre_save
+from django.db.models.signals import pre_delete, pre_save
 from django.dispatch import receiver
 
 from app.cache_utils import invalidate_after_commit
@@ -27,11 +27,6 @@ from tournament.models import Game, Team
 log = get_logger(__name__)
 
 
-@receiver(
-    m2m_changed,
-    sender="tournament.Team_members",
-    dispatch_uid="draft_herodraft_chat_roster_tenure",
-)
 def herodraft_chat_roster_tenure(
     sender: type,
     instance: Team | CustomUser,

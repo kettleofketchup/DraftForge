@@ -1,10 +1,12 @@
 import tempfile
 from pathlib import Path
 
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, connections
 from django.db.migrations.executor import MigrationExecutor
 from django.db.utils import ConnectionHandler
 from django.test import SimpleTestCase
+
+ALIAS = "team_state_migration"
 
 
 class TeamStateMigrationTests(SimpleTestCase):
@@ -16,7 +18,8 @@ class TeamStateMigrationTests(SimpleTestCase):
                 **connection.settings_dict,
                 "NAME": str(Path(directory) / "migration.sqlite3"),
             }
-            db = ConnectionHandler({"default": config})["default"]
+            db = ConnectionHandler({"default": config, ALIAS: config})[ALIAS]
+            connections[ALIAS] = db
             try:
                 previous = [("tournament", "0003_game_scheduled_status_to_pending")]
                 current = [("tournament", "0004_team_states")]
@@ -54,5 +57,8 @@ class TeamStateMigrationTests(SimpleTestCase):
                     self.assertNotIn(
                         "tournament_teamstate", db.introspection.table_names()
                     )
+                applied = MigrationExecutor(connection).loader.applied_migrations
+                self.assertIn(current[0], applied)
             finally:
                 db.close()
+                del connections[ALIAS]

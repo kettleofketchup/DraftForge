@@ -69,6 +69,7 @@ from tournament.services.team_signals import (
     owning_team_audit,
     send_roster_changed_on_commit,
 )
+from tournament.services.team_state_recording import team_state_change
 from user.models import BaseUserProfile, DotaUserProfile
 from user.querysets import with_user_profiles
 
@@ -289,7 +290,8 @@ class TeamView(viewsets.ModelViewSet):
 
     def perform_create(self, serializer: BaseSerializer) -> None:
         _check_can_create_team(self.request.user, serializer)
-        team = serializer.save()
+        with team_state_change([]):
+            team = serializer.save()
         tournament_changed_on_commit(team.tournament_id, "team", team_id=team.pk)
 
     def get_serializer_class(self) -> type[BaseSerializer]:
@@ -490,7 +492,7 @@ class TeamView(viewsets.ModelViewSet):
         """Legacy DELETE: refuses teams other rows still use, audits the rest."""
         instance = self.get_object()
         teams = Team.objects.nocache().select_related("tournament__league")
-        with transaction.atomic(), owning_team_audit():
+        with team_state_change([self.get_object().pk]), owning_team_audit():
             team = get_object_or_404(teams.select_for_update(), pk=instance.pk)
             self.check_object_permissions(request, team)
             references = team_references([team])
@@ -577,7 +579,7 @@ class TeamView(viewsets.ModelViewSet):
     def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Legacy PATCH/PUT: audited, follows captain changes, 204 if the team is gone."""
         partial = kwargs.pop("partial", False)
-        with transaction.atomic(), owning_team_audit():
+        with team_state_change([self.get_object().pk]), owning_team_audit():
             team = (
                 Team.objects.nocache()
                 .select_for_update()
@@ -697,5 +699,6 @@ class TeamCreateView(generics.CreateAPIView):
     @transaction.atomic
     def perform_create(self, serializer: TeamSerializer) -> None:
         _check_can_create_team(self.request.user, serializer)
-        team = serializer.save()
+        with team_state_change([]):
+            team = serializer.save()
         tournament_changed_on_commit(team.tournament_id, "team", team_id=team.pk)

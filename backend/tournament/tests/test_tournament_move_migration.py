@@ -12,6 +12,7 @@ from league.models import League, LeagueUser
 from org.models import Organization, OrgUser
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
+from tournament.services.team_state_recording import team_state_change
 
 TOURNAMENT_MODELS = ("tournament", "team", "game", "teamlog")
 MOVED_TABLES = ("app_tournament", "app_team", "app_game", "app_teamlog")
@@ -164,14 +165,17 @@ class TournamentMoveMigrationTests(TransactionTestCase):
             name="Tournament Move Tournament", date_played=timezone.now(), league=league
         )
         tournament.users.add(captain)
-        radiant = Team.objects.create(
-            tournament=tournament, name="Tournament Move Radiant", captain=captain
-        )
-        radiant.members.add(captain)
-        radiant.dropin_members.add(dropin)
-        radiant.left_members.add(left)
-        radiant.league_users.add(league_user)
-        dire = Team.objects.create(tournament=tournament, name="Tournament Move Dire")
+        with team_state_change([]):
+            radiant = Team.objects.create(
+                tournament=tournament, name="Tournament Move Radiant", captain=captain
+            )
+            radiant.members.add(captain)
+            radiant.dropin_members.add(dropin)
+            radiant.left_members.add(left)
+            radiant.league_users.add(league_user)
+            dire = Team.objects.create(
+                tournament=tournament, name="Tournament Move Dire"
+            )
         tournament.winning_team = radiant
         tournament.save()
         Game.objects.create(
@@ -202,7 +206,9 @@ class TournamentMoveMigrationTests(TransactionTestCase):
             list(radiant.members.values_list("username", flat=True)),
             ["tournament_move_captain"],
         )
-        self.assertEqual(TeamLog.objects.get().team_id, radiant.pk)
+        self.assertEqual(
+            TeamLog.objects.get(action=TeamLogAction.RENAME).team_id, radiant.pk
+        )
 
     def test_back_forward_back_forward_no_ddl(self) -> None:
         ids = {
@@ -220,7 +226,7 @@ class TournamentMoveMigrationTests(TransactionTestCase):
                 "app_tournament": 1,
                 "app_team": 2,
                 "app_game": 1,
-                "app_teamlog": 1,
+                "app_teamlog": 3,
                 "app_tournament_users": 1,
                 "app_team_members": 1,
                 "app_team_dropin_members": 1,

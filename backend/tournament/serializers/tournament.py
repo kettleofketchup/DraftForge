@@ -82,7 +82,10 @@ def _is_pre_draft_team(team: Team) -> bool:
         and not team.members.nocache().exclude(pk=team.captain_id).exists()
         and not team.dropin_members.nocache().exists()
         and not team.left_members.nocache().exists()
-        and not TeamLog.objects.nocache().filter(team=team).exists()
+        and not TeamLog.objects.nocache()
+        .filter(team=team)
+        .exclude(action__in=["creation", "rollout_baseline"])
+        .exists()
         and not team_references([team])
     )
 
