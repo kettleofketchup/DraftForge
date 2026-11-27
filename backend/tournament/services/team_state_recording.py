@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from django.apps import apps
 from django.db import connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
+from django.db.models import Model
 
 from app.cache_utils import invalidate_after_commit
 from tournament.models.team_state import TeamState
@@ -44,7 +45,7 @@ class TeamStateChange:
         self.log_ids.add(log.pk)
 
     def include(self, team_ids: Collection[int]) -> None:
-        Team = apps.get_model("tournament", "Team")
+        Team = _model("Team")
         ids = sorted(set(team_ids) - self.before.keys())
         teams = list(
             Team.objects.using(self.using)
@@ -61,6 +62,11 @@ class TeamStateChange:
                 for team in teams
             }
         )
+
+
+# tournament.models.team imports this module, so live models resolve lazily.
+def _model(name: str) -> type[Model]:
+    return apps.get_model("tournament", name)
 
 
 _owner: ContextVar[TeamStateChange | None] = ContextVar(
@@ -129,8 +135,8 @@ def _record_log(
     actor_id: int | None = None,
     reason: str = "",
 ) -> None:
-    TeamLog = apps.get_model("tournament", "TeamLog")
-    Team = apps.get_model("tournament", "Team")
+    TeamLog = _model("TeamLog")
+    Team = _model("Team")
     exists = (
         Team.objects.using(using).nocache().filter(pk=observation.identity_id).exists()
     )
@@ -151,6 +157,7 @@ def _record_log(
             "after": dict(observation.payload),
         },
     )
+    # team_signals imports tournament.models, which imports this module.
     signals = import_module("tournament.services.team_signals")
     signals.send_roster_changed_on_commit(signals.change_from_log(row))
 
@@ -199,8 +206,8 @@ def _continues_creation(
 
 
 def _finalize(owner: TeamStateChange) -> None:
-    Team = apps.get_model("tournament", "Team")
-    TeamLog = apps.get_model("tournament", "TeamLog")
+    Team = _model("Team")
+    TeamLog = _model("TeamLog")
     teams = {
         team.pk: team
         for team in Team.objects.using(owner.using)

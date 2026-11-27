@@ -227,13 +227,14 @@ def handle_tournament_user_removal(
     action: str,
     pk_set: set[int] | None,
     reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """Cascade removal from tournament.users into the rosters of teams still playing."""
     if reverse:
         if action == "pre_clear":
             instance._tournaments_before_clear = set(
-                instance.tournaments.nocache().values_list("pk", flat=True)
+                instance.tournaments.using(using).nocache().values_list("pk", flat=True)
             )
             return
         if action not in ("post_clear", "post_remove"):
@@ -244,16 +245,21 @@ def handle_tournament_user_removal(
             else set(pk_set or ())
         )
         for tournament in (
-            Tournament.objects.nocache().filter(pk__in=ids).order_by("pk")
+            Tournament.objects.using(using).nocache().filter(pk__in=ids).order_by("pk")
         ):
             handle_tournament_user_removal(
-                sender, tournament, "post_remove", {instance.pk}
+                sender, tournament, "post_remove", {instance.pk}, using=using
             )
         return
     if action not in ("post_clear", "post_remove"):
         return
 
-    live_teams = instance.teams.nocache().filter(placement__isnull=True).order_by("pk")
+    live_teams = (
+        instance.teams.using(using)
+        .nocache()
+        .filter(placement__isnull=True)
+        .order_by("pk")
+    )
     if action == "post_clear":
         for team in live_teams:
             team.members.clear()
@@ -273,6 +279,7 @@ def handle_tournament_user_addition(
     action: str,
     pk_set: set[int] | None,
     reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """
@@ -286,9 +293,14 @@ def handle_tournament_user_addition(
         return
     if reverse:
         for tournament in (
-            Tournament.objects.nocache().filter(pk__in=pk_set or ()).order_by("pk")
+            Tournament.objects.using(using)
+            .nocache()
+            .filter(pk__in=pk_set or ())
+            .order_by("pk")
         ):
-            handle_tournament_user_addition(sender, tournament, action, {instance.pk})
+            handle_tournament_user_addition(
+                sender, tournament, action, {instance.pk}, using=using
+            )
         return
 
     tournament = instance
