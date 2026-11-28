@@ -5,7 +5,10 @@ from rest_framework import serializers
 from app.models import CustomUser
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftRound
 from org.models import OrgUser
+from tournament.models import TeamState
+from tournament.serializers.game_lineup import lineup_reader, lineup_summary
 from tournament.serializers.users import tournament_organization
+from user.querysets import with_user_profiles
 from user.serializers import TournamentUserSerializer
 
 
@@ -62,6 +65,48 @@ class DraftTeamSerializerFull(serializers.ModelSerializer):
 
 
 HERODRAFT_GUILD_NICKNAMES = "herodraft_guild_nicknames"
+HERODRAFT_PINNED = "herodraft_pinned"
+
+PinnedSides = dict[int, tuple[TeamState, list[CustomUser]]]
+
+
+def _pinned_ids(state: TeamState) -> list[int]:
+    payload = state.payload
+    ids = set(payload["member_ids"])
+    if payload["captain_id"] is not None:
+        ids.add(payload["captain_id"])
+    return sorted(ids)
+
+
+def pinned_sides(draft: HeroDraft, context: dict[str, Any]) -> PinnedSides:
+    """Each team's readable pinned lineup state and its surviving people.
+
+    Pending games without a lineup lock stay live (empty result).
+    """
+    game = draft.game
+    if game is None or game.active_lineup_id is None:
+        return {}
+    can_read = lineup_reader(context)
+    revision = game.active_lineup
+    if not can_read(revision.scope):
+        return {}
+    states = [
+        state
+        for state in (revision.radiant_state, revision.dire_state)
+        if can_read(state.scope)
+    ]
+    ids = {pk for state in states for pk in _pinned_ids(state)}
+    users = {
+        user.pk: user
+        for user in with_user_profiles(CustomUser.objects.filter(pk__in=ids), dota=True)
+    }
+    return {
+        state.team_identity_id: (
+            state,
+            [users[pk] for pk in _pinned_ids(state) if pk in users],
+        )
+        for state in states
+    }
 
 
 class HeroDraftUserSerializer(TournamentUserSerializer):
@@ -77,6 +122,10 @@ class HeroDraftUserSerializer(TournamentUserSerializer):
 
 
 class HeroDraftTeamSerializer(DraftTeamSerializerFull):
+    """A draft side. ``captain`` is the live captain who acts in the draft; when
+    the game's lineup is pinned, ``team_name`` and ``members`` show the pinned
+    lineup instead of today's roster."""
+
     captain = HeroDraftUserSerializer(read_only=True)
     members = HeroDraftUserSerializer(
         source="tournament_team.members", many=True, read_only=True
@@ -84,6 +133,23 @@ class HeroDraftTeamSerializer(DraftTeamSerializerFull):
 
     class Meta(DraftTeamSerializerFull.Meta):
         pass
+
+    def to_representation(self, instance: DraftTeam) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        pinned = self.context.get(HERODRAFT_PINNED, {}).get(instance.tournament_team_id)
+        data["team_state_id"] = None
+        data["pinned_captain_id"] = None
+        data["pinned_member_ids"] = None
+        if pinned is not None:
+            state, users = pinned
+            data["team_state_id"] = str(state.pk)
+            data["team_name"] = state.payload["name"]
+            data["pinned_captain_id"] = state.payload["captain_id"]
+            data["pinned_member_ids"] = _pinned_ids(state)
+            data["members"] = HeroDraftUserSerializer(
+                users, many=True, context=self.context
+            ).data
+        return data
 
 
 class HeroDraftEventSerializer(serializers.ModelSerializer):
@@ -107,6 +173,7 @@ class HeroDraftSerializer(serializers.ModelSerializer):
     tournament_id = serializers.SerializerMethodField()
     organization_pk = serializers.SerializerMethodField()
     league_pk = serializers.SerializerMethodField()
+    lineup = serializers.SerializerMethodField()
 
     class Meta:
         model = HeroDraft
@@ -126,7 +193,13 @@ class HeroDraftSerializer(serializers.ModelSerializer):
             "timer_enabled",
             "created_at",
             "updated_at",
+            "lineup",
         ]
+
+    def get_lineup(self, obj: HeroDraft) -> dict[str, Any] | None:
+        if obj.game is None:
+            return None
+        return lineup_summary(obj.game, lineup_reader(self.context))
 
     def get_current_round(self, obj: HeroDraft) -> int | None:
         active_round = obj.rounds.filter(state="active").first()
@@ -144,9 +217,13 @@ class HeroDraftSerializer(serializers.ModelSerializer):
         org = tournament_organization(
             instance.game.tournament if instance.game else None
         )
+        pinned = pinned_sides(instance, self.context)
+        self.context[HERODRAFT_PINNED] = pinned
         nicknames: dict[int, str | None] = {}
         if org is not None:
-            user_ids: set[int] = set()
+            user_ids: set[int] = {
+                user.pk for _state, users in pinned.values() for user in users
+            }
             for draft_team in instance.draft_teams.all():
                 team = draft_team.tournament_team
                 if team.captain_id:

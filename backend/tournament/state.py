@@ -11,6 +11,7 @@ from draft.models import Draft, DraftOptions, DraftRound, HeroDraft
 from league.models import League
 from org.models import Organization
 from tournament.models import Game, Team, Tournament
+from tournament.serializers.game_lineup import GAME_LINEUP_RELATIONS
 
 _TEAM_USER_RELATIONS: tuple[str, ...] = ("members", "dropin_members", "left_members")
 _GAME_TEAM_RELATIONS: tuple[str, ...] = ("radiant_team", "dire_team", "winning_team")
@@ -48,7 +49,10 @@ def draft_round_prefetch(prefix: str, fresh: bool) -> Prefetch:
 
 def tournament_state_queryset(*, fresh: bool) -> QuerySet[Tournament]:
     game_prefetches: list[Prefetch] = [
-        Prefetch("games", queryset=qs(Game, fresh)),
+        Prefetch(
+            "games",
+            queryset=qs(Game, fresh).select_related(*GAME_LINEUP_RELATIONS),
+        ),
         Prefetch("games__herodraft", queryset=qs(HeroDraft, fresh)),
     ]
     for rel in _GAME_TEAM_RELATIONS:

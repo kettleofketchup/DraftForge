@@ -90,6 +90,12 @@ from tournament.functions import create_team_from_captain
 from tournament.ssr import TournamentSSRView
 from tournament.views.csv_import import import_csv_org, import_csv_tournament
 from tournament.views.game import GameCreateView, GameView
+from tournament.views.game_lineup import (
+    correct_lineup,
+    lineup_history,
+    lineup_revision_detail,
+    lock_lineup,
+)
 from tournament.views.internal import (
     get_match_participants,
     get_tournament_for_task,
@@ -198,6 +204,22 @@ urlpatterns = [
         name="team_state_detail",
     ),
     path("api/game/register", GameCreateView.as_view()),
+    path("api/game/<int:game_id>/lineup/lock/", lock_lineup, name="game_lineup_lock"),
+    path(
+        "api/game/<int:game_id>/lineup/correct/",
+        correct_lineup,
+        name="game_lineup_correct",
+    ),
+    path(
+        "api/game/<int:game_id>/lineup/history/",
+        lineup_history,
+        name="game_lineup_history",
+    ),
+    path(
+        "api/game/<int:game_id>/lineup/revisions/<uuid:revision_id>/",
+        lineup_revision_detail,
+        name="game_lineup_revision",
+    ),
     path("api/logout", app_views.logout),
     path(
         "api/tournaments/create-team-from-captain",

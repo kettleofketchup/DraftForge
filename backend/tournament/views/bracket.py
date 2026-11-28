@@ -22,6 +22,7 @@ from tournament.serializers.game import (
     BracketGenerateSerializer,
     BracketSaveSerializer,
 )
+from tournament.serializers.game_lineup import GAME_LINEUP_RELATIONS
 from tournament.serializers.users import TEAM_USER_INDEX, build_team_user_index
 from tournament.services.bracket_placement import (
     apply_bracket_placements,
@@ -59,7 +60,12 @@ def get_bracket(request: Request, tournament_id: int) -> Response:
     games = (
         Game.objects.filter(tournament=tournament)
         .select_related(
-            "radiant_team", "dire_team", "winning_team", "next_game", "loser_next_game"
+            "radiant_team",
+            "dire_team",
+            "winning_team",
+            "next_game",
+            "loser_next_game",
+            *GAME_LINEUP_RELATIONS,
         )
         .prefetch_related(
             Prefetch(
@@ -365,7 +371,12 @@ def save_bracket(request: Request, tournament_id: int) -> Response:
     )
 
     saved_games = Game.objects.filter(tournament=tournament).select_related(
-        "radiant_team", "dire_team", "winning_team", "next_game", "loser_next_game"
+        "radiant_team",
+        "dire_team",
+        "winning_team",
+        "next_game",
+        "loser_next_game",
+        *GAME_LINEUP_RELATIONS,
     )
     result_serializer = BracketGameSerializer(saved_games, many=True)
 

@@ -26,6 +26,7 @@ from org.models import Organization, OrgUser, OrgUserGameMmr
 from org.permissions import can_view_org_members, has_org_staff_access
 from tournament.models import Game, Tournament
 from tournament.serializers.game import LeagueMatchSerializer
+from tournament.serializers.game_lineup import GAME_LINEUP_RELATIONS
 from user.models import BaseUserProfile, DotaUserProfile
 from user.querysets import with_user_profiles
 
@@ -153,6 +154,7 @@ class LeagueView(viewsets.ModelViewSet):
                 "dire_team",
                 "dire_team__captain",
                 "winning_team",
+                *GAME_LINEUP_RELATIONS,
             )
             .order_by("-pk")
         )

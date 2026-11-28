@@ -6,14 +6,17 @@ from django.db import transaction
 from django.db.models import QuerySet
 
 from app.cache_utils import invalidate_after_commit
+from app.models import CustomUser
 from steam.models import GameMatchSuggestion, Match
 from telemetry.logging import get_logger
-from tournament.models import Game, Team, Tournament
+from tournament.models import Game, Team, TeamState, Tournament
+from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.services.bracket_placement import (
     PlacementRosterConflict,
     apply_bracket_placements,
     tournament_bracket_placements,
 )
+from tournament.services.game_lineup import lock_game_lineup
 
 log = get_logger(__name__)
 
@@ -115,8 +118,42 @@ def _log_link_skipped(game: Game, match: Match, exc: PlacementRosterConflict) ->
     )
 
 
+def _pinned_people(state: TeamState) -> set[int]:
+    payload = state.payload
+    ids = set(payload["member_ids"])
+    if payload["captain_id"] is not None:
+        ids.add(payload["captain_id"])
+    return ids
+
+
+def _pinned_side_steam_ids(game: Game) -> dict[int, set[int]] | None:
+    """Steam IDs of each pinned side's people, by team, when the game has a
+    locked lineup. People without a Steam ID today (or since deleted) count
+    for nothing: this is current identity lookup for the pinned user IDs,
+    never a fallback to today's roster."""
+    if game.active_lineup_id is None:
+        return None
+    revision = game.active_lineup
+    sides = {
+        revision.radiant_team_identity_id: _pinned_people(revision.radiant_state),
+        revision.dire_team_identity_id: _pinned_people(revision.dire_state),
+    }
+    steam = dict(
+        CustomUser.objects.filter(
+            pk__in=set().union(*sides.values()), steamid__isnull=False
+        ).values_list("pk", "steamid")
+    )
+    return {
+        team_id: {steam[pk] for pk in people if pk in steam}
+        for team_id, people in sides.items()
+    }
+
+
 def _get_game_player_steam_ids(game: Game) -> set[int]:
     """Get set of steam_ids for players in both teams of a game."""
+    pinned = _pinned_side_steam_ids(game)
+    if pinned is not None:
+        return set().union(*pinned.values())
     steam_ids: set[int] = set()
 
     if game.radiant_team:
@@ -147,17 +184,30 @@ def _determine_winner_from_match(game: Game, match: Match) -> Team | None:
     if not game.radiant_team or not game.dire_team:
         return None
 
-    # Get steam_ids for each tournament team
-    radiant_team_steam_ids = set(
-        game.radiant_team.members.exclude(steamid__isnull=True).values_list(
-            "steamid", flat=True
+    pinned = _pinned_side_steam_ids(game)
+    if pinned is not None:
+        radiant_team_steam_ids = pinned.get(game.radiant_team_id, set())
+        dire_team_steam_ids = pinned.get(game.dire_team_id, set())
+        if not radiant_team_steam_ids or not dire_team_steam_ids:
+            log.warning(
+                "game_winner_insufficient_evidence",
+                system="steam",
+                subsystem="game_linking",
+                game_id=game.id,
+                lineup_revision_id=str(game.active_lineup_id),
+            )
+            return None
+    else:
+        radiant_team_steam_ids = set(
+            game.radiant_team.members.exclude(steamid__isnull=True).values_list(
+                "steamid", flat=True
+            )
         )
-    )
-    dire_team_steam_ids = set(
-        game.dire_team.members.exclude(steamid__isnull=True).values_list(
-            "steamid", flat=True
+        dire_team_steam_ids = set(
+            game.dire_team.members.exclude(steamid__isnull=True).values_list(
+                "steamid", flat=True
+            )
         )
-    )
 
     # Get players from match grouped by side (using player_slot)
     match_radiant_steam_ids = set(
@@ -222,7 +272,37 @@ def _link_game_to_match(game: Game, match: Match) -> None:
     - game.gameid = match.match_id
     - game.winning_team = determined from match.radiant_win and player positions
     - game.status = "completed"
+
+    A pending game without a lineup lock is pinned first, so the winner is
+    mapped against the recorded lineup rather than a later roster.
     """
+    with transaction.atomic():
+        _pin_before_result(game)
+        _link_locked_game(game, match)
+
+
+def _pin_before_result(game: Game) -> None:
+    if (
+        game.status != "pending"
+        or game.active_lineup_id is not None
+        or game.historical_lineup_status != LineupStatus.LIVE_PREVIEW
+        or game.radiant_team_id is None
+        or game.dire_team_id is None
+        or game.radiant_team_id == game.dire_team_id
+    ):
+        return
+    revision = lock_game_lineup(
+        game.pk,
+        expected_version=game.lineup_version,
+        actor_id=None,
+        kind=LineupKind.AUTOMATIC_START,
+    )
+    game.active_lineup = revision
+    game.lineup_version = revision.version
+    game.historical_lineup_status = LineupStatus.LOCKED
+
+
+def _link_locked_game(game: Game, match: Match) -> None:
     game.gameid = match.match_id
 
     winner = _determine_winner_from_match(game, match)
