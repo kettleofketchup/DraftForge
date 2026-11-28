@@ -47,6 +47,20 @@ class CheckpointKind(models.TextChoices):
     ROSTER_REBUILT = "roster_rebuilt", "Roster rebuilt"
 
 
+class HistoryAvailability(models.TextChoices):
+    CAPTURED = "captured", "Captured"
+    UNAVAILABLE_PRE_CAPTURE = "unavailable_pre_capture", "Unavailable before capture"
+    NOT_PICKED = "not_picked", "Not picked"
+
+
+def round_history_availability(choice_id: int | None, captured: bool) -> str:
+    if choice_id is None:
+        return HistoryAvailability.NOT_PICKED
+    if captured:
+        return HistoryAvailability.CAPTURED
+    return HistoryAvailability.UNAVAILABLE_PRE_CAPTURE
+
+
 class DraftHistoryRun(ImmutableModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     draft_identity_id = models.PositiveIntegerField()
