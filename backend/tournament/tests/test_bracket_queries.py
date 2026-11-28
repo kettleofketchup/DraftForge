@@ -24,8 +24,9 @@ from tournament.serializers.game import BracketGameSerializer
 TEAM_SIZE = 5
 _user_ids = itertools.count(100_000)
 # tournament, league, org, games, lobbies, herodrafts, 3 roster tables,
-# org users, league users, org user game MMRs
-BRACKET_QUERIES = 12
+# org users, league users, org user game MMRs, and one public-display scope
+# check shared by every completed game's pinned lineup
+BRACKET_QUERIES = 13
 # insert missing org users, then reread them with their league users and
 # game MMRs
 ORG_USER_CREATE_QUERIES = 4

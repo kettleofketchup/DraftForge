@@ -12,6 +12,11 @@
 - A deleted game's lobby is closed in dota_lobby before the row goes with it.
 - When a hero draft completes with the other side choice than the lobby was
   created with, the lobby's teams are flipped.
+- A lineup correction that would change an already-sent invitation is
+  refused while the game has an active lobby: a pregame lobby whose teams
+  change is closed and recreated by the game-save receiver above, but a
+  roster recapture for the same teams, or any change once the match is under
+  way, needs the lobby closed first.
 
 Nothing here runs while DOTA_LOBBY_ENABLED is off.
 """
@@ -27,7 +32,8 @@ from lobby import broadcast, services
 from lobby.models import GameLobby
 from lobby.tasks import close_dota_lobby, create_dota_lobby, flip_lobby_sides
 from telemetry.logging import get_logger
-from tournament.models import Game
+from tournament.models import Game, GameLineupRevision
+from tournament.services.game_lineup import LineupError, lineup_correcting
 
 log = get_logger(__name__)
 
@@ -146,3 +152,50 @@ def lobby_on_game_deleted(sender: type, instance: Game, **kwargs: object) -> Non
         transaction.on_commit(
             lambda pk=pk, lobby_id=lobby_id: close_dota_lobby.delay(pk, lobby_id)
         )
+
+
+@receiver(lineup_correcting, dispatch_uid="lobby_lineup_correcting")
+def lobby_on_lineup_correcting(
+    sender: type,
+    game: Game,
+    previous: GameLineupRevision | None,
+    revision: GameLineupRevision,
+    using: str = "default",
+    **kwargs: object,
+) -> None:
+    current = (
+        GameLobby.objects.using(using)
+        .select_for_update()
+        .filter(game_id=game.pk, ended=False)
+        .first()
+    )
+    if current is None:
+        return
+    new_teams = frozenset(
+        {revision.radiant_team_identity_id, revision.dire_team_identity_id}
+    )
+    if new_teams != services.lobby_teams(current):
+        if current.state in services.PREGAME_STATES:
+            return
+    elif previous is not None and (
+        previous.radiant_state_id,
+        previous.dire_state_id,
+    ) == (
+        revision.radiant_state_id,
+        revision.dire_state_id,
+    ):
+        return
+    log.info(
+        "lobby_blocks_lineup_correction",
+        game_id=game.pk,
+        game_lobby_id=current.pk,
+        state=current.state,
+        **_LOG,
+    )
+    raise LineupError(
+        "lineup_active_lobby",
+        "This game has an active lobby with the current lineup. Close the lobby "
+        "before recording a different lineup.",
+        status_code=409,
+        details={"lobby_state": current.state},
+    )

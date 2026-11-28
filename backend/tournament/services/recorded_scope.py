@@ -76,3 +76,17 @@ def recorded_scope_reader(
         return seen[scope]
 
     return can_read
+
+
+def recorded_scope_manager(
+    user: CustomUser | AnonymousUser,
+) -> Callable[[RecordedScope], bool]:
+    """``can_manage_recorded_scope`` memoized per distinct scope for one request."""
+    seen: dict[RecordedScope, bool] = {}
+
+    def can_manage(scope: RecordedScope) -> bool:
+        if scope not in seen:
+            seen[scope] = can_manage_recorded_scope(user, scope)
+        return seen[scope]
+
+    return can_manage

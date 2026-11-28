@@ -21,8 +21,10 @@ from draft.services.hero_chat import (
     repoint_draft_memberships,
     schedule_roster_tenure,
 )
+from draft.services.hero_reset import reset_herodraft
 from telemetry.logging import get_logger
-from tournament.models import Game, Team
+from tournament.models import Game, GameLineupRevision, Team
+from tournament.services.game_lineup import LineupError, lineup_correcting
 
 log = get_logger(__name__)
 
@@ -304,3 +306,84 @@ def _broadcast_draft_event(draft_pk: int, event_type: str, game_id: int) -> None
             herodraft_id=draft_pk,
             error=str(exc),
         )
+
+
+HERODRAFT_UNDERWAY: frozenset[str] = frozenset(
+    {HeroDraftState.DRAFTING, HeroDraftState.PAUSED, HeroDraftState.RESUMING}
+)
+HERODRAFT_FINISHED: frozenset[str] = frozenset(
+    {HeroDraftState.COMPLETED, HeroDraftState.ABANDONED}
+)
+
+
+def _pinned_captains(revision: GameLineupRevision) -> dict[int, int | None]:
+    return {
+        revision.radiant_team_identity_id: revision.radiant_state.payload["captain_id"],
+        revision.dire_team_identity_id: revision.dire_state.payload["captain_id"],
+    }
+
+
+@receiver(lineup_correcting, dispatch_uid="draft_herodraft_lineup_correcting")
+def herodraft_on_lineup_correcting(
+    sender: type,
+    game: Game,
+    previous: GameLineupRevision | None,
+    revision: GameLineupRevision,
+    using: str = "default",
+    **kwargs: object,
+) -> None:
+    """Reset a pregame hero draft the corrected lineup no longer matches.
+
+    Team changes are reset by ``reset_herodraft_on_team_change`` when the game
+    saves; a same-teams correction that changes a side's captain resets here.
+    A draft already under way is never reset by a correction.
+    """
+    draft = (
+        HeroDraft.objects.using(using)
+        .select_for_update()
+        .select_related("game__tournament")
+        .filter(game_id=game.pk)
+        .first()
+    )
+    if draft is None or draft.state in HERODRAFT_FINISHED:
+        return
+    pair_changed = (game.radiant_team_id, game.dire_team_id) != (
+        revision.radiant_team_identity_id,
+        revision.dire_team_identity_id,
+    )
+    if previous is not None:
+        before = _pinned_captains(previous)
+    else:
+        before = dict(
+            Team.objects.using(using)
+            .nocache()
+            .filter(pk__in=[game.radiant_team_id, game.dire_team_id])
+            .values_list("pk", "captain_id")
+        )
+    if not pair_changed and before == _pinned_captains(revision):
+        return
+    if draft.state in HERODRAFT_UNDERWAY:
+        raise LineupError(
+            "lineup_herodraft_in_progress",
+            "This game's hero draft is under way; finish or reset it before "
+            "recording a different lineup.",
+            status_code=409,
+            details={"herodraft_state": draft.state},
+        )
+    if pair_changed:
+        return
+    reset_herodraft(draft)
+    log.info(
+        "herodraft_reset_on_lineup_correction",
+        system="herodraft",
+        subsystem="signals",
+        game_id=game.pk,
+        herodraft_id=draft.pk,
+        revision_id=str(revision.pk),
+    )
+    invalidate_after_commit(draft)
+    draft_pk, game_pk = draft.pk, game.pk
+    transaction.on_commit(
+        lambda: _broadcast_draft_event(draft_pk, "draft_reset", game_pk),
+        robust=True,
+    )

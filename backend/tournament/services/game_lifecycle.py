@@ -179,6 +179,14 @@ def append_lineup_revision(
             "Lineup teams must belong to this game's tournament.",
             details={"team_ids": foreign},
         )
+    if previous_id is None and version > 1:
+        # A released pin still precedes the next revision in the chain.
+        previous_id = (
+            GameLineupRevision.objects.using(using)
+            .filter(game_identity_id=game_id, version=version - 1)
+            .values_list("pk", flat=True)
+            .get()
+        )
     states = ensure_current_team_states(teams, using=using, action="lineup_capture")
     organization_id, league_id, scope_tournament_id = _game_scope(game_id, using)
     revision = GameLineupRevision.objects.using(using).create(
@@ -215,6 +223,25 @@ def _identity(
     if new_fk is not None:
         return new_fk
     return old_identity if old_fk is None else None
+
+
+def _releases_lobby_lock(
+    active_id: object | None, old_status: str, new_status: str, using: str
+) -> bool:
+    """A pending game's automatic lobby lock gives way to a bracket team change.
+
+    Auto lobbies lock every eligible pending game, and the lobby receivers
+    close and recreate a pregame lobby whose teams change. The released
+    revision stays in the game's history; staff locks and corrections still
+    require a correction.
+    """
+    if active_id is None or old_status != "pending" or new_status != "pending":
+        return False
+    return (
+        GameLineupRevision.objects.using(using)
+        .filter(pk=active_id, kind=LineupKind.LOBBY_LOCK)
+        .exists()
+    )
 
 
 def save_game_transition(
@@ -271,6 +298,18 @@ def save_game_transition(
         lineup_status = persisted["historical_lineup_status"]
         pair = (new["radiant_team"], new["dire_team"])
         old_pair = (persisted["radiant_team_id"], persisted["dire_team_id"])
+        if pair != old_pair and _releases_lobby_lock(
+            active_id, persisted["status"], status, db
+        ):
+            log.info(
+                "game_lineup_lobby_lock_released",
+                system="bracket",
+                subsystem="lineup",
+                game_id=game.pk,
+                revision_id=str(active_id),
+            )
+            active_id = None
+            lineup_status = LineupStatus.LIVE_PREVIEW
         if pair != old_pair and (
             active_id is not None or persisted["status"] in STARTED_STATUSES
         ):
