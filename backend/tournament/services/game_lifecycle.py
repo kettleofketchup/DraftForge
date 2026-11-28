@@ -1,0 +1,350 @@
+from __future__ import annotations
+
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from importlib import import_module
+from threading import get_ident
+from typing import TYPE_CHECKING, Any
+
+from django.apps import apps
+from django.core.exceptions import FieldDoesNotExist
+from django.db import connections, router, transaction
+from django.db.backends.base.base import BaseDatabaseWrapper
+from rest_framework.exceptions import APIException
+
+from telemetry.logging import get_logger
+from tournament.models.game_lineup import (
+    GameLineupRevision,
+    LineupKind,
+    LineupStatus,
+)
+from tournament.services.team_state_recording import ensure_current_team_states
+
+if TYPE_CHECKING:
+    from tournament.models import Game
+
+log = get_logger(__name__)
+
+SIDE_FIELDS: frozenset[str] = frozenset({"radiant_team", "dire_team", "winning_team"})
+LIFECYCLE_FIELDS: frozenset[str] = frozenset(
+    {
+        "active_lineup",
+        "lineup_version",
+        "historical_lineup_status",
+        "radiant_team_identity_id",
+        "dire_team_identity_id",
+        "winning_team_identity_id",
+    }
+)
+TRACKED_GAME_FIELDS: frozenset[str] = SIDE_FIELDS | LIFECYCLE_FIELDS | {"status"}
+STARTED_STATUSES: frozenset[str] = frozenset({"live", "completed"})
+_PERSISTED_COLUMNS: tuple[str, ...] = (
+    "status",
+    "radiant_team_id",
+    "dire_team_id",
+    "winning_team_id",
+    "active_lineup_id",
+    "lineup_version",
+    "historical_lineup_status",
+    "radiant_team_identity_id",
+    "dire_team_identity_id",
+    "winning_team_identity_id",
+)
+
+
+class LineupError(APIException):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        status_code: int = 400,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.code = code
+        self.status_code = status_code
+        body: dict[str, Any] = {"error": message, "code": code}
+        if details:
+            body["details"] = details
+        super().__init__(detail=body, code=code)
+
+
+@dataclass(frozen=True)
+class _RowWriteOwner:
+    using: str
+    connection: BaseDatabaseWrapper
+    thread_id: int = field(default_factory=get_ident)
+
+
+_row_owner: ContextVar[_RowWriteOwner | None] = ContextVar(
+    "game_row_write_owner", default=None
+)
+
+
+@contextmanager
+def _owned_row_writes(using: str) -> Iterator[None]:
+    token = _row_owner.set(_RowWriteOwner(using, connections[using]))
+    try:
+        yield
+    finally:
+        _row_owner.reset(token)
+
+
+def game_row_writes_owned(using: str) -> bool:
+    owner = _row_owner.get()
+    return (
+        owner is not None
+        and owner.using == using
+        and owner.thread_id == get_ident()
+        and owner.connection is connections[using]
+    )
+
+
+def field_names(names: Collection[str]) -> set[str]:
+    Game = apps.get_model("tournament", "Game")
+    resolved: set[str] = set()
+    for name in names:
+        try:
+            resolved.add(Game._meta.get_field(name).name)
+        except FieldDoesNotExist:
+            resolved.add(name)
+    return resolved
+
+
+def _save_game_row(game: Game, using: str, **kwargs: Any) -> None:
+    with _owned_row_writes(using):
+        game.save(using=using, **kwargs)
+
+
+def _game_scope(game_id: int, using: str) -> tuple[int | None, int | None, int | None]:
+    # team_state_payload imports Team, which imports this module through Game.
+    owner = import_module("tournament.services.team_state_payload").owning_organization
+    row = (
+        apps.get_model("tournament", "Game")
+        .objects.using(using)
+        .nocache()
+        .filter(pk=game_id)
+        .annotate(owner=owner("tournament"))
+        .values(
+            "tournament_id",
+            "tournament__league_id",
+            "league_id",
+            "league__organization_id",
+            "owner",
+        )
+        .get()
+    )
+    if row["tournament_id"] is not None:
+        return row["owner"], row["tournament__league_id"], row["tournament_id"]
+    return row["league__organization_id"], row["league_id"], None
+
+
+def append_lineup_revision(
+    game_id: int,
+    *,
+    tournament_id: int | None,
+    radiant_team_id: int | None,
+    dire_team_id: int | None,
+    previous_id: object | None,
+    version: int,
+    kind: str,
+    actor_id: int | None = None,
+    reason: str = "",
+    using: str = "default",
+) -> GameLineupRevision:
+    if radiant_team_id is None or dire_team_id is None:
+        raise LineupError(
+            "lineup_requires_both_teams", "Both sides need a team to lock a lineup."
+        )
+    if radiant_team_id == dire_team_id:
+        raise LineupError(
+            "lineup_requires_both_teams", "A lineup needs two different teams."
+        )
+    Team = apps.get_model("tournament", "Team")
+    teams = list(
+        Team.objects.using(using)
+        .nocache()
+        .filter(pk__in=[radiant_team_id, dire_team_id])
+    )
+    if len(teams) != 2:
+        raise LineupError(
+            "lineup_requires_both_teams", "Both sides need an existing team."
+        )
+    foreign = sorted(t.pk for t in teams if t.tournament_id != tournament_id)
+    if tournament_id is not None and foreign:
+        raise LineupError(
+            "team_not_in_tournament",
+            "Lineup teams must belong to this game's tournament.",
+            details={"team_ids": foreign},
+        )
+    states = ensure_current_team_states(teams, using=using, action="lineup_capture")
+    organization_id, league_id, scope_tournament_id = _game_scope(game_id, using)
+    revision = GameLineupRevision.objects.using(using).create(
+        game_identity_id=game_id,
+        tournament_id=scope_tournament_id,
+        league_id=league_id,
+        organization_id=organization_id,
+        version=version,
+        previous_id=previous_id,
+        kind=kind,
+        radiant_state=states[radiant_team_id],
+        dire_state=states[dire_team_id],
+        radiant_team_identity_id=radiant_team_id,
+        dire_team_identity_id=dire_team_id,
+        actor_id=actor_id,
+        reason=reason,
+    )
+    log.info(
+        "game_lineup_recorded",
+        system="bracket",
+        subsystem="lineup",
+        game_id=game_id,
+        tournament_id=scope_tournament_id,
+        revision_id=str(revision.pk),
+        version=version,
+        kind=kind,
+    )
+    return revision
+
+
+def _identity(
+    new_fk: int | None, old_fk: int | None, old_identity: int | None
+) -> int | None:
+    if new_fk is not None:
+        return new_fk
+    return old_identity if old_fk is None else None
+
+
+def save_game_transition(
+    game: Game,
+    *,
+    update_fields: Collection[str] | None = None,
+    using: str | None = None,
+    **save_kwargs: Any,
+) -> None:
+    db = using or router.db_for_write(type(game), instance=game)
+    fields = None if update_fields is None else field_names(update_fields)
+    with transaction.atomic(using=db):
+        persisted: dict[str, Any] | None = None
+        if not game._state.adding and game.pk is not None:
+            persisted = (
+                type(game)
+                .objects.using(db)
+                .nocache()
+                .select_for_update()
+                .filter(pk=game.pk)
+                .values(*_PERSISTED_COLUMNS)
+                .first()
+            )
+        if persisted is None:
+            if game.historical_lineup_status != LineupStatus.UNKNOWN_PRE_ROLLOUT:
+                game.historical_lineup_status = LineupStatus.LIVE_PREVIEW
+            game.active_lineup_id = None
+            game.lineup_version = 0
+            for side in SIDE_FIELDS:
+                setattr(game, f"{side}_identity_id", getattr(game, f"{side}_id"))
+            pending = game.status
+            if pending not in STARTED_STATUSES:
+                _save_game_row(game, db, **save_kwargs)
+                return
+            game.status = "pending"
+            _save_game_row(game, db, **save_kwargs)
+            game.status = pending
+            persisted = {name: getattr(game, name) for name in _PERSISTED_COLUMNS}
+            fields = {"status"}
+            update_fields = ["status"]
+
+        def written(name: str) -> bool:
+            return fields is None or name in fields
+
+        new = {
+            name: getattr(game, f"{name}_id")
+            if written(name)
+            else persisted[f"{name}_id"]
+            for name in SIDE_FIELDS
+        }
+        status = game.status if written("status") else persisted["status"]
+        active_id = persisted["active_lineup_id"]
+        version = persisted["lineup_version"]
+        lineup_status = persisted["historical_lineup_status"]
+        pair = (new["radiant_team"], new["dire_team"])
+        old_pair = (persisted["radiant_team_id"], persisted["dire_team_id"])
+        if pair != old_pair and (
+            active_id is not None or persisted["status"] in STARTED_STATUSES
+        ):
+            raise LineupError(
+                "lineup_correction_required",
+                "This game's lineup is recorded; correct it instead of reassigning teams.",
+                details={"game_id": game.pk},
+            )
+        if (
+            active_id is None
+            and lineup_status
+            in (LineupStatus.LIVE_PREVIEW, LineupStatus.NO_COMPLETE_LINEUP)
+            and status in STARTED_STATUSES
+            and persisted["status"] not in STARTED_STATUSES
+        ):
+            if None in pair or pair[0] == pair[1]:
+                lineup_status = LineupStatus.NO_COMPLETE_LINEUP
+            else:
+                revision = append_lineup_revision(
+                    game.pk,
+                    tournament_id=game.tournament_id,
+                    radiant_team_id=pair[0],
+                    dire_team_id=pair[1],
+                    previous_id=None,
+                    version=version + 1,
+                    kind=(
+                        LineupKind.AUTOMATIC_START
+                        if status == "live"
+                        else LineupKind.UNPLAYED_RESULT
+                    ),
+                    using=db,
+                )
+                active_id, version = revision.pk, revision.version
+                lineup_status = LineupStatus.LOCKED
+        elif lineup_status == LineupStatus.NO_COMPLETE_LINEUP and status == "pending":
+            lineup_status = LineupStatus.LIVE_PREVIEW
+        game.active_lineup_id = active_id
+        game.lineup_version = version
+        game.historical_lineup_status = lineup_status
+        for side in SIDE_FIELDS:
+            setattr(
+                game,
+                f"{side}_identity_id",
+                _identity(
+                    new[side],
+                    persisted[f"{side}_id"],
+                    persisted[f"{side}_identity_id"],
+                ),
+            )
+        save_kwargs.pop("force_insert", None)
+        _save_game_row(
+            game,
+            db,
+            update_fields=(
+                None if fields is None else sorted(fields | LIFECYCLE_FIELDS)
+            ),
+            **save_kwargs,
+        )
+
+
+def set_game_lineup(
+    game: Game,
+    *,
+    revision: GameLineupRevision,
+    using: str,
+    update_fields: Collection[str] = (),
+) -> None:
+    game.active_lineup = revision
+    game.lineup_version = revision.version
+    game.historical_lineup_status = LineupStatus.LOCKED
+    for side in SIDE_FIELDS:
+        side_id = getattr(game, f"{side}_id")
+        if side_id is not None:
+            setattr(game, f"{side}_identity_id", side_id)
+    _save_game_row(
+        game, using, update_fields=sorted(set(update_fields) | LIFECYCLE_FIELDS)
+    )
