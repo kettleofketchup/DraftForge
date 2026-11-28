@@ -245,7 +245,7 @@ class ClaimRequestViewSet(
         self, claimer: CustomUser, target_user: CustomUser, *, actor: SignupActor
     ) -> None:
         with team_state_change(
-            team_ids_for_people([claimer.pk, target_user.pk]),
+            lambda: team_ids_for_people([claimer.pk, target_user.pk]),
             actor_id=actor.user.pk if actor.user else None,
             reason="Profile claim merge",
         ):

@@ -203,6 +203,7 @@ def _run_post(
         if reverse
         else Team.objects.using(using).nocache().filter(pk=instance.pk).first()
     )
+    emptied = False
     if action == "post_remove" and current is not None:
         if reverse:
             removed = changed - set(
@@ -219,11 +220,12 @@ def _run_post(
             _tournament_signals().handle_team_member_removal(
                 sender, current, action, removed, reverse=reverse, using=using
             )
-            if not reverse and current.pk is None:
-                instance.pk = None
+            emptied = not reverse and current.pk is None
     tenure = _tenure_handler()
     if tenure is not None:
         tenure(sender, instance, action, changed, reverse=reverse, using=using)
+    if emptied:
+        instance.pk = None
 
 
 @contextmanager

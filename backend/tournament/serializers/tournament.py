@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db import transaction
 from rest_framework import serializers
 
@@ -13,6 +15,7 @@ from org.models import OrgUser
 from telemetry.logging import get_logger
 from tournament.choices import GameMode
 from tournament.models import Team, TeamLog, Tournament
+from tournament.models.team_log import TeamLogAction, TeamLogVia
 from tournament.serializers.draft import (
     DraftOptionsSerializer,
     DraftSerializerSlim,
@@ -76,6 +79,45 @@ class TournamentListSerializer(serializers.ModelSerializer):
         )
 
 
+MECHANICAL_TEAM_LOG_ACTIONS: tuple[str, ...] = (
+    TeamLogAction.CREATION,
+    TeamLogAction.ROLLOUT_BASELINE,
+    TeamLogAction.CAPTURE_REFRESH,
+)
+RATING_PAYLOAD_KEYS: frozenset[str] = frozenset(
+    {"rating_context", "draft_mmr_by_user_id", "total_draft_mmr"}
+)
+
+
+def _without_ratings(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value for key, value in payload.items() if key not in RATING_PAYLOAD_KEYS
+    }
+
+
+def _is_rating_only_log(log: TeamLog) -> bool:
+    if log.action != TeamLogAction.STATE_CHANGE or log.via != TeamLogVia.SYSTEM:
+        return False
+    before = (log.details or {}).get("before")
+    after = (log.details or {}).get("after")
+    return (
+        isinstance(before, dict)
+        and isinstance(after, dict)
+        and bool(before)
+        and _without_ratings(before) == _without_ratings(after)
+    )
+
+
+def _has_substantive_history(team: Team) -> bool:
+    logs = (
+        TeamLog.objects.nocache()
+        .filter(team=team)
+        .exclude(action__in=MECHANICAL_TEAM_LOG_ACTIONS)
+        .only("action", "via", "details")
+    )
+    return any(not _is_rating_only_log(log) for log in logs)
+
+
 def _is_pre_draft_team(team: Team) -> bool:
     """Captain-only, with no placement, games, drafts or history."""
     return (
@@ -83,10 +125,7 @@ def _is_pre_draft_team(team: Team) -> bool:
         and not team.members.nocache().exclude(pk=team.captain_id).exists()
         and not team.dropin_members.nocache().exists()
         and not team.left_members.nocache().exists()
-        and not TeamLog.objects.nocache()
-        .filter(team=team)
-        .exclude(action__in=["creation", "rollout_baseline"])
-        .exists()
+        and not _has_substantive_history(team)
         and not team_references([team])
     )
 

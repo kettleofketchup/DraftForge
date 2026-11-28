@@ -188,7 +188,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
     # (some relations moved, both accounts still alive). (select_for_update is
     # a no-op on this project's SQLite, so atomicity is what guards us here.)
     with team_state_change(
-        team_ids_for_people([keep.pk, drop.pk]), reason="Discord account merge"
+        lambda: team_ids_for_people([keep.pk, drop.pk]), reason="Discord account merge"
     ):
         handle_credential_owner_loss(drop)
         keep_org_users = {

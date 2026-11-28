@@ -12,10 +12,14 @@ from events.tests.actors import SYSTEM
 from league.models import League, LeagueUser
 from org.models import Organization, OrgUser
 from org.views import ClaimRequestViewSet
+from tests.populate.utils import ensure_org_user
 from tournament.management.commands import sync_prod_tournaments
 from tournament.models import Game, Team, TeamLog, TeamState, Tournament
 from tournament.models.team_log import TeamLogAction
-from tournament.serializers.tournament import delete_pre_draft_captain_teams
+from tournament.serializers.tournament import (
+    _is_pre_draft_team,
+    delete_pre_draft_captain_teams,
+)
 from tournament.services.bracket_placement import apply_bracket_placements
 from tournament.services.team_state_recording import team_state_change
 from tournament.tests.test_prod_tournament_commands import (
@@ -180,6 +184,71 @@ class DeletionWritePathTests(WritePathFixture):
         self.assertEqual(row.before_state_id, before.pk)
         self.assertIsNone(row.after_state_id)
         self.assertNotEqual(row.reason, "")
+
+
+class RatingDriftPruningTests(TestCase):
+    def setUp(self) -> None:
+        self.staff = CustomUser.objects.create_superuser(
+            username="drift_staff", password="x"
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        org = Organization.objects.create(name="Drift Org")
+        self.tournament = Tournament.objects.create(
+            name="Drift Cup",
+            date_played=timezone.now(),
+            league=League.objects.create(name="Drift League", organization=org),
+        )
+        self.captain = CustomUser.objects.create_user(username="drift_captain")
+        self.other = CustomUser.objects.create_user(username="drift_other")
+        self.late = CustomUser.objects.create_user(username="drift_late")
+        ensure_org_user(self.captain, org, mmr=3000)
+        self.tournament.users.add(self.captain, self.other)
+        with team_state_change([]):
+            self.team = Team.objects.create(
+                tournament=self.tournament, name="Drift", captain=self.captain
+            )
+            self.team.members.add(self.captain)
+        ensure_org_user(self.captain, org, mmr=4200)
+        self.tournament.users.add(self.late)
+        self.assertIn(
+            TeamLogAction.CAPTURE_REFRESH,
+            TeamLog.objects.filter(team=self.team).values_list("action", flat=True),
+        )
+        self.before = states(self.team.pk)[-1]
+
+    def test_rating_capture_keeps_team_pre_draft(self) -> None:
+        self.assertTrue(_is_pre_draft_team(self.team))
+
+        delete_pre_draft_captain_teams(self.tournament, {self.captain.pk})
+
+        self.assert_pruned()
+
+    def assert_pruned(self) -> None:
+        team_id = self.team.pk
+        self.assertFalse(Team.objects.filter(pk=team_id).exists())
+        row = TeamLog.objects.filter(team_snapshot_id=team_id).latest("pk")
+        self.assertEqual(row.action, TeamLogAction.TEAM_DELETED)
+        self.assertEqual(row.before_state_id, self.before.pk)
+        self.assertIsNone(row.after_state_id)
+
+    def test_member_removal_prunes_team_after_rating_capture(self) -> None:
+        response = self.client.delete(
+            f"/api/tournaments/{self.tournament.pk}/members/{self.captain.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assert_pruned()
+
+    def test_tournament_update_prunes_team_after_rating_capture(self) -> None:
+        response = self.client.patch(
+            f"/api/tournaments/{self.tournament.pk}/",
+            {"user_ids": [self.other.pk, self.late.pk]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assert_pruned()
 
 
 class PlacementWritePathTests(WritePathFixture):
