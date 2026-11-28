@@ -47,16 +47,20 @@ def draft_round_prefetch(prefix: str, fresh: bool) -> Prefetch:
     return Prefetch(f"{prefix}draft_rounds", queryset=rounds_qs)
 
 
-def tournament_state_queryset(*, fresh: bool) -> QuerySet[Tournament]:
-    game_prefetches: list[Prefetch] = [
+def game_prefetches(path: str, fresh: bool) -> list[Prefetch]:
+    prefetches: list[Prefetch] = [
         Prefetch(
-            "games",
+            path,
             queryset=qs(Game, fresh).select_related(*GAME_LINEUP_RELATIONS),
         ),
-        Prefetch("games__herodraft", queryset=qs(HeroDraft, fresh)),
+        Prefetch(f"{path}__herodraft", queryset=qs(HeroDraft, fresh)),
     ]
     for rel in _GAME_TEAM_RELATIONS:
-        game_prefetches.extend(team_prefetches(f"games__{rel}", fresh))
+        prefetches.extend(team_prefetches(f"{path}__{rel}", fresh))
+    return prefetches
+
+
+def tournament_state_queryset(*, fresh: bool) -> QuerySet[Tournament]:
     return qs(Tournament, fresh).prefetch_related(
         *tournament_prefetches("", fresh),
         Prefetch("league__admins", queryset=qs(CustomUser, fresh)),
@@ -69,5 +73,5 @@ def tournament_state_queryset(*, fresh: bool) -> QuerySet[Tournament]:
         ),
         Prefetch("draft", queryset=qs(Draft, fresh)),
         draft_round_prefetch("draft__", fresh),
-        *game_prefetches,
+        *game_prefetches("games", fresh),
     )

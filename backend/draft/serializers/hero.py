@@ -71,11 +71,8 @@ PinnedSides = dict[int, tuple[TeamState, list[CustomUser]]]
 
 
 def _pinned_ids(state: TeamState) -> list[int]:
-    payload = state.payload
-    ids = set(payload["member_ids"])
-    if payload["captain_id"] is not None:
-        ids.add(payload["captain_id"])
-    return sorted(ids)
+    """Pinned members, by the live ``members`` rule: the captain only when a member."""
+    return sorted(state.payload["member_ids"])
 
 
 def pinned_sides(draft: HeroDraft, context: dict[str, Any]) -> PinnedSides:

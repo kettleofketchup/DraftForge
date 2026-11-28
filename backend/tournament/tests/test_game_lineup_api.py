@@ -1,15 +1,18 @@
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from tournament.models import Game, GameLineupRevision
 from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.models.team_log import TeamLogVia
-from tournament.services.game_lineup import lock_game_lineup
+from tournament.services.game_lineup import correct_game_lineup, lock_game_lineup
 from tournament.services.team_management import rename
 from tournament.tests.game_lineup_fixtures import LineupFixture, latest_state
 
-PRIVATE_KEYS = {"actor_id", "reason"}
+PRIVATE_KEYS = {"actor_id", "reason", "password"}
+LINEUP_TABLES = ("tournament_gamelineuprevision", "tournament_teamstate")
 
 
 def _keys(value: object) -> set[str]:
@@ -184,3 +187,103 @@ class PinnedGameDisplayTests(TestCase):
         self.assertFalse(lineup["available"])
         self.assertIsNone(lineup["active_revision_id"])
         self.assertIsNone(lineup["radiant"])
+
+    def test_game_and_tournament_lineups_omit_private_fields(self) -> None:
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        correct_game_lineup(
+            self.game.pk,
+            expected_version=1,
+            actor_id=self.fx.staff.pk,
+            reason="Private correction note",
+        )
+        detail = self.client.get(f"/api/games/{self.game.pk}/").json()
+        listing = self.client.get("/api/games/").json()
+        tournament = self.client.get(f"/api/tournaments/{self.fx.tournament.pk}/")
+        self.assertEqual(tournament.status_code, 200, tournament.content)
+        lineups = [
+            detail["lineup"],
+            *(game["lineup"] for game in listing),
+            *(game["lineup"] for game in tournament.json()["games"]),
+        ]
+        self.assertEqual(len(lineups), 3)
+        for lineup in lineups:
+            self.assertTrue(lineup["available"])
+            self.assertEqual(lineup["version"], 2)
+            self.assertFalse(_keys(lineup) & PRIVATE_KEYS)
+            self.assertNotIn("Private correction note", str(lineup))
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class PinnedGameLoaderQueryTests(TestCase):
+    """Pinned lineups load with their games, whatever the number of games."""
+
+    def setUp(self) -> None:
+        self.fx = LineupFixture("glq")
+        self.client = APIClient()
+
+    def add_games(self, count: int) -> None:
+        for _ in range(count):
+            game = self.fx.game()
+            lock_game_lineup(game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+            Game.objects.filter(pk=game.pk).update(
+                status="completed", winning_team=self.fx.teams[0]
+            )
+
+    def lineup_queries(self, path: str) -> int:
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, response.content)
+        return sum(
+            1
+            for query in queries.captured_queries
+            if any(f'FROM "{table}"' in query["sql"] for table in LINEUP_TABLES)
+        )
+
+    def total_queries(self, path: str) -> int:
+        """Queries of a repeat read, after the first read's one-off row setup."""
+        self.client.get(path)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, response.content)
+        return len(queries)
+
+    def test_tournament_detail_does_not_grow_with_pinned_games(self) -> None:
+        path = f"/api/tournaments/{self.fx.tournament.pk}/"
+        self.add_games(1)
+        one = self.total_queries(path)
+        self.add_games(4)
+        self.assertEqual(self.total_queries(path), one)
+        self.assertEqual(self.lineup_queries(path), 0)
+
+    def test_tournament_list_does_not_grow_with_pinned_games(self) -> None:
+        path = "/api/tournaments/"
+        self.add_games(1)
+        one = self.total_queries(path)
+        self.add_games(4)
+        self.assertEqual(self.total_queries(path), one)
+
+    def test_game_list_and_detail_join_pinned_lineups(self) -> None:
+        self.add_games(5)
+        self.assertEqual(self.lineup_queries("/api/games/"), 0)
+        game = Game.objects.order_by("pk").first()
+        self.assertEqual(self.lineup_queries(f"/api/games/{game.pk}/"), 0)
+
+    def test_advance_winner_response_joins_pinned_lineup(self) -> None:
+        game = self.fx.game()
+        lock_game_lineup(game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        self.client.force_authenticate(self.fx.staff)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(
+                f"/api/bracket/games/{game.pk}/advance-winner/",
+                {"winner": "radiant"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["lineup"]["winner_side"], "radiant")
+        lineup_selects = [
+            q
+            for q in queries.captured_queries
+            if q["sql"].startswith("SELECT")
+            and any(f'FROM "{table}"' in q["sql"] for table in LINEUP_TABLES)
+        ]
+        self.assertEqual(lineup_selects, [])

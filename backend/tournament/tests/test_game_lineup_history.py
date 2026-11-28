@@ -124,6 +124,31 @@ class GameLineupHistoryTests(TestCase):
             self.get(f"revisions/{self.v1.pk}/", self.a_staff).status_code, 200
         )
 
+    def test_deleted_game_forged_cursor_is_404_for_non_staff(self) -> None:
+        correct_game_lineup(
+            self.game.pk,
+            expected_version=2,
+            actor_id=self.a_staff.pk,
+            reason="Third",
+        )
+        Game.objects.filter(pk=self.game.pk).delete()
+        forged = encode_cursor(self.game.pk, 3)
+        for user in (None, self.b_staff):
+            response = self.get(f"history/?limit=1&cursor={forged}", user)
+            self.assertEqual(response.status_code, 404)
+        staff = self.get(f"history/?limit=1&cursor={forged}", self.a_staff).json()
+        self.assertEqual([r["version"] for r in staff["revisions"]], [2])
+        self.assertEqual(staff["next_cursor"], encode_cursor(self.game.pk, 2))
+
+    def test_denied_page_has_no_continuation_cursor(self) -> None:
+        self.fx.tournament.league = self.league_b
+        self.fx.tournament.save(update_fields=["league"])
+        body = self.get("history/?limit=1").json()
+        self.assertEqual(body["revisions"], [])
+        self.assertIsNone(body["next_cursor"])
+        staff = self.get("history/?limit=1", self.a_staff).json()
+        self.assertEqual(staff["next_cursor"], encode_cursor(self.game.pk, 2))
+
     def test_moved_tournament_hides_old_scope_from_new_owner(self) -> None:
         self.fx.tournament.league = self.league_b
         self.fx.tournament.save(update_fields=["league"])
@@ -175,3 +200,26 @@ class GameLineupHistoryTests(TestCase):
 
         self.assertEqual(count(1), count(7))
         self.assertLessEqual(count(7), 8)
+
+    def test_response_size_is_bounded_by_page(self) -> None:
+        for version in range(3, 13):
+            correct_game_lineup(
+                self.game.pk,
+                expected_version=version - 1,
+                actor_id=self.a_staff.pk,
+                reason=f"again {version}",
+            )
+
+        def size(limit: int) -> int:
+            self.client.force_authenticate(None)
+            response = self.client.get(
+                f"/api/game/{self.game.pk}/lineup/history/?limit={limit}"
+            )
+            self.assertEqual(len(response.json()["revisions"]), limit)
+            return len(response.content)
+
+        one, five, twelve = size(1), size(5), size(12)
+        per_revision = (twelve - one) / 11
+        self.assertLessEqual(five, one + 4 * per_revision * 1.25)
+        self.assertLess(per_revision, 2048)
+        self.assertLess(twelve, 12 * one)

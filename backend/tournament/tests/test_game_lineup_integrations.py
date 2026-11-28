@@ -1,3 +1,5 @@
+from datetime import datetime, time
+from datetime import timezone as dt_timezone
 from unittest import mock
 
 from django.test import TestCase, override_settings
@@ -12,9 +14,13 @@ from lobby import services as lobby_services
 from lobby.events import release_game
 from lobby.models import GameLobby
 from lobby.tests.helpers import lobby_settings, make_game, make_user
-from steam.functions.game_linking import _link_game_to_match
-from steam.models import Match, PlayerMatchStats
-from tournament.models import Game, GameLineupRevision
+from steam.functions.game_linking import (
+    _link_game_to_match,
+    auto_link_matches_for_tournament,
+    check_match_for_games,
+)
+from steam.models import GameMatchSuggestion, Match, PlayerMatchStats
+from tournament.models import Game, GameLineupRevision, Team, Tournament
 from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.models.team_log import TeamLogVia
 from tournament.services.game_lifecycle import LineupError
@@ -179,6 +185,48 @@ class LobbyLineupTests(TestCase):
         )
         self.assertEqual(revision.version, 2)
 
+    def test_correction_ignores_leftover_lobby_while_lobbies_disabled(
+        self, *_: object
+    ) -> None:
+        lobby_services.claim_lobby(self.game.pk)
+        self.game.radiant_team.members.add(make_user())
+        with self.settings(DOTA_LOBBY_ENABLED=False):
+            revision = correct_game_lineup(
+                self.game.pk,
+                expected_version=1,
+                actor_id=self.staff.pk,
+                reason="Recapture roster",
+            )
+        self.assertEqual(revision.version, 2)
+
+    def test_lobby_and_bracket_broadcasts_omit_private_fields(self, *_: object) -> None:
+        replacement = make_game(self.game.tournament).radiant_team
+        with (
+            mock.patch("lobby.broadcast.send") as lobby_send,
+            mock.patch("tournament.broadcast.send") as bracket_send,
+        ):
+            with self.captureOnCommitCallbacks(execute=True):
+                lobby_services.queue_create(self.game)
+            lobby = GameLobby.objects.get(game=self.game, ended=False)
+            password = lobby.password
+            with self.captureOnCommitCallbacks(execute=True):
+                correct_game_lineup(
+                    self.game.pk,
+                    expected_version=1,
+                    actor_id=self.staff.pk,
+                    reason="Private correction note",
+                    radiant_team_id=replacement.pk,
+                )
+        lobby_messages = [m for call in lobby_send.call_args_list for m in call.args[1]]
+        bracket_messages = [call.args[1] for call in bracket_send.call_args_list]
+        self.assertTrue(lobby_messages)
+        self.assertTrue(bracket_messages)
+        messages = [*lobby_messages, *bracket_messages]
+        self.assertFalse(_keys(messages) & FORBIDDEN_KEYS)
+        self.assertNotIn("Private correction note", str(messages))
+        if password:
+            self.assertNotIn(password, str(messages))
+
     def test_pregame_lobby_team_change_uses_existing_recreate_flow(
         self, *_: object
     ) -> None:
@@ -231,6 +279,21 @@ class HeroDraftLineupTests(TestCase):
         self.assertEqual(side["captain"]["pk"], team.captain_id)
         self.assertEqual(data["lineup"]["active_revision_id"], str(revision.pk))
         self.assertFalse(_keys(data) & FORBIDDEN_KEYS)
+
+    def test_pinned_members_follow_the_live_captain_rule(self) -> None:
+        captain = CustomUser.objects.create_user(username="hdl-outside-cap")
+        team = Team.objects.create(
+            name="hdl outside", tournament=self.fx.tournament, captain=captain
+        )
+        team.members.add(self.fx.members[2])
+        game = self.fx.game(radiant_team=team, position=2)
+        draft = new_herodraft_for_game(game)
+        lock_game_lineup(game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        data = HeroDraftSerializer(herodraft_state_queryset().get(pk=draft.pk)).data
+        side = self._team(data, team.pk)
+        self.assertEqual([m["pk"] for m in side["members"]], [self.fx.members[2].pk])
+        self.assertEqual(side["pinned_member_ids"], [self.fx.members[2].pk])
+        self.assertEqual(side["pinned_captain_id"], captain.pk)
 
     def test_captain_change_resets_pregame_draft(self) -> None:
         lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
@@ -373,3 +436,72 @@ class SteamLineupTests(TestCase):
         game = _fresh(self.game)
         self.assertEqual((game.active_lineup_id, game.lineup_version), (lock_id, 1))
         self.assertEqual(game.historical_lineup_status, LineupStatus.LOCKED)
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class SteamAutoLinkLineupErrorTests(TestCase):
+    def setUp(self) -> None:
+        self.fx = LineupFixture("sle")
+        self.games = [self.fx.game(), self.fx.game(position=2)]
+        self.steam_ids = {76561198300000000 + n for n in range(10)}
+        self.match = Match.objects.create(
+            match_id=9_100_000,
+            radiant_win=True,
+            duration=1800,
+            start_time=int(timezone.now().timestamp()),
+            game_mode=2,
+            lobby_type=1,
+        )
+        for slot, steam_id in enumerate(sorted(self.steam_ids)):
+            PlayerMatchStats.objects.create(
+                match=self.match,
+                steam_id=steam_id,
+                hero_id=slot + 1,
+                kills=0,
+                deaths=0,
+                assists=0,
+                gold_per_min=0,
+                xp_per_min=0,
+                last_hits=0,
+                denies=0,
+                hero_damage=0,
+                tower_damage=0,
+                hero_healing=0,
+                player_slot=slot if slot < 5 else 128 + slot - 5,
+            )
+        played = datetime.fromtimestamp(self.match.start_time, tz=dt_timezone.utc)
+        Tournament.objects.filter(pk=self.fx.tournament.pk).update(
+            date_played=datetime.combine(
+                played.date(), time.min, tzinfo=dt_timezone.utc
+            )
+        )
+        self.stale = LineupError(
+            "stale_lineup_version", "Stale lineup version", status_code=409
+        )
+
+    def _patches(self, link: mock.Mock) -> tuple[object, object]:
+        return (
+            mock.patch(
+                "steam.functions.game_linking._get_game_player_steam_ids",
+                return_value=self.steam_ids,
+            ),
+            mock.patch("steam.functions.game_linking._link_game_to_match", link),
+        )
+
+    def test_tournament_scan_skips_a_lineup_error_and_continues(self) -> None:
+        link = mock.Mock(side_effect=[self.stale, None])
+        ids, linker = self._patches(link)
+        with ids, linker:
+            result = auto_link_matches_for_tournament(self.fx.tournament.pk)
+        self.assertEqual(link.call_count, 2)
+        self.assertEqual(result["auto_linked_count"], 1)
+
+    def test_match_sync_skips_a_lineup_error_and_continues(self) -> None:
+        link = mock.Mock(side_effect=[self.stale, None])
+        ids, linker = self._patches(link)
+        with ids, linker:
+            check_match_for_games(self.match)
+        self.assertEqual(link.call_count, 2)
+        self.assertEqual(
+            GameMatchSuggestion.objects.filter(auto_linked=True).count(), 1
+        )

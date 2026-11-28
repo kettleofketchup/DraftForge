@@ -239,7 +239,7 @@ def lineup_history(request: Request, game_id: int) -> Response:
     scanned = scanned[:limit]
     allowed = _revision_reader(live, can_read, can_manage)
     page = [r for r in scanned if _bound(r, live) and allowed(r.scope)]
-    if live is None and before is None and not page:
+    if live is None and not page:
         raise Http404
     revisions, states, people = serialize_revisions(
         page, can_read=can_read, can_manage=can_manage
@@ -252,7 +252,7 @@ def lineup_history(request: Request, game_id: int) -> Response:
             "people": people,
             **_active(live, _active_revision(live, can_read)),
             "next_cursor": (
-                encode_cursor(game_id, scanned[-1].version) if has_more else None
+                encode_cursor(game_id, page[-1].version) if has_more and page else None
             ),
         }
     )

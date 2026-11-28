@@ -1,5 +1,7 @@
 """Bracket API views for tournament bracket management."""
 
+from typing import Any
+
 from django.db import transaction
 from django.db.models import Prefetch
 from rest_framework import status
@@ -392,6 +394,21 @@ def save_bracket(request: Request, tournament_id: int) -> Response:
     )
 
 
+def _bracket_game_data(game_id: int) -> dict[str, Any]:
+    game = (
+        Game.objects.nocache()
+        .select_related(
+            "radiant_team",
+            "dire_team",
+            "winning_team",
+            "herodraft",
+            *GAME_LINEUP_RELATIONS,
+        )
+        .get(pk=game_id)
+    )
+    return BracketGameSerializer(game).data
+
+
 def calculate_placement(game: Game) -> int | None:
     """Placement for a team eliminated from this game, or None if it isn't out."""
     return placement_for_game(game)
@@ -484,7 +501,7 @@ def _unset_winner(game: Game) -> Response:
         *([game.tournament] if game.tournament else []),
     )
     bracket_changed_on_commit(game.tournament_id, game.pk)
-    return Response(BracketGameSerializer(game).data)
+    return Response(_bracket_game_data(game.pk))
 
 
 @api_view(["POST"])
@@ -651,7 +668,7 @@ def advance_winner(request: Request, game_id: int) -> Response:
     invalidate_after_commit(*objs_to_invalidate)
     bracket_changed_on_commit(game.tournament_id, game.pk)
 
-    return Response(BracketGameSerializer(game).data)
+    return Response(_bracket_game_data(game.pk))
 
 
 @api_view(["PATCH"])
