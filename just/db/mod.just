@@ -38,6 +38,11 @@ makemigrations *names:
 rebase-migration app:
     {{just}} db::manage dev rebase_migration "$1"
 
+# Record rollout baselines for teams without a team state (writers stopped): dev, test, prod or release
+[group('db')]
+baseline-team-states stack *args:
+    {{just}} db::manage "$1" baseline_team_states "${@:2}"
+
 # Run manage.py in backend/ with docker/.env.<stack> loaded and the cache off
 [private]
 manage stack *args:

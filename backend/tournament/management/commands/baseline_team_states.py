@@ -2,6 +2,7 @@ from argparse import ArgumentParser
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from django.utils import timezone
 
 from telemetry.logging import get_logger
@@ -49,14 +50,23 @@ class Command(BaseCommand):
                 break
             for team_id in batch:
                 last_pk = team_id
-                team = Team.objects.nocache().filter(pk=team_id).first()
-                if team is None:
-                    vanished += 1
-                    continue
                 try:
-                    ensure_current_team_state(
-                        team, origin=TeamStateOrigin.ROLLOUT_BASELINE
-                    )
+                    with transaction.atomic():
+                        team = (
+                            Team.objects.nocache()
+                            .select_for_update()
+                            .filter(pk=team_id)
+                            .first()
+                        )
+                        if team is None:
+                            vanished += 1
+                            continue
+                        prior = TeamState.objects.filter(
+                            team_identity_id=team_id
+                        ).exists()
+                        state = ensure_current_team_state(
+                            team, origin=TeamStateOrigin.ROLLOUT_BASELINE
+                        )
                 except Exception as exc:
                     log.error(
                         "team_state_baseline_failed",
@@ -70,7 +80,8 @@ class Command(BaseCommand):
                         f"Baseline stopped at team {team_id} after {baselined} "
                         "new states; re-run to resume."
                     ) from exc
-                baselined += 1
+                if not prior and state.origin == TeamStateOrigin.ROLLOUT_BASELINE:
+                    baselined += 1
         finished_at = timezone.now()
         total = Team.objects.nocache().count()
         recorded = (

@@ -1,8 +1,12 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -10,6 +14,7 @@ from app.models import CustomUser
 from tests.legacy_team_data import legacy_rename, legacy_uncaptured_team
 from tournament.management.commands import baseline_team_states
 from tournament.models import Team, TeamLog, TeamState
+from tournament.services.team_state_recording import ensure_current_team_state
 
 
 def _run(**options: object) -> str:
@@ -85,14 +90,16 @@ class BaselineTeamStatesTests(TestCase):
         real = baseline_team_states.ensure_current_team_state
         calls = {"count": 0}
 
-        def flaky(team: Team, **kwargs: object) -> TeamState:
+        def interrupt_second_call(team: Team, **kwargs: object) -> TeamState:
             calls["count"] += 1
             if calls["count"] == 2:
                 raise RuntimeError("interrupted")
             return real(team, **kwargs)
 
         with (
-            patch.object(baseline_team_states, "ensure_current_team_state", flaky),
+            patch.object(
+                baseline_team_states, "ensure_current_team_state", interrupt_second_call
+            ),
             self.assertRaises(CommandError),
         ):
             _run(batch_size=1)
@@ -106,6 +113,26 @@ class BaselineTeamStatesTests(TestCase):
         )
         for team in self.legacy:
             self.assertEqual(len(self._states(team)), 1)
+
+    def test_state_recorded_by_a_concurrent_writer_is_not_counted(self) -> None:
+        real_atomic = transaction.atomic
+        writer = {"done": False}
+
+        @contextmanager
+        def writer_first(*args: object, **kwargs: object) -> Iterator[None]:
+            if not writer["done"]:
+                writer["done"] = True
+                ensure_current_team_state(self.legacy[0])
+            with real_atomic(*args, **kwargs):
+                yield
+
+        with patch.object(
+            baseline_team_states, "transaction", SimpleNamespace(atomic=writer_first)
+        ):
+            output = _run(batch_size=10)
+        self.assertIn("baselined=2", output)
+        self.assertIn("already_recorded=2", output)
+        self.assertEqual(len(self._states(self.legacy[0])), 1)
 
     def test_rejects_non_positive_batch_size(self) -> None:
         with self.assertRaises(CommandError):

@@ -6,6 +6,7 @@ from league.models import League
 from org.models import Organization
 from org.permissions import has_org_staff_access
 from tournament.models import Tournament
+from tournament.services.team_state_payload import owning_organization
 from tournament.state_types import RecordedScope
 from user.permissions import is_site_admin
 
@@ -33,19 +34,14 @@ def _recorded_league_staff(user: CustomUser, scope: RecordedScope) -> bool:
 def _matching_public_display(scope: RecordedScope) -> bool:
     if scope.tournament_id is None:
         return False
-    tournament = (
+    current = (
         Tournament.objects.nocache()
-        .select_related("league")
         .filter(pk=scope.tournament_id)
+        .annotate(owner_id=owning_organization())
+        .values_list("league_id", "owner_id")
         .first()
     )
-    if tournament is None:
-        return False
-    league = tournament.league
-    return (tournament.league_id, league.organization_id if league else None) == (
-        scope.league_id,
-        scope.organization_id,
-    )
+    return current == (scope.league_id, scope.organization_id)
 
 
 def can_manage_recorded_scope(
