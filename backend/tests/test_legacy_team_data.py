@@ -4,9 +4,14 @@ from django.db import connection
 from django.test import TestCase
 
 from app.models import CustomUser
+from draft.models import DraftCheckpoint, DraftRound
+from draft.round_writes import DraftActionRequired
+from draft.tests.team_fixtures import TimedDraftFixture
 from tests.legacy_team_data import (
     legacy_remove_member,
     legacy_rename,
+    legacy_round_choice,
+    legacy_round_facts,
     legacy_set_captain,
     legacy_set_deputy,
 )
@@ -64,3 +69,41 @@ class LegacyTeamDataTests(TestCase):
             Team.members.through.objects.filter(team=self.team).delete()
         with self.assertRaisesMessage(RuntimeError, "Tracked team writes"):
             Team.objects.filter(pk=self.team.pk).update(captain=self.outsider)
+
+
+class LegacyRoundDataTests(TestCase):
+    def setUp(self) -> None:
+        self.fx = TimedDraftFixture(prefix="lr", timer_enabled=False)
+
+    def test_uncaptured_round_facts_leave_history_unavailable(self) -> None:
+        before = list(DraftCheckpoint.objects.values_list("pk", "context"))
+        rnd = self.fx.round(3)
+        legacy_round_choice(rnd, self.fx.players[0])
+        stored = DraftRound.objects.nocache().get(pk=rnd.pk)
+        self.assertEqual(stored.choice_id, self.fx.players[0].pk)
+        self.assertIsNone(stored.committed_checkpoint_id)
+        self.assertEqual(
+            list(DraftCheckpoint.objects.values_list("pk", "context")), before
+        )
+        with self.assertRaises(DraftActionRequired):
+            DraftRound.objects.filter(pk=rnd.pk).update(choice=None)
+
+    def test_refuses_rounds_with_recorded_history(self) -> None:
+        rnd = self.fx.round(1)
+        rnd.pick_player(self.fx.players[0])
+        with self.assertRaises(ValueError):
+            legacy_round_choice(rnd, None)
+        with self.assertRaises(ValueError):
+            legacy_round_facts(rnd, pick_number=5)
+        with self.assertRaises(ValueError):
+            legacy_round_facts(self.fx.round(2), committed_checkpoint_id=None)
+
+    def test_refuses_application_database(self) -> None:
+        with (
+            patch.dict(
+                connection.settings_dict, {"NAME": "/app/backend/test.db.sqlite3"}
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            legacy_round_choice(self.fx.round(2), self.fx.players[1])
+        self.assertIsNone(self.fx.round(2).choice_id)

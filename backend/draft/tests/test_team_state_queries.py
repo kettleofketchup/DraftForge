@@ -44,6 +44,7 @@ from draft.tests.team_fixtures import (
 from events.models import Event
 from league.models import LeagueUser
 from org.models import Organization, OrgUser
+from tests.legacy_team_data import legacy_round_facts
 from tournament.functions import serialize_tournament
 from tournament.models import Team, Tournament
 from tournament.serializers.draft import DraftSerializerSlim
@@ -71,13 +72,21 @@ READY_ENDPOINT_QUERIES: int = 41
 # build, 23 for the tournament response, 1 for the hero draft chat tenure
 # lookup the roster change triggers on commit. The broadcast state and the
 # tournament response each include one OrgUserGameMmr prefetch.
-PICK_QUERIES: int = 74
+# Team-state recording adds 46: the pick's member add locks the team and
+# captures it before and after, then inserts the state and its ledger row.
+# The all-team checkpoint adds 16: draft and team locks, the batched capture
+# (6), latest states, round order, previous and superseded checkpoints, state-ID
+# validation, the insert, the sequence and the round's checkpoint pointer.
+PICK_QUERIES: int = 74 + 46 + 16
 # The draft state plus the broadcast's data_version stamp.
 BROADCAST_EVENT_QUERIES: int = DRAFT_STATE_QUERIES + 1
 # Includes the OrgUserGameMmr prefetch in the broadcast state and tournament response.
 RESUME_ENDPOINT_QUERIES: int = 56
 # Includes the hero draft chat tenure lookup the roster change triggers.
-UNDO_ENDPOINT_QUERIES: int = 67
+# Team-state recording adds 69 (member and left-member removals plus the team
+# save, each capturing the team); the pick_undone checkpoint adds 15 (as for a
+# pick, without the superseded lookup: the round's pointer names it).
+UNDO_ENDPOINT_QUERIES: int = 67 + 69 + 15
 
 
 def organization_pk(tournament: Tournament) -> int | None:
@@ -179,8 +188,8 @@ class DraftRoundTeamTests(TestCase):
         )
         rounds = list(fx.draft.draft_rounds.order_by("pick_number"))
         DraftRound.objects.filter(draft=fx.draft).update(drafting_team=None)
-        DraftRound.objects.filter(pk=rounds[-1].pk).update(captain=fx.players[-1])
-        DraftRound.objects.filter(pk=rounds[-2].pk).update(captain=None)
+        legacy_round_facts(rounds[-1], captain_id=fx.players[-1].pk)
+        legacy_round_facts(rounds[-2], captain_id=None)
 
     def legacy_team(self, rnd: DraftRound) -> Team | None:
         return Team.objects.filter(

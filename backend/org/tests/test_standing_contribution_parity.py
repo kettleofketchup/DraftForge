@@ -58,7 +58,9 @@ from user.models import ProfileClaimRequest
 # (one SELECT). Team state recording adds, per user delete, one affected-team
 # lookup, one owner check per user roster table (three) and one per nulled
 # team leadership column (two); a merge also locks and captures the people's
-# teams before moving their memberships.
+# teams before moving their memberships. A merge first moves the dropped
+# account's draft rounds inside its own savepoint: one round lookup replaces the
+# claim's round UPDATE and the Discord merge's two reverse round reads.
 CLOSE_ADMIN_COMPLETE_QUERIES = 46
 CLOSE_AUTO_CANCEL_QUERIES = 42
 CLOSE_ADMIN_CANCEL_QUERIES = 12
@@ -69,8 +71,8 @@ PATCH_UNRELATED_QUERIES = 15
 STAFF_PUT_QUERIES = 41
 STAFF_PUT_NOOP_QUERIES = 26
 STAFF_PUT_OPEN_QUERIES = 22
-MERGE_DISCORD_QUERIES = 243
-MERGE_CLAIM_QUERIES = 219
+MERGE_DISCORD_QUERIES = 244
+MERGE_CLAIM_QUERIES = 221
 DELETE_API_QUERIES = 130
 DELETE_ADMIN_QUERIES = 183
 DELETE_ADMIN_CONFIRM_QUERIES = 55
