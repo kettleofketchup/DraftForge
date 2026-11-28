@@ -33,8 +33,4 @@ export {
   type TransferSpotDialogProps,
 } from './TransferSpotDialog';
 export { useOverrideRetry } from './useOverrideRetry';
-export {
-  useSignupOverride,
-  type SignupOverride,
-  type SignupOverrideKind,
-} from './useSignupOverride';
+export { useSignupOverride, type SignupOverride } from './useSignupOverride';
