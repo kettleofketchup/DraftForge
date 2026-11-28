@@ -4,7 +4,7 @@ from typing import Any, ClassVar, Self
 
 import requests
 from django.conf import settings
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -13,12 +13,22 @@ from app.cache_utils import invalidate_after_commit
 from common.game import GameType  # noqa: F401
 from discordbot.services.member_names import normalise_name
 from telemetry.logging import get_logger
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 from user.models import BaseUserProfile, DotaUserProfile, PositionsModel
 
 log = get_logger(__name__)
 
 
-class CustomUser(AbstractUser):
+class CustomUserManager(UserManager.from_queryset(TeamStateDeletionQuerySet)):
+    use_in_migrations = True
+
+
+class CustomUser(TeamStateDeletionModel, AbstractUser):
+    objects = CustomUserManager()
+
     # Override username to allow blank (users can be created from Steam only)
     username = models.CharField(max_length=150, unique=True, blank=True, null=True)
 
@@ -548,6 +558,7 @@ class CustomUser(AbstractUser):
         return "https://cdn.discordapp.com/embed/avatars/0.png"
 
     class Meta:
+        base_manager_name = "objects"
         indexes = [
             models.Index(fields=["discordNickname"]),
             models.Index(fields=["guildNickname"]),

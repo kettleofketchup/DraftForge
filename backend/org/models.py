@@ -52,10 +52,16 @@ from org.models_promotion_sync import (
     PromotionContactOutbox,  # noqa: F401
 )
 from org.models_settings import OrgSettings  # noqa: F401
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 
 
-class Organization(models.Model):
+class Organization(TeamStateDeletionModel, models.Model):
     """Organization that owns leagues and tournaments."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True, default="", max_length=10000)
@@ -107,6 +113,7 @@ class Organization(models.Model):
 
     class Meta:
         db_table = "app_organization"
+        base_manager_name = "objects"
         ordering = ["name"]
         verbose_name = "Organization"
         verbose_name_plural = "Organizations"
@@ -122,14 +129,18 @@ class Organization(models.Model):
         super().save(*args, **kwargs)
         # cacheops' post_save handles invalidation.
 
-    def delete(self, *args: object, **kwargs: object) -> None:
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
         for league in self.leagues.all():
             invalidate_obj(league)
-        super().delete(*args, **kwargs)
+        return super().delete(using=using, keep_parents=keep_parents)
 
 
-class OrgUser(models.Model):
+class OrgUser(TeamStateDeletionModel, models.Model):
     """User's membership and MMR within an organization."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     user = models.ForeignKey(
         "app.CustomUser",
@@ -161,6 +172,7 @@ class OrgUser(models.Model):
         return days_since > 30
 
     class Meta:
+        base_manager_name = "objects"
         unique_together = ["user", "organization"]
 
     def __str__(self) -> str:

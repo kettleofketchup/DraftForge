@@ -12,7 +12,7 @@ Handles:
 from typing import Any
 
 from django.db import transaction
-from django.db.models.signals import m2m_changed, post_save, pre_save
+from django.db.models.signals import m2m_changed, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
 from app.cache_utils import invalidate_after_commit
@@ -40,6 +40,10 @@ from tournament.services.team_signals import (
     team_audit_owner,
     team_roster_changed,
 )
+from tournament.services.team_state_deletion import (
+    require_deletion_owner,
+    require_team_deletion_owner,
+)
 from tournament.services.team_state_relations import (
     dispatch_roster_change,
     invalidate_roster_cache,
@@ -57,6 +61,17 @@ for _roster_field in ("members", "dropin_members", "left_members", "league_users
         sender=getattr(Team, _roster_field).through,
         dispatch_uid=f"tournament_roster_cache_{_roster_field}",
     )
+for _guarded in (CustomUser, LeagueUser):
+    pre_delete.connect(
+        require_deletion_owner,
+        sender=_guarded,
+        dispatch_uid=f"tournament_deletion_owner_{_guarded._meta.label_lower}",
+    )
+pre_delete.connect(
+    require_team_deletion_owner,
+    sender=Team,
+    dispatch_uid="tournament_team_deletion_owner",
+)
 
 log = get_logger(__name__)
 

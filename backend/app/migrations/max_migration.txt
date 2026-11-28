@@ -1,1 +1,1 @@
-0118_delete_joke
+0119_customuser_deletion_base_manager
