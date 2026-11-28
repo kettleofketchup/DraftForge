@@ -163,6 +163,8 @@ def lobby_on_lineup_correcting(
     using: str = "default",
     **kwargs: object,
 ) -> None:
+    if not services.is_enabled():
+        return
     current = (
         GameLobby.objects.using(using)
         .select_for_update()

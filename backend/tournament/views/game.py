@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from cacheops import cached_as
+from django.db.models import QuerySet
 from rest_framework import generics, viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
@@ -15,6 +16,7 @@ from league.permissions import has_league_staff_access
 from tournament.models import Game, Team, Tournament
 from tournament.permissions import CanEditTournament, CanManageGame, can_manage_game
 from tournament.serializers.game import GameSerializer
+from tournament.serializers.game_lineup import GAME_LINEUP_RELATIONS
 from user.models import BaseUserProfile, DotaUserProfile
 
 
@@ -66,6 +68,15 @@ class GameView(viewsets.ModelViewSet):
         "options",
         "trace",
     ]
+
+    def get_queryset(self) -> QuerySet[Game]:
+        return Game.objects.select_related(
+            "radiant_team",
+            "dire_team",
+            "winning_team",
+            "herodraft",
+            *GAME_LINEUP_RELATIONS,
+        )
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         cache_key = f"game_list:{request.get_full_path()}"

@@ -16,7 +16,7 @@ from tournament.services.bracket_placement import (
     apply_bracket_placements,
     tournament_bracket_placements,
 )
-from tournament.services.game_lineup import lock_game_lineup
+from tournament.services.game_lineup import LineupError, lock_game_lineup
 
 log = get_logger(__name__)
 
@@ -76,6 +76,9 @@ def check_match_for_games(match: Match) -> None:
                 except PlacementRosterConflict as exc:
                     _log_link_skipped(game, match, exc)
                     continue
+                except LineupError as exc:
+                    _log_link_skipped_lineup(game, match, exc)
+                    continue
 
                 GameMatchSuggestion.objects.create(
                     game=game,
@@ -115,6 +118,18 @@ def _log_link_skipped(game: Game, match: Match, exc: PlacementRosterConflict) ->
         tournament_id=game.tournament_id,
         team_id=exc.team.pk,
         user_ids=exc.user_ids,
+    )
+
+
+def _log_link_skipped_lineup(game: Game, match: Match, exc: LineupError) -> None:
+    log.warning(
+        "game_link_skipped_lineup",
+        system="steam",
+        subsystem="game_linking",
+        game_id=game.pk,
+        match_id=match.match_id,
+        tournament_id=game.tournament_id,
+        code=exc.code,
     )
 
 
@@ -787,6 +802,9 @@ def auto_link_matches_for_tournament(tournament_id: int) -> dict[str, int]:
                 except PlacementRosterConflict as exc:
                     _log_link_skipped(game, match, exc)
                     skipped_roster_conflict_count += 1
+                    break
+                except LineupError as exc:
+                    _log_link_skipped_lineup(game, match, exc)
                     break
 
                 GameMatchSuggestion.objects.create(
