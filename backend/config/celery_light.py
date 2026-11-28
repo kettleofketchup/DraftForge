@@ -74,6 +74,10 @@ _beat_schedule = {
         "task": "events.tasks.purge_expired_signup_records",
         "schedule": crontab(hour=4, minute=30),
     },
+    "purge-ops-notices-nightly": {
+        "task": "opsnotices.tasks.purge_expired_ops_notices",
+        "schedule": crontab(hour=4, minute=45),
+    },
     "sync-active-org-discord-names": {
         "task": "user.tasks.discord_name_sync.sync_active_org_discord_names",
         "schedule": 1800.0,
