@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from tests.legacy_team_data import legacy_uncaptured_team
+from tests.legacy_team_data import legacy_rename, legacy_uncaptured_team
 from tournament.models import Team, TeamLog, TeamState, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
 from tournament.serializers.tournament import _is_pre_draft_team
@@ -243,7 +243,7 @@ class TeamStateCaptureTests(TestCase):
     def test_capture_refresh_links_ledger_and_skips_noop(self) -> None:
         team = Team.objects.create(name="Captured")
         previous = TeamState.objects.get(team_identity_id=team.pk)
-        Team.objects.filter(pk=team.pk).update(name="External")
+        legacy_rename(team, "External")
         state = ensure_current_team_state(team)
         row = TeamLog.objects.get(after_state_id=state.pk)
         self.assertEqual(row.action, "capture_refresh")

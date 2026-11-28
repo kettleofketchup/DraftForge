@@ -33,6 +33,7 @@ from org.models import Organization, OrgSettings, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from org.settings_constants import StaffOverridePolicy
 from org.settings_service import get_org_settings
+from tests.helpers.team_writes import save_team_fields
 from tests.legacy_team_data import (
     legacy_deputy_is_captain,
     legacy_remove_member,
@@ -155,6 +156,11 @@ class TeamManagementFixture:
             for team in (self.team, self.other)
         }
 
+    def set_fields(self, team: Team, **fields: Any) -> Team:
+        fresh = save_team_fields(team, **fields)
+        self.mark_operation()
+        return fresh
+
     def operation_logs(self) -> Any:
         return TeamLog.objects.exclude(pk__in=self.log_marker)
 
@@ -223,7 +229,7 @@ class FixtureHelperTests(TeamManagementFixture, TestCase):
     def test_helpers_produce_problems(self) -> None:
         team = self.make_deputy_is_captain(self.team)
         self.assertEqual(team.deputy_captain_id, self.c.pk)
-        Team.objects.filter(pk=team.pk).update(deputy_captain=None)
+        team = self.set_fields(team, deputy_captain=None)
         team = self.make_ghost_captain(team, self.outsider)
         team = self.make_ghost_deputy(team, self.o1)
         self.assertEqual(
@@ -375,7 +381,7 @@ class SetDeputyTests(TeamManagementFixture, TestCase):
         self.assertEqual(self.only_log().target_user_id, self.d.pk)
 
     def test_set_deputy_none_without_deputy_refused(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=None)
+        self.set_fields(self.team, deputy_captain=None)
         with self.assertRaises(TeamManagementError) as ctx:
             set_deputy(
                 self.team, None, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -885,7 +891,7 @@ class CaptainDraftFollowUpTests(TeamManagementFixture, TestCase):
             DraftRound.objects.create(draft=draft, captain=None, pick_number=n)
             for n in (1, 2, 3)
         ]
-        Team.objects.filter(pk=self.team.pk).update(captain=None)
+        self.set_fields(self.team, captain=None)
 
         change = self.captain(self.m1)
 
@@ -1144,7 +1150,7 @@ class DropoutTests(TeamManagementFixture, TestCase):
         self.assertEqual(_problems(team), {})
 
     def test_dropout_captain_mmr_successor_added_to_tournament(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=None)
+        self.set_fields(self.team, deputy_captain=None)
         high = CustomUser.objects.create_user(username="roster_high", password="t")
         ensure_org_user(high, self.org, mmr=9000)
         self.team.members.add(high)
@@ -1608,7 +1614,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         self.assertIn(self.p1.pk, self.pool())
 
     def test_rounds_stay_when_old_captain_leads_another_team(self) -> None:
-        Team.objects.filter(pk=self.other.pk).update(captain=self.c)
+        legacy_set_captain(self.other, self.c)
         draft_round = DraftRound.objects.create(
             draft=self.draft, captain=self.c, pick_number=1
         )
@@ -1627,8 +1633,8 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         )
 
     def test_rounds_keep_team_when_old_captain_leads_another_team(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(draft_order=1)
-        Team.objects.filter(pk=self.other.pk).update(draft_order=2)
+        self.set_fields(self.team, draft_order=1)
+        self.set_fields(self.other, draft_order=2)
         self.draft.build_rounds()
         own = set(
             DraftRound.objects.nocache()
@@ -1636,7 +1642,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
             .values_list("pk", flat=True)
         )
         self.assertEqual(len(own), 4)
-        Team.objects.filter(pk=self.other.pk).update(captain=self.c)
+        legacy_set_captain(self.other, self.c)
 
         change = set_captain(
             self.team, self.m1, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -1652,8 +1658,8 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
                 self.assertEqual(team_pks, expected)
 
     def test_follow_captain_moves_other_teams_rounds_baseline(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(draft_order=1)
-        Team.objects.filter(pk=self.other.pk).update(draft_order=2)
+        self.set_fields(self.team, draft_order=1)
+        self.set_fields(self.other, draft_order=2)
         self.draft.build_rounds()
         others = set(
             DraftRound.objects.nocache()
@@ -1664,8 +1670,8 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         z = self.make_user("roster_z")
         self.tournament.users.add(z)
         self.other.members.add(z)
-        Team.objects.filter(pk=self.team.pk).update(captain=self.o1)
         self.team.members.add(self.o1)
+        self.set_fields(self.team, captain=self.o1)
 
         first = set_captain(
             self.other, z, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -1720,7 +1726,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
 class ReseatGhostDeputyTests(TeamManagementFixture, TestCase):
     def test_reseat_ghost_captain_who_is_also_deputy(self) -> None:
         team = self.drop_member_silently(self.team, self.c)
-        Team.objects.filter(pk=team.pk).update(deputy_captain=self.c)
+        legacy_set_deputy(team, self.c, require_non_member=True)
 
         change = set_captain(
             self.team, self.c, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -1802,7 +1808,7 @@ class TournamentCacheTests(TeamManagementFixture, TransactionTestCase):
 
 
 def eliminate(team: Team, placement: int) -> None:
-    Team.objects.filter(pk=team.pk).invalidated_update(placement=placement)
+    save_team_fields(team, placement=placement)
 
 
 class EliminatedTeamRuleTests(TeamManagementFixture, TestCase):
@@ -2016,8 +2022,8 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
             state=TeamDraftState.COMPLETED,
             draft_style="snake",
         )
-        Team.objects.filter(pk=self.team.pk).update(draft_order=1)
-        Team.objects.filter(pk=self.other.pk).update(draft_order=2)
+        self.set_fields(self.team, draft_order=1)
+        self.set_fields(self.other, draft_order=2)
         draft.build_rounds()
         rounds = DraftRound.objects.nocache().filter(draft=draft)
         own = set(rounds.filter(captain=self.c).values_list("pk", flat=True))
@@ -2051,7 +2057,10 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         self.mark_operation()
         for label, captain in (("ghost", self.outsider), ("none", None)):
             with self.subTest(captain=label):
-                Team.objects.filter(pk=self.team.pk).update(captain=captain)
+                if captain is None:
+                    self.set_fields(self.team, captain=None)
+                else:
+                    legacy_set_captain(self.team, captain)
                 before = self.team_state(self.team)
 
                 with self.assertRaises(TeamManagementError) as ctx:
@@ -2059,7 +2068,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
 
                 self.assertEqual(ctx.exception.code, "on_other_team")
                 self.assertEqual(self.team_state(self.team), before)
-        self.assertFalse(self.operation_logs().exists())
+                self.assertFalse(self.operation_logs().exists())
 
     def test_deputy_promoted_clears_deputy(self) -> None:
         self.replace(self.d)
@@ -2097,7 +2106,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         self.assertNotIn("draft_rounds_updated", change.log.details)
 
     def test_no_captain_outgoing_none(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(captain=None)
+        self.set_fields(self.team, captain=None)
 
         change = self.replace(self.m1)
 
@@ -2167,7 +2176,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         self.assertEqual(_problems(team), {})
 
     def test_no_mmr_succession(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=None)
+        self.set_fields(self.team, deputy_captain=None)
         ensure_org_user(self.m2, self.org, mmr=12000)
 
         change = self.replace(self.m1)

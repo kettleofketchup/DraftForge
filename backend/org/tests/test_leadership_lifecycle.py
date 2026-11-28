@@ -17,7 +17,7 @@ from org.models import ContributionEntry, ContributionPointValue, OrgUser
 from org.models_leadership import CaptainReview, EventCaptain, OrgLeadershipSettings
 from org.standing import api as standing
 from org.tests.leadership_base import LeadershipTestCase
-from tournament.models import Team
+from tests.helpers.team_writes import save_team_fields
 from tournament.models.team_log import TeamLogVia
 from tournament.services.team_management import replace_captain
 
@@ -332,7 +332,7 @@ class TakeoverSnapshotTest(LeadershipTestCase):
         for user in [self.cap_e, *self.mates_e]:
             self.admit(user)
         self.assertGreater(self.team_e.pk, self.team_b.pk)
-        Team.objects.filter(pk=self.team_b.pk).invalidated_update(placement=None)
+        save_team_fields(self.team_b, placement=None)
         replace_captain(
             self.team_b,
             self.cap_e,
@@ -340,7 +340,7 @@ class TakeoverSnapshotTest(LeadershipTestCase):
             via=TeamLogVia.WEB,
             reason="left",
         )
-        Team.objects.filter(pk=self.team_b.pk).invalidated_update(placement=2)
+        save_team_fields(self.team_b, placement=2)
 
     def assert_snapshot_on_original_team(self) -> None:
         snap = self.snapshot(self.cap_e)

@@ -13,6 +13,7 @@ from draft.models import Draft, DraftEvent, DraftOptions, DraftTeam, HeroDraft
 from draft.services.team_reset import reset_draft_teams
 from league.models import League, LeagueUser
 from org.models import Organization
+from tests.helpers.team_writes import save_team_fields
 from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
@@ -271,7 +272,8 @@ class InitDraftEndpointTests(TestCase):
         return herodraft
 
     def test_no_eligible_captains_400_nothing_changed(self) -> None:
-        Team.objects.filter(tournament=self.tournament).update(captain=None)
+        for team in Team.objects.filter(tournament=self.tournament):
+            save_team_fields(team, captain=None)
         before = self.team_snapshot()
 
         resp = self.post()

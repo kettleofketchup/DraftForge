@@ -49,6 +49,7 @@ from tournament.models import Team, Tournament
 from tournament.serializers.draft import DraftSerializerSlim
 from tournament.serializers.tournament import TournamentSerializer
 from tournament.serializers.users import tournament_organization
+from tournament.services.team_state_recording import team_state_change
 from tournament.state import tournament_state_queryset
 
 # Paused org draft: draft, tournament, rounds, teams, members, dropins, lefts,
@@ -489,7 +490,8 @@ class PickEndpointCacheopsTests(PickHelpers):
 def rename_team_on_another_connection(team_pk: int) -> None:
     def run() -> None:
         try:
-            Team.objects.filter(pk=team_pk).update(name="Renamed")
+            with team_state_change([team_pk]):
+                Team.objects.filter(pk=team_pk).update(name="Renamed")
         finally:
             connection.close()
 

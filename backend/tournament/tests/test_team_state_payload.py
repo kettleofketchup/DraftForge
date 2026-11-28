@@ -5,6 +5,7 @@ from app.models import CustomUser
 from common.game import GameType
 from league.models import League
 from org.models import Organization, OrgUser, OrgUserGameMmr
+from tests.legacy_team_data import legacy_rename
 from tournament.models import Team, Tournament
 from tournament.services.team_state_payload import capture_team_payloads
 
@@ -66,7 +67,7 @@ class TeamStatePayloadTests(TestCase):
         self.assertEqual(payload["total_draft_mmr"], 0)
 
     def test_uncached_capture_ignores_loaded_scalar_and_roster_caches(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(name="Persisted")
+        legacy_rename(self.team, "Persisted")
         self.team.name = "Stale"
         payload = capture_team_payloads([self.team], using="default")[self.team.pk]
         self.assertEqual(payload["name"], "Persisted")

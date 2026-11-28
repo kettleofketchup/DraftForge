@@ -18,7 +18,8 @@ from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftRound, TeamDraftState
 from league.models import League
 from org.models import Organization
-from tests.legacy_team_data import legacy_remove_member
+from tests.helpers.team_writes import save_team_fields
+from tests.legacy_team_data import legacy_remove_member, legacy_set_deputy
 from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction
@@ -83,7 +84,7 @@ class TeamMemberRemovalTests(TestCase):
             discordId="discord_outsider",
             positions=PositionsModel.objects.create(),
         )
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=outsider)
+        legacy_set_deputy(self.team, outsider, require_non_member=True)
         self.team.refresh_from_db()
 
         self.team.members.remove(self.users[0])
@@ -532,14 +533,17 @@ class EmptyTeamAuditTests(TestCase):
             ["state_change"],
         )
 
-    def test_no_rows_while_owned_unreferenced_team_deleted(self) -> None:
+    def test_owned_unreferenced_team_deletion_logs_before_state_only(self) -> None:
         old_pk = self.team.pk
 
         with owning_team_audit():
             self.team.members.remove(self.user)
 
         self.assertFalse(Team.objects.filter(pk=old_pk).exists())
-        self.assertFalse(self.operation_logs().exists())
+        [row] = self.operation_logs()
+        self.assertEqual(row.action, "team_deleted")
+        self.assertIsNotNone(row.before_state_id)
+        self.assertIsNone(row.after_state_id)
 
     def operation_logs(self) -> Any:
         return TeamLog.objects.exclude(pk__in=self.log_marker)
@@ -706,9 +710,7 @@ class SuccessorAfterRemovalTests(TestCase):
         self.users = [_roster_user(f"order_{i}") for i in range(4)]
         self.team = Team.objects.create(tournament=self.tournament, name="Order Team")
         self.team.members.set(self.users)
-        Team.objects.filter(pk=self.team.pk).update(
-            captain=self.users[0], deputy_captain=self.users[1]
-        )
+        save_team_fields(self.team, captain=self.users[0], deputy_captain=self.users[1])
         self.team.refresh_from_db()
 
     def _remove_rows(self, *users: CustomUser) -> None:
@@ -761,7 +763,7 @@ class SuccessorAfterRemovalTests(TestCase):
 
     def test_ghost_deputy_not_promoted(self) -> None:
         outsider = _roster_user("order_ghost")
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=outsider)
+        legacy_set_deputy(self.team, outsider, require_non_member=True)
         self.team.refresh_from_db()
         self._remove_rows(self.users[0])
 

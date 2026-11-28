@@ -25,6 +25,7 @@ from tournament.serializers.team import (
 )
 from tournament.serializers.users import tournament_organization
 from tournament.services.team_references import team_references
+from tournament.services.team_state_recording import delete_recorded_teams
 from user.serializers import TournamentUserSerializer, UserPkField
 
 log = get_logger(__name__)
@@ -120,7 +121,9 @@ def delete_pre_draft_captain_teams(
             tournament_id=tournament.pk,
             team_ids=deletable,
         )
-        Team.objects.filter(pk__in=deletable).delete()
+        delete_recorded_teams(
+            deletable, reason="Captain removed from the tournament before the draft"
+        )
 
 
 class TournamentSerializer(serializers.ModelSerializer):
