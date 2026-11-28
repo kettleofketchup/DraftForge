@@ -14,15 +14,15 @@ class RecordedRosterDescriptor(ManyToManyDescriptor):
 
         class RecordedManager(base):
             def add(self, *objs: Any, through_defaults: dict | None = None) -> None:
-                with roster_operation(self, objs):
+                with roster_operation(self, objs, "add"):
                     super().add(*objs, through_defaults=through_defaults)
 
             def remove(self, *objs: Any) -> None:
-                with roster_operation(self, objs):
+                with roster_operation(self, objs, "remove"):
                     super().remove(*objs)
 
             def clear(self) -> None:
-                with roster_operation(self, ()):
+                with roster_operation(self, (), "clear"):
                     super().clear()
 
             def set(
@@ -33,7 +33,7 @@ class RecordedRosterDescriptor(ManyToManyDescriptor):
                 through_defaults: dict | None = None,
             ) -> None:
                 objs = tuple(objs)
-                with roster_operation(self, objs):
+                with roster_operation(self, objs, "clear" if clear else "set"):
                     super().set(objs, clear=clear, through_defaults=through_defaults)
 
         return RecordedManager

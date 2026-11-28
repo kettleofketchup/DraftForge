@@ -8,6 +8,7 @@ from threading import get_ident
 from types import ModuleType
 from typing import Any
 
+from cacheops.invalidation import invalidate_dict, invalidate_obj
 from django.apps import apps
 from django.db import connections, models, router, transaction
 
@@ -68,23 +69,30 @@ def require_relation_write(
     raise RuntimeError("Roster writes require the recorded related manager.")
 
 
-def relation_owner_ids(manager: Any, objs: Collection[Any], using: str) -> set[int]:
+def relation_owner_ids(
+    manager: Any, objs: Collection[Any], using: str, op: str
+) -> set[int]:
     if not manager.reverse:
         return {manager.instance.pk}
-    return {
-        *manager.through.objects.using(using)
+    targets = {obj.pk if isinstance(obj, models.Model) else obj for obj in objs}
+    if op in ("add", "remove"):
+        return targets
+    current = set(
+        manager.through.objects.using(using)
         .nocache()
         .filter(**{manager.source_field_name: manager.instance})
-        .values_list(f"{manager.target_field_name}_id", flat=True),
-        *(obj.pk if isinstance(obj, models.Model) else obj for obj in objs),
-    }
+        .values_list(f"{manager.target_field_name}_id", flat=True)
+    )
+    if op == "set":
+        return current ^ targets
+    return current | targets
 
 
 @contextmanager
-def roster_operation(manager: Any, objs: Collection[Any]) -> Iterator[None]:
+def roster_operation(manager: Any, objs: Collection[Any], op: str) -> Iterator[None]:
     using = router.db_for_write(manager.through, instance=manager.instance)
     with transaction.atomic(using=using):
-        ids = relation_owner_ids(manager, objs, using)
+        ids = relation_owner_ids(manager, objs, using, op)
         if manager.through._meta.db_table == "app_tournament_users":
             team_ids = list(
                 _team_model()
@@ -138,18 +146,47 @@ def dispatch_roster_change(
     else:
         changed = set(pk_set or ())
         if action == "post_clear":
-            changed = set(
-                getattr(
-                    instance,
-                    "_teams_before_clear" if reverse else "_members_before_clear",
-                    set(),
-                )
-            )
+            stash = "_teams_before_clear" if reverse else "_members_before_clear"
+            changed = set(instance.__dict__.pop(stash, ()))
+            instance.__dict__.pop("_chat_tenure_before_clear", None)
             action = "post_remove"
         queue = _post_actions.get()
         if queue is None:
             raise RuntimeError("Roster signals require a recorded related manager.")
         queue.append((sender, instance, action, changed, reverse, using))
+
+
+def invalidate_roster_cache(
+    sender: type[models.Model],
+    instance: models.Model,
+    action: str,
+    pk_set: set[int] | None,
+    reverse: bool = False,
+    using: str = "default",
+    **kwargs: object,
+) -> None:
+    # cacheops skips m2m_changed for explicit through models.
+    if action not in ("pre_clear", "post_add", "pre_remove"):
+        return
+    owner = sender.owner_column
+    other = next(
+        field.attname
+        for field in sender._meta.concrete_fields
+        if field.is_relation and field.attname != owner
+    )
+    instance_column, model_column = (other, owner) if reverse else (owner, other)
+    if action == "pre_clear":
+        for row in (
+            sender.objects.using(using)
+            .nocache()
+            .filter(**{instance_column: instance.pk})
+        ):
+            invalidate_obj(row, using=using)
+        return
+    for pk in pk_set or ():
+        invalidate_dict(
+            sender, {instance_column: instance.pk, model_column: pk}, using=using
+        )
 
 
 def _run_post(

@@ -40,7 +40,10 @@ from tournament.services.team_signals import (
     team_audit_owner,
     team_roster_changed,
 )
-from tournament.services.team_state_relations import dispatch_roster_change
+from tournament.services.team_state_relations import (
+    dispatch_roster_change,
+    invalidate_roster_cache,
+)
 from tournament.services.tournament_completion import sync_tournament_completion
 
 m2m_changed.connect(
@@ -48,6 +51,12 @@ m2m_changed.connect(
     sender=Team.members.through,
     dispatch_uid="tournament_ordered_roster_pipeline",
 )
+for _roster_field in ("members", "dropin_members", "left_members", "league_users"):
+    m2m_changed.connect(
+        invalidate_roster_cache,
+        sender=getattr(Team, _roster_field).through,
+        dispatch_uid=f"tournament_roster_cache_{_roster_field}",
+    )
 
 log = get_logger(__name__)
 
@@ -65,17 +74,18 @@ def handle_team_member_removal(
     action: str,
     pk_set: set[int] | None,
     reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """Captain/deputy succession and empty-team handling when members leave."""
     if reverse:
-        _handle_reverse_member_change(instance, action, pk_set)
+        _handle_reverse_member_change(instance, action, pk_set, using)
         return
 
     team = instance
     if action == "pre_clear":
         team._members_before_clear = set(  # type: ignore[union-attr]
-            team.members.nocache().values_list("pk", flat=True)
+            team.members.using(using).nocache().values_list("pk", flat=True)
         )
         return
     if action == "post_clear":
@@ -88,13 +98,14 @@ def handle_team_member_removal(
 
 
 def _handle_reverse_member_change(
-    user: CustomUser, action: str, pk_set: set[int] | None
+    user: CustomUser, action: str, pk_set: set[int] | None, using: str = "default"
 ) -> None:
     if action == "pre_clear":
         user._teams_before_clear = set(  # type: ignore[attr-defined]
-            Team.members.through.objects.filter(customuser=user).values_list(
-                "team_id", flat=True
-            )
+            Team.members.through.objects.using(using)
+            .nocache()
+            .filter(customuser=user)
+            .values_list("team_id", flat=True)
         )
         return
     if action == "post_clear":
