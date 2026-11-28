@@ -33,19 +33,22 @@ def herodraft_chat_roster_tenure(
     action: str,
     pk_set: set[int] | None,
     reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """Write chat tenure for every roster edit, forward and reverse."""
     if action == "pre_clear":
         if reverse:
             before = (
-                Team.members.through.objects.nocache()
+                Team.members.through.objects.using(using)
+                .nocache()
                 .filter(customuser=instance)
                 .values_list("team_id", flat=True)
             )
         else:
             before = (
-                Team.members.through.objects.nocache()
+                Team.members.through.objects.using(using)
+                .nocache()
                 .filter(team=instance)
                 .values_list("customuser_id", flat=True)
             )

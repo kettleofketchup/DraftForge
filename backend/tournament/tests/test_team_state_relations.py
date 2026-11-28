@@ -1,3 +1,5 @@
+from unittest import mock
+
 from asgiref.sync import async_to_sync
 from django.db import DatabaseError, connection, transaction
 from django.db.models.signals import m2m_changed
@@ -11,7 +13,10 @@ from league.models import League, LeagueUser
 from org.models import Organization, OrgUser
 from tournament.models import Game, Team, TeamLog, TeamState, Tournament
 from tournament.serializers.tournament import _is_pre_draft_team
-from tournament.services.team_state_recording import team_state_change
+from tournament.services.team_state_recording import (
+    TeamStateChange,
+    team_state_change,
+)
 
 
 class TeamStateRelationTests(TestCase):
@@ -121,6 +126,38 @@ class TeamStateRelationTests(TestCase):
             .payload["member_ids"],
             [self.captain.pk],
         )
+
+    def test_clear_consumes_before_clear_stashes(self) -> None:
+        self.team.members.clear()
+        self.assertNotIn("_members_before_clear", self.team.__dict__)
+        self.assertNotIn("_chat_tenure_before_clear", self.team.__dict__)
+        self.other.members.add(self.player)
+        self.player.teams_as_member.clear()
+        self.assertNotIn("_teams_before_clear", self.player.__dict__)
+        self.assertNotIn("_chat_tenure_before_clear", self.player.__dict__)
+
+    def test_reverse_add_and_remove_include_only_target_teams(self) -> None:
+        unrelated = Team.objects.create(
+            name="Elsewhere",
+            tournament=Tournament.objects.create(
+                name="Elsewhere", date_played=timezone.now()
+            ),
+        )
+        unrelated.members.add(self.player)
+        included: list[int] = []
+        original = TeamStateChange.include
+
+        def spy(frame: TeamStateChange, team_ids: list[int]) -> None:
+            included.extend(team_ids)
+            original(frame, team_ids)
+
+        with mock.patch.object(TeamStateChange, "include", spy):
+            self.player.teams_as_member.add(self.other)
+            self.player.teams_as_member.remove(self.other)
+            self.player.teams_as_member.set([self.team, unrelated, self.other])
+        self.assertNotIn(unrelated.pk, included)
+        self.assertNotIn(self.team.pk, included)
+        self.assertIn(self.other.pk, included)
 
     def test_set_nested_clear_add_has_one_final_revision(self) -> None:
         before = self.state_count()
