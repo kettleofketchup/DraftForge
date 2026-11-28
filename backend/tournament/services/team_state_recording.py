@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -311,7 +311,7 @@ def _finalize(owner: TeamStateChange) -> None:
 
 @contextmanager
 def team_state_change(
-    team_ids: Collection[int],
+    team_ids: Collection[int] | Callable[[], Collection[int]],
     *,
     using: str = "default",
     actor_id: int | None = None,
@@ -321,7 +321,7 @@ def team_state_change(
     parent = recording_owner(using)
     with transaction.atomic(using=using):
         frame = TeamStateChange(using, actor_id, action, reason, connections[using])
-        frame.include(team_ids)
+        frame.include(team_ids() if callable(team_ids) else team_ids)
         token = _owner.set(frame)
         try:
             if parent is None:

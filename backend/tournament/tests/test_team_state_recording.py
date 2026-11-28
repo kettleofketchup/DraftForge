@@ -80,6 +80,40 @@ class RecorderActivationPreconditionTests(TestCase):
         )
         self.assertFalse(_is_pre_draft_team(team))
 
+    def test_rating_bookkeeping_preserves_pre_draft_eligibility(self) -> None:
+        captain = CustomUser.objects.create_user(username="drifting_captain")
+        team = Team.objects.create(name="Drifting", captain=captain)
+        team.members.add(captain)
+        payload = (
+            TeamState.objects.filter(team_identity_id=team.pk)
+            .latest("revision")
+            .payload
+        )
+        drifted = {
+            **payload,
+            "draft_mmr_by_user_id": {str(captain.pk): 4200},
+            "total_draft_mmr": 4200,
+        }
+        for action in (TeamLogAction.CAPTURE_REFRESH, TeamLogAction.STATE_CHANGE):
+            write_team_log(
+                team,
+                snapshot=log_snapshot_fields(team),
+                action=action,
+                via=TeamLogVia.SYSTEM,
+                details={"before": payload, "after": drifted},
+            )
+
+        self.assertTrue(_is_pre_draft_team(team))
+
+        write_team_log(
+            team,
+            snapshot=log_snapshot_fields(team),
+            action=TeamLogAction.STATE_CHANGE,
+            via=TeamLogVia.SYSTEM,
+            details={"before": payload, "after": {**drifted, "name": "Renamed"}},
+        )
+        self.assertFalse(_is_pre_draft_team(team))
+
 
 class TeamStateRecordingTests(TestCase):
     def setUp(self) -> None:

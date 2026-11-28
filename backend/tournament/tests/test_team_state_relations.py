@@ -383,3 +383,39 @@ class TeamStateRelationTests(TestCase):
                     with self.assertRaisesMessage(RuntimeError, "related manager"):
                         operation()
         self.assertTrue(self.team.members.filter(pk=self.player.pk).exists())
+
+
+class OwnerResolutionTests(TestCase):
+    def test_callable_team_ids_resolve_inside_owner_transaction(self) -> None:
+        captain = CustomUser.objects.create_user(username="resolver_captain")
+        team = Team.objects.create(name="Resolver", captain=captain)
+        team.members.add(captain)
+        seen: list[bool] = []
+
+        def resolve() -> list[int]:
+            seen.append(connection.in_atomic_block)
+            return [team.pk]
+
+        with team_state_change(resolve) as owner:
+            self.assertIn(team.pk, owner.before)
+        self.assertEqual(seen, [True])
+
+    def test_emptied_team_tenure_sees_original_identity(self) -> None:
+        captain = CustomUser.objects.create_user(username="tenure_captain")
+        team = Team.objects.create(name="Tenure", captain=captain)
+        team.members.add(captain)
+        team_id = team.pk
+        seen: list[tuple[str, int | None]] = []
+
+        def tenure(
+            sender: object, instance: Team, action: str, *args: object, **kwargs: object
+        ) -> None:
+            seen.append((action, instance.pk))
+
+        with mock.patch("draft.signals.herodraft_chat_roster_tenure", tenure):
+            team.members.remove(captain)
+
+        self.assertFalse(Team.objects.filter(pk=team_id).exists())
+        self.assertIn(("post_remove", team_id), seen)
+        self.assertEqual({pk for _, pk in seen}, {team_id})
+        self.assertIsNone(team.pk)
