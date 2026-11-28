@@ -10,6 +10,7 @@ from draft.serializers.team import DraftEventSerializer
 from draft.services.shuffle import assign_next_shuffle_captain, build_shuffle_rounds
 from draft.services.team_broadcast import broadcast_event
 from draft.views.team_picks import pick_player_for_round, undo_last_pick
+from tests.legacy_team_data import legacy_round_choice
 from tournament.models import Team, Tournament
 from user.models import PositionsModel
 
@@ -222,8 +223,7 @@ class ShuffleDraftEventIntegrationTest(TestCase):
 
         # Make a pick to trigger next captain assignment
         first_round = self.draft.draft_rounds.first()
-        first_round.choice = self.captains[1]  # Pick someone
-        first_round.save()
+        legacy_round_choice(first_round, self.captains[1])  # Pick someone
 
         with self.captureOnCommitCallbacks(execute=True):
             assign_next_shuffle_captain(self.draft)

@@ -56,7 +56,12 @@ from user.models import ProfileClaimRequest
 # An undo takes the event lock the import uses, then reads the event, and
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
-# (one SELECT).
+# (one SELECT). Team state recording adds, per user delete, one affected-team
+# lookup, one owner check per user roster table (three) and one per nulled
+# team leadership column (two); a merge also locks and captures the people's
+# teams before moving their memberships. A merge first moves the dropped
+# account's draft rounds inside its own savepoint: one round lookup replaces the
+# claim's round UPDATE and the Discord merge's two reverse round reads.
 CLOSE_ADMIN_COMPLETE_QUERIES = 46
 CLOSE_AUTO_CANCEL_QUERIES = 42
 CLOSE_ADMIN_CANCEL_QUERIES = 12
@@ -73,10 +78,10 @@ STAFF_PUT_OPEN_QUERIES = 22
 # (delivery SELECT, pull-target DELETE, sync-state DELETE). Admin confirmation
 # adds three ledger SELECTs; admin deletion includes that confirmation cost.
 # Team-state recording and the owned deletion collector add their owner checks and
-# team lookups: 11 to the Discord merge, 10 to the claim merge, 6 to each user
+# team lookups: 12 to the Discord merge, 12 to the claim merge, 6 to each user
 # delete and to the promotion release.
-MERGE_DISCORD_QUERIES = 255
-MERGE_CLAIM_QUERIES = 231
+MERGE_DISCORD_QUERIES = 256
+MERGE_CLAIM_QUERIES = 233
 DELETE_API_QUERIES = 142
 DELETE_ADMIN_QUERIES = 198
 DELETE_ADMIN_CONFIRM_QUERIES = 58

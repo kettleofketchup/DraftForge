@@ -18,8 +18,8 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from draft.models import DraftRound
 from draft.services.hero_chat import repoint_chat_attribution
+from draft.services.team_history import repoint_draft_identity
 from events.eligibility import apply_admin_steam_account_id
 from events.ledger import ActorRole, SignupActor, SignupMeans
 from events.merge import merge_user_signups
@@ -244,12 +244,14 @@ class ClaimRequestViewSet(
     def _merge_profiles(
         self, claimer: CustomUser, target_user: CustomUser, *, actor: SignupActor
     ) -> None:
-        with team_state_change(
-            lambda: team_ids_for_people([claimer.pk, target_user.pk]),
-            actor_id=actor.user.pk if actor.user else None,
-            reason="Profile claim merge",
-        ):
-            self._merge_profile_records(claimer, target_user, actor=actor)
+        with transaction.atomic():
+            repoint_draft_identity(target_user.pk, claimer.pk)
+            with team_state_change(
+                lambda: team_ids_for_people([claimer.pk, target_user.pk]),
+                actor_id=actor.user.pk if actor.user else None,
+                reason="Profile claim merge",
+            ):
+                self._merge_profile_records(claimer, target_user, actor=actor)
 
     def _merge_profile_records(
         self, claimer: CustomUser, target_user: CustomUser, *, actor: SignupActor
@@ -360,9 +362,6 @@ class ClaimRequestViewSet(
             if claimer not in tournament.users.all():
                 tournament.users.add(claimer)
             tournament.users.remove(target_user)
-
-        # Draft rounds captained
-        DraftRound.objects.filter(captain=target_user).update(captain=claimer)
 
         # HeroDraftEvent is tied to draft_team, not a user; nothing to move
 
