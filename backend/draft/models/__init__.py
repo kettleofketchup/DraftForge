@@ -11,6 +11,8 @@ from draft.models.history import (
     DraftCheckpoint,
     DraftHistoryRun,
     DraftRunOrigin,
+    HistoryAvailability,
+    round_history_availability,
 )
 from draft.models.team import (
     Draft,
@@ -25,6 +27,7 @@ __all__ = [
     "CheckpointKind",
     "DraftCheckpoint",
     "DraftHistoryRun",
+    "HistoryAvailability",
     "DraftRunOrigin",
     "Draft",
     "DraftEvent",
@@ -39,4 +42,5 @@ __all__ = [
     "HeroDraftState",
     "TeamDraftState",
     "TimeoutAction",
+    "round_history_availability",
 ]

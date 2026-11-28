@@ -6,7 +6,12 @@ from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftRound
 from draft.round_writes import DraftActionRequired
 from tournament.models import Tournament
-from tournament.serializers.draft import DraftRoundSerializerSlim
+from tournament.serializers.draft import (
+    DraftRoundSerializerSlim,
+    draft_history_metadata,
+    round_availability,
+    round_checkpoint_id,
+)
 from tournament.serializers.team import TeamSerializerForTournament, TeamSerializerSlim
 from tournament.serializers.users import serialize_user_with_mmr
 from user.serializers import TournamentUserSerializer, UserPkField
@@ -46,6 +51,7 @@ class DraftSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     users_remaining = serializers.SerializerMethodField()
+    history = serializers.SerializerMethodField()
 
     draft_rounds = DraftRoundSerializerSlim(
         many=True,
@@ -56,6 +62,9 @@ class DraftSerializer(serializers.ModelSerializer):
         """Return user PKs only — full data provided via _users dict."""
         return [u.pk for u in draft.users_remaining]
 
+    def get_history(self, draft: Draft) -> dict[str, str | int | None]:
+        return draft_history_metadata(draft)
+
     class Meta:
         model = Draft
         fields = (
@@ -65,6 +74,7 @@ class DraftSerializer(serializers.ModelSerializer):
             "draft_style",
             "users_remaining",
             "latest_round",
+            "history",
         )
 
 
@@ -107,6 +117,14 @@ class DraftRoundSerializer(serializers.ModelSerializer):
         write_only=True,
         required=False,
     )
+    committed_checkpoint_id = serializers.SerializerMethodField()
+    history_availability = serializers.SerializerMethodField()
+
+    def get_committed_checkpoint_id(self, draft_round: DraftRound) -> str | None:
+        return round_checkpoint_id(draft_round)
+
+    def get_history_availability(self, draft_round: DraftRound) -> str:
+        return round_availability(draft_round)
 
     def get_captain(self, draft_round: DraftRound) -> dict | None:
         return serialize_user_with_mmr(
@@ -146,6 +164,8 @@ class DraftRoundSerializer(serializers.ModelSerializer):
             "choice",
             "choice_id",
             "team",
+            "committed_checkpoint_id",
+            "history_availability",
         )
 
 
