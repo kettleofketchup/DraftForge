@@ -3,6 +3,8 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import CustomUser
+from events.models import Event
+from events.services import create_tournament_for_event
 from league.models import League
 from org.models import Organization
 from tournament.models import Team, TeamState, Tournament
@@ -136,3 +138,62 @@ class RecordedScopeTests(TestCase):
         tournament.league = self.league_a
         tournament.save(update_fields=["league"])
         self.assertFalse(can_read_recorded_scope(AnonymousUser(), scope))
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class EventOwnedRecordedScopeTests(TestCase):
+    def setUp(self) -> None:
+        self.event_org = Organization.objects.create(name="Event owner")
+        self.other_org = Organization.objects.create(name="Other owner")
+        self.other_league = League.objects.create(
+            name="Other league", organization=self.other_org
+        )
+        event = Event.objects.create(
+            name="Weekly",
+            organization=self.event_org,
+            scheduled_at=timezone.now(),
+            timezone="UTC",
+        )
+        self.tournament = create_tournament_for_event(event)
+        captain = CustomUser.objects.create_user(username="event-captain")
+        self.team = Team.objects.create(
+            name="Event team", tournament=self.tournament, captain=captain
+        )
+        self.state = (
+            TeamState.objects.filter(team_identity_id=self.team.pk)
+            .order_by("-revision")
+            .first()
+        )
+        self.event_staff = CustomUser.objects.create_user(username="event-staff")
+        self.event_org.staff.add(self.event_staff)
+        self.other_staff = CustomUser.objects.create_user(username="other-staff")
+        self.other_org.staff.add(self.other_staff)
+        self.player = CustomUser.objects.create_user(username="event-player")
+
+    def test_records_event_organization_without_rating_scope(self) -> None:
+        self.assertEqual(
+            self.state.scope, RecordedScope(self.event_org.pk, None, self.tournament.pk)
+        )
+        self.assertIsNone(self.state.payload["rating_context"]["organization_id"])
+
+    def test_event_staff_manage_and_public_reads_while_owned(self) -> None:
+        scope = self.state.scope
+        self.assertTrue(can_manage_recorded_scope(self.event_staff, scope))
+        for user in (AnonymousUser(), self.player, self.other_staff):
+            self.assertTrue(can_read_recorded_scope(user, scope), user)
+            self.assertFalse(can_manage_recorded_scope(user, scope), user)
+
+    def test_deleted_tournament_keeps_event_staff_only(self) -> None:
+        scope = self.state.scope
+        self.tournament.delete()
+        self.assertTrue(can_read_recorded_scope(self.event_staff, scope))
+        for user in (AnonymousUser(), self.player, self.other_staff):
+            self.assertFalse(can_read_recorded_scope(user, scope), user)
+
+    def test_attached_league_in_other_org_denies_public_and_new_owner(self) -> None:
+        scope = self.state.scope
+        self.tournament.league = self.other_league
+        self.tournament.save(update_fields=["league"])
+        for user in (AnonymousUser(), self.player, self.other_staff):
+            self.assertFalse(can_read_recorded_scope(user, scope), user)
+        self.assertTrue(can_manage_recorded_scope(self.event_staff, scope))

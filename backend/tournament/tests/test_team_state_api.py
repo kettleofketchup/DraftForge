@@ -10,6 +10,8 @@ from rest_framework.test import APIClient, APIRequestFactory
 
 from app.models import CustomUser
 from common.game import GameType
+from events.models import Event
+from events.services import create_tournament_for_event
 from league.models import League
 from org.models import Organization, OrgUser, OrgUserGameMmr
 from tournament.models import Team, TeamLog, TeamState, Tournament
@@ -175,6 +177,54 @@ class TeamStateApiTests(TestCase):
         self.assertEqual(len(small_data["states"]), 2)
         self.assertEqual(len(large_data["people"]), 20)
         self.assertFalse(_keys(json.loads(json.dumps(large_data))) & FORBIDDEN_KEYS)
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class EventOwnedTeamStateApiTests(TestCase):
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.event_org = Organization.objects.create(name="Api event owner")
+        self.other_org = Organization.objects.create(name="Api other owner")
+        self.other_league = League.objects.create(
+            name="Api other league", organization=self.other_org
+        )
+        event = Event.objects.create(
+            name="Api weekly",
+            organization=self.event_org,
+            scheduled_at=timezone.now(),
+            timezone="UTC",
+        )
+        self.tournament = create_tournament_for_event(event)
+        captain = CustomUser.objects.create_user(username="api-event-captain")
+        team = Team.objects.create(
+            name="Api event team", tournament=self.tournament, captain=captain
+        )
+        self.state = _latest(team)
+        self.event_staff = CustomUser.objects.create_user(username="api-event-staff")
+        self.event_org.staff.add(self.event_staff)
+        self.other_staff = CustomUser.objects.create_user(username="api-other-staff")
+        self.other_org.staff.add(self.other_staff)
+
+    def _status(self, user: CustomUser | None) -> int:
+        self.client.force_authenticate(user)
+        return self.client.get(f"/api/team-states/{self.state.pk}/").status_code
+
+    def test_owned_event_tournament_state_is_public(self) -> None:
+        self.assertEqual(self.state.organization_id, self.event_org.pk)
+        self.assertEqual(self._status(None), 200)
+
+    def test_deleted_tournament_is_event_staff_only(self) -> None:
+        self.tournament.delete()
+        self.assertEqual(self._status(self.event_staff), 200)
+        self.assertEqual(self._status(self.other_staff), 404)
+        self.assertEqual(self._status(None), 404)
+
+    def test_league_attached_elsewhere_denies_public_and_new_owner(self) -> None:
+        self.tournament.league = self.other_league
+        self.tournament.save(update_fields=["league"])
+        self.assertEqual(self._status(None), 404)
+        self.assertEqual(self._status(self.other_staff), 404)
+        self.assertEqual(self._status(self.event_staff), 200)
 
 
 @override_settings(CACHEOPS_ENABLED=False)
