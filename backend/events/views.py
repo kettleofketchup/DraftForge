@@ -2000,7 +2000,7 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"])
     def reinstate(self, request: Request, pk: str | None = None) -> Response:
-        """Reinstate a cancelled signup.
+        """Reinstate a removed signup.
 
         Staff may always reinstate; the owner only when self-serve is open.
         """
@@ -2009,9 +2009,6 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
         if signup.user != request.user and not is_staff:
             return Response(status=status.HTTP_403_FORBIDDEN)
         reason = parse_staff_reason(request.data)
-        acknowledged = (
-            parse_override_request(request.data).acknowledged_codes if is_staff else []
-        )
         try:
             if not is_staff:
                 ensure_self_serve(signup.event, request.user)
@@ -2024,7 +2021,6 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                         ),
                         for_staff_placement=is_staff,
                         reason=reason,
-                        acknowledged_codes=acknowledged,
                     ),
                     context={"request": request},
                 ).data

@@ -61,9 +61,7 @@ describe('useSignupOverride transfer', () => {
       .mockResolvedValueOnce({ mode: 'transfer' });
 
     await act(() =>
-      hook.result.current.fire('transfer', 4, 'Sam', { recipientUserId: 9 })(
-        'staff reason',
-      ),
+      hook.result.current.fireTransfer(4, 'Sam', 9)('staff reason'),
     );
     expect(transfer).toHaveBeenLastCalledWith({
       id: 4,
@@ -95,30 +93,29 @@ describe('useSignupOverride transfer', () => {
       .mockRejectedValueOnce(axiosError(409, overrideBody))
       .mockRejectedValueOnce(new Error());
 
-    await act(() =>
-      hook.result.current.fire('transfer', 4, undefined, {
-        recipientUserId: 9,
-      })(),
-    );
+    await act(() => hook.result.current.fireTransfer(4, '', 9)());
     expect(hook.result.current.dialogProps.subject).toBeUndefined();
     await act(() => hook.result.current.dialogProps.onConfirm('why'));
     expect(toastError).toHaveBeenCalledWith('Failed to transfer place');
   });
 
-  it('still routes restore and void through their own mutations', async () => {
+  it('routes fire through void and never through restore or transfer', async () => {
     const { mutations, hook } = setup();
-    mutations.reinstate.mutateAsync.mockResolvedValue({});
-    mutations.voidWithdrawal.mutateAsync.mockResolvedValue({});
+    mutations.voidWithdrawal.mutateAsync
+      .mockRejectedValueOnce(axiosError(409, overrideBody))
+      .mockResolvedValueOnce({});
 
-    await act(() => hook.result.current.fire('reinstate', 1)('r'));
-    await act(() => hook.result.current.fire('void_withdrawal', 2)());
-    expect(mutations.reinstate.mutateAsync).toHaveBeenCalledWith({
-      id: 1,
-      reason: 'r',
-    });
-    expect(mutations.voidWithdrawal.mutateAsync).toHaveBeenCalledWith({
+    await act(() => hook.result.current.fire(2, 'Ann')('r'));
+    expect(hook.result.current.dialogProps.subject).toBe(
+      "voiding Ann's withdrawal",
+    );
+    await act(() => hook.result.current.dialogProps.onConfirm('why'));
+    expect(mutations.voidWithdrawal.mutateAsync).toHaveBeenLastCalledWith({
       id: 2,
+      reason: 'why',
+      acknowledged_codes: ['not_org_member'],
     });
+    expect(mutations.reinstate.mutateAsync).not.toHaveBeenCalled();
     expect(mutations.transfer.mutateAsync).not.toHaveBeenCalled();
   });
 });

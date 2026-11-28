@@ -210,8 +210,12 @@ When several warnings arrive at once, for example after voiding two rows quickly
 **Restore** uses the same exact restore when the signup's withdrawal is on record, with these exceptions:
 
 - no recorded withdrawal: Restore works as before;
-- while signups are open and the event is full, a member whose restored status holds a seat goes to the back of the waitlist, whatever the Staff placement policy. Restore never seats anyone over capacity during signups; Void withdrawal is the only way to do that;
-- during roll call, Restore on a full event is a void: the Staff placement policy decides, exactly as in the table above.
+- while signups are open and the event is full, a member whose restored status holds a seat goes to the back of the waitlist, whatever the Staff placement policy;
+- during roll call, when the restored status would hold a seat on a full event, Restore is refused: "Event is at capacity; use Void withdrawal to restore this member over capacity."
+
+Restore never seats anyone over capacity and never asks to override; Void withdrawal is the only way to do that.
+
+The **Void withdrawal** button shows only on rows the void would accept: staff see it when the event is open for signups or in roll call and the row's latest withdrawal is on record with nothing changed since. The signup list carries this as `can_void_withdrawal`, which is always `false` for anyone who is not event staff.
 
 While signups are open, Restore refuses a rejected signup ("Only cancelled signups can be reinstated."). To undo a rejection then, use Void withdrawal.
 
@@ -404,7 +408,7 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | POST | `/api/events/signups/{id}/unconfirm/` | Reverse a confirm |
 | POST | `/api/events/signups/{id}/demote/` | Move an active signup to the waitlist; it moves to the back of the line. Nobody is promoted into the freed seat; staff fill it by hand |
 | POST | `/api/events/signups/{id}/cancel_signup/` | Cancel a signup (user or admin) |
-| POST | `/api/events/signups/{id}/reinstate/` | Re-enable a cancelled signup. Staff restore the exact place when the withdrawal is on record (while signups are open, only when that would not seat the member over capacity). Staff may send `acknowledged_codes`; `409` `override_required` in roll call on a full event under the Confirm or Block policy. See [Voiding a withdrawal](#voiding-a-withdrawal) |
+| POST | `/api/events/signups/{id}/reinstate/` | Re-enable a cancelled signup. Staff restore the exact place when the withdrawal is on record and that would not seat the member over capacity; otherwise the member goes to the waitlist while signups are open, and roll call answers 400. See [Voiding a withdrawal](#voiding-a-withdrawal) |
 | POST | `/api/events/signups/{id}/void-withdrawal/` | Void the latest cancel, decline or rejection and restore the signup exactly (event staff; `403` for anyone else). Optional body `{"reason": "...", "acknowledged_codes": ["over_capacity"]}`. `400` when the signup is not cancelled or rejected, or has no recorded withdrawal; `409` `override_required` on a full event under the Confirm or Block policy. See [Voiding a withdrawal](#voiding-a-withdrawal) |
 | POST | `/api/events/signups/{id}/transfer/` | Give this signup's place to another member, or swap when they hold one. Body `{"recipient_user_id": <int>}`; staff on someone else's signup may add `reason` and `acknowledged_codes`. Returns `{mode: "transfer" \| "swap", correlation_id, giver, recipient}`. Refusals are 400 `{code, error, reasons?}` with `code` one of `transfer_disabled`, `event_state`, `ready_check_held`, `giver_not_active`, `user_signups_disabled` (members only), `same_user`, `recipient_not_found`, `recipient_removed`, `commitment_mismatch`, `swap_would_demote_recipient`, `gate_distance`, `recipient_ineligible`; `reasons` uses the eligibility reason shape. A non-member recipient is `recipient_ineligible` for members; staff get it as the `not_org_member` override. `409` `override_required` for staff. `403` for anyone other than the signup's member or event staff. See [Spot transfer](#spot-transfer) |
 

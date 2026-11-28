@@ -207,9 +207,11 @@ export function TransferSpotDialog({
       });
       return;
     }
-    const send = signupOverride.fire('transfer', signup.id, giverName ?? '', {
+    const send = signupOverride.fireTransfer(
+      signup.id,
+      giverName ?? '',
       recipientUserId,
-    });
+    );
     const collect = (forceRequired = false) =>
       staffAction.collect('transfer', {
         userId: signup.user,

@@ -12,45 +12,31 @@ import {
 
 const log = getLogger('events.void');
 
-export type SignupOverrideKind = 'void_withdrawal' | 'reinstate' | 'transfer';
-
 type SignupOverrideContext = {
-  kind: SignupOverrideKind;
   id: number;
   name?: string;
   reason?: string;
   recipientUserId?: number;
 };
 
-export interface SignupOverrideExtra {
-  recipientUserId?: number;
-}
-
-const FAILURE: Record<SignupOverrideKind, string> = {
-  void_withdrawal: 'Failed to void withdrawal',
-  reinstate: 'Failed to restore signup',
+const FAILURE = {
+  void: 'Failed to void withdrawal',
   transfer: 'Failed to transfer place',
 };
 
 function subjectFor(ctx: SignupOverrideContext): string | undefined {
   if (!ctx.name) return undefined;
-  switch (ctx.kind) {
-    case 'void_withdrawal':
-      return `voiding ${ctx.name}'s withdrawal`;
-    case 'reinstate':
-      return `restoring ${ctx.name}`;
-    case 'transfer':
-      return `transferring ${ctx.name}'s place`;
-  }
+  return ctx.recipientUserId === undefined
+    ? `voiding ${ctx.name}'s withdrawal`
+    : `transferring ${ctx.name}'s place`;
 }
 
+type Send = (reason?: string) => Promise<void>;
+
+/** Void withdrawal and staff spot transfer, each with the override retry; Restore never overrides. */
 export interface SignupOverride {
-  fire: (
-    kind: SignupOverrideKind,
-    id: number,
-    name?: string,
-    extra?: SignupOverrideExtra,
-  ) => (reason?: string) => Promise<void>;
+  fire: (id: number, name?: string) => Send;
+  fireTransfer: (id: number, name: string, recipientUserId: number) => Send;
   dialogProps: OverrideDialogBinding & {
     defaultReason: string;
     subject?: string;
@@ -61,7 +47,6 @@ export function useSignupOverride(
   signupActions: ReturnType<typeof useSignupActionMutations>,
 ): SignupOverride {
   const voidWithdrawal = signupActions.voidWithdrawal.mutateAsync;
-  const reinstate = signupActions.reinstate.mutateAsync;
   const transfer = signupActions.transfer.mutateAsync;
 
   const action = useCallback(
@@ -77,48 +62,46 @@ export function useSignupOverride(
           ? { acknowledged_codes: ack.acknowledged_codes }
           : {}),
       };
-      switch (ctx.kind) {
-        case 'void_withdrawal':
-          return voidWithdrawal(vars);
-        case 'reinstate':
-          return reinstate(vars);
-        case 'transfer':
-          if (ctx.recipientUserId === undefined)
-            return Promise.reject(new Error('Transfer has no recipient'));
-          return transfer({ ...vars, recipient_user_id: ctx.recipientUserId });
-      }
+      return ctx.recipientUserId === undefined
+        ? voidWithdrawal(vars)
+        : transfer({ ...vars, recipient_user_id: ctx.recipientUserId });
     },
-    [voidWithdrawal, reinstate, transfer],
+    [voidWithdrawal, transfer],
   );
 
   const { run, dialogProps, context } = useOverrideRetry(action, {
     rethrow: true,
     onError: (error, ctx) => {
+      const kind = ctx.recipientUserId === undefined ? 'void' : 'transfer';
       log.warn('Signup override retry failed', {
-        kind: ctx.kind,
+        kind,
         signupId: ctx.id,
         error: extractApiError(error),
       });
-      toast.error(extractApiError(error) ?? FAILURE[ctx.kind]);
+      toast.error(extractApiError(error) ?? FAILURE[kind]);
     },
   });
 
   const fire = useCallback(
-    (
-      kind: SignupOverrideKind,
-      id: number,
-      name?: string,
-      extra?: SignupOverrideExtra,
-    ) =>
-      async (reason?: string): Promise<void> => {
+    (id: number, name?: string): Send =>
+      async (reason) => {
         await run({
-          kind,
           id,
           ...(name ? { name } : {}),
           ...(reason ? { reason } : {}),
-          ...(extra?.recipientUserId !== undefined
-            ? { recipientUserId: extra.recipientUserId }
-            : {}),
+        });
+      },
+    [run],
+  );
+
+  const fireTransfer = useCallback(
+    (id: number, name: string, recipientUserId: number): Send =>
+      async (reason) => {
+        await run({
+          id,
+          recipientUserId,
+          ...(name ? { name } : {}),
+          ...(reason ? { reason } : {}),
         });
       },
     [run],
@@ -126,6 +109,7 @@ export function useSignupOverride(
 
   return {
     fire,
+    fireTransfer,
     dialogProps: {
       ...dialogProps,
       defaultReason: context?.reason ?? '',
