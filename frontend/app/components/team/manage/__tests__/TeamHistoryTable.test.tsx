@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { TeamHistoryPage } from '~/components/api/teamManagementAPI';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { DisplayName } from '~/components/user/avatar';
+import { stateBody } from '~/features/team-states/__tests__/fixtures';
 import { resolveLogUser } from '../resolveLogUser';
 import { TeamHistoryTable, teamLogChanges } from '../TeamHistoryTable';
 import {
@@ -19,6 +21,9 @@ import {
   violationsRow,
 } from './fixtures';
 
+const axiosMock = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('~/components/api/axios', () => ({ default: axiosMock }));
+
 const resolveUser = (pk: number) => resolveLogUser(pk, { team: managedTeam });
 
 function renderTable(
@@ -27,15 +32,20 @@ function renderTable(
 ) {
   const onNext = extra.onNext ?? vi.fn();
   const onPrevious = extra.onPrevious ?? vi.fn();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
-    <TooltipProvider>
-      <TeamHistoryTable
-        page={page ?? undefined}
-        resolveUser={resolveUser}
-        onNext={onNext}
-        onPrevious={onPrevious}
-      />
-    </TooltipProvider>,
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TeamHistoryTable
+          page={page ?? undefined}
+          resolveUser={resolveUser}
+          onNext={onNext}
+          onPrevious={onPrevious}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
   return { onNext, onPrevious };
 }
@@ -152,6 +162,45 @@ describe('TeamHistoryTable', () => {
     renderTable({ count: 0, next: null, previous: null, results: [] });
     expect(screen.getByText('No changes recorded yet.')).toBeTruthy();
     expect(screen.queryByTestId('team-history-row')).toBeNull();
+  });
+
+  it('opens the recorded state a log row links to', async () => {
+    const afterId = historyPage.results[0].after_state_id!;
+    axiosMock.get.mockImplementation((url: string) =>
+      url === `/team-states/${afterId}/`
+        ? Promise.resolve({ data: { ...stateBody, id: afterId } })
+        : Promise.reject(new Error(`unexpected GET ${url}`)),
+    );
+    renderTable(historyPage);
+    const row = screen.getAllByTestId('team-history-row')[0];
+    fireEvent.click(within(row).getByTestId('team-history-state-after'));
+    const modal = await screen.findByTestId('team-pinned-detail');
+    expect(within(modal).getByText('Team North')).toBeTruthy();
+    expect(within(modal).getByText(/Revision 7/)).toBeTruthy();
+    expect(axiosMock.get).toHaveBeenCalledWith(`/team-states/${afterId}/`);
+  });
+
+  it('offers both sides of a recorded change', () => {
+    renderTable(historyPage);
+    const row = screen.getAllByTestId('team-history-row')[0];
+    expect(
+      within(row).getByRole('button', {
+        name: 'View team state before this change',
+      }),
+    ).toBeTruthy();
+    expect(
+      within(row).getByRole('button', {
+        name: 'View team state after this change',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('says when a row predates state capture', () => {
+    renderTable(historyPage);
+    const row = screen.getAllByTestId('team-history-row')[1];
+    expect(within(row).getByText('No addressable state recorded')).toBeTruthy();
+    expect(within(row).queryByTestId('team-history-state-after')).toBeNull();
+    expect(within(row).queryByTestId('team-history-state-before')).toBeNull();
   });
 
   it('shows a loading line before the first page arrives', () => {

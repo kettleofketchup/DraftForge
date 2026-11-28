@@ -8,6 +8,11 @@ import React, {
 } from 'react';
 import type { TeamType } from '~/components/tournament/types';
 import type { UserType } from '~/components/user/types';
+import type { PinnedTeamReference } from '~/features/team-states/schemas';
+import {
+  type TeamDetailTarget,
+  toTeamDetailTarget,
+} from '~/features/team-states/view';
 
 type PopoverType = 'player' | 'team' | null;
 
@@ -17,7 +22,7 @@ export const HIDE_DELAY_MS = 150;
 interface SharedPopoverState {
   type: PopoverType;
   player: UserType | null;
-  team: TeamType | null;
+  team: TeamDetailTarget | null;
   anchorEl: HTMLElement | null;
   isOpen: boolean;
   context?: PlayerPopoverContext;
@@ -40,12 +45,16 @@ interface SharedPopoverActionsValue {
     anchorEl: HTMLElement,
     context?: PlayerPopoverContext,
   ) => void;
-  showTeamPopover: (team: TeamType, anchorEl: HTMLElement) => void;
+  /** A live team snapshot, or a pinned reference that never resolves to live data. */
+  showTeamPopover: (
+    team: TeamType | PinnedTeamReference,
+    anchorEl: HTMLElement,
+  ) => void;
   hidePopover: () => void;
   scheduleHidePopover: () => void;
   cancelHidePopover: () => void;
   openPlayerModal: (player: UserType, context?: PlayerModalContext) => void;
-  openTeamModal: (team: TeamType) => void;
+  openTeamModal: (team: TeamType | PinnedTeamReference) => void;
   setPlayerModalOpen: (open: boolean) => void;
   setTeamModalOpen: (open: boolean) => void;
 }
@@ -58,7 +67,7 @@ interface SharedPopoverStateValue {
     open: boolean;
     context?: PlayerModalContext;
   };
-  teamModalState: { team: TeamType | null; open: boolean };
+  teamModalState: { team: TeamDetailTarget | null; open: boolean };
 }
 
 interface SharedPopoverContextValue
@@ -126,7 +135,7 @@ export const SharedPopoverProvider: React.FC<SharedPopoverProviderProps> = ({
   }>({ player: null, open: false });
 
   const [teamModalState, setTeamModalState] = useState<{
-    team: TeamType | null;
+    team: TeamDetailTarget | null;
     open: boolean;
   }>({ team: null, open: false });
 
@@ -169,7 +178,8 @@ export const SharedPopoverProvider: React.FC<SharedPopoverProviderProps> = ({
   );
 
   const showTeamPopover = useCallback(
-    (team: TeamType, anchorEl: HTMLElement) => {
+    (team: TeamType | PinnedTeamReference, anchorEl: HTMLElement) => {
+      const target = toTeamDetailTarget(team);
       cancelHidePopover();
       isHoveringRef.current = true;
       if (hoverIntentRef.current) {
@@ -180,7 +190,7 @@ export const SharedPopoverProvider: React.FC<SharedPopoverProviderProps> = ({
           setState({
             type: 'team',
             player: null,
-            team,
+            team: target,
             anchorEl,
             isOpen: true,
           });
@@ -217,9 +227,9 @@ export const SharedPopoverProvider: React.FC<SharedPopoverProviderProps> = ({
   );
 
   const openTeamModal = useCallback(
-    (team: TeamType) => {
+    (team: TeamType | PinnedTeamReference) => {
       hidePopover();
-      setTeamModalState({ team, open: true });
+      setTeamModalState({ team: toTeamDetailTarget(team), open: true });
     },
     [hidePopover],
   );

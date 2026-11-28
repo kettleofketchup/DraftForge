@@ -1,12 +1,18 @@
 import { format, formatDistanceToNow } from 'date-fns';
-import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
-import { useMemo } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  History,
+  TriangleAlert,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 
 import type {
   TeamHistoryPage,
   TeamLog,
 } from '~/components/api/teamManagementAPI';
+import { TeamStateDialog } from '~/components/team/TeamPinnedDetail';
 import { ordinal } from '~/components/team/teamStatus';
 import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
@@ -158,7 +164,52 @@ function Person({ user }: { user: TeamLog['actor'] }) {
   );
 }
 
-function makeColumns(resolveUser: ResolveHistoryUser): AppColumnDef<TeamLog>[] {
+function StateLinks({
+  row,
+  onOpen,
+}: {
+  row: TeamLog;
+  onOpen: (stateId: string) => void;
+}) {
+  if (row.before_state_id == null && row.after_state_id == null) {
+    return (
+      <span
+        className="text-xs text-muted-foreground"
+        data-testid="team-history-state-unavailable"
+      >
+        No addressable state recorded
+      </span>
+    );
+  }
+  const links = [
+    ['before', row.before_state_id, 'Before'],
+    ['after', row.after_state_id, 'After'],
+  ] as const;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {links.map(([side, stateId, label]) =>
+        stateId == null ? null : (
+          <SecondaryButton
+            key={side}
+            size="sm"
+            className="min-h-11 sm:min-h-8"
+            aria-label={`View team state ${side} this change`}
+            onClick={() => onOpen(stateId)}
+            data-testid={`team-history-state-${side}`}
+          >
+            <History className="size-4" aria-hidden />
+            {label}
+          </SecondaryButton>
+        ),
+      )}
+    </span>
+  );
+}
+
+function makeColumns(
+  resolveUser: ResolveHistoryUser,
+  onOpenState: (stateId: string) => void,
+): AppColumnDef<TeamLog>[] {
   return [
     {
       id: 'when',
@@ -233,6 +284,12 @@ function makeColumns(resolveUser: ResolveHistoryUser): AppColumnDef<TeamLog>[] {
         </ul>
       ),
     },
+    {
+      id: 'state',
+      header: 'Recorded state',
+      enableSorting: false,
+      cell: ({ row }) => <StateLinks row={row.original} onOpen={onOpenState} />,
+    },
   ];
 }
 
@@ -246,7 +303,11 @@ export function TeamHistoryTable({
   onNext,
   loading = false,
 }: TeamHistoryTableProps) {
-  const columns = useMemo(() => makeColumns(resolveUser), [resolveUser]);
+  const [openStateId, setOpenStateId] = useState<string | null>(null);
+  const columns = useMemo(
+    () => makeColumns(resolveUser, setOpenStateId),
+    [resolveUser],
+  );
   if (!page) {
     return <p className="text-sm text-muted-foreground">Loading history…</p>;
   }
@@ -265,6 +326,16 @@ export function TeamHistoryTable({
         scrollLabel="Team history"
         data-testid="team-history-table"
       />
+      {openStateId && (
+        <TeamStateDialog
+          key={openStateId}
+          stateId={openStateId}
+          open
+          onOpenChange={(open) => {
+            if (!open) setOpenStateId(null);
+          }}
+        />
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {page.count} {page.count === 1 ? 'change' : 'changes'}
