@@ -54,6 +54,8 @@ class UserAppRegistrationTests(SimpleTestCase):
             model_routes,
             [
                 "auth_group",
+                "draft_drafthistoryrun",
+                "draft_draftcheckpoint",
                 "draft_herodraft",
                 "draft_herodraftevent",
                 "draft_herodraftchatmessage",

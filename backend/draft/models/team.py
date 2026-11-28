@@ -9,7 +9,12 @@ from django.db.utils import IntegrityError
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
-from draft.models.history import DraftCheckpoint, DraftHistoryRun, DraftRunOrigin
+from draft.models.history import (
+    CheckpointKind,
+    DraftCheckpoint,
+    DraftHistoryRun,
+    DraftRunOrigin,
+)
 from draft.round_writes import (
     _owned_round_writes,
     require_round_write,
@@ -580,7 +585,9 @@ class Draft(models.Model):
                 start_history_run(
                     self, origin=DraftRunOrigin.NEW_RUN, actor_id=actor_id
                 )
-                capture_draft_checkpoint(self, kind="initialized", actor_id=actor_id)
+                capture_draft_checkpoint(
+                    self, kind=CheckpointKind.INITIALIZED, actor_id=actor_id
+                )
 
     def _build_rounds(self, teams: "QuerySet[Team] | None" = None) -> bool:
         if teams is None:
