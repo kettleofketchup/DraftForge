@@ -33,7 +33,7 @@ function subjectFor(ctx: SignupOverrideContext): string | undefined {
 
 type Send = (reason?: string) => Promise<void>;
 
-/** Void withdrawal and staff spot transfer with the capacity override retry; Restore never overrides. */
+/** Void withdrawal and staff spot transfer, each with the override retry; Restore never overrides. */
 export interface SignupOverride {
   fire: (id: number, name?: string) => Send;
   fireTransfer: (id: number, name: string, recipientUserId: number) => Send;
