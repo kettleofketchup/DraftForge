@@ -14,6 +14,66 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.23.0] - 2026-11-28
+
+### Added
+
+- Signup Line settings for events, series and organization event defaults: staff choose
+  whether withdrawing and signing up again, or switching between Main and Maybe, sends a
+  signup to the back of the line or keeps its place. Both are on by default, which keeps
+  today's order (#493).
+- Signup rows on the event page and the roll call page show when each signup took its
+  place in line ("in line since") (#493).
+- Discord DM ledger: every Discord DM the platform sends (signup reminders, signup
+  confirmations, tournament draft and hero draft links, lobby info) is recorded before
+  it is sent, with its status, error and button clicks. A DM is never sent twice for
+  the same reason, and none is sent while the ledger is unreachable. Admins can browse
+  it read-only in the Django admin; existing signup reminder and tournament DM records
+  were copied in.
+- Leadership: **Show captains their feedback** (on by default) lets an org hide
+  captains' own rating, trait scores, per-event results and rating points from them.
+  Staff and the public ranking are unaffected.
+- Leadership: **Send review DMs** (off by default) DMs each teammate a Discord message
+  with a row of 1–5 buttons per trait when an event closes, so they can score their
+  captain from Discord. Orgs with more than 5 active traits get two messages. Each
+  teammate is DMed once per captain; reopening and re-closing an event sends nothing
+  new. Review DMs are recorded in the Discord DM ledger.
+- Leadership settings: **Settings → Leadership** has the **Send review DMs** toggle in
+  the Reviews group and **Show captains their feedback** in the Visibility group.
+  Organization admins can preview the Discord messages for their configured traits
+  before enabling review DMs.
+  Captains whose feedback is private see "Your org keeps captain feedback private." on
+  their member panel, the event moderation table and the standing leaderboard.
+- Subscriber event reminders now update in place on Discord when event details or the seated player count change. The reminder also reflects whether members can still sign up.
+
+### Changed
+
+- Signing up again after a cancel, decline or rejection, and switching between Main and
+  Maybe, now keep the same signup, so its history and original sign-up stay together
+  (#493).
+- Waitlist promotion follows the line: the next waitlisted signup in line order takes a
+  freed seat, and a waitlist position is the signup's rank in line order. A signup moved
+  to the waitlist by staff goes to the back of the line. Existing waitlists keep the
+  order they showed before the upgrade (#493).
+- Lobby info DMs now get one ledger row per recipient (without the message body), and
+  tournament DMs are no longer written to the Discord message log.
+- Backend: `discordbot.utils.sync_send_dm` was replaced by `discordbot.dm.send_dm`,
+  and gateway DMs go through `discordbot.gateway_dm.send_interaction_dm`. A guard test
+  fails on any other DM send path.
+- Test stacks with an empty `TEST_DISCORD_USER_ID` now skip every DM instead of
+  sending to everyone.
+
+### Fixed
+
+- Cancelling events and deleting series preserve signup records; permanently deleting an event with signup history now requires explicit administrator confirmation.
+- Retried Discord DMs keep recipient and button metadata aligned with the delivered
+  message, including after a Discord account is relinked.
+- Captain review invitations are limited to the original event close; reopening
+  cancels outstanding invitations, including delayed jobs. Disabling Leadership
+  blocks queued invitations and review buttons, and ledger outages retry safely.
+- Clearing a player's Steam Friend ID from the org members page or the user editor
+  responds at once instead of hanging for a minute or more (#1016).
+
 ## [0.22.0] - 2026-11-28
 
 ### Added
