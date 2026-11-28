@@ -45,8 +45,13 @@ export interface RemoteSearch<T> {
 /** `findSearchedUser` reads site results back from the cache by this prefix. */
 export const userSearchKeys = {
   all: ['userSearch'] as const,
-  site: (term: string, orgId?: number | null, leagueId?: number | null) =>
-    ['userSearch', term, orgId ?? null, leagueId ?? null] as const,
+  site: (
+    term: string,
+    orgId?: number | null,
+    leagueId?: number | null,
+    membersOnly = false,
+  ) =>
+    ['userSearch', term, orgId ?? null, leagueId ?? null, membersOnly] as const,
   discordAll: ['discordSearch'] as const,
   discord: (term: string, orgId: number) =>
     ['discordSearch', term, orgId] as const,
@@ -73,19 +78,29 @@ export interface UseUserSearchOptions {
   /** Also matches this org's server nicknames and annotates membership; org staff only. */
   orgId?: number | null;
   leagueId?: number | null;
+  /** Only `orgId`'s members, unannotated; anyone who may view its member list (403 otherwise). */
+  membersOnly?: boolean;
   enabled?: boolean;
 }
 
 /** Server-side site user search (`/users/search/`): debounced, with the shared minimum length. */
 export function useUserSearch(
   query: string,
-  { orgId, leagueId, enabled = true }: UseUserSearchOptions = {},
+  {
+    orgId,
+    leagueId,
+    membersOnly = false,
+    enabled = true,
+  }: UseUserSearchOptions = {},
 ): RemoteSearch<SearchUserResult> {
   const { typed, term, ready } = useSearchTerm(query);
   const search = useQuery({
-    queryKey: userSearchKeys.site(term, orgId, leagueId),
-    queryFn: () => searchUsers(term, orgId ?? undefined, leagueId ?? undefined),
-    enabled: enabled && ready,
+    queryKey: userSearchKeys.site(term, orgId, leagueId, membersOnly),
+    queryFn: () =>
+      membersOnly
+        ? searchUsers(term, orgId ?? undefined, undefined, 'org_members')
+        : searchUsers(term, orgId ?? undefined, leagueId ?? undefined),
+    enabled: enabled && ready && (!membersOnly || orgId != null),
   });
   return {
     term,

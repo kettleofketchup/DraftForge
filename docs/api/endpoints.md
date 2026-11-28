@@ -41,6 +41,7 @@ Returns user details and sets session cookies.
 | PUT | `/api/users/{id}/` | Update user |
 | GET | `/api/current_user` | Signed-in user's profile and role IDs |
 | GET, POST | `/api/users/{id}/steam-verification/` | Read or set Friend ID verification (see below) |
+| GET | `/api/users/search/` | Search users by name or Steam ID (see below) |
 
 ### Current User
 
@@ -51,6 +52,23 @@ the frontend gates on: `admin_organization_ids`, `staff_organization_ids`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `member_organization_ids` | int[] | Sorted, deduplicated union of the organizations the user is a member of (`OrgUser`), admins or staffs, and the organizations of leagues the user admins or staffs. The `/tournaments` page uses it to fill the "Your organizations" tier |
+
+### User search
+
+`GET /api/users/search/?q=<term>` finds users by username, site nickname, Discord
+username or global name, and a numeric `q` also by Steam ID. `q` needs at least 2
+characters (400 otherwise). Returns at most 20 `TournamentUserSerializer` rows. Requires
+a signed-in user.
+
+| Params | Who | Returns |
+|--------|-----|---------|
+| `q` | Any signed-in user | Matching site users |
+| `q`, `org_id`, optional `league_id` | Org staff (403 otherwise) | Also matches the org's server nicknames, ranks its members first, and adds `guildNickname`, `membership` (`league`, `org`, `other_org` or null) and `membership_label` |
+| `q`, `org_id`, `scope=org_members` | Anyone who may view the org's member list: org staff, staff of its leagues, and its members while the list isn't private (403 otherwise, including an unknown org) | Only that org's members, matched on the same names plus its server nicknames, ordered by username, with the plain fields and no membership annotations |
+
+`scope=org_members` without `org_id`, or any other `scope`, is a 400. The spot transfer
+dialog uses the member scope for a member giving their own place (see
+[Spot transfer](../features/events.md#spot-transfer)).
 
 ### Steam Friend ID verification
 

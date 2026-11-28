@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -99,6 +100,8 @@ export function TransferSpotDialog({
   const [picked, setPicked] = useState<Candidate | null>(null);
   const [refusal, setRefusal] = useState<SpotTransferRefusal | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Private member lists refuse the member search; fall back to site-wide.
+  const [membersForbidden, setMembersForbidden] = useState(false);
   const armed = useRef(new Map<number, number>());
   const handledAt = useRef<number | null>(null);
   const staff = mode === 'staff';
@@ -108,17 +111,31 @@ export function TransferSpotDialog({
     setQuery('');
     setPicked(null);
     setRefusal(null);
+    setMembersForbidden(false);
   }, [open]);
 
+  const membersOnly = !staff && !membersForbidden;
   const search = useUserSearch(query, {
-    orgId: staff ? orgId : undefined,
+    orgId: staff ? orgId : membersOnly ? event.organization : undefined,
+    membersOnly,
     enabled: open,
   });
 
   useEffect(() => {
-    if (search.status === 'error')
-      log.error('Recipient search failed', { error: search.error });
-  }, [search.status, search.error]);
+    if (search.status !== 'error') return;
+    if (
+      membersOnly &&
+      isAxiosError(search.error) &&
+      search.error.response?.status === 403
+    ) {
+      log.warn('Member recipient search forbidden, using site search', {
+        orgId: event.organization,
+      });
+      setMembersForbidden(true);
+      return;
+    }
+    log.error('Recipient search failed', { error: search.error });
+  }, [search.status, search.error, membersOnly, event.organization]);
 
   const candidates = useMemo<Candidate[]>(() => {
     const list = search.results.filter(
@@ -349,7 +366,9 @@ export function TransferSpotDialog({
                 </>
               );
             }}
-            placeholder={staff ? 'Search members by name' : 'Search by name'}
+            placeholder={
+              staff || membersOnly ? 'Search members by name' : 'Search by name'
+            }
             ariaLabel="Search for the person to give the place to"
             emptyMessage="No one matches."
             errorMessage={extractApiError(search.error) ?? 'Search failed'}
