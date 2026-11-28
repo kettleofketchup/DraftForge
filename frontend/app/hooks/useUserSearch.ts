@@ -75,7 +75,7 @@ function statusOf(
 }
 
 export interface UseUserSearchOptions {
-  /** Also matches this org's server nicknames and annotates membership; org staff only. */
+  /** Also matches this org's server nicknames; without `membersOnly`, ranks and annotates membership (org staff only). */
   orgId?: number | null;
   leagueId?: number | null;
   /** Only `orgId`'s members, unannotated; anyone who may view its member list (403 otherwise). */
