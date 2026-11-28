@@ -250,10 +250,11 @@ class UserMoveMigrationTests(TransactionTestCase):
 
     def test_one_leaf_per_app(self) -> None:
         leaves = MigrationLoader(None, ignore_no_migrations=True).graph.leaf_nodes()
-        for app_label, name in MOVE_MIGRATIONS:
+        for app_label, _ in MOVE_MIGRATIONS:
             self.assertEqual(
-                [node for node in leaves if node[0] == app_label],
-                [(app_label, name)],
+                len([node for node in leaves if node[0] == app_label]),
+                1,
+                app_label,
             )
 
     def test_move_adds_no_org_ancestors(self) -> None:

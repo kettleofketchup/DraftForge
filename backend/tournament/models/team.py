@@ -12,13 +12,16 @@ from app.models import CustomUser
 from tournament.fields import RecordedRosterManyToManyField
 from tournament.models.game import Game
 from tournament.models.tournament import Tournament
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 from tournament.services.team_state_recording import (
     RUNTIME_TEAM_FIELDS,
     recording_owner,
     require_team_write,
     team_state_change,
 )
-from tournament.services.team_state_relations import team_roster_deletion
 
 User = settings.AUTH_USER_MODEL
 
@@ -40,7 +43,7 @@ _LEADERSHIP_MESSAGES: dict[LeadershipProblem, str] = {
 }
 
 
-class TeamQuerySet(models.QuerySet):
+class TeamQuerySet(TeamStateDeletionQuerySet):
     def _ids(self) -> list[int]:
         return list(self.nocache().values_list("pk", flat=True))
 
@@ -74,14 +77,8 @@ class TeamQuerySet(models.QuerySet):
                 owner.before.setdefault(team.pk, None)
         return created
 
-    def delete(self) -> tuple[int, dict[str, int]]:
-        with team_roster_deletion(
-            list(self.nocache().values_list("pk", flat=True)), self.db
-        ):
-            return super().delete()
 
-
-class Team(models.Model):
+class Team(TeamStateDeletionModel, models.Model):
     objects = TeamQuerySet.as_manager()
 
     tournament = models.ForeignKey(
@@ -173,13 +170,6 @@ class Team(models.Model):
             super().save(*args, **kwargs)
             if adding:
                 change.before[self.pk] = None
-
-    def delete(
-        self, using: str | None = None, keep_parents: bool = False
-    ) -> tuple[int, dict[str, int]]:
-        using = using or router.db_for_write(type(self), instance=self)
-        with team_roster_deletion([self.pk], using):
-            return super().delete(using=using, keep_parents=keep_parents)
 
     @staticmethod
     def leadership_errors(

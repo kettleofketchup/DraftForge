@@ -1,7 +1,7 @@
 from unittest import mock
 
 from asgiref.sync import async_to_sync
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, connection
 from django.db.models.signals import m2m_changed
 from django.test import TestCase
 from django.urls import reverse as url_reverse
@@ -350,13 +350,15 @@ class TeamStateRelationTests(TestCase):
         loner.delete()
         self.assertFalse(CustomUser.objects.filter(pk=loner.pk).exists())
 
-    def test_rostered_user_delete_still_refused(self) -> None:
-        with (
-            self.assertRaisesMessage(RuntimeError, "related manager"),
-            transaction.atomic(),
-        ):
-            self.player.delete()
-        self.assertTrue(self.team.members.filter(pk=self.player.pk).exists())
+    def test_rostered_user_delete_records_owned_revision(self) -> None:
+        before = self.state_count()
+        self.player.delete()
+        self.assertEqual(self.state_count(), before + 1)
+        latest = TeamState.objects.filter(team_identity_id=self.team.pk).latest(
+            "revision"
+        )
+        self.assertNotIn(self.lu.user_id, latest.payload["member_ids"])
+        self.assertNotIn(self.lu.pk, latest.payload["league_user_ids"])
 
     def test_owner_cascade_delete_is_supported(self) -> None:
         Team.objects.filter(pk=self.other.pk).delete()

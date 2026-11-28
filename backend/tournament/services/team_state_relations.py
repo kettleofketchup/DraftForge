@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from contextvars import ContextVar
 from importlib import import_module
 from threading import get_ident
@@ -226,16 +226,3 @@ def _run_post(
         tenure(sender, instance, action, changed, reverse=reverse, using=using)
     if emptied:
         instance.pk = None
-
-
-@contextmanager
-def team_roster_deletion(team_ids: Collection[int], using: str) -> Iterator[None]:
-    Team = _team_model()
-    with team_state_change(team_ids, using=using), ExitStack() as stack:
-        for field in ("members", "dropin_members", "left_members", "league_users"):
-            stack.enter_context(
-                relation_write(
-                    Team._meta.get_field(field).remote_field.through, using, team_ids
-                )
-            )
-        yield
