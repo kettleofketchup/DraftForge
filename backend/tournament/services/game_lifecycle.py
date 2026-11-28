@@ -251,8 +251,8 @@ def save_game_transition(
                 return
             game.status = "pending"
             _save_game_row(game, db, **save_kwargs)
-            game.status = pending
             persisted = {name: getattr(game, name) for name in _PERSISTED_COLUMNS}
+            game.status = pending
             fields = {"status"}
             update_fields = ["status"]
 

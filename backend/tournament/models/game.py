@@ -14,6 +14,7 @@ from tournament.services.game_lifecycle import (
     game_row_writes_owned,
     save_game_transition,
 )
+from tournament.services.team_state_deletion import deletion_collector_active
 
 if TYPE_CHECKING:
     from tournament.models.team import Team
@@ -25,7 +26,11 @@ class GameQuerySet(models.QuerySet):
         if not names & TRACKED_GAME_FIELDS or game_row_writes_owned(self.db):
             return super().update(**kwargs)
         # Detaching a deleted team (collector SET_NULL) keeps the scalar side.
-        if names <= SIDE_FIELDS and all(value is None for value in kwargs.values()):
+        if (
+            names <= SIDE_FIELDS
+            and all(value is None for value in kwargs.values())
+            and deletion_collector_active(self.db)
+        ):
             return super().update(**kwargs)
         if names & LIFECYCLE_FIELDS or any(
             hasattr(value, "resolve_expression") for value in kwargs.values()
@@ -236,7 +241,9 @@ class Game(models.Model):
             models.Index(fields=["dire_team"]),
         ]
 
-    def save(self, **kwargs: Any) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if args:
+            raise TypeError("Game.save() accepts keyword arguments only.")
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         if game_row_writes_owned(using):
             super().save(**kwargs)
