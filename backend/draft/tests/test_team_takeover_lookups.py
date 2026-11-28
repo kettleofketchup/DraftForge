@@ -19,6 +19,7 @@ from org.features import set_org_feature
 from org.leadership.lifecycle import snapshot_event
 from org.models import Organization
 from org.models_leadership import EventCaptain
+from tests.helpers.team_writes import save_team_fields
 from tests.populate.utils import ensure_org_user
 from tournament.models import Team, Tournament
 from tournament.models.team_log import TeamLogVia
@@ -63,7 +64,7 @@ class TakeoverLookupFixture(TestCase):
         else:
             live = self.make_team("Live", self.b, self.l_mate)
             e = self.make_team("Eliminated", self.u, self.e_mate)
-        Team.objects.filter(pk=e.pk).invalidated_update(placement=3)
+        save_team_fields(e, placement=3)
         return e, live
 
     def take_over(self, *, e_first: bool) -> tuple[Team, Team]:

@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Any
 
@@ -11,7 +12,12 @@ from app.models import CustomUser
 from tournament.fields import RecordedRosterManyToManyField
 from tournament.models.game import Game
 from tournament.models.tournament import Tournament
-from tournament.services.team_state_recording import team_state_change
+from tournament.services.team_state_recording import (
+    RUNTIME_TEAM_FIELDS,
+    recording_owner,
+    require_team_write,
+    team_state_change,
+)
 from tournament.services.team_state_relations import team_roster_deletion
 
 User = settings.AUTH_USER_MODEL
@@ -35,6 +41,39 @@ _LEADERSHIP_MESSAGES: dict[LeadershipProblem, str] = {
 
 
 class TeamQuerySet(models.QuerySet):
+    def _ids(self) -> list[int]:
+        return list(self.nocache().values_list("pk", flat=True))
+
+    def update(self, **kwargs: Any) -> int:
+        if not set(kwargs) <= RUNTIME_TEAM_FIELDS:
+            require_team_write(kwargs, self._ids(), self.db)
+        return super().update(**kwargs)
+
+    def bulk_update(
+        self,
+        objs: Iterable["Team"],
+        fields: Iterable[str],
+        batch_size: int | None = None,
+    ) -> int:
+        objs, fields = list(objs), list(fields)
+        require_team_write(fields, [obj.pk for obj in objs], self.db)
+        return super().bulk_update(objs, fields, batch_size=batch_size)
+
+    def bulk_create(self, objs: Iterable["Team"], **kwargs: Any) -> list["Team"]:
+        objs = list(objs)
+        owner = recording_owner(self.db)
+        if objs and owner is None:
+            raise RuntimeError(
+                "Tracked team writes require a team state change covering every team."
+            )
+        created = super().bulk_create(objs, **kwargs)
+        if owner is not None:
+            if any(team.pk is None for team in created):
+                raise RuntimeError("Recorded team creation needs returned keys.")
+            for team in created:
+                owner.before.setdefault(team.pk, None)
+        return created
+
     def delete(self) -> tuple[int, dict[str, int]]:
         with team_roster_deletion(
             list(self.nocache().values_list("pk", flat=True)), self.db

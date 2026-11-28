@@ -13,6 +13,7 @@ from events.services import create_tournament_for_event
 from league.models import League
 from org.mmr import set_org_mmr
 from org.models import Organization, OrgUser, OrgUserGameMmr
+from tests.helpers.team_writes import save_team_fields
 from tests.legacy_team_data import legacy_remove_member
 from tests.populate.utils import ensure_org_user
 from tournament.models import Team, Tournament
@@ -42,7 +43,7 @@ class CaptainSuccessionRegressionTests(TestCase):
         self.users = [_make_user(f"pin_{i}") for i in range(4)]
         self.team = Team.objects.create(tournament=self.tournament, name="Pin Team")
         self.team.members.set(self.users)
-        Team.objects.filter(pk=self.team.pk).update(captain=self.users[0])
+        save_team_fields(self.team, captain=self.users[0])
         self.team.refresh_from_db()
 
     def _remove_captain(self) -> set[int]:

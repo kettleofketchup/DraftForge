@@ -34,6 +34,10 @@ def legacy_set_deputy(
     )
 
 
+def legacy_rename(team: Team, name: str) -> None:
+    _execute(team, "UPDATE app_team SET name = %s WHERE id = %s", [name, team.pk])
+
+
 def legacy_deputy_is_captain(team: Team) -> None:
     _execute(
         team,

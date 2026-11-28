@@ -6,6 +6,7 @@ from django.test import TestCase
 from app.models import CustomUser
 from tests.legacy_team_data import (
     legacy_remove_member,
+    legacy_rename,
     legacy_set_captain,
     legacy_set_deputy,
 )
@@ -28,7 +29,9 @@ class LegacyTeamDataTests(TestCase):
         legacy_set_captain(self.team, self.outsider)
         legacy_set_deputy(self.team, self.outsider)
         legacy_remove_member(self.team, self.captain)
+        legacy_rename(self.team, "Legacy renamed")
         self.team.refresh_from_db()
+        self.assertEqual(self.team.name, "Legacy renamed")
         self.assertEqual(self.team.captain_id, self.outsider.pk)
         self.assertEqual(self.team.deputy_captain_id, self.outsider.pk)
         self.assertFalse(self.team.members.exists())
@@ -42,6 +45,8 @@ class LegacyTeamDataTests(TestCase):
         )
         with self.assertRaisesMessage(RuntimeError, "related manager"):
             Team.members.through.objects.create(team=self.team, customuser=self.captain)
+        with self.assertRaisesMessage(RuntimeError, "Tracked team writes"):
+            Team.objects.filter(pk=self.team.pk).update(name="Bypass")
 
     def test_refuses_application_database(self) -> None:
         with patch.dict(
@@ -57,3 +62,5 @@ class LegacyTeamDataTests(TestCase):
             legacy_set_deputy(self.team, self.captain, require_non_member=True)
         with self.assertRaisesMessage(RuntimeError, "related manager"):
             Team.members.through.objects.filter(team=self.team).delete()
+        with self.assertRaisesMessage(RuntimeError, "Tracked team writes"):
+            Team.objects.filter(pk=self.team.pk).update(captain=self.outsider)

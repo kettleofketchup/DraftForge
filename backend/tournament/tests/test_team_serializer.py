@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftRound, TeamDraftState
+from tests.legacy_team_data import legacy_set_captain, legacy_set_deputy
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
 from tournament.serializers.team import TeamSerializer
@@ -230,7 +231,8 @@ class TeamLeadershipAuditTests(TestCase):
     ) -> Team:
         team = Team.objects.create(tournament=self.tournament, name=name)
         team.members.set([self.a, self.b])
-        Team.objects.filter(pk=team.pk).update(captain=captain, deputy_captain=deputy)
+        legacy_set_captain(team, captain)
+        legacy_set_deputy(team, deputy)
         return team
 
     def _snapshot(self) -> list[tuple]:
@@ -348,7 +350,7 @@ class TeamLegacyPatchTests(TeamManagementFixture, TestCase):
 
         self.assertEqual(response.status_code, 400, response.data)
         self.assertIn("captain_id", response.data)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_patch_captain_change_moves_team_rounds(self) -> None:
         own, other = self._make_rounds()
@@ -372,7 +374,7 @@ class TeamLegacyPatchTests(TeamManagementFixture, TestCase):
         team = self.refresh(self.team)
         self.assertEqual(team.captain_id, self.d.pk)
         self.assertEqual(self._round_captains()[own.pk], self.d.pk)
-        rows = list(TeamLog.objects.all())
+        rows = list(self.operation_logs().order_by("pk"))
         self.assertEqual([r.action for r in rows], [TeamLogAction.LEGACY_PATCH])
         self.assertEqual(
             rows[0].details["fields_changed"],
@@ -394,7 +396,7 @@ class TeamLegacyPatchTests(TeamManagementFixture, TestCase):
         )
         self.assertEqual(team.captain_id, self.n1.pk)
         self.assertIsNone(team.deputy_captain_id)
-        rows = list(TeamLog.objects.all())
+        rows = list(self.operation_logs().order_by("pk"))
         self.assertEqual([r.action for r in rows], [TeamLogAction.LEGACY_PATCH])
         self.assertEqual(rows[0].team_id, self.team.pk)
 
@@ -428,7 +430,7 @@ class TeamLegacyPatchTests(TeamManagementFixture, TestCase):
             ],
         )
         self.assertEqual(self.refresh(self.team).members.nocache().count(), 4)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_empty_unreferenced_team_deleted_cleanly(self) -> None:
         old_pk = self.team.pk
@@ -438,7 +440,7 @@ class TeamLegacyPatchTests(TeamManagementFixture, TestCase):
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response.content, b"")
         self.assertFalse(Team.objects.nocache().filter(pk=old_pk).exists())
-        rows = list(TeamLog.objects.all())
+        rows = list(self.operation_logs().order_by("pk"))
         self.assertEqual([r.action for r in rows], [TeamLogAction.LEGACY_PATCH])
         row = rows[0]
         self.assertIsNone(row.team_id)

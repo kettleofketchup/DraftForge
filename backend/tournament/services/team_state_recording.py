@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from django.apps import apps
 from django.db import connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
-from django.db.models import Model
+from django.db.models import Model, Q
 
 from app.cache_utils import invalidate_after_commit
 from tournament.models.team_state import TeamState
@@ -67,6 +67,25 @@ class TeamStateChange:
 # tournament.models.team imports this module, so live models resolve lazily.
 def _model(name: str) -> type[Model]:
     return apps.get_model("tournament", name)
+
+
+PROD_IMPORT_REASON = "Imported from production"
+
+RUNTIME_TEAM_FIELDS: frozenset[str] = frozenset(
+    {"draft_reserve_ms", "draft_is_ready", "draft_is_connected", "draft_has_connected"}
+)
+
+
+def require_team_write(
+    fields: Collection[str], team_ids: Collection[int], using: str
+) -> None:
+    if set(fields) <= RUNTIME_TEAM_FIELDS or not team_ids:
+        return
+    owner = recording_owner(using)
+    if owner is None or not set(team_ids) <= owner.before.keys():
+        raise RuntimeError(
+            "Tracked team writes require a team state change covering every team."
+        )
 
 
 _owner: ContextVar[TeamStateChange | None] = ContextVar(
@@ -162,6 +181,36 @@ def _record_log(
     signals.send_roster_changed_on_commit(signals.change_from_log(row))
 
 
+def _record_deletion_log(
+    before: ObservedTeam, previous: TeamState, owner: TeamStateChange
+) -> None:
+    TeamLog = _model("TeamLog")
+    Tournament = _model("Tournament")
+    row = TeamLog.objects.using(owner.using).create(
+        team_id=None,
+        team_snapshot_id=before.identity_id,
+        team_name=before.payload["name"],
+        tournament_id=before.tournament_id,
+        organization_id=previous.organization_id,
+        action="team_deleted",
+        via="system",
+        actor_id=owner.actor_id,
+        reason=owner.reason,
+        before_state=previous,
+        after_state=None,
+        details={"before": dict(previous.payload)},
+    )
+    if (
+        before.tournament_id is not None
+        and Tournament.objects.using(owner.using)
+        .nocache()
+        .filter(pk=before.tournament_id)
+        .exists()
+    ):
+        signals = import_module("tournament.services.team_signals")
+        signals.send_roster_changed_on_commit(signals.change_from_log(row))
+
+
 def _ensure_observation(
     observation: ObservedTeam, origin: str, using: str
 ) -> TeamState:
@@ -230,7 +279,10 @@ def _finalize(owner: TeamStateChange) -> None:
         )
         team = teams.get(team_id)
         if team is None:
-            logs.update(before_state=previous, after_state=None)
+            if logs.exists():
+                logs.update(before_state=previous, after_state=None)
+            elif previous is not None:
+                _record_deletion_log(before, previous, owner)
             continue
         after = ObservedTeam(team_id, team.tournament_id, payloads[team_id])
         if previous is not None and _matches(previous, after):
@@ -285,6 +337,38 @@ def team_state_change(
                 parent.log_ids.update(frame.log_ids)
         finally:
             _owner.reset(token)
+
+
+def team_ids_for_people(
+    user_ids: Collection[int], *, using: str = "default"
+) -> list[int]:
+    people = Q(captain_id__in=user_ids) | Q(deputy_captain_id__in=user_ids)
+    for relation in ("members", "dropin_members", "left_members"):
+        people |= Q(**{f"{relation}__in": user_ids})
+    people |= Q(league_users__user_id__in=user_ids)
+    return sorted(
+        set(
+            _model("Team")
+            .objects.using(using)
+            .nocache()
+            .filter(people)
+            .values_list("pk", flat=True)
+        )
+    )
+
+
+def delete_recorded_teams(
+    team_ids: Collection[int],
+    *,
+    using: str = "default",
+    actor_id: int | None = None,
+    reason: str = "",
+) -> tuple[int, dict[str, int]]:
+    ids = sorted(set(team_ids))
+    with team_state_change(
+        ids, using=using, actor_id=actor_id, action="team_deleted", reason=reason
+    ):
+        return _model("Team").objects.using(using).filter(pk__in=ids).delete()
 
 
 def ensure_current_team_state(

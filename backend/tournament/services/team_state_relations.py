@@ -219,6 +219,8 @@ def _run_post(
             _tournament_signals().handle_team_member_removal(
                 sender, current, action, removed, reverse=reverse, using=using
             )
+            if not reverse and current.pk is None:
+                instance.pk = None
     tenure = _tenure_handler()
     if tenure is not None:
         tenure(sender, instance, action, changed, reverse=reverse, using=using)
