@@ -16,11 +16,11 @@ Planned slices, in order:
 | Bracket models (later: `TournamentBracket`, `BracketSlot`; bracket views and URL wiring already live in `tournament`) | `bracket` | `tournament` |
 | User, 6a (done: account, display-name, Steam/Discord identity and social-auth pipeline modules, serializers, payload cache, views, SSR, search, avatar and internal endpoints, tasks, internal client, management commands, `is_site_admin`) | `app`, `org` | `user` |
 | User, 6b (done: `PositionsModel`, `ProfileClaimRequest`) | `app` | `user` |
-| Jokes (later) | `app` | to be decided |
+| Jokes (done: removed, not moved; the tangoes counter had no reachable UI) | `app` | — |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
-After the user slice, `app/models.py` holds `CustomUser` and `Joke`, and imports `BaseUserProfile`, `DotaUserProfile` and `PositionsModel` from `user.models` at module top for the `CustomUser` profile accessors (an `ALLOWED_BACK_EDGES["user"]` entry). The `"league.League"` and `"league.LeagueUser"` lazy strings left with `Tournament`, `Game` and `Team`. Two lazy `"org.Organization"` strings remain, on `CustomUser.default_organization` and `user.ProfileClaimRequest.organization` (it left `app` with the user slice and keeps `related_name="claim_requests"`). Lazy strings are not import edges, so they are not in `ALLOWED_BACK_EDGES`. `app.models` still re-exports `GameType` from `common.game` for its many importers outside `app`.
+After the user slice and the `Joke` removal, `app/models.py` holds only `CustomUser`, and `app.serializers` is gone. It imports `BaseUserProfile`, `DotaUserProfile` and `PositionsModel` from `user.models` at module top for the `CustomUser` profile accessors (an `ALLOWED_BACK_EDGES["user"]` entry). The `"league.League"` and `"league.LeagueUser"` lazy strings left with `Tournament`, `Game` and `Team`. Two lazy `"org.Organization"` strings remain, on `CustomUser.default_organization` and `user.ProfileClaimRequest.organization` (it left `app` with the user slice and keeps `related_name="claim_requests"`). Lazy strings are not import edges, so they are not in `ALLOWED_BACK_EDGES`. `app.models` still re-exports `GameType` from `common.game` for its many importers outside `app`.
 
 ## Rules for every slice
 
@@ -342,7 +342,7 @@ python manage.py migrate tournament zero
 python manage.py shell -c "from django.contrib.contenttypes.models import ContentType; ContentType.objects.filter(app_label='tournament', model__in=['tournament', 'team', 'game', 'teamlog']).delete()"
 ```
 
-`migrate app 0114` reverses the relabel first. Each other app goes back only to the migration before its `retarget` migration. `user/0005_move_user_models_from_app` depends on `app/0115`, so `migrate app 0114` also unapplies `user/0005` and `app/0117` and rolls back the user slice (and `app/0116_customuser_steam_account_verified`, which drops the Steam verification columns), relabelling its ContentTypes to `app`; no move migration is left applied, so no duplicate ContentTypes remain. `tournament` has no other models yet, but the delete still filters on model names, as later slices may add some. The 5a and 5b PRs have no migrations, so they stay if only 5c is rolled back.
+`migrate app 0114` reverses the relabel first. Each other app goes back only to the migration before its `retarget` migration. `user/0005_move_user_models_from_app` depends on `app/0115`, so `migrate app 0114` also unapplies `user/0005` and `app/0117` and rolls back the user slice (and `app/0116_customuser_steam_account_verified`, which drops the Steam verification columns), relabelling its ContentTypes to `app`; no move migration is left applied, so no duplicate ContentTypes remain. It also unapplies `app/0118_delete_joke`, which recreates an empty `app_joke` table; the code no longer has a `Joke` model, so nothing reads it. `tournament` has no other models yet, but the delete still filters on model names, as later slices may add some. The 5a and 5b PRs have no migrations, so they stay if only 5c is rolled back.
 
 For the user slice, the clean rollback is:
 
@@ -352,7 +352,7 @@ python manage.py migrate user 0004
 python manage.py shell -c "from django.contrib.contenttypes.models import ContentType; ContentType.objects.filter(app_label='user', model__in=['positionsmodel', 'profileclaimrequest']).delete()"
 ```
 
-`migrate app 0116` unapplies `app/0117_move_user_models_to_user`, which reverses the relabel. `migrate user 0004` then unapplies `user/0005_move_user_models_from_app`; no other migration depends on it. Both steps are state-only. The delete is required: `post_migrate` after `migrate app 0116` recreates `(user, positionsmodel)` and `(user, profileclaimrequest)` ContentTypes with fresh permissions next to the relabelled `app` rows. Left in place, they make a later forward `migrate` skip the relabel (`contenttype_relabel_skipped`) and strand existing grants on the `app` rows. Never delete `app_label='user'` alone: `user` holds `BaseUserProfile`, `DotaUserProfile` and `DeadlockUserProfile`. The 6a PR has no migrations, so it stays if only 6b is rolled back.
+`migrate app 0116` unapplies `app/0117_move_user_models_to_user`, which reverses the relabel. `migrate user 0004` then unapplies `user/0005_move_user_models_from_app`; no other migration depends on it. Both steps are state-only, apart from `migrate app 0116` also unapplying `app/0118_delete_joke`, which recreates an empty `app_joke` table that no code reads. The delete is required: `post_migrate` after `migrate app 0116` recreates `(user, positionsmodel)` and `(user, profileclaimrequest)` ContentTypes with fresh permissions next to the relabelled `app` rows. Left in place, they make a later forward `migrate` skip the relabel (`contenttype_relabel_skipped`) and strand existing grants on the `app` rows. Never delete `app_label='user'` alone: `user` holds `BaseUserProfile`, `DotaUserProfile` and `DeadlockUserProfile`. The 6a PR has no migrations, so it stays if only 6b is rolled back.
 
 !!! danger "Never delete by `app_label` alone"
     `ContentType.objects.filter(app_label='<new_app>').delete()` also hits every other model in the destination app, including slices moved earlier. The delete cascades through `auth_permission`, `auth_user_user_permissions` and `auth_group_permissions`, so their real grants are wiped, and `django_admin_log.content_type` is set to NULL for their log entries. Always filter on the moved model names.
@@ -431,3 +431,12 @@ python manage.py shell -c "from django.contrib.contenttypes.models import Conten
     | After 6b, `main` merged | 118s (280) | — | 319s (18) | 377s (25) | 395s (6437) |
 
     The split cut the slowest backend group from 782s to 343s. After 6b, `migrations-user` grew 10% with six new move-migration tests, and `rest` grew 12% with 488 more tests (moved `app` tests and merged `main`). `migrations-draft` grew 19% with the same 18 tests, because its rollbacks now step through the app move migration and `user/0005`. An earlier run of that group on the same branch took 368s, so host load also plays a part. No group grew more than 20%, so the groups stay as they are.
+
+
+## Removing instead of moving
+
+`Joke`, the tangoes counter, was removed rather than extracted. Nothing rendered its UI: `PlayerUnderConstruction` was only re-exported after its last render site was deleted, so the model, serializer, views, `/api/jokes/tangoes/` routes, component and hook all went in one PR.
+
+- **A removal is a normal schema migration, not a state-only move.** `app/0118_delete_joke` drops `app_joke` and deletes the `(app, joke)` ContentType, which cascades its permissions and group or user grants. Reversing it recreates an empty table; the rows are gone.
+- **Older move tests must not assume later migrations are state-only.** Rolling `app` back to before a move now passes through `app/0118`, so the user move test's no-DDL check is scoped to the tables that move covers. Check every move-migration test after adding any `app` migration.
+- **Replace test fixtures that used the removed model.** The Discord merge tests used `Joke` as their reverse one-to-one example; they now use `BaseUserProfile`, the remaining reverse one-to-one on `CustomUser`.
