@@ -178,10 +178,19 @@ class GameQuerySetGuardTests(TestCase):
         self.assertIsNotNone(game.active_lineup_id)
         self.assertEqual(game.active_lineup.kind, LineupKind.AUTOMATIC_START)
 
-    def test_untracked_update_and_team_detach_stay_direct(self) -> None:
+    def test_untracked_update_stays_direct(self) -> None:
         Game.objects.filter(pk=self.game.pk).update(gameid=77)
+        self.assertEqual(Game.objects.get(pk=self.game.pk).gameid, 77)
+
+    def test_side_clear_outside_deletion_routes_through_save(self) -> None:
         Game.objects.filter(pk=self.game.pk).update(dire_team=None)
         game = Game.objects.get(pk=self.game.pk)
-        self.assertEqual(game.gameid, 77)
         self.assertIsNone(game.dire_team_id)
-        self.assertEqual(game.dire_team_identity_id, self.fx.teams[1].pk)
+        self.assertIsNone(game.dire_team_identity_id)
+
+    def test_team_deletion_detach_keeps_identity(self) -> None:
+        dire_pk = self.fx.teams[1].pk
+        self.fx.teams[1].delete()
+        game = Game.objects.get(pk=self.game.pk)
+        self.assertIsNone(game.dire_team_id)
+        self.assertEqual(game.dire_team_identity_id, dire_pk)

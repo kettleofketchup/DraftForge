@@ -198,6 +198,104 @@ class GameLifecycleTransitionTests(TestCase):
         self.assertEqual(response.json()["code"], "lineup_correction_required")
         self.assertEqual(_fresh(self.game).dire_team_id, self.fx.teams[1].pk)
 
+    def assert_single_pin(self, game: Game, kind: str) -> None:
+        game = _fresh(game)
+        self.assertEqual(game.historical_lineup_status, LineupStatus.LOCKED)
+        self.assertEqual(game.active_lineup.kind, kind)
+        self.assertEqual(game.lineup_version, 1)
+        self.assertEqual(
+            GameLineupRevision.objects.filter(game_identity_id=game.pk).count(), 1
+        )
+
+    def test_inserted_live_game_pins_automatic_start(self) -> None:
+        game = self.fx.game(status="live", position=3)
+        self.assertEqual(_fresh(game).status, "live")
+        self.assert_single_pin(game, LineupKind.AUTOMATIC_START)
+
+    def test_inserted_completed_game_pins_unplayed_result(self) -> None:
+        game = self.fx.game(
+            status="completed", position=3, winning_team=self.fx.teams[0]
+        )
+        self.assertEqual(_fresh(game).status, "completed")
+        self.assert_single_pin(game, LineupKind.UNPLAYED_RESULT)
+
+    def test_inserted_started_bye_marks_no_complete_lineup(self) -> None:
+        game = self.fx.game(status="live", position=3, dire_team=None)
+        game = _fresh(game)
+        self.assertEqual(game.historical_lineup_status, LineupStatus.NO_COMPLETE_LINEUP)
+        self.assertIsNone(game.active_lineup_id)
+        self.assertFalse(GameLineupRevision.objects.exists())
+
+    def test_inserted_started_unknown_game_stays_unknown(self) -> None:
+        game = self.fx.game(
+            status="completed",
+            position=3,
+            winning_team=self.fx.teams[0],
+            historical_lineup_status=LineupStatus.UNKNOWN_PRE_ROLLOUT,
+        )
+        game = _fresh(game)
+        self.assertEqual(
+            game.historical_lineup_status, LineupStatus.UNKNOWN_PRE_ROLLOUT
+        )
+        self.assertIsNone(game.active_lineup_id)
+        self.assertFalse(GameLineupRevision.objects.exists())
+
+    def test_bracket_save_new_completed_match_pins_unplayed_result(self) -> None:
+        response = self.client.post(
+            f"/api/bracket/tournaments/{self.fx.tournament.pk}/save/",
+            {
+                "matches": [
+                    {
+                        "id": "w-2-0",
+                        "round": 2,
+                        "position": 0,
+                        "bracketType": "winners",
+                        "radiantTeam": {"pk": self.fx.teams[0].pk},
+                        "direTeam": {"pk": self.fx.teams[1].pk},
+                        "status": "completed",
+                        "winner": "radiant",
+                    }
+                ]
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        game = Game.objects.nocache().get(
+            tournament=self.fx.tournament, bracket_type="winners", round=2, position=0
+        )
+        self.assertNotEqual(game.pk, self.game.pk)
+        self.assertEqual(game.status, "completed")
+        self.assertEqual(game.winning_team_id, self.fx.teams[0].pk)
+        self.assert_single_pin(game, LineupKind.UNPLAYED_RESULT)
+
+    def test_side_clear_on_pinned_game_requires_correction(self) -> None:
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        with self.assertRaises(LineupError) as caught:
+            Game.objects.filter(pk=self.game.pk).update(dire_team=None)
+        self.assertEqual(caught.exception.code, "lineup_correction_required")
+        self.assertEqual(_fresh(self.game).dire_team_id, self.fx.teams[1].pk)
+
+    def test_side_clear_on_pending_unpinned_game_is_allowed(self) -> None:
+        Game.objects.filter(pk=self.game.pk).update(dire_team=None)
+        game = _fresh(self.game)
+        self.assertIsNone(game.dire_team_id)
+        self.assertEqual(game.historical_lineup_status, LineupStatus.LIVE_PREVIEW)
+
+    def test_team_deletion_detaches_pinned_side_and_keeps_identity(self) -> None:
+        revision = lock_game_lineup(
+            self.game.pk, expected_version=0, actor_id=self.fx.staff.pk
+        )
+        dire_pk = self.fx.teams[1].pk
+        self.fx.teams[1].delete()
+        game = _fresh(self.game)
+        self.assertIsNone(game.dire_team_id)
+        self.assertEqual(game.dire_team_identity_id, dire_pk)
+        self.assertEqual(game.active_lineup_id, revision.pk)
+
+    def test_positional_save_arguments_are_rejected(self) -> None:
+        with self.assertRaises(TypeError):
+            self.game.save(False, False)
+
     def test_bye_completion_marks_no_complete_lineup(self) -> None:
         bye = self.fx.game(dire_team=None, position=1)
         bye.winning_team = self.fx.teams[0]
