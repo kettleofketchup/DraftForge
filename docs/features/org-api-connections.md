@@ -80,8 +80,9 @@ MMR push and MMR pull use the same base URL and credential. A second service, or
 second credential, needs a second connection.
 
 DraftForge never follows a redirect, never uses an HTTP proxy, and gives each request
-15 seconds in total (DNS, connect, TLS and read). Responses are capped at 1 MiB after
-decompression.
+a 15-second budget for DNS, connect, TLS and the response. The budget is checked
+between reads, so a read that stalls can overrun it by at most one read timeout.
+Responses are capped at 1 MiB after decompression.
 
 **Changing the origin.** Saving a different scheme, host or port when a credential is
 stored needs a replacement credential or an explicit **Clear** in the same save;

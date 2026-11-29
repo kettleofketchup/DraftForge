@@ -9,10 +9,10 @@ from rest_framework.test import APIClient, APIRequestFactory
 
 from app.models import CustomUser
 from common.game import GameType
+from common.safe_http.client import SafeHttpError
+from common.safe_http.types import SafeHttpRequest
 from org.api_connections import internal_views, pull
 from org.api_connections.runs import COUNTERS
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import SafeHttpRequest
 from org.mmr import set_org_mmr
 from org.models import (
     OrgApiConnection,
