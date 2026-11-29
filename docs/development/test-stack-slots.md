@@ -71,7 +71,12 @@ Under a rootless engine (podman, rootless Docker) the backend's uid 1000 is a su
 the host (100999 for a subuid range starting at 100000), and a DB file the host creates
 is read-only to it ("attempt to write a readonly database"). Every recipe that creates or
 replaces a stack's DB runs `scripts/container-access.sh db`, which grants that uid `rw` on
-the DB and its `-wal`/`-shm` sidecars (mask `rw`) and `rwx` on `backend/` itself:
+the DB and its `-wal`/`-shm` sidecars (mask `rw`) and `rwx` on `backend/` itself. `backend/`
+also gets default entries for both uids, so sidecars SQLite creates later (with the DB's
+`0664` mode) are writable by both sides: an in-place `db::populate::*` while the stack has
+the DB open, or a backend that connects while a host populate holds it, keeps working
+without a restart. Recipes that replace the file stop the backend and celery worker first
+and start them again afterwards; frontend and nginx never need a restart for this:
 
 - test DB: `test::up`/`upd` (even when the file already exists), `db::reset-test`,
   `db::populate::fresh`

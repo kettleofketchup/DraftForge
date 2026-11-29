@@ -578,6 +578,7 @@ def _setfacl_stub(tmp_path: Path) -> Path:
     [
         ("db::populate::fresh", False, True),
         ("db::reset-test", True, False),
+        ("db::populate::all", True, False),
         ("test::upd", False, True),
     ],
 )
@@ -590,7 +591,9 @@ def test_test_db_writers_grant_the_container_user(
     result = run(recipe, DF_CONTAINER_HOST_UID="4242")
     assert result.returncode == 0, result.stderr
     db = run.env["DF_TEST_DB_FILE"]
-    expected = [f"-m u:4242:rwx -- {Path(db).parent}"]
+    expected = [
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {Path(db).parent}"
+    ]
     if has_db:
         expected.append(f"-m u:4242:rw-,m::rw- -- {db}")
     # populate::fresh also migrates, whose touch-dbs grants first.
@@ -608,7 +611,7 @@ def test_dev_db_writers_grant_the_container_user(
     assert result.returncode == 0, result.stderr
     db_dir = Path(run.env["DF_DB_DIR"])
     assert log.read_text().splitlines() == [
-        f"-m u:4242:rwx -- {db_dir}",
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
         f"-m u:4242:rw-,m::rw- -- {db_dir / 'test.db.sqlite3'} {db_dir / 'dev.db.sqlite3'}",
     ]
 
@@ -620,7 +623,7 @@ def test_dev_up_grants_the_dev_db_before_starting(run: Runner, tmp_path: Path) -
     result = run("dev::up", "--no-sync", DF_CONTAINER_HOST_UID="4242")
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [
-        f"-m u:4242:rwx -- {db_dir}",
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
         f"-m u:4242:rw-,m::rw- -- {db_dir / 'dev.db.sqlite3'}",
     ]
 

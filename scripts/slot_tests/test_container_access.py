@@ -68,7 +68,7 @@ def test_rootless_podman_grants_the_mapped_uid(
     result = _run(env, db)
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [
-        f"-m u:100999:rwx -- {db_dir}",
+        f"-m u:100999:rwx,d:u:100999:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
         f"-m u:100999:rw-,m::rw- -- {db} {db}-wal",
     ]
 
@@ -123,7 +123,7 @@ def test_override_sets_the_uid(
     result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, db)
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [
-        f"-m u:4242:rwx -- {db_dir}",
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
         f"-m u:4242:rw-,m::rw- -- {db}",
     ]
 
@@ -266,3 +266,39 @@ def test_remapped_reports_whether_uid_1000_is_remapped(
     )
     assert result.returncode == code, result.stderr
     assert result.stdout == "" and result.stderr == ""
+
+
+@pytest.mark.skipif(shutil.which("setfacl") is None, reason="setfacl not installed")
+def test_real_sidecars_created_later_inherit_write_for_both(tmp_path: Path) -> None:
+    getfacl = shutil.which("getfacl")
+    assert getfacl
+    db_dir = tmp_path / "backend"
+    db_dir.mkdir()
+    db = db_dir / "test.db.sqlite3"
+    db.write_bytes(b"db")
+    result = _run({**os.environ, "DF_CONTAINER_HOST_UID": "4242"}, db)
+    assert result.returncode == 0, result.stderr
+
+    def created(name: str, mode: int) -> list[str]:
+        fd = os.open(db_dir / name, os.O_CREAT | os.O_WRONLY, mode)
+        os.close(fd)
+        return subprocess.run(
+            [getfacl, "-cpn", str(db_dir / name)],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+
+    # SQLite opens sidecars with the DB's mode, 0664 once the DB's mask is rw.
+    old_umask = os.umask(0o002)
+    try:
+        wal = created("test.db.sqlite3-wal", 0o664)
+        other = created("notes.txt", 0o644)
+    finally:
+        os.umask(old_umask)
+    assert "user:4242:rw-" in wal and "mask::rw-" in wal
+    assert f"user:{os.getuid()}:rw-" in wal
+    # A plain 0644 file gets no write for the subuid: the mask caps it.
+    assert any(
+        line.startswith("user:4242:rw-") and "effective:r--" in line for line in other
+    )

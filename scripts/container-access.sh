@@ -9,9 +9,11 @@
 # Under a rootless engine (podman, rootless Docker) container uid 1000 is a
 # subuid on the host, so a file the host user creates or copies in is read-only
 # to the backend. This grants that subuid rwx on directories and rw (mask rw) on
-# files, only on entries the host user owns. Idempotent. A no-op when the engine
-# is not rootless (container uid 1000 is then host uid 1000), when that uid is
-# the host user's, or, with a warning, without setfacl.
+# files, only on entries the host user owns. A DB's directory also gets default
+# entries so WAL/SHM sidecars either side creates stay writable by both.
+# Idempotent. A no-op when the engine is not rootless (container uid 1000 is
+# then host uid 1000), when that uid is the host user's, or, with a warning,
+# without setfacl.
 #
 # DF_CONTAINER_HOST_UID overrides the detected host uid; empty skips the grant.
 set -euo pipefail
@@ -57,10 +59,16 @@ if ! command -v setfacl >/dev/null; then
     exit 0
 fi
 
+me=$(id -u)
 dirs=()
 files=()
+dir_acl="u:$uid:rwx"
+if [[ $mode == db ]]; then
+    # SQLite creates sidecars with the DB's mode (0664 once the mask is rw), so
+    # these defaults let each side write the sidecars the other one creates.
+    dir_acl+=",d:u:$uid:rw-,d:u:$me:rw-"
+fi
 if [[ $mode == dir ]]; then
-    me=$(id -u)
     while IFS= read -r -d '' p; do dirs+=("$p"); done < <(find "$1" -user "$me" -type d -print0 2>/dev/null)
     while IFS= read -r -d '' p; do files+=("$p"); done < <(find "$1" -user "$me" -type f -print0 2>/dev/null)
     set --
@@ -75,7 +83,7 @@ done
 
 ok=1
 if (( ${#dirs[@]} )); then
-    setfacl -m "u:$uid:rwx" -- "${dirs[@]}" || ok=0
+    setfacl -m "$dir_acl" -- "${dirs[@]}" || ok=0
 fi
 # An explicit mask: a recomputed one would also pass an inherited group x.
 if (( ${#files[@]} )); then
