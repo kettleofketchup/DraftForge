@@ -142,7 +142,7 @@ test.describe('League tabs (@cicd)', () => {
 });
 ```
 
-Tests that must stay out of CI are listed in `frontend/tests/playwright/cicd-exclusions.json`, each with a `reason` (an entry without `title` covers the whole file). `just test::pw::cicd-coverage`, run by the Unit tests workflow, lists every e2e test per project with and without the CI filters and fails when one runs in no CI job and is not excluded. Statically skipped tests are ignored; an exclusion that no longer matches anything prints a warning.
+Tag a test `@cicd` when it covers a feature that no other CI-run spec, Vitest or backend test covers. Tests that stay out of CI (slow and largely redundant, visual-only, manual) are listed in `frontend/tests/playwright/cicd-exclusions.json`, each with a `reason` naming what covers them instead. An entry without `titles` covers the whole file; with `titles` (`"Describe › test"`) only those tests. `just test::pw::cicd-coverage`, run by the Unit tests workflow, lists every e2e test per project with and without the CI filters and fails when one runs in no CI job and is not excluded. Statically skipped tests are ignored; an exclusion that no longer matches anything prints a warning.
 
 ### Projects
 
