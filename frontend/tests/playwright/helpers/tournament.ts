@@ -32,10 +32,13 @@ export interface CreateTournamentOptions {
 }
 
 /**
- * Fetch tournament data by test configuration key.
+ * Fetch tournament data by test configuration key without resetting it.
+ *
+ * Accepts every key `resetTournamentByKey` does. A reset-only fixture
+ * (e.g. 'team_management') returns null until something has reset it once.
  *
  * @param context - Playwright BrowserContext for making API requests
- * @param key - Test configuration key (e.g., 'completed_bracket', 'pending_bracket')
+ * @param key - Test configuration key (e.g., 'completed_bracket', 'team_management')
  * @returns Tournament data or null if not found
  */
 export async function getTournamentByKey(
