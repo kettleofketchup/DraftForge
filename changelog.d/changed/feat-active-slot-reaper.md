@@ -1,0 +1,2 @@
+- Test stack slots are freed sooner: idle slots are reaped after 4h instead of 12h, after 1h when the owner's PR is merged or closed or its worktree was removed, and `just test::reaper install` adds an opt-in systemd user timer that sweeps every 30 minutes.
+- `just test::slot-release --slot N` now takes down another worktree's stack when it has been idle past the threshold instead of refusing, and a read-only `git status` in a worktree no longer counts as slot activity.

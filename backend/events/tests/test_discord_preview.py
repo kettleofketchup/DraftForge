@@ -40,6 +40,7 @@ from events.constants import (
 )
 from events.discord.embeds import STATE_NOTICES
 from events.discord.preview import (
+    SAMPLE_EVENT_NAME,
     PreviewInputError,
     build_discord_preview,
 )
@@ -649,16 +650,58 @@ class PreviewBranchTest(_PreviewTestCase):
         )
         self.assertIn("already_sent", self.preview("attendance_reminder").gate.reasons)
 
-    def test_org_defaults_unavailable(self) -> None:
-        response = build_discord_preview(
-            "signup_post",
+    def org_defaults_preview(
+        self, kind: PreviewKind, values: dict[str, Any] | None = None
+    ) -> DiscordPreviewResponse:
+        return build_discord_preview(
+            kind,
             OrgDefaultsContext(type="org_defaults", organization_id=self.org.pk),
-            {},
+            values or {},
             self.admin,
         )
-        self.assertEqual(response.status, "unavailable")
-        self.assertEqual(response.messages, [])
-        self.assertFalse(response.gate.would_send)
+
+    def test_org_defaults_previews_a_sample_event(self) -> None:
+        response = self.org_defaults_preview(
+            "signup_post",
+            {
+                "discord_post_signups": True,
+                "discord_post_signups_channel_id": SIGNUP_CHANNEL,
+            },
+        )
+        self.assertEqual(response.status, "ok")
+        self.assertFalse(response.saved)
+        self.assertTrue(response.messages)
+        self.assertIn("sample_event", response.notes)
+        self.assertNotIn("unsaved_links", response.notes)
+        self.assertIn(SAMPLE_EVENT_NAME, json.dumps(response.model_dump(mode="json")))
+
+    def test_org_defaults_gate_reports_only_configuration(self) -> None:
+        response = self.org_defaults_preview(
+            "signup_reminder", {"discord_signup_reminder": True}
+        )
+        self.assertEqual(response.status, "ok")
+        self.assertTrue(response.gate.would_send, response.gate.reasons)
+        self.assertIn("dm_per_subscriber", response.notes)
+
+    def test_org_defaults_gate_reports_toggle_off(self) -> None:
+        response = self.org_defaults_preview(
+            "attendance_reminder",
+            {
+                "discord_confirm_attendance": False,
+                "discord_announcement_channel_id": ANNOUNCE_CHANNEL,
+            },
+        )
+        self.assertEqual(response.gate.reasons, ["toggle_off"])
+
+    def test_org_defaults_ignores_schedule_values(self) -> None:
+        response = self.org_defaults_preview(
+            "scheduled_event",
+            {"name": "Friday Inhouse", "scheduled_at": "2020-01-01T00:00:00Z"},
+        )
+        self.assertEqual(response.status, "ok")
+        assert response.scheduled_event is not None
+        self.assertEqual(response.scheduled_event.name, "Friday Inhouse")
+        self.assertNotIn("start_in_past", response.gate.reasons)
 
 
 class PreviewNoSideEffectTest(_PreviewTestCase):
