@@ -437,6 +437,53 @@ none of the rows gets `403`. An unknown team with no rows gets `404` for site st
 `actor` and `target` use the tournament user shape (abridged above) and are `null` for
 system rows or deleted users.
 
+Each row also has `before_state_id` and `after_state_id` (UUIDs of
+[recorded states](#recorded-team-states), or `null`) and `state_availability`:
+`recorded`, or `unavailable_pre_capture` for rows written before states were recorded. A
+deletion row has a `before_state_id` and a `null` `after_state_id`.
+
+#### Recorded team states
+
+`GET /api/team-states/{state_id}/` returns one immutable team state. Anyone may call it,
+but the state must be readable from the scope it was **recorded** in: anyone can read
+it while its tournament still exists and still has the same league and owning
+organization; site staff, staff of the recorded organization, and staff of the recorded
+league while that league still belongs to that organization can read it after a move or
+deletion. Anything else, including an unknown id, is `404`. A state of a team with no
+tournament is site-staff only. Responses are never cached.
+
+```json
+{
+  "id": "6f1c2a8e-5b7d-4c1e-9f0a-2d3b4c5e6f70",
+  "team_identity_id": 42,
+  "revision": 7,
+  "schema_version": 1,
+  "recorded_at": "2026-11-27T18:00:00Z",
+  "origin": "mutation",
+  "view_mode": "pinned",
+  "payload": {
+    "name": "Team North", "captain_id": 10, "deputy_captain_id": 11,
+    "member_ids": [10, 11, 12], "dropin_ids": [], "left_ids": [],
+    "league_user_ids": [], "draft_order": 1, "points": 0, "placement": null,
+    "rating_context": {"organization_id": 2, "game_type": "dota2", "league_id": 3},
+    "draft_mmr_by_user_id": {"10": 4000, "11": 3500, "12": 3000},
+    "total_draft_mmr": 10500
+  },
+  "people": {
+    "10": {"pk": 10, "available": true, "username": "north10", "nickname": null,
+           "avatar": "hash", "discordId": "123", "discordNickname": null,
+           "avatarUrl": "https://cdn.example/avatar.png"},
+    "12": {"pk": 12, "available": false}
+  }
+}
+```
+
+- `origin` is `creation`, `rollout_baseline`, `mutation` or `capture_refresh`.
+- `payload` is frozen. `people` is read when the request is made, so names and avatars
+  are current; a deleted account is `{"pk": N, "available": false}`.
+- `league_user_ids` are LeagueUser ids and are not in `people`.
+- There is no endpoint that creates or changes a state.
+
 #### Team fields
 
 - `GET /api/teams/{id}/` and the action responses list `left_members` (dropouts) as user
