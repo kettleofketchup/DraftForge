@@ -261,6 +261,64 @@ def test_release_other_slot_refuses_a_recently_active_stack(
     assert (_reg(fake_host) / "slot-0").exists()
 
 
+def _idle_other_stack(
+    fake_host: FakeHost, make_worktree: MakeWt, **owner_kw: object
+) -> tuple[Path, Path]:
+    a, b = make_worktree("a"), make_worktree("b")
+    stale_at = fake_host.clock_value[0]
+    ensure_slot(a, fake_host)
+    fake_host.projects["df"] = [owner(wd=a, **owner_kw)]  # type: ignore[arg-type]
+    fake_host.container_active["df"] = stale_at
+    fake_host.worktree_active[a] = stale_at
+    fake_host.clock_value[0] = stale_at + 5 * 3600
+    return a, b
+
+
+@pytest.mark.parametrize(
+    ("owner_kw", "reason"),
+    [
+        ({"oneoff": True, "name": "df-backend-run-1"}, "one-off container"),
+        (
+            {"config_files": ("/x/docker/docker-compose.debug.yaml",)},
+            "non-test compose files",
+        ),
+    ],
+)
+def test_release_other_slot_keeps_an_idle_stack_a_keep_rule_protects(
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    owner_kw: dict[str, object],
+    reason: str,
+) -> None:
+    _, b = _idle_other_stack(fake_host, make_worktree, **owner_kw)
+    with pytest.raises(SlotError, match=reason):
+        release_slot(b, fake_host, slot=0)
+    assert fake_host.compose_calls == []
+    assert (_reg(fake_host) / "slot-0").exists()
+
+
+def test_release_other_slot_keeps_an_idle_stack_with_unreadable_activity(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    _, b = _idle_other_stack(fake_host, make_worktree)
+    del fake_host.container_active["df"]
+    with pytest.raises(SlotError, match="slot 0 has 1 container"):
+        release_slot(b, fake_host, slot=0)
+    assert fake_host.compose_calls == []
+    assert (_reg(fake_host) / "slot-0").exists()
+
+
+def test_release_other_slot_keeps_a_containerless_reservation_with_busy_port(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    a, b = make_worktree("a"), make_worktree("b")
+    ensure_slot(a, fake_host)
+    fake_host.ports_busy.add(443)
+    with pytest.raises(SlotError, match="not releasing, port 443 is in use"):
+        release_slot(b, fake_host, slot=0)
+    assert (_reg(fake_host) / "slot-0").exists()
+
+
 def test_reap_refuses_bad_names(fake_host: FakeHost, make_worktree: MakeWt) -> None:
     wt = make_worktree("a")
     for p in ["web", "df-s10", "df-run-xyz", "df-sx", ""]:

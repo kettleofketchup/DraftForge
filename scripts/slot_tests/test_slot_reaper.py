@@ -21,6 +21,7 @@ from scripts.slot_reaper import (
 )
 from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
+    ENGINE_ID_FORMAT,
     REAPER_SERVICE,
     REAPER_TIMER,
     SlotError,
@@ -35,6 +36,7 @@ Description=DraftForge: free idle test stack slots
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/df
+ExecStartPre=/srv/df/.venv/bin/python -c "import scripts.slots as s; s.ENGINE_ID_ENV; s.ENGINE_ID_FORMAT"
 ExecStart=/srv/df/.venv/bin/python -m scripts.slots --root /srv/df reap --stale
 Environment="PATH=/usr/bin"
 Environment="DF_SLOT_REAPER_ENGINE_ID=e1"
@@ -294,7 +296,7 @@ def _smoke(main: Path, env: dict[str, str], cmd: list[str]) -> list[str]:
 
 def _smokes(main: Path, env: dict[str, str]) -> list[list[str]]:
     return [
-        _smoke(main, env, ["docker", "info", "--format", "{{.ID}}"]),
+        _smoke(main, env, ["docker", "info", "--format", ENGINE_ID_FORMAT]),
         _smoke(main, env, ["git", "-C", str(main), "rev-parse", "--show-toplevel"]),
         _smoke(main, env, ["gh", "auth", "status"]),
     ]
@@ -419,6 +421,17 @@ def test_install_refuses_engine_mismatch_under_systemd(
     assert str(e.value) == "under systemd, docker reaches engine-b (expected engine-a)"
     assert not systemd_user_dir().exists() or not any(systemd_user_dir().iterdir())
     assert RELOAD not in host.compose_calls and ENABLE not in host.compose_calls
+
+
+def test_install_refuses_an_engine_id_that_changes_per_call(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    host.engine_sequence = ["id-1", "id-2"]
+    _queue(host, main)
+    with pytest.raises(SlotError, match="different engine identity on every call"):
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert not reaper_installed()
 
 
 def test_install_refuses_docker_failure_under_systemd(

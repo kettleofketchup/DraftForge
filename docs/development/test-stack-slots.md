@@ -111,7 +111,7 @@ container); see [Orphaned `test::run` projects](#orphaned-testrun-projects).
 | `just test::slot` | Allocate or re-adopt this worktree's slot and print it (slot, project, URL, ports, background) |
 | `just test::slots` | List every reservation and every `df`, `df-sN`, `df-dev`, `df-run-*` project on the host, with owners, container counts and lease ages. Read-only; safe from any checkout |
 | `just test::slot-release` | Release this worktree's slot. Refuses while its containers exist; run `just test::down` first |
-| `just test::slot-release --slot N` | Release another worktree's reservation N. If `df-sN` (or `df`) still has containers, it takes the stack down (`down -v --remove-orphans`) when the slot has been idle past the 4h threshold (the [keep rules](#keep-rules) still apply) and refuses, with the reason, when it was active more recently. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
+| `just test::slot-release --slot N` | Release another worktree's reservation N. If `df-sN` (or `df`) still has containers, it takes the stack down (`down -v --remove-orphans`) when the slot has been idle past the 4h threshold and refuses, with the reason, when it was active more recently or a [keep rule](#keep-rules) applies (a running one-off, non-test compose files, or a busy port on a container-less reservation). Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-claim N` | Move slot N to this worktree (releases this worktree's current slot first). Needs the current owner to have zero containers and the ports free. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-reap <project>` | `down -v --remove-orphans` an orphaned `df`, `df-sN` or `df-dev` project whose owner worktree no longer exists, and drop its reservation. Refuses while the owner is a live worktree. A `df-run-<hex>` project follows the [orphaned `test::run` rule](#orphaned-testrun-projects) instead, live worktree or not. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-reap --stale` | Run the [auto-reap](#auto-reap) sweep and the [orphaned `test::run`](#orphaned-testrun-projects) sweep now, and print what they removed |
@@ -369,7 +369,9 @@ them must be done. A path is done when:
   ancestor. A branch name reused after an old PR merged does not count, because the new
   `HEAD` is not in the old PR. PRs from forks are ignored.
 - **worktree removed**: the path is no longer a git worktree and has no readable
-  activity left.
+  activity left. A directory deleted with `rm -rf` but not yet pruned is still listed
+  by `git worktree list`, so it goes through the PR check (or the 4h rule) until
+  `git worktree prune` runs.
 
 The notice names the reason after the threshold:
 
@@ -438,13 +440,17 @@ The units are `draftforge-slot-reaper.service` and `draftforge-slot-reaper.timer
 boot) the service runs `python -m scripts.slots reap --stale` from the **main
 checkout**, the same sweep as `just test::slot-reap --stale`. So:
 
-- it runs the code checked out in the main checkout, not in your worktree;
+- it runs the code checked out in the main checkout, not in your worktree. Each run
+  first checks that this code has the engine guard; if the main checkout is on an
+  older branch the run fails (shown by `status`) instead of sweeping without it;
 - the main checkout is its own worktree, so the timer never reaps the main
   checkout's slot;
 - rerun `just test::reaper install` after moving the checkout, changing the podman
   socket or `DOCKER_HOST`, or changing `DF_SLOT_STALE_HOURS` /
-  `DF_SLOT_DONE_STALE_HOURS`. `status` prints `units: stale` when the installed units
-  no longer match a fresh render.
+  `DF_SLOT_DONE_STALE_HOURS`. `status` prints `units: stale` when a moved checkout or
+  changed schedule makes the installed units differ from a fresh render, and an
+  `env: ... differs` line when one of those variables in your shell differs from the
+  installed value.
 
 The service gets only `PATH`, `DOCKER_HOST`, `DF_SLOT_STALE_HOURS` and
 `DF_SLOT_DONE_STALE_HOURS` from the installing shell (each only if set), plus

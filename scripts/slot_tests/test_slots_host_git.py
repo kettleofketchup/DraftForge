@@ -150,8 +150,15 @@ def test_engine_id(monkeypatch: pytest.MonkeyPatch) -> None:
     def docker(out: tuple[int, str]) -> Any:
         return lambda args: subprocess.CompletedProcess(args, out[0], out[1], "err")
 
-    monkeypatch.setattr(slots, "_docker", docker((0, "abc\n")))
-    assert slots._engine_id() == "abc"
+    seen: list[list[str]] = []
+
+    def record(args: list[str]) -> Any:
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, "host|/var/lib/docker\n", "")
+
+    monkeypatch.setattr(slots, "_docker", record)
+    assert slots._engine_id() == "host|/var/lib/docker"
+    assert seen == [["info", "--format", "{{.Name}}|{{.DockerRootDir}}"]]
     for bad in ((1, ""), (0, "  ")):
         monkeypatch.setattr(slots, "_docker", docker(bad))
         with pytest.raises(SlotError, match="docker info failed"):

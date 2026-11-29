@@ -79,6 +79,7 @@ class FakeHost:
         self.prs: dict[str, PrLookup] = {}
         self.ancestors: dict[tuple[str, str], bool | None] = {}
         self.engine: str | None = "engine-a"
+        self.engine_sequence: list[str] = []
         self.pr_calls: list[str] = []
         self.pr_timeouts: list[tuple[str, float]] = []
         self.on_pr_lookup: Callable[[str], None] | None = None
@@ -107,6 +108,8 @@ class FakeHost:
 
     def engine_id(self) -> str:
         self.calls.append("engine_id")
+        if self.engine_sequence:
+            return self.engine_sequence.pop(0)
         if self.engine is None:
             raise SlotError("fake engine down")
         return self.engine

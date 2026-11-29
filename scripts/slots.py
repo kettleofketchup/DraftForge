@@ -521,8 +521,12 @@ def _container_activity(project: str) -> float | None:
     return max(stamps, default=None)
 
 
+# Rootless podman's compat API returns a fresh {{.ID}} per request.
+ENGINE_ID_FORMAT: Final = "{{.Name}}|{{.DockerRootDir}}"
+
+
 def _engine_id() -> str:
-    r = _docker(["info", "--format", "{{.ID}}"])
+    r = _docker(["info", "--format", ENGINE_ID_FORMAT])
     engine = r.stdout.strip()
     if r.returncode != 0 or not engine:
         raise SlotError(f"docker info failed ({r.returncode}): {r.stderr.strip()}")
@@ -1035,11 +1039,20 @@ def _check_target_free(n: int, host: Host) -> None:
 def _down_idle_other_slot(n: int, root: Path, host: Host, registry: Path) -> None:
     project = _project(n)
     owners = host.containers(project)
-    if not owners:
-        return
     res = _read_reservation(registry, n)
-    limit = stale_after_s()
     keep, msg = _keep_reason(n, root, res, owners, host)
+    if not owners:
+        if keep and msg is not None:
+            raise SlotError(msg.replace("not reaping", "not releasing", 1))
+        return
+    limit = stale_after_s()
+    if keep and msg is None:
+        mine = (res is not None and res.owner == root) or any(
+            o.working_dir == root for o in owners
+        )
+        msg = (
+            "it belongs to this worktree" if mine else "it runs non-test compose files"
+        )
     idle: tuple[float, str] | None = None
     if not keep:
         try:

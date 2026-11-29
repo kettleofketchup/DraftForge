@@ -12,6 +12,7 @@ from typing import Final
 
 from scripts.slots import (
     ENGINE_ID_ENV,
+    ENGINE_ID_FORMAT,
     REAL_HOST,
     REAPER_SERVICE,
     REAPER_TIMER,
@@ -36,8 +37,19 @@ UNIT_ENV_ALLOW: Final = (
 SAFE_PATH_RE: Final = re.compile(r"^[A-Za-z0-9._/@+-]+$")
 VERBS: Final = ("render", "install", "uninstall", "status")
 DRIFT_KEYS: Final = frozenset(
-    {"ExecStart", "WorkingDirectory", "Type", "Unit", "OnBootSec", "OnUnitActiveSec"}
+    {
+        "ExecStartPre",
+        "ExecStart",
+        "WorkingDirectory",
+        "Type",
+        "Unit",
+        "OnBootSec",
+        "OnUnitActiveSec",
+    }
 )
+# Fails the run (visible in `status`) when the main checkout's code predates the
+# engine guard, so an old checkout never sweeps without it.
+SUPPORT_CHECK: Final = "import scripts.slots as s; s.ENGINE_ID_ENV; s.ENGINE_ID_FORMAT"
 SHOW_PROPS: Final = (
     "Result",
     "ExecMainStatus",
@@ -93,6 +105,7 @@ def render_service(main: Path, env: Mapping[str, str]) -> str:
         "[Service]",
         "Type=oneshot",
         f"WorkingDirectory={main}",
+        f'ExecStartPre={main}/.venv/bin/python -c "{SUPPORT_CHECK}"',
         f"ExecStart={main}/.venv/bin/python -m scripts.slots --root {main} reap --stale",
         *env_lines,
         "Nice=10",
@@ -157,6 +170,11 @@ def _require_systemd(host: Host, which: Callable[[str], str | None]) -> None:
 
 def _check_shell_engine(root: Path, host: Host, environ: Mapping[str, str]) -> str:
     engine = host.engine_id()
+    if host.engine_id() != engine:
+        raise SlotError(
+            "docker reports a different engine identity on every call; "
+            "the reaper cannot tell whether it reaches the right engine"
+        )
     if not environ.get("DOCKER_HOST"):
         rc, out = host.run(["docker", "context", "show"], {}, True)
         context = out.strip()
@@ -178,7 +196,9 @@ def _check_shell_engine(root: Path, host: Host, environ: Mapping[str, str]) -> s
 
 def _smoke_test(host: Host, main: Path, env: Mapping[str, str], engine: str) -> None:
     rc, out = host.run(
-        smoke_argv(main, env, ["docker", "info", "--format", "{{.ID}}"]), {}, True
+        smoke_argv(main, env, ["docker", "info", "--format", ENGINE_ID_FORMAT]),
+        {},
+        True,
     )
     got = out.strip() if rc == 0 and out.strip() else f"nothing (exit {rc})"
     if got != engine:
