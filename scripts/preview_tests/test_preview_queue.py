@@ -1152,6 +1152,28 @@ class Main(unittest.TestCase):
         self.assertNotIn(("add", 3), gh.writes)
         self.assertIn(("status", sha(3), *OUTSIDE), gh.writes)
 
+    def test_drafts_skip_commit_and_manifest_checks(self):
+        seen = []
+
+        def record(image, tag):
+            seen.append((image, tag))
+            return True
+
+        gh = FakeGitHub([as_listed(mk(2, draft=True, labelled=True, queue=fresh_queue())),
+                         as_listed(mk(3))])
+        rc, _, _ = run_main(dict(ENV, CAP="1"), gh, manifests=record)
+        self.assertEqual(rc, 0)
+        self.assertEqual(gh.commit_fetches, [3])
+        self.assertNotIn(tag_for(2, sha(2)), [t for _, t in seen])
+        tag = tag_for(3, sha(3))
+        self.assertEqual(sorted(seen), [
+            ("kettleofketchup/draftforge-preview/backend", tag),
+            ("kettleofketchup/draftforge-preview/frontend", tag),
+        ])
+        self.assertNotIn(("add", 2), gh.writes)
+        self.assertIn(("status", sha(2), *DRAFT), gh.writes)
+        self.assertLess(gh.writes.index(("remove", 2)), gh.writes.index(("add", 3)))
+
     def test_require_verified_refuses_unsigned_commits(self):
         gh = FakeGitHub([as_listed(mk(2))])
         rc, _, _ = run_main(dict(ENV, PREVIEW_REQUIRE_VERIFIED="true"), gh)

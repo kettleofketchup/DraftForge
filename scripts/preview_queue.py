@@ -568,7 +568,7 @@ def main(env: Mapping[str, str], gh: GitHub,
         checked = []
         for p in prs:
             tag = tag_for(p.number, p.head_sha)
-            exists = (p.images_status == ("success", tag)
+            exists = (not p.draft and p.images_status == ("success", tag)
                       and all(manifest_exists(image, tag) for image in PREVIEW_IMAGES))
             outside = None
             if p.head_repo == gh.repo and p.author in authors and not p.draft:

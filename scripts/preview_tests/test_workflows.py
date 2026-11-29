@@ -178,6 +178,7 @@ class PreviewImagesStructureTest(unittest.TestCase):
 
     def test_images_skip_draft_prs(self):
         self.assertIn("!github.event.pull_request.draft", self.build["if"])
+        self.assertNotIn("github.event.action", self.build["if"])
 
     def test_images_matrix_legs(self):
         legs = {leg["name"]: leg for leg in self.build["strategy"]["matrix"]["include"]}
