@@ -7,7 +7,6 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
@@ -17,11 +16,11 @@ from app.models import CustomUser, GameType
 from discordbot.models import DiscordEvent, DiscordMessageLog
 from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
+from events import discord as events_discord
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
     EVENT_RESTART_TRANSITIONS,
     EVENT_STATE_TRANSITIONS,
-    REGISTERED_SIGNUP_STATUSES,
     ActorRole,
     Commitment,
     EventState,
@@ -32,12 +31,7 @@ from events.constants import (
     SignupStatus,
     SignupType,
 )
-from events.discord import (
-    notify_create_discord_event,
-    notify_mark_interested,
-    notify_new_event,
-    notify_signup_changed,
-)
+from events.discord import notify_create_discord_event, notify_new_event
 from events.discord.gates import repeater_generates
 from events.eligibility import (
     EligibilityResult,
@@ -48,6 +42,11 @@ from events.eligibility import (
     refresh_unmet_requirements,
     stamp_eligibility,
     validate_friend_id,
+)
+from events.lobby_password import (
+    log_lobby_password_changed,
+    push_lobby_password_to_tournament,
+    series_lobby_password,
 )
 from events.models import (
     DiscordEventConfigMixin,
@@ -77,7 +76,8 @@ from events.reopen import ReopenNotPermitted, reopen_event
 from events.roster import (
     RosterPhase,
     RosterSyncResult,
-    joins_roster,
+    _roster_add_if_joins,
+    _roster_remove_if_left,
     leaving_statuses,
     roster_phase,
     roster_statuses,
@@ -115,7 +115,7 @@ from events.signups.overrides import (
     org_override_settings,
 )
 from events.tasks import delete_discord_scheduled_event
-from lobby.passwords import PasswordMode, generate_password
+from lobby.passwords import PasswordMode
 from org.membership import resolve_or_create_org_user
 from org.mmr import game_for_event
 from org.mmr_official import apply_official_org_mmr
@@ -125,7 +125,7 @@ from org.permissions import has_org_admin_access
 from org.standing import api as standing
 from org.standing.cache import StandingCache
 from telemetry.logging import get_logger
-from tournament.models import Team, Tournament
+from tournament.models import Tournament
 from user.models import PositionsModel
 
 if TYPE_CHECKING:
@@ -173,13 +173,6 @@ def _decide_signup_status(event: Event, result: EligibilityResult) -> SignupStat
     return SignupStatus.APPROVED
 
 
-def _roster_add_if_joins(signup: EventSignup) -> None:
-    """Add the player when their status joins the roster in the current phase.
-    Never removes: a status outside the roster leaves existing membership alone."""
-    if joins_roster(signup.event, signup.status):
-        add_user_to_tournament(signup.event, signup.user)
-
-
 def _log_kept_on_team(
     event: Event, tournament: Tournament, user_id: int, **context: str
 ) -> None:
@@ -192,15 +185,6 @@ def _log_kept_on_team(
         user_id=user_id,
         **context,
     )
-
-
-def _roster_remove_if_left(signup: EventSignup) -> None:
-    """Remove the player when their status no longer joins the roster. This
-    is an explicit staff or player action, so it also drops them from their
-    team; only the bulk sync in sync_event_roster keeps team members."""
-    if joins_roster(signup.event, signup.status):
-        return
-    remove_user_from_tournament(signup.event, signup.user)
 
 
 def _create_action(
@@ -351,9 +335,11 @@ def _create_signup(
         signup_id=signup.pk,
         event_id=event.pk,
     )
-    transaction.on_commit(lambda: notify_signup_changed(event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     if status in (SignupStatus.CONFIRMED, SignupStatus.APPROVED):
-        transaction.on_commit(lambda: notify_mark_interested(event, user.pk))
+        transaction.on_commit(
+            lambda: events_discord.notify_mark_interested(event, user.pk)
+        )
     return signup
 
 
@@ -523,7 +509,7 @@ def create_tentative_signup(
     # invalidate_after_commit is on_commit-aware internally; do NOT wrap.
     invalidate_after_commit(signup, event)
     # notify_signup_changed is NOT on_commit-aware; wrap explicitly.
-    transaction.on_commit(lambda: notify_signup_changed(event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     return signup
 
 
@@ -561,7 +547,7 @@ def decline_signup(
             signup, event=event, actor=actor, action=SignupAction.DECLINED, before=None
         )
         invalidate_after_commit(signup, event)
-        transaction.on_commit(lambda: notify_signup_changed(event))
+        transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
         return signup
 
     if existing.status in REMOVED_SIGNUP_STATUSES:
@@ -578,7 +564,7 @@ def decline_signup(
     if prior_status in seat_holding_statuses(event):
         _promote_from_waitlist(event, cause=entry)
     invalidate_after_commit(existing, event)
-    transaction.on_commit(lambda: notify_signup_changed(event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     return existing
 
 
@@ -890,7 +876,7 @@ def approve_signup(
     if in_roll_call:
         enrol_signup_if_live(signup, actor=actor)
     invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: notify_signup_changed(signup.event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
 
 
@@ -921,7 +907,7 @@ def reject_signup(
     if prior_status in seat_holding_statuses(signup.event):
         _promote_from_waitlist(signup.event, cause=entry)
     invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: notify_signup_changed(signup.event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
 
 
@@ -957,7 +943,7 @@ def confirm_signup(
         correlation_id=correlation_id,
     )
     invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: notify_signup_changed(signup.event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
 
 
@@ -1013,7 +999,7 @@ def cancel_signup(
     if prior_status in seat_holding_statuses(signup.event):
         _promote_from_waitlist(signup.event, cause=entry)
     invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: notify_signup_changed(signup.event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
 
 
@@ -1140,7 +1126,7 @@ def unconfirm_signup(
         correlation_id=f"rc{check.pk}:unconfirm" if check is not None else "",
     )
     invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: notify_signup_changed(signup.event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
 
 
@@ -1173,7 +1159,7 @@ def demote_to_waitlist(
         reason=reason,
     )
     invalidate_after_commit(signup, signup.event)
-    transaction.on_commit(lambda: notify_signup_changed(signup.event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
 
 
@@ -1254,7 +1240,7 @@ def reinstate_signup(
         )
         enrol_signup_if_live(signup, actor=actor)
         invalidate_after_commit(signup, event)
-        transaction.on_commit(lambda: notify_signup_changed(event))
+        transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
         return signup
 
     if signup.status not in (SignupStatus.CANCELLED, SignupStatus.DROPPED):
@@ -1301,7 +1287,7 @@ def reinstate_signup(
         signup, before, event=locked, actor=actor, check=None, reason=reason
     )
     invalidate_after_commit(signup, event)
-    transaction.on_commit(lambda: notify_signup_changed(event))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     return signup
 
 
@@ -1514,7 +1500,7 @@ def void_withdrawal(
     if any(p.pk == signup.pk for p in promoted):
         _reread_signup(signup)
     invalidate_after_commit(signup, locked)
-    transaction.on_commit(lambda: notify_signup_changed(locked))
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(locked))
     signup_id, event_id, voided_id = signup.pk, locked.pk, voided.pk
     restored_status = str(snap.status)
     transaction.on_commit(
@@ -1643,20 +1629,6 @@ def ensure_discord_event(event: Event) -> "DiscordEvent | None":
             guild_id=str(org.discord_server_id),
         )
     return de
-
-
-def add_user_to_tournament(event: Event, user: CustomUser) -> None:
-    """Add a user to the event's linked future tournament."""
-    if event.tournament and event.tournament.state == "future":
-        event.tournament.users.add(user)
-        invalidate_obj(event.tournament)
-
-
-def remove_user_from_tournament(event: Event, user: CustomUser) -> None:
-    """Remove a user from the event's linked future tournament."""
-    if event.tournament and event.tournament.state == "future":
-        event.tournament.users.remove(user)
-        invalidate_obj(event.tournament)
 
 
 def finalize_event_tournament(event: Event) -> None:
@@ -1979,110 +1951,6 @@ def teardown_event_repeater(
 
 def _has_signup_records(event_id: int) -> bool:
     return SignupLedgerEntry.objects.filter(event_id=event_id).exists()
-
-
-# ---------------------------------------------------------------------------
-# Lobby passwords
-# ---------------------------------------------------------------------------
-#
-# One password per event, used by every lobby of every tournament of the
-# event (lobby.passwords). A series holds the mode and, in fixed mode, the
-# password; each event stores its effective password and copies it onto its
-# tournament. A lobby keeps the password it was created with, so a change
-# only affects lobbies created afterwards.
-
-
-def is_registered_for_event(
-    user: CustomUser | AnonymousUser | None, event: Event
-) -> bool:
-    """The user plays in the event: an accepted signup, or on a team roster.
-
-    Accepted means APPROVED or CONFIRMED. rsvp, pending_approval,
-    waitlisted, tentative, rejected and cancelled signups do not count.
-    Rostered means a member or the captain of a team in the event's
-    tournament.
-    """
-    if not user or not getattr(user, "is_authenticated", False):
-        return False
-    # nocache: a player just rejected or removed must lose access at once.
-    if (
-        EventSignup.objects.nocache()
-        .filter(event=event, user=user, status__in=REGISTERED_SIGNUP_STATUSES)
-        .exists()
-    ):
-        return True
-    if event.tournament_id is None:
-        return False
-    return (
-        Team.objects.nocache()
-        .filter(tournament_id=event.tournament_id)
-        .filter(models.Q(members=user) | models.Q(captain=user))
-        .exists()
-    )
-
-
-def series_lobby_password(
-    repeater: EventRepeater, previous_mode: str, previous_password: str
-) -> str:
-    """The password an on-schedule event gets from its series.
-
-    Fixed: the series' password. Random: the event keeps its own generated
-    password, and gets a new one when it had a fixed one (or none).
-    """
-    if repeater.dota_lobby_password_mode == PasswordMode.FIXED:
-        return repeater.dota_lobby_password
-    if previous_mode == PasswordMode.RANDOM and previous_password:
-        return previous_password
-    return generate_password()
-
-
-def push_lobby_password_to_tournament(event: Event) -> bool:
-    """Copy only the event's password to its tournament unless it is past.
-
-    sync_tournament_from_event copies everything to a future tournament; this
-    also reaches an in-progress one, whose next lobbies must use the new
-    password. Returns whether the tournament changed.
-    """
-    tournament = event.tournament
-    if tournament is None:
-        return False
-    # Decided by the database, not a possibly cached tournament.
-    changed = (
-        Tournament.objects.filter(pk=tournament.pk)
-        .exclude(state="past")
-        .exclude(dota_lobby_password=event.dota_lobby_password)
-        .update(dota_lobby_password=event.dota_lobby_password)
-    )
-    if not changed:
-        return False
-    tournament.dota_lobby_password = event.dota_lobby_password
-    invalidate_after_commit(tournament)
-    return True
-
-
-def log_lobby_password_changed(event: Event, reason: str) -> None:
-    """Log that an event's lobby password changed. Never logs the value."""
-    logger.info(
-        "lobby_password_changed",
-        system="events",
-        subsystem="services",
-        event_id=event.pk,
-        mode=event.dota_lobby_password_mode,
-        reason=reason,
-    )
-
-
-@transaction.atomic
-def regenerate_event_lobby_password(event: Event) -> Event:
-    """Give a random-mode event a new password (and its tournament)."""
-    if event.dota_lobby_password_mode != PasswordMode.RANDOM:
-        raise ValueError("Only a random lobby password can be regenerated.")
-    event.dota_lobby_password = generate_password()
-    event.save(update_fields=["dota_lobby_password", "updated_at"])
-    push_lobby_password_to_tournament(event)
-    invalidate_after_commit(event)
-    log_lobby_password_changed(event, "regenerated")
-    return event
 
 
 # ---------------------------------------------------------------------------

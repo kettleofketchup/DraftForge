@@ -12,7 +12,7 @@ from org.models import OrgUser
 from org.models_profiles import PlayerDeadlockProfile, PlayerDotaProfile
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class SignupSelfReportedRankTests(EventTestCase):
     def _player(self) -> CustomUser:
         user = self.make_user()

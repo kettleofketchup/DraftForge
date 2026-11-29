@@ -33,7 +33,7 @@ class CancellationAPITest(EventTestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = patch(target)
@@ -161,7 +161,7 @@ class CancellationAPITest(EventTestCase):
 class CancellationRecordsTest(EventTestCase):
     def setUp(self) -> None:
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = patch(target)
@@ -468,7 +468,7 @@ class RecordDeletionAPITest(EventTestCase):
     def setUp(self) -> None:
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
-        patcher = patch("events.services.notify_signup_changed")
+        patcher = patch("events.discord.notify_signup_changed")
         patcher.start()
         self.addCleanup(patcher.stop)
 

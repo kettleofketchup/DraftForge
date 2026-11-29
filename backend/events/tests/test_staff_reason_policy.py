@@ -156,7 +156,7 @@ class StaffReasonPolicyTestBase(EventTestCase):
         return data
 
 
-@mock.patch("events.services.notify_signup_changed")
+@mock.patch("events.discord.notify_signup_changed")
 class StaffSignupActionsReasonTest(StaffReasonPolicyTestBase):
     def _run(
         self, endpoint: str, start: str | None, reason: str | None
@@ -449,7 +449,7 @@ class ConfirmReasonThreadingTest(StaffReasonPolicyTestBase):
     def setUp(self) -> None:
         super().setUp()
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = mock.patch(target)

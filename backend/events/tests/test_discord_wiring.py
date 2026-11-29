@@ -18,13 +18,13 @@ class ServiceDispatchTest(EventTestCase):
         self.event.auto_confirm = True
         self.event.save()
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_process_rsvp_dispatches_signup_changed(self, mock_notify):
         with self.captureOnCommitCallbacks(execute=True):
             process_rsvp(self.event, self.user, actor=SYSTEM)
         mock_notify.assert_called_once_with(self.event)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_approve_signup_dispatches_signup_changed(self, mock_notify):
         self.event.auto_approve = False
         self.event.save()
@@ -35,7 +35,7 @@ class ServiceDispatchTest(EventTestCase):
             approve_signup(signup, actor=SYSTEM)
         mock_notify.assert_called_once()
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_cancel_signup_dispatches_signup_changed(self, mock_notify):
         with self.captureOnCommitCallbacks(execute=True):
             signup = process_rsvp(self.event, self.user, actor=SYSTEM)
@@ -44,7 +44,7 @@ class ServiceDispatchTest(EventTestCase):
             cancel_signup(signup, actor=SYSTEM)
         mock_notify.assert_called_once()
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_confirm_signup_dispatches_signup_changed(self, mock_notify):
         self.event.auto_approve = True
         self.event.auto_confirm = False

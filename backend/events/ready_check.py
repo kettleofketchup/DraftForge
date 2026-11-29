@@ -59,11 +59,13 @@ from events.ready_check_signals import (
     ready_check_went_non_binding,
     send_on_commit,
 )
-from events.roster import RosterSyncResult
-from events.services import (
-    _promote_from_waitlist,
+from events.roster import (
+    RosterSyncResult,
     _roster_remove_if_left,
     add_user_to_tournament,
+)
+from events.services import (
+    _promote_from_waitlist,
     confirm_signup,
     sync_event_roster,
 )

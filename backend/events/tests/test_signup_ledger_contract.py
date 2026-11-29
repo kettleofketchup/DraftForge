@@ -157,7 +157,7 @@ class LedgerContractMixin:
         return entry
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class LeafMutationLedgerTests(LedgerContractMixin, EventTestCase):
     def _signup(
         self, event: Event, status: str, *, user: CustomUser | None = None
@@ -366,7 +366,7 @@ class LeafMutationLedgerTests(LedgerContractMixin, EventTestCase):
         )
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
     def _seated_event(self, *, waitlisted: int) -> tuple[Event, EventSignup]:
         event = self.make_event(max_players=1)
@@ -588,7 +588,7 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(SignupLedgerEntry.objects.filter(event=event).count(), 0)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class CreatePathLedgerTests(LedgerContractMixin, EventTestCase):
     def _cancelled_after_signup(self, event: Event) -> EventSignup:
         signup = EventSignup.objects.create(
@@ -780,7 +780,7 @@ class CreatePathLedgerTests(LedgerContractMixin, EventTestCase):
                 )
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class TentativeDeclineLedgerTests(LedgerContractMixin, EventTestCase):
     def _row(self, event: Event, status: str) -> EventSignup:
         return EventSignup.objects.create(event=event, user=self.subject, status=status)

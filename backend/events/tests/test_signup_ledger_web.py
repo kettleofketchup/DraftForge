@@ -37,7 +37,7 @@ SIGNUP_URL_NAMES: dict[str, str] = {
 }
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class SignupLedgerWebTests(EventTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -282,7 +282,7 @@ class SignupLedgerWebTests(EventTestCase):
 
 
 @override_settings(DEBUG=True, TEST=True, RELEASE=False, NODE_ENV="test")
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class BulkRsvpLedgerTests(EventTestCase):
     def test_bulk_rsvp_records_system_entries(self, _notify: Any) -> None:
         event = self.make_event()

@@ -20,11 +20,11 @@ from events.services import (
     decline_signup,
     demote_to_waitlist,
     ensure_tournament_with_signups,
-    is_registered_for_event,
     process_rsvp,
     reject_signup,
 )
 from events.signups.capacity import count_seats
+from events.signups.registration import is_registered_for_event
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import OrgUser

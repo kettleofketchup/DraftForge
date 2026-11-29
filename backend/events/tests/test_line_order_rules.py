@@ -38,7 +38,7 @@ from org.standing.cache import StandingCache
 from tests.helpers.override_policy import set_org_override_policy
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
     def _full_event(
         self, *, seats: int = 1, waiting: int = 2
@@ -226,7 +226,7 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
         self.assertIsNone(withdrew.after["waitlist_position"])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class ResignUpTests(LedgerContractMixin, EventTestCase):
     def _age(self, signup: EventSignup) -> datetime:
         past = tz.now() - timedelta(days=3)
@@ -406,7 +406,7 @@ class ResignUpTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(entry.after["waitlist_position"], 2)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class StaffAddTests(LedgerContractMixin, EventTestCase):
     def test_staff_add_over_cancelled_always_restamps(self, _notify: Any) -> None:
         event = self.make_event(
@@ -453,7 +453,7 @@ class StaffAddTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(row.first_commitment, Commitment.MAIN)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class NoDeleteTests(LedgerContractMixin, EventTestCase):
     def test_services_never_delete(self, _notify: Any) -> None:
         deleted: list[int] = []
@@ -485,7 +485,7 @@ class NoDeleteTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(deleted, [])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
     def _age(self, signup: EventSignup) -> datetime:
         past = tz.now() - timedelta(days=3)
@@ -705,7 +705,7 @@ class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
                 self.assertEqual(self.ledger(event), [])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class ReinstateLineTests(LedgerContractMixin, EventTestCase):
     def _age(self, signup: EventSignup) -> datetime:
         past = tz.now() - timedelta(days=3)

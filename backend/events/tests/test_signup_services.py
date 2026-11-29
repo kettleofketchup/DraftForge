@@ -171,7 +171,7 @@ class StaffAddSignupTest(TestCase):
         mock_invalidate.assert_called_with(event)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class PendingEligibilityReasonsTests(EventTestCase):
     def test_pending_signup_stores_reasons_and_approve_clears(
         self, _notify: object
@@ -214,7 +214,7 @@ class PendingEligibilityReasonsTests(EventTestCase):
         self.assertEqual(signup.eligibility_reasons, [])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class RecheckSignupEndpointTests(EventTestCase):
     def test_staff_recheck_refreshes_reasons(self, _notify: object) -> None:
         ev = self.make_event(require_steam_id=True)

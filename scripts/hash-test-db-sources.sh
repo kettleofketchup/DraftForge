@@ -26,6 +26,7 @@ populate_imports=(
     backend/discordbot/permissions/flags.py
     backend/discordbot/services/users.py
     backend/events/constants.py
+    backend/events/lobby_password.py
     backend/events/ready_check_constants.py
     backend/events/services.py
     backend/events/signups/ledger.py

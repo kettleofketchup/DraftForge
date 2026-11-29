@@ -33,7 +33,7 @@ class EventSlimSerializerReminderFieldsTest(TestCase):
         self.assertEqual(missing, [], f"EventSlimSerializer missing: {missing}")
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class EligibilityReasonsVisibilityTests(EventTestCase):
     def test_reasons_hidden_from_other_members(self, _notify: object) -> None:
         ev = self.make_event(require_steam_id=True)

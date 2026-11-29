@@ -9,16 +9,16 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.constants import EventState, RepeatFrequency, SignupStatus
+from events.lobby_password import regenerate_event_lobby_password
 from events.models import Event, EventRepeater, EventSignup
 from events.serializers import EventSerializer
 from events.services import (
     create_off_schedule_event,
     create_tournament_for_event,
     generate_events_for_repeater,
-    is_registered_for_event,
-    regenerate_event_lobby_password,
     sync_future_events,
 )
+from events.signups.registration import is_registered_for_event
 from events.tests.base import EventTestCase
 from lobby.passwords import ALPHABET, GENERATED_LENGTH, PasswordMode
 from tournament.choices import DotaLobbyMode, GameMode

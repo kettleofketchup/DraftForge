@@ -77,6 +77,10 @@ from events.eligibility import (
     precheck_friend_id,
     recheck_signup,
 )
+from events.lobby_password import (
+    log_lobby_password_changed,
+    regenerate_event_lobby_password,
+)
 from events.models import (
     Event,
     EventRepeater,
@@ -148,10 +152,7 @@ from events.services import (
     ensure_tournament_with_signups,
     event_draft_option_values,
     finalize_event_tournament,
-    is_registered_for_event,
-    log_lobby_password_changed,
     process_rsvp,
-    regenerate_event_lobby_password,
     reinstate_signup,
     reject_signup,
     resolve_or_create_org_user,
@@ -179,6 +180,7 @@ from events.signups.history import (
 )
 from events.signups.ledger import SignupActor
 from events.signups.overrides import parse_override_request, parse_staff_reason
+from events.signups.registration import is_registered_for_event
 from events.utils import starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode

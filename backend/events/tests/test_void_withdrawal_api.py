@@ -98,7 +98,7 @@ class _VoidApiFixtures(EventTestCase):
         return signup, self._withdraw(signup)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class VoidWithdrawalApiTests(_VoidApiFixtures):
     def test_member_gets_403(self, _notify: Any) -> None:
         signup, _withdrew = self._withdrawn()
@@ -231,7 +231,7 @@ class VoidWithdrawalApiTests(_VoidApiFixtures):
         self.assertEqual(entry.reason, "mistaken")
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class ReinstateDelegationApiTests(_VoidApiFixtures):
     def _actions(self, signup: EventSignup) -> list[str]:
         return list(
@@ -332,7 +332,7 @@ class ReinstateDelegationApiTests(_VoidApiFixtures):
         self.assertEqual(self._actions(signup)[-1], SignupAction.REINSTATED)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class CanVoidWithdrawalFieldTests(_VoidApiFixtures):
     def _list(self, event: Event, *, as_user: CustomUser) -> dict[int, bool]:
         self.client.force_authenticate(as_user)

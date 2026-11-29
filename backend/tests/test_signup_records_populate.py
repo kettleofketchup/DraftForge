@@ -17,7 +17,7 @@ from tests.test_signup_records import reset_signup_records, signup_records_data
 class SignupRecordsPopulateTest(EventTestCase):
     def setUp(self) -> None:
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = patch(target)

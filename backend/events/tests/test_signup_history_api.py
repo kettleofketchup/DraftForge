@@ -239,7 +239,7 @@ class SignupHistoryApiTest(EventTestCase):
 
     # Filters
 
-    @mock.patch("events.services.notify_signup_changed")
+    @mock.patch("events.discord.notify_signup_changed")
     def test_user_filter_spans_resignup(self, _notify: mock.Mock) -> None:
         event = self.make_event()
         member = self.make_user()

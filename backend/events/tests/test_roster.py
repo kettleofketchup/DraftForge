@@ -78,8 +78,8 @@ class RosterTestCase(EventTestCase):
         )
 
 
-@patch("events.services.notify_signup_changed")
-@patch("events.services.notify_mark_interested")
+@patch("events.discord.notify_signup_changed")
+@patch("events.discord.notify_mark_interested")
 class RosterRuleTests(RosterTestCase):
     def test_statuses_per_phase(self, *_mocks: MagicMock) -> None:
         both = frozenset({SignupStatus.APPROVED, SignupStatus.CONFIRMED})
@@ -238,8 +238,8 @@ class RosterRuleTests(RosterTestCase):
         self.assertNotIn(user.pk, self._roster(event))
 
 
-@patch("events.services.notify_signup_changed")
-@patch("events.services.notify_mark_interested")
+@patch("events.discord.notify_signup_changed")
+@patch("events.discord.notify_mark_interested")
 class RosterSyncTests(RosterTestCase):
     def _staff_client(self) -> APIClient:
         client = APIClient()

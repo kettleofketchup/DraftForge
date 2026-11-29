@@ -114,7 +114,7 @@ class RealignWaitlistTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(realign_waitlist(apps), 0)
         self.assertEqual(self._seqs(event), seqs)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_any_state_realigned(self, _notify: Any) -> None:
         event, seated, (w1, w2) = self._event([2, 1])
         Event.objects.filter(pk=event.pk).update(state=EventState.COMPLETED)

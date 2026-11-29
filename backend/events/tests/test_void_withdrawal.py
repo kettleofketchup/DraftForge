@@ -60,7 +60,7 @@ from tests.helpers.override_policy import set_org_override_policy
 from tournament.models import Team, Tournament
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class RestorableLookupTests(LedgerContractMixin, EventTestCase):
     def _row(self, signup: EventSignup) -> EventSignup:
         return EventSignup.objects.nocache().get(pk=signup.pk)
@@ -257,7 +257,7 @@ class RestorableLookupTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(entry.action, SignupAction.REJECTED)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class VoidWithdrawalCoreTests(LedgerContractMixin, EventTestCase):
     def _row(self, signup: EventSignup) -> EventSignup:
         return EventSignup.objects.nocache().get(pk=signup.pk)
@@ -578,7 +578,7 @@ class _VoidFixtures(LedgerContractMixin, EventTestCase):
         set_org_override_policy(self.org, policy, codes)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class VoidCapacityTests(_VoidFixtures):
     def setUp(self) -> None:
         super().setUp()
@@ -727,8 +727,8 @@ class VoidCapacityTests(_VoidFixtures):
         self.assertIs(record["blocked"], False)
 
 
-@patch("events.services.notify_mark_interested")
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_mark_interested")
+@patch("events.discord.notify_signup_changed")
 class VoidEligibilityRosterTests(_VoidFixtures):
     def _require_steam_id(self, event: Event) -> None:
         Event.objects.filter(pk=event.pk).update(require_steam_id=True)

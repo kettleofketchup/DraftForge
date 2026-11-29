@@ -74,7 +74,7 @@ class ReinstateSignupTest(TestCase):
 
     # ---- roll_call branch -------------------------------------------------
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_roll_call_rejected_to_approved(self, _notify):
         """Rejected → Approved during roll_call (the rollcall 'Restore' flow)."""
         event = self._make_event(state=EventState.ROLL_CALL)
@@ -85,7 +85,7 @@ class ReinstateSignupTest(TestCase):
         self.assertEqual(result.status, SignupStatus.APPROVED)
         self.assertIsNone(result.waitlist_position)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_roll_call_cancelled_to_approved(self, _notify):
         """Cancelled → Approved during roll_call (admin-removed player restored)."""
         event = self._make_event(state=EventState.ROLL_CALL)
@@ -96,7 +96,7 @@ class ReinstateSignupTest(TestCase):
         self.assertEqual(result.status, SignupStatus.APPROVED)
         self.assertIsNone(result.waitlist_position)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_roll_call_rejects_non_terminal_signup(self, _notify):
         """During roll_call, only REJECTED/CANCELLED can be reinstated.
 
@@ -114,7 +114,7 @@ class ReinstateSignupTest(TestCase):
 
     # ---- signups_open branch ----------------------------------------------
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_signups_open_cancelled_to_rsvp_when_room(self, _notify):
         """Cancelled → RSVP in signups_open with capacity available."""
         event = self._make_event(state=EventState.SIGNUPS_OPEN, max_players=10)
@@ -125,7 +125,7 @@ class ReinstateSignupTest(TestCase):
         self.assertEqual(result.status, SignupStatus.RSVP)
         self.assertIsNone(result.waitlist_position)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_signups_open_cancelled_to_waitlisted_when_full(self, _notify):
         """Cancelled → Waitlisted when active signup count is at max_players."""
         event = self._make_event(state=EventState.SIGNUPS_OPEN, max_players=2)
@@ -146,7 +146,7 @@ class ReinstateSignupTest(TestCase):
         # First slot in the waitlist (no one ahead).
         self.assertEqual(result.waitlist_position, 1)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_signups_open_rejected_raises(self, _notify):
         """During signups_open, only CANCELLED is reinstatable; REJECTED is terminal."""
         event = self._make_event(state=EventState.SIGNUPS_OPEN)
@@ -159,7 +159,7 @@ class ReinstateSignupTest(TestCase):
 
     # ---- other states all reject -----------------------------------------
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_upcoming_state_raises(self, _notify):
         event = self._make_event(state=EventState.UPCOMING)
         signup = self._make_signup(event, status=SignupStatus.CANCELLED)
@@ -167,7 +167,7 @@ class ReinstateSignupTest(TestCase):
         with self.assertRaisesRegex(ValueError, "not accepting signups"):
             reinstate_signup(signup, actor=SYSTEM)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_in_progress_state_raises(self, _notify):
         event = self._make_event(state=EventState.IN_PROGRESS)
         signup = self._make_signup(event, status=SignupStatus.CANCELLED)
@@ -175,7 +175,7 @@ class ReinstateSignupTest(TestCase):
         with self.assertRaisesRegex(ValueError, "not accepting signups"):
             reinstate_signup(signup, actor=SYSTEM)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_completed_state_raises(self, _notify):
         event = self._make_event(state=EventState.COMPLETED)
         signup = self._make_signup(event, status=SignupStatus.CANCELLED)
@@ -192,7 +192,7 @@ class ReinstateSignupTest(TestCase):
             .values_list("action", flat=True)
         )
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_signups_open_rejected_with_history_reinstate_still_refused(
         self, _notify: object
     ) -> None:
@@ -210,7 +210,7 @@ class ReinstateSignupTest(TestCase):
         signup.refresh_from_db()
         self.assertEqual(signup.status, SignupStatus.REJECTED)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_cancelled_with_history_delegates(self, _notify: object) -> None:
         event = self._make_event(state=EventState.SIGNUPS_OPEN, max_players=10)
         signup = process_rsvp(event, self.user, actor=SYSTEM)
@@ -224,7 +224,7 @@ class ReinstateSignupTest(TestCase):
         self.assertEqual(result.line_seq, seq)
         self.assertEqual(self._actions(signup)[-1], SignupAction.VOIDED_WITHDRAWAL)
 
-    @patch("events.services.notify_signup_changed")
+    @patch("events.discord.notify_signup_changed")
     def test_member_reinstate_never_delegates(self, _notify: object) -> None:
         event = self._make_event(state=EventState.SIGNUPS_OPEN, max_players=10)
         member = SignupActor(

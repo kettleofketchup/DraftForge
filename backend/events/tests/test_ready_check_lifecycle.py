@@ -44,7 +44,7 @@ from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"
-SERVICES_NOTIFY = "events.services.notify_signup_changed"
+SERVICES_NOTIFY = "events.discord.notify_signup_changed"
 INTERNAL_TOKEN = "test-internal-token"
 
 

@@ -551,7 +551,7 @@ class ClaimFriendIdVerificationTests(EventTestCase):
         self.assertFalse(user.steam_account_verified)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class UnmetRequirementsPersistenceTests(EventTestCase):
     def _org_user(self, user: CustomUser) -> OrgUser:
         return OrgUser.objects.get(user=user, organization=self.org)
@@ -806,7 +806,7 @@ class UnmetRequirementsPersistenceTests(EventTestCase):
         self.assertEqual(row.unmet_requirements, [Unmet.DOTA_RANK_UNDECLARED.value])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class UnmetRequirementsVisibilityTests(EventTestCase):
     def test_serializer_hides_codes_from_other_members(
         self, _notify: MagicMock

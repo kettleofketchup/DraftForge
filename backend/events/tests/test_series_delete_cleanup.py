@@ -181,7 +181,7 @@ class SeriesPreservationTest(EventTestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = patch(target)
