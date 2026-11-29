@@ -13,7 +13,13 @@ from django.http import HttpRequest
 from django.utils import timezone as tz
 from structlog.contextvars import get_contextvars
 
-from events.constants import ActorRole, SignupAction, SignupMeans
+from events.constants import (
+    ActorRole,
+    SignupAction,
+    SignupMeans,
+    SignupStatus,
+    StaffReasonPolicy,
+)
 from events.models import (
     PURGE_BATCH_SIZE,
     Event,
@@ -21,6 +27,7 @@ from events.models import (
     ReadyCheck,
     SignupLedgerEntry,
 )
+from events.overrides import StaffReasonRequired
 from events.permissions import has_event_staff_access
 from events.schemas import SignupSnapshot
 from org.models import OrgSettings
@@ -43,10 +50,12 @@ __all__ = [
     "SignupMeans",
     "current_interaction_id",
     "event_snapshot",
+    "is_placement",
     "parse_snapshot_time",
     "purge_expired",
     "record_ready_check_transition",
     "record_signup_change",
+    "require_staff_reason",
     "resolve_ledger_events",
     "snapshot",
     "user_snapshot",
@@ -54,7 +63,17 @@ __all__ = [
 
 log = get_logger(__name__)
 
-PLACEMENT_ACTIONS: frozenset[str] = frozenset()
+PLACEMENT_ACTIONS: frozenset[str] = frozenset(
+    {
+        SignupAction.STAFF_ADDED,
+        SignupAction.DEMOTED,
+        SignupAction.REINSTATED,
+        SignupAction.VOIDED_WITHDRAWAL,
+        SignupAction.TRANSFERRED_OUT,
+        SignupAction.TRANSFERRED_IN,
+        SignupAction.SWAPPED,
+    }
+)
 
 CORRELATION_ID_MAX_LENGTH = 64
 
@@ -138,6 +157,50 @@ class SignupActor:
             means=SignupMeans.WEB,
             staff_power=staff_only and is_staff and is_self,
         )
+
+
+def is_placement(action: str, *, from_status: str | None = None) -> bool:
+    if action in PLACEMENT_ACTIONS:
+        return True
+    return action == SignupAction.APPROVED and from_status == SignupStatus.WAITLISTED
+
+
+def require_staff_reason(
+    *,
+    event_id: int,
+    policy: str,
+    actor: SignupActor,
+    subject_id: int,
+    action: str,
+    from_status: str | None,
+    reason: str,
+) -> str:
+    """Return the trimmed reason; raise StaffReasonRequired when the policy needs one."""
+    trimmed = reason.strip()
+    if (
+        trimmed
+        or actor.role != ActorRole.STAFF
+        or actor.user is None
+        or actor.user.pk == subject_id
+        or policy == StaffReasonPolicy.OPTIONAL
+    ):
+        return trimmed
+    placement = is_placement(action, from_status=from_status)
+    if policy == StaffReasonPolicy.PLACEMENTS and not placement:
+        return trimmed
+    log.warning(
+        "staff_reason_refused",
+        system="events",
+        subsystem="staff_reason",
+        event_id=event_id,
+        actor_id=actor.user.pk,
+        subject_id=subject_id,
+        action=action,
+        from_status=from_status,
+        placement=placement,
+        policy=policy,
+    )
+    raise StaffReasonRequired()
 
 
 def _iso(value: datetime | None) -> str | None:
