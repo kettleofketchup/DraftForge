@@ -39,7 +39,19 @@ function gateText(t: T): Record<GateCode, () => string> {
   };
 }
 
-function noteText(t: T): Record<NoteCode, () => string> {
+function formatIsoDate(iso: string | undefined, lang: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso ?? '';
+  return new Intl.DateTimeFormat(lang, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(d);
+}
+
+function noteText(
+  t: T,
+  lang: string,
+): Record<NoteCode, (args: Record<string, string>) => string> {
   return {
     edits_refresh_embed_only: () => t('note.edits_refresh_embed_only'),
     fallback_drops_role_mentions: () => t('note.fallback_drops_role_mentions'),
@@ -59,6 +71,11 @@ function noteText(t: T): Record<NoteCode, () => string> {
     next_event_already_open_not_updated: () =>
       t('note.next_event_already_open_not_updated'),
     existing_event_still_posts: () => t('note.existing_event_still_posts'),
+    next_event_not_generated_yet: (args) =>
+      t('note.next_event_not_generated_yet', {
+        date: formatIsoDate(args.generates_on, lang),
+        days: args.generate_days_ahead ?? '',
+      }),
   };
 }
 
@@ -191,7 +208,7 @@ export function EventPreviewBody({
   organizationId: number;
   missingFieldAction?: MissingFieldAction;
 }) {
-  const { t } = useTranslation('discordPreview');
+  const { t, i18n } = useTranslation('discordPreview');
   const orgResolve = useOrgDiscordResolver(organizationId, { enabled: true });
   const resolve: DiscordResolver = {
     ...orgResolve,
@@ -221,7 +238,7 @@ export function EventPreviewBody({
   }
 
   const gates = gateText(t);
-  const notes = noteText(t);
+  const notes = noteText(t, i18n.language);
   const seriesGate = data.note_args.series_gate;
   const seriesGateText =
     seriesGate && seriesGate in gates ? gates[seriesGate as GateCode]() : null;
@@ -235,7 +252,11 @@ export function EventPreviewBody({
       {!data.saved ? (
         <Alert data-testid="discord-preview-unsaved">
           <Info />
-          <AlertDescription>{t('banner.unsaved')}</AlertDescription>
+          <AlertDescription>
+            {data.notes.includes('next_event_not_generated_yet')
+              ? t('banner.not_generated_yet')
+              : t('banner.unsaved')}
+          </AlertDescription>
         </Alert>
       ) : null}
       {data.destination ? (
@@ -303,7 +324,7 @@ export function EventPreviewBody({
         >
           {data.notes.map((code) => (
             <li key={code} data-note={code}>
-              {notes[code]()}
+              {notes[code](data.note_args)}
               {code === 'existing_event_still_posts' && seriesGateText
                 ? ` ${seriesGateText}`
                 : null}

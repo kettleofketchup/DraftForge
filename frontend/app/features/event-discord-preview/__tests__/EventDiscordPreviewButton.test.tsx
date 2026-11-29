@@ -289,13 +289,98 @@ describe('EventDiscordPreviewButton', () => {
     ).toBeInTheDocument();
   });
 
+  it('appends the series gate to existing_event_still_posts', async () => {
+    mocks.preview.mockResolvedValue(
+      previewResponse({
+        notes: ['existing_event_still_posts'],
+        note_args: { series_gate: 'series_paused' },
+      }),
+    );
+    renderButton({ type: 'repeater', repeaterId: 3 });
+    const dialog = await openDialog();
+    await within(dialog).findByTestId('discord-preview-notes');
+    const note = dialog.querySelector(
+      'li[data-note="existing_event_still_posts"]',
+    );
+    expect(note?.textContent).toContain(
+      'The series makes no new events, but its existing upcoming event still posts.',
+    );
+    expect(note?.textContent).toContain('Not sent: the series is paused.');
+  });
+
   it('shows the unsaved banner when the preview is not from a saved event', async () => {
     mocks.preview.mockResolvedValue(previewResponse({ saved: false }));
     renderButton({ type: 'new_event', organizationId: 7 });
     const dialog = await openDialog();
     expect(
       await within(dialog).findByTestId('discord-preview-unsaved'),
-    ).toBeInTheDocument();
+    ).toHaveTextContent(
+      'Not saved yet: this preview uses the values in the form.',
+    );
+  });
+
+  describe('next event not generated yet', () => {
+    const notGenerated = (noteArgs: Record<string, string>) =>
+      previewResponse({
+        saved: false,
+        notes: ['next_event_not_generated_yet'],
+        note_args: noteArgs,
+      });
+    const validArgs = {
+      generates_on: '2026-12-01',
+      generate_days_ahead: '1',
+      next_occurrence_at: '2026-12-02T20:00:00-05:00',
+    };
+    const noteSelector = 'li[data-note="next_event_not_generated_yet"]';
+
+    describe('in a timezone west of UTC', () => {
+      let previousTz: string | undefined;
+      beforeEach(() => {
+        previousTz = process.env.TZ;
+        process.env.TZ = 'America/Los_Angeles';
+      });
+      afterEach(() => {
+        if (previousTz === undefined) delete process.env.TZ;
+        else process.env.TZ = previousTz;
+      });
+
+      it('explains when the series creates its next event', async () => {
+        mocks.preview.mockResolvedValue(notGenerated(validArgs));
+        renderButton({ type: 'repeater', repeaterId: 4 }, 'scheduled_event');
+        const dialog = await openDialog('scheduled_event');
+        await within(dialog).findByTestId('discord-preview-notes');
+        const note = dialog.querySelector(noteSelector);
+        expect(note?.textContent).toContain('Dec 1, 2026');
+        expect(note?.textContent).toContain('Generate Days Ahead: 1');
+        expect(note?.textContent).not.toContain('Nov 30');
+        const banner = within(dialog).getByTestId('discord-preview-unsaved');
+        expect(banner).toHaveTextContent(
+          "Not created yet: this is how the series' next event will look when it is created.",
+        );
+        expect(banner).not.toHaveTextContent(
+          'Not saved yet: this preview uses the values in the form.',
+        );
+      });
+    });
+
+    it('renders the not-generated note in Spanish', async () => {
+      setI18n(createI18nInstance('es'));
+      mocks.preview.mockResolvedValue(notGenerated(validArgs));
+      renderButton({ type: 'repeater', repeaterId: 4 }, 'scheduled_event');
+      const dialog = await openDialog('scheduled_event');
+      await within(dialog).findByTestId('discord-preview-notes');
+      const text = dialog.querySelector(noteSelector)?.textContent ?? '';
+      expect(text).toMatch(/1 dic\.? 2026/);
+      expect(text).toContain('Días de generación anticipada: 1');
+    });
+
+    it('renders the not-generated note without a valid date', async () => {
+      mocks.preview.mockResolvedValue(notGenerated({}));
+      renderButton({ type: 'repeater', repeaterId: 4 }, 'scheduled_event');
+      const dialog = await openDialog('scheduled_event');
+      await within(dialog).findByTestId('discord-preview-notes');
+      expect(dialog.querySelector(noteSelector)).not.toBeNull();
+    });
   });
 
   it('lists missing fields when the form cannot be previewed yet', async () => {

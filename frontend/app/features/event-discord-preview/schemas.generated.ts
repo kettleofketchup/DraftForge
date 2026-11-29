@@ -333,6 +333,7 @@ export const DiscordPreviewResponseSchema = z.object({
       'notice_falls_back_if_signup_post_fails',
       'next_event_already_open_not_updated',
       'existing_event_still_posts',
+      'next_event_not_generated_yet',
     ]),
   ),
   note_args: z.record(z.string(), z.string()),
