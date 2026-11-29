@@ -6,7 +6,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("league", "0005_leagueuser_mmr_verification"),
+        ("league", "0002_squashed_0_24_0"),
     ]
 
     operations = [

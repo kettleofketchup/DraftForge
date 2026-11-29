@@ -21,8 +21,8 @@ class DraftHistoryMigrationTests(SimpleTestCase):
             db = ConnectionHandler({"default": config, ALIAS: config})[ALIAS]
             connections[ALIAS] = db
             try:
-                previous = [("draft", "0007_draftround_drafting_team")]
-                current = [("draft", "0008_team_history")]
+                previous = [("draft", "0002_squashed_0_24_0")]
+                current = [("draft", "0003_team_history")]
                 db.ensure_connection()
                 connection.ensure_connection()
                 connection.connection.backup(db.connection)

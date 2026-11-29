@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("league", "0005_leagueuser_mmr_verification"),
+        ("league", "0002_squashed_0_24_0"),
         ("tournament", "0004_team_states"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
