@@ -318,6 +318,18 @@ disabled treatment in `buttonDisabled`; the gradient primary adds `brandGlowLift
 (violet glow + inset highlight). The `depth` prop is retained for backwards
 compatibility but only toggles the soft shadow now — there is no bevel.
 
+**Hover never grows a button.** `<Button>` (`ui/button.tsx`) carries press
+feedback only (`transform-gpu active:scale-[0.95]`); hover feedback comes from
+each variant's colour, brightness or shadow change, which stays inside the box.
+A hover `scale-*` paints past the layout box, so a full-width or edge-flush
+button in a dialog's scroll viewport has its sides cut (the `layout` project's
+`sweepRings` reports it as a `hover` ring finding). A shrinking press never
+clips.
+
+The caller's `className` merges last (via `cn`/tailwind-merge), so a call site
+overrides any interaction class with a plain class (`active:scale-100`,
+`transition-colors`); never reach for the `!` important modifier.
+
 > **Do not reintroduce 3D bevels.** Never add `border-b-4` /
 > `active:translate-y-*` to a button (inline or via a new constant). Buttons
 > must read consistently flat across a footer — no mix of bevelled and flat.

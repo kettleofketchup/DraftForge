@@ -1,0 +1,1 @@
+- Buttons no longer grow on hover, so full-width buttons in dialogs (the player profile's Dotabuff link, Refresh Discord Members) keep their sides instead of being cut off by the scroll area. Hover feedback is now a colour or brightness change, and buttons still shrink slightly when pressed.

@@ -3,14 +3,11 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 import { cn } from '~/lib/utils';
 
-// Hover/tap micro-animations — pure CSS so every <Button> on screen
-// doesn't pay Framer Motion's pipeline tax (used to wrap each Button
-// in a motion.div with whileHover/whileTap; with dozens of buttons
-// visible in dense grids that dominated the React render budget).
-// transform-gpu promotes to its own compositor layer so neighboring
-// elements don't reflow on hover.
-const buttonInteractive =
-  'transform-gpu transition-transform duration-300 hover:scale-[1.05] active:scale-[0.95]';
+// Press feedback only. A hover scale-up paints past the layout box, and a
+// clip host (dialog scroll viewport) cuts the sides of a flush button; hover
+// feedback stays inside the box (each variant's colour/brightness/shadow).
+// Pure CSS: no per-Button Framer Motion wrapper in dense grids.
+const buttonInteractive = 'transform-gpu active:scale-[0.95]';
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
@@ -59,8 +56,9 @@ function Button({
     <Comp
       data-slot="button"
       className={cn(
-        buttonVariants({ variant, size, className }),
+        buttonVariants({ variant, size }),
         buttonInteractive,
+        className,
       )}
       {...props}
     />
