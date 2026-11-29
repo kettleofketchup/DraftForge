@@ -151,7 +151,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
         </CardContent>
       </Card>
 
-      {/* Stats Modal - uses onClose and matchId props */}
+      {/* Stats Modal */}
       {hasSteamLink && (
         <DotaMatchStatsModal
           open={showStats}
