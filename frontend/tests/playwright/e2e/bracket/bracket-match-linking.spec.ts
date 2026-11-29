@@ -21,6 +21,7 @@ import type { Locator, Page } from '@playwright/test';
 import {
   expect,
   getTournamentByKey,
+  loginAsUser,
   postWithCsrf,
   test,
   visitAndWaitForHydration,
@@ -354,8 +355,38 @@ test.describe('Bracket Match Linking (e2e)', () => {
   });
 
   test.describe('Non-Staff User Access', () => {
-    test.beforeEach(async ({ loginUser }) => {
-      await loginUser();
+    // A player in this tournament, not the shared regular user: other specs
+    // promote that user (add-admin-to-org.spec.ts makes them a DTX admin).
+    test.beforeEach(async ({ context }) => {
+      const resp = await context.request.get(
+        `/api/bracket/tournaments/${tournamentPk}/`,
+      );
+      expect(resp.status()).toBe(200);
+      const games = (await resp.json()).matches as Array<{
+        bracket_type: string;
+        round: number;
+        position: number;
+        radiant_team: { captain: { pk: number } } | null;
+      }>;
+      const game = games.find(
+        (g) =>
+          g.bracket_type === 'winners' &&
+          g.round === 1 &&
+          g.position === WR1_P0,
+      );
+      const captainPk = game?.radiant_team?.captain.pk;
+      if (!captainPk) throw new Error('winners R1 P0 radiant captain missing');
+      await loginAsUser(context, captainPk);
+
+      const me = await (await context.request.get('/api/current_user')).json();
+      expect(me).toMatchObject({
+        is_staff: false,
+        is_superuser: false,
+        admin_organization_ids: [],
+        staff_organization_ids: [],
+        admin_league_ids: [],
+        staff_league_ids: [],
+      });
     });
 
     test('@cicd should not show Link Steam Match button for non-staff users', async ({
