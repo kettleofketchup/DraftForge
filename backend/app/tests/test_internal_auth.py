@@ -76,14 +76,11 @@ TOKEN = "test-secret"
 PUBLIC_CLIENT = "203.0.113.9"
 LOBBY_EGRESS = "198.51.100.7"
 NGINX_PEER = "172.18.0.5"
-ALLOWED_WITH_LOBBY = [
-    "127.0.0.1",
-    "::1",
-    "10.0.0.0/8",
-    "172.16.0.0/12",
-    "192.168.0.0/16",
-    LOBBY_EGRESS,
-]
+CF_EDGE = "162.158.1.2"
+CF_WORKER = "2a06:98c0:3600::103"
+DEFAULT_NETWORKS = ["127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+TRUSTED_WITH_CLOUDFLARE = [*DEFAULT_NETWORKS, "162.158.0.0/15", "2a06:98c0::/29"]
+ALLOWED_WITH_LOBBY = [*DEFAULT_NETWORKS, LOBBY_EGRESS]
 
 
 def _request(remote_addr: str, forwarded_for: str | None = None) -> HttpRequest:
@@ -138,9 +135,9 @@ class InternalServiceAuthForwardedForTest(TestCase):
         self.assertEqual(_get_client_ip(request), PUBLIC_CLIENT)
         self.assertIsNone(InternalServiceAuth().authenticate(request))
 
-    def test_all_trusted_chain_returns_leftmost(self) -> None:
+    def test_all_trusted_chain_returns_rightmost(self) -> None:
         request = _request(NGINX_PEER, "10.0.0.4, 10.42.0.7")
-        self.assertEqual(_get_client_ip(request), "10.0.0.4")
+        self.assertEqual(_get_client_ip(request), "10.42.0.7")
 
     def test_unparseable_entry_stops_the_walk(self) -> None:
         request = _request(NGINX_PEER, "127.0.0.1, garbage, 10.0.0.4")
@@ -178,3 +175,74 @@ class InternalServiceAuthForwardedForTest(TestCase):
     def test_ipv4_mapped_peer_is_trusted(self) -> None:
         request = _request(f"::ffff:{NGINX_PEER}", f"127.0.0.1, {PUBLIC_CLIENT}")
         self.assertEqual(_get_client_ip(request), PUBLIC_CLIENT)
+
+
+@override_settings(
+    INTERNAL_SERVICE_TOKEN=TOKEN,
+    INTERNAL_SERVICE_ALLOWED_IPS=ALLOWED_WITH_LOBBY,
+    INTERNAL_SERVICE_TRUSTED_PROXIES=None,
+)
+class InternalServiceAuthBehindCdnTest(TestCase):
+    """Caller -> Cloudflare edge -> nginx -> backend."""
+
+    def test_nginx_real_ip_chain_accepts_lobby(self) -> None:
+        # nginx takes CF-Connecting-IP as $remote_addr and appends it.
+        request = _request(NGINX_PEER, f"{LOBBY_EGRESS}, {LOBBY_EGRESS}")
+        self.assertEqual(_get_client_ip(request), LOBBY_EGRESS)
+        self.assertIsNotNone(InternalServiceAuth().authenticate(request))
+
+    def test_nginx_real_ip_chain_rejects_spoofed_loopback(self) -> None:
+        request = _request(NGINX_PEER, f"127.0.0.1, {PUBLIC_CLIENT}, {PUBLIC_CLIENT}")
+        self.assertEqual(_get_client_ip(request), PUBLIC_CLIENT)
+        self.assertIsNone(InternalServiceAuth().authenticate(request))
+
+    def test_untrusted_cdn_edge_is_the_caller(self) -> None:
+        request = _request(NGINX_PEER, f"{LOBBY_EGRESS}, {CF_EDGE}")
+        self.assertEqual(_get_client_ip(request), CF_EDGE)
+        self.assertIsNone(InternalServiceAuth().authenticate(request))
+
+    @override_settings(INTERNAL_SERVICE_TRUSTED_PROXIES=TRUSTED_WITH_CLOUDFLARE)
+    def test_trusted_cdn_edge_accepts_lobby(self) -> None:
+        request = _request(NGINX_PEER, f"{LOBBY_EGRESS}, {CF_EDGE}")
+        self.assertEqual(_get_client_ip(request), LOBBY_EGRESS)
+        self.assertIsNotNone(InternalServiceAuth().authenticate(request))
+
+    @override_settings(INTERNAL_SERVICE_TRUSTED_PROXIES=TRUSTED_WITH_CLOUDFLARE)
+    def test_trusted_cdn_edge_rejects_spoofed_loopback(self) -> None:
+        request = _request(NGINX_PEER, f"127.0.0.1, {PUBLIC_CLIENT}, {CF_EDGE}")
+        self.assertEqual(_get_client_ip(request), PUBLIC_CLIENT)
+        self.assertIsNone(InternalServiceAuth().authenticate(request))
+
+    @override_settings(INTERNAL_SERVICE_TRUSTED_PROXIES=TRUSTED_WITH_CLOUDFLARE)
+    def test_trusted_cdn_chain_with_no_client_hop_is_rejected(self) -> None:
+        # A Worker subrequest arrives from Cloudflare's own range with a
+        # caller-chosen X-Forwarded-For.
+        request = _request(NGINX_PEER, f"127.0.0.1, {CF_WORKER}, {CF_EDGE}")
+        self.assertEqual(_get_client_ip(request), CF_EDGE)
+        self.assertIsNone(InternalServiceAuth().authenticate(request))
+
+
+@override_settings(INTERNAL_SERVICE_TOKEN=TOKEN)
+class InternalServiceAllowlistEntryTest(TestCase):
+    @override_settings(INTERNAL_SERVICE_ALLOWED_IPS=[f"::ffff:{LOBBY_EGRESS}"])
+    def test_ipv4_mapped_allowlist_entry_matches_mapped_peer(self) -> None:
+        request = _request(f"::ffff:{LOBBY_EGRESS}")
+        self.assertIsNotNone(InternalServiceAuth().authenticate(request))
+
+    @override_settings(INTERNAL_SERVICE_ALLOWED_IPS=[LOBBY_EGRESS])
+    def test_ipv4_allowlist_entry_matches_mapped_peer(self) -> None:
+        request = _request(f"::ffff:{LOBBY_EGRESS}")
+        self.assertIsNotNone(InternalServiceAuth().authenticate(request))
+
+
+@override_settings(
+    INTERNAL_SERVICE_TOKEN=TOKEN,
+    INTERNAL_SERVICE_ALLOWED_IPS=ALLOWED_WITH_LOBBY,
+    INTERNAL_SERVICE_TRUSTED_PROXIES=TRUSTED_WITH_CLOUDFLARE,
+)
+class TrustingCdnRangesTest(TestCase):
+    def test_worker_can_forge_an_allowlisted_hop(self) -> None:
+        # Why nginx resolves CF-Connecting-IP rather than the backend
+        # trusting Cloudflare's ranges.
+        request = _request(NGINX_PEER, f"{LOBBY_EGRESS}, {CF_WORKER}, {CF_EDGE}")
+        self.assertEqual(_get_client_ip(request), LOBBY_EGRESS)

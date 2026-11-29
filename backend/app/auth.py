@@ -46,15 +46,17 @@ def _ip_in_allowlist(ip: str, allowed: list[str]) -> bool:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         return False
+    candidates: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [addr]
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped
+        candidates.append(addr.ipv4_mapped)
 
     for entry in allowed:
         try:
-            if addr in ipaddress.ip_network(entry, strict=False):
-                return True
+            network = ipaddress.ip_network(entry, strict=False)
         except ValueError:
             continue
+        if any(candidate in network for candidate in candidates):
+            return True
     return False
 
 
@@ -62,7 +64,9 @@ def _get_client_ip(request: HttpRequest) -> str:
     """Return the first address, from the right, that no trusted proxy added.
 
     Proxies append the peer they saw to X-Forwarded-For, so everything left of
-    the last trusted hop is client-supplied and ignored.
+    the last trusted hop is client-supplied and ignored. If every hop is
+    trusted, the right-most one is used: entries further left were not
+    appended by our own peer.
     """
     remote = request.META.get("REMOTE_ADDR", "")
     trusted = getattr(settings, "INTERNAL_SERVICE_TRUSTED_PROXIES", None)
@@ -78,7 +82,7 @@ def _get_client_ip(request: HttpRequest) -> str:
     for hop in reversed(hops):
         if not _ip_in_allowlist(hop, trusted):
             return hop
-    return hops[0]
+    return hops[-1]
 
 
 class InternalServiceUser:

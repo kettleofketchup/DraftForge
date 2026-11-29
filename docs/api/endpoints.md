@@ -965,14 +965,23 @@ The caller address is the TCP peer, unless the peer is in
 `INTERNAL_SERVICE_TRUSTED_PROXIES` (comma-separated IPs/CIDRs, default: the same loopback
 and RFC 1918 ranges, which cover the nginx container and Traefik pods). From a trusted
 proxy, the backend walks `X-Forwarded-For` from the right, skips trusted entries and uses
-the first one left. Clients can put anything in their own `X-Forwarded-For`, but nginx
-(`$proxy_add_x_forwarded_for`) and Traefik append the peer they saw, so a spoofed left-most
-`127.0.0.1` is ignored. An external caller such as dota_lobby is still matched by its
-public egress address. Leaving the variable empty keeps the defaults: trusting no proxy
-would make every request through nginx look like it came from nginx's private address.
-If a load balancer that rewrites the source address sits in front of the proxy, the
-allowlist cannot tell callers apart; block `/api/internal` there instead (the Helm chart's
-`ingress.blockInternalApi`).
+the first one left; if every entry is trusted, it uses the right-most. Clients can put
+anything in their own `X-Forwarded-For`, but nginx (`$proxy_add_x_forwarded_for`) and
+Traefik append the peer they saw, so a spoofed left-most `127.0.0.1` is ignored. Leaving
+the variable empty keeps the defaults: trusting no proxy would make every request through
+nginx look like it came from nginx's private address.
+
+Production runs behind Cloudflare, so nginx's peer is a Cloudflare edge, not the caller.
+`nginx/default.template.conf` lists Cloudflare's published ranges in `set_real_ip_from` and
+sets `real_ip_header CF-Connecting-IP`, which Cloudflare always overwrites. For requests
+from those edges nginx replaces `$remote_addr` with the real caller before appending it, so
+an external caller such as dota_lobby is matched by its public egress address. Without
+that, the right-most entry would be the edge and every external call would get `403`.
+Do not add Cloudflare's ranges to `INTERNAL_SERVICE_TRUSTED_PROXIES` instead: a Cloudflare
+Worker connects from those ranges with an `X-Forwarded-For` of its choosing. When
+Cloudflare publishes new ranges (<https://www.cloudflare.com/ips/>), update the nginx list.
+A CDN or load balancer in front of Traefik needs the same treatment there; otherwise block
+`/api/internal` at the edge (the Helm chart's `ingress.blockInternalApi`).
 
 Voice feed routes require `X-Internal-Token` and an allowed source IP. Logical outcomes are 200; invalid payloads are 400, unauthorized calls are 401/403. IDs are strings of 1–20 digits.
 
