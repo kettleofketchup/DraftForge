@@ -13,8 +13,18 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from scripts import preview_queue
-from scripts.preview_queue import (PR, GitHub, GitHubError, Plan, RegistryError, main,
-                                   manifest_exists, parse_config, plan, tag_for)
+from scripts.preview_queue import (
+    PR,
+    GitHub,
+    GitHubError,
+    Plan,
+    RegistryError,
+    main,
+    manifest_exists,
+    parse_config,
+    plan,
+    tag_for,
+)
 
 BASE = "kettleofketchup/DraftForge"
 OWNER = "kettleofketchup"
@@ -26,6 +36,7 @@ HELD = ("success", "Preview slot held")
 WAITING_IMAGES = ("pending", "Waiting for preview images")
 IMAGES_FAILED = ("failure", "Preview images failed for this commit")
 RELEASED = ("success", "Preview slot released (idle or failed build); queued again")
+DRAFT = ("success", "No preview while the PR is a draft; mark it ready for review")
 NO_BUILD = (
     "success",
     "No preview build for this commit; push a commit (or close and reopen) to build",
@@ -46,7 +57,7 @@ def sha(n, rev=0):
 
 def mk(n, *, built=True, labelled=False, author=OWNER, head_repo=BASE, rev=0,
        labels=(), created=None, images=None, manifests=None,
-       queue=(), grant=None, mergeable=True, outside=False):
+       queue=(), grant=None, mergeable=True, outside=False, draft=False):
     """One open PR. `built=True` means a success status with this PR's tag and
     both manifests present; `images`/`manifests` override that explicitly."""
     head = sha(n, rev)
@@ -72,6 +83,7 @@ def mk(n, *, built=True, labelled=False, author=OWNER, head_repo=BASE, rev=0,
         manifests_exist=manifests,
         mergeable=mergeable,
         outside_commits=outside,
+        draft=draft,
     )
 
 
@@ -198,6 +210,31 @@ class Eligibility(unittest.TestCase):
         p = run([was_queued, never_seen], cap=3)
         self.assertEqual(status_of(p, 1), NOT_ELIGIBLE)
         self.assertIsNone(status_of(p, 2))
+
+
+class Drafts(unittest.TestCase):
+    def test_draft_never_labelled_and_holder_loses_label(self):
+        p = run([mk(1, draft=True), mk(2, labelled=True, draft=True)], cap=3)
+        self.assertEqual(p.add, [])
+        self.assertEqual(p.remove, [2])
+        self.assertEqual(status_of(p, 2), DRAFT)
+
+    def test_draft_slot_goes_to_waiter(self):
+        p = run([mk(1, labelled=True, draft=True), mk(2)], cap=1)
+        self.assertEqual(p.remove, [1])
+        self.assertEqual(p.add, [2])
+        self.assertEqual(status_of(p, 2), HELD)
+
+    def test_draft_status_only_once_queued(self):
+        was_queued = mk(1, draft=True, queue=fresh_queue())
+        never_seen = mk(2, draft=True)
+        p = run([was_queued, never_seen], cap=3)
+        self.assertEqual(status_of(p, 1), DRAFT)
+        self.assertIsNone(status_of(p, 2))
+
+    def test_ready_draft_is_queued_again(self):
+        p = run([mk(1, draft=False)], cap=1)
+        self.assertEqual(p.add, [1])
 
 
 class OutsideCommits(unittest.TestCase):
@@ -665,6 +702,7 @@ class RealClient(unittest.TestCase):
         self.assertEqual((pr.number, pr.author, pr.head_repo, pr.head_sha),
                          (4, "someone", "fork/DraftForge", sha(4)))
         self.assertEqual(pr.labels, frozenset({"no-preview"}))
+        self.assertIs(pr.draft, True)
         self.assertEqual(pr.created_at, dt("2026-10-02T03:04:05Z"))
         self.assertIsNone(pr.images_status)
         self.assertEqual(pr.queue_statuses, ())

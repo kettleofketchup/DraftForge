@@ -30,6 +30,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 LABEL = "preview-env"
 OPT_OUT = "no-preview"
@@ -55,6 +56,7 @@ NO_BUILD = (
     "No preview build for this commit; push a commit (or close and reopen) to build",
 )
 NOT_ELIGIBLE = ("success", "Not eligible for a preview")
+DRAFT = ("success", "No preview while the PR is a draft; mark it ready for review")
 OUTSIDE_COMMITS = (
     "success",
     "No preview: a commit on this head is not by a preview author",
@@ -93,6 +95,7 @@ class PR:
     # A head commit not authored and committed by an allowlisted login (see
     # commits_outside). None = not checked, which counts as outside.
     outside_commits: bool | None = None
+    draft: bool = False
 
 
 @dataclass(frozen=True)
@@ -163,7 +166,7 @@ def _current_status(pr: PR) -> tuple[str, str] | None:
     return (state, desc)
 
 
-def _grant_key(pr: PR):
+def _grant_key(pr: PR) -> tuple[bool, datetime, int]:
     # Unknown grant time sorts as the newest grant.
     return (pr.grant_time is None, pr.grant_time or datetime.min, pr.number)
 
@@ -178,7 +181,7 @@ def plan(prs: list[PR], closed_labelled: list[int], now: datetime, cap: int,
 
     def by_author(p: PR) -> bool:
         return (p.head_repo == base_repo and p.author in authors
-                and OPT_OUT not in p.labels)
+                and OPT_OUT not in p.labels and not p.draft)
 
     def allowed(p: PR) -> bool:
         return by_author(p) and p.outside_commits is False
@@ -271,7 +274,9 @@ def plan(prs: list[PR], closed_labelled: list[int], now: datetime, cap: int,
         else:
             wanted[p.number] = WAITING_IMAGES
     for p in ineligible:
-        if by_author(p):
+        if p.draft and (LABEL in p.labels or p.queue_statuses):
+            wanted[p.number] = DRAFT
+        elif by_author(p):
             wanted[p.number] = OUTSIDE_COMMITS
         elif p.queue_statuses:
             wanted[p.number] = NOT_ELIGIBLE
@@ -360,7 +365,7 @@ def _time(value: str) -> datetime:
 
 
 class GitHub:
-    def __init__(self, token: str, repo: str, opener: Opener = default_opener):
+    def __init__(self, token: str, repo: str, opener: Opener = default_opener) -> None:
         self.token = token
         self.repo = repo
         self.opener = opener
@@ -372,7 +377,8 @@ class GitHub:
             raise GitHubError("GH_TOKEN and GH_REPO must be set")
         return cls(token, repo)
 
-    def _send(self, method: str, url: str, body: dict | None = None):
+    def _send(self, method: str, url: str,
+              body: dict | None = None) -> tuple[int, Mapping[str, str], bytes]:
         if not url.startswith(API + "/"):
             raise GitHubError(f"refusing to send the token outside {API}: {url}")
         data = json.dumps(body).encode() if body is not None else None
@@ -393,7 +399,7 @@ class GitHub:
         return f"{url}?{urllib.parse.urlencode(dict(params))}" if params else url
 
     @staticmethod
-    def _json(method: str, url: str, status: int, body: bytes):
+    def _json(method: str, url: str, status: int, body: bytes) -> Any:
         if not 200 <= status < 300:
             raise GitHubError(f"{method} {url}: HTTP {status}: {body[:200]!r}")
         try:
@@ -467,6 +473,7 @@ class GitHub:
             grant_time=grant,
             manifests_exist=False,  # checked by main, only for heads that need it
             mergeable=detail.get("mergeable"),
+            draft=bool(raw.get("draft")),
         )
 
     def pr_commits(self, n: int) -> list[tuple[str, str, bool]]:
@@ -533,7 +540,8 @@ def _log(msg: str) -> None:
     print(f"preview-queue: {msg}", file=sys.stderr)
 
 
-def main(env: Mapping[str, str], gh: GitHub, manifest_exists=manifest_exists) -> int:
+def main(env: Mapping[str, str], gh: GitHub,
+         manifest_exists: Callable[[str, str], bool] = manifest_exists) -> int:
     try:
         cap, authors, idle_days = parse_config(
             env.get("CAP", ""), env.get("PREVIEW_AUTHORS", ""), env.get("PREVIEW_IDLE_DAYS", ""))
@@ -556,7 +564,7 @@ def main(env: Mapping[str, str], gh: GitHub, manifest_exists=manifest_exists) ->
             exists = (p.images_status == ("success", tag)
                       and all(manifest_exists(image, tag) for image in PREVIEW_IMAGES))
             outside = None
-            if p.head_repo == gh.repo and p.author in authors:
+            if p.head_repo == gh.repo and p.author in authors and not p.draft:
                 outside = commits_outside(gh.pr_commits(p.number), authors, require_verified)
             checked.append(replace(p, manifests_exist=exists, outside_commits=outside))
     except (GitHubError, RegistryError) as exc:
