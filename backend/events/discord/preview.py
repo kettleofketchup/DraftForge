@@ -842,7 +842,26 @@ def _series_source(
     elif not generates.would_send:
         return _Early(status="ok", gate=generates)
     else:
-        return _Early(status="needs_input", missing=["schedule"])
+        ahead = _next_occurrence_past_horizon(repeater, today, kept)
+        if not isinstance(ahead, _Ahead):
+            if ahead is None:
+                log.warning(
+                    "discord_preview_no_free_occurrence",
+                    system="events",
+                    subsystem="discord_preview",
+                    repeater_id=repeater.pk,
+                )
+            return _Early(status="ok", gate=GateResult(False, ["series_ended"]))
+        source = _unsaved_source(
+            _synthesized_event(repeater, ahead.occurrence),
+            series_pending=repeater.pk is None,
+        )
+        source.notes = ["next_event_not_generated_yet"]
+        source.note_args.update(
+            next_occurrence_at=ahead.occurrence.isoformat(),
+            generates_on=ahead.generates_on.isoformat(),
+            generate_days_ahead=str(repeater.generate_days_ahead),
+        )
     if not generates.would_send:
         source.notes.append("existing_event_still_posts")
         source.note_args["series_gate"] = generates.reasons[0]

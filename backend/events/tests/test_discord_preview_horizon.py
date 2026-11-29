@@ -6,6 +6,10 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from structlog.testing import capture_logs
+
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
 from events.discord.preview import (
     _Ahead,
@@ -13,9 +17,14 @@ from events.discord.preview import (
     _next_occurrence_past_horizon,
     _taken_occurrences,
 )
+from events.discord.preview_schema import NewRepeaterContext, PreviewKind
 from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventRepeater, EventSignup
-from events.tests.test_discord_preview_contexts import _ContextTestCase
+from events.tests.test_discord_preview import ALL_KINDS
+from events.tests.test_discord_preview_contexts import (
+    _ContextTestCase,
+    _SideEffectGuards,
+)
 
 
 class _HorizonTestCase(_ContextTestCase):
@@ -83,6 +92,26 @@ class _HorizonTestCase(_ContextTestCase):
             signup=signup,
         )
 
+    def daily_fully_taken(self, **overrides: Any) -> EventRepeater:
+        fields: dict[str, Any] = {
+            "frequency": RepeatFrequency.DAILY,
+            "day_of_week": None,
+            "generate_days_ahead": 0,
+            "timezone": "UTC",
+            "ends_at": None,
+        }
+        fields.update(overrides)
+        r = self.weekly(**fields)
+        for offset in range(6):
+            self.make_event(
+                event_repeater=r,
+                scheduled_at=datetime.combine(
+                    self.SUNDAY + timedelta(days=offset), time(20, 0), tzinfo=dt_tz.utc
+                ),
+                state=EventState.SIGNUPS_OPEN,
+            )
+        return r
+
 
 DEC2 = date(2026, 12, 2)
 DEC9 = date(2026, 12, 9)
@@ -147,30 +176,7 @@ class TakenOccurrencesTest(_HorizonTestCase):
             _taken_occurrences(r, set())
 
 
-UTC = dt_tz.utc
-
-
 class LookaheadTest(_HorizonTestCase):
-    def daily_fully_taken(self, **overrides: Any) -> EventRepeater:
-        fields: dict[str, Any] = {
-            "frequency": RepeatFrequency.DAILY,
-            "day_of_week": None,
-            "generate_days_ahead": 0,
-            "timezone": "UTC",
-            "ends_at": None,
-        }
-        fields.update(overrides)
-        r = self.weekly(**fields)
-        for offset in range(6):
-            self.make_event(
-                event_repeater=r,
-                scheduled_at=datetime.combine(
-                    self.SUNDAY + timedelta(days=offset), time(20, 0), tzinfo=UTC
-                ),
-                state=EventState.SIGNUPS_OPEN,
-            )
-        return r
-
     def test_weekly_outside_window(self) -> None:
         r = self.weekly()
         self.assertEqual(
@@ -270,3 +276,136 @@ class LookaheadTest(_HorizonTestCase):
             _next_occurrence_past_horizon(r, self.SUNDAY, set()),
             _Ahead(self.at(DEC2), date(2026, 12, 1), None),
         )
+
+
+NOTE = "next_event_not_generated_yet"
+NO_FREE = "discord_preview_no_free_occurrence"
+
+
+class SeriesHorizonPreviewTest(_SideEffectGuards, _HorizonTestCase):
+    def new_series_values(self) -> dict[str, Any]:
+        return {
+            "name": "New Wednesday Series",
+            "frequency": RepeatFrequency.WEEKLY,
+            "day_of_week": 3,
+            "time_of_day": "20:00",
+            "timezone": "America/New_York",
+            "generate_days_ahead": 1,
+            "starts_at": "2026-11-01",
+            "discord_create_event": True,
+        }
+
+    def test_weekly_outside_window_previews_next_event(self) -> None:
+        r = self.weekly()
+        count = Event.objects.count()
+        kinds: tuple[PreviewKind, ...] = ("scheduled_event", "scheduled_event_sync")
+        for kind in kinds:
+            with self.subTest(kind=kind):
+                response = self.pv(kind, self.series_ctx(r))
+                self.assertEqual(response.status, "ok")
+                self.assertEqual(response.missing, [])
+                self.assertFalse(response.saved)
+                self.assertIn(NOTE, response.notes)
+                self.assertNotIn("unsaved_links", response.notes)
+                args = response.note_args
+                self.assertEqual(
+                    datetime.fromisoformat(args["next_occurrence_at"]), self.at(DEC2)
+                )
+                self.assertEqual(args["generates_on"], "2026-12-01")
+                self.assertEqual(args["generate_days_ahead"], "1")
+                self.assertEqual(
+                    datetime.fromisoformat(
+                        response.scheduled_event.scheduled_start_time
+                    ),
+                    self.at(DEC2),
+                )
+                if kind == "scheduled_event":
+                    self.assertTrue(response.gate.would_send)
+                else:
+                    self.assertEqual(response.gate.reasons, ["no_scheduled_event_yet"])
+        self.assertEqual(Event.objects.count(), count)
+
+    def test_every_kind_previews_beyond_horizon(self) -> None:
+        r = self.weekly()
+        for kind in ALL_KINDS:
+            with self.subTest(kind=kind):
+                response = self.pv(kind, self.series_ctx(r))
+                self.assertEqual(response.status, "ok")
+                self.assertIn(NOTE, response.notes)
+
+    def test_ends_before_next_occurrence_gate(self) -> None:
+        r = self.weekly(ends_at=date(2026, 12, 1))
+        response = self.pv("scheduled_event", self.series_ctx(r))
+        self.assertEqual(response.status, "ok")
+        self.assertEqual(response.gate.reasons, ["series_ended"])
+        self.assertEqual(response.missing, [])
+
+    def test_fully_taken_before_end_no_warning(self) -> None:
+        r = self.weekly(ends_at=date(2026, 12, 10))
+        self.row(r, DEC2, state=EventState.SIGNUPS_OPEN)
+        self.row(r, DEC9, state=EventState.SIGNUPS_OPEN)
+        with capture_logs() as logs:
+            response = self.pv("scheduled_event", self.series_ctx(r))
+        self.assertEqual(response.gate.reasons, ["series_ended"])
+        self.assertEqual([e for e in logs if e["event"] == NO_FREE], [])
+
+    @patch("events.discord.preview.SERIES_LOOKAHEAD_DAYS", 3)
+    def test_open_ended_fully_taken_gate_and_warning(self) -> None:
+        r = self.daily_fully_taken()
+        with capture_logs() as logs:
+            response = self.pv("scheduled_event", self.series_ctx(r))
+        self.assertEqual(response.status, "ok")
+        self.assertEqual(response.gate.reasons, ["series_ended"])
+        warnings = [e for e in logs if e["event"] == NO_FREE]
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0]["log_level"], "warning")
+        self.assertEqual(warnings[0]["system"], "events")
+        self.assertEqual(warnings[0]["subsystem"], "discord_preview")
+        self.assertEqual(warnings[0]["repeater_id"], r.pk)
+
+    def test_incomplete_schedule_still_needs_schedule(self) -> None:
+        saved = self.pv(
+            "scheduled_event", self.series_ctx(self.weekly()), {"day_of_week": None}
+        )
+        self.assertEqual(saved.missing, ["schedule"])
+        values = self.new_series_values()
+        del values["day_of_week"]
+        new = self.pv("scheduled_event", self.new_repeater(), values)
+        self.assertEqual(new.missing, ["schedule"])
+
+    def test_new_series_previews_beyond_horizon(self) -> None:
+        counts = (EventRepeater.objects.count(), Event.objects.count())
+        context: NewRepeaterContext = self.new_repeater()
+        response = self.pv("scheduled_event", context, self.new_series_values())
+        self.assertEqual(response.status, "ok")
+        self.assertIn(NOTE, response.notes)
+        self.assertEqual(
+            datetime.fromisoformat(response.scheduled_event.scheduled_start_time),
+            self.at(DEC2),
+        )
+        reminder = self.pv("signup_reminder", context, self.new_series_values())
+        self.assertIn(NOTE, reminder.notes)
+        self.assertNotIn("not_a_series", reminder.gate.reasons)
+        self.assertEqual((EventRepeater.objects.count(), Event.objects.count()), counts)
+
+    def test_beyond_horizon_no_side_effects(self) -> None:
+        r = self.weekly()
+        contexts: list[tuple[Any, dict[str, Any]]] = [
+            (self.series_ctx(r), {}),
+            (self.series_ctx(r), {"time_of_day": "21:00"}),
+            (self.new_repeater(), self.new_series_values()),
+        ]
+        before = self._snapshot()
+        for context, values in contexts:
+            for kind in ALL_KINDS:
+                with self.subTest(context=context.type, values=values, kind=kind):
+                    with (
+                        self._guards() as spy,
+                        CaptureQueriesContext(connection) as ctx,
+                    ):
+                        response = self.pv(kind, context, values)
+                    self.assertEqual(response.status, "ok")
+                    self.assertIn(NOTE, response.notes)
+                    self.assertEqual(spy.call_count, 0)
+                    self.assertEqual(self._writes(ctx), [])
+        self.assertEqual(self._snapshot(), before)
