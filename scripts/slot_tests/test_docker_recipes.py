@@ -224,6 +224,7 @@ def populate_stub_env(tmp_path: Path, env: dict[str, str]) -> dict[str, str]:
         "DF_JUST_PYTHON": str(python),
         "DF_TEST_DB_FILE": str(tmp_path / "test.db.sqlite3"),
         "DF_DB_DIR": str(db_dir),
+        "DF_CONTAINER_HOST_UID": "",
     }
 
 
