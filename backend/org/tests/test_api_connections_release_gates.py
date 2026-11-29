@@ -35,20 +35,20 @@ KEY_RING_SETTING = "ORG_API_CREDENTIAL_KEYS"
 
 # Release-gate tests defined in other modules; each name must resolve to one test.
 EVIDENCE_TESTS: tuple[str, ...] = (
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
+    "common.tests.test_safe_http.SafeHttpTests."
     "test_rebinding_never_redials_hostname",
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
+    "common.tests.test_safe_http.SafeHttpTests."
     "test_real_tcp_socket_retains_numeric_dial_and_original_tls_name",
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
+    "common.tests.test_safe_http.SafeHttpTests."
     "test_tls_sni_host_and_certificate_use_original_hostname",
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
-    "test_connected_peer_must_match_validated_set",
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
+    "common.tests.test_safe_http.SafeHttpTests." "test_any_unsafe_answer_rejects_all",
+    "common.tests.test_safe_http.SafeHttpTests."
     "test_redirect_proxy_cookie_netrc_forbidden",
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
-    "test_decompression_bomb_stops_at_cap",
-    "org.tests.test_api_connections_safe_http.SafeHttpTests."
-    "test_dns_and_slow_stream_share_absolute_deadline",
+    "common.tests.test_safe_http.SafeHttpTests." "test_decompression_bomb_stops_at_cap",
+    "common.tests.test_safe_http.SafeHttpTests."
+    "test_dns_resolves_both_families_within_the_deadline",
+    "common.tests.test_safe_http.SafeHttpTests."
+    "test_slow_stream_shares_absolute_deadline",
     "org.tests.test_api_connections_promotion_push.EchoReconciliationTests."
     "test_echo_before_ack_settles_once",
     "org.tests.test_api_connections_promotion_push.EchoReconciliationTests."
