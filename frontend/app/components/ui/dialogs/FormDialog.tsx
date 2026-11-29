@@ -195,11 +195,10 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
     // inside the dialog — its own Escape handler closes the popper and the
     // same keystroke would otherwise also close the outer Dialog.
     //
-    // Then, opt-in two-step Escape via `escapeBlursToContent` (used by
-    // forms with field-level keyboard shortcuts where focus normally lives
-    // in inputs/triggers): first Escape refocuses the dialog content,
-    // second Escape closes. Default mode is the long-standing one-press
-    // close so existing AddUser/Tournament/etc. forms keep their Esc UX.
+    // Then, opt-in two-step Escape via `escapeBlursToContent` (for forms
+    // with field-level keyboard shortcuts where focus normally lives in
+    // inputs/triggers): first Escape refocuses the dialog content, second
+    // Escape closes. By default one press closes.
     const handleEscapeKeyDown = React.useCallback(
       (event: KeyboardEvent) => {
         const openPopper = document.querySelector(
@@ -227,10 +226,8 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
       [escapeBlursToContent],
     );
 
-    // Stable handlers for Radix Dialog's outside-interaction props — these
-    // were inline arrows previously, so each FormDialog re-render handed
-    // DialogContent fresh function refs, which the Scan trace showed as
-    // `onPointerDownOutside:28x onInteractOutside:28x` prop-changes.
+    // Stable handlers for Radix Dialog's outside-interaction props, so a
+    // FormDialog re-render doesn't hand DialogContent fresh function refs.
     const preventOutside = React.useCallback(
       (e: Event) => e.preventDefault(),
       [],
