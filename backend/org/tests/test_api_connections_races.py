@@ -13,9 +13,9 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.game import GameType
+from common.safe_http import tls
 from config.promotion_sync import OrgPromotionBinding, PromotionSyncConfig
 from events.models import Event
-from org.api_connections import tls_adapter
 from org.api_connections.lifecycle import ConnectionConflict, issue_connection_key
 from org.api_connections.mutations import MmrMutationContext, MmrRevisionConflict
 from org.api_connections.promotion_config import (
@@ -485,7 +485,7 @@ GUILD = "770000000000000001"
 @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
 class PromotionStreamRaceTests(TransactionTestCase):
     def setUp(self) -> None:
-        resolve = patch.object(tls_adapter, "_resolve", return_value=("93.184.216.34",))
+        resolve = patch.object(tls, "_resolve", return_value=("93.184.216.34",))
         resolve.start()
         self.addCleanup(resolve.stop)
         self.operator = CustomUser.objects.create_superuser(

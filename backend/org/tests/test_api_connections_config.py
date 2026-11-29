@@ -195,6 +195,68 @@ class ConfigValidationTests(SimpleTestCase):
             config["mmr_pull_config"]["mapping"]["player_id_type"] = id_type
             validate_connection_config(config)
 
+    def test_field_and_cross_field_rules(self) -> None:
+        def with_pull(**changes: object) -> dict[str, object]:
+            config = pull_config()
+            config["mmr_pull_config"].update(changes)
+            return config
+
+        field = {"location": "query", "key": "api_key"}
+        for config in (
+            {"name": "   "},
+            {"game_type": 32000},
+            {"outbound_base_url": "https://example.com?x=1"},
+            {"outbound_base_url": "http://example.com"},
+            {"outbound_auth": "bearer"},
+            {"mmr_pull_enabled": True},
+            {"mmr_push_enabled": True},
+            {"promotion_push_enabled": True},
+            with_pull(pagination={"kind": "cursor"}),
+            with_pull(path="/a/../b"),
+            with_pull(path="/a%2F%2E%2E"),
+            with_pull(query={"x": ["{{org.id}}"]}),
+            with_pull(query={"x": {"y": 1}}),
+            with_pull(query={"x" * 129: 1}),
+            with_pull(body={"x": {"{y}": 1}}),
+            with_pull(body={"x": ["{{credential}}"]}),
+            with_pull(credential_field=field, query={"api_key": "{{credential}}"}),
+            {
+                **pull_config(),
+                "outbound_auth": "api_key_field",
+                "mmr_pull_enabled": True,
+            },
+            {
+                "outbound_base_url": "https://example.com",
+                "outbound_auth": "api_key_field",
+                "mmr_push_enabled": True,
+            },
+        ):
+            with self.subTest(config=config):
+                self.assert_invalid(config)
+        cursor = with_pull(pagination={"kind": "cursor", "next_cursor_path": "next"})
+        self.assertEqual(
+            validate_connection_config(cursor).mmr_pull_config.pagination.kind,
+            "cursor",
+        )
+        self.assertEqual(
+            validate_connection_config({"name": " Remote "}).name, "Remote"
+        )
+        self.assertEqual(
+            validate_connection_config(
+                {"operations": ["mmr:write", "mmr:read", "mmr:write"]}
+            ).operations,
+            ["mmr:read", "mmr:write"],
+        )
+
+    def test_secret_like_literal_wins_over_other_errors(self) -> None:
+        config = pull_config()
+        config["mmr_pull_config"]["query"] = {"x": ["list"], "token": "literal"}
+        config["mmr_pull_config"]["body"] = {"nested": [{"Secret": "literal"}]}
+        self.assert_invalid(config, "secret_like_literal")
+        config = pull_config()
+        config["mmr_pull_config"]["body"] = {"nested": {"Access-Token": "literal"}}
+        self.assert_invalid(config, "secret_like_literal")
+
 
 @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
 class ConfigPatchTests(TestCase):

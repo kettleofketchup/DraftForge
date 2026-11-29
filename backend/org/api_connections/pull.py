@@ -9,17 +9,14 @@ from rest_framework.exceptions import PermissionDenied
 
 from app.models import CustomUser
 from common.game import GameType
+from common.safe_http.client import SafeHttpError, request_json
 from events.eligibility import refresh_members_eligibility
 from org.api_connections.authority import (
     ConnectionAuthorityLost,
     assert_connection_authority,
 )
 from org.api_connections.config import CONFIG_FIELDS
-from org.api_connections.crypto import (
-    CredentialError,
-    canonical_origin,
-    open_credential,
-)
+from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import (
     OUTBOUND_REQUESTS_PER_ORG,
     PAGE_BYTES,
@@ -42,7 +39,6 @@ from org.api_connections.runs import (
     outbound_busy,
     renew_lease,
 )
-from org.api_connections.safe_http import request_json
 from org.api_connections.schemas import (
     ConnectionConfigError,
     validate_connection_config,
@@ -53,7 +49,6 @@ from org.api_connections.templates import (
     member_identifier,
     render_request,
 )
-from org.api_connections.tls_adapter import SafeHttpError
 from org.api_connections.types import (
     ConnectionConfig,
     MappedPage,
@@ -301,7 +296,7 @@ def _credential(connection: OrgApiConnection, config: ConnectionConfig) -> str |
             connection.outbound_credential_ciphertext,
             org_id=connection.organization_id,
             connection_id=connection.pk,
-            origin=canonical_origin(config.outbound_base_url),
+            origin=config.outbound_base_url,
         )
     except CredentialError as exc:
         raise _Stop(exc.code) from None

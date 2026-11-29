@@ -13,10 +13,11 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from common.safe_http import tls
+from common.safe_http.origin import canonical_origin
 from config.promotion_sync import PromotionSyncConfig
 from events.models import Event
-from org.api_connections import tls_adapter
-from org.api_connections.crypto import canonical_origin, open_credential
+from org.api_connections.crypto import open_credential
 from org.api_connections.promotion_config import (
     LEGACY_EFFECTIVE_AT,
     PromotionStreamError,
@@ -58,7 +59,7 @@ class _AdoptionBase(_ImportBase):
         self.operator = CustomUser.objects.create_superuser(
             username="promo-operator", password="x"
         )
-        resolve = patch.object(tls_adapter, "_resolve", return_value=(PUBLIC,))
+        resolve = patch.object(tls, "_resolve", return_value=(PUBLIC,))
         self.resolve = resolve.start()
         self.addCleanup(resolve.stop)
 

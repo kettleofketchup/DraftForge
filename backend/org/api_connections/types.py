@@ -1,8 +1,159 @@
+import re
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NoReturn, Self
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
+
+from common.game import GameType
+from common.safe_http.origin import InvalidOriginError, canonical_origin
+from common.safe_http.types import CredentialField
+from org.api_connections.limits import PATH_LENGTH, PATH_SEGMENTS, TEMPLATE_LEAVES
+
+CREDENTIAL = "{{credential}}"
+PLACEHOLDERS = frozenset(
+    {
+        "{{org.id}}",
+        "{{game_type}}",
+        "{{players.steam_account_ids}}",
+        "{{players.steam64_ids}}",
+        "{{players.discord_ids}}",
+        "{{player.steam_account_id}}",
+        "{{player.steam64}}",
+        "{{player.discord_id}}",
+        "{{page}}",
+        "{{cursor}}",
+        "{{page_size}}",
+    }
+)
+SENSITIVE_KEYS = frozenset(
+    {
+        "apikey",
+        "key",
+        "token",
+        "accesstoken",
+        "secret",
+        "password",
+        "auth",
+        "authorization",
+        "signature",
+        "sig",
+    }
+)
+_MESSAGES = {
+    "invalid_config": "invalid connection configuration",
+    "secret_like_literal": "secret-like keys must use the credential slot",
+    "config_too_large": "connection configuration is too large",
+}
+
+
+def reject(code: str = "invalid_config") -> NoReturn:
+    raise PydanticCustomError(code, _MESSAGES[code])
+
+
+_SEGMENT = r"(?:[A-Za-z_][A-Za-z0-9_-]*|[0-9]+)"
+_DOT_PATH = rf"{_SEGMENT}(?:\.{_SEGMENT}){{0,{PATH_SEGMENTS - 1}}}"
+
+DotPath = Annotated[
+    str, StringConstraints(max_length=PATH_LENGTH, pattern=rf"^{_DOT_PATH}$")
+]
+OptionalDotPath = Annotated[
+    str, StringConstraints(max_length=PATH_LENGTH, pattern=rf"^(?:{_DOT_PATH})?$")
+]
+
+
+def _request_path(path: str) -> str:
+    if not path.startswith("/") or path.startswith("//"):
+        reject()
+    decoded = unquote(path.replace("{org_id}", "1").replace("{game_type}", "1"))
+    if (
+        any(c in decoded for c in "{}\\?#")
+        or any(ord(c) <= 32 or ord(c) == 127 for c in decoded)
+        or decoded.startswith("//")
+        or any(part in (".", "..") for part in decoded.split("/"))
+    ):
+        reject()
+    return path
+
+
+RequestPath = Annotated[
+    str, StringConstraints(max_length=2048), AfterValidator(_request_path)
+]
+TemplateKey = Annotated[str, StringConstraints(max_length=128, pattern=r"^[^{}]*$")]
+JsonScalar = str | int | float | bool | None
+
+
+def _is_sensitive(key: str) -> bool:
+    return re.sub(r"[-_]", "", key).lower() in SENSITIVE_KEYS
+
+
+def _no_secret_literals(value: object) -> object:
+    # Before validation, so a secret-like literal is reported even beside other errors.
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if isinstance(key, str) and _is_sensitive(key) and child != CREDENTIAL:
+                reject("secret_like_literal")
+            _no_secret_literals(child)
+    elif isinstance(value, list):
+        for child in value:
+            _no_secret_literals(child)
+    return value
+
+
+def _check_template(value: JsonValue, *, top: bool = False) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if "{" in key or "}" in key:
+                reject()
+            _check_template(child)
+    elif isinstance(value, list):
+        for child in value:
+            _check_template(child)
+    elif isinstance(value, str):
+        if value == CREDENTIAL:
+            # Top-level slots are matched to credential_field by the request model.
+            if not top:
+                reject()
+        elif ("{{" in value or "}}" in value) and value not in PLACEHOLDERS:
+            reject()
+
+
+def _template_map[T](values: dict[str, T]) -> dict[str, T]:
+    for child in values.values():
+        _check_template(child, top=True)
+    return values
+
+
+QueryTemplate = Annotated[
+    dict[TemplateKey, JsonScalar],
+    BeforeValidator(_no_secret_literals),
+    AfterValidator(_template_map),
+]
+BodyTemplate = Annotated[
+    dict[TemplateKey, JsonValue],
+    BeforeValidator(_no_secret_literals),
+    AfterValidator(_template_map),
+]
+
+
+def template_leaves(value: JsonValue) -> int:
+    if isinstance(value, dict):
+        return sum(template_leaves(child) for child in value.values())
+    if isinstance(value, list):
+        return sum(template_leaves(child) for child in value)
+    return 1
 
 
 class ConfigRecord(BaseModel):
@@ -11,78 +162,86 @@ class ConfigRecord(BaseModel):
     )
 
 
-class CredentialField(ConfigRecord):
-    location: Literal["query", "body"]
-    key: Annotated[str, Field(min_length=1, max_length=128)]
-
-
-class SafeHttpRequest(ConfigRecord):
-    url: str = Field(repr=False)
-    method: Literal["GET", "POST"] = "GET"
-    query: dict[str, JsonValue] = Field(default_factory=dict, repr=False)
-    body: dict[str, JsonValue] | None = Field(default=None, repr=False)
-    auth: Literal["none", "bearer", "api_key_header", "api_key_field"] = "none"
-    credential: str | None = Field(default=None, repr=False)
-    credential_origin: str | None = Field(default=None, repr=False)
-    credential_field: CredentialField | None = None
-    body_encoding: Literal["compact", "canonical"] = "compact"
-    idempotency_key: (
-        Annotated[
-            str,
-            Field(
-                pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-            ),
-        ]
-        | None
-    ) = None
-
-
-class SafeHttpResponse(ConfigRecord):
-    status: int
-    data: JsonValue = Field(repr=False)
-    bytes_received: int
-
-
-class SafeHttpRawResponse(ConfigRecord):
-    status: int
-    body: bytes = Field(repr=False)
-    retry_after: str | None = None
-
-
 class ResponseMapping(ConfigRecord):
-    list_path: str = ""
-    player_id_path: str = "id"
+    list_path: OptionalDotPath = ""
+    player_id_path: DotPath = "id"
     player_id_type: Literal["steam_account_id", "steam64", "discord_id"] = (
         "steam_account_id"
     )
-    mmr_path: str = "mmr"
+    mmr_path: DotPath = "mmr"
 
 
 class PaginationConfig(ConfigRecord):
     kind: Literal["none", "page", "cursor"] = "none"
     start: Annotated[int, Field(ge=0, le=1)] = 1
     page_size: Annotated[int, Field(ge=1, le=500)] = 500
-    has_more_path: str | None = None
-    next_cursor_path: str | None = None
+    has_more_path: DotPath | None = None
+    next_cursor_path: DotPath | None = None
+
+    @model_validator(mode="after")
+    def _cursor_needs_next_path(self) -> Self:
+        if self.kind == "cursor" and self.next_cursor_path is None:
+            reject()
+        return self
+
+
+def _check_credential_slot(
+    query: dict[str, JsonScalar],
+    body: dict[str, JsonValue] | None,
+    field: CredentialField | None,
+) -> None:
+    for location, values in (("query", query), ("body", body)):
+        here = field is not None and field.location == location
+        if values is None:
+            if here:
+                reject()
+            continue
+        for key, child in values.items():
+            if (child == CREDENTIAL) != (here and field.key == key):
+                reject()
+        if here and field.key not in values:
+            reject()
+
+
+def request_leaves(request: "MmrPushConfig | MmrPullConfig") -> int:
+    values = [*request.query.values(), *(request.body or {}).values()]
+    return sum(template_leaves(value) for value in values)
 
 
 class MmrPushConfig(ConfigRecord):
-    path: str = "/api/v1/organizations/{org_id}/mmr"
-    query: dict[str, JsonValue] = Field(default_factory=dict)
-    body: dict[str, JsonValue] | None = None
+    path: RequestPath = "/api/v1/organizations/{org_id}/mmr"
+    query: QueryTemplate = Field(default_factory=dict)
+    body: BodyTemplate | None = None
     credential_field: CredentialField | None = None
+
+    @model_validator(mode="after")
+    def _one_credential_slot_and_body_is_only_it(self) -> Self:
+        field = self.credential_field
+        _check_credential_slot(self.query, self.body, field)
+        if self.body is not None and (
+            field is None or field.location != "body" or set(self.body) != {field.key}
+        ):
+            reject()
+        return self
 
 
 class MmrPullConfig(ConfigRecord):
-    path: str = "/"
+    path: RequestPath = "/"
     method: Literal["GET", "POST"] = "GET"
-    query: dict[str, JsonValue] = Field(default_factory=dict)
-    body: dict[str, JsonValue] | None = None
+    query: QueryTemplate = Field(default_factory=dict)
+    body: BodyTemplate | None = None
     credential_field: CredentialField | None = None
     request_mode: Literal["org", "member_batches", "per_member"] = "org"
     acknowledge_per_member: bool = False
     mapping: ResponseMapping = Field(default_factory=ResponseMapping)
     pagination: PaginationConfig = Field(default_factory=PaginationConfig)
+
+    @model_validator(mode="after")
+    def _get_has_no_body_and_one_credential_slot(self) -> Self:
+        if self.method == "GET" and self.body is not None:
+            reject()
+        _check_credential_slot(self.query, self.body, self.credential_field)
+        return self
 
 
 class ConnectionConfig(ConfigRecord):
@@ -111,6 +270,59 @@ class ConnectionConfig(ConfigRecord):
     )
     mark_verified: bool = False
     interval_minutes: Annotated[int, Field(ge=15, le=10080)] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            reject()
+        return value
+
+    @field_validator("game_type")
+    @classmethod
+    def _known_game_type(cls, value: int | None) -> int | None:
+        if value is not None and value not in GameType.values:
+            reject()
+        return value
+
+    @field_validator("outbound_base_url")
+    @classmethod
+    def _base_url_is_origin_without_query(cls, value: str) -> str:
+        if not value:
+            return value
+        try:
+            canonical_origin(value)
+            query = urlsplit(value).query
+        except (InvalidOriginError, ValueError):
+            reject()
+        if query or "{" in value or "}" in value:
+            reject()
+        return value
+
+    @model_validator(mode="after")
+    def _outbound_rules(self) -> Self:
+        push, pull = self.mmr_push_config, self.mmr_pull_config
+        if not self.outbound_base_url and (
+            self.outbound_auth != "none"
+            or self.mmr_push_enabled
+            or self.mmr_pull_enabled
+            or self.promotion_push_enabled
+        ):
+            reject()
+        field_auth = self.outbound_auth == "api_key_field"
+        if not field_auth and (push.credential_field or pull.credential_field):
+            reject()
+        if request_leaves(push) + request_leaves(pull) > TEMPLATE_LEAVES:
+            reject("config_too_large")
+        if field_auth and (
+            (
+                (self.mmr_pull_enabled or pull != MmrPullConfig())
+                and pull.credential_field is None
+            )
+            or (self.mmr_push_enabled and push.credential_field is None)
+        ):
+            reject()
+        return self
 
 
 @dataclass(frozen=True, slots=True)

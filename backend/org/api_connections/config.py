@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from org.api_connections.crypto import canonical_origin, seal_credential
+from common.safe_http.origin import canonical_origin
+from org.api_connections.crypto import seal_credential
 from org.api_connections.schemas import (
     ConnectionConfigError,
     validate_connection_config,

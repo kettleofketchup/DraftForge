@@ -61,9 +61,9 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from common.safe_http.origin import InvalidOriginError, canonical_origin
 from config.promotion_sync import PromotionAdaptorConfig
 from events.models import Event
-from org.api_connections.crypto import CredentialError, canonical_origin
 from org.api_connections.limits import OUTBOUND_REQUESTS_PER_ORG
 from org.api_connections.promotion_config import (
     adopted_org_ids,
@@ -234,7 +234,7 @@ def _route(row: PromotionContactOutbox) -> _Route:
     connection = OrgApiConnection.objects.get(pk=resolved.connection_id)
     try:
         origin = canonical_origin(connection.outbound_base_url)
-    except CredentialError:
+    except InvalidOriginError:
         return _Route("held")
     return _Route(
         "connection",
