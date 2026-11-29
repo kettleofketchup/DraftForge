@@ -22,6 +22,8 @@ import {
   displayWinner,
   lineupStatus,
   type SideDisplay,
+  UNKNOWN_LINEUP_BADGE,
+  UNKNOWN_LINEUP_HINT,
 } from '~/features/game-lineups/selection';
 import { cn } from '~/lib/utils';
 import { BracketBadge } from '../BracketBadge';
@@ -121,6 +123,16 @@ export const MatchNode = memo(
             {roundLabel}
           </BaseNodeHeaderTitle>
           <span className="flex items-center gap-1.5">
+            {lineupKey === 'unknown' && (
+              <Badge
+                variant="outline"
+                className="text-[10px] px-1 text-muted-foreground"
+                title={UNKNOWN_LINEUP_HINT}
+                data-testid="match-current-teams"
+              >
+                {UNKNOWN_LINEUP_BADGE}
+              </Badge>
+            )}
             {showLobbyDot(data.lobbyState) && (
               <span
                 role="img"

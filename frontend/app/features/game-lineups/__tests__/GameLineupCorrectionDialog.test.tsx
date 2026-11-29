@@ -21,10 +21,14 @@ vi.mock('~/components/api/axios', () => ({
   api: axiosMock,
 }));
 
-function renderDialog(onCorrected = vi.fn()) {
+function renderDialog(
+  onCorrected = vi.fn(),
+  seed?: (client: QueryClient) => void,
+) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
   });
+  seed?.(client);
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -190,5 +194,42 @@ describe('GameLineupCorrectionDialog', () => {
     expect(axiosMock.post.mock.calls[1][1]).toMatchObject({
       expected_version: 3,
     });
+  });
+
+  it('refetches the expected version over a fresh cached page', async () => {
+    axiosMock.post.mockResolvedValue({
+      data: { lineup: revision(3), game: undefined },
+    });
+    renderDialog(vi.fn(), (client) =>
+      client.setQueryData(
+        gameLineupKeys.history(GAME, null),
+        historyPage([revision(1)], {
+          active_revision_id: revId(1),
+          active_version: 1,
+        }),
+      ),
+    );
+    fillValid();
+    await waitFor(() => expect(submit()).toBeEnabled());
+    expect(axiosMock.get).toHaveBeenCalled();
+    fireEvent.click(submit());
+    await waitFor(() => expect(axiosMock.post).toHaveBeenCalled());
+    expect(axiosMock.post.mock.calls[0][1]).toMatchObject({
+      expected_version: 2,
+    });
+  });
+
+  it('stays disabled when the lineup history is missing', async () => {
+    axiosMock.get.mockRejectedValue(
+      Object.assign(new Error('missing'), {
+        isAxiosError: true,
+        response: { status: 404, data: {} },
+      }),
+    );
+    renderDialog();
+    fillValid();
+    await waitFor(() => expect(axiosMock.get).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(submit()).toBeDisabled();
   });
 });

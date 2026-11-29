@@ -38,11 +38,13 @@ export function useGameLineupHistory(
   gameId: number,
   cursor: string | null,
   enabled = true,
+  fresh = false,
 ): UseQueryResult<LineupHistoryPage | null> {
   return useQuery({
     queryKey: gameLineupKeys.history(gameId, cursor),
     queryFn: () => getLineupHistory(gameId, cursor),
     enabled,
+    ...(fresh && { staleTime: 0, refetchOnMount: 'always' as const }),
   });
 }
 

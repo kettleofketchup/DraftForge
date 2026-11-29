@@ -9,6 +9,10 @@ import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import {
+  UNKNOWN_LINEUP_BADGE,
+  UNKNOWN_LINEUP_HINT,
+} from '~/features/game-lineups/selection';
 import { cn } from '~/lib/utils';
 import {
   leagueSideDisplay,
@@ -47,6 +51,16 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
               {match.round && (
                 <Badge variant="outline" className="text-xs">
                   Round {match.round}
+                </Badge>
+              )}
+              {match.lineup?.status === 'unknown_pre_rollout' && (
+                <Badge
+                  variant="outline"
+                  className="text-xs text-muted-foreground"
+                  title={UNKNOWN_LINEUP_HINT}
+                  data-testid="league-match-current-teams"
+                >
+                  {UNKNOWN_LINEUP_BADGE}
                 </Badge>
               )}
             </div>

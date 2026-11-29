@@ -62,11 +62,12 @@ export function GameLineupCorrectionDialog({
 }: Props) {
   const client = useQueryClient();
   const correct = useCorrectLineup(gameId, tournamentId);
-  // The bracket store keeps unsaved edits and skips refetches, so the
-  // expected version comes from a fresh history read.
-  const current = useGameLineupHistory(gameId, null, open);
+  // staleTime 0 forces a refetch on every open, so a cached history page
+  // never supplies the expected version.
+  const current = useGameLineupHistory(gameId, null, open, true);
   const expectedVersion = current.data?.active_version ?? 0;
-  const versionReady = current.isSuccess && !current.isFetching;
+  const versionReady =
+    current.isSuccess && !current.isFetching && current.data != null;
   const [radiant, setRadiant] = useState<number | null>(radiantTeamId ?? null);
   const [dire, setDire] = useState<number | null>(direTeamId ?? null);
   const [reason, setReason] = useState('');

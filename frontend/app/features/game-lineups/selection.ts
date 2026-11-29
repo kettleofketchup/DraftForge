@@ -46,6 +46,9 @@ export function lineupStatus(
   }
 }
 
+export const UNKNOWN_LINEUP_BADGE = 'Current teams';
+export const UNKNOWN_LINEUP_HINT = 'Teams shown are current, not as played.';
+
 export const LINEUP_KIND_LABELS: Record<LineupKind, string> = {
   explicit_lock: 'Locked by staff',
   lobby_lock: 'Locked by lobby',

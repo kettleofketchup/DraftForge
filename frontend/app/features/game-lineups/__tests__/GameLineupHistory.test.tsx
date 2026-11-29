@@ -344,6 +344,16 @@ describe('GameLineupPanel', () => {
     }
   });
 
+  it('holds the correction while the bracket has unsaved edits', () => {
+    useBracketStore.setState({ isDirty: true });
+    try {
+      panel({ canManage: true });
+      expect(screen.getByTestId('lineup-correct-btn')).toBeDisabled();
+    } finally {
+      useBracketStore.setState({ isDirty: false });
+    }
+  });
+
   it('describes the unknown lineup without pointing at the cards', () => {
     panel({
       match: bracketMatch({

@@ -93,4 +93,24 @@ describe('LeagueMatchCard pinned lineup', () => {
       mode: 'unavailable',
     });
   });
+
+  it('marks a game played before lineup history as showing current teams', () => {
+    const unknown = leagueMatch({
+      lineup: summary({
+        status: 'unknown_pre_rollout',
+        version: 0,
+        available: false,
+        active_revision_id: null,
+        radiant: null,
+        dire: null,
+      }),
+    });
+    const { unmount } = render(<LeagueMatchCard match={unknown} />);
+    expect(screen.getByTestId('league-match-current-teams')).toHaveTextContent(
+      'Current teams',
+    );
+    unmount();
+    render(<LeagueMatchCard match={leagueMatch({ lineup: summary() })} />);
+    expect(screen.queryByTestId('league-match-current-teams')).toBeNull();
+  });
 });

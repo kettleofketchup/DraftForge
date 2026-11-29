@@ -15,7 +15,12 @@ import { useUserStore } from '~/store/userStore';
 import { lineupError } from './api';
 import { GameLineupCorrectionDialog } from './GameLineupCorrectionDialog';
 import { useGameLineupHistory, useLockLineup } from './queries';
-import { LINEUP_KIND_LABELS, lineupStatus, type LineupView } from './selection';
+import {
+  LINEUP_KIND_LABELS,
+  lineupStatus,
+  UNKNOWN_LINEUP_HINT,
+  type LineupView,
+} from './selection';
 
 const log = getLogger('game-lineups:panel');
 
@@ -211,7 +216,7 @@ export function GameLineupPanel({
         </Badge>
         {status.key === 'unknown' && (
           <span className="text-xs text-muted-foreground">
-            Teams shown are current, not as played.
+            {UNKNOWN_LINEUP_HINT}
           </span>
         )}
       </div>
@@ -258,6 +263,12 @@ export function GameLineupPanel({
           <SecondaryButton
             size="sm"
             onClick={() => setShowCorrection(true)}
+            disabled={bracketDirty}
+            title={
+              bracketDirty
+                ? 'Save or discard bracket edits before correcting the lineup'
+                : undefined
+            }
             data-testid="lineup-correct-btn"
           >
             <PencilLine className="size-4 mr-1" />

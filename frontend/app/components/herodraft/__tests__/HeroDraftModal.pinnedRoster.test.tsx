@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,14 +98,17 @@ afterEach(() => {
   gridTurn.mockClear();
 });
 
-function turnFor(userId: number): boolean | undefined {
+function turnFor(
+  userId: number,
+  draft: HeroDraft = pinnedDraft(),
+): boolean | undefined {
   useUserStore.setState({ currentUser: person(userId, `u${userId}`) as never });
   useHeroDraftStore.setState({
     connect: vi.fn(),
     disconnect: vi.fn(),
     startHeartbeat: vi.fn(),
     status: 'connected',
-    draft: pinnedDraft(),
+    draft,
     chat: { ...initialChatState, viewer: null },
   });
   render(
@@ -144,5 +147,23 @@ describe('hero draft turn checks with a pinned lineup', () => {
     };
     expect(heroDraftSelectors.isMyTurn(state, SUBSTITUTE)).toBe(true);
     expect(heroDraftSelectors.isMyTurn(state, REMOVED)).toBe(false);
+  });
+
+  it('shows the recorded roster and captain in the top bar', () => {
+    const draft = pinnedDraft();
+    draft.draft_teams[0].captain = person(SUBSTITUTE, `u${SUBSTITUTE}`);
+    draft.draft_teams[0].team_name = 'Renamed today';
+    expect(turnFor(SUBSTITUTE, draft)).toBe(true);
+
+    expect(
+      screen.getByTestId('herodraft-team-a-captain-name'),
+    ).toHaveTextContent('u1');
+    expect(
+      screen.getByTestId('herodraft-team-a-member-0-name'),
+    ).toHaveTextContent(`u${REMOVED}`);
+    expect(screen.queryByTestId('herodraft-team-a-member-1-name')).toBeNull();
+    const topBar = screen.getByTestId('herodraft-team-a');
+    expect(topBar).not.toHaveTextContent(`u${SUBSTITUTE}`);
+    expect(topBar.querySelectorAll('[data-testid$="-avatar"]')).toHaveLength(2);
   });
 });
