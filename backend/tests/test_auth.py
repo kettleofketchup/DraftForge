@@ -1,5 +1,3 @@
-# views_test_auth.py
-#
 # Reference: docs/testing/auth/fixtures.md
 # If you update these fixtures, also update the documentation!
 #
