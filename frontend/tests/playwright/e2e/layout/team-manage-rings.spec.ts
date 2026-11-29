@@ -94,6 +94,9 @@ function historyPage(teamPk: number): Record<string, unknown> {
     team_name: 'TM Bravo',
     team_id: teamPk,
     created_at: '2026-11-19T22:55:33.228529Z',
+    before_state_id: null,
+    after_state_id: null,
+    state_availability: 'unavailable_pre_capture',
     ...extra,
   });
   return {
@@ -102,6 +105,9 @@ function historyPage(teamPk: number): Record<string, unknown> {
     previous: `/api/teams/${teamPk}/history/?page=1`,
     results: [
       row(2, {
+        before_state_id: '6f1c1c84-5b5e-4f4e-9a65-6f0a8f1f2b00',
+        after_state_id: '6f1c1c84-5b5e-4f4e-9a65-6f0a8f1f2b01',
+        state_availability: 'recorded',
         override_rules: ['team_standin_cap'],
         details: {
           before: SNAPSHOT,
@@ -189,6 +195,12 @@ test.describe('team manage dialog ring audit (@cicd)', () => {
           await dialog.getByTestId('team-manage-tab-history').click();
           await expect(dialog.getByTestId('team-history-row')).toHaveCount(2);
           await expect(dialog.getByTestId('team-history-next')).toBeEnabled();
+          await expect(
+            dialog.getByTestId('team-history-state-after'),
+          ).toBeVisible();
+          await expect(
+            dialog.getByTestId('team-history-state-unavailable'),
+          ).toBeVisible();
         }
         await page.waitForLoadState('networkidle');
         await dialog.evaluate((el) => el.setAttribute('data-ring-root', ''));

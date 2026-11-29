@@ -73,6 +73,23 @@ test.describe('ring-clip detector self-test (@cicd)', () => {
     expect(atEnd[0].sides).toMatch(/bottom:2\.0/);
   });
 
+  test('an outer clip host does not judge the axis an inner scroller scrolls', async ({
+    page,
+  }) => {
+    // `hidden` sits below the scroller's visible window, 1px above the outer host's bottom edge:
+    // the scroller hides it at any scroll position, so the outer host cannot cut its ring.
+    await page.setContent(`
+      <div style="overflow:hidden;width:300px;height:200px;margin:20px">
+        <div style="overflow:auto;height:100px;width:300px">
+          <div style="height:167px"></div>
+          <button data-testid="hidden" style="${BOX};${RING};margin-left:4px">hidden</button>
+          <div style="height:20px"></div>
+        </div>
+      </div>`);
+    const rings = await sweepRings(page, { exclude: '' });
+    expect(byId(rings, 'hidden'), JSON.stringify(rings)).toEqual([]);
+  });
+
   test('a fixed element escapes a non-transformed clip host; a transformed one clips it', async ({
     page,
   }) => {

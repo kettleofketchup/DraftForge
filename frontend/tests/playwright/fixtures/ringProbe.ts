@@ -250,13 +250,18 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       r.bottom - box.bottom,
     );
     if (Math.max(e.l, e.r, e.t, e.b, grown) < cfg.minCutPx) return null;
+    // Past a scroller, its own window clips the axis it scrolls; outer hosts cannot cut there.
+    let scrolledX = false;
+    let scrolledY = false;
     for (const h of hostsOf(el)) {
       // Scrolling axes are judged against the scrolled content, so nothing needs scrolling into
       // view and a cut that scrolling would reveal is not reported.
-      const L = h.sx ? h.cl : h.l;
-      const R = h.sx ? h.cr : h.r;
-      const T = h.sy ? h.ct : h.t;
-      const B = h.sy ? h.cb : h.b;
+      const L = scrolledX ? -Infinity : h.sx ? h.cl : h.l;
+      const R = scrolledX ? Infinity : h.sx ? h.cr : h.r;
+      const T = scrolledY ? -Infinity : h.sy ? h.ct : h.t;
+      const B = scrolledY ? Infinity : h.sy ? h.cb : h.b;
+      scrolledX ||= h.sx;
+      scrolledY ||= h.sy;
       const inside =
         box.left >= L - 0.5 &&
         box.right <= R + 0.5 &&
