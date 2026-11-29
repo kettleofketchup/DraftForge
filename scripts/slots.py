@@ -1239,6 +1239,8 @@ class StaleSlot:
     containers: int
     last_activity: float
     source: str
+    threshold_s: float = 0.0
+    reason: str | None = None
 
 
 def _idle_since(
@@ -1359,8 +1361,11 @@ def _keep_reason(
     return False, None
 
 
-def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot]:
+def _reap_stale_locked(
+    root: Path, host: Host, registry: Path, fast: FastPathInfo | None = None
+) -> list[StaleSlot]:
     limit = stale_after_s()
+    done_limit = done_stale_after_s() if fast is not None else limit
     now = host.clock()
     reaped: list[StaleSlot] = []
     for n in range(SLOT_COUNT):
@@ -1375,12 +1380,20 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
                 print(msg, file=sys.stderr)
             continue
         try:
-            idle = _idle_since(project, res, owners, host, now - limit)
+            idle = _idle_since(project, res, owners, host, now - done_limit)
         except SlotError as exc:
             print(f"slot {n}: not reaping, activity unknown: {exc}", file=sys.stderr)
             continue
         if idle is None:
             continue
+        reason: str | None = None
+        applied = limit
+        if idle[0] >= now - limit:
+            if fast is not None:
+                reason = _owners_done(_owner_paths(res, owners), fast, host)
+            if reason is None:
+                continue
+            applied = done_limit
         if owners:
             argv = [
                 "docker",
@@ -1406,15 +1419,18 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
             containers=len(owners),
             last_activity=idle[0],
             source=idle[1],
+            threshold_s=applied,
+            reason=reason,
         )
         removed = (
             f"; {stale.containers} container(s) and volumes removed"
             if stale.containers
             else ""
         )
+        why = f" ({reason})" if reason else ""
         print(
             f"auto-reaped slot {n} ({project}), owner {stale.owner}: "
-            f"idle {(now - stale.last_activity) / 3600:.1f}h > {limit / 3600:g}h "
+            f"idle {(now - stale.last_activity) / 3600:.1f}h > {applied / 3600:g}h{why} "
             f"(last activity: {stale.source}){removed}",
             file=sys.stderr,
         )
