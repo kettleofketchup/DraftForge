@@ -7,7 +7,6 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from org.api_connections.crypto import (
     CredentialError,
-    canonical_origin,
     open_credential,
     seal_credential,
 )
@@ -84,30 +83,12 @@ class CredentialTests(SimpleTestCase):
                 with self.assertRaises(CredentialError):
                     seal_credential("private-value", **BINDING)
 
-    def test_origin_is_canonical_and_rejects_ambiguous_urls(self) -> None:
-        self.assertEqual(
-            canonical_origin("https://EXAMPLE.com/path"), "https://example.com:443"
-        )
-        self.assertEqual(
-            canonical_origin("https://bücher.example:8443/a"),
-            "https://xn--bcher-kva.example:8443",
-        )
-        self.assertEqual(
-            canonical_origin("https://[2606:4700::1111]/a"),
-            "https://[2606:4700::1111]:443",
-        )
-        for value in (
-            "http://example.com",
-            "https://user:pass@example.com",
-            "https://example.com/#fragment",
-            "https://example.com:bad",
-            "https://example.com:0",
-            "https://[2606:4700::1111%eth0]/",
-            "https://example.com\\@evil.example",
-            "https://example.com\n",
-        ):
-            with self.subTest(value=value), self.assertRaises(CredentialError):
-                canonical_origin(value)
+    @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
+    def test_invalid_origin_binding_has_a_fixed_error_code(self) -> None:
+        for origin in ("http://example.com", "https://example.com\n", ""):
+            with self.subTest(origin=origin), self.assertRaises(CredentialError) as c:
+                seal_credential("private-value", **(BINDING | {"origin": origin}))
+            self.assertEqual(c.exception.code, "invalid_origin")
 
 
 class ReencryptTests(TestCase):

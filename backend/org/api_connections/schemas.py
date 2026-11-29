@@ -6,7 +6,7 @@ from urllib.parse import unquote, urlsplit
 from pydantic import ValidationError
 
 from common.game import GameType
-from org.api_connections.crypto import CredentialError, canonical_origin
+from common.safe_http.origin import canonical_origin
 from org.api_connections.limits import (
     CONFIG_BYTES,
     PATH_LENGTH,
@@ -242,7 +242,6 @@ def validate_connection_config(raw: dict[str, object]) -> ConnectionConfig:
         raise
     except (
         ValidationError,
-        CredentialError,
         ValueError,
         TypeError,
         OverflowError,

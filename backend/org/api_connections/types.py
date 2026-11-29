@@ -2,33 +2,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from common.safe_http.types import CredentialField
+
 
 class ConfigRecord(BaseModel):
     model_config = ConfigDict(
         extra="forbid", strict=True, frozen=True, hide_input_in_errors=True
     )
-
-
-class CredentialField(ConfigRecord):
-    location: Literal["query", "body"]
-    key: Annotated[str, Field(min_length=1, max_length=128)]
-
-
-class SafeHttpRequest(ConfigRecord):
-    url: str = Field(repr=False)
-    method: Literal["GET", "POST"] = "GET"
-    query: dict[str, JsonValue] = Field(default_factory=dict, repr=False)
-    body: dict[str, JsonValue] | None = Field(default=None, repr=False)
-    auth: Literal["none", "bearer", "api_key_header", "api_key_field"] = "none"
-    credential: str | None = Field(default=None, repr=False)
-    credential_origin: str | None = Field(default=None, repr=False)
-    credential_field: CredentialField | None = None
-
-
-class SafeHttpResponse(ConfigRecord):
-    status: int
-    data: JsonValue = Field(repr=False)
-    bytes_received: int
 
 
 class ResponseMapping(ConfigRecord):
