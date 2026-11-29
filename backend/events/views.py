@@ -189,7 +189,7 @@ from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
 from org.permissions import (
     has_org_admin_access,
     has_org_staff_access,
-    is_org_roster_staff,
+    roster_staff_org_ids,
 )
 from org.standing import api as standing
 from telemetry.logging import get_logger
@@ -274,27 +274,29 @@ def _attach_discord_channel_flags(
     events_by_pk: dict[int, Event],
     user: CustomUser | AnonymousUser,
 ) -> None:
-    enabled = channels_service.enabled_org_ids(
-        {ev.organization_id for ev in events_by_pk.values()}
+    events = events_by_pk.values()
+    tournament_flags = channels_service.tournament_channel_flags(
+        user, {ev.tournament_id for ev in events if ev.tournament_id}
     )
-    roster_by_org: dict[int, bool] = {}
+    plain_orgs = {ev.organization_id for ev in events if not ev.tournament_id}
+    enabled = channels_service.enabled_org_ids(plain_orgs)
+    roster = roster_staff_org_ids(user, plain_orgs & enabled)
     for p in items:
         ev = events_by_pk.get(p["id"])
-        if ev is None or ev.organization_id not in enabled:
+        if ev is None:
+            continue
+        if ev.tournament_id:
+            flags = tournament_flags.get(ev.tournament_id)
+            if flags is not None:
+                p["discord_management_enabled"] = flags.enabled
+                p["can_manage_discord_channels"] = flags.can_manage
+            continue
+        if ev.organization_id not in enabled:
             continue
         p["discord_management_enabled"] = True
-        if not p["user_can_manage"]:
-            continue
-        if ev.tournament_id is not None:
-            p["can_manage_discord_channels"] = (
-                channels_service.can_manage_discord_channels(user, ev)
-            )
-            continue
-        if ev.organization_id not in roster_by_org:
-            roster_by_org[ev.organization_id] = is_org_roster_staff(
-                user, ev.organization
-            )
-        p["can_manage_discord_channels"] = roster_by_org[ev.organization_id]
+        p["can_manage_discord_channels"] = (
+            p["user_can_manage"] and ev.organization_id in roster
+        )
 
 
 def _event_payload(event_pk: int, user: CustomUser) -> dict[str, Any]:

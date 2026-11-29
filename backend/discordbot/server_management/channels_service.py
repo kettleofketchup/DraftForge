@@ -1,6 +1,8 @@
 """Daphne-side team channel lifecycle: claims, plans, record updates, timing."""
 
 from collections import defaultdict
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import uuid4
@@ -42,11 +44,12 @@ from discordbot.server_management.internal_schemas import (
 )
 from events.models import Event, EventTeam
 from events.permissions import has_event_staff_access
+from league.models import League
+from league.permissions import has_league_staff_access
 from org.models import Organization
-from org.permissions import is_org_roster_staff
+from org.permissions import roster_staff_org_ids
 from telemetry.logging import get_logger
 from tournament.models import Team, Tournament
-from tournament.permissions import can_edit_tournament
 
 log = get_logger(__name__)
 
@@ -109,18 +112,53 @@ def team_size(scope: Scope) -> int:
     return clamp_team_size(scope_owner(scope).people_per_team)
 
 
+@dataclass(frozen=True)
+class _TournamentOwner:
+    league_id: int | None
+    league_has_org: bool
+    org_id: int | None
+
+
+@dataclass(frozen=True)
+class ChannelFlags:
+    enabled: bool
+    can_manage: bool
+
+
+def _tournament_owners(tournament_ids: Collection[int]) -> dict[int, _TournamentOwner]:
+    """Owning org per tournament, resolved as tournament_organization does."""
+    if not tournament_ids:
+        return {}
+    rows = list(
+        Tournament.objects.nocache()
+        .filter(pk__in=tournament_ids)
+        .values_list("pk", "league_id", "league__organization_id")
+    )
+    fallback = [pk for pk, _, league_org in rows if league_org is None]
+    source: dict[int, int | None] = {}
+    if fallback:
+        for tournament_id, org_id in (
+            Event.objects.nocache()
+            .filter(tournament_id__in=fallback)
+            .order_by(*Event._meta.ordering)
+            .values_list("tournament_id", "organization_id")
+        ):
+            source.setdefault(tournament_id, org_id)
+    return {
+        pk: _TournamentOwner(
+            league_id=league_id,
+            league_has_org=league_org is not None,
+            org_id=league_org if league_org is not None else source.get(pk),
+        )
+        for pk, league_id, league_org in rows
+    }
+
+
 def scope_org_id(owner: Tournament | Event) -> int | None:
     if isinstance(owner, Event):
         return owner.organization_id
-    if owner.league is not None:
-        return owner.league.organization_id
-    return (
-        Event.objects.nocache()
-        .filter(tournament_id=owner.pk)
-        .order_by("pk")
-        .values_list("organization_id", flat=True)
-        .first()
-    )
+    found = _tournament_owners([owner.pk]).get(owner.pk)
+    return found.org_id if found else None
 
 
 def scope_filter(scope: Scope) -> Q:
@@ -650,6 +688,39 @@ def on_event_timing_change(event_id: int, *, closed: bool) -> None:
         )
 
 
+def tournament_channel_flags(
+    user: CustomUser | AnonymousUser,
+    tournament_ids: Collection[int],
+    *,
+    require_enabled: bool = True,
+) -> dict[int, ChannelFlags]:
+    owners = _tournament_owners(tournament_ids)
+    enabled = enabled_org_ids(
+        {o.org_id for o in owners.values() if o.org_id is not None}
+    )
+    wanted = {
+        o.org_id
+        for o in owners.values()
+        if o.org_id is not None and (o.org_id in enabled or not require_enabled)
+    }
+    roster = roster_staff_org_ids(user, wanted)
+    league_edit: dict[int, bool] = {}
+    flags: dict[int, ChannelFlags] = {}
+    for pk, owner in owners.items():
+        on = owner.org_id in enabled
+        can = owner.org_id in roster and (on or not require_enabled)
+        if can and owner.league_id is not None and not owner.league_has_org:
+            # Roster staff of the owning org already pass can_edit_tournament
+            # unless the league has no org of its own.
+            if owner.league_id not in league_edit:
+                league_edit[owner.league_id] = has_league_staff_access(
+                    user, League.objects.nocache().get(pk=owner.league_id)
+                )
+            can = league_edit[owner.league_id]
+        flags[pk] = ChannelFlags(enabled=on, can_manage=can)
+    return flags
+
+
 def can_manage_discord_channels(
     user: CustomUser | AnonymousUser,
     scope_obj: Tournament | Event,
@@ -658,23 +729,20 @@ def can_manage_discord_channels(
 ) -> bool:
     if not user.is_authenticated:
         return False
-    if isinstance(scope_obj, Event) and scope_obj.tournament_id:
-        scope_obj = (
-            Tournament.objects.nocache()
-            .select_related("league")
-            .get(pk=scope_obj.tournament_id)
-        )
-    org_id = scope_org_id(scope_obj)
-    if org_id is None:
-        return False
-    if require_enabled and enabled_management(org_id) is None:
-        return False
-    org = Organization.objects.nocache().filter(pk=org_id).first()
-    if org is None or not is_org_roster_staff(user, org):
-        return False
-    if isinstance(scope_obj, Tournament):
-        return can_edit_tournament(user, scope_obj)
-    return has_event_staff_access(user, scope_obj)
+    if isinstance(scope_obj, Event) and not scope_obj.tournament_id:
+        org_id = scope_obj.organization_id
+        if require_enabled and org_id not in enabled_org_ids({org_id}):
+            return False
+        if not roster_staff_org_ids(user, {org_id}):
+            return False
+        return has_event_staff_access(user, scope_obj)
+    tournament_id = (
+        scope_obj.tournament_id if isinstance(scope_obj, Event) else scope_obj.pk
+    )
+    found = tournament_channel_flags(
+        user, [tournament_id], require_enabled=require_enabled
+    ).get(tournament_id)
+    return found is not None and found.can_manage
 
 
 def enabled_org_ids(org_ids: set[int]) -> set[int]:

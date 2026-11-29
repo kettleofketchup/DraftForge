@@ -1,5 +1,6 @@
 from copy import deepcopy
 from typing import Any, Literal
+from unittest import mock
 
 from django.test import SimpleTestCase
 
@@ -335,3 +336,20 @@ class MoveTaskTests(SimpleTestCase):
         )
         self.assertEqual(self.client_.jobs[-1].error, "plan_unavailable")
         self.assertEqual(self.api.calls, [])
+
+    def test_unexpected_error_fails_job_and_releases_scope(self) -> None:
+        self.api.voice = {U1: LOBBY}
+        self.api.move_member = mock.Mock(side_effect=RuntimeError("boom"))
+        with self.assertRaises(RuntimeError):
+            self.run_move()
+        final = self.client_.jobs[-1]
+        self.assertEqual((final.state, final.error), ("failed", "failed"))
+        self.assertTrue(final.release_scope)
+
+    def test_plan_fetch_error_fails_job(self) -> None:
+        self.client_.fetch_channel_plan = mock.Mock(side_effect=OSError("down"))
+        with self.assertRaises(OSError):
+            self.run_move()
+        final = self.client_.jobs[-1]
+        self.assertEqual(final.state, "failed")
+        self.assertTrue(final.release_scope)

@@ -173,20 +173,14 @@ class TournamentView(viewsets.ModelViewSet):
         tournament = get_object_or_404(
             Tournament.objects.nocache().select_related("league"), pk=pk
         )
-        enabled = (
-            channels_service.enabled_management(
-                channels_service.scope_org_id(tournament)
-            )
-            is not None
-        )
+        flags = channels_service.tournament_channel_flags(
+            request.user, [tournament.pk]
+        ).get(tournament.pk)
         return Response(
             {
                 "can_edit_tournament": can_edit_tournament(request.user, tournament),
-                "discord_management_enabled": enabled,
-                "can_manage_discord_channels": enabled
-                and channels_service.can_manage_discord_channels(
-                    request.user, tournament, require_enabled=False
-                ),
+                "discord_management_enabled": bool(flags and flags.enabled),
+                "can_manage_discord_channels": bool(flags and flags.can_manage),
             }
         )
 

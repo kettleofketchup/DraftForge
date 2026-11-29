@@ -1,6 +1,6 @@
 """Organization permission helpers."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
@@ -128,6 +128,20 @@ def is_org_roster_admin(user: CustomUser | AnonymousUser, org: Organization) -> 
 def is_org_roster_staff(user: CustomUser | AnonymousUser, org: Organization) -> bool:
     """Owner, org admin or org staff. No site-admin shortcut."""
     return _on_org_roster(user, org, org_staff_q)
+
+
+def roster_staff_org_ids(
+    user: CustomUser | AnonymousUser, org_ids: Collection[int]
+) -> set[int]:
+    """The orgs among `org_ids` where is_org_roster_staff holds, in one query."""
+    if not org_ids or not user.is_authenticated or not user.is_active:
+        return set()
+    return set(
+        Organization.objects.nocache()
+        .filter(pk__in=org_ids)
+        .filter(org_staff_q(user.pk))
+        .values_list("pk", flat=True)
+    )
 
 
 def has_org_promoter_access(

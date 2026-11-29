@@ -1,13 +1,16 @@
+from datetime import timedelta
 from typing import Any
 
 from django.core.cache import cache
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.response import Response
 
 from app.models import CustomUser
 from discordbot.models import DiscordManagedChannel, DiscordServerManagement
-from discordbot.server_management import jobs
+from discordbot.server_management import channels_service, jobs
 from discordbot.server_management.channel_tasks import (
     create_team_channels,
     remove_team_channels,
@@ -28,9 +31,11 @@ from discordbot.tests.dsm_view_support import (
     scenario,
 )
 from events.models import Event, EventTeam
+from events.views import _attach_discord_channel_flags
 from league.models import League
 from org.models import Organization, OrgLog
 from tournament.models import Team, Tournament
+from tournament.serializers.users import tournament_organization
 
 LOBBY_ID = "920000000000000050"
 
@@ -196,6 +201,20 @@ class TeamChannelJobTests(TeamChannelViewTestCase):
             DiscordManagedChannel.objects.filter(tournament=self.tournament).exists()
         )
         self.assertIsNone(cache.get(scope_job_key("tournament", self.tournament.pk)))
+
+    def test_claim_error_releases_lock_and_fails_job(self) -> None:
+        self.enable()
+        self.patch(
+            "discordbot.server_management.channels_service.claim_team_channels",
+            side_effect=RuntimeError("boom"),
+        )
+        with self.assertRaises(RuntimeError):
+            self.create()
+        self.assertIsNone(cache.get(scope_job_key("tournament", self.tournament.pk)))
+        self.assertFalse(
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).exists()
+        )
+        self.publish.assert_not_called()
 
     def test_category_full_409(self) -> None:
         self.enable()
@@ -457,3 +476,130 @@ class PayloadFlagTests(TeamChannelViewTestCase):
         )
         response = self.client.get(f"/api/tournaments/{tournament.pk}/viewer/")
         self.assertEqual(self.flags(response.json()), (True, True))
+
+    def linked_event(self, tournament: Tournament, name: str = "Linked") -> Event:
+        return Event.objects.create(
+            organization=self.org,
+            name=name,
+            scheduled_at=timezone.now(),
+            tournament=tournament,
+        )
+
+    def listed_flags(self) -> dict[int, tuple[bool, bool]]:
+        listed = self.client.get(f"/api/events/?organization={self.org.pk}").json()
+        rows = listed if isinstance(listed, list) else listed["results"]
+        return {r["id"]: self.flags(r) for r in rows}
+
+    def test_event_with_tournament_flags(self) -> None:
+        self.enable()
+        event = self.linked_event(self.tournament)
+        detail = self.client.get(f"/api/events/{event.pk}/").json()
+        self.assertEqual(self.flags(detail), (True, True))
+        self.assertEqual(self.listed_flags()[event.pk], (True, True))
+        self.client.force_authenticate(self.league_staff)
+        self.assertEqual(self.listed_flags()[event.pk], (True, False))
+
+    def test_event_with_tournament_in_other_org_league(self) -> None:
+        self.enable()
+        other = Organization.objects.create(name="Other Flag Org", owner=self.owner)
+        league = League.objects.create(
+            organization=other, name="Other Flag League", steam_league_id=93092
+        )
+        tournament = Tournament.objects.create(
+            name="Other Cup", date_played=timezone.now(), league=league
+        )
+        event = self.linked_event(tournament)
+        detail = self.client.get(f"/api/events/{event.pk}/").json()
+        self.assertEqual(self.flags(detail), (False, False))
+        self.assertEqual(self.listed_flags()[event.pk], (False, False))
+        self.error(
+            self.client.post(
+                f"/api/discord/events/{event.pk}/discord-channels/",
+                {"category_id": CATEGORY},
+                format="json",
+            ),
+            403,
+            "not_permitted",
+        )
+
+    def flag_queries(self, events: list[Event]) -> int:
+        items: list[dict[str, Any]] = [
+            {
+                "id": ev.pk,
+                "user_can_manage": True,
+                "discord_management_enabled": False,
+                "can_manage_discord_channels": False,
+            }
+            for ev in events
+        ]
+        by_pk = {
+            ev.pk: ev
+            for ev in Event.objects.nocache().filter(pk__in=[e.pk for e in events])
+        }
+        with CaptureQueriesContext(connection) as ctx:
+            _attach_discord_channel_flags(items, by_pk, self.staff)
+        self.assertTrue(all(self.flags(i) == (True, True) for i in items), items)
+        return len(ctx)
+
+    def test_list_flag_queries_constant_in_linked_events(self) -> None:
+        self.enable()
+        orgless = League.objects.create(name="Flag Orgless", steam_league_id=93094)
+        now = timezone.now()
+
+        def batch(i: int) -> list[Event]:
+            leagued = Tournament.objects.create(
+                name=f"Cup {i}", date_played=now, league=self.league
+            )
+            loose = Tournament.objects.create(name=f"Loose {i}", date_played=now)
+            stray = Tournament.objects.create(
+                name=f"Stray {i}", date_played=now, league=orgless
+            )
+            return [
+                self.linked_event(leagued, f"Linked {i}"),
+                self.linked_event(loose, f"Loose {i}"),
+                self.linked_event(stray, f"Stray {i}"),
+                self.event(),
+            ]
+
+        orgless.staff.add(self.staff)
+        first = batch(0)
+        one = self.flag_queries(first)
+        many = first + [e for i in range(1, 6) for e in batch(i)]
+        self.assertEqual(self.flag_queries(many), one)
+
+
+class ScopeOrgTests(TeamChannelViewTestCase):
+    def test_matches_tournament_organization(self) -> None:
+        now = timezone.now()
+        other = Organization.objects.create(name="Scope Other Org", owner=self.owner)
+        orgless = League.objects.create(name="Orgless League", steam_league_id=93093)
+        cases = [
+            self.tournament,
+            Tournament.objects.create(name="Loose", date_played=now),
+            Tournament.objects.create(name="Orgless", date_played=now, league=orgless),
+            Tournament.objects.create(name="Orphan", date_played=now),
+        ]
+        for tournament in cases[1:3]:
+            Event.objects.create(
+                organization=other,
+                name="Older",
+                scheduled_at=now - timedelta(days=1),
+                tournament=tournament,
+            )
+            Event.objects.create(
+                organization=self.org,
+                name="Newer",
+                scheduled_at=now,
+                tournament=tournament,
+            )
+        for tournament in cases:
+            tournament = Tournament.objects.select_related("league").get(
+                pk=tournament.pk
+            )
+            org = tournament_organization(tournament, fresh=True)
+            self.assertEqual(
+                channels_service.scope_org_id(tournament),
+                org.pk if org else None,
+                tournament.name,
+            )
+        self.assertEqual(channels_service.scope_org_id(cases[2]), self.org.pk)

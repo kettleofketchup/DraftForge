@@ -165,6 +165,30 @@ def run_move(
     client: ServerManagementClient = internal_client,
     api: DiscordApi = discord_api,
 ) -> list[MoveOutcome]:
+    outcomes: list[MoveOutcome] = []
+    try:
+        return _run_move(job_id, scope, direction, outcomes, client, api)
+    except Exception:
+        log.exception(
+            "dsm_move_failed",
+            job_id=job_id,
+            scope=scope[0],
+            scope_id=scope[1],
+            direction=direction,
+            **_LOG,
+        )
+        _finish(client, job_id, outcomes, "failed")
+        raise
+
+
+def _run_move(
+    job_id: str,
+    scope: Scope,
+    direction: Direction,
+    outcomes: list[MoveOutcome],
+    client: ServerManagementClient,
+    api: DiscordApi,
+) -> list[MoveOutcome]:
     post_job_update(client, job_id, JobUpdate(state="running"))
     scope_kind, scope_id = scope
     plan = client.fetch_channel_plan(scope_kind, scope_id)
@@ -183,7 +207,6 @@ def run_move(
     channels = {str(c["id"]): c for c in bot.channels}
     managed = set(plan.managed_category_ids)
     team_targets = _team_targets(plan)
-    outcomes: list[MoveOutcome] = []
     seen: set[int] = set()
     try:
         for index, team in enumerate(plan.teams):

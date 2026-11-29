@@ -6,6 +6,7 @@ from uuid import UUID
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from pydantic import ValidationError
 from rest_framework.decorators import api_view, permission_classes
@@ -331,12 +332,16 @@ def _create(request: Request, ctx: _ScopeCtx) -> Response:
     job_id = _lock(ctx, org, request.user, "create")
     try:
         _category_room(ctx, category, guild_id, body.create_lobby)
+        with transaction.atomic():
+            claims = channels_service.claim_team_channels(
+                ctx.scope, category, create_lobby=body.create_lobby
+            )
     except ApiError as exc:
         _abort(ctx, job_id, exc.code)
         raise
-    claims = channels_service.claim_team_channels(
-        ctx.scope, category, create_lobby=body.create_lobby
-    )
+    except Exception:
+        _abort(ctx, job_id, "failed")
+        raise
     claim_ids = [*claims.claimed]
     if claims.lobby_claim is not None:
         claim_ids.append(claims.lobby_claim)
