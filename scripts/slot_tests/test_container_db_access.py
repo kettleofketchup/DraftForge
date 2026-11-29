@@ -148,7 +148,7 @@ def test_setfacl_failure_warns_and_succeeds(
 @pytest.mark.skipif(shutil.which("setfacl") is None, reason="setfacl not installed")
 def test_real_acl_gives_the_uid_write_and_a_rw_mask(tmp_path: Path) -> None:
     # An inherited default ACL leaves the entry rwx and the mask r-- after a 0644
-    # chmod: the original bug, and a stray x the grant must not widen to group.
+    # chmod, so the uid cannot write; the grant must not widen that stray x to group.
     getfacl = shutil.which("getfacl")
     assert getfacl
     db_dir = tmp_path / "backend"
