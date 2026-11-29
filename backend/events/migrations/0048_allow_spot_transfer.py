@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0046_staff_reason_policy'),
+        ('events', '0047_staff_reason_policy'),
     ]
 
     operations = [

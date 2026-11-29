@@ -26,6 +26,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from app.models import CustomUser
+from discordbot.payload_schema import DiscordMessage
 from events.models import Event
 from org.contributions.serializers import member_summary
 from org.feature_errors import (
@@ -44,6 +45,7 @@ from org.leadership.release import (
     release_floor,
     release_state,
 )
+from org.leadership.review_dm import preview as preview_review_dms
 from org.leadership.reviews import (
     release_results,
     submit_review,
@@ -72,6 +74,7 @@ from org.leadership.traits import (
     effective_traits,
     upsert_traits,
 )
+from org.leadership.visibility import own_feedback_hidden
 from org.models import Organization, OrgUser
 from org.models_leadership import (
     CaptainReview,
@@ -147,6 +150,21 @@ def leadership_settings(request: Request, org_id: int) -> Response:
             raise _refused(exc) from exc
     return Response(
         settings_data(row, kind_points(org), moderator_count=moderator_count(org))
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def leadership_review_dm_preview(request: Request, org_id: int) -> Response:
+    org = _admin_org(request, org_id)
+    messages = preview_review_dms(org.pk, now=timezone.now())
+    return Response(
+        {
+            "messages": [
+                DiscordMessage.model_validate(m).model_dump(mode="json")
+                for m in messages
+            ]
+        }
     )
 
 
@@ -434,9 +452,10 @@ def _release_fields(
     floor: int,
     settings: OrgLeadershipSettings,
     now: datetime,
+    hidden: bool = False,
 ) -> ReleaseFields:
     state = release_state(snap, live=snap.live, settings=settings, now=now)
-    released = state == "released"
+    released = state == "released" and not hidden
     if own:
         return {
             "released": released,
@@ -489,8 +508,11 @@ def leadership_event_reviews(request: Request, org_id: int, event_id: int) -> Re
     captains = []
     for snap in snapshots:
         own = snap.captain.user_id == request.user.pk
+        hidden = own_feedback_hidden(settings, own=own)
         aggregate = (
-            _own_aggregate(org, snap, now=now, settings=settings) if own else None
+            _own_aggregate(org, snap, now=now, settings=settings)
+            if own and not hidden
+            else None
         )
         captains.append(
             {
@@ -500,9 +522,15 @@ def leadership_event_reviews(request: Request, org_id: int, event_id: int) -> Re
                 "window_closes_at": snap.window_closes_at,
                 "voided_at": snap.voided_at,
                 **_release_fields(
-                    snap, own=own, floor=floor, settings=settings, now=now
+                    snap,
+                    own=own,
+                    floor=floor,
+                    settings=settings,
+                    now=now,
+                    hidden=hidden,
                 ),
                 "own_snapshot": own,
+                "feedback_private": hidden,
                 "reviews": None if own else by_snapshot[snap.pk],
                 "aggregate": aggregate,
             }

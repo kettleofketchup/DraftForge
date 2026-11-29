@@ -101,9 +101,15 @@
   },
   "status": {
     "needs_input": "Fill in these fields to see a preview: {{fields}}",
+    "needs_input_intro": "Fill in these fields to see a preview:",
     "unavailable": "Previews are available when creating or editing an event, which uses these defaults."
   },
   "variant": {
     "current_post": "The existing post, as it is updated now"
+  },
+  "leadership_review": {
+    "title": "Captain review DM",
+    "description": "A sample teammate review using your saved captain traits.",
+    "no_traits": "Enable and save at least one captain trait to preview the review DM."
   }
 }
