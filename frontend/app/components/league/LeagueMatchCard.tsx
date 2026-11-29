@@ -42,8 +42,8 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
       >
         <CardContent className="p-4">
           {/* Header: Tournament + Round */}
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Trophy className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm text-muted-foreground">
                 {match.tournament_name || 'Direct Match'}
