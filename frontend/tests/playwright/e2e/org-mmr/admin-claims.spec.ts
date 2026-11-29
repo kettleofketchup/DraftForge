@@ -115,7 +115,7 @@ test.describe('Admin Claims Approval', () => {
     ).toBeLessThanOrEqual(390);
   });
 
-  test('org admin can reject a claim with reason', async ({
+  test('@cicd org admin can reject a claim with reason', async ({
     page,
     context,
     loginOrgAdmin,
