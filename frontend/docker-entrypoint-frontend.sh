@@ -9,4 +9,4 @@ fi
 
 echo "Starting dev server..."
 # Vite 7+ handles dependency optimization automatically
-exec npx react-router dev --port 3000 --host 0.0.0.0
+exec /bin/sh /app/docker-build-id.sh --per-start npx react-router dev --port 3000 --host 0.0.0.0

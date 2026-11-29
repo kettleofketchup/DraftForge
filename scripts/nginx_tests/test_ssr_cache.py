@@ -1,7 +1,9 @@
 """SSR cache key and bypass rules of nginx/default.template.conf.
 
 Runs the repo's template and entrypoint on the nginx/Dockerfile base image in
-front of stub_upstream.py, on a throwaway network with a random local port.
+front of stub_upstream.py, on a throwaway network with a random local port. The
+frontend stub starts through frontend/docker-build-id.sh, which writes the
+build id into a volume shared with nginx, as in the compose files.
 """
 
 import http.client
@@ -22,6 +24,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 NGINX = ROOT / "nginx"
 STUB = Path(__file__).with_name("stub_upstream.py")
+BUILD_ID_SCRIPT = ROOT / "frontend/docker-build-id.sh"
+MANIFEST_HASH = "0a1b2c3d"
 LABEL = "df.nginx-cache-test"
 
 
@@ -67,6 +71,7 @@ def image() -> str:
 class Response:
     status: int
     cache: str
+    build: str
     body: dict[str, str]
 
 
@@ -76,17 +81,38 @@ class Stack:
     run: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     port: int = 0
     containers: list[str] = field(default_factory=list)
+    assets: Path | None = None
 
     @property
     def net(self) -> str:
         return f"df-nginx-cache-test-{self.run}"
 
     @property
+    def volume(self) -> str:
+        return f"{self.net}-frontend-build"
+
+    @property
     def nginx(self) -> str:
         return f"{self.net}-nginx"
 
-    def stub(self, alias: str, port: int, instance: str) -> str:
+    def stub(self, alias: str, port: int, instance: str, mode: str = "none") -> str:
+        """mode: "manifest" (production build), "per-start" (dev server) or "none"."""
         name = f"{self.net}-{alias}-{instance}"
+        args = ["-e", f"STUB_INSTANCE={instance}", "-v", f"{STUB}:/stub.py:ro"]
+        cmd = ["python3", "/stub.py", str(port)]
+        if alias == "frontend":
+            args += ["-v", f"{self.volume}:/run/df"]
+        if mode != "none":
+            args += ["-v", f"{BUILD_ID_SCRIPT}:/build-id.sh:ro"]
+            cmd = [
+                "sh",
+                "/build-id.sh",
+                *(["--per-start"] if mode == "per-start" else []),
+                *cmd,
+            ]
+        if mode == "manifest":
+            assert self.assets
+            args += ["-v", f"{self.assets}:/app/build/client/assets:ro"]
         _docker(
             "run",
             "-d",
@@ -98,15 +124,11 @@ class Stack:
             self.net,
             "--network-alias",
             alias,
-            "-e",
-            f"STUB_INSTANCE={instance}",
-            "-v",
-            f"{STUB}:/stub.py:ro",
+            *args,
             "--entrypoint",
-            "python3",
+            cmd[0],
             self.image,
-            "/stub.py",
-            str(port),
+            *cmd[1:],
         )
         self.containers.append(name)
         return name
@@ -133,6 +155,8 @@ class Stack:
             f"{NGINX / 'default.template.conf'}:/etc/nginx/templates/default.template.conf:ro",
             "-v",
             f"{NGINX / 'entrypoint.sh'}:/df-entrypoint.sh:ro",
+            "-v",
+            f"{self.volume}:/run/df:ro",
             "-v",
             f"{ssl_dir / 'cert.crt'}:{live}/fullchain.pem:ro",
             "-v",
@@ -166,6 +190,7 @@ class Stack:
             return Response(
                 r.status,
                 r.getheader("X-Cache-Status", ""),
+                r.getheader("X-Frontend-Build", ""),
                 dict(kv.split("=", 1) for kv in text.split() if "=" in kv),
             )
         finally:
@@ -184,6 +209,19 @@ class Stack:
                 pytest.fail(f"timed out; nginx logs:\n{logs}")
             time.sleep(0.2)
 
+    def get_build(self, path: str, build: str) -> Response:
+        """The first response for path that nginx served with build in its key."""
+        seen: list[Response] = []
+        self.wait_for(
+            lambda: seen.append(self.get(path, EN)) or seen[-1].build == build
+        )
+        return seen[-1]
+
+    def build_id(self) -> str:
+        return _docker(
+            "exec", self.nginx, "cat", "/run/df/frontend-build-id", check=False
+        )
+
     def ip(self, name: str) -> str:
         return _docker(
             "inspect",
@@ -197,28 +235,39 @@ class Stack:
         self.containers.remove(name)
 
 
+EN = "df-locale=en"
+
+
 @contextmanager
-def stack(image: str) -> Iterator[Stack]:
-    s = Stack(image)
+def stack(image: str, assets: Path, mode: str = "manifest") -> Iterator[Stack]:
+    s = Stack(image, assets=assets)
     _docker("network", "create", "--label", f"{LABEL}={s.run}", s.net)
+    _docker("volume", "create", "--label", f"{LABEL}={s.run}", s.volume)
     try:
         s.stub("backend", 8000, "backend")
-        s.stub("frontend", 3000, "A")
+        s.stub("frontend", 3000, "A", mode)
         s.start_nginx()
         yield s
     finally:
         if s.containers:
             _discard(*s.containers)
         _docker("network", "rm", s.net, check=False)
+        _docker("volume", "rm", "-f", s.volume, check=False)
 
 
 @pytest.fixture(scope="module")
-def shared(image: str) -> Iterator[Stack]:
-    with stack(image) as s:
+def assets(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    d = tmp_path_factory.mktemp("assets")
+    (d / f"manifest-{MANIFEST_HASH}.js").write_text("")
+    d.chmod(0o755)
+    return d
+
+
+@pytest.fixture(scope="module")
+def shared(image: str, assets: Path) -> Iterator[Stack]:
+    with stack(image, assets) as s:
+        s.get_build("/", MANIFEST_HASH)
         yield s
-
-
-EN = "df-locale=en"
 
 
 def test_query_string_is_part_of_the_key(shared: Stack) -> None:
@@ -269,39 +318,51 @@ def test_uncacheable_responses_are_not_stored(
     assert again.body["n"] != first.body["n"]
 
 
-def test_new_frontend_container_does_not_get_old_html(image: str) -> None:
-    with stack(image) as s:
-        old = s.get("/swap?q=1", EN)
-        assert (old.body["instance"], s.get("/swap?q=1", EN).cache) == ("A", "HIT")
+def test_production_build_keys_on_its_manifest_hash(shared: Stack) -> None:
+    r = shared.get("/manifest", EN)
+    assert (r.build, r.body["instance"]) == (MANIFEST_HASH, MANIFEST_HASH)
+
+
+def test_new_frontend_container_does_not_get_old_html(image: str, assets: Path) -> None:
+    with stack(image, assets) as s:
+        old = s.get_build("/swap?q=1", MANIFEST_HASH)
+        assert s.get("/swap?q=1", EN).cache == "HIT"
 
         a = next(c for c in s.containers if c.endswith("-frontend-A"))
         a_ip = s.ip(a)
         s.remove(a)
-        b_ip = s.ip(s.stub("frontend", 3000, "B"))
-        s.wait_for(lambda: s.get("/__probe", EN).body.get("instance") == "B")
+        b_ip = s.ip(s.stub("frontend", 3000, "B", "per-start"))
+        build = s.build_id()
+        assert build and build != MANIFEST_HASH
 
-        r = s.get("/swap?q=1", EN)
-        key = _docker(
-            "exec", s.nginx, "cat", "/etc/nginx/df/frontend.conf", check=False
-        )
+        r = s.get_build("/swap?q=1", build)
         assert (r.cache, r.body["instance"]) == (
             "MISS",
-            "B",
-        ), f"frontend A {a_ip} -> B {b_ip}; nginx {key}"
+            build,
+        ), f"frontend {a_ip} -> {b_ip}; old {old.body}"
         assert s.get("/swap?q=1", EN).cache == "HIT"
 
 
-def test_unknown_frontend_bypasses_the_cache(image: str) -> None:
-    with stack(image) as s:
+def test_new_build_id_rekeys_without_an_address_change(
+    image: str, assets: Path
+) -> None:
+    with stack(image, assets) as s:
+        s.get_build("/rebuild", MANIFEST_HASH)
+        assert s.get("/rebuild", EN).cache == "HIT"
+
+        frontend = next(c for c in s.containers if c.endswith("-frontend-A"))
         _docker(
-            "exec",
-            s.nginx,
-            "sh",
-            "-c",
-            "printf 'set $df_frontend \"\";\\n' > /etc/nginx/df/frontend.conf && nginx -s reload",
+            "exec", frontend, "sh", "-c", "echo rebuilt > /run/df/frontend-build-id"
         )
-        s.wait_for(lambda: s.get("/__probe", EN).cache == "BYPASS")
+
+        r = s.get_build("/rebuild", "rebuilt")
+        assert (r.cache, r.body["instance"]) == ("MISS", "rebuilt")
+
+
+def test_no_build_id_bypasses_the_cache(image: str, assets: Path) -> None:
+    with stack(image, assets, mode="none") as s:
         first = s.get("/bypass", EN)
         again = s.get("/bypass", EN)
         assert (first.cache, again.cache) == ("BYPASS", "BYPASS")
+        assert first.build == ""
         assert again.body["n"] != first.body["n"]

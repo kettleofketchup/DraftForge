@@ -103,9 +103,13 @@ ENV TEST=false
 ENV PORT=3000
 EXPOSE 3000
 COPY --from=builder --chown=node:node /app/build /app/build
+COPY --chown=node:node docker-build-id.sh /app/docker-build-id.sh
+# Shared with nginx, which keys its SSR cache on the build id written here.
+USER root
+RUN mkdir -p /run/df && chown node:node /run/df
 
 USER node
-CMD ["npm", "run", "start"]
+CMD ["/bin/sh", "/app/docker-build-id.sh", "npm", "run", "start"]
 
 # ---- Dev/Test Runtime (with Playwright) ----
 # Based on system-deps (has all packages pre-installed)
@@ -138,7 +142,8 @@ ENV PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH=/usr/bin/firefox
 EXPOSE 3000
 
 # Copy and use entrypoint script
-COPY --chown=node:node docker-entrypoint-frontend.sh /app/docker-entrypoint-frontend.sh
-RUN chmod +x /app/docker-entrypoint-frontend.sh
+COPY --chown=node:node docker-entrypoint-frontend.sh docker-build-id.sh /app/
+RUN chmod +x /app/docker-entrypoint-frontend.sh && \
+    mkdir -p /run/df && chown node:node /run/df
 USER node
 CMD ["/bin/sh", "/app/docker-entrypoint-frontend.sh"]
