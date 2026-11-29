@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('discordbot', '0020_live_discord_message'),
+        ('discordbot', '0002_squashed_0_24_0'),
     ]
 
     operations = [

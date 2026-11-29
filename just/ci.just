@@ -369,8 +369,7 @@ changelog-check:
     fi
     exit "$fail"
 
-# Test labels for `Backend tests`: app, migrations-user (org/user migration modules),
-# migrations-draft (all other non-app migration modules), rest (remaining modules).
+# Test labels for `Backend tests`: app (the app package), rest (every other package).
 # Together they cover what an unlabelled `manage.py test` discovers.
 [group('ci')]
 backend-test-labels group:
@@ -378,56 +377,23 @@ backend-test-labels group:
     set -euo pipefail
     group={{quote(group)}}
     cd {{quote(root)}}/backend
-    shopt -s nullglob globstar
+    shopt -s nullglob
     stray=(test*.py)
     if [ "${#stray[@]}" -gt 0 ]; then
         echo "::error::backend/${stray[0]} is outside a package; no backend-test-labels group runs it." >&2
         exit 1
     fi
-    # Modules discovery would import: test*.py whose every parent directory is a package.
-    modules() {
-        local f dir ok
-        for f in "$1"/**/test*.py; do
-            dir="${f%/*}"; ok=1
-            while [ "$dir" != . ] && [ -n "$dir" ]; do
-                [ -f "$dir/__init__.py" ] || { ok=0; break; }
-                [ "${dir%/*}" = "$dir" ] && break
-                dir="${dir%/*}"
-            done
-            [ "$ok" = 1 ] || continue
-            f="${f%.py}"; echo "${f//\//.}"
-        done
-    }
-    is_migration() { [[ "${1##*.}" == test*migration* ]]; }
     case "$group" in
         app) echo app ;;
-        migrations-draft|migrations-user|rest)
+        rest)
             labels=()
             for init in */__init__.py; do
                 pkg="${init%/__init__.py}"
-                [ "$pkg" = app ] && continue
-                mapfile -t mods < <(modules "$pkg")
-                mig=() other=()
-                for m in "${mods[@]}"; do
-                    if is_migration "$m"; then mig+=("$m"); else other+=("$m"); fi
-                done
-                if [ "$group" != rest ]; then
-                    case "$pkg" in
-                        org|user) migration_group=migrations-user ;;
-                        *) migration_group=migrations-draft ;;
-                    esac
-                    if [ "$group" = "$migration_group" ]; then
-                        labels+=("${mig[@]}")
-                    fi
-                elif [ "${#mig[@]}" -eq 0 ]; then
-                    labels+=("$pkg")
-                else
-                    labels+=("${other[@]}")
-                fi
+                [ "$pkg" = app ] || labels+=("$pkg")
             done
             echo "${labels[*]}"
             ;;
-        *) echo "unknown group: $group (app, migrations-draft, migrations-user or rest)" >&2; exit 2 ;;
+        *) echo "unknown group: $group (app or rest)" >&2; exit 2 ;;
     esac
 
 # Pull queue waits, step and per-command timings, and buildx layer reports for recent runs into .ci-timing/summary.md; e.g. ci::timing --runs 20 --workflows playwright.yml
