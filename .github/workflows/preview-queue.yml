@@ -13,12 +13,12 @@ on:
   workflow_run:
     workflows: [preview-images]
     types: [completed]
-  # A slot was freed or the opt-out changed. No branches filter: since
+  # A slot was freed, the opt-out changed, or the PR left or entered draft. No branches filter: since
   # 2025-12-08 pull_request_target always runs the default branch's copy,
   # whatever the base, so a filter adds no safety and would only drop events
   # for stacked PRs (the schedule picks those up otherwise).
   pull_request_target:
-    types: [closed, reopened, labeled, unlabeled]
+    types: [closed, reopened, labeled, unlabeled, converted_to_draft, ready_for_review]
   # Backstop for anything missed.
   schedule:
     - cron: "*/10 * * * *"
