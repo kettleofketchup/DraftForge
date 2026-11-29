@@ -99,6 +99,9 @@ jobs:
           CI: 'true'
         run: npm --prefix frontend test -- --run
 
+      - name: Check every e2e test runs in a CI Playwright job
+        run: just test::pw::cicd-coverage
+
       - name: Check the generated message types are current
         run: just py::gen-message-types --check
 

@@ -1,0 +1,14 @@
+[
+  {
+    "file": "e2e/visual-qa-navbar.spec.ts",
+    "reason": "Manual i18n visual QA: writes navbar screenshots to screenshots/i18n/ for review. Its checks (mobile overflow, drawer, dropdowns) are covered by mobile/navbar.spec.ts and navbar-overlap.spec.ts."
+  },
+  {
+    "file": "e2e/tournament/edit-game-config.spec.ts",
+    "reason": "Tagged @cicd by PR #1058; remove this entry once it merges."
+  },
+  {
+    "file": "e2e/leagues/matches.spec.ts",
+    "reason": "Owned by open PR #1053 (league rings); tag it @cicd once that merges."
+  }
+]
