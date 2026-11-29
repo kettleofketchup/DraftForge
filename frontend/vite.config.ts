@@ -65,14 +65,8 @@ export default defineConfig({
         .map((h) => h.trim())
         .filter(Boolean),
     ],
-    // Don't watch Playwright artifact directories — they churn during
-    // test runs (HTML reports, traces, screenshots, videos) and Vite's
-    // file watcher fires HMR page-reloads on every write, invalidating
-    // the transform cache mid-flight. Long suite runs orphan dozens of
-    // module-transform requests this way and surface as random "page
-    // stuck on loader spinner" flakes (GH issue #214). Adding to both
-    // the chokidar-level `watch.ignored` and HMR's logical exclusion
-    // list belt-and-suspenders.
+    // Playwright writes reports, traces and videos here mid-run. Watching them
+    // reloaded Vite and orphaned module requests, stalling pages (#214).
     watch: {
       ignored: [
         '**/playwright-report/**',
