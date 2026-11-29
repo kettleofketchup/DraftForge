@@ -7,8 +7,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0043_discord_post_channels'),
-        ('org', '0032_orgsettings_signup_record_retention_days'),
+        ('events', '0046_event_leadership_review_dm_dispatch'),
+        ('org', '0034_orgsettings_signup_record_retention_days'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
