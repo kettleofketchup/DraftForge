@@ -46,7 +46,7 @@ export const DraftRunSchema = z.object({
 });
 export type DraftRun = z.infer<typeof DraftRunSchema>;
 
-// backend/draft/services/team_history.py _round_facts + history_availability
+// backend/draft/services/team_history.py _round_facts, plus history_availability from checkpoint_envelope
 export const CheckpointRoundSchema = z.object({
   round_id: Id,
   pick_number: z.number().int().nullable(),
