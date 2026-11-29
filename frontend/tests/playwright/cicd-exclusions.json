@@ -1,0 +1,182 @@
+[
+  {
+    "file": "e2e/visual-qa-navbar.spec.ts",
+    "reason": "Manual i18n visual QA: writes navbar screenshots to screenshots/i18n/ for review. Its checks (mobile overflow, drawer, dropdowns) are covered by mobile/changelog-drawer.spec.ts, mobile/overflow-audit.spec.ts and navbar-overlap.spec.ts."
+  },
+  {
+    "file": "e2e/auth/create-gates.spec.ts",
+    "reason": "Slow (ten role pages per test, ~55s). Create rules are covered by frontend/app/lib/tournamentPermissions.test.ts (canCreateTournament), backend org/tests/test_organization.py::test_create_organization_requires_superuser and league/tests/test_league.py::test_create_league_requires_org_admin; the buttons are exercised by organizations/create-org-list, leagues/create-league-list, events/create-event (incl. non-admin hidden) and tournaments/discovery."
+  },
+  {
+    "file": "e2e/auth/edit-and-bracket-gates.spec.ts",
+    "reason": "Slowest candidate (ten role pages per test, ~140s). Edit rules are covered by frontend/app/lib/tournamentPermissions.test.ts (canEditTournament, canAdminLeague) and backend tournament/tests/test_tournament_viewer.py (league/org/site staff can edit, player cannot), org/tests/test_org_user_patch_league_staff.py and tournament/tests/test_add_member.py; bracket toolbar gating by events/bracket-league-staff-permission.spec.ts, user-edit scope by edit-user/scope-permissions.spec.ts."
+  },
+  {
+    "file": "e2e/auth/org-detail-fetch-count.spec.ts",
+    "titles": [
+      "Org detail fetch count (8 roles + anonymous in parallel) › one org-detail fetch per load (/organizations/8)",
+      "Org detail fetch count (8 roles + anonymous in parallel) › one org-detail fetch per load (/organizations/8?tab=events)"
+    ],
+    "reason": "The plain load is asserted again by the @cicd tab-switch test (count stays 1 from the first load), and ?tab=events loads the same page and query as the @cicd ?tab=users deep link."
+  },
+  {
+    "file": "e2e/bracket/bracket-unset-winner.spec.ts",
+    "titles": [
+      "Bracket Unset Winner (e2e) › winner and loser advancement persist across reload without Save (issue #466)",
+      "Bracket Unset Winner (e2e) › unset clears the winner on the bracket card after reload"
+    ],
+    "reason": "Covered by backend tournament/tests/test_bracket.py::AdvanceWinnerPersistenceTest (test_winner_and_loser_advancement_survive_reload, test_unset_clears_downstream_slots_and_resets_to_pending) and this file's @cicd set/unset sanity test."
+  },
+  {
+    "file": "e2e/bracket/bracket-winner-advancement.spec.ts",
+    "titles": [
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Generation › should generate a bracket with seeding",
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Generation › should allow reseeding with different methods",
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Generation › should enable save button after reseeding",
+      "Bracket Generation and Winner Advancement (e2e) › Winner Selection › should advance loser to losers bracket after winner selection",
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Saving › should save bracket and persist changes"
+    ],
+    "reason": "Generate, reseed (random seeding), toolbar Save and loser advancement are covered by bracket/bracket-placement-elimination.spec.ts and bracket/bracket-lost-updates.spec.ts, and backend tournament/tests/test_bracket.py (test_advance_winner_*, AdvanceWinnerPersistenceTest); the reseed test only checks the menu options are visible."
+  },
+  {
+    "file": "e2e/csv-import/smoke.spec.ts",
+    "titles": ["CSV Import - Tournament › tournament import button visible"],
+    "reason": "The @cicd tournament import test clicks the same button."
+  },
+  {
+    "file": "e2e/dota-lobby/fixed-password.spec.ts",
+    "titles": [
+      "Dota lobby: fixed series password (e2e) › the seeded series password is what a lobby gets after a reset"
+    ],
+    "reason": "Checks the test reset endpoint; the series → event → lobby cascade is covered by this file's @cicd test and backend events/tests/test_lobby_password.py::test_fixed_series_password_reaches_events_and_tournaments."
+  },
+  {
+    "file": "e2e/draft/websocket-toasts.spec.ts",
+    "titles": [
+      "WebSocket Toast Notifications › no toasts from initial_events on first connect"
+    ],
+    "reason": "Covered by the @cicd draft/websocket-reconnect.spec.ts 'no toasts appear from initial_events on reconnect'."
+  },
+  {
+    "file": "e2e/edit-user/dota-tab-positions.spec.ts",
+    "reason": "Position persistence is covered by edit-user/position-persistence.spec.ts and the failing-PATCH toast in the same modal by edit-user/profile-edit.spec.ts (both @cicd)."
+  },
+  {
+    "file": "e2e/events/signup-positions-sync.spec.ts",
+    "reason": "Covered by frontend/app/hooks/__tests__/useSignupProfileInvalidation.test.tsx (drops the Edit Profile query on submitted positions) and syncCurrentUserFromSignup.test.ts."
+  },
+  {
+    "file": "e2e/events/signup-repost-queue.spec.ts",
+    "reason": "Confirmation before queueing is covered by frontend/app/components/events/__tests__/TaskScheduleSection.test.tsx ('signup post confirmation', 409/503 cases); staff-only repost and uncertain delivery by backend app/tests/test_task_schedule.py (test_repost_rejects_nonstaff, test_repost_uncertain_allowed, test_repost_while_active_returns_409_and_keeps_state)."
+  },
+  {
+    "file": "e2e/events/smoke.spec.ts",
+    "titles": [
+      "Events - Detail Page › shows event detail with tabs",
+      "Events - Detail Page › admin sees action buttons for signups_open state",
+      "Events - Detail Page › non-admin does not see admin buttons",
+      "Events - Detail Page › details tab shows tournament info",
+      "Events - Detail Page › tab navigation via URL",
+      "Events - Detail Page › cancel event transitions state",
+      "Events - Signup Flow › player can RSVP for event via UI button",
+      "Events - Signup Flow › admin can approve signup"
+    ],
+    "reason": "Covered by @cicd events specs: cancel by series-cache-sync and signup-records-survive, admin actions by event-staff-permissions and roll-call, RSVP and approval by full-lifecycle and signup-management, detail tabs by event-signup-form and line-order-settings."
+  },
+  {
+    "file": "e2e/leagues/edit-modal.spec.ts",
+    "reason": "Covered by events/edit-league-and-event-fields.spec.ts (opens the league edit modal, saves, validates collisions, delete confirm) and canAdminLeague in frontend/app/lib/tournamentPermissions.test.ts; the Escape and label checks test generic Radix dialog behaviour."
+  },
+  {
+    "file": "e2e/leagues/steam-matches.spec.ts",
+    "reason": "Duplicates leagues/matches.spec.ts (matches tab, match list, Steam linked filter toggle)."
+  },
+  {
+    "file": "e2e/leagues/tabs.spec.ts",
+    "titles": [
+      "League Page - Tab Navigation (e2e) › should load the league page with info tab by default",
+      "League Page - Tab Navigation (e2e) › should navigate to tournaments tab",
+      "League Page - Tab Navigation (e2e) › should navigate to matches tab",
+      "League Page - Tab Navigation (e2e) › should navigate back to info tab",
+      "League Page - Tab Navigation (e2e) › should load correct tab from URL",
+      "League Page - Tab Navigation (e2e) › should display league name in header",
+      "League Page - Tab Navigation (e2e) › should show tournaments count in tab"
+    ],
+    "reason": "The @cicd back/forward test clicks every tab and checks the URL; deep links are covered by leagues/matches.spec.ts and leagues/lobby-bots-tab.spec.ts; tab labels and counts by frontend/app/components/league/__tests__/LeagueTabs.*.test.tsx."
+  },
+  {
+    "file": "e2e/match-stats/modal.spec.ts",
+    "reason": "Half the tests call a test-only endpoint; the modal is covered by frontend/app/components/bracket/modals/__tests__/MatchStatsModal.results.test.tsx and DotaMatchStatsModal.embedded.test.tsx and opened from the bracket by bracket/bracket-match-linking.spec.ts."
+  },
+  {
+    "file": "e2e/mobile/event.spec.ts",
+    "reason": "Overflow on /events/:eventId is checked by mobile/overflow-audit.spec.ts and clipping by layout/routes.spec.ts; the rest asserts CSS breakpoint visibility only."
+  },
+  {
+    "file": "e2e/mobile/navbar.spec.ts",
+    "reason": "Overflow on / is checked by mobile/overflow-audit.spec.ts; the drawer is opened by mobile/changelog-drawer.spec.ts; drawer contents and the logged-out login row by frontend/app/components/navbar/__tests__/MobileNav.test.tsx; the rest is CSS breakpoint visibility."
+  },
+  {
+    "file": "e2e/mobile/tournament.spec.ts",
+    "titles": [
+      "Tournament detail on mobile › breadcrumb is hidden on mobile",
+      "Tournament detail on mobile › no horizontal overflow on players tab",
+      "Tournament detail on mobile › Import CSV button is fully visible (no clipping)",
+      "Tournament detail on mobile › desktop TabsList is hidden, page-nav dropdown is visible"
+    ],
+    "reason": "Overflow and clipping on /tournament/:pk/players are checked by mobile/overflow-audit.spec.ts and layout/routes.spec.ts (375px); breadcrumb and TabsList checks are CSS breakpoint visibility only."
+  },
+  {
+    "file": "e2e/navbar-overlap.spec.ts",
+    "titles": [
+      "Navbar width sweep (#252) › no navbar items overlap: logged-out without preview logins (en)",
+      "Navbar width sweep (#252) › no navbar items overlap: logged-out with preview logins (en)",
+      "Navbar width sweep (#252) › no navbar items overlap: logged-in without preview logins (en)",
+      "Navbar width sweep (#252) › no navbar items overlap: logged-in with preview logins (en)"
+    ],
+    "reason": "Slow width sweep (~11s each); the @cicd logged-in Spanish run with preview logins has the most and longest navbar items, so it fails whenever these would."
+  },
+  {
+    "file": "e2e/navigation.spec.ts",
+    "titles": [
+      "Navigation and Basic Functionality › should be responsive and mobile-friendly",
+      "Navigation and Basic Functionality › should load page assets correctly",
+      "Navigation and Basic Functionality › should have accessibility basics",
+      "Navigation and Basic Functionality › should handle browser back/forward navigation"
+    ],
+    "reason": "Weak generic checks: every route is loaded by layout/routes.spec.ts and mobile/overflow-audit.spec.ts, overflow at 375px by mobile/overflow-audit.spec.ts; the remaining checks (favicon, basic accessibility helper, back/forward) are generic."
+  },
+  {
+    "file": "e2e/org-mmr/admin-claims.spec.ts",
+    "titles": ["Admin Claims Approval › org admin can approve a pending claim"],
+    "reason": "Approval through the Claims tab is covered by org-mmr/claim-approve-org-users.spec.ts and frontend/app/features/claims/__tests__/approveClaim.test.tsx."
+  },
+  {
+    "file": "e2e/org-mmr/tournament-user-membership.spec.ts",
+    "reason": "Covered by backend tournament/tests/test_add_member.py (test_creates_org_user_and_league_user and the tournament-member tests) and the add-player UI by add-user-modal/smoke.spec.ts."
+  },
+  {
+    "file": "e2e/shuffle-draft/full-draft.spec.ts",
+    "titles": [
+      "Shuffle Draft - Full Flow › should navigate to tournament and view teams",
+      "Shuffle Draft - Captain Login Scenarios › should show draft dialog when logged in as current captain"
+    ],
+    "reason": "Covered by this file's @cicd captain pick test, shuffle-draft/tie-resolution.spec.ts and timeout-skip.spec.ts, and captain order by backend draft/tests/test_team_shuffle.py."
+  },
+  {
+    "file": "e2e/tournament/page.spec.ts",
+    "reason": "Only checks /tournament/1 renders its name; tournament pages load in tournaments/discovery, tournament/team-management and layout/routes."
+  },
+  {
+    "file": "e2e/tournament/ui-elements.spec.ts",
+    "reason": "Add player is covered by add-user-modal/smoke.spec.ts, removal by tournament/captain-removal-keeps-played-team.spec.ts and knocked-out-roster-removal.spec.ts; the rest checks test ids exist."
+  },
+  {
+    "file": "e2e/tournament/user.spec.ts",
+    "reason": "Despite its name it only checks /tournament/1 renders; adding users is covered by add-user-modal/smoke.spec.ts and backend tournament/tests/test_add_member.py."
+  },
+  {
+    "file": "e2e/tournaments/form.spec.ts",
+    "reason": "Create and delete are covered by tournaments/discovery.spec.ts ('creating through the modal…', 'created through the API can be found and deleted from its card'), edit by tournament/edit-game-config.spec.ts and frontend/app/components/tournament/create/editForm.test.tsx."
+  }
+]

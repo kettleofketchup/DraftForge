@@ -128,6 +128,9 @@ RUN (addgroup -g 1000 node 2>/dev/null || true) && \
 
 # Copy node_modules from deps-build (this is the only layer affected by package.json)
 COPY --from=deps-build --chown=node:node /app/node_modules /app/node_modules
+# Mount points for the compose named volumes; docker seeds a new volume's owner from these.
+RUN mkdir -p /app/.react-router /app/node_modules/.vite /app/node_modules/.vite-temp && \
+    chown node:node /app/.react-router /app/node_modules/.vite /app/node_modules/.vite-temp
 COPY --chown=node:node package.json package-lock.json /app/
 
 # Set environment variables

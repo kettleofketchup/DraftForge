@@ -7,7 +7,7 @@ import { loginUser } from '../../fixtures/auth';
 import { API_URL } from '../../fixtures/base-url';
 import { getCsrfToken } from '../../fixtures/events';
 
-test('new organization appears in the list without a reload', async ({
+test('@cicd new organization appears in the list without a reload', async ({
   context,
   page,
 }) => {

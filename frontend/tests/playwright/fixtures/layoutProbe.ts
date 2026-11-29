@@ -31,16 +31,26 @@ interface Escape {
   via: 'self' | 'descendant' | 'pointer-events-none-ancestor';
 }
 
+interface Spill {
+  el: string;
+  elKey: string;
+  container: string;
+  sides: string;
+  px: number;
+}
+
 interface StateFinding {
   state: string;
   collisions: Collision[];
   escapes: Escape[];
+  spills: Spill[];
 }
 
 interface StateRecord {
   state: string;
   candidates: number;
   escapeCandidates: number;
+  spillCandidates: number;
   elapsedMs: number;
   settled: 'stable' | 'capped' | 'busy';
   findings: number;
@@ -50,6 +60,7 @@ interface StateRecord {
 interface LayoutLedger {
   candidates: number;
   escapeCandidates: number;
+  spillCandidates: number;
   scrollContainers: number;
   scrollContainersProbed: number;
   statesExercised: string[];
@@ -69,7 +80,19 @@ interface LayoutReport {
   findings: StateFinding[];
   states: StateRecord[];
   ledger: LayoutLedger;
-  debugKeys?: { candidates: string[]; geometricEscapes: string[] };
+  debugKeys?: {
+    candidates: string[];
+    geometricEscapes: string[];
+    spillCandidates: string[];
+  };
+}
+
+interface PaintGeometry {
+  spillOf: (
+    el: Element,
+    opts: { minPx: number; styleOf: (el: Element) => CSSStyleDeclaration },
+  ) => { container: Element; sides: string; px: number } | null;
+  reset: () => void;
 }
 
 interface ProbeConfig {
@@ -84,6 +107,15 @@ interface ProbeConfig {
   baseQuietMs: number;
   states: Array<'scroll'>;
   debugKeys: boolean;
+  /** Measure inside this subtree; null = <body>. Overlays inside it are still skipped. */
+  root: string | null;
+  /** Extra subtrees skipped by every rule. */
+  exclude: string;
+  /** Names the base state (default `base`) and prefixes the scroll states. */
+  statePrefix: string;
+  /** Spill is scroll-invariant, so it is measured at the base state only. */
+  spill: boolean;
+  minSpillPx: number;
 }
 
 /**
@@ -102,6 +134,14 @@ export async function layoutProbeMain(
     '[data-slot=alert-dialog-overlay],[data-slot=alert-dialog-content],' +
     '[data-slot=popover-content],[data-slot=select-content],[data-slot=hover-card-content],' +
     '[data-slot=tooltip-content],[role=dialog],[role=alertdialog]';
+
+  const SKIP = config.exclude ? `${IGNORE},${config.exclude}` : IGNORE;
+  const rootEl: Element =
+    (config.root ? document.querySelector(config.root) : null) ?? document.body;
+  /** A skipped subtree, unless it holds the root: a dialog root is measured inside. */
+  const skipped = (el: Element): boolean =>
+    el.matches(SKIP) && !el.contains(rootEl);
+  const baseName = config.statePrefix || 'base';
 
   const FAR = 1e7;
 
@@ -136,12 +176,16 @@ export async function layoutProbeMain(
     frameOf: Map<Element, Element | null>;
     collisionCandidates: Element[];
     escapeCandidates: Element[];
+    spillCandidates: Element[];
   }
   interface Measurement {
     collisions: Collision[];
     escapes: Escape[];
+    spills: Spill[];
     candidates: number;
     escapeCandidates: number;
+    spillCandidates: number;
+    spillKeys: string[];
     candidateKeys: string[];
     geometricKeys: string[];
     unprobeable: number;
@@ -225,6 +269,7 @@ export async function layoutProbeMain(
   const ledger: LayoutLedger = {
     candidates: 0,
     escapeCandidates: 0,
+    spillCandidates: 0,
     scrollContainers: 0,
     scrollContainersProbed: 0,
     statesExercised: [],
@@ -365,6 +410,7 @@ export async function layoutProbeMain(
     const frameOf = new Map<Element, Element | null>();
     const collisionCandidates: Element[] = [];
     const escapeCandidates: Element[] = [];
+    const spillCandidates: Element[] = [];
     const unclipped: Clip = {
       box: { x1: -FAR, y1: -FAR, x2: FAR, y2: FAR },
       host: null,
@@ -377,10 +423,14 @@ export async function layoutProbeMain(
       ctx: Ctx,
       frame: Element | null,
       colBlocked: boolean,
+      inRoot: boolean,
     ): void => {
       for (let i = 0; i < node.children.length; i += 1) {
         const child = node.children[i];
-        if (child.matches(IGNORE)) continue;
+        const isRoot = child === rootEl;
+        const childIn = inRoot || isRoot;
+        if (!childIn && !child.contains(rootEl)) continue;
+        if (skipped(child)) continue;
         const cs = getComputedStyle(child);
         if (cs.display === 'none' || cs.opacity === '0') continue;
         // visibility:hidden does not paint, but a descendant set back to visible does, so the
@@ -405,6 +455,7 @@ export async function layoutProbeMain(
         // An <svg> is one object: lucide's `X` is two crossing <path>s that would otherwise
         // collide with each other at exactly minOverlapArea.
         if (
+          childIn &&
           bigEnough &&
           !positioned &&
           !colBlocked &&
@@ -412,7 +463,10 @@ export async function layoutProbeMain(
         ) {
           collisionCandidates.push(child);
         }
-        if (bigEnough && own.host !== null) escapeCandidates.push(child);
+        if (childIn && bigEnough && own.host !== null)
+          escapeCandidates.push(child);
+        if (childIn && bigEnough && pos !== 'fixed' && paintable(child, cs))
+          spillCandidates.push(child);
 
         if (isSvg) continue;
 
@@ -430,8 +484,10 @@ export async function layoutProbeMain(
           childFrame,
           // fixed/sticky subtrees ride over content by design. absolute subtrees are walked:
           // two static siblings inside an absolute panel overlapping each other is a real defect,
-          // and the frame check keeps that from becoming cross-layer noise.
-          colBlocked || pos === 'fixed' || pos === 'sticky',
+          // and the frame check keeps that from becoming cross-layer noise. A fixed root (an
+          // open dialog) is the layer being measured.
+          isRoot ? false : colBlocked || pos === 'fixed' || pos === 'sticky',
+          childIn,
         );
       }
     };
@@ -440,8 +496,16 @@ export async function layoutProbeMain(
       { stat: unclipped, abs: unclipped, fix: unclipped },
       null,
       false,
+      rootEl === document.body,
     );
-    return { styleOf, clipOf, frameOf, collisionCandidates, escapeCandidates };
+    return {
+      styleOf,
+      clipOf,
+      frameOf,
+      collisionCandidates,
+      escapeCandidates,
+      spillCandidates,
+    };
   };
 
   const findCollisions = (s: Scan): { hits: Collision[]; keys: string[] } => {
@@ -666,15 +730,65 @@ export async function layoutProbeMain(
     return { hits, geometricKeys, unprobeable };
   };
 
-  const measure = (): Measurement => {
+  const findSpills = (s: Scan): Spill[] => {
+    const paint = (window as unknown as { __layoutPaint?: PaintGeometry })
+      .__layoutPaint;
+    if (!paint) throw new Error('paint geometry is not installed');
+    paint.reset();
+    const styleOf = (el: Element): CSSStyleDeclaration => {
+      let cs = s.styleOf.get(el);
+      if (!cs) {
+        cs = getComputedStyle(el);
+        s.styleOf.set(el, cs);
+      }
+      return cs;
+    };
+    const hits = new Map<
+      Element,
+      { container: Element; sides: string; px: number }
+    >();
+    for (const el of s.spillCandidates) {
+      const h = paint.spillOf(el, { minPx: config.minSpillPx, styleOf });
+      if (h) hits.set(el, h);
+    }
+    const out: Spill[] = [];
+    // One defect per container: descendants of a spilling element spill with it.
+    for (const [el, h] of hits) {
+      let nested = false;
+      for (
+        let p = el.parentElement;
+        p && p !== h.container;
+        p = p.parentElement
+      ) {
+        if (hits.get(p)?.container === h.container) {
+          nested = true;
+          break;
+        }
+      }
+      if (nested) continue;
+      out.push({
+        el: label(el),
+        elKey: key(el),
+        container: label(h.container),
+        sides: h.sides,
+        px: h.px,
+      });
+    }
+    return out;
+  };
+
+  const measure = (withSpill: boolean): Measurement => {
     const s = scan();
     const c = findCollisions(s);
     const e = findEscapes(s);
     return {
       collisions: c.hits,
       escapes: e.hits,
+      spills: withSpill ? findSpills(s) : [],
       candidates: s.collisionCandidates.length,
       escapeCandidates: s.escapeCandidates.length,
+      spillCandidates: s.spillCandidates.length,
+      spillKeys: config.debugKeys ? s.spillCandidates.map(key) : [],
       candidateKeys: c.keys,
       geometricKeys: e.geometricKeys,
       unprobeable: e.unprobeable,
@@ -685,6 +799,7 @@ export async function layoutProbeMain(
   const stateRecords: StateRecord[] = [];
   const debugCandidates = new Set<string>();
   const debugGeometric = new Set<string>();
+  const debugSpill = new Set<string>();
   let docOverflow = 0;
 
   const overBudget = (): boolean => {
@@ -713,34 +828,40 @@ export async function layoutProbeMain(
     // Timers run while settling, so debounced handlers and query retries land first.
     const settled = await settle(
       config.settleCapMs,
-      state === 'base' ? config.baseQuietMs : 0,
+      state === baseName ? config.baseQuietMs : 0,
     );
     timerGate.__layoutFreeze?.();
     let candidates = 0;
     let escapeCandidates = 0;
+    let spillCandidates = 0;
     let restabilised = false;
     let collisions: Collision[] = [];
     let escapes: Escape[] = [];
+    let spills: Spill[] = [];
+    const withSpill = config.spill && state === baseName;
 
     if (settled === 'busy') {
       // Recorded, not measured: a half-rendered page reports boxes nobody could see.
       ledger.statesUnsettled.push(state);
     } else {
-      const first = measure();
+      const first = measure(withSpill);
       candidates = first.candidates;
       escapeCandidates = first.escapeCandidates;
+      spillCandidates = first.spillCandidates;
       collisions = first.collisions;
       escapes = first.escapes;
+      spills = first.spills;
       ledger.unprobeable += first.unprobeable;
       ledger.geometricEscapes += first.geometricKeys.length;
       if (config.debugKeys) {
         for (const k of first.candidateKeys) debugCandidates.add(k);
         for (const k of first.geometricKeys) debugGeometric.add(k);
+        for (const k of first.spillKeys) debugSpill.add(k);
       }
       // Stability window: only findings that survive a re-measure are reported.
-      if (collisions.length + escapes.length > 0) {
+      if (collisions.length + escapes.length + spills.length > 0) {
         await waitMs(config.stabilityMs);
-        const second = measure();
+        const second = measure(withSpill);
         restabilised = true;
         const heldC = new Set(
           second.collisions.map((c) => `${c.keyA} ${c.keyB}`),
@@ -748,26 +869,30 @@ export async function layoutProbeMain(
         const heldE = new Set(second.escapes.map((e) => e.elKey));
         collisions = collisions.filter((c) => heldC.has(`${c.keyA} ${c.keyB}`));
         escapes = escapes.filter((e) => heldE.has(e.elKey));
+        const heldS = new Set(second.spills.map((x) => x.elKey));
+        spills = spills.filter((x) => heldS.has(x.elKey));
       }
       ledger.statesExercised.push(state);
-      if (state === 'base') {
+      if (state === baseName) {
         ledger.candidates = candidates;
         ledger.escapeCandidates = escapeCandidates;
+        ledger.spillCandidates = spillCandidates;
         docOverflow = Math.round(
           document.documentElement.scrollWidth - window.innerWidth,
         );
       }
-      if (collisions.length + escapes.length > 0)
-        findings.push({ state, collisions, escapes });
+      if (collisions.length + escapes.length + spills.length > 0)
+        findings.push({ state, collisions, escapes, spills });
     }
 
     stateRecords.push({
       state,
       candidates,
       escapeCandidates,
+      spillCandidates,
       elapsedMs: Math.round(performance.now() - started),
       settled,
-      findings: collisions.length + escapes.length,
+      findings: collisions.length + escapes.length + spills.length,
       restabilised,
     });
   };
@@ -800,7 +925,9 @@ export async function layoutProbeMain(
     const all = document.body.querySelectorAll('*');
     for (let i = 0; i < all.length; i += 1) {
       const el = all[i];
-      if (el.closest(IGNORE)) continue;
+      if (!rootEl.contains(el) && !el.contains(rootEl)) continue;
+      const layer = el.closest(SKIP);
+      if (layer && !layer.contains(rootEl)) continue;
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       const maxY =
@@ -838,7 +965,7 @@ export async function layoutProbeMain(
       const originX = el.scrollLeft;
       let touched = false;
       for (const fraction of config.scrollFractions) {
-        const state = `scroll:${sc.label}@${fraction}`;
+        const state = `${config.statePrefix ? `${config.statePrefix}+` : ''}scroll:${sc.label}@${fraction}`;
         if (overBudget()) {
           ledger.statesSkipped.push(state);
           continue;
@@ -858,7 +985,9 @@ export async function layoutProbeMain(
     }
   };
 
-  await runState('base');
+  if (config.root && !document.querySelector(config.root))
+    throw new Error(`layout probe root ${config.root} is not in the document`);
+  await runState(baseName);
   if (config.states.indexOf('scroll') !== -1) await scrollWalk();
 
   const globals = window as unknown as { __layoutDeferred?: number };
@@ -875,6 +1004,7 @@ export async function layoutProbeMain(
     report.debugKeys = {
       candidates: Array.from(debugCandidates),
       geometricEscapes: Array.from(debugGeometric),
+      spillCandidates: Array.from(debugSpill),
     };
   }
   return report;

@@ -117,13 +117,14 @@ slot URL (`DF_BASE_URL`), flushes the test Redis, then runs `npx playwright test
 
 ```bash
 just test::pw::run <args>       # npx playwright test <args> against this slot
-just test::pw::headless [args]  # chromium, herodraft and events-sequential projects
+just test::pw::headless [args]  # chromium, then herodraft and the *-sequential projects (they run even when chromium fails)
 just test::pw::ui | debug | report | install
 just test::pw::spec <name>      # Spec files by name (roll-call), path (events/roll-call) or directory (events), --no-deps; else every spec whose path contains it
 just test::pw::grep '<title>'   # Tests whose title matches, --no-deps
 just test::pw::navigation | tournament | draft | bracket | league | herodraft | all
 just test::pw::cicd             # @cicd tests across every project
 just test::pw::cicd-chromium --shard=1/4   # CI shard runners (also cicd-mobile, cicd-herodraft, cicd-events, cicd-dota-lobby, cicd-org-features)
+just test::pw::cicd-coverage    # Fail if an e2e test runs in no CI job and is not in cicd-exclusions.json
 ```
 
 ### Environment Management

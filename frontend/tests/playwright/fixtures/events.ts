@@ -11,7 +11,8 @@
  *   (rank_status="never", battle_cup_tier=5), event_player_no_profile
  */
 
-import type { BrowserContext } from '@playwright/test';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { loginAdmin } from './auth';
 import { API_URL } from './base-url';
 import { isCsrfCookie } from './cookies';
 
@@ -122,6 +123,70 @@ export async function getEventsTestData(
     altLeaguePk: seed.alt_league_pk,
     altLeagueName: seed.alt_league_name,
   };
+}
+
+/**
+ * Throwaway Events Test Org events start with this; resetEventsData deletes
+ * them. Matches E2E_TEMP_EVENT_PREFIX in backend/tests/data/organizations.py.
+ */
+export const E2E_TEMP_EVENT_PREFIX = 'E2E Temp ';
+
+export function tempEventName(label: string): string {
+  return `${E2E_TEMP_EVENT_PREFIX}${label}`;
+}
+
+/**
+ * Events a spec creates, deleted (with their tournaments) by `flush` from an
+ * afterEach/afterAll so they never outlive the run.
+ */
+export class CreatedEvents {
+  private ids = new Set<number>();
+  private pending: Promise<void>[] = [];
+
+  add(id: number): void {
+    this.ids.add(id);
+  }
+
+  /** Records events the page creates through POST /api/events/ (UI forms). */
+  track(page: Page): void {
+    page.on('response', (resp) => {
+      if (
+        resp.request().method() !== 'POST' ||
+        resp.status() !== 201 ||
+        new URL(resp.url()).pathname !== '/api/events/'
+      )
+        return;
+      this.pending.push(
+        resp.json().then(
+          (body: { id: number }) => this.add(body.id),
+          () => undefined,
+        ),
+      );
+    });
+  }
+
+  async flush(browser: Browser): Promise<void> {
+    await Promise.all(this.pending.splice(0));
+    if (!this.ids.size) return;
+    const ids = [...this.ids];
+    this.ids.clear();
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      await loginAdmin(context);
+      const csrf = await getCsrfToken(context);
+      for (const id of ids) {
+        const resp = await context.request.delete(
+          `${API_URL}/events/${id}/?confirm=true`,
+          { headers: { 'X-CSRFToken': csrf } },
+        );
+        if (resp.status() !== 204 && resp.status() !== 404) {
+          throw new Error(`Delete event ${id}: ${resp.status()}`);
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 /** Reset events data to clean state via backend test endpoint. */
