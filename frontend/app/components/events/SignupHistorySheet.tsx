@@ -91,7 +91,7 @@ export function SignupHistorySheet({
             {user ? DisplayName(user) : null}
           </SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto">
           {user && (
             <SignupHistorySection
               eventId={eventId}
