@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { organizationQueryKey } from '~/components/organization/hooks/useOrganization';
+import { discordPermissionKeys } from '~/features/discord-permissions/queryKeys';
 import { discordConnectKeys } from '../queries';
 import { useDiscordConnectResult } from '../useDiscordConnectResult';
 
@@ -73,6 +74,52 @@ describe('useDiscordConnectResult', () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: discordConnectKeys.botStatus(4),
     });
+  });
+
+  it('opens server management after an upgrade and refreshes only its checks', async () => {
+    const { invalidate, qc } = renderAt(
+      '/organizations/4?settings=discord&discord=connected&tier=server_management',
+    );
+    const management = discordPermissionKeys.management(1, 4, 'g', null);
+    const otherOrg = discordPermissionKeys.management(1, 5, 'g', null);
+    const orgScope = [
+      'discordPermissions',
+      1,
+      { kind: 'org', orgId: 4, guildId: 'old' },
+      'draft',
+    ];
+    qc.setQueryData(management, { checks: [] });
+    qc.setQueryData(otherOrg, { checks: [] });
+    qc.setQueryData(['discordServerManagement', 'config', 1, 4], { ok: true });
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Server management granted'),
+    );
+    expect(search).toBe('?settings=discord-server-management');
+    await waitFor(() =>
+      expect(qc.getQueryState(management)?.data).toBeUndefined(),
+    );
+    expect(qc.getQueryState(otherOrg)?.data).toEqual({ checks: [] });
+    expect(qc.getQueryState(orgScope)?.data).toEqual({ checks: [] });
+    expect(qc.getQueryState(orgScope)?.isInvalidated).toBe(false);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['discordServerManagement'],
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: organizationQueryKey(4),
+    });
+  });
+
+  it('explains a failed code exchange', async () => {
+    renderAt(
+      '/organizations/4?settings=discord&discord=error&reason=exchange_failed',
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("didn't confirm which server"),
+      ),
+    );
   });
 
   it('explains a known failure reason', async () => {

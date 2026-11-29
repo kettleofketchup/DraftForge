@@ -96,6 +96,25 @@ def snapshot_key(token_fp: str, guild_id: str, kind: str) -> str:
     return f"discord_perm:{SNAPSHOT_KEY_VERSION}:{token_fp}:{guild_id}:{kind}"
 
 
+FIXTURE_TOKEN_FP = "test-fixture-v1"
+GUILD_SNAPSHOT_KINDS: tuple[str, ...] = ("guild", "member", "channels")
+
+
+def token_fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()[:12]
+
+
+def invalidate_guild_snapshots(guild_id: str) -> None:
+    fingerprints = [token_fingerprint(settings.DISCORD_BOT_TOKEN or "")]
+    if settings.TEST:
+        fingerprints.append(FIXTURE_TOKEN_FP)
+    for fp in fingerprints:
+        cache.set(f"discord_perm_generation:{fp}:{guild_id}", uuid4().hex, timeout=60)
+        cache.delete_many(
+            [snapshot_key(fp, guild_id, kind) for kind in GUILD_SNAPSHOT_KINDS]
+        )
+
+
 def _id(value: Any) -> str:
     if not isinstance(value, str) or not _ID.fullmatch(value):
         raise ValueError("Invalid snowflake")
@@ -234,15 +253,13 @@ class SnapshotReader:
         self.deadline: float = time.monotonic() + min(15.0, budget_s)
         self.read_timeout_s: float = min(5.0, read_timeout_s)
         self.token_fp: str = (
-            "test-fixture-v1"
+            FIXTURE_TOKEN_FP
             if isinstance(source, FixtureSource)
-            else hashlib.sha256(
-                (
-                    source.token
-                    if isinstance(source, RestSource)
-                    else settings.DISCORD_BOT_TOKEN
-                ).encode()
-            ).hexdigest()[:12]
+            else token_fingerprint(
+                source.token
+                if isinstance(source, RestSource)
+                else settings.DISCORD_BOT_TOKEN
+            )
         )
         self.refresh_state: Literal["fresh", "cached", "coalesced", "throttled"] = (
             "fresh"
