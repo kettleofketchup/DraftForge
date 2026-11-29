@@ -116,7 +116,7 @@ slot URL (`DF_BASE_URL`), flushes the test Redis, then runs `npx playwright test
 
 ```bash
 just test::pw::run <args>       # npx playwright test <args> against this slot
-just test::pw::headless [args]  # chromium, herodraft and events-sequential projects
+just test::pw::headless [args]  # chromium, then herodraft and the *-sequential projects (they run even when chromium fails)
 just test::pw::ui | debug | report | install
 just test::pw::spec <name>      # Spec files by name (roll-call), path (events/roll-call) or directory (events), --no-deps; else every spec whose path contains it
 just test::pw::grep '<title>'   # Tests whose title matches, --no-deps
