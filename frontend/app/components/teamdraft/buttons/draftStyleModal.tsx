@@ -360,7 +360,7 @@ export const DraftStyleModal: React.FC<DraftStyleModalProps> = ({
                   setSelectedStyle(value as 'snake' | 'normal' | 'shuffle')
                 }
               >
-                <SelectTrigger className="w-full !h-auto py-3 !whitespace-normal [&_[data-slot=select-value]]:!line-clamp-none ring-1 ring-primary/30 border-primary/20 hover:ring-primary/50">
+                <SelectTrigger className="w-full !h-auto py-3 !whitespace-normal [&_[data-slot=select-value]]:!line-clamp-none inset-ring inset-ring-primary/30 border-primary/20 hover:inset-ring-primary/50">
                   <SelectValue placeholder="Select draft style" />
                 </SelectTrigger>
                 <SelectContent>
