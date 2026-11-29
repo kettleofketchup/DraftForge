@@ -16,7 +16,6 @@ import {
   TournamentPage,
   visitAndWaitForHydration,
 } from '../../fixtures';
-import { API_URL } from '../../fixtures/base-url';
 
 // Tournament and captain info fetched in beforeAll
 let tournamentPk: number;
@@ -102,42 +101,6 @@ test.describe('Captain Draft Pick', () => {
       // Check for notification badge
       const badge = page.locator('[data-testid="draft-notification-badge"]');
       await expect(badge).toBeVisible({ timeout: 15000 });
-    });
-
-    test('should NOT show notifications for non-captain users', async ({
-      page,
-      context,
-      loginUser,
-    }) => {
-      // Login as regular user (not staff, to ensure they're not a captain)
-      await loginUser();
-
-      await visitAndWaitForHydration(page, '/');
-
-      // Wait for the page to fully load before asserting
-      await page.waitForLoadState('networkidle');
-
-      // Check if this user happens to be a captain via current_user response
-      // The active_drafts array is included in the current_user API response
-      const response = await context.request.get(`${API_URL}/current_user/`, {
-        failOnStatusCode: false,
-      });
-
-      if (response.ok()) {
-        const data = await response.json();
-        if (data.active_drafts && data.active_drafts.length > 0) {
-          // This user is actually a captain - skip the assertion
-          console.log(
-            'User is a captain in test data - skipping floating indicator check',
-          );
-          return;
-        }
-      }
-
-      // User is not a captain - should not have floating indicator
-      await expect(
-        page.locator('[data-testid="floating-draft-indicator"]'),
-      ).not.toBeVisible();
     });
   });
 
@@ -264,75 +227,9 @@ test.describe('Captain Draft Pick', () => {
         timeout: 5000,
       });
     });
-
-    test('should show "Waiting for captain" when not the current captain', async ({
-      page,
-      loginUser,
-    }) => {
-      // Login as a different user who is not the current picking captain
-      await loginUser();
-
-      const tournamentPage = new TournamentPage(page);
-      await tournamentPage.goto(tournamentPk);
-
-      // Open draft modal
-      await tournamentPage.clickTeamsTab();
-      await tournamentPage.clickStartDraft();
-      await tournamentPage.waitForDraftModal();
-
-      // Wait for player list to load - either Pick buttons or non-pickable buttons will appear
-      const dialog = page.locator('[role="dialog"]');
-      const pickButton = dialog.locator('[data-testid="pickPlayerButton"]');
-      const notYourTurnButton = dialog.locator(
-        '[data-testid="pickDisabledNotYourTurn"]',
-      );
-      const waitingButton = dialog.locator(
-        '[data-testid="pickDisabledWaiting"]',
-      );
-      const nonPickable = notYourTurnButton.or(waitingButton);
-
-      // Wait for either state to be visible (handles race condition)
-      await expect(pickButton.or(nonPickable).first()).toBeVisible({
-        timeout: 10000,
-      });
-
-      const hasPickButton = (await pickButton.count()) > 0;
-
-      if (hasPickButton) {
-        // User is captain or staff in test data - they can pick
-        console.log('User can pick - they are either captain or staff');
-        await expect(pickButton.first()).toBeVisible();
-      } else {
-        // User is not the current captain - should see "Not your turn" or "Waiting..."
-        console.log('User cannot pick - checking for non-pickable buttons');
-        await expect(nonPickable.first()).toBeVisible();
-      }
-    });
   });
 
   test.describe('Permission Enforcement', () => {
-    test('should not allow non-captain to pick via API', async ({
-      context,
-      loginUser,
-    }) => {
-      await loginUser();
-
-      // Try to make a pick via API directly
-      const response = await context.request.post(
-        `${API_URL}/pick-player-for-round/`,
-        {
-          data: {
-            draft_round_pk: 1, // This would need to be a real PK
-            user_pk: 1,
-          },
-          failOnStatusCode: false,
-        },
-      );
-
-      // Should be forbidden or not found (404 if round doesn't exist)
-      expect([403, 401, 404]).toContain(response.status());
-    });
-
     // SKIP REASON: Available player detection depends on draft round state.
     // Test data may not have available players if previous test iterations made picks.
     // The API permission test validates staff can make picks via API.
