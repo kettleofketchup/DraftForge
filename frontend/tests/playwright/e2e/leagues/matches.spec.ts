@@ -11,23 +11,22 @@
 
 import { expect, getFirstLeague, LeaguePage, test } from '../../fixtures';
 
-// Will be set dynamically in beforeAll
 let testLeagueId: number;
 
-test.describe('League Page - Matches Tab (e2e)', () => {
-  test.beforeAll(async ({ browser }) => {
-    // Get the first available league dynamically
-    const context = await browser.newContext({ ignoreHTTPSErrors: true });
-    const league = await getFirstLeague(context);
-    if (!league) {
-      throw new Error(
-        'No leagues found in database. Run just db::populate::all first.',
-      );
-    }
-    testLeagueId = league.pk;
-    await context.close();
-  });
+// File level, so every describe gets the league even when it runs alone in a worker.
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const league = await getFirstLeague(context);
+  if (!league) {
+    throw new Error(
+      'No leagues found in database. Run just db::populate::all first.',
+    );
+  }
+  testLeagueId = league.pk;
+  await context.close();
+});
 
+test.describe('League Page - Matches Tab (e2e)', () => {
   test.beforeEach(async ({ loginAdmin }) => {
     await loginAdmin();
   });
@@ -118,8 +117,7 @@ test.describe('League Page - Matches Tab (e2e)', () => {
   });
 });
 
-// Skip: Flaky - league page loading can timeout (30s) due to slow API response under load
-test.describe.skip('League Match Card (e2e)', () => {
+test.describe('League Match Card (e2e)', () => {
   test.beforeEach(async ({ page, loginAdmin }) => {
     await loginAdmin();
     const leaguePage = new LeaguePage(page);
@@ -129,8 +127,10 @@ test.describe.skip('League Match Card (e2e)', () => {
   test('should display match cards if matches exist', async ({ page }) => {
     const leaguePage = new LeaguePage(page);
 
-    // Wait for page content to load
-    await page.waitForLoadState('networkidle');
+    // The heading renders once the matches request settles.
+    await expect(
+      page.locator('[data-testid="league-matches-heading"]'),
+    ).toBeVisible();
 
     const matchCardCount = await leaguePage.getMatchCardCount();
 
