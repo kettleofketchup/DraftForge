@@ -173,7 +173,7 @@ class SignupProcessingTests(EventTestCase):
 
     def test_check_requirements_reads_orguser(self):
         """check_requirements uses OrgUser.has_active_dota_mmr, not CustomUser."""
-        from events.services import check_requirements
+        from events.signups.requirements import check_requirements
         from org.models import OrgUser
 
         self.event.require_mmr_verified = True
@@ -192,7 +192,7 @@ class SignupProcessingTests(EventTestCase):
 
     def test_check_requirements_screenshot_missing_blocks_approval(self):
         """Screenshot required + missing -> check_requirements returns False."""
-        from events.services import check_requirements
+        from events.signups.requirements import check_requirements
         from org.models import OrgUser
         from org.models_profiles import PlayerDotaProfile
 
@@ -214,7 +214,7 @@ class SignupProcessingTests(EventTestCase):
 
     def test_check_requirements_screenshot_present_allows_approval(self):
         """Screenshot required + present -> check_requirements returns True."""
-        from events.services import check_requirements
+        from events.signups.requirements import check_requirements
         from org.models import OrgUser
         from org.models_profiles import PlayerDotaProfile
 
@@ -240,7 +240,7 @@ class SignupProcessingTests(EventTestCase):
 
     def test_check_requirements_disallowed_rank_type(self):
         """Disallowed rank type -> check_requirements returns False."""
-        from events.services import check_requirements
+        from events.signups.requirements import check_requirements
         from org.models import OrgUser
         from org.models_profiles import PlayerDotaProfile
 

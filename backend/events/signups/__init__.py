@@ -3,9 +3,13 @@
 - admission: self-serve signup admission and refusal messages.
 - capacity: seat counts and the event row lock.
 - history: signup history reduction and cursors.
+- input: the profile fields a signup form writes (web and Discord).
 - ledger: the signup ledger (actors, means, record_signup_change).
 - line: the signup line (order, waitlist rank, place restore).
 - line_backfill: line backfill and waitlist realignment for migrations and commands.
 - overrides: staff overrides and staff reasons.
+- recording: how a signup step is written to the ledger.
+- reread: cache-bypassing reads before a locked signup step.
+- requirements: requirement checks and a new signup's starting status.
 - window: which tournaments have user signups open.
 """

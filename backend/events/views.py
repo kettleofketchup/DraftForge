@@ -139,7 +139,6 @@ from events.services import (
     OccurrenceCollision,
     SignupRecordsConflict,
     SignupRecordsPermissionError,
-    apply_signup_input,
     approve_signup,
     cancel_event,
     cancel_signup,
@@ -178,6 +177,7 @@ from events.signups.history import (
     history_after_q,
     signup_history_queryset,
 )
+from events.signups.input import apply_signup_input
 from events.signups.ledger import SignupActor
 from events.signups.overrides import parse_override_request, parse_staff_reason
 from events.signups.registration import is_registered_for_event

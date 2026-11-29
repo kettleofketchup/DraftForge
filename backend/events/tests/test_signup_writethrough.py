@@ -16,7 +16,8 @@ from events.constants import SignupStatus
 from events.eligibility import claim_friend_id
 from events.models import Event, EventSignup
 from events.schemas import SignupInputPatch
-from events.services import _create_signup, apply_signup_input, process_rsvp
+from events.services import _create_signup, process_rsvp
+from events.signups.input import apply_signup_input
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.membership import resolve_or_create_org_user
@@ -120,7 +121,7 @@ class SignupWritethroughInvariantsTest(SignupWritethroughTest):
 
     def test_signup_input_rolls_back_with_the_signup(self):
         with patch(
-            "events.services.invalidate_after_commit",
+            "events.signups.input.invalidate_after_commit",
             side_effect=RuntimeError("boom"),
         ):
             with self.assertRaises(RuntimeError):

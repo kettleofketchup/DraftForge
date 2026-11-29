@@ -8,7 +8,6 @@ from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
 from events.models import SignupLedgerEntry
 from events.services import (
     _promote_from_waitlist,
-    _staff_or_system_actor,
     approve_signup,
     cancel_signup,
     process_rsvp,
@@ -18,6 +17,7 @@ from events.services import (
     unconfirm_signup,
 )
 from events.signups.ledger import SignupActor
+from events.signups.recording import _staff_or_system_actor
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 

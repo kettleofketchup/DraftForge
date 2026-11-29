@@ -576,7 +576,7 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
         event, seated = self._seated_event(waitlisted=2)
         before = {s.pk: s.status for s in EventSignup.objects.filter(event=event)}
         with patch(
-            "events.services.record_signup_change",
+            "events.signups.recording.record_signup_change",
             side_effect=RuntimeError("ledger down"),
         ):
             with self.assertRaises(RuntimeError):

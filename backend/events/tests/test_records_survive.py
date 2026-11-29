@@ -360,7 +360,7 @@ class CancellationRecordsTest(EventTestCase):
                     return record_signup_change(**kwargs)
 
                 target = (
-                    "events.services.record_signup_change"
+                    "events.signups.recording.record_signup_change"
                     if failure == "ledger"
                     else "events.services.standing.on_event_closed"
                 )

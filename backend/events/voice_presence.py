@@ -37,9 +37,9 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
 )
 from events.ready_check_core import ACCEPTING_PHASES
-from events.services import _record_leaf
 from events.signups.ledger import SignupActor, snapshot
 from events.signups.line import waitlist_rank
+from events.signups.recording import _record_leaf
 from telemetry.logging import get_logger
 
 __all__ = [

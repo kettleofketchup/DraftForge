@@ -1,32 +1,27 @@
 import calendar
 import datetime
-import re
 from collections.abc import Collection, Sequence
 from datetime import timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
-from app.models import CustomUser, GameType
+from app.models import CustomUser
 from discordbot.models import DiscordEvent, DiscordMessageLog
-from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
 from events import discord as events_discord
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
     EVENT_RESTART_TRANSITIONS,
     EVENT_STATE_TRANSITIONS,
-    ActorRole,
     Commitment,
     EventState,
     RepeatFrequency,
     SignupAction,
-    SignupMeans,
     SignupOpenMode,
     SignupStatus,
     SignupType,
@@ -34,14 +29,10 @@ from events.constants import (
 from events.discord import notify_create_discord_event, notify_new_event
 from events.discord.gates import repeater_generates
 from events.eligibility import (
-    EligibilityResult,
-    claim_friend_id,
     clear_eligibility,
     eligibility_values,
     evaluate_signup,
-    refresh_unmet_requirements,
     stamp_eligibility,
-    validate_friend_id,
 )
 from events.lobby_password import (
     log_lobby_password_changed,
@@ -84,7 +75,7 @@ from events.roster import (
     start_phase,
     team_bound_user_pks,
 )
-from events.schemas import DotaModalConfig, SignupSnapshot
+from events.schemas import SignupSnapshot
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS, apply_signup_open_policy
 from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.signups.capacity import (
@@ -114,63 +105,31 @@ from events.signups.overrides import (
     check_overrides,
     org_override_settings,
 )
+from events.signups.recording import (
+    _by_member,
+    _ranked_snapshot,
+    _record_leaf,
+    _require_reason,
+    _staff_or_system_actor,
+)
+from events.signups.requirements import _decide_signup_status
+from events.signups.reread import _reread_event, _reread_signup
 from events.tasks import delete_discord_scheduled_event
 from lobby.passwords import PasswordMode
 from org.membership import resolve_or_create_org_user
 from org.mmr import game_for_event
 from org.mmr_official import apply_official_org_mmr
-from org.models import OrgUser
-from org.models_profiles import PlayerDotaProfile
 from org.permissions import has_org_admin_access
 from org.standing import api as standing
 from org.standing.cache import StandingCache
 from telemetry.logging import get_logger
 from tournament.models import Tournament
-from user.models import PositionsModel
 
 if TYPE_CHECKING:
     from discordbot.models import DiscordEvent
-    from events.schemas import SignupInputPatch
 
 logger = get_logger(__name__)
 log = get_logger(__name__)
-
-
-RANK_STATUS_DISALLOWED_MESSAGES = {
-    "active": "This event does not accept active MMR signups.",
-    "previous": "This event does not accept previous-rank signups.",
-    "never": "This event does not accept Battle Cup–only signups.",
-}
-
-SCREENSHOT_URL_RE = re.compile(r"^https?://.+\.(png|jpe?g|webp)(\?.*)?$", re.IGNORECASE)
-SCREENSHOT_BAD_URL_MESSAGE = "Screenshot must be a direct .png/.jpg/.jpeg/.webp URL."
-
-
-def clear_signup_dedup_state(event_id: int) -> dict[str, int]:
-    return clear_signup_success_gates(event_id)
-
-
-def _validate_screenshot_url(url: str | None) -> None:
-    if url and not SCREENSHOT_URL_RE.match(url):
-        raise ValidationError(SCREENSHOT_BAD_URL_MESSAGE, code="screenshot_bad_url")
-
-
-def check_requirements(event: Event, user: CustomUser) -> bool:
-    """Check if user meets event confirmation requirements."""
-    return evaluate_signup(event, user, for_staff_placement=True).clean
-
-
-def _decide_signup_status(event: Event, result: EligibilityResult) -> SignupStatus:
-    """Status for a signup taking a seat. Auto-approve events approve (or
-    confirm) eligible players and hold the rest for staff; manual-approval
-    events leave everyone at RSVP."""
-    if not event.auto_approve:
-        return SignupStatus.RSVP
-    if result.approval or result.blocking:
-        return SignupStatus.PENDING_APPROVAL
-    if event.auto_confirm:
-        return SignupStatus.CONFIRMED
-    return SignupStatus.APPROVED
 
 
 def _log_kept_on_team(
@@ -568,154 +527,6 @@ def decline_signup(
     return existing
 
 
-def apply_signup_input(
-    *, org_user: "OrgUser", event: Event, patch: "SignupInputPatch"
-) -> "PlayerDotaProfile | None":
-    """Idempotently write any provided fields onto the OrgUser's PlayerDotaProfile.
-
-    Used by both the web `/signup/` endpoint and the Discord adapters so the
-    write path is identical. Per-field branches:
-      - steam_account_id: validate_friend_id (digits, range, site-wide
-        uniqueness, never replaces a set ID), then fills an empty
-        CustomUser.steam_account_id.
-      - positions: priorities dict or list[int] of roles; writes pos_1..pos_5
-        booleans and CustomUser.positions priorities.
-      - rank_status: validated against event.allow_* flags on Dota events.
-      - rank_medal, battle_cup_tier: written as-is.
-      - rank_screenshot, battlecup_screenshot: URL shape validated, then written.
-
-    Contract:
-      - Fields not in `patch` are not touched (partial-patch semantics).
-      - Multiple calls with the same `patch` are safe (idempotent).
-      - Returns the PlayerDotaProfile when `patch` had any set fields, or
-        None if `patch` was empty.
-      - Cacheops invalidation is registered via invalidate_after_commit,
-        which schedules via transaction.on_commit when a transaction is
-        active and fires immediately otherwise. Do NOT wrap in an outer
-        transaction.on_commit.
-    """
-    set_fields = patch.model_dump(exclude_unset=True)
-    if not set_fields:
-        return None
-
-    user = org_user.user
-    if "steam_account_id" in set_fields:
-        validate_friend_id(set_fields["steam_account_id"], user)
-    profile, _ = PlayerDotaProfile.objects.get_or_create(org_user=org_user)
-    if "positions" in set_fields:
-        # Two accepted input shapes (normalized to per-role priorities here):
-        #   - dict {carry, mid, offlane, soft_support, hard_support} each 0..5
-        #     (web modal — preserves real user-picked priorities)
-        #   - list[int] in {1..5} (Discord adapter): slot order encodes
-        #     priority. The Discord UI presents three sequential Selects
-        #     ("1st choice / 2nd choice / 3rd choice") that emit role numbers
-        #     in the order picked, e.g. [1, 3, 5] means "carry is 1st pick,
-        #     offlane is 2nd, hard support is 3rd". We map list index + 1 →
-        #     priority (Favorite → Can play → If team needs → I would rather
-        #     not → Least Favorite), capping at 5. Duplicate role numbers
-        #     keep their earliest slot.
-        # Mapping role → pos_N: carry=1, mid=2, offlane=3, soft_support=4,
-        # hard_support=5. PlayerDotaProfile.pos_N stays binary; the priorities
-        # land on CustomUser.positions (PositionsModel).
-        raw = set_fields["positions"]
-        if isinstance(raw, dict):
-            priorities = {
-                "carry": int(raw.get("carry", 0) or 0),
-                "mid": int(raw.get("mid", 0) or 0),
-                "offlane": int(raw.get("offlane", 0) or 0),
-                "soft_support": int(raw.get("soft_support", 0) or 0),
-                "hard_support": int(raw.get("hard_support", 0) or 0),
-            }
-        else:
-            _ROLE_BY_NUM = {
-                1: "carry",
-                2: "mid",
-                3: "offlane",
-                4: "soft_support",
-                5: "hard_support",
-            }
-            priorities = {
-                "carry": 0,
-                "mid": 0,
-                "offlane": 0,
-                "soft_support": 0,
-                "hard_support": 0,
-            }
-            for slot_idx, role_num in enumerate(raw or []):
-                role = _ROLE_BY_NUM.get(role_num)
-                if role and priorities[role] == 0:
-                    priorities[role] = min(slot_idx + 1, 5)
-
-        profile.pos_1 = priorities["carry"] > 0
-        profile.pos_2 = priorities["mid"] > 0
-        profile.pos_3 = priorities["offlane"] > 0
-        profile.pos_4 = priorities["soft_support"] > 0
-        profile.pos_5 = priorities["hard_support"] > 0
-
-        # Write priorities to the user's main PositionsModel so the
-        # edit-profile page reflects them. Auto-create the row if missing
-        # (matches CustomUser.save() default).
-        user_positions = user.positions
-        if user_positions is None:
-            user_positions = PositionsModel.objects.create()
-            user.positions = user_positions
-        changed = False
-        for role, rating in priorities.items():
-            if getattr(user_positions, role) != rating:
-                setattr(user_positions, role, rating)
-                changed = True
-        if changed:
-            user_positions.save(
-                update_fields=[
-                    "carry",
-                    "mid",
-                    "offlane",
-                    "soft_support",
-                    "hard_support",
-                ]
-            )
-            invalidate_after_commit(user_positions, user)
-    if "rank_status" in set_fields:
-        status = set_fields["rank_status"]
-        if event.game_type == GameType.DOTA2 and not DotaModalConfig.from_event(
-            event
-        ).allows_rank_status(status):
-            raise ValidationError(
-                RANK_STATUS_DISALLOWED_MESSAGES[status],
-                code="rank_status_disallowed",
-            )
-        profile.declare_rank(status)
-
-    if "rank_medal" in set_fields:
-        profile.rank_medal = set_fields["rank_medal"] or ""
-
-    if "battle_cup_tier" in set_fields:
-        profile.battle_cup_tier = set_fields["battle_cup_tier"]
-
-    if "rank_screenshot" in set_fields:
-        _validate_screenshot_url(set_fields["rank_screenshot"])
-        profile.rank_screenshot = set_fields["rank_screenshot"] or ""
-
-    if "battlecup_screenshot" in set_fields:
-        _validate_screenshot_url(set_fields["battlecup_screenshot"])
-        profile.battlecup_screenshot = set_fields["battlecup_screenshot"] or ""
-
-    if "steam_account_id" in set_fields:
-        claim_friend_id(user, set_fields["steam_account_id"], event=event)
-    profile.save()
-    invalidate_after_commit(profile, org_user, event)
-    refresh_unmet_requirements(org_user)
-    log.info(
-        "signup_input_applied",
-        system="events",
-        subsystem="services",
-        set_fields=list(set_fields.keys()),
-        profile_id=profile.pk,
-        org_user_id=org_user.pk,
-    )
-    return profile
-
-
 @transaction.atomic
 def staff_add_signup(
     event: Event,
@@ -761,66 +572,6 @@ APPROVABLE_STATUSES = [
     SignupStatus.PENDING_APPROVAL,
     SignupStatus.WAITLISTED,
 ]
-
-
-def _reread_event(event: Event) -> Event:
-    # The caller's instance can come from cacheops and be stale.
-    return Event.objects.nocache().get(pk=event.pk)
-
-
-def _reread_signup(signup: EventSignup) -> None:
-    signup.refresh_from_db(
-        from_queryset=EventSignup.objects.nocache().select_related(
-            "event", "user__base_profile"
-        )
-    )
-
-
-def _require_reason(
-    signup: EventSignup,
-    *,
-    actor: SignupActor,
-    action: SignupAction,
-    reason: str,
-) -> str:
-    return require_staff_reason(
-        event_id=signup.event_id,
-        policy=signup.event.staff_reason_policy,
-        actor=actor,
-        subject_id=signup.user_id,
-        action=action,
-        from_status=signup.status,
-        reason=reason,
-    )
-
-
-def _record_leaf(
-    signup: EventSignup,
-    *,
-    event: Event,
-    actor: SignupActor,
-    action: SignupAction,
-    before: SignupSnapshot | None,
-    after: SignupSnapshot | None = None,
-    extra: dict[str, Any] | None = None,
-    reason: str = "",
-    rules_overridden: Sequence[str] = (),
-    correlation_id: str = "",
-    caused_by: SignupLedgerEntry | None = None,
-) -> SignupLedgerEntry:
-    return record_signup_change(
-        event=event,
-        subject=signup.user,
-        actor=actor,
-        action=action,
-        signup=signup,
-        before=before,
-        after=after or snapshot(signup, extra=extra),
-        reason=reason,
-        rules_overridden=rules_overridden,
-        caused_by=caused_by,
-        correlation_id=correlation_id,
-    )
 
 
 @transaction.atomic
@@ -1001,20 +752,6 @@ def cancel_signup(
     invalidate_after_commit(signup, signup.event)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
-
-
-def _ranked_snapshot(signup: EventSignup) -> SignupSnapshot:
-    return snapshot(signup, waitlist_rank=waitlist_rank(signup))
-
-
-def _by_member(actor: SignupActor) -> bool:
-    return actor.role == ActorRole.MEMBER
-
-
-def _staff_or_system_actor(user: CustomUser | None) -> SignupActor:
-    if user is None:
-        return SignupActor.system()
-    return SignupActor(user=user, role=ActorRole.STAFF, means=SignupMeans.WEB)
 
 
 def _promote_one(

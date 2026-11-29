@@ -681,7 +681,7 @@ class ConfirmReasonThreadingTest(StaffReasonPolicyTestBase):
             ("rc_closed", self._closed_setup, True),
         ]
         with (
-            mock.patch("events.services.require_staff_reason", shared),
+            mock.patch("events.signups.recording.require_staff_reason", shared),
             mock.patch("events.ready_check.require_staff_reason", shared),
         ):
             for name, setup, via_rc in paths:
