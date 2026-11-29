@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
-GROUPS = ("app", "migrations-draft", "migrations-user", "rest")
+GROUPS = ("app", "rest")
 
 
 def discovered_modules() -> set[str]:
@@ -54,30 +54,7 @@ def test_groups_partition_discovered_modules() -> None:
     assert covered == discovered
 
 
-def test_org_and_user_migration_tests_in_migrations_user() -> None:
-    discovered = discovered_modules()
-    user = group_modules("migrations-user", discovered)
-    draft = group_modules("migrations-draft", discovered)
-    expected = {
-        m
-        for m in discovered
-        if m.split(".")[0] in {"org", "user"} and "migration" in m.split(".")[-1]
-    }
-    assert {
-        "org.tests.test_organization_move_migration",
-        "user.tests.test_migration",
-    } <= expected
-    assert user == expected
-    assert not draft & expected
-    assert draft == {
-        m
-        for m in discovered
-        if m.split(".")[0] not in {"app", "org", "user"}
-        and "migration" in m.split(".")[-1]
-    }
-
-
 def test_unknown_group_exits_2() -> None:
     result = labels_for("migrations")
     assert result.returncode == 2
-    assert "app, migrations-draft, migrations-user or rest" in result.stderr
+    assert "app or rest" in result.stderr
