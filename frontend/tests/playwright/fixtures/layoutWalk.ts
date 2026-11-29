@@ -131,10 +131,11 @@ export function layoutWalkMain(cfg: WalkConfig): WalkResult {
         if (excluded(el) || !visible(el)) return;
         if (kind === 'menu' && el.getAttribute('aria-haspopup') === 'dialog')
           return;
-        let id = nameOf(el);
+        const id = nameOf(el);
         const n = (seen.get(id) ?? 0) + 1;
         seen.set(id, n);
-        if (n > 1) id = `${id}~${n}`;
+        // Repeated row triggers open the same component; a virtualized list also unmounts the later ones.
+        if (n > 1) return;
         const active = el.getAttribute('aria-expanded') === 'true';
         found.push({
           el,

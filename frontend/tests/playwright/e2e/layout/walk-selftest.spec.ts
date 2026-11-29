@@ -101,6 +101,43 @@ const spillStates = (audit: LayoutAudit): Record<string, string> => {
   return out;
 };
 
+/** Three row openers sharing a testid; opening one unmounts the rest, as a virtualized list does. */
+const ROWS_PAGE = `<!doctype html><html><head><style>
+  body{margin:0;font:14px sans-serif;background:rgb(255 255 255)}
+  [role=dialog]{position:fixed;top:40px;left:40px;background:rgb(245 245 245);border:1px solid rgb(0 0 0);padding:12px}
+</style></head><body>
+<main id="rows"></main>
+<script>
+  const rows = document.getElementById('rows');
+  function render(n) {
+    rows.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const b = document.createElement('button');
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.setAttribute('aria-expanded', 'false');
+      b.setAttribute('data-testid', 'row-edit');
+      b.textContent = 'edit ' + i;
+      b.addEventListener('click', () => {
+        render(1);
+        fetch('/api/steam/auto-assign/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preview: i === 0 }) });
+        const d = document.createElement('div');
+        d.setAttribute('role', 'dialog');
+        d.innerHTML = '<h2>row dialog</h2><p>edit this row</p><button>Save</button>';
+        document.body.appendChild(d);
+        const close = (e) => {
+          if (e.key !== 'Escape') return;
+          d.remove();
+          render(3);
+          document.removeEventListener('keydown', close);
+        };
+        document.addEventListener('keydown', close);
+      });
+      rows.appendChild(b);
+    }
+  }
+  render(3);
+</script></body></html>`;
+
 test.describe('state walk self-test (@cicd)', () => {
   test('reaches every tab, disclosure, dialog and menu state, and records a derail', async ({
     page,
@@ -192,5 +229,29 @@ test.describe('state walk self-test (@cicd)', () => {
     });
     expect(audit.fresh, audit.message).toEqual([]);
     expect(audit.walk.every((w) => w.outcome === 'measured')).toBe(true);
+  });
+
+  test('repeated row openers are walked once, and a preview POST is not a write', async ({
+    page,
+  }) => {
+    await page.setViewportSize(VP[0]);
+    await page.route(`${ORIGIN}/api/**`, (route) =>
+      route.fulfill({ contentType: 'application/json', body: '{}' }),
+    );
+    await page.route(`${ORIGIN}/rows`, (route) =>
+      route.fulfill({ contentType: 'text/html', body: ROWS_PAGE }),
+    );
+    await page.goto(`${ORIGIN}/rows`);
+    const audit = await auditLayout(page, {
+      label: 'selftest:walk-rows',
+      viewports: VP,
+      routePattern: '/rows',
+      known: [],
+    });
+    const states = audit.walk.map((w) => `${w.state}=${w.outcome}`);
+    const msg = `${states.join('\n')}\n${audit.message}`;
+    expect(states, msg).toEqual(['base=measured', 'dialog:row-edit=measured']);
+    expect(audit.writes, msg).toEqual([]);
+    expect(audit.blind, msg).toEqual([]);
   });
 });
