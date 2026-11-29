@@ -19,6 +19,7 @@ from discordbot.permissions.schemas import (
     ActionKind as A,
 )
 from discordbot.permissions.schemas import (
+    Blocker,
     ChannelSnap,
     Destination,
     GuildSnap,
@@ -38,6 +39,18 @@ PARENT = "323456789012345678"
 BOT = "423456789012345678"
 ROLE = "523456789012345678"
 NOW = datetime(2026, 11, 26, 12, tzinfo=UTC)
+BOT_ROLE = "823456789012345678"
+DF_ROLE = "923456789012345678"
+OWNER = "623456789012345678"
+NEW_KINDS = frozenset(
+    {
+        A.SERVER_MANAGE_ROLES,
+        A.SERVER_MANAGE_CHANNELS,
+        A.SERVER_MOVE_MEMBERS,
+        A.CATEGORY_MANAGE,
+        A.VOICE_CHANNEL_MANAGE,
+    }
+)
 
 
 def bits(*flags: F) -> int:
@@ -568,7 +581,8 @@ class ActionPermissionTests(SimpleTestCase):
         self.assertNotIn(A.SIGNUP_EDIT, PUBLIC_PREVIEW_ACTIONS)
         self.assertNotIn(A.ANNOUNCEMENT_EDIT, PUBLIC_PREVIEW_ACTIONS)
         self.assertEqual(
-            EVENT_ACTIONS, frozenset(A) - {A.ADMIN_CHANNEL_POST, A.TEMPLATE_POST}
+            EVENT_ACTIONS,
+            frozenset(A) - {A.ADMIN_CHANNEL_POST, A.TEMPLATE_POST} - NEW_KINDS,
         )
         profile = profile_for(
             A.START_MENTION, in_thread=True, include_rsvp=False, own_event=None
@@ -615,3 +629,314 @@ class ActionPermissionTests(SimpleTestCase):
         schema = PermissionChecksApi.model_json_schema(mode="serialization")
         result = schema["$defs"]["PermissionCheckResult"]
         self.assertEqual(set(result["required"]), set(result["properties"]))
+
+
+def management_bundle(
+    bot_bits: int,
+    *,
+    bot_position: int = 5,
+    df_position: int = 1,
+    df_permissions: int = 0,
+    df_managed: bool = False,
+    owner: str = OWNER,
+) -> SnapshotBundle:
+    return SnapshotBundle(
+        guild=GuildSnap(
+            GUILD,
+            owner,
+            {
+                GUILD: RoleSnap(GUILD, 0, False, False, 0, "@everyone"),
+                BOT_ROLE: RoleSnap(
+                    BOT_ROLE, bot_bits, False, True, bot_position, "Bots"
+                ),
+                DF_ROLE: RoleSnap(
+                    DF_ROLE, df_permissions, False, df_managed, df_position, "DF Staff"
+                ),
+            },
+        ),
+        member=MemberSnap(BOT, (BOT_ROLE,), None),
+        observation=Observation(NOW, NOW + timedelta(seconds=60)),
+        error=None,
+        retry_after=None,
+    )
+
+
+def management_check(
+    action: A,
+    *,
+    channel_type: int = 4,
+    overwrites: tuple[Overwrite, ...] = (),
+    role_ids: tuple[str, ...] = (),
+    extra: tuple[F, ...] = (),
+    extra_blockers: tuple[Blocker, ...] = (),
+) -> ResolvedCheck:
+    guild_scope = action in (
+        A.SERVER_MANAGE_ROLES,
+        A.SERVER_MANAGE_CHANNELS,
+        A.SERVER_MOVE_MEMBERS,
+    )
+    channel = ChannelSnap(
+        CHANNEL,
+        GUILD,
+        channel_type,
+        "Tournament Category",
+        None,
+        overwrites,
+        0,
+        None,
+        False,
+    )
+    return ResolvedCheck(
+        key="management",
+        action=action,
+        destination=Destination(
+            kind="channel",
+            channel_id=None if guild_scope else CHANNEL,
+            source="configured",
+        ),
+        channel=None if guild_scope else channel,
+        parent=None,
+        role_ids=role_ids,
+        include_rsvp=False,
+        reference_present=None,
+        message_owned=None,
+        event_creator_is_bot=None,
+        reason_override=None,
+        extra_required=extra,
+        extra_blockers=extra_blockers,
+    )
+
+
+MANAGE = bits(F.VIEW_CHANNEL, F.MANAGE_CHANNELS, F.MANAGE_ROLES)
+VOICE = bits(F.CONNECT, F.SPEAK, F.MOVE_MEMBERS, F.MUTE_MEMBERS, F.DEAFEN_MEMBERS)
+BOT_MANAGE_ROLES_OVERWRITE = Overwrite(BOT_ROLE, 0, bits(F.MANAGE_ROLES), 0)
+
+
+class ServerManagementActionTests(SimpleTestCase):
+    def test_new_kinds_not_public_or_event(self) -> None:
+        for kind in NEW_KINDS:
+            with self.subTest(kind=kind):
+                self.assertNotIn(kind, PUBLIC_PREVIEW_ACTIONS)
+                self.assertNotIn(kind, EVENT_ACTIONS)
+                self.assertIn(kind, REGISTRY)
+
+    def test_guild_checks_verify_with_bits(self) -> None:
+        for kind, flag in (
+            (A.SERVER_MANAGE_ROLES, F.MANAGE_ROLES),
+            (A.SERVER_MANAGE_CHANNELS, F.MANAGE_CHANNELS),
+            (A.SERVER_MOVE_MEMBERS, F.MOVE_MEMBERS),
+        ):
+            with self.subTest(kind=kind):
+                ok = evaluate(management_check(kind), management_bundle(BIT[flag]), NOW)
+                self.assertEqual(ok.status, "verified")
+                self.assertEqual(ok.destination.kind, "guild")
+                bad = evaluate(management_check(kind), management_bundle(0), NOW)
+                self.assertEqual(bad.status, "missing_permissions")
+                self.assertEqual(bad.missing, [flag.value])
+
+    def test_role_above_bot_is_missing_permissions(self) -> None:
+        result = evaluate(
+            management_check(A.SERVER_MANAGE_ROLES, role_ids=(DF_ROLE,)),
+            management_bundle(bits(F.MANAGE_ROLES), bot_position=1, df_position=3),
+            NOW,
+        )
+        self.assertEqual(result.status, "missing_permissions")
+        [blocker] = result.blockers
+        self.assertEqual(blocker.code, "role_above_bot")
+        self.assertEqual(blocker.role_name, "DF Staff")
+        self.assertEqual(blocker.bot_role_name, "Bots")
+
+    def test_hierarchy_tie_break_uses_lower_id(self) -> None:
+        result = evaluate(
+            management_check(A.SERVER_MANAGE_ROLES, role_ids=(DF_ROLE,)),
+            management_bundle(bits(F.MANAGE_ROLES), bot_position=2, df_position=2),
+            NOW,
+        )
+        self.assertEqual(result.status, "verified")
+
+    def test_administrator_bot_still_checks_hierarchy(self) -> None:
+        result = evaluate(
+            management_check(A.SERVER_MANAGE_ROLES, role_ids=(DF_ROLE,)),
+            management_bundle(bits(F.ADMINISTRATOR), bot_position=1, df_position=3),
+            NOW,
+        )
+        self.assertEqual([b.code for b in result.blockers], ["role_above_bot"])
+        self.assertEqual(result.status, "missing_permissions")
+
+    def test_owner_bot_skips_hierarchy(self) -> None:
+        result = evaluate(
+            management_check(A.SERVER_MANAGE_ROLES, role_ids=(DF_ROLE,)),
+            management_bundle(0, bot_position=1, df_position=3, owner=BOT),
+            NOW,
+        )
+        self.assertEqual(result.blockers, [])
+        self.assertEqual(result.status, "verified")
+
+    def test_role_shape_blockers(self) -> None:
+        result = evaluate(
+            management_check(A.SERVER_MANAGE_ROLES, role_ids=(DF_ROLE,)),
+            management_bundle(
+                bits(F.MANAGE_ROLES),
+                df_permissions=bits(F.KICK_MEMBERS),
+                df_managed=True,
+            ),
+            NOW,
+        )
+        codes = {b.code: b for b in result.blockers}
+        self.assertEqual(
+            set(codes), {"role_managed_by_integration", "role_has_permissions"}
+        )
+        self.assertEqual(codes["role_has_permissions"].missing, ["KICK_MEMBERS"])
+        self.assertEqual(result.status, "missing_permissions")
+
+    def test_missing_role_is_missing_permissions(self) -> None:
+        result = evaluate(
+            management_check(A.SERVER_MANAGE_ROLES, role_ids=("723456789012345678",)),
+            management_bundle(bits(F.MANAGE_ROLES)),
+            NOW,
+        )
+        self.assertEqual([b.code for b in result.blockers], ["role_missing"])
+        self.assertEqual(result.status, "missing_permissions")
+
+    def test_every_new_blocker_maps_to_missing_permissions(self) -> None:
+        codes = (
+            "role_above_bot",
+            "role_managed_by_integration",
+            "role_has_permissions",
+            "role_has_overwrites",
+            "role_missing",
+            "bot_cannot_edit_channel",
+            "manage_permissions_requires_overwrite",
+            "category_overwrites_exceed_bot",
+        )
+        for code in codes:
+            for action in (A.SERVER_MANAGE_ROLES, A.CATEGORY_MANAGE):
+                with self.subTest(code=code, action=action):
+                    result = evaluate(
+                        management_check(
+                            action,
+                            extra_blockers=(Blocker(code=code),),  # type: ignore[arg-type]
+                        ),
+                        management_bundle(bits(F.ADMINISTRATOR)),
+                        NOW,
+                    )
+                    self.assertEqual(result.status, "missing_permissions")
+                    self.assertIn(code, [b.code for b in result.blockers])
+
+    def test_category_manage_requires_union_of_role_bits(self) -> None:
+        extra = (F.VIEW_CHANNEL, F.CONNECT, F.MOVE_MEMBERS, F.SEND_MESSAGES)
+        result = evaluate(
+            management_check(A.CATEGORY_MANAGE, extra=extra),
+            management_bundle(MANAGE | bits(F.CONNECT)),
+            NOW,
+        )
+        self.assertEqual(
+            result.required_all,
+            [
+                "VIEW_CHANNEL",
+                "MANAGE_CHANNELS",
+                "MANAGE_ROLES",
+                "SEND_MESSAGES",
+                "CONNECT",
+                "MOVE_MEMBERS",
+            ],
+        )
+        self.assertEqual(result.missing, ["SEND_MESSAGES", "MOVE_MEMBERS"])
+        self.assertEqual(result.status, "missing_permissions")
+        full = evaluate(
+            management_check(A.CATEGORY_MANAGE, extra=extra),
+            management_bundle(
+                MANAGE | bits(F.CONNECT, F.MOVE_MEMBERS, F.SEND_MESSAGES)
+            ),
+            NOW,
+        )
+        self.assertEqual(full.status, "verified")
+
+    def test_manage_roles_without_overwrite_blocks_category_manage(self) -> None:
+        extra = (F.VIEW_CHANNEL, F.MANAGE_ROLES)
+        blocked = evaluate(
+            management_check(A.CATEGORY_MANAGE, extra=extra),
+            management_bundle(MANAGE),
+            NOW,
+        )
+        self.assertEqual(blocked.missing, [])
+        self.assertEqual(
+            [b.code for b in blocked.blockers],
+            ["manage_permissions_requires_overwrite"],
+        )
+        self.assertEqual(blocked.status, "missing_permissions")
+        allowed = evaluate(
+            management_check(
+                A.CATEGORY_MANAGE,
+                extra=extra,
+                overwrites=(BOT_MANAGE_ROLES_OVERWRITE,),
+            ),
+            management_bundle(MANAGE),
+            NOW,
+        )
+        self.assertEqual(allowed.status, "verified")
+        admin = evaluate(
+            management_check(A.CATEGORY_MANAGE, extra=extra),
+            management_bundle(bits(F.ADMINISTRATOR)),
+            NOW,
+        )
+        self.assertEqual(admin.status, "verified")
+
+    def test_bot_without_manage_roles_cannot_edit_channel(self) -> None:
+        result = evaluate(
+            management_check(A.CATEGORY_MANAGE),
+            management_bundle(bits(F.VIEW_CHANNEL, F.MANAGE_CHANNELS)),
+            NOW,
+        )
+        [blocker] = result.blockers
+        self.assertEqual(blocker.code, "bot_cannot_edit_channel")
+        self.assertEqual(blocker.missing, ["MANAGE_ROLES"])
+        self.assertEqual(result.status, "missing_permissions")
+
+    def test_voice_child_without_connect_not_verified(self) -> None:
+        deny_connect = Overwrite(BOT_ROLE, 0, 0, bits(F.CONNECT))
+        result = evaluate(
+            management_check(
+                A.VOICE_CHANNEL_MANAGE, channel_type=2, overwrites=(deny_connect,)
+            ),
+            management_bundle(MANAGE | VOICE),
+            NOW,
+        )
+        self.assertNotEqual(result.status, "verified")
+        self.assertIn("CONNECT", result.missing)
+        self.assertIn("MANAGE_ROLES", result.missing)
+        self.assertEqual([b.code for b in result.blockers], ["bot_cannot_edit_channel"])
+        ok = evaluate(
+            management_check(A.VOICE_CHANNEL_MANAGE, channel_type=2),
+            management_bundle(MANAGE | VOICE),
+            NOW,
+        )
+        self.assertEqual(ok.status, "verified")
+
+    def test_voice_kind_rejects_category_channel(self) -> None:
+        result = evaluate(
+            management_check(A.VOICE_CHANNEL_MANAGE, channel_type=4),
+            management_bundle(bits(F.ADMINISTRATOR)),
+            NOW,
+        )
+        self.assertEqual(result.status, "unsupported")
+
+    def test_extra_blockers_merge_by_code(self) -> None:
+        result = evaluate(
+            management_check(
+                A.CATEGORY_MANAGE,
+                extra=(F.MANAGE_ROLES,),
+                extra_blockers=(
+                    Blocker(
+                        code="manage_permissions_requires_overwrite",
+                        channels=["Team 1 Voice"],
+                        detail="1 channels",
+                    ),
+                ),
+            ),
+            management_bundle(MANAGE),
+            NOW,
+        )
+        [blocker] = result.blockers
+        self.assertEqual(blocker.channels, ["Team 1 Voice"])
+        self.assertEqual(blocker.detail, "1 channels")

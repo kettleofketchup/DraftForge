@@ -3,6 +3,7 @@ from django.urls import path
 from .activity import activity_session
 from .activity_config import activity_config
 from .activity_views import activity_drafts, activity_views
+from .server_management.views_checks import server_management_checks
 from .services.channels import get_discord_channels
 from .services.install import (
     check_discord_bot_status,
@@ -78,5 +79,10 @@ urlpatterns = [
         "organizations/<int:pk>/roles/",
         get_discord_roles,
         name="discord-roles",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/checks/",
+        server_management_checks,
+        name="discord-server-management-checks",
     ),
 ]

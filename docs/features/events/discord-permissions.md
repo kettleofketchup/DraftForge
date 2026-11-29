@@ -66,6 +66,13 @@ These are effective permissions after the bot's roles, channel overwrites and im
 | `signup_reminder_dm`, `tournament_dm` | Recipient dependent: never green based on server permissions. Includes draft and hero-draft link DMs. |
 | `template_post` | Reusable checker profile for text/announcement embeds: **View Channel**, **Send Messages**, **Embed Links**. RSVP reactions additionally need **Read Message History** and **Add Reactions**. |
 | `admin_channel_post` | Internal checker profile: text/announcement **View Channel**, **Send Messages**, **Embed Links**. Not exposed by public previews. |
+| `server_manage_roles` | Server management only. Server: **Manage Roles**, plus the DF Admin and DF Staff roles must sit below the bot's top role, carry no server-wide permissions and not be managed by an integration. |
+| `server_manage_channels` | Server management only. Server: **Manage Channels**. |
+| `server_move_members` | Server management only. Server: **Move Members**. |
+| `category_manage` | Server management only. Managed category: **View Channel**, **Manage Channels**, **Manage Roles / Permissions**, plus every permission the DF roles are given there. |
+| `voice_channel_manage` | Server management only. Lobby and each voice channel in a managed category: the `category_manage` set plus **Connect**. |
+
+The five server management actions are checked only by the organization's server management endpoint, never by event or public previews.
 
 ### Role mentions
 
@@ -83,7 +90,7 @@ Successful snapshots are cached for at most **60 seconds**; errors for at most *
 
 **Recheck** requests fresh observations for the batch. Refresh is limited to **5 requests per minute per viewer**, with at most one upstream refresh per server per 10 seconds. Concurrent refreshes can share an observation without extending its age; throttled results disclose that state. Discord rate limits expose a retry delay rather than sleeping or testing by sending. A failed refresh replaces an earlier success with an unknown result, not stale green.
 
-Checks are bounded to 20 actions and 25 role IDs per action, with a 15-second overall read budget and at most 5 seconds per read. Missing credentials, unavailable resources or budget exhaustion cannot verify an action.
+Checks are bounded to 20 actions (the server management endpoint builds its own batch of up to 33: three server checks, each managed category and lobby, and the first 20 failing voice channels, with the rest counted on the category) and 25 role IDs per action, with a 15-second overall read budget and at most 5 seconds per read. Missing credentials, unavailable resources or budget exhaustion cannot verify an action.
 
 ## Details and troubleshooting codes
 
@@ -114,6 +121,13 @@ Details expose required permissions (including alternatives), missing flags, all
 | `thread_archived` | The posted thread is archived. |
 | `thread_locked` | The posted thread is locked. |
 | `private_thread_access` | Bot membership/access could not be confirmed. |
+| `role_above_bot` | A DF role sits above the bot's top role. In Server Settings → Roles, drag the bot's role above it. |
+| `role_managed_by_integration` | The role belongs to an integration and cannot be assigned; pick or create another. |
+| `role_has_permissions` | The DF role has server-wide permissions; clear them in Server Settings → Roles. |
+| `role_has_overwrites` | The role has overrides on channels outside the managed categories; remove them first. |
+| `bot_cannot_edit_channel` | The bot lacks View Channel or Manage Permissions (or Connect on voice) on that channel. |
+| `manage_permissions_requires_overwrite` | DF Admin is given Manage Permissions, which needs an explicit Manage Permissions allow for the bot's role on the category and each listed channel. |
+| `category_overwrites_exceed_bot` | Discord copies the category's overrides to new channels and the bot lacks some of those bits, so channel creation would fail. |
 
 ## Staff access and API
 

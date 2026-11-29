@@ -16,6 +16,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
 from discordbot.models import DiscordEvent, DiscordEventMsgSignup, DiscordMessageLog
+from discordbot.permissions.reader import snapshot_key
 from events.constants import DISCORD_SYNC_HORIZON, EventState
 from events.models import Event
 from league.models import League
@@ -167,7 +168,7 @@ def permission_snapshot_keys() -> list[str]:
     return [
         f"discord_perm_refresh:{scope}",
         f"discord_perm_generation:{scope}",
-        *(f"discord_perm:v1:{scope}:{kind}" for kind in kinds),
+        *(snapshot_key(FIXTURE_TOKEN_FP, PERMISSION_GUILD_ID, k) for k in kinds),
         *(f"discord_perm_channel_fence:{scope}:{channel}" for channel in channels),
     ]
 

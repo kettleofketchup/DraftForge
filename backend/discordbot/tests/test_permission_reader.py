@@ -16,6 +16,7 @@ from discordbot.permissions.reader import (
     FixtureSource,
     RestSource,
     SnapshotReader,
+    snapshot_key,
     source_for,
 )
 from discordbot.permissions.schemas import ActionKind as A
@@ -32,6 +33,7 @@ C = "900000000000000003"
 T = "900000000000000004"
 E = "900000000000000005"
 M = "900000000000000006"
+FP = "test-fixture-v1"
 
 
 def scenario() -> dict[str, Any]:
@@ -43,6 +45,8 @@ def scenario() -> dict[str, Any]:
             "roles": [
                 {
                     "id": G,
+                    "name": "@everyone",
+                    "position": 0,
                     "permissions": "17592253237256",
                     "mentionable": False,
                     "managed": False,
@@ -573,8 +577,8 @@ class ReaderTests(SimpleTestCase):
         with patch("discordbot.permissions.reader.timezone.now", return_value=old):
             reader = SnapshotReader(self.source)
             reader.channel(G, T, False)
-        cache.delete(f"discord_perm:v1:test-fixture-v1:{G}:channels")
-        cache.delete(f"discord_perm:v1:test-fixture-v1:{G}:bot")
+        cache.delete(snapshot_key(FP, G, "channels"))
+        cache.delete(snapshot_key(FP, G, "bot"))
         result = self.run_checks(
             [check(A.START_MENTION, T, reference_present=True), check(key="other")]
         ).checks
@@ -603,7 +607,7 @@ class ReaderTests(SimpleTestCase):
         result = self.run_checks([check()], refresh=True).checks[0]
         self.assertEqual(result.status, "unknown")
         self.assertEqual(result.refresh_state, "coalesced")
-        self.assertIsNone(cache.get(f"discord_perm:v1:test-fixture-v1:{G}:bot"))
+        self.assertIsNone(cache.get(snapshot_key(FP, G, "bot")))
 
     def test_unknown_assigned_role_timeout_and_overwrite_are_incomplete(self) -> None:
         mutations = [
@@ -727,7 +731,7 @@ class ReaderTests(SimpleTestCase):
 
     def test_membership_observation_alone_limits_thread_freshness(self) -> None:
         self.run_checks([check(A.START_MENTION, T, reference_present=True)])
-        key = f"discord_perm:v1:test-fixture-v1:{G}:thread-member:{T}"
+        key = snapshot_key(FP, G, f"thread-member:{T}")
         entry = cache.get(key)
         old = timezone.now() - timedelta(seconds=45)
         cache.set(
@@ -886,7 +890,7 @@ class ReaderTests(SimpleTestCase):
             release.set()
             executor.shutdown(wait=True, cancel_futures=True)
             self.assertTrue(all(event.wait(timeout=1) for event in finished))
-        self.assertIsNone(cache.get(f"discord_perm:v1:test-fixture-v1:{G}:bot"))
+        self.assertIsNone(cache.get(snapshot_key(FP, G, "bot")))
         self.assertIsNone(SnapshotReader(self.source).guild_bundle(G, False).error)
 
     def test_late_source_completion_cannot_replace_newer_refresh(self) -> None:
@@ -905,7 +909,7 @@ class ReaderTests(SimpleTestCase):
         try:
             with patch.object(self.source, "get", side_effect=get):
                 self.assertEqual(reader.guild_bundle(G, False).error, "network_error")
-            key = f"discord_perm:v1:test-fixture-v1:{G}:bot"
+            key = snapshot_key(FP, G, "bot")
             self.assertIsNone(cache.get(key))
             self.assertIsNone(
                 SnapshotReader(FixtureSource(self.data)).guild_bundle(G, True).error
@@ -921,7 +925,7 @@ class ReaderTests(SimpleTestCase):
         clock = [0.0]
         newer: list[Any] = []
         original = self.source.get
-        key = f"discord_perm:v1:test-fixture-v1:{G}:bot"
+        key = snapshot_key(FP, G, "bot")
 
         def get(path: str, timeout: float) -> tuple[int, Any, dict[str, str]]:
             cache.delete(f"discord_perm_refresh:test-fixture-v1:{G}")
@@ -959,7 +963,7 @@ class ReaderTests(SimpleTestCase):
                 finished.set()
 
         reader = SnapshotReader(self.source, budget_s=0.1)
-        key = f"discord_perm:v1:test-fixture-v1:{G}:bot"
+        key = snapshot_key(FP, G, "bot")
         try:
             with patch.object(self.source, "get", side_effect=get):
                 self.assertEqual(reader.guild_bundle(G, True).error, "network_error")
@@ -988,3 +992,34 @@ class ReaderTests(SimpleTestCase):
         self.assertEqual(
             (result.status, result.reason), ("unconfigured", "no_server_configured")
         )
+
+    def test_role_snap_parses_position_and_name(self) -> None:
+        self.data[f"/guilds/{G}"]["roles"].append(
+            {
+                "id": E,
+                "name": "DF Admin",
+                "position": 4,
+                "permissions": "0",
+                "mentionable": False,
+                "managed": False,
+            }
+        )
+        bundle = SnapshotReader(self.source).guild_bundle(G, False)
+        role = bundle.guild.roles[E]
+        self.assertEqual((role.position, role.name), (4, "DF Admin"))
+        self.assertEqual(bundle.guild.roles[G].name, "@everyone")
+
+    def test_role_without_position_is_malformed(self) -> None:
+        for field, value in (("position", None), ("position", -1), ("name", 7)):
+            with self.subTest(field=field, value=value):
+                cache.clear()
+                data = scenario()
+                data[f"/guilds/{G}"]["roles"][0][field] = value
+                bundle = SnapshotReader(RecordingSource(data)).guild_bundle(G, False)
+                self.assertEqual(bundle.error, "malformed_snapshot")
+
+    def test_cache_key_prefix_v2(self) -> None:
+        self.assertEqual(snapshot_key(FP, G, "bot"), f"discord_perm:v2:{FP}:{G}:bot")
+        self.run_checks([check()])
+        self.assertIsNotNone(cache.get(f"discord_perm:v2:{FP}:{G}:guild"))
+        self.assertIsNone(cache.get(f"discord_perm:v1:{FP}:{G}:guild"))

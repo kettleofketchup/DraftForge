@@ -116,12 +116,16 @@ def _all_granted() -> dict[str, Any]:
             "roles": [
                 {
                     "id": g,
+                    "name": "@everyone",
+                    "position": 0,
                     "permissions": _bits(F.VIEW_CHANNEL),
                     "mentionable": False,
                     "managed": False,
                 },
                 {
                     "id": PERMISSION_BOT_ROLE_ID,
+                    "name": "DraftForge",
+                    "position": 1,
                     "permissions": _bits(*_BOT_GRANTS),
                     "mentionable": False,
                     "managed": True,

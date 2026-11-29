@@ -101,6 +101,22 @@ class PermissionApiTests(APITestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("error", response.json())
 
+    def test_org_preview_rejects_new_kinds(self) -> None:
+        for action in (
+            "server_manage_roles",
+            "server_manage_channels",
+            "server_move_members",
+            "category_manage",
+            "voice_channel_manage",
+        ):
+            with self.subTest(action=action):
+                with patch("discordbot.permissions.service.run_checks") as run:
+                    response = self.post(
+                        checks=[{"key": "post", "action": action, "channel_id": C}]
+                    )
+                run.assert_not_called()
+                self.assertEqual(response.status_code, 400)
+
     def test_prospective_update_without_resource_is_never_green(self) -> None:
         response = self.post(
             checks=[

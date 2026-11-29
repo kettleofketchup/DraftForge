@@ -1,4 +1,5 @@
 import type {
+  ManagementChecksRequest,
   PermissionChecksRequest,
   PermissionCheckResult as ServerPermissionCheckResult,
 } from './api.generated';
@@ -10,7 +11,9 @@ export type PermissionCheckResult = ServerPermissionCheckResult & {
 export type PermissionScope = (
   | { kind: 'org'; orgId: number }
   | { kind: 'event'; eventId: number }
+  | { kind: 'org-management'; orgId: number }
 ) & { guildId: string | null };
+export type ManagementDraft = Partial<Omit<ManagementChecksRequest, 'refresh'>>;
 export type CheckDescriptor = PermissionChecksRequest['checks'][number];
 
 export function isExpired(result: PermissionCheckResult, now: Date): boolean {

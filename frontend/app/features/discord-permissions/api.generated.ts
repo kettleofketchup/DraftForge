@@ -21,6 +21,11 @@ export const ActionKindSchema = z.enum([
   'tournament_dm',
   'template_post',
   'admin_channel_post',
+  'server_manage_roles',
+  'server_manage_channels',
+  'server_move_members',
+  'category_manage',
+  'voice_channel_manage',
 ]);
 export type ActionKind = z.infer<typeof ActionKindSchema>;
 
@@ -34,10 +39,20 @@ export const BlockerSchema = z.object({
     'thread_archived',
     'thread_locked',
     'private_thread_access',
+    'role_above_bot',
+    'role_managed_by_integration',
+    'role_has_permissions',
+    'role_has_overwrites',
+    'bot_cannot_edit_channel',
+    'manage_permissions_requires_overwrite',
+    'category_overwrites_exceed_bot',
   ]),
   detail: z.union([z.string(), z.null()]),
   role_id: z.union([z.string(), z.null()]),
   missing: z.array(z.string()),
+  role_name: z.union([z.string(), z.null()]),
+  bot_role_name: z.union([z.string(), z.null()]),
+  channels: z.array(z.string()),
 });
 export type Blocker = z.infer<typeof BlockerSchema>;
 
@@ -145,8 +160,91 @@ export type PermissionChecksResponse = z.infer<
   typeof PermissionChecksResponseSchema
 >;
 
+export const PermissionFlagSchema = z.enum([
+  'CREATE_INSTANT_INVITE',
+  'KICK_MEMBERS',
+  'BAN_MEMBERS',
+  'ADMINISTRATOR',
+  'MANAGE_CHANNELS',
+  'MANAGE_GUILD',
+  'ADD_REACTIONS',
+  'VIEW_AUDIT_LOG',
+  'PRIORITY_SPEAKER',
+  'STREAM',
+  'VIEW_CHANNEL',
+  'SEND_MESSAGES',
+  'SEND_TTS_MESSAGES',
+  'MANAGE_MESSAGES',
+  'EMBED_LINKS',
+  'ATTACH_FILES',
+  'READ_MESSAGE_HISTORY',
+  'MENTION_EVERYONE',
+  'USE_EXTERNAL_EMOJIS',
+  'VIEW_GUILD_INSIGHTS',
+  'CONNECT',
+  'SPEAK',
+  'MUTE_MEMBERS',
+  'DEAFEN_MEMBERS',
+  'MOVE_MEMBERS',
+  'USE_VAD',
+  'CHANGE_NICKNAME',
+  'MANAGE_NICKNAMES',
+  'MANAGE_ROLES',
+  'MANAGE_WEBHOOKS',
+  'MANAGE_GUILD_EXPRESSIONS',
+  'USE_APPLICATION_COMMANDS',
+  'REQUEST_TO_SPEAK',
+  'MANAGE_EVENTS',
+  'MANAGE_THREADS',
+  'CREATE_PUBLIC_THREADS',
+  'CREATE_PRIVATE_THREADS',
+  'USE_EXTERNAL_STICKERS',
+  'SEND_MESSAGES_IN_THREADS',
+  'USE_EMBEDDED_ACTIVITIES',
+  'MODERATE_MEMBERS',
+  'VIEW_CREATOR_MONETIZATION_ANALYTICS',
+  'USE_SOUNDBOARD',
+  'CREATE_GUILD_EXPRESSIONS',
+  'CREATE_EVENTS',
+  'USE_EXTERNAL_SOUNDS',
+  'SEND_VOICE_MESSAGES',
+  'SEND_POLLS',
+  'USE_EXTERNAL_APPS',
+]);
+export type PermissionFlag = z.infer<typeof PermissionFlagSchema>;
+
+export const ManagementChecksRequestSchema = z
+  .object({
+    admin_role_id: z.union([
+      z.string().regex(new RegExp('^[0-9]{17,20}$')),
+      z.null(),
+    ]),
+    staff_role_id: z.union([
+      z.string().regex(new RegExp('^[0-9]{17,20}$')),
+      z.null(),
+    ]),
+    admin_permissions: z.union([
+      z.array(PermissionFlagSchema).max(50),
+      z.null(),
+    ]),
+    staff_permissions: z.union([
+      z.array(PermissionFlagSchema).max(50),
+      z.null(),
+    ]),
+    category_ids: z.union([
+      z.array(z.string().regex(new RegExp('^[0-9]{17,20}$'))).max(5),
+      z.null(),
+    ]),
+    refresh: z.boolean(),
+  })
+  .strict();
+export type ManagementChecksRequest = z.infer<
+  typeof ManagementChecksRequestSchema
+>;
+
 export const PermissionChecksApiSchema = z.object({
   request: PermissionChecksRequestSchema,
   response: PermissionChecksResponseSchema,
+  management_request: ManagementChecksRequestSchema,
 });
 export type PermissionChecksApi = z.infer<typeof PermissionChecksApiSchema>;
