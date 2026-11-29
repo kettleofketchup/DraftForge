@@ -24,6 +24,7 @@ import { API_URL } from '../../fixtures/base-url';
 
 import {
   discordBotConfigured,
+  patchWithCsrf,
   postWithCsrf,
   syncDiscordEvents,
 } from '../../fixtures/events';
@@ -737,21 +738,40 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     const editDialog = page.getByTestId('edit-user-modal');
     await expect(editDialog).toBeVisible({ timeout: 5000 });
     const nicknameInput = editDialog.getByTestId('edit-user-nickname');
+    const originalNickname = (await nicknameInput.inputValue()) || null;
+    let patchUrl: string | undefined;
+    page.on('request', (req) => {
+      if (
+        req.method() === 'PATCH' &&
+        /\/organizations\/\d+\/users\//.test(req.url())
+      )
+        patchUrl = req.url();
+    });
     await nicknameInput.fill('EventPlayer1-edited');
 
-    // Click Save Changes — with the orgUserPk fix, dispatchPatch receives a
-    // User instance that has orgUserPk populated from the cache, so the org-
-    // scoped PATCH succeeds. Without the fix, dispatchPatch throws
-    // "Org scope requires user.orgUserPk" and a toast.error is shown.
-    await editDialog.getByRole('button', { name: 'Save Changes' }).click();
+    try {
+      // Click Save Changes — with the orgUserPk fix, dispatchPatch receives a
+      // User instance that has orgUserPk populated from the cache, so the org-
+      // scoped PATCH succeeds. Without the fix, dispatchPatch throws
+      // "Org scope requires user.orgUserPk" and a toast.error is shown.
+      await editDialog.getByRole('button', { name: 'Save Changes' }).click();
 
-    // The dialog should close on success.
-    await expect(editDialog).not.toBeVisible({ timeout: 10000 });
+      // The dialog should close on success.
+      await expect(editDialog).not.toBeVisible({ timeout: 10000 });
 
-    // No error toast about orgUserPk — the save succeeded.
-    await expect(
-      page.getByText('Org scope requires user.orgUserPk'),
-    ).not.toBeVisible();
+      // No error toast about orgUserPk — the save succeeded.
+      await expect(
+        page.getByText('Org scope requires user.orgUserPk'),
+      ).not.toBeVisible();
+    } finally {
+      // The nickname is the seeded player's; later specs look it up.
+      if (patchUrl) {
+        const resp = await patchWithCsrf(context, patchUrl, {
+          nickname: originalNickname,
+        });
+        expect(resp.ok(), `Nickname restore: ${resp.status()}`).toBeTruthy();
+      }
+    }
   });
 
   test('Discord tab shows empty state for fresh event', async ({

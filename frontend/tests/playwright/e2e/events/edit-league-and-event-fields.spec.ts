@@ -24,9 +24,8 @@ import {
 // - API-only tests (4, 5) keep loginEventAdmin so they exercise the real
 //   org-admin authorization path the feature targets.
 test.describe.serial('Edit league + event fields @cicd', () => {
-  // Track League.steam_league_id mutations so we can revert them after each test.
-  // resetEventsData does NOT restore League fields; we must do it ourselves to
-  // keep the events league at its canonical 17935 value for subsequent runs.
+  // resetEventsData restores neither League.steam_league_id nor
+  // Event.tournament_league; afterEach puts both back, also on failure.
   const ORIGINAL_EVENTS_LEAGUE_STEAM_ID = 17935;
 
   test.beforeEach(async ({ context }) => {
@@ -34,7 +33,6 @@ test.describe.serial('Edit league + event fields @cicd', () => {
   });
 
   test.afterEach(async ({ context }) => {
-    // Revert any steam_league_id mutation on the events league.
     // Playwright resets cookies per-test, so re-login is required.
     const eventInfo = await getEventsTestData(context);
     await loginAdmin(context);
@@ -48,6 +46,16 @@ test.describe.serial('Edit league + event fields @cicd', () => {
       // genuine errors so they don't silently break later runs.
       if (!resp.ok() && resp.status() !== 400) {
         console.warn(`[afterEach] revert PATCH returned ${resp.status()}`);
+      }
+      const eventResp = await patchWithCsrf(
+        context,
+        `/api/events/${eventInfo.pk}/`,
+        { tournament_league: eventInfo.eventsLeaguePk },
+      );
+      if (!eventResp.ok()) {
+        console.warn(
+          `[afterEach] event league revert returned ${eventResp.status()}`,
+        );
       }
     } catch (err) {
       console.warn('[afterEach] revert PATCH failed:', err);
@@ -219,11 +227,6 @@ test.describe.serial('Edit league + event fields @cicd', () => {
     expect(eventResp.status()).toBe(200);
     const body = await eventResp.json();
     expect(body.tournament_league).toBe(eventInfo.altLeaguePk);
-
-    // Revert: PATCH back to the events league so other tests in the suite see the canonical state.
-    await patchWithCsrf(context, `/api/events/${eventInfo.pk}/`, {
-      tournament_league: eventInfo.eventsLeaguePk,
-    });
   });
 
   test('edit event tournament_league: clear via combobox', async ({
@@ -265,11 +268,6 @@ test.describe.serial('Edit league + event fields @cicd', () => {
     expect(apiResp.status()).toBe(200);
     const body = await apiResp.json();
     expect(body.tournament_league).toBeNull();
-
-    // Revert so subsequent tests in the suite see the canonical league
-    await patchWithCsrf(context, `/api/events/${eventInfo.pk}/`, {
-      tournament_league: eventInfo.eventsLeaguePk,
-    });
   });
 
   test('edit event tournament_league org-scope guard (API-level)', async ({

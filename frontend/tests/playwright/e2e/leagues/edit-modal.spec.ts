@@ -4,37 +4,72 @@
  * Tests the edit modal functionality on league pages.
  * Verifies that admin users can edit leagues and form validation works.
  *
- * Uses the first available league from the database.
+ * Edits a throwaway league so seeded leagues keep their names.
  *
  * Ported from Cypress: frontend/tests/cypress/e2e/10-leagues/02-edit-modal.cy.ts
  */
 
-import { expect, getFirstLeague, LeaguePage, test } from '../../fixtures';
+import type { Browser, BrowserContext } from '@playwright/test';
 
-// Will be set dynamically in beforeAll
+import {
+  expect,
+  getEventsTestData,
+  LeaguePage,
+  loginAdmin,
+  postWithCsrf,
+  test,
+} from '../../fixtures';
+import { API_URL } from '../../fixtures/base-url';
+import { getCsrfToken } from '../../fixtures/events';
+
 let testLeagueId: number;
 
-// Edited name for testing the edit modal
-const EDITED_LEAGUE_NAME = `Playwright Test League ${Date.now()}`;
+// "Zz" keeps it after the seeded leagues in the name-ordered list.
+const LEAGUE_NAME = `Zz Edit Modal League ${Date.now()}`;
+const EDITED_LEAGUE_NAME = `${LEAGUE_NAME} edited`;
 
-// Test data for edit form
 const TEST_PRIZE_POOL = '$5,000';
 const TEST_DESCRIPTION = 'Updated description from Playwright test';
 
-test.describe('League Page - Edit Modal (e2e)', () => {
-  test.beforeAll(async ({ browser }) => {
-    // Get the first available league dynamically
-    const context = await browser.newContext({ ignoreHTTPSErrors: true });
-    const league = await getFirstLeague(context);
-    if (!league) {
-      throw new Error(
-        'No leagues found in database. Run just db::populate::all first.',
-      );
-    }
-    testLeagueId = league.pk;
+async function withAdmin<T>(
+  browser: Browser,
+  fn: (context: BrowserContext) => Promise<T>,
+): Promise<T> {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await loginAdmin(context);
+    return await fn(context);
+  } finally {
     await context.close();
-  });
+  }
+}
 
+test.beforeAll(async ({ browser }) => {
+  testLeagueId = await withAdmin(browser, async (context) => {
+    const { orgPk } = await getEventsTestData(context);
+    const resp = await postWithCsrf(context, `${API_URL}/leagues/`, {
+      name: LEAGUE_NAME,
+      organization: orgPk,
+    });
+    expect(resp.status(), await resp.text()).toBe(201);
+    return (await resp.json()).pk;
+  });
+});
+
+test.afterAll(async ({ browser }) => {
+  if (!testLeagueId) return;
+  await withAdmin(browser, async (context) => {
+    const resp = await context.request.delete(
+      `${API_URL}/leagues/${testLeagueId}/`,
+      {
+        headers: { 'X-CSRFToken': await getCsrfToken(context) },
+      },
+    );
+    expect(resp.status(), `Delete league ${testLeagueId}`).toBe(204);
+  });
+});
+
+test.describe('League Page - Edit Modal (e2e)', () => {
   test.beforeEach(async ({ loginAdmin }) => {
     // Login as admin to have edit permissions
     await loginAdmin();
@@ -159,21 +194,6 @@ test.describe('League Page - Edit Modal (e2e)', () => {
 });
 
 test.describe('League Page - Edit Modal Accessibility (e2e)', () => {
-  test.beforeAll(async ({ browser }) => {
-    // Ensure testLeagueId is set (in case tests run in parallel)
-    if (!testLeagueId) {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true });
-      const league = await getFirstLeague(context);
-      if (!league) {
-        throw new Error(
-          'No leagues found in database. Run just db::populate::all first.',
-        );
-      }
-      testLeagueId = league.pk;
-      await context.close();
-    }
-  });
-
   test.beforeEach(async ({ page, loginAdmin }) => {
     await loginAdmin();
     const leaguePage = new LeaguePage(page);
