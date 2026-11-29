@@ -165,7 +165,7 @@ export function UserProfilePage() {
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <ScrollArea className="w-full pb-2">
-          <TabsList className="inline-flex w-full gap-1 p-1">
+          <TabsList className="inline-flex w-full gap-1">
             <TabsTrigger value="overview" className="flex-1 min-h-11 gap-2">
               <Users className="h-4 w-4" />
               <span className="hidden sm:inline">Overview</span>

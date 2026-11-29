@@ -52,7 +52,8 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'bg-transparent text-muted-foreground inline-flex min-h-11 w-fit items-center justify-center gap-2 p-1',
+        // pt-2: a focused, lifted trigger paints 6px above itself (ring, offset, translate).
+        'bg-transparent text-muted-foreground inline-flex min-h-11 w-fit items-center justify-center gap-2 p-1 pt-2',
         className,
       )}
       {...props}
@@ -68,8 +69,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        // Base styles. The explicit border and outline-none override the
-        // app.css base `button` rule (#646cff hover border, webkit focus outline).
+        // Base styles. outline-none drops the app.css base focus outline for the ring below.
         'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2.5',
         'text-sm font-medium whitespace-nowrap cursor-pointer',
         'border border-transparent outline-none',

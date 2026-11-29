@@ -13,6 +13,11 @@ interface ScrollAreaProps extends React.ComponentProps<
   };
 }
 
+/**
+ * Padding in `className` pads the root and shrinks the viewport, which then clips the focus
+ * rings of controls flush with its edge. To pad the scrolled content, pass it in
+ * `viewportProps.className` (e.g. the `-mx-6` + `px-6` dialog body).
+ */
 function ScrollArea({
   className,
   children,

@@ -407,7 +407,10 @@ export default function RollCallPage() {
   );
 
   return (
-    <div className="container mx-auto py-6 px-4 space-y-6">
+    <div
+      className="container mx-auto py-6 px-4 space-y-6"
+      data-testid="rollcall-page"
+    >
       <EntityBreadcrumb
         segments={[
           ...(eventOrg
@@ -959,7 +962,7 @@ const SignupStrip = memo(function SignupStrip({
       data-testid={`rollcall-row-${signup.id}`}
       data-focused={focused || undefined}
       aria-current={focused || undefined}
-      onPointerDown={isAdmin ? () => onSelect(signup.id) : undefined}
+      onClick={isAdmin ? () => onSelect(signup.id) : undefined}
       className={cn(
         'rounded-lg transition-shadow',
         focused && 'ring-2 ring-primary ring-offset-2 ring-offset-background',

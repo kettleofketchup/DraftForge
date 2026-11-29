@@ -142,7 +142,7 @@ export function DiscordLogDetailModal({
           <div data-testid="discord-log-raw-data">
             <button
               type="button"
-              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              className="flex items-center gap-1 rounded-md px-4 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
               onClick={() => setShowRaw(!showRaw)}
             >
               {showRaw ? (
