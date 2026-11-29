@@ -13,6 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
 from django.http import Http404
 from django.utils import timezone
 
@@ -91,6 +92,7 @@ from events.models import (
     Event,
     EventRepeater,
     OrgEventDefaults,
+    SignupLedgerEntry,
     normalize_event_fields,
 )
 from events.schemas import EventSignupSchema
@@ -681,6 +683,34 @@ def _first_new_occurrence(
         if occurrence not in taken:
             return occurrence
     return None
+
+
+def _taken_occurrences(
+    repeater: EventRepeater, kept: set[datetime.datetime] | None
+) -> tuple[set[datetime.datetime], dict[datetime.datetime, int]]:
+    taken: set[datetime.datetime] = set()
+    survivors: dict[datetime.datetime, int] = {}
+    if repeater.pk is None:
+        return taken, survivors
+    rows = Event.objects.nocache().filter(event_repeater_id=repeater.pk)
+    if kept is None:
+        return set(rows.values_list("scheduled_at", flat=True)), survivors
+    rows = rows.annotate(
+        has_ledger=Exists(SignupLedgerEntry.objects.filter(event_id=OuterRef("pk")))
+    )
+    for pk, scheduled_at, state, off_schedule, has_ledger in rows.values_list(
+        "pk", "scheduled_at", "state", "is_off_schedule", "has_ledger"
+    ):
+        doomed = (
+            state == EventState.UPCOMING
+            and not off_schedule
+            and scheduled_at not in kept
+        )
+        if not doomed:
+            taken.add(scheduled_at)
+        elif has_ledger:
+            survivors[scheduled_at] = pk
+    return taken, survivors
 
 
 def _synthesized_event(
