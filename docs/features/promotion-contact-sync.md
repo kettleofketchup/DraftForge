@@ -359,9 +359,8 @@ Turn the integration off; do not migrate back over retained data.
 3. Receipts and outbox rows stay in the database as evidence.
 
 Migrations `org.0026_api_token_operations` through `org.0030_promotion_observations_and_keys`
-are additive and reversible on a disposable database, but reversing `0027` drops every
-receipt and outbox row. Upgrading again restores the MMR pair on every token, so a
-rollback never widens a grant.
+shipped the feature; 0.24.0 squashed them into `org.0001_squashed_0_24_0`, so they can no
+longer be reversed one by one.
 
 ## API
 

@@ -162,9 +162,8 @@ just test::backend::pytest <args>  # Focused pytest on the host, test env loaded
 
 `test::backend::all` starts this worktree's test stack (`test::upd`), checks
 `makemigrations --check --dry-run`, then runs `python manage.py test -v 2 --parallel auto`
-in the backend container once per `just ci::backend-test-labels` group (`app`,
-`migrations-draft`, `migrations-user`, `rest`), one after another. Extra args go to every
-group's `manage.py test` (for example `--failfast`). It ends with a pass/fail line and
+in the backend container once per `just ci::backend-test-labels` group (`app`, `rest`),
+one after another. Extra args go to every group's `manage.py test` (for example `--failfast`). It ends with a pass/fail line and
 wall time per group and exits non-zero if any failed. The stack stays up; `just test::down`
 stops it. `test::backend::pytest` runs pytest on the host and needs Redis on
 `localhost:6379`, so keep it for single modules or tests.
