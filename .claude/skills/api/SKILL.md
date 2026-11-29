@@ -1,6 +1,6 @@
 ---
 name: api
-description: DraftForge frontend↔backend API binding: axios client, Zod response schemas, TanStack Query hooks, DRF errors, and generated Zod from pydantic models. Use when adding or changing an endpoint call.
+description: DraftForge frontend↔backend API binding: axios client, Zod response schemas, TanStack Query hooks, DRF errors, generated Zod from pydantic models, and pydantic-first backend validation. Use when adding or changing an endpoint call or validating a request body or stored config.
 ---
 
 # API binding
@@ -70,6 +70,23 @@ export async function getPromoTemplates(orgId: number): Promise<PromoTemplate[]>
 
 Don't add drf-spectacular/OpenAPI codegen for one endpoint. Raise it with the user first.
 
+## Backend validation: pydantic first
+
+Validate request bodies and stored JSON config with pydantic models, not hand-written
+`isinstance`/regex checks in the view or a helper module.
+
+- Put rules in the model: `Annotated` types with `StringConstraints` or
+  `AfterValidator` for field shapes, `field_validator` for one field,
+  `model_validator(mode="after")` for cross-field rules.
+- Keep API error codes stable with `pydantic_core.PydanticCustomError("<code>", ...)`,
+  then map the `ValidationError` to the code the endpoint returns.
+- Keep outside the model only what must run before it: size and depth guards on raw
+  input, and normalisation that copies the validated model.
+- Example: `backend/org/api_connections/types.py` (rules) and
+  `backend/org/api_connections/schemas.py` (`validate_connection_config`).
+- DRF serializers stay for model-backed CRUD that already uses them; new non-model
+  payloads get a pydantic model.
+
 ## Queries and mutations
 
 - Key factories in `queryKeys.ts`, with scope first and the viewer in the key when the
@@ -108,6 +125,7 @@ Don't add drf-spectacular/OpenAPI codegen for one endpoint. Raise it with the us
 - [ ] Call goes through `~/components/api/axios`, path has a trailing slash
 - [ ] Response parsed by a Zod schema; no `get<T>()` casts
 - [ ] Schema generated from pydantic, or mirrors the serializer with its path noted
+- [ ] Backend input validated by a pydantic model's types and validators, not ad hoc checks
 - [ ] Query key factory + hook; mutations invalidate what they change
 - [ ] Errors via `extractApiError`; Zod errors not swallowed
 - [ ] Vitest for parse + hook; backend view test; `just py::gen-* --check` if generated
