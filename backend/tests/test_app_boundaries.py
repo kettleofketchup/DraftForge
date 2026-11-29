@@ -571,6 +571,7 @@ _TOURNAMENT_RETIRED_DEFS = {
     ),
     "app.tournament_state": (
         "draft_round_prefetch",
+        "game_prefetches",
         "qs",
         "team_prefetches",
         "tournament_prefetches",
@@ -661,6 +662,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "advance_winner",
         "set_team_placement",
         "_foreign_team_ids",
+        "_bracket_game_data",
     ),
     "app.views.csv_import": (
         "_parse_int",
@@ -1188,6 +1190,11 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
         ),
     },
     "tournament": {
+        "app/models.py": BackEdge(
+            frozenset({"TeamStateDeletionModel", "TeamStateDeletionQuerySet"}),
+            "CustomUser deletes record surviving team states through the owned "
+            "collector; the module imports only Django at load time",
+        ),
         "app/exception_handler.py": BackEdge(
             frozenset({"PlacementRosterConflict", "TeamManagementError"}),
             "global DRF handler maps TeamManagementError and PlacementRosterConflict",
