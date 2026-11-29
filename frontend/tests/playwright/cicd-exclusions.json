@@ -29,7 +29,14 @@
   },
   {
     "file": "e2e/bracket/bracket-winner-advancement.spec.ts",
-    "reason": "Generate, reseed (random seeding), toolbar Save and winner/loser advancement are covered by bracket/bracket-placement-elimination.spec.ts and bracket/bracket-lost-updates.spec.ts, and backend tournament/tests/test_bracket.py (test_advance_winner_*, AdvanceWinnerPersistenceTest); the reseed test only checks the menu options are visible."
+    "titles": [
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Generation › should generate a bracket with seeding",
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Generation › should allow reseeding with different methods",
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Generation › should enable save button after reseeding",
+      "Bracket Generation and Winner Advancement (e2e) › Winner Selection › should advance loser to losers bracket after winner selection",
+      "Bracket Generation and Winner Advancement (e2e) › Bracket Saving › should save bracket and persist changes"
+    ],
+    "reason": "Generate, reseed (random seeding), toolbar Save and loser advancement are covered by bracket/bracket-placement-elimination.spec.ts and bracket/bracket-lost-updates.spec.ts, and backend tournament/tests/test_bracket.py (test_advance_winner_*, AdvanceWinnerPersistenceTest); the reseed test only checks the menu options are visible."
   },
   {
     "file": "e2e/csv-import/smoke.spec.ts",
@@ -42,19 +49,6 @@
       "Dota lobby: fixed series password (e2e) › the seeded series password is what a lobby gets after a reset"
     ],
     "reason": "Checks the test reset endpoint; the series → event → lobby cascade is covered by this file's @cicd test and backend events/tests/test_lobby_password.py::test_fixed_series_password_reaches_events_and_tournaments."
-  },
-  {
-    "file": "e2e/draft/captain-pick.spec.ts",
-    "titles": [
-      "Captain Draft Pick › Draft Notifications › should NOT show notifications for non-captain users",
-      "Captain Draft Pick › Captain Pick Flow › should show \"Waiting for captain\" when not the current captain",
-      "Captain Draft Pick › Permission Enforcement › should not allow non-captain to pick via API"
-    ],
-    "reason": "Non-captain picks are refused by backend draft/tests/test_team_shuffle.py::test_non_captain_non_staff_returns_403; the waiting test passes whichever button shows, and the no-indicator test skips itself when the user is a captain, so neither asserts a rule."
-  },
-  {
-    "file": "e2e/draft/undo-pick.spec.ts",
-    "reason": "Only the two negative visibility checks are not test.skip. Undo is covered by backend draft/tests/test_team_events.py::test_undo_last_pick_creates_pick_undone_event, test_team_post_commit.py::test_undo_is_200_and_saved_when_broadcast_raises and test_team_shuffle.py::test_undo_clears_next_round_captain."
   },
   {
     "file": "e2e/draft/websocket-toasts.spec.ts",
@@ -88,10 +82,6 @@
       "Events - Signup Flow › admin can approve signup"
     ],
     "reason": "Covered by @cicd events specs: cancel by series-cache-sync and signup-records-survive, admin actions by event-staff-permissions and roll-call, RSVP and approval by full-lifecycle and signup-management, detail tabs by event-signup-form and line-order-settings."
-  },
-  {
-    "file": "e2e/hydration-handling.spec.ts",
-    "reason": "Asserts only that the page renders; hydration errors are checked by tournaments/discovery.spec.ts ('hard load of … has no hydration mismatch') and mobile/overflow-audit.spec.ts (SSR/client divergence per route)."
   },
   {
     "file": "e2e/leagues/edit-modal.spec.ts",
@@ -149,28 +139,17 @@
   {
     "file": "e2e/navigation.spec.ts",
     "titles": [
-      "Navigation and Basic Functionality › should load the home page successfully",
-      "Navigation and Basic Functionality › should have working navigation links",
       "Navigation and Basic Functionality › should be responsive and mobile-friendly",
-      "Navigation and Basic Functionality › should handle 404 pages gracefully",
       "Navigation and Basic Functionality › should load page assets correctly",
       "Navigation and Basic Functionality › should have accessibility basics",
       "Navigation and Basic Functionality › should handle browser back/forward navigation"
     ],
-    "reason": "Weak generic checks: every route is loaded by layout/routes.spec.ts and mobile/overflow-audit.spec.ts, hydration by tournaments/discovery.spec.ts; the 404 test accepts any URL outcome and the asset test only checks the favicon."
+    "reason": "Weak generic checks: every route is loaded by layout/routes.spec.ts and mobile/overflow-audit.spec.ts, overflow at 375px by mobile/overflow-audit.spec.ts; the remaining checks (favicon, basic accessibility helper, back/forward) are generic."
   },
   {
     "file": "e2e/org-mmr/admin-claims.spec.ts",
     "titles": ["Admin Claims Approval › org admin can approve a pending claim"],
     "reason": "Approval through the Claims tab is covered by org-mmr/claim-approve-org-users.spec.ts and frontend/app/features/claims/__tests__/approveClaim.test.tsx."
-  },
-  {
-    "file": "e2e/org-mmr/claim-profile.spec.ts",
-    "titles": [
-      "Claim Profile Feature › admin does NOT see claim button for user with Discord ID",
-      "Claim Profile Feature › logged in user CAN see claim buttons for profiles without Discord ID"
-    ],
-    "reason": "Overlaps the @cicd 'user_claimer sees claim button' test; which profiles are claimable is decided by the backend (org/tests/test_claim_request_methods.py, test_claim_request_review.py)."
   },
   {
     "file": "e2e/org-mmr/tournament-user-membership.spec.ts",
@@ -180,15 +159,9 @@
     "file": "e2e/shuffle-draft/full-draft.spec.ts",
     "titles": [
       "Shuffle Draft - Full Flow › should navigate to tournament and view teams",
-      "Shuffle Draft - Captain Login Scenarios › should show draft dialog when logged in as current captain",
-      "Shuffle Draft - Captain Login Scenarios › should show draft dialog when logged in as second captain",
-      "Shuffle Draft - Captain Login Scenarios › should switch captains after a pick in shuffle draft"
+      "Shuffle Draft - Captain Login Scenarios › should show draft dialog when logged in as current captain"
     ],
     "reason": "Covered by this file's @cicd captain pick test, shuffle-draft/tie-resolution.spec.ts and timeout-skip.spec.ts, and captain order by backend draft/tests/test_team_shuffle.py."
-  },
-  {
-    "file": "e2e/shuffle-draft/roll.spec.ts",
-    "reason": "Tie rolls are shown by shuffle-draft/tie-resolution.spec.ts and the event history modal by shuffle-draft/timeout-skip.spec.ts; event copy by frontend/app/components/teamdraft/__tests__/eventMessages.test.ts and events by backend draft/tests/test_team_events.py."
   },
   {
     "file": "e2e/tournament/page.spec.ts",
