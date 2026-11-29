@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { withHotkeyBadge } from './HotkeyBadge';
 import {
   brandButtonVariants,
   brandNeutralOpaque,
@@ -18,8 +17,6 @@ export interface CancelButtonProps extends Omit<
   depth?: boolean;
   /** Color variant - 'success' for green cancel (e.g., in warning dialogs) */
   variant?: CancelButtonVariant;
-  /** Optional keyboard shortcut label rendered as a badge in the top-left corner. */
-  hotkey?: string;
 }
 
 /**
@@ -49,7 +46,6 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
       className,
       depth = true,
       variant = 'default',
-      hotkey,
       ...props
     },
     ref,
@@ -69,15 +65,10 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
         ref={ref}
         // No variant prop — brand styles fully control appearance via className.
         // Passing variant="outline" introduces dark: prefixed classes that override brand bg.
-        className={cn(
-          'min-h-11',
-          variantStyles[variant],
-          hotkey && 'relative',
-          className,
-        )}
+        className={cn('min-h-11', variantStyles[variant], className)}
         {...props}
       >
-        {withHotkeyBadge(hotkey, children)}
+        {children}
       </Button>
     );
   },

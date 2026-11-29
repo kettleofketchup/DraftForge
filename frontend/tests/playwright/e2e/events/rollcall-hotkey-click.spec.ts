@@ -86,11 +86,20 @@ test.describe.serial('Roll call hotkey buttons (@cicd)', () => {
     await expect(second).not.toHaveAttribute('data-focused', 'true');
 
     const confirm = second.getByTestId('rollcall-confirm-btn');
-    await expect(confirm).not.toContainText('1');
+    await expect(confirm).not.toHaveAttribute('data-hotkey');
     await confirm.getByText('Confirm', { exact: true }).click();
 
-    await expect(second).toHaveAttribute('data-focused', 'true');
-    await expect(confirm).toContainText('1');
     await expect(page.getByTestId('rollcall-confirm-summary')).toBeVisible();
+    await expect(second).toHaveAttribute('data-focused', 'true');
+    await expect(confirm).toHaveAttribute('data-hotkey', '1');
+    await expect(confirm).toHaveAttribute('aria-keyshortcuts', '1');
+    // The keycap paints, but stays out of the accessible name.
+    expect(
+      await confirm.evaluate((el) => getComputedStyle(el, '::before').content),
+    ).toContain('1');
+    // The open dialog hides the page from the accessibility tree.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('rollcall-confirm-summary')).toHaveCount(0);
+    await expect(confirm).toHaveAccessibleName('Confirm');
   });
 });

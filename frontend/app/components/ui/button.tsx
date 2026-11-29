@@ -40,24 +40,73 @@ const buttonVariants = cva(
   },
 );
 
+// Keycap badge for `hotkey`, drawn as a ::before pseudo-element so the
+// button's children never change when the hotkey toggles (a remount between
+// pointerdown and pointerup drops the click). The `/ ''` alt text keeps the
+// key out of the button's accessible name; aria-keyshortcuts carries it.
+const hotkeyBadge =
+  "data-[hotkey]:before:content-[attr(data-hotkey)_/_''] data-[hotkey]:before:pointer-events-none data-[hotkey]:before:absolute data-[hotkey]:before:-top-1.5 data-[hotkey]:before:-left-1.5 data-[hotkey]:before:z-10 data-[hotkey]:before:inline-flex data-[hotkey]:before:h-4 data-[hotkey]:before:min-w-4 data-[hotkey]:before:select-none data-[hotkey]:before:items-center data-[hotkey]:before:justify-center data-[hotkey]:before:rounded data-[hotkey]:before:border data-[hotkey]:before:border-border data-[hotkey]:before:bg-base-300 data-[hotkey]:before:px-1 data-[hotkey]:before:font-sans data-[hotkey]:before:text-[10px] data-[hotkey]:before:font-semibold data-[hotkey]:before:leading-none data-[hotkey]:before:text-foreground data-[hotkey]:before:shadow-sm data-[hotkey]:before:[text-shadow:none]";
+
+// Display glyphs to aria-keyshortcuts key names.
+const KEY_NAMES: Record<string, string> = {
+  '↵': 'Enter',
+  '⏎': 'Enter',
+  '⌫': 'Backspace',
+  '⎋': 'Escape',
+  '⇥': 'Tab',
+  '␣': 'Space',
+  '←': 'ArrowLeft',
+  '→': 'ArrowRight',
+  '↑': 'ArrowUp',
+  '↓': 'ArrowDown',
+};
+
+function ariaKeyShortcut(hotkey: string): string | undefined {
+  if (KEY_NAMES[hotkey]) return KEY_NAMES[hotkey];
+  return /^[\x21-\x7e]+$/.test(hotkey) ? hotkey : undefined;
+}
+
+type ButtonProps = React.ComponentProps<'button'> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    /** Keyboard shortcut shown as a keycap badge on the top-left corner. */
+    hotkey?: string;
+    /**
+     * Native `title` hint for `hotkey`; defaults to
+     * `Press <hotkey> for keyboard shortcut`. `null` omits it, e.g. when a
+     * tooltip already wraps the button. A caller `title` always wins.
+     */
+    hotkeyTooltip?: string | null;
+  };
+
 function Button({
   className,
   variant,
   size,
   asChild = false,
+  hotkey,
+  hotkeyTooltip,
+  title,
   ...props
-}: React.ComponentProps<'button'> &
-  VariantProps<typeof buttonVariants> & {
-    asChild?: boolean;
-  }) {
+}: ButtonProps) {
   const Comp = asChild ? Slot : 'button';
+  const hint =
+    title ??
+    (hotkey && hotkeyTooltip !== null
+      ? (hotkeyTooltip ?? `Press ${hotkey} for keyboard shortcut`)
+      : undefined);
 
   return (
     <Comp
       data-slot="button"
+      data-hotkey={hotkey || undefined}
+      aria-keyshortcuts={hotkey ? ariaKeyShortcut(hotkey) : undefined}
+      title={hint}
       className={cn(
         buttonVariants({ variant, size }),
         buttonInteractive,
+        hotkeyBadge,
+        hotkey && 'relative',
         className,
       )}
       {...props}
@@ -66,3 +115,4 @@ function Button({
 }
 
 export { Button, buttonVariants };
+export type { ButtonProps };

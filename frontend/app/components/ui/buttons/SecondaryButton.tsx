@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { withHotkeyBadge } from './HotkeyBadge';
 import {
   brandSecondary,
   brandSecondaryLift,
@@ -27,8 +26,6 @@ export interface SecondaryButtonProps extends Omit<
   color?: SecondaryColor;
   /** Whether to apply the soft-shadow lift (default: false for brand, true for colored) */
   depth?: boolean;
-  /** Optional keyboard shortcut label rendered as a badge in the top-left corner. */
-  hotkey?: string;
 }
 
 const colorStyles: Record<SecondaryColor, string> = {
@@ -62,7 +59,7 @@ const colorStyles: Record<SecondaryColor, string> = {
 const SecondaryButton = React.forwardRef<
   HTMLButtonElement,
   SecondaryButtonProps
->(({ color, className, children, depth, hotkey, ...props }, ref) => {
+>(({ color, className, children, depth, ...props }, ref) => {
   const useDepth = depth ?? !!color;
   const styles = color
     ? colorStyles[color]
@@ -78,12 +75,11 @@ const SecondaryButton = React.forwardRef<
       className={cn(
         styles,
         !useDepth && 'shadow-lg shadow-black/30',
-        hotkey && 'relative',
         className,
       )}
       {...props}
     >
-      {withHotkeyBadge(hotkey, children)}
+      {children}
     </Button>
   );
 });

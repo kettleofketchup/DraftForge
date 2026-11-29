@@ -50,6 +50,7 @@ buttons/
 4. **Mobile defaults matter.** A button in dense card lists should default to `responsive` mode that collapses to icon-only at `< sm`. See `<DotabuffButton>` for the pattern (`responsive` prop, `false` to opt out).
 5. **No Radix `<Tooltip>` on dense lists.** Use the native `title` attribute. Each Radix Tooltip pulls in TooltipTrigger + TooltipPortal + TooltipContent — multiplied by every visible card on a virtualized grid, this dominates render cost. Native title has zero React render cost.
 6. **`asChild` for external links.** When the button is a link, take an `asChild` prop or compose `SecondaryButton asChild` so the rendered element can be `<a>`. Preserve `target="_blank"` + `rel="noopener noreferrer"`.
+7. **Keyboard shortcuts use the `hotkey` prop.** It lives on the base `<Button>` (`ui/button.tsx`), so every wrapper accepts it through `...props`. The badge is a `::before` keycap on the top-left corner, so `children` never change and the label can't remount mid-click. The button also gets `aria-keyshortcuts` and a native `title` hint ("Press X for keyboard shortcut"). Pass `hotkeyTooltip={null}` when a tooltip already wraps the button, and note that a caller `title` wins over the hint. Never render a `<Kbd>` child for a shortcut.
 
 ## Adding a new domain group
 

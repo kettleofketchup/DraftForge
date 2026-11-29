@@ -330,6 +330,8 @@ The caller's `className` merges last (via `cn`/tailwind-merge), so a call site
 overrides any interaction class with a plain class (`active:scale-100`,
 `transition-colors`); never reach for the `!` important modifier.
 
+**Keyboard shortcuts.** Pass `hotkey="1"` (or `"↵"`, `"⌫"`) to any `<Button>` or brand wrapper. The base `<Button>` draws a keycap badge on the top-left corner as a `::before` pseudo-element. Because the badge is not a child, toggling `hotkey` (a roll call row only shows it on the selected row) never remounts the label, and the click survives. The button also gets `aria-keyshortcuts` (glyphs map to `Enter`/`Backspace`) and a native `title` hint, "Press X for keyboard shortcut". Pass `hotkeyTooltip={null}` when a Radix tooltip already wraps the button; a caller `title` always wins. The badge sits outside the corner, so keep hotkey buttons clear of clip edges, like focus rings.
+
 > **Do not reintroduce 3D bevels.** Never add `border-b-4` /
 > `active:translate-y-*` to a button (inline or via a new constant). Buttons
 > must read consistently flat across a footer — no mix of bevelled and flat.

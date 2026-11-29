@@ -2,7 +2,6 @@ import { Loader2 } from 'lucide-react';
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { withHotkeyBadge } from './HotkeyBadge';
 import { brandErrorPrimary, buttonDisabled, buttonLift } from './styles';
 
 export interface DestructiveButtonProps extends Omit<
@@ -13,8 +12,6 @@ export interface DestructiveButtonProps extends Omit<
   loading?: boolean;
   /** Whether to apply the soft-shadow lift (default: true) */
   depth?: boolean;
-  /** Optional keyboard shortcut label rendered as a badge in the top-left corner. */
-  hotkey?: string;
 }
 
 /**
@@ -39,7 +36,6 @@ const DestructiveButton = React.forwardRef<
       children,
       className,
       depth = true,
-      hotkey,
       size,
       ...props
     },
@@ -70,12 +66,11 @@ const DestructiveButton = React.forwardRef<
           depth
             ? `${buttonLift} ${buttonDisabled} ${brandErrorPrimary} shadow-destructive/10`
             : brandErrorPrimary,
-          hotkey && 'relative',
           className,
         )}
         {...props}
       >
-        {withHotkeyBadge(hotkey, inner)}
+        {inner}
       </Button>
     );
   },
