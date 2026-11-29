@@ -1475,6 +1475,21 @@ def _reap_stale_locked(
 
 
 ENGINE_ID_ENV: Final = "DF_SLOT_REAPER_ENGINE_ID"
+REAPER_SERVICE: Final = "draftforge-slot-reaper.service"
+REAPER_TIMER: Final = "draftforge-slot-reaper.timer"
+
+
+def systemd_user_dir() -> Path:
+    override = os.environ.get("DF_SYSTEMD_USER_DIR", "")
+    if override:
+        return Path(override)
+    config = os.environ.get("XDG_CONFIG_HOME", "") or str(Path.home() / ".config")
+    return Path(config) / "systemd" / "user"
+
+
+def reaper_installed() -> bool:
+    d = systemd_user_dir()
+    return (d / REAPER_SERVICE).is_file() and (d / REAPER_TIMER).is_file()
 
 
 def _check_engine(host: Host) -> None:
@@ -2249,19 +2264,23 @@ def _compose_main(root: Path, host: Host, rest: Sequence[str]) -> int:
     return 0
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    ns = _parser().parse_args(argv)
-    root = Path(ns.root).resolve()
+def check_root(root: Path) -> str | None:
     try:
         top: Path | None = _toplevel(Path.cwd())
     except SlotError:
         top = None
     module_root = MODULE_ROOT.resolve()
-    if not (root == top == module_root):
-        print(
-            f"refusing: --root {root} is not this checkout ({module_root})",
-            file=sys.stderr,
-        )
+    if root == top == module_root:
+        return None
+    return f"refusing: --root {root} is not this checkout ({module_root})"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ns = _parser().parse_args(argv)
+    root = Path(ns.root).resolve()
+    refusal = check_root(root)
+    if refusal is not None:
+        print(refusal, file=sys.stderr)
         return 2
     host = REAL_HOST
     try:
