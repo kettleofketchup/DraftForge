@@ -3,11 +3,16 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.recorder import MigrationRecorder
 from django.test import SimpleTestCase, TransactionTestCase
 from django.urls import Resolver404, resolve
 
 BEFORE_REMOVAL = [("app", "0117_move_user_models_to_user")]
 REMOVAL = [("app", "0118_delete_joke")]
+RETIRED_MIGRATIONS = [
+    ("joke", "0001_move_joke_from_app"),
+    ("app", "0118_move_joke_to_joke"),
+]
 
 
 def _tables() -> list[str]:
@@ -60,6 +65,25 @@ class JokeRemovalMigrationTest(TransactionTestCase):
         )
         self.assertFalse(Permission.objects.filter(pk=permission.pk).exists())
         self.assertFalse(group.permissions.exists())
+
+    def test_forward_cleans_up_after_the_unreleased_joke_app(self) -> None:
+        self._migrate(BEFORE_REMOVAL)
+        content_type = ContentType.objects.create(app_label="joke", model="joke")
+        permission = Permission.objects.create(
+            content_type=content_type, codename="view_joke", name="Can view Joke"
+        )
+        group = Group.objects.create(name="joke_app_removal")
+        group.permissions.add(permission)
+        recorder = MigrationRecorder(connection)
+        for app_label, name in RETIRED_MIGRATIONS:
+            recorder.record_applied(app_label, name)
+
+        self._migrate(REMOVAL)
+
+        self.assertFalse(ContentType.objects.filter(pk=content_type.pk).exists())
+        self.assertFalse(group.permissions.exists())
+        applied = set(MigrationRecorder(connection).applied_migrations())
+        self.assertFalse(applied & set(RETIRED_MIGRATIONS))
 
     def test_reverse_recreates_empty_table(self) -> None:
         self._migrate(REMOVAL)
