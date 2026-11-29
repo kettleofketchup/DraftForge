@@ -14,6 +14,7 @@ To verify current state, read the source files referenced in each section.
 
 1. **Always use `data-testid` selectors** in Playwright tests and demos. Never use `getByLabel`, `getByText`, or `getByRole('combobox')` for element interaction. See [playwright-fixtures.md](references/playwright-fixtures.md) for the full policy and exceptions.
 2. **Use `postWithCsrf`/`patchWithCsrf`** for all POST/PATCH calls to DRF ViewSet endpoints (not test endpoints). See [playwright-fixtures.md](references/playwright-fixtures.md) for CSRF handling.
+3. **Every e2e test must run in CI.** CI runs Playwright with `--grep @cicd` (`just test::pw::cicd-*`), so put `@cicd` in the test or `describe` title, e.g. `test.describe('League tabs (@cicd)', ...)`. A test that must stay out of CI (manual visual QA, real external services) goes in `frontend/tests/playwright/cicd-exclusions.json` with a `reason`. `just test::pw::cicd-coverage` (Unit tests CI job) fails on any e2e test that is in neither; statically skipped tests (`test.skip`, `describe.skip`) are ignored.
 
 ## Architecture Overview
 

@@ -132,6 +132,18 @@ just test::pw::headless --shard=3/4
 just test::pw::headless --shard=4/4
 ```
 
+### CI selection (`@cicd`)
+
+Every CI Playwright job runs a `just test::pw::cicd-*` recipe, and those pass `--grep @cicd`: a test runs in CI only when `@cicd` is in its title or in an enclosing `describe` title.
+
+```typescript
+test.describe('League tabs (@cicd)', () => {
+  test('loads the info tab by default', async ({ page }) => { /* ... */ });
+});
+```
+
+Tests that must stay out of CI are listed in `frontend/tests/playwright/cicd-exclusions.json`, each with a `reason` (an entry without `title` covers the whole file). `just test::pw::cicd-coverage`, run by the Unit tests workflow, lists every e2e test per project with and without the CI filters and fails when one runs in no CI job and is not excluded. Statically skipped tests are ignored; an exclusion that no longer matches anything prints a warning.
+
 ### Projects
 
 The Playwright config defines three projects:
