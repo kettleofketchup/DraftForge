@@ -19,7 +19,6 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-// Tournament PKs fetched in beforeAll
 let completedBracketPk: number;
 let partialBracketPk: number;
 let pendingBracketPk: number;
@@ -66,11 +65,9 @@ test.describe('Bracket Badges (e2e)', () => {
       `/tournament/${completedBracketPk}/games`,
     );
 
-    // Wait for the games tab to load
     const bracketTab = page.locator('[data-testid="bracketTab"]');
     await expect(bracketTab).toBeVisible({ timeout: 10000 });
 
-    // Bracket container is the only view now (List View was removed)
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
   });
@@ -84,16 +81,13 @@ test.describe('Bracket Badges (e2e)', () => {
       `/tournament/${completedBracketPk}/games`,
     );
 
-    // Wait for bracket to load
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
 
-    // Winners bracket matches that have loser paths should have badges on the right
-    // Badge A should appear on the first winners R1 match (position right)
+    // Winners R1 matches with loser paths carry right-side badges: A on the first, B on the second.
     const badgeARight = page.locator('[data-testid="bracket-badge-A-right"]');
     await expect(badgeARight).toBeAttached({ timeout: 10000 });
 
-    // Badge B should appear on the second winners R1 match
     const badgeBRight = page.locator('[data-testid="bracket-badge-B-right"]');
     await expect(badgeBRight).toBeAttached();
   });
@@ -134,14 +128,13 @@ test.describe('Bracket Badges (e2e)', () => {
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
 
-    // Verify badge A shows letter A (use first() since there may be multiple badges)
+    // first(): a letter can appear on more than one badge.
     const badgeLetterA = page
       .locator('[data-testid="bracket-badge-letter-A"]')
       .first();
     await expect(badgeLetterA).toBeAttached();
     await expect(badgeLetterA).toContainText('A');
 
-    // Verify badge B shows letter B (use first() since there may be multiple badges)
     const badgeLetterB = page
       .locator('[data-testid="bracket-badge-letter-B"]')
       .first();
@@ -192,7 +185,6 @@ test.describe('Bracket Badges (e2e)', () => {
     const bracketTab = page.locator('[data-testid="bracketTab"]');
     await expect(bracketTab).toBeVisible({ timeout: 10000 });
 
-    // Should still show bracket container
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
 
@@ -213,8 +205,7 @@ test.describe('Bracket Badges (e2e)', () => {
     const bracketTab = page.locator('[data-testid="bracketTab"]');
     await expect(bracketTab).toBeVisible({ timeout: 10000 });
 
-    // May show bracket container with pending games or empty state
-    // The bracket structure should still exist
+    // Bracket structure renders even with no games played.
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
   });
