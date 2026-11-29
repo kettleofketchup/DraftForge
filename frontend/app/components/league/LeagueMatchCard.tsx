@@ -37,7 +37,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
   return (
     <>
       <Card
-        className="hover:shadow-md transition-shadow"
+        className="min-w-0 hover:shadow-md transition-shadow"
         data-testid={`league-match-card-${match.pk}`}
       >
         <CardContent className="p-4">
@@ -76,8 +76,9 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
           <div className="flex items-center justify-between gap-4">
             {/* Radiant Captain */}
             <div
+              data-winner={radiantWon ? 'radiant' : undefined}
               className={cn(
-                'flex items-center gap-3 flex-1',
+                'flex min-w-0 items-center gap-3 flex-1',
                 radiantWon && 'ring-2 ring-radiant rounded-lg p-2',
               )}
             >
@@ -88,9 +89,9 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
             </div>
 
             {/* VS / Score */}
-            <div className="text-center px-4">
+            <div className="shrink-0 text-center px-1 sm:px-4">
               {hasResult ? (
-                <div className="text-lg font-bold">
+                <div className="whitespace-nowrap text-lg font-bold">
                   <span
                     className={
                       radiantWon ? 'text-radiant' : 'text-muted-foreground'
@@ -112,8 +113,9 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
 
             {/* Dire Captain */}
             <div
+              data-winner={direWon ? 'dire' : undefined}
               className={cn(
-                'flex items-center gap-3 flex-1 justify-end',
+                'flex min-w-0 items-center gap-3 flex-1 justify-end',
                 direWon && 'ring-2 ring-dire rounded-lg p-2',
               )}
             >
@@ -144,7 +146,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
         </CardContent>
       </Card>
 
-      {/* Stats Modal - uses onClose and matchId props */}
+      {/* Stats Modal */}
       {hasSteamLink && (
         <DotaMatchStatsModal
           open={showStats}
@@ -174,19 +176,23 @@ function LeagueSide({
   const sideLabel = isDire ? 'Dire' : 'Radiant';
   if (side.mode === 'person') {
     return (
-      <PlayerPopover player={side.user}>
+      <PlayerPopover player={side.user} className="min-w-0">
         <div
-          className="flex items-center gap-2 cursor-pointer"
+          className="flex min-w-0 items-center gap-2 cursor-pointer"
           data-testid={`league-match-${slot}`}
         >
-          {!isDire && <UserAvatar user={side.user} size="lg" />}
-          <div className={cn(isDire && 'text-right')}>
-            <p className={cn('font-medium', colour)}>
+          {!isDire && (
+            <UserAvatar user={side.user} size="lg" className="shrink-0" />
+          )}
+          <div className={cn('min-w-0', isDire && 'text-right')}>
+            <p className={cn('break-words font-medium', colour)}>
               {DisplayName(side.user)}
             </p>
             <p className="text-xs text-muted-foreground">{sideLabel}</p>
           </div>
-          {isDire && <UserAvatar user={side.user} size="lg" />}
+          {isDire && (
+            <UserAvatar user={side.user} size="lg" className="shrink-0" />
+          )}
         </div>
       </PlayerPopover>
     );
@@ -194,10 +200,10 @@ function LeagueSide({
   if (side.mode === 'team') {
     return (
       <div
-        className={cn(isDire && 'text-right')}
+        className={cn('min-w-0', isDire && 'text-right')}
         data-testid={`league-match-${slot}`}
       >
-        <p className={cn('font-medium', colour)}>{side.teamName}</p>
+        <p className={cn('break-words font-medium', colour)}>{side.teamName}</p>
         <p className="text-xs text-muted-foreground">{sideLabel}</p>
       </div>
     );

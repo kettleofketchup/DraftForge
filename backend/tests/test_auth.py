@@ -1,11 +1,10 @@
-# views_test_auth.py
-#
 # Reference: docs/testing/auth/fixtures.md
 # If you update these fixtures, also update the documentation!
 #
 import logging
 import random
 import uuid
+from collections.abc import Callable
 
 from asgiref.sync import async_to_sync
 from cacheops import invalidate_model, invalidate_obj
@@ -110,6 +109,38 @@ from user.models import ProfileClaimRequest
 from user.serializers import UserSerializer
 
 log = logging.getLogger(__name__)
+
+# Fixtures outside TEST_TOURNAMENTS, rebuilt by their own populate function.
+RESET_FUNCTIONS: dict[str, Callable[..., Tournament]] = {
+    "shuffle_tie_resolution": populate_shuffle_tie_data,
+    "bracket_unset_winner": populate_bracket_unset_winner_tournament,
+    "bracket_placement_single": populate_bracket_placement_single,
+    "bracket_placement_double": populate_bracket_placement_double,
+    "team_management": populate_team_management_tournament,
+    "captain_takeover": populate_captain_takeover_tournament,
+    "captain_removal": populate_captain_removal_tournament,
+    "knocked_out_roster": populate_knocked_out_roster_tournament,
+    "placement_reopen_conflict": populate_placement_reopen_conflict_tournament,
+    TEAM_HISTORY_KEY: populate_team_history_data,
+}
+
+RESET_TOURNAMENT_NAMES: dict[str, str] = {
+    "shuffle_tie_resolution": SHUFFLE_TIE_TOURNAMENT.name,
+    "bracket_unset_winner": BRACKET_UNSET_WINNER_TOURNAMENT.name,
+    "bracket_placement_single": BRACKET_PLACEMENT_SINGLE_TOURNAMENT.name,
+    "bracket_placement_double": BRACKET_PLACEMENT_DOUBLE_TOURNAMENT.name,
+    "team_management": TEAM_MANAGEMENT_TOURNAMENT_NAME,
+    "captain_takeover": CAPTAIN_TAKEOVER_TOURNAMENT_NAME,
+    "captain_removal": CAPTAIN_REMOVAL_TOURNAMENT_NAME,
+    "knocked_out_roster": KNOCKED_OUT_ROSTER_TOURNAMENT_NAME,
+    "placement_reopen_conflict": PLACEMENT_REOPEN_CONFLICT_TOURNAMENT.name,
+    TEAM_HISTORY_KEY: TEAM_HISTORY_TOURNAMENT_NAME,
+}
+
+
+def tournament_name_for_key(key: str) -> str | None:
+    """Tournament name for any key ``reset_tournament_by_key`` accepts."""
+    return RESET_TOURNAMENT_NAMES.get(key) or TEST_KEY_TO_NAME.get(key)
 
 
 def get_social_token(user, provider="discord"):
@@ -874,7 +905,6 @@ def login_as_user(request):
     """
     TEST ONLY: Login as any user by primary key.
 
-    This endpoint only works when TEST_MODE environment is set.
     Playwright fixtures call it to log in as specific users (e.g., captains).
 
     Request body:
@@ -912,7 +942,7 @@ def login_as_discord_id(request):
     """
     Login as a user by their Discord ID (TEST ONLY).
 
-    This endpoint is only available when TEST_ENDPOINTS=true.
+    Returns 404 unless isTestEnvironment() passes.
     Discord IDs are stable across populate runs, unlike PKs.
 
     Request body:
@@ -966,20 +996,19 @@ def get_tournament_by_key(request, key: str):
     """
     TEST ONLY: Get tournament by test config key.
 
-    This endpoint only works when TEST_MODE environment is set.
     Playwright global setup and specs call it to fetch a tournament by config key.
 
     Path params:
         key: str - Test tournament config key (e.g., 'draft_captain_turn')
 
     Returns:
-        200: Tournament data
-        404: Not in test mode or tournament not found
+        200: Tournament data (never creates or resets it)
+        404: Not in test mode, unknown key, or tournament not created yet
     """
     if not isTestEnvironment(request):
         return Response({"detail": "Not Found"}, status=status.HTTP_404_NOT_FOUND)
 
-    tournament_name = TEST_KEY_TO_NAME.get(key)
+    tournament_name = tournament_name_for_key(key)
     if not tournament_name:
         return Response(
             {"error": f"Unknown tournament key: {key}"},
@@ -989,10 +1018,13 @@ def get_tournament_by_key(request, key: str):
     try:
         tournament = Tournament.objects.get(name=tournament_name)
     except Tournament.DoesNotExist:
+        hint = (
+            f"POST /api/tests/reset-tournament/{key}/ to create it."
+            if key in RESET_FUNCTIONS
+            else "Run populate_test_tournaments() first."
+        )
         return Response(
-            {
-                "error": f"Tournament '{tournament_name}' not found. Run populate_test_tournaments() first."
-            },
+            {"error": f"Tournament '{tournament_name}' not found. {hint}"},
             status=status.HTTP_404_NOT_FOUND,
         )
 
@@ -1017,21 +1049,6 @@ def reset_tournament_by_key(request, key: str):
     if not isTestEnvironment(request):
         return Response({"detail": "Not Found"}, status=status.HTTP_404_NOT_FOUND)
 
-    # Special reset functions for non-standard tournament configs.
-    # Each entry is the populate function itself, called with force=True below.
-    RESET_FUNCTIONS = {
-        "shuffle_tie_resolution": populate_shuffle_tie_data,
-        "bracket_unset_winner": populate_bracket_unset_winner_tournament,
-        "bracket_placement_single": populate_bracket_placement_single,
-        "bracket_placement_double": populate_bracket_placement_double,
-        "team_management": populate_team_management_tournament,
-        "captain_takeover": populate_captain_takeover_tournament,
-        "captain_removal": populate_captain_removal_tournament,
-        "knocked_out_roster": populate_knocked_out_roster_tournament,
-        "placement_reopen_conflict": populate_placement_reopen_conflict_tournament,
-        TEAM_HISTORY_KEY: populate_team_history_data,
-    }
-
     def clear_existing_draft_redis(name: str) -> None:
         draft = Draft.objects.filter(tournament__name=name).first()
         if draft is None:
@@ -1042,19 +1059,6 @@ def reset_tournament_by_key(request, key: str):
             )
         )
         clear_teamdraft_redis(draft.pk, captain_ids)
-
-    RESET_TOURNAMENT_NAMES = {
-        "shuffle_tie_resolution": SHUFFLE_TIE_TOURNAMENT.name,
-        "bracket_unset_winner": BRACKET_UNSET_WINNER_TOURNAMENT.name,
-        "bracket_placement_single": BRACKET_PLACEMENT_SINGLE_TOURNAMENT.name,
-        "bracket_placement_double": BRACKET_PLACEMENT_DOUBLE_TOURNAMENT.name,
-        "team_management": TEAM_MANAGEMENT_TOURNAMENT_NAME,
-        "captain_takeover": CAPTAIN_TAKEOVER_TOURNAMENT_NAME,
-        "captain_removal": CAPTAIN_REMOVAL_TOURNAMENT_NAME,
-        "knocked_out_roster": KNOCKED_OUT_ROSTER_TOURNAMENT_NAME,
-        "placement_reopen_conflict": PLACEMENT_REOPEN_CONFLICT_TOURNAMENT.name,
-        TEAM_HISTORY_KEY: TEAM_HISTORY_TOURNAMENT_NAME,
-    }
 
     reset_fn = RESET_FUNCTIONS.get(key)
     if reset_fn:

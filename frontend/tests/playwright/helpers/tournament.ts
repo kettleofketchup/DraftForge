@@ -32,10 +32,13 @@ export interface CreateTournamentOptions {
 }
 
 /**
- * Fetch tournament data by test configuration key.
+ * Fetch tournament data by test configuration key without resetting it.
+ *
+ * Accepts every key `resetTournamentByKey` does. A reset-only fixture
+ * (e.g. 'team_management') returns null until something has reset it once.
  *
  * @param context - Playwright BrowserContext for making API requests
- * @param key - Test configuration key (e.g., 'completed_bracket', 'pending_bracket')
+ * @param key - Test configuration key (e.g., 'completed_bracket', 'team_management')
  * @returns Tournament data or null if not found
  */
 export async function getTournamentByKey(
@@ -441,12 +444,10 @@ export class TournamentPage {
     await removeButton.scrollIntoViewIfNeeded();
     await removeButton.click();
 
-    // Wait for success message
     await expect(this.page.locator('text=/removed|deleted/i')).toBeVisible({
       timeout: 5000,
     });
 
-    // Verify player card is removed
     await expect(
       this.page.locator(`[data-testid="usercard-${username}"]`),
     ).not.toBeVisible();
@@ -482,11 +483,9 @@ export class TournamentPage {
   async fillForm(options: CreateTournamentOptions): Promise<void> {
     const { name, tournamentType = 'double_elimination', leaguePk } = options;
 
-    // Fill tournament name
     await this.nameInput.clear();
     await this.nameInput.fill(name);
 
-    // Select tournament type
     await this.typeSelect.click();
     const typeOption = this.page.locator(
       `[data-testid="tournament-type-${tournamentType.replace('_elimination', '')}"]`,
@@ -494,7 +493,6 @@ export class TournamentPage {
     await typeOption.waitFor({ state: 'visible' });
     await typeOption.click();
 
-    // Select league if provided
     if (leaguePk !== undefined) {
       await this.leagueSelect.click();
       if (leaguePk === null) {
@@ -526,7 +524,6 @@ export class TournamentPage {
     await this.fillForm(options);
     await this.submitForm();
 
-    // Wait for success message
     await expect(this.page.locator('text=/created successfully/i')).toBeVisible(
       { timeout: 5000 },
     );
@@ -632,7 +629,7 @@ export async function clickTeamsTab(page: Page): Promise<void> {
  * @param page - Playwright Page instance
  */
 export async function clickStartDraft(page: Page): Promise<void> {
-  // Use data-testid for reliable selection - supports both team draft and hero draft buttons
+  // Team draft or hero draft button, by testid or by text
   const draftButton = page
     .locator(
       '[data-testid="startTeamDraftButton"], [data-testid="liveTeamDraftButton"], [data-testid="viewTeamDraftButton"], ' +

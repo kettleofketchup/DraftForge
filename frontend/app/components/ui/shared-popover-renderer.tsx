@@ -22,8 +22,14 @@ import { useLeagueStore } from '~/store/leagueStore';
 import { useOrgStore } from '~/store/orgStore';
 import { useUserStore } from '~/store/userStore';
 import { useSharedPopover } from './shared-popover-context';
+import {
+  type HoverCardPlacement,
+  placeHoverCard,
+} from './shared-popover-placement';
 
-// Player popover content
+const PLAYER_CARD_WIDTH = 400;
+const TEAM_CARD_WIDTH = 640;
+
 const PlayerPopoverContent: React.FC<{
   player: UserType;
   statsLeagueId?: number | null;
@@ -97,32 +103,32 @@ export const SharedPopoverRenderer: React.FC = () => {
   const teamModalTeam = liveTeam ?? snapshotTeam;
 
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [placement, setPlacement] = useState<HoverCardPlacement>({
+    top: 0,
+    left: 0,
+    width: PLAYER_CARD_WIDTH,
+  });
   const isHoveringPopoverRef = useRef(false);
 
-  // Place the card from its measured size; re-place when it resizes (e.g. league stats load).
+  // Place the card from its measured size; re-place when it or the viewport resizes.
   const placePopover = useCallback(() => {
     if (state.anchorEl && state.isOpen) {
-      const rect = state.anchorEl.getBoundingClientRect();
-      const popoverWidth = state.type === 'team' ? 640 : 400;
-      const popoverHeight =
-        popoverRef.current?.offsetHeight || (state.type === 'team' ? 400 : 280);
-
-      let top = rect.bottom + 4;
-      let left = rect.left + rect.width / 2 - popoverWidth / 2;
-
-      // Keep within viewport
-      if (left < 8) left = 8;
-      if (left + popoverWidth > window.innerWidth - 8) {
-        left = window.innerWidth - popoverWidth - 8;
-      }
-      if (top + popoverHeight > window.innerHeight - 8) {
-        top = rect.top - popoverHeight - 4;
-      }
-      if (top < 8) top = 8;
-
-      setPosition((prev) =>
-        prev.top === top && prev.left === left ? prev : { top, left },
+      const isTeam = state.type === 'team';
+      const next = placeHoverCard(
+        state.anchorEl.getBoundingClientRect(),
+        isTeam ? TEAM_CARD_WIDTH : PLAYER_CARD_WIDTH,
+        popoverRef.current?.offsetHeight || (isTeam ? 400 : 280),
+        {
+          width: document.documentElement.clientWidth,
+          height: window.innerHeight,
+        },
+      );
+      setPlacement((prev) =>
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.width === next.width
+          ? prev
+          : next,
       );
     }
   }, [state.anchorEl, state.isOpen, state.type]);
@@ -131,10 +137,17 @@ export const SharedPopoverRenderer: React.FC = () => {
 
   useEffect(() => {
     const el = popoverRef.current;
-    if (!state.isOpen || !el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(placePopover);
-    observer.observe(el);
-    return () => observer.disconnect();
+    if (!state.isOpen || !el) return;
+    window.addEventListener('resize', placePopover);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(placePopover);
+    observer?.observe(el);
+    return () => {
+      window.removeEventListener('resize', placePopover);
+      observer?.disconnect();
+    };
   }, [state.isOpen, placePopover]);
 
   const handlePopoverMouseEnter = useCallback(() => {
@@ -200,9 +213,13 @@ export const SharedPopoverRenderer: React.FC = () => {
     <div
       ref={popoverRef}
       className={`fixed z-50 rounded-md border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 ${
-        state.type === 'team' ? 'w-[640px] p-0' : 'w-[400px] p-4'
+        state.type === 'team' ? 'p-0' : 'p-4'
       }`}
-      style={{ top: position.top, left: position.left }}
+      style={{
+        top: placement.top,
+        left: placement.left,
+        width: placement.width,
+      }}
       onClick={handleClick}
       onMouseEnter={handlePopoverMouseEnter}
       onMouseLeave={handlePopoverMouseLeave}
