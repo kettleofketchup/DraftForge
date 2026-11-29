@@ -364,20 +364,25 @@ def test_container_activity_uses_inspect_and_last_log_line(
             "\tbackend\n"
             "bbb\tfalse\t2026-11-01T00:00:00Z\t2026-11-02T00:00:00Z\tnginx\n"
         ),
-        "logs": "2026-11-07T00:00:00.5Z GET /api/healthz/\n",
+    }
+    logs = {
+        "aaa": "2026-11-07T00:00:00.5Z GET /api/healthz/\n",
+        "bbb": "2026-11-08T00:00:00.5Z GET /\n",
     }
     seen: list[list[str]] = []
 
     def fake_docker(args: list[str]) -> subprocess.CompletedProcess[str]:
         seen.append(args)
-        return subprocess.CompletedProcess(args, 0, outputs[args[0]], "")
+        out = logs[args[-1]] if args[0] == "logs" else outputs[args[0]]
+        return subprocess.CompletedProcess(args, 0, out, "")
 
     monkeypatch.setattr(slots, "_docker", fake_docker)
     assert slots._container_activity("df-s3") == pytest.approx(
-        parse_ts("2026-11-07T00:00:00.5Z")
+        parse_ts("2026-11-08T00:00:00.5Z")
     )
     assert [a for a in seen if a[0] == "logs"] == [
-        ["logs", "--timestamps", "--tail", "1", "aaa"]
+        ["logs", "--timestamps", "--tail", "1", "aaa"],
+        ["logs", "--timestamps", "--tail", "1", "bbb"],
     ]
     assert "label=com.docker.compose.project=df-s3" in seen[0]
 
@@ -464,3 +469,75 @@ def test_recent_container_restart_keeps_stack_alive(
     _fake_stack(monkeypatch, started=NOW - 2 * H, last_log={})
     assert slots._container_activity("df-s3") == pytest.approx(NOW - 2 * H)
     assert _real_activity_sweep(fake_host, make_worktree, monkeypatch) == []
+
+
+def test_exited_backend_log_counts_as_activity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    last = NOW - 600
+    outputs = {
+        "ps": "aaa\n",
+        "inspect": (
+            f"aaa\tfalse\t{_iso(NOW - 50 * H)}\t0001-01-01T00:00:00Z\tbackend\n"
+        ),
+        "logs": f"{_iso(last)} GET /api/healthz/\n",
+    }
+
+    def fake_docker(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, outputs[args[0]], "")
+
+    monkeypatch.setattr(slots, "_docker", fake_docker)
+    assert slots._container_activity("df-s3") == pytest.approx(last)
+
+
+def test_running_oneoff_keeps_slot(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    fake_host.projects["df-s3"] = [
+        owner(project="df-s3", wd=other),
+        owner(project="df-s3", oneoff=True, running=True, name="df-s3-backend-run-1"),
+    ]
+    fake_host.container_active["df-s3"] = NOW - 4.5 * H
+    assert _sweep(fake_host, me) == []
+    assert fake_host.compose_calls == []
+    assert "one-off container df-s3-backend-run-1 is running" in capsys.readouterr().err
+
+
+def test_containerless_reservation_with_busy_port_is_kept(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    port = slots._ports(3)[0]
+    fake_host.ports_busy = {port}
+    assert _sweep(fake_host, me) == []
+    assert (_reg(fake_host) / "slot-3").exists()
+    assert (
+        f"port {port} is in use but docker shows no containers for df-s3"
+        in capsys.readouterr().err
+    )
+
+
+def test_containerless_reservation_with_free_ports_is_reaped(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    assert _sweep(fake_host, me) == [3]
+    assert sorted(fake_host.probed_ports) == sorted(slots._ports(3))
+    assert not (_reg(fake_host) / "slot-3").exists()
+
+
+def test_slot_with_containers_is_not_port_checked(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    fake_host.projects["df-s3"] = [owner(project="df-s3", wd=other)]
+    fake_host.container_active["df-s3"] = NOW - 4.5 * H
+    fake_host.ports_busy = set(slots._ports(3))
+    assert _sweep(fake_host, me) == [3]
+    assert fake_host.compose_calls == [DOWN_S3]
+    assert fake_host.probed_ports == []

@@ -510,12 +510,9 @@ def _container_activity(project: str) -> float | None:
         if len(fields) < 4:
             continue
         fields += [""] * (5 - len(fields))
-        cid, running, started, finished, service = fields[:5]
+        cid, _running, started, finished, service = fields[:5]
         stamps += [t for t in (parse_ts(started), parse_ts(finished)) if t is not None]
-        if (
-            running.strip().lower() == "true"
-            and service.strip() in LOG_ACTIVITY_SERVICES
-        ):
+        if service.strip() in LOG_ACTIVITY_SERVICES:
             logs = _docker(["logs", "--timestamps", "--tail", "1", cid])
             for out in (logs.stdout, logs.stderr):
                 stamps += [
@@ -1273,6 +1270,37 @@ def _idle_since(
     return max(signals, default=None)
 
 
+def _keep_reason(
+    n: int,
+    root: Path,
+    res: Reservation | None,
+    owners: list[ContainerOwner],
+    host: Host,
+) -> tuple[bool, str | None]:
+    if (res is not None and res.owner == root) or any(
+        o.working_dir == root for o in owners
+    ):
+        return True, None
+    if any(
+        Path(f).name not in TEST_STACK_FILES for o in owners for f in o.config_files
+    ):
+        return True, None
+    for o in owners:
+        if o.oneoff and o.running:
+            return True, (
+                f"slot {n}: not reaping, one-off container {o.name} is running, "
+                "so its test::run is in progress"
+            )
+    if not owners:
+        for p in _ports(n):
+            if host.port_busy(p):
+                return True, (
+                    f"slot {n}: not reaping, port {p} is in use but docker shows "
+                    f"no containers for {_project(n)}"
+                )
+    return False, None
+
+
 def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot]:
     limit = stale_after_s()
     now = host.clock()
@@ -1283,13 +1311,10 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
         owners = host.containers(project)
         if res is None and not owners:
             continue
-        if (res is not None and res.owner == root) or any(
-            o.working_dir == root for o in owners
-        ):
-            continue
-        if any(
-            Path(f).name not in TEST_STACK_FILES for o in owners for f in o.config_files
-        ):
+        keep, msg = _keep_reason(n, root, res, owners, host)
+        if keep:
+            if msg is not None:
+                print(msg, file=sys.stderr)
             continue
         try:
             idle = _idle_since(project, res, owners, host, now - limit)
