@@ -8,6 +8,7 @@ import { PrimaryButton } from '~/components/ui/buttons';
 import { UserList } from '~/components/user';
 import { AddUserModal } from '~/components/user/AddUserModal';
 import type { UserType } from '~/components/user/types';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useLeagueUsers } from '~/hooks/useLeagueUsers';
 import { useIsLeagueAdmin } from '~/hooks/usePermissions';
 import { useDisplayOrgId } from '~/lib/displayOrg';
@@ -32,6 +33,7 @@ export const UsersTab: React.FC<Props> = ({ leaguePk, canLoad = true }) => {
   const currentOrg = useOrgStore((s) => s.currentOrg);
   const displayOrgId = useDisplayOrgId();
   const [showAddUser, setShowAddUser] = useState(false);
+  const addUserOpener = useDialogOpener(showAddUser);
   const queryClient = useQueryClient();
   const leagueOrgPk =
     currentLeague?.organization?.pk ?? currentLeague?.organization_id;
@@ -84,6 +86,7 @@ export const UsersTab: React.FC<Props> = ({ leaguePk, canLoad = true }) => {
           {canEdit && (
             <PrimaryButton
               size="sm"
+              {...addUserOpener()}
               onClick={() => setShowAddUser(true)}
               data-testid="league-add-member-btn"
             >

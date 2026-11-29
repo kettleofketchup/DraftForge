@@ -100,6 +100,10 @@ test.describe('Events - Series one-off + reactivate (@cicd)', () => {
     await loginEventAdmin(context);
   });
 
+  test.afterEach(async ({ context }) => {
+    await resetEventsData(context);
+  });
+
   test('staff creates a one-off event from the series page', async ({
     context,
     page,

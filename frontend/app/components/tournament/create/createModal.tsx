@@ -7,6 +7,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { canCreateTournament } from '~/lib/tournamentPermissions';
 import { useUserStore } from '~/store/userStore';
 import type { TournamentClassType } from '../types';
@@ -19,6 +20,7 @@ export const TournamentCreateModal: React.FC<Props> = () => {
   // Matches IsStaff on /api/tournament/register.
   const canCreate = canCreateTournament(currentUser);
   const [open, setOpen] = useState(false);
+  const opener = useDialogOpener(open);
 
   if (!canCreate) {
     return <></>;
@@ -32,6 +34,7 @@ export const TournamentCreateModal: React.FC<Props> = () => {
             <PrimaryButton
               size="lg"
               data-testid="tournament-create-button"
+              {...opener()}
               onClick={() => setOpen(true)}
             >
               <PlusCircleIcon className="text-white" />
