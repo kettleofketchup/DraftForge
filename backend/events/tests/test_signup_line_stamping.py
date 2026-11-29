@@ -13,11 +13,11 @@ from events.services import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
-    demote_to_waitlist,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
 )
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from org.models import Organization
 

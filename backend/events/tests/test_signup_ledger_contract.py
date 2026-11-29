@@ -24,20 +24,19 @@ from events.models import Event, EventSignup, SignupLedgerEntry
 from events.services import (
     _create_action,
     _create_signup,
-    _promote_from_waitlist,
     approve_signup,
     cancel_signup,
     confirm_signup,
     create_tentative_signup,
     decline_signup,
-    demote_to_waitlist,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
     staff_add_signup,
     unconfirm_signup,
 )
 from events.signups.ledger import SignupActor
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.mmr import game_for_event

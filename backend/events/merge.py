@@ -6,10 +6,10 @@ from django.db import transaction
 
 from events.constants import SignupAction
 from events.models import EventSignup, SignupLedgerEntry
-from events.services import _promote_from_waitlist
 from events.signups.capacity import seat_holding_statuses
 from events.signups.ledger import SignupActor, record_signup_change, snapshot
 from events.signups.line import waitlist_rank
+from events.signups.waitlist import _promote_from_waitlist
 
 if TYPE_CHECKING:
     from app.models import CustomUser

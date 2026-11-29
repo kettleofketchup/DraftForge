@@ -37,8 +37,6 @@ from events.services import (
     DOTA_LOBBY_CONFIG_FIELDS,
     EVENT_CONFIG_FIELDS,
     TOURNAMENT_TEMPLATE_FIELDS,
-    VOIDABLE_EVENT_STATES,
-    VOIDABLE_STATUSES,
 )
 from events.signup_schedule import (
     MAX_SIGNUPS_OPEN_HOURS_BEFORE,
@@ -52,6 +50,7 @@ from events.signups.capacity import seat_holding_statuses
 from events.signups.history import reduce_history_rules, reduce_history_snapshot
 from events.signups.ledger import restorable_withdrawals
 from events.signups.line import waitlist_ranks
+from events.signups.void import VOIDABLE_EVENT_STATES, VOIDABLE_STATUSES
 from league.models import League
 from league.permissions import check_lobby_steam_league_id
 from lobby.passwords import MAX_LENGTH as LOBBY_PASSWORD_MAX_LENGTH

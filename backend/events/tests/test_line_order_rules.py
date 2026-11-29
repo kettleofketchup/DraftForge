@@ -18,19 +18,18 @@ from events.models import Event, EventSignup, EventTeam, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.schemas import SignupSnapshot
 from events.services import (
-    RESTORE_OVER_CAPACITY_MESSAGE,
-    _promote_from_waitlist,
     cancel_signup,
     create_tentative_signup,
     create_tournament_for_event,
     decline_signup,
-    demote_to_waitlist,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
     staff_add_signup,
 )
 from events.signups.capacity import count_seats
+from events.signups.reinstate import reinstate_signup
+from events.signups.void import RESTORE_OVER_CAPACITY_MESSAGE
+from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 from org.settings_constants import StaffOverridePolicy
@@ -141,7 +140,7 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
             ordered = list(candidates)
             return [*ordered[1:], ordered[0]]
 
-        with patch("events.services.standing.promotion_order", defer_first):
+        with patch("org.standing.api.promotion_order", defer_first):
             _promote_from_waitlist(event, cause=None)
 
         promoted = self._promoted(event)

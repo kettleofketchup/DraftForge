@@ -50,11 +50,11 @@ from events.ready_check_constants import (
 from events.services import (
     cancel_signup,
     create_tournament_for_event,
-    demote_to_waitlist,
     ensure_tournament_with_signups,
 )
 from events.signups import capacity
 from events.signups.ledger import SignupActor
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.base import EventTestCase
 from tournament.models import Team
 

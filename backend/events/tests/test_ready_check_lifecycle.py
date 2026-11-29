@@ -35,12 +35,12 @@ from events.ready_check_constants import (
 from events.services import (
     approve_signup,
     cancel_event,
-    reinstate_signup,
     restart_event_tournament,
     staff_add_signup,
     unconfirm_signup,
 )
 from events.signups.ledger import SignupActor
+from events.signups.reinstate import reinstate_signup
 from events.tests.base import EventTestCase
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"

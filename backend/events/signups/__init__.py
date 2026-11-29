@@ -9,7 +9,10 @@
 - line_backfill: line backfill and waitlist realignment for migrations and commands.
 - overrides: staff overrides and staff reasons.
 - recording: how a signup step is written to the ledger.
+- reinstate: reinstating a removed signup (delegates to void when history allows).
 - reread: cache-bypassing reads before a locked signup step.
 - requirements: requirement checks and a new signup's starting status.
+- void: staff void of a withdrawal, restoring the recorded place.
+- waitlist: waitlist positions, promotion into free seats, and demotion.
 - window: which tournaments have user signups open.
 """

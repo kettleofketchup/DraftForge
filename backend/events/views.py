@@ -146,13 +146,11 @@ from events.services import (
     create_off_schedule_event,
     create_tentative_signup,
     create_tournament_for_event,
-    demote_to_waitlist,
     ensure_discord_event,
     ensure_tournament_with_signups,
     event_draft_option_values,
     finalize_event_tournament,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
     resolve_or_create_org_user,
     restart_event_tournament,
@@ -164,7 +162,6 @@ from events.services import (
     teardown_event_repeater,
     unconfirm_signup,
 )
-from events.services import void_withdrawal as void_withdrawal_service
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
 from events.signups.admission import SignupRefused, ensure_self_serve
 from events.signups.capacity import with_signup_counts
@@ -181,6 +178,9 @@ from events.signups.input import apply_signup_input
 from events.signups.ledger import SignupActor
 from events.signups.overrides import parse_override_request, parse_staff_reason
 from events.signups.registration import is_registered_for_event
+from events.signups.reinstate import reinstate_signup
+from events.signups.void import void_withdrawal as void_withdrawal_service
+from events.signups.waitlist import demote_to_waitlist
 from events.utils import starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode

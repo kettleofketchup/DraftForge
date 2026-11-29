@@ -18,13 +18,13 @@ from events.services import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
-    demote_to_waitlist,
     ensure_tournament_with_signups,
     process_rsvp,
     reject_signup,
 )
 from events.signups.capacity import count_seats
 from events.signups.registration import is_registered_for_event
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import OrgUser

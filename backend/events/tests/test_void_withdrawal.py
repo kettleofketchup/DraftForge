@@ -26,17 +26,12 @@ from events.models import (
 from events.ready_check_constants import ReadyCheckEntryState
 from events.schemas import SignupSnapshot
 from events.services import (
-    VOID_NO_HISTORY_MESSAGE,
-    VOID_NOT_REMOVED_MESSAGE,
-    VOID_OVER_CAPACITY_MESSAGE,
-    _next_waitlist_position,
     cancel_signup,
     create_tentative_signup,
     create_tournament_for_event,
     decline_signup,
     process_rsvp,
     reject_signup,
-    void_withdrawal,
 )
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.ledger import (
@@ -53,6 +48,13 @@ from events.signups.overrides import (
     OverrideRequired,
     StaffReasonRequired,
 )
+from events.signups.void import (
+    VOID_NO_HISTORY_MESSAGE,
+    VOID_NOT_REMOVED_MESSAGE,
+    VOID_OVER_CAPACITY_MESSAGE,
+    void_withdrawal,
+)
+from events.signups.waitlist import _next_waitlist_position
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 from org.settings_constants import StaffOverridePolicy

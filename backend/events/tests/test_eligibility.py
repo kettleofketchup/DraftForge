@@ -24,13 +24,9 @@ from events.eligibility import (
 from events.models import Event, EventSignup
 from events.schemas import DotaModalConfig, SignupInputPatch, dota_require_screenshot
 from events.serializers import EventSignupSerializer
-from events.services import (
-    approve_signup,
-    cancel_signup,
-    process_rsvp,
-    reinstate_signup,
-)
+from events.services import approve_signup, cancel_signup, process_rsvp
 from events.signups.input import apply_signup_input
+from events.signups.reinstate import reinstate_signup
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import Organization, OrgUser

@@ -58,7 +58,6 @@ from events.models import (  # noqa: E402
     SignupLedgerEntry,
 )
 from events.services import (  # noqa: E402
-    _promote_from_waitlist,
     _python_weekday,
     cancel_event,
     generate_events_for_repeater,
@@ -74,6 +73,7 @@ from events.signups.ledger import (  # noqa: E402
     snapshot,
 )
 from events.signups.line import waitlist_ranks  # noqa: E402
+from events.signups.waitlist import _promote_from_waitlist  # noqa: E402
 
 STALE_STATES = [EventState.UPCOMING, EventState.SIGNUPS_OPEN]
 TARGET_STATES = [EventState.UPCOMING, EventState.SIGNUPS_OPEN, EventState.ROLL_CALL]

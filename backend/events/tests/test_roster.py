@@ -21,9 +21,7 @@ from events.services import (
     cancel_signup,
     confirm_signup,
     create_tournament_for_event,
-    demote_to_waitlist,
     ensure_tournament_with_signups,
-    reinstate_signup,
     reject_signup,
     restart_event_tournament,
     staff_add_signup,
@@ -32,6 +30,8 @@ from events.services import (
     unconfirm_signup,
 )
 from events.signups.ledger import SignupActor
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from tournament.models import Game, Team, Tournament

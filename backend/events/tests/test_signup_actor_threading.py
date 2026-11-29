@@ -7,17 +7,17 @@ from django.db import transaction
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
 from events.models import SignupLedgerEntry
 from events.services import (
-    _promote_from_waitlist,
     approve_signup,
     cancel_signup,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
     staff_add_signup,
     unconfirm_signup,
 )
 from events.signups.ledger import SignupActor
 from events.signups.recording import _staff_or_system_actor
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import _promote_from_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 
