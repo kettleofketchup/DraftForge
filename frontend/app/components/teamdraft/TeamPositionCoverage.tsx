@@ -18,6 +18,7 @@ import {
 } from '~/components/user/positions/positionEdit';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { cn } from '~/lib/utils';
 import { selectPositions } from '~/store/selectPositions';
 import { useUserCacheStore } from '~/store/userCacheStore';
@@ -683,6 +684,7 @@ export const TeamPositionCoverageRow = memo(
     showFullTable = false,
   }: TeamPositionCoverageRowProps) => {
     const [modalOpen, setModalOpen] = useState(false);
+    const modalOpener = useDialogOpener(modalOpen);
 
     // Subscribe ONCE to a pk→positions record (Rules of Hooks: cannot call the
     // hook per-member inside the pure compute fn). Explicit GAME_TYPE.DOTA2 because
@@ -739,13 +741,14 @@ export const TeamPositionCoverageRow = memo(
                 'flex flex-wrap justify-center items-center gap-1.5 overflow-visible cursor-pointer',
                 className,
               )}
+              {...modalOpener()}
               onClick={handleClick}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setModalOpen(true);
+                  e.currentTarget.click();
                 }
               }}
             >

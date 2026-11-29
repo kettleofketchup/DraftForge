@@ -13,6 +13,7 @@ import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { usePointValues } from '~/features/contributions';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useEventActionMutation } from '~/hooks/useEvent';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
@@ -115,6 +116,7 @@ export function EventStaffCard({
   const [baseKey, setBaseKey] = useState(serverKey);
   const [picker, setPicker] = useState<PickerMode | null>(null);
   const [pickerSession, setPickerSession] = useState(0);
+  const pickerOpener = useDialogOpener(picker !== null);
   const [draftConflict, setDraftConflict] = useState(false);
 
   if (baseKey !== serverKey) {
@@ -221,6 +223,7 @@ export function EventStaffCard({
             <SecondaryButton
               type="button"
               size="sm"
+              {...pickerOpener(picker === 'host')}
               onClick={() => openPicker('host')}
               data-testid="event-host-edit-btn"
             >
@@ -230,6 +233,7 @@ export function EventStaffCard({
             <SecondaryButton
               type="button"
               size="sm"
+              {...pickerOpener(picker === 'helper')}
               onClick={() => openPicker('helper')}
               data-testid="event-helper-add-btn"
             >
