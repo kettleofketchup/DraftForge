@@ -1,7 +1,10 @@
 name: Unit tests
 
-# Separate from playwright.yml so editing either workflow does not run the other.
+# Separate from playwright.yml. Editing playwright.yml runs this workflow (it feeds the
+# @cicd coverage check); editing this one does not run playwright.yml.
 # paths-ignore skips a run only when EVERY changed file matches.
+# Never ignore an input of test::pw::cicd-coverage: playwright.yml, just/test/pw.just,
+# frontend/playwright.config.ts, frontend/tests/playwright/**, frontend/scripts/check-cicd-coverage.mjs.
 on:
   push:
     branches: [main]
@@ -23,7 +26,6 @@ on:
       - '.github/workflows/frontend-shadcn-lint.yml'
       - '.github/workflows/helm-chart.yml'
       - '.github/workflows/issue-labeler.yml'
-      - '.github/workflows/playwright.yml'
       - '.github/workflows/pr-labeler.yml'
       - '.github/workflows/preview-queue.yml'
       - '.github/workflows/record-demos.yml'

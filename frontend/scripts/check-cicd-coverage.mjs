@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails when a Playwright test under e2e/ is in no CI run (the `just test::pw::*`
-// recipes the workflows call) and is not listed in tests/playwright/cicd-exclusions.json.
+// recipes playwright.yml calls) and is not listed in tests/playwright/cicd-exclusions.json.
+// Its inputs must stay out of unit-tests.yml's paths-ignore.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,17 +14,13 @@ const frontend = path.resolve(
 const root = path.dirname(frontend);
 const EXCLUSIONS_REL = 'tests/playwright/cicd-exclusions.json';
 const PW_JUST_REL = 'just/test/pw.just';
-const WORKFLOWS_REL = '.github/workflows';
+const WORKFLOW_REL = '.github/workflows/playwright.yml';
 
 function ciRuns() {
   const recipes = new Set();
-  const workflows = path.join(root, WORKFLOWS_REL);
-  for (const name of fs.readdirSync(workflows)) {
-    if (!/\.ya?ml$/.test(name)) continue;
-    const text = fs.readFileSync(path.join(workflows, name), 'utf8');
-    for (const m of text.matchAll(/just test::pw::([\w-]+)/g)) {
-      recipes.add(m[1]);
-    }
+  const text = fs.readFileSync(path.join(root, WORKFLOW_REL), 'utf8');
+  for (const m of text.matchAll(/just test::pw::([\w-]+)/g)) {
+    recipes.add(m[1]);
   }
   const just = fs.readFileSync(path.join(root, PW_JUST_REL), 'utf8');
   const runs = [];
