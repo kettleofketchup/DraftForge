@@ -328,7 +328,8 @@ def herodraft_on_lineup_correcting(
     sender: type,
     game: Game,
     previous: GameLineupRevision | None,
-    revision: GameLineupRevision,
+    revision: GameLineupRevision | None,
+    pair: tuple[int | None, int | None],
     using: str = "default",
     **kwargs: object,
 ) -> None:
@@ -347,10 +348,7 @@ def herodraft_on_lineup_correcting(
     )
     if draft is None or draft.state in HERODRAFT_FINISHED:
         return
-    pair_changed = (game.radiant_team_id, game.dire_team_id) != (
-        revision.radiant_team_identity_id,
-        revision.dire_team_identity_id,
-    )
+    pair_changed = (game.radiant_team_id, game.dire_team_id) != pair
     if previous is not None:
         before = _pinned_captains(previous)
     else:
@@ -360,7 +358,7 @@ def herodraft_on_lineup_correcting(
             .filter(pk__in=[game.radiant_team_id, game.dire_team_id])
             .values_list("pk", "captain_id")
         )
-    if not pair_changed and before == _pinned_captains(revision):
+    if not pair_changed and (revision is None or before == _pinned_captains(revision)):
         return
     if draft.state in HERODRAFT_UNDERWAY:
         raise LineupError(

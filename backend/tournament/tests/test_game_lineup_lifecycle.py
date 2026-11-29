@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django.test import TestCase, override_settings
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from org.models import OrgUserGameMmr
@@ -173,30 +174,103 @@ class GameLifecycleTransitionTests(TestCase):
         self.assertEqual(caught.exception.code, "lineup_correction_required")
         self.assertEqual(_fresh(self.game).dire_team_id, self.fx.teams[1].pk)
 
-    def test_bracket_save_pair_change_on_pinned_game_is_rejected(self) -> None:
-        self.game.bracket_type, self.game.round, self.game.position = "winners", 1, 0
-        self.game.save()
-        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
-        response = self.client.post(
+    def save_bracket(self, **match: object) -> Response:
+        payload: dict[str, object] = {
+            "id": "w-1-0",
+            "round": 1,
+            "position": 0,
+            "bracketType": "winners",
+            "radiantTeam": {"pk": self.fx.teams[0].pk},
+            "direTeam": {"pk": self.fx.teams[1].pk},
+            "status": "pending",
+        }
+        payload.update(match)
+        return self.client.post(
             f"/api/bracket/tournaments/{self.fx.tournament.pk}/save/",
-            {
-                "matches": [
-                    {
-                        "id": "w-1-0",
-                        "round": 1,
-                        "position": 0,
-                        "bracketType": "winners",
-                        "radiantTeam": {"pk": self.fx.teams[0].pk},
-                        "direTeam": {"pk": self.fx.teams[2].pk},
-                        "status": "pending",
-                    }
-                ]
-            },
+            {"matches": [payload]},
             format="json",
         )
-        self.assertEqual(response.status_code, 400, response.content)
-        self.assertEqual(response.json()["code"], "lineup_correction_required")
-        self.assertEqual(_fresh(self.game).dire_team_id, self.fx.teams[1].pk)
+
+    def place_in_bracket(self) -> None:
+        self.game.bracket_type, self.game.round, self.game.position = "winners", 1, 0
+        self.game.save()
+
+    def assert_bracket_save_revision(
+        self, first: GameLineupRevision, radiant: int, dire: int
+    ) -> GameLineupRevision:
+        game = _fresh(self.game)
+        revision = game.active_lineup
+        self.assertEqual(revision.kind, LineupKind.BRACKET_SAVE)
+        self.assertEqual((revision.version, revision.previous_id), (2, first.pk))
+        self.assertEqual(revision.actor_id, self.fx.staff.pk)
+        self.assertEqual(
+            (revision.radiant_team_identity_id, revision.dire_team_identity_id),
+            (radiant, dire),
+        )
+        self.assertEqual((game.radiant_team_id, game.dire_team_id), (radiant, dire))
+        self.assertEqual(game.lineup_version, 2)
+        self.assertEqual(game.historical_lineup_status, LineupStatus.LOCKED)
+        kept = GameLineupRevision.objects.get(pk=first.pk)
+        self.assertEqual(
+            (kept.version, kept.kind, kept.dire_team_identity_id),
+            (1, first.kind, first.dire_team_identity_id),
+        )
+        return revision
+
+    def test_bracket_save_pair_change_on_pinned_game_records_revision(self) -> None:
+        self.place_in_bracket()
+        first = lock_game_lineup(
+            self.game.pk, expected_version=0, actor_id=self.fx.staff.pk
+        )
+        response = self.save_bracket(direTeam={"pk": self.fx.teams[2].pk})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assert_bracket_save_revision(
+            first, self.fx.teams[0].pk, self.fx.teams[2].pk
+        )
+
+    def test_bracket_save_over_completed_game_records_revision(self) -> None:
+        self.place_in_bracket()
+        url = f"/api/bracket/games/{self.game.pk}/advance-winner/"
+        response = self.client.post(url, {"winner": "radiant"}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        first = _fresh(self.game).active_lineup
+        self.assertEqual(first.kind, LineupKind.UNPLAYED_RESULT)
+        response = self.save_bracket(
+            radiantTeam={"pk": self.fx.teams[2].pk},
+            direTeam={"pk": self.fx.teams[0].pk},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assert_bracket_save_revision(
+            first, self.fx.teams[2].pk, self.fx.teams[0].pk
+        )
+        game = _fresh(self.game)
+        self.assertEqual(game.status, "pending")
+        self.assertIsNone(game.winning_team_id)
+        self.assertEqual(GameLineupRevision.objects.count(), 2)
+
+    def test_bracket_save_clearing_a_pinned_side_records_no_pair(self) -> None:
+        self.place_in_bracket()
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        response = self.save_bracket(direTeam=None)
+        self.assertEqual(response.status_code, 200, response.content)
+        game = _fresh(self.game)
+        self.assertIsNone(game.dire_team_id)
+        self.assertIsNone(game.active_lineup_id)
+        self.assertEqual(game.lineup_version, 1)
+        self.assertEqual(game.historical_lineup_status, LineupStatus.LIVE_PREVIEW)
+        self.assertEqual(GameLineupRevision.objects.count(), 1)
+
+    def test_bracket_save_completed_bye_over_pinned_game_marks_no_lineup(self) -> None:
+        self.place_in_bracket()
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        response = self.save_bracket(
+            direTeam=None, status="completed", winner="radiant"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        game = _fresh(self.game)
+        self.assertIsNone(game.active_lineup_id)
+        self.assertEqual(game.historical_lineup_status, LineupStatus.NO_COMPLETE_LINEUP)
+        self.assertEqual(GameLineupRevision.objects.count(), 1)
 
     def assert_single_pin(self, game: Game, kind: str) -> None:
         game = _fresh(game)

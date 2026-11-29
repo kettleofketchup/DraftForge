@@ -12,6 +12,7 @@ from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.db import connections, router, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
+from django.dispatch import Signal
 from rest_framework.exceptions import APIException
 
 from telemetry.logging import get_logger
@@ -54,6 +55,16 @@ _PERSISTED_COLUMNS: tuple[str, ...] = (
 )
 
 
+# Sent inside the correction transaction before the game row changes, with
+# ``game`` (still holding its previous teams), ``previous`` (the replaced
+# revision or None), ``revision`` (None when the new pair is incomplete),
+# ``pair`` (the new radiant and dire team IDs) and ``using``. A receiver
+# raising LineupError rejects the correction.
+lineup_correcting = Signal()
+
+BRACKET_SAVE_REASON = "Teams reassigned by a staff bracket save."
+
+
 class LineupError(APIException):
     def __init__(
         self,
@@ -90,6 +101,39 @@ def _owned_row_writes(using: str) -> Iterator[None]:
         yield
     finally:
         _row_owner.reset(token)
+
+
+@dataclass(frozen=True)
+class _StaffBracketSave:
+    actor_id: int | None
+    using: str
+    thread_id: int = field(default_factory=get_ident)
+
+
+_staff_bracket_save: ContextVar[_StaffBracketSave | None] = ContextVar(
+    "staff_bracket_save", default=None
+)
+
+
+@contextmanager
+def staff_bracket_save(actor_id: int | None, using: str = "default") -> Iterator[None]:
+    """Treat team-pair changes to recorded games as staff corrections.
+
+    Only ``save_bracket`` (staff-only, version-checked) enters this; every
+    other save still needs an explicit correction.
+    """
+    token = _staff_bracket_save.set(_StaffBracketSave(actor_id, using))
+    try:
+        yield
+    finally:
+        _staff_bracket_save.reset(token)
+
+
+def _bracket_save_for(using: str) -> _StaffBracketSave | None:
+    current = _staff_bracket_save.get()
+    if current is None or current.using != using or current.thread_id != get_ident():
+        return None
+    return current
 
 
 def game_row_writes_owned(using: str) -> bool:
@@ -292,6 +336,58 @@ def release_pending_lineup(
     return True
 
 
+def _correct_for_bracket_save(
+    game: Game,
+    *,
+    pair: tuple[int | None, int | None],
+    active_id: object | None,
+    version: int,
+    status: str,
+    actor_id: int | None,
+    using: str,
+) -> tuple[object | None, int, str]:
+    revision: GameLineupRevision | None = None
+    if None not in pair and pair[0] != pair[1]:
+        revision = append_lineup_revision(
+            game.pk,
+            tournament_id=game.tournament_id,
+            radiant_team_id=pair[0],
+            dire_team_id=pair[1],
+            previous_id=active_id,
+            version=version + 1,
+            kind=LineupKind.BRACKET_SAVE,
+            actor_id=actor_id,
+            reason=BRACKET_SAVE_REASON,
+            using=using,
+        )
+    lineup_correcting.send(
+        sender=type(game),
+        game=type(game).objects.using(using).nocache().get(pk=game.pk),
+        previous=(
+            None
+            if active_id is None
+            else GameLineupRevision.objects.using(using).get(pk=active_id)
+        ),
+        revision=revision,
+        pair=pair,
+        using=using,
+    )
+    log.info(
+        "game_lineup_bracket_save_corrected",
+        system="bracket",
+        subsystem="lineup",
+        game_id=game.pk,
+        actor_id=actor_id,
+        previous_revision_id=None if active_id is None else str(active_id),
+        revision_id=None if revision is None else str(revision.pk),
+    )
+    if revision is not None:
+        return revision.pk, revision.version, LineupStatus.LOCKED
+    if status in STARTED_STATUSES:
+        return None, version, LineupStatus.NO_COMPLETE_LINEUP
+    return None, version, LineupStatus.LIVE_PREVIEW
+
+
 def save_game_transition(
     game: Game,
     *,
@@ -361,10 +457,21 @@ def save_game_transition(
         if pair != old_pair and (
             active_id is not None or persisted["status"] in STARTED_STATUSES
         ):
-            raise LineupError(
-                "lineup_correction_required",
-                "This game's lineup is recorded; correct it instead of reassigning teams.",
-                details={"game_id": game.pk},
+            bracket_save = _bracket_save_for(db)
+            if bracket_save is None:
+                raise LineupError(
+                    "lineup_correction_required",
+                    "This game's lineup is recorded; correct it instead of reassigning teams.",
+                    details={"game_id": game.pk},
+                )
+            active_id, version, lineup_status = _correct_for_bracket_save(
+                game,
+                pair=pair,
+                active_id=active_id,
+                version=version,
+                status=status,
+                actor_id=bracket_save.actor_id,
+                using=db,
             )
         if (
             active_id is None

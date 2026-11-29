@@ -33,7 +33,10 @@ from tournament.services.bracket_placement import (
     tournament_bracket_placements,
 )
 from tournament.services.bracket_version import bracket_version
-from tournament.services.game_lifecycle import release_pending_lineup
+from tournament.services.game_lifecycle import (
+    release_pending_lineup,
+    staff_bracket_save,
+)
 from tournament.services.team_audit import log_snapshot_fields, write_team_log
 from tournament.services.team_management import live_conflicts, roster_conflict_body
 from tournament.services.team_state_recording import team_state_change
@@ -338,7 +341,8 @@ def save_bracket(request: Request, tournament_id: int) -> Response:
         # Clear next_game/loser_next_game before pass 2 rewires them
         game.next_game = None
         game.loser_next_game = None
-        game.save()
+        with staff_bracket_save(request.user.pk):
+            game.save()
         id_to_game[match["id"]] = game
 
     deleted_count = 0

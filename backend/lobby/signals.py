@@ -159,7 +159,8 @@ def lobby_on_lineup_correcting(
     sender: type,
     game: Game,
     previous: GameLineupRevision | None,
-    revision: GameLineupRevision,
+    revision: GameLineupRevision | None,
+    pair: tuple[int | None, int | None],
     using: str = "default",
     **kwargs: object,
 ) -> None:
@@ -173,18 +174,20 @@ def lobby_on_lineup_correcting(
     )
     if current is None:
         return
-    new_teams = frozenset(
-        {revision.radiant_team_identity_id, revision.dire_team_identity_id}
-    )
-    if new_teams != services.lobby_teams(current):
+    if frozenset(pair) != services.lobby_teams(current):
         if current.state in services.PREGAME_STATES:
             return
-    elif previous is not None and (
-        previous.radiant_state_id,
-        previous.dire_state_id,
-    ) == (
-        revision.radiant_state_id,
-        revision.dire_state_id,
+    elif (
+        revision is not None
+        and previous is not None
+        and (
+            previous.radiant_state_id,
+            previous.dire_state_id,
+        )
+        == (
+            revision.radiant_state_id,
+            revision.dire_state_id,
+        )
     ):
         return
     log.info(
