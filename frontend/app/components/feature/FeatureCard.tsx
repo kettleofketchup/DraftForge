@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '~/components/ui/dialog';
 import { Item, ItemContent, ItemMedia, ItemTitle } from '~/components/ui/item';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
@@ -256,7 +257,7 @@ export const FeatureCard = ({
   const hasBothTabs = hasQuickPreview && hasFullVideo;
 
   return (
-    <>
+    <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -308,32 +309,41 @@ export const FeatureCard = ({
           {/* GIF Preview - Static thumbnail, click to play in modal */}
           {hasPreview && thumbnailSrc && (
             <div className="mt-3">
-              <div
-                className={`relative overflow-hidden rounded-lg border border-primary/20 cursor-pointer group ${previewAspect}`}
-                onClick={() => setIsModalOpen(true)}
-              >
-                <LazyImage
-                  src={thumbnailSrc}
-                  alt={`${title} preview`}
-                  className="absolute inset-0 w-full h-full"
-                  imgClassName="h-full object-cover object-top"
-                />
-                {/* Overlay with play icon */}
-                <div className="absolute inset-0 bg-black/40 flex items-center justify-center group-hover:bg-black/50 transition-colors">
-                  <div className="w-12 h-12 rounded-full bg-primary/90 flex items-center justify-center">
-                    <Play
-                      className="w-6 h-6 text-primary-foreground ml-0.5"
-                      fill="currentColor"
-                    />
+              <DialogTrigger asChild>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={`relative overflow-hidden rounded-lg border border-primary/20 cursor-pointer group ${previewAspect}`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setIsModalOpen(true);
+                    }
+                  }}
+                >
+                  <LazyImage
+                    src={thumbnailSrc}
+                    alt={`${title} preview`}
+                    className="absolute inset-0 w-full h-full"
+                    imgClassName="h-full object-cover object-top"
+                  />
+                  {/* Overlay with play icon */}
+                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center group-hover:bg-black/50 transition-colors">
+                    <div className="w-12 h-12 rounded-full bg-primary/90 flex items-center justify-center">
+                      <Play
+                        className="w-6 h-6 text-primary-foreground ml-0.5"
+                        fill="currentColor"
+                      />
+                    </div>
+                  </div>
+                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
+                    <span className="text-xs text-white/80">
+                      Click to view
+                      {hasBothTabs && ' (GIF & Video)'}
+                    </span>
                   </div>
                 </div>
-                <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                  <span className="text-xs text-white/80">
-                    Click to view
-                    {hasBothTabs && ' (GIF & Video)'}
-                  </span>
-                </div>
-              </div>
+              </DialogTrigger>
             </div>
           )}
 
@@ -359,79 +369,76 @@ export const FeatureCard = ({
         </div>
       </motion.div>
 
-      {/* Modal for enlarged media - using shadcn Dialog */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent
-          className="sm:!max-w-[80vw] !max-w-[80vw] max-h-[90vh] overflow-auto bg-base-300 border-primary/30"
-          showCloseButton={true}
-          closeButtonVariant="default"
-        >
-          <DialogHeader>
-            <DialogTitle className="text-xl font-semibold text-primary">
-              {title}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Preview media for {title}
-            </DialogDescription>
-          </DialogHeader>
+      <DialogContent
+        className="sm:!max-w-[80vw] !max-w-[80vw] max-h-[90vh] overflow-auto bg-base-300 border-primary/30"
+        showCloseButton={true}
+        closeButtonVariant="default"
+      >
+        <DialogHeader>
+          <DialogTitle className="text-xl font-semibold text-primary">
+            {title}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Preview media for {title}
+          </DialogDescription>
+        </DialogHeader>
 
-          {features && features.length > 0 && (
-            <ul className="space-y-1 text-sm text-base-content/70 mb-2">
-              {features.map((f, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <span className="text-primary">•</span>
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+        {features && features.length > 0 && (
+          <ul className="space-y-1 text-sm text-base-content/70 mb-2">
+            {features.map((f, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="text-primary">•</span>
+                <span>{f}</span>
+              </li>
+            ))}
+          </ul>
+        )}
 
-          {/* Tabbed content if we have both quick preview and full video */}
-          {hasBothTabs ? (
-            <Tabs defaultValue="quick">
-              <TabsList className="grid w-full grid-cols-2 mb-4">
-                <TabsTrigger value="quick" className="flex items-center gap-2">
-                  <ImageIcon className="w-4 h-4" />
-                  Quick Preview
-                </TabsTrigger>
-                <TabsTrigger value="full" className="flex items-center gap-2">
-                  <Film className="w-4 h-4" />
-                  Full Video
-                </TabsTrigger>
-              </TabsList>
+        {/* Tabbed content if we have both quick preview and full video */}
+        {hasBothTabs ? (
+          <Tabs defaultValue="quick">
+            <TabsList className="grid w-full grid-cols-2 mb-4">
+              <TabsTrigger value="quick" className="flex items-center gap-2">
+                <ImageIcon className="w-4 h-4" />
+                Quick Preview
+              </TabsTrigger>
+              <TabsTrigger value="full" className="flex items-center gap-2">
+                <Film className="w-4 h-4" />
+                Full Video
+              </TabsTrigger>
+            </TabsList>
 
-              <TabsContent value="quick" className="mt-0">
-                <MediaGrid media={quickPreviewMedia} title={title} />
-              </TabsContent>
+            <TabsContent value="quick" className="mt-0">
+              <MediaGrid media={quickPreviewMedia} title={title} />
+            </TabsContent>
 
-              <TabsContent value="full" className="mt-0">
-                <MediaGrid media={fullVideoMedia} title={title} />
-              </TabsContent>
-            </Tabs>
-          ) : (
-            /* Single content area if we only have one type */
-            <MediaGrid
-              media={hasQuickPreview ? quickPreviewMedia : fullVideoMedia}
-              title={title}
-            />
-          )}
+            <TabsContent value="full" className="mt-0">
+              <MediaGrid media={fullVideoMedia} title={title} />
+            </TabsContent>
+          </Tabs>
+        ) : (
+          /* Single content area if we only have one type */
+          <MediaGrid
+            media={hasQuickPreview ? quickPreviewMedia : fullVideoMedia}
+            title={title}
+          />
+        )}
 
-          {/* Learn More */}
-          {docsUrl && (
-            <div className="pt-2">
-              <a
-                href={docsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary/80 transition-colors"
-              >
-                <BookOpen className="w-4 h-4" />
-                View documentation
-              </a>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+        {/* Learn More */}
+        {docsUrl && (
+          <div className="pt-2">
+            <a
+              href={docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary/80 transition-colors"
+            >
+              <BookOpen className="w-4 h-4" />
+              View documentation
+            </a>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };

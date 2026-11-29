@@ -10,6 +10,7 @@ import type {
   TournamentBucket,
   TournamentType,
 } from '~/components/tournament/types';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { canEditTournament } from '~/lib/tournamentPermissions';
 import { cn } from '~/lib/utils';
 
@@ -187,6 +188,7 @@ export const TournamentCard: React.FC<Props> = React.memo(
     const navigate = useNavigate();
     const currentUser = useUserStore((state) => state.currentUser);
     const [editModalOpen, setEditModalOpen] = useState(false);
+    const editOpener = useDialogOpener(editModalOpen);
     const now = new Date();
     const live = isTournamentLive(tournament, now, bucket);
     const shownState = displayState(tournament, now, bucket);
@@ -419,6 +421,7 @@ export const TournamentCard: React.FC<Props> = React.memo(
         <>
           {showEditBtn && (
             <EditIconButton
+              {...editOpener()}
               onClick={() => setEditModalOpen(true)}
               tooltip="Edit Tournament"
               data-testid="tournament-edit-button"
