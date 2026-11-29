@@ -279,7 +279,7 @@ test.describe('Bracket Unset Winner (e2e)', () => {
     ).toBeHidden();
   });
 
-  test('stuck-state recovery: status=completed with mismatched winning_team can still be unset (issue #235)', async ({
+  test('@cicd stuck-state recovery: status=completed with mismatched winning_team can still be unset (issue #235)', async ({
     page,
   }) => {
     await loadBracket(page);
