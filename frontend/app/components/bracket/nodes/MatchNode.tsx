@@ -21,7 +21,6 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { cn } from '~/lib/utils';
 import { BracketBadge } from '../BracketBadge';
 import type { MatchNodeData } from '../types';
-import { getBadgeLetter } from '../utils/badgeUtils';
 import { getRoundLabel } from '../utils/doubleElimination';
 
 const statusConfig = {
@@ -61,15 +60,12 @@ export const MatchNode = memo(
     const bracketStyle =
       bracketTypeStyles[data.bracketType] || bracketTypeStyles.winners;
 
-    // Calculate badge for winners bracket
     const winnersBadgeLetter =
-      data.bracketType === 'winners' && data.loserNextMatchId
-        ? getBadgeLetter(data.bracketType, data.round, data.position, true)
-        : null;
-
-    // Get badges for losers bracket slots
-    const radiantBadgeLetter = data.badgeMapping?.[`${data.id}:radiant`];
-    const direBadgeLetter = data.badgeMapping?.[`${data.id}:dire`];
+      data.bracketType === 'winners'
+        ? data.badgeMapping?.winners[data.id]
+        : undefined;
+    const radiantBadgeLetter = data.badgeMapping?.losers[`${data.id}:radiant`];
+    const direBadgeLetter = data.badgeMapping?.losers[`${data.id}:dire`];
 
     return (
       <BaseNode

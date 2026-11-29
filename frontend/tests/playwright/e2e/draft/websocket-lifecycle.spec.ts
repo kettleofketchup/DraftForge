@@ -1,5 +1,5 @@
 /**
- * WebSocket Connection Lifecycle Tests (Category 1)
+ * WebSocket Connection Lifecycle Tests
  *
  * Tests that team draft WebSocket connections are properly managed:
  * - Connect on modal open
@@ -88,10 +88,8 @@ test.describe('WebSocket Connection Lifecycle', () => {
     await tournamentPage.waitForDraftModal();
     await wsHelper.waitForConnection();
 
-    // Close the modal
     await page.keyboard.press('Escape');
 
-    // WS should disconnect
     await wsHelper.waitForDisconnect();
     wsHelper.assertNoConnections();
   });
@@ -135,7 +133,6 @@ test.describe('WebSocket Connection Lifecycle', () => {
 
     await navigateAwayInApp(page);
 
-    // All WS connections should be closed
     await wsHelper.waitForDisconnect();
     wsHelper.assertNoConnections();
   });
@@ -146,7 +143,6 @@ test.describe('WebSocket Connection Lifecycle', () => {
     const wsHelper = new DraftWebSocketHelper(page);
     const tournamentPage = new TournamentPage(page);
 
-    // Open modal - first connection
     await tournamentPage.goto(tournamentPk);
     await tournamentPage.clickTeamsTab();
     await tournamentPage.clickStartDraft();
@@ -157,13 +153,11 @@ test.describe('WebSocket Connection Lifecycle', () => {
     await navigateAwayInApp(page);
     await wsHelper.waitForDisconnect();
 
-    // Navigate back and reopen
     await tournamentPage.goto(tournamentPk);
     await tournamentPage.clickTeamsTab();
     await tournamentPage.clickStartDraft();
     await tournamentPage.waitForDraftModal();
 
-    // Wait for new connection
     await expect
       .poll(() => wsHelper.connectionCount, { timeout: 10000 })
       .toBeGreaterThanOrEqual(2);

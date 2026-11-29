@@ -29,9 +29,10 @@ test.describe.configure({ retries: 0 });
 
 const KNOWN = loadKnownFindings();
 
-type Vp = '375x667' | '1440x900';
+type Vp = '375x667' | '1024x768' | '1440x900';
 const SIZES: Record<Vp, { width: number; height: number }> = {
   '375x667': { width: 375, height: 667 },
+  '1024x768': { width: 1024, height: 768 },
   '1440x900': { width: 1440, height: 900 },
 };
 const BOTH: Vp[] = ['375x667', '1440x900'];
@@ -42,6 +43,8 @@ interface DialogCase {
   path: (d: SignupHistoryData) => string;
   /** CSS selector; the first visible match opens the dialog. */
   opener: string;
+  /** Selectors clicked in order before the opener, e.g. a parent dialog and its tab. */
+  steps?: string[];
 }
 
 const DIALOGS: DialogCase[] = [
@@ -64,6 +67,16 @@ const DIALOGS: DialogCase[] = [
     opener: '[data-testid="event-edit-btn"]',
   },
   {
+    name: 'event-discord-preview',
+    viewports: ['1440x900'],
+    path: (d) => `/events/${d.event_pk}`,
+    steps: [
+      '[data-testid="event-edit-btn"]',
+      '[data-testid="edit-event-tab-discord"]',
+    ],
+    opener: '[data-testid="discord-preview-signup_post"]',
+  },
+  {
     name: 'event-host',
     viewports: BOTH,
     path: (d) => `/events/${d.event_pk}`,
@@ -83,7 +96,8 @@ const DIALOGS: DialogCase[] = [
   },
   {
     name: 'org-settings',
-    viewports: BOTH,
+    // 1024: desktop nav with panels narrower than max-w-4xl, so they reach the viewport edge.
+    viewports: ['375x667', '1024x768', '1440x900'],
     path: (d) => `/organizations/${d.org_pk}`,
     opener: '[data-testid="org-settings-button"]',
   },
@@ -115,8 +129,14 @@ test.beforeAll(async ({ browser }) => {
   await ctx.close();
 });
 
-async function openDialog(page: Page, opener: string): Promise<void> {
-  await page.locator(`${opener}:visible`).first().click();
+async function openDialog(
+  page: Page,
+  opener: string,
+  steps: string[] = [],
+): Promise<void> {
+  for (const step of [...steps, opener]) {
+    await page.locator(`${step}:visible`).first().click();
+  }
   const dialog = page
     .locator('[role=dialog]:visible, [role=alertdialog]:visible')
     .last();
@@ -146,7 +166,7 @@ test.describe('dialog ring audit (@cicd)', () => {
         await page.setViewportSize(SIZES[vp]);
         await visitAndWaitForHydration(page, d.path(data));
         await prepareLayoutProbe(page);
-        await openDialog(page, d.opener);
+        await openDialog(page, d.opener, d.steps);
 
         const rings = await sweepRings(page, {
           root: '[data-ring-root]',
