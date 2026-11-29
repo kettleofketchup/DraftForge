@@ -191,6 +191,14 @@ an empty cache. To drop the cache by hand, recreate nginx:
 `docker compose ... up -d --force-recreate nginx`. `restart` keeps the files, but they are
 still keyed by the frontend address.
 
+`just docker::nginx::test` (`scripts/nginx_tests/`, run by the `Unit tests` workflow)
+checks the key and bypass rules. It runs this template and `entrypoint.sh` on the
+`nginx/Dockerfile` base image in front of stub upstreams. A response to `?q=a` is cached
+and never served for `?q=b` or the bare path, and locale and session each get their own
+entry. A replaced frontend container gets no old HTML. `Set-Cookie`, `Cache-Control:
+no-store` and an empty `$df_frontend` all skip the cache. It needs docker and takes
+about 10 s.
+
 ### Celery Worker Service
 
 ```yaml

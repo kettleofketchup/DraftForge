@@ -132,5 +132,8 @@ jobs:
       - name: Run slot guards
         run: just test::slots-unit
 
+      - name: Run nginx SSR cache tests
+        run: just docker::nginx::test
+
       - name: Run affected-tests selector tests
         run: just test::affected-unit
