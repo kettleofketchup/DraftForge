@@ -39,8 +39,11 @@ const OVERLAYS =
 const EXCLUDE = `[role=dialog],[role=alertdialog],${OVERLAYS}`;
 
 const MATCHES_LEAGUE = 'DTX League';
-/** Long captain nicknames that wrap ("Auth Matrix Org Member"). */
-const LONG_NAMES_LEAGUE = 'Auth Matrix League';
+/**
+ * Long captain nicknames that wrap ("Auth Matrix Org Member"). Found by organisation: the league
+ * edit spec renames the first league, which is this one.
+ */
+const LONG_NAMES_ORG = 'Auth Matrix Test Org';
 const STATS_LEAGUE = 'Strip Stats League';
 const STATS_PLAYER = 'strip_ace';
 
@@ -57,12 +60,17 @@ type Tab = (typeof TABS)[number];
 interface LeagueRow {
   pk: number;
   name: string;
+  organization_name: string | null;
 }
 
-async function leaguePk(ctx: BrowserContext, name: string): Promise<number> {
+async function leaguePk(
+  ctx: BrowserContext,
+  name: string,
+  by: 'name' | 'organization_name' = 'name',
+): Promise<number> {
   const res = await ctx.request.get(`${API_URL}/leagues/`);
   expect(res.ok()).toBe(true);
-  const row = ((await res.json()) as LeagueRow[]).find((l) => l.name === name);
+  const row = ((await res.json()) as LeagueRow[]).find((l) => l[by] === name);
   if (!row) throw new Error(`${name} missing. Run: just db::populate::fresh`);
   return row.pk;
 }
@@ -97,7 +105,7 @@ let statsPk: number;
 test.beforeAll(async ({ browser }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   matchesPk = await leaguePk(ctx, MATCHES_LEAGUE);
-  longNamesPk = await leaguePk(ctx, LONG_NAMES_LEAGUE);
+  longNamesPk = await leaguePk(ctx, LONG_NAMES_ORG, 'organization_name');
   statsPk = await leaguePk(ctx, STATS_LEAGUE);
   await ctx.close();
 });
@@ -260,6 +268,18 @@ function cardSpills(): Spill[] {
   });
 }
 
+/** Captain names squeezed to under four letters per line on average. */
+function squeezedNames(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-captain-name]')]
+    .filter((p) => {
+      const text = (p.textContent ?? '').replace(/\s+/g, '');
+      const lh = parseFloat(getComputedStyle(p).lineHeight);
+      const lines = Math.round(p.getBoundingClientRect().height / lh);
+      return lines > 1 && text.length / lines < 4;
+    })
+    .map((p) => p.textContent ?? '');
+}
+
 test.describe('league match cards fit at every width (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await loginAdmin(context);
@@ -267,7 +287,7 @@ test.describe('league match cards fit at every width (@cicd)', () => {
 
   for (const [league, pk] of [
     [MATCHES_LEAGUE, () => matchesPk],
-    [LONG_NAMES_LEAGUE, () => longNamesPk],
+    [LONG_NAMES_ORG, () => longNamesPk],
   ] as const) {
     for (const width of FIT_WIDTHS) {
       test(`${league} match cards stay inside the card at ${width}px`, async ({
@@ -281,6 +301,10 @@ test.describe('league match cards fit at every width (@cicd)', () => {
         expect(
           await page.evaluate(cardSpills),
           'match card content painted past the card border',
+        ).toEqual([]);
+        expect(
+          await page.evaluate(squeezedNames),
+          'captain names squeezed to a few letters per line',
         ).toEqual([]);
         expect(
           await page.evaluate(

@@ -1,1 +1,1 @@
-- League match cards keep the winner highlight, names and badges inside the card at every screen width: the winner outline is drawn inside its box, and the card header wraps instead of pushing the "Steam Linked" badge past the edge on narrow phones.
+- League match cards fit narrow screens: on phones each captain's picture sits above their name, so names wrap by word instead of a few letters per line, the card header wraps instead of pushing the "Steam Linked" badge past the edge, and the winner outline is drawn inside its box.

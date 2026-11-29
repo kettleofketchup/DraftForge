@@ -53,7 +53,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
           </div>
 
           {/* Captains Display */}
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
             {/* Radiant Captain */}
             <div
               data-winner={radiantWon ? 'radiant' : undefined}
@@ -67,14 +67,17 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
                   player={match.radiant_captain}
                   className="min-w-0"
                 >
-                  <div className="flex min-w-0 items-center gap-2 cursor-pointer">
+                  <div className="flex min-w-0 flex-col items-center gap-1 text-center cursor-pointer sm:flex-row sm:gap-2 sm:text-left">
                     <UserAvatar
                       user={match.radiant_captain}
                       size="lg"
                       className="shrink-0"
                     />
-                    <div className="min-w-0">
-                      <p className="break-words font-medium text-radiant">
+                    <div className="min-w-0 max-w-full">
+                      <p
+                        data-captain-name
+                        className="break-words font-medium text-radiant"
+                      >
                         {DisplayName(match.radiant_captain)}
                       </p>
                       <p className="text-xs text-muted-foreground">Radiant</p>
@@ -119,9 +122,12 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
             >
               {match.dire_captain ? (
                 <PlayerPopover player={match.dire_captain} className="min-w-0">
-                  <div className="flex min-w-0 items-center gap-2 cursor-pointer">
-                    <div className="min-w-0 text-right">
-                      <p className="break-words font-medium text-dire">
+                  <div className="flex min-w-0 flex-col-reverse items-center gap-1 text-center cursor-pointer sm:flex-row sm:gap-2 sm:text-right">
+                    <div className="min-w-0 max-w-full">
+                      <p
+                        data-captain-name
+                        className="break-words font-medium text-dire"
+                      >
                         {DisplayName(match.dire_captain)}
                       </p>
                       <p className="text-xs text-muted-foreground">Dire</p>
