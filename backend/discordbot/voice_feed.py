@@ -16,10 +16,15 @@ from typing import Any, Literal
 import discord
 from asgiref.sync import sync_to_async
 
+from discordbot.internal_client.server_management import post_occupancy
 from discordbot.internal_client.voice_actions import (
     get_watched_channels,
     post_voice_snapshot,
     report_voice_state,
+)
+from discordbot.server_management.internal_schemas import (
+    OccupancyChannel,
+    OccupancyReport,
 )
 from telemetry.logging import get_logger
 
@@ -27,7 +32,11 @@ log = get_logger(__name__)
 
 QUEUE_MAXSIZE = 1000
 
-VoiceJob = tuple[Literal["state"], dict[str, Any]] | tuple[Literal["snapshot"], None]
+VoiceJob = (
+    tuple[Literal["state"], dict[str, Any]]
+    | tuple[Literal["snapshot"], None]
+    | tuple[Literal["occupancy"], dict[str, Any]]
+)
 
 
 def _channel_id(state: discord.VoiceState) -> int | None:
@@ -48,6 +57,7 @@ class VoiceFeed:
         self.clock = clock
         self.watched: dict[int, set[int]] = {}
         self.watched_at: float | None = None
+        self.dsm_watched: dict[int, int] = {}
         self.gateway_connected: bool = False
         self.queue: asyncio.Queue[VoiceJob] = asyncio.Queue(maxsize=QUEUE_MAXSIZE)
         self._watch_lock = asyncio.Lock()
@@ -79,6 +89,7 @@ class VoiceFeed:
                     count=len(self.watched),
                 )
                 return
+            self._refresh_dsm(result.get("dsm_channels"))
             watched: dict[int, set[int]] = {}
             for row in result.get("channels", []):
                 watched.setdefault(int(row["channel_id"]), set()).add(
@@ -93,6 +104,39 @@ class VoiceFeed:
                     count=len(watched),
                 )
 
+    def _refresh_dsm(self, rows: Any) -> None:
+        try:
+            dsm = {int(row["channel_id"]): int(row["guild_id"]) for row in rows or []}
+        except (KeyError, TypeError, ValueError):
+            log.warning(
+                "dsm_watched_malformed",
+                system="discord",
+                subsystem="voice",
+                count=len(self.dsm_watched),
+            )
+            return
+        if dsm != self.dsm_watched:
+            self.dsm_watched = dsm
+            log.info(
+                "dsm_watched_refreshed",
+                system="discord",
+                subsystem="voice",
+                count=len(dsm),
+            )
+
+    def _enqueue_occupancy(self, guild_id: int, channel_ids: list[int]) -> None:
+        try:
+            self.queue.put_nowait(
+                ("occupancy", {"guild_id": guild_id, "channel_ids": channel_ids})
+            )
+        except asyncio.QueueFull:
+            log.warning(
+                "voice_queue_full",
+                system="discord",
+                subsystem="voice",
+                guild_id=str(guild_id),
+            )
+
     def on_voice_state_update(
         self,
         member: discord.Member,
@@ -105,6 +149,13 @@ class VoiceFeed:
         after_id = _channel_id(after)
         if before_id == after_id:
             return
+        dsm_ids = sorted(
+            cid
+            for cid in {before_id, after_id}
+            if cid is not None and self.dsm_watched.get(cid) == member.guild.id
+        )
+        if dsm_ids:
+            self._enqueue_occupancy(member.guild.id, dsm_ids)
         if before_id not in self.watched and after_id not in self.watched:
             return
         job: dict[str, Any] = {
@@ -139,6 +190,10 @@ class VoiceFeed:
         if kind == "snapshot":
             self._snapshot_queued = False
             await self.post_snapshots()
+            return
+        if kind == "occupancy":
+            if payload is not None and self._can_snapshot():
+                await self.post_occupancy(payload["guild_id"], payload["channel_ids"])
             return
         if payload is None:
             return
@@ -253,3 +308,31 @@ class VoiceFeed:
                 missing_count=len(missing),
                 member_total=sum(len(c["member_ids"]) for c in channels),
             )
+        await self.post_all_occupancy()
+
+    async def post_occupancy(self, guild_id: int, channel_ids: list[int]) -> None:
+        channels, _missing = self._guild_channels(guild_id, channel_ids)
+        if not channels:
+            return
+        report = OccupancyReport(
+            guild_id=str(guild_id),
+            channels=[OccupancyChannel(**c) for c in channels],
+        )
+        posted = await sync_to_async(post_occupancy, thread_sensitive=False)(report)
+        log.debug(
+            "dsm_occupancy_posted",
+            system="discord",
+            subsystem="voice",
+            guild_id=str(guild_id),
+            channel_count=len(channels),
+            posted=posted,
+        )
+
+    async def post_all_occupancy(self) -> None:
+        by_guild: dict[int, list[int]] = defaultdict(list)
+        for cid, gid in self.dsm_watched.items():
+            by_guild[gid].append(cid)
+        for gid in sorted(by_guild):
+            if not self._can_snapshot():
+                return
+            await self.post_occupancy(gid, sorted(by_guild[gid]))

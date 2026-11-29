@@ -358,6 +358,10 @@ def edit_channel(
     return _request("PATCH", f"/channels/{c}", json=payload, reason=reason)
 
 
+def get_channel(c: str) -> Result[dict[str, Any]]:
+    return _request("GET", f"/channels/{c}")
+
+
 def delete_channel(c: str, reason: str) -> Result[None]:
     return _none(_request("DELETE", f"/channels/{c}", reason=reason))
 

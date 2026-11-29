@@ -208,4 +208,24 @@ urlpatterns: list[URLPattern] = [
         _dsm_views.revocation_result,
         name="internal_dsm_revocation_result",
     ),
+    path(
+        f"{_DSM}/channels/plan/",
+        _dsm_views.channel_plan,
+        name="internal_dsm_channel_plan",
+    ),
+    path(
+        f"{_DSM}/channels/record/",
+        _dsm_views.channel_record,
+        name="internal_dsm_channel_record",
+    ),
+    path(
+        f"{_DSM}/channels/due-cleanup/",
+        _dsm_views.due_cleanup,
+        name="internal_dsm_due_cleanup",
+    ),
+    path(
+        f"{_DSM}/occupancy/",
+        _dsm_views.occupancy,
+        name="internal_dsm_occupancy",
+    ),
 ]

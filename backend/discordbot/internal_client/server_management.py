@@ -12,9 +12,19 @@ from pydantic import BaseModel, ValidationError
 
 from app.internal_client import transport
 from discordbot.server_management.internal_schemas import (
+    ChannelPlan,
+    DueCleanup,
     GenerationResponse,
+    JobUpdate,
     LeaseResponse,
+    OccupancyEntry,
+    OccupancyReport,
+    OccupancyReportResponse,
+    OccupancyResponse,
     OrgList,
+    RecordUpdate,
+    RecordUpdateResponse,
+    RecordUpdates,
     RevocationPlan,
     RevocationResult,
     SyncPlan,
@@ -108,4 +118,50 @@ def post_revocation_result(rev_id: int, result: RevocationResult) -> bool:
     resp = transport.post(
         f"{_BASE}/revocations/{rev_id}/result/", result.model_dump(mode="json")
     )
+    return resp is not None and resp.ok
+
+
+def fetch_channel_plan(
+    scope_kind: str, scope_id: int, category_id: str | None = None
+) -> ChannelPlan:
+    params: dict[str, str | int] = {"scope": scope_kind, "id": scope_id}
+    if category_id:
+        params["category_id"] = category_id
+    parsed = _parse(
+        ChannelPlan, _json(transport.get(f"{_BASE}/channels/plan/", params=params))
+    )
+    return parsed or ChannelPlan(available=False)
+
+
+def post_record_updates(updates: list[RecordUpdate]) -> RecordUpdateResponse | None:
+    resp = transport.post(
+        f"{_BASE}/channels/record/",
+        RecordUpdates(updates=updates).model_dump(mode="json"),
+    )
+    return _parse(RecordUpdateResponse, _json(resp))
+
+
+def fetch_due_cleanup() -> DueCleanup | None:
+    return _parse(DueCleanup, _json(transport.get(f"{_BASE}/channels/due-cleanup/")))
+
+
+def fetch_occupancy(channel_ids: list[str]) -> dict[str, OccupancyEntry | None] | None:
+    parsed = _parse(
+        OccupancyResponse,
+        _json(
+            transport.get(
+                f"{_BASE}/occupancy/", params={"channel_ids": ",".join(channel_ids)}
+            )
+        ),
+    )
+    return parsed.channels if parsed else None
+
+
+def post_occupancy(report: OccupancyReport) -> bool:
+    resp = transport.post(f"{_BASE}/occupancy/", report.model_dump(mode="json"))
+    return _parse(OccupancyReportResponse, _json(resp)) is not None
+
+
+def post_job(job_id: str, update: JobUpdate) -> bool:
+    resp = transport.post(f"{_BASE}/jobs/{job_id}/", update.model_dump(mode="json"))
     return resp is not None and resp.ok

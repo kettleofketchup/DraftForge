@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import requests
+from pydantic import ValidationError
 
 from app.internal_client import transport
 from discordbot.schemas import VoicePresenceResponse, WatchedChannelsResponse
@@ -39,7 +40,10 @@ def get_watched_channels() -> dict[str, Any]:
     payload = _json(transport.get("/discord/voice/watched-channels/"))
     if payload is None:
         return _watched_fallback()
-    return WatchedChannelsResponse.model_validate(payload).model_dump()
+    try:
+        return WatchedChannelsResponse.model_validate(payload).model_dump()
+    except ValidationError:
+        return _watched_fallback()
 
 
 def report_voice_state(

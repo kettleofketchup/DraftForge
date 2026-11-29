@@ -116,3 +116,119 @@ class RevocationResult(_Request):
 class RevocationResultResponse(_Response):
     accepted: bool
     state: RevocationStateValue | None = None
+
+
+ScopeKind = Literal["tournament", "event"]
+ChannelKind = Literal["team_voice", "lobby_voice"]
+RecordState = Literal[
+    "creating", "active", "pending_delete", "deleted", "missing", "abandoned"
+]
+JobState = Literal["queued", "running", "done", "partial", "failed"]
+
+
+class ClaimResult(_Response):
+    claimed: list[int] = Field(default_factory=list)
+    exists: list[int] = Field(default_factory=list)
+    lobby_claim: int | None = None
+
+
+class ChannelPlanMember(_Response):
+    user_pk: int
+    discord_id: str | None = None
+
+
+class ChannelPlanTeam(_Response):
+    team_pk: int | None = None
+    event_team_pk: int | None = None
+    record_id: int | None = None
+    name: str
+    size: int
+    members: list[ChannelPlanMember] = Field(default_factory=list)
+
+
+class ChannelPlanRecord(_Response):
+    id: int
+    channel_id: str | None = None
+    kind: ChannelKind
+    state: str
+    name: str
+    delete_attempts: int = 0
+    guild_id: str = ""
+    parent_id: str = ""
+    team_pk: int | None = None
+    event_team_pk: int | None = None
+    user_limit: int = 0
+    claimed_at: datetime | None = None
+
+
+class RoleOverwrite(_Response):
+    role_id: str
+    allow: int
+
+
+class ChannelPlan(_Response):
+    available: bool
+    guild_id: str | None = None
+    category_id: str | None = None
+    lobby_channel_id: str | None = None
+    teams: list[ChannelPlanTeam] = Field(default_factory=list)
+    records: list[ChannelPlanRecord] = Field(default_factory=list)
+    scope_name: str = ""
+    managed_category_ids: list[str] = Field(default_factory=list)
+    recorded_channel_ids: list[str] = Field(default_factory=list)
+    role_overwrites: list[RoleOverwrite] = Field(default_factory=list)
+
+
+class RecordUpdate(_Request):
+    id: int
+    state: RecordState
+    channel_id: str | None = None
+    name: str | None = None
+    delete_after: datetime | None = None
+    delete_attempts: int | None = None
+    last_error: dict[str, Any] | None = None
+
+
+class RecordUpdates(_Request):
+    updates: list[RecordUpdate] = Field(max_length=200)
+
+
+class RecordUpdateResponse(_Response):
+    applied: list[int] = Field(default_factory=list)
+    rejected: list[int] = Field(default_factory=list)
+
+
+class DueCleanup(_Response):
+    records: list[ChannelPlanRecord] = Field(default_factory=list)
+
+
+class OccupancyChannel(_Request):
+    channel_id: str
+    member_ids: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class OccupancyReport(_Request):
+    guild_id: str
+    channels: list[OccupancyChannel] = Field(max_length=500)
+
+
+class OccupancyReportResponse(_Response):
+    stored: int
+
+
+class OccupancyEntry(_Response):
+    member_count: int
+    observed_at: datetime
+
+
+class OccupancyResponse(_Response):
+    channels: dict[str, OccupancyEntry | None] = Field(default_factory=dict)
+
+
+class JobUpdate(_Request):
+    state: JobState
+    progress: int | None = None
+    total: int | None = None
+    report: list[dict[str, Any]] = Field(default_factory=list)
+    error: str | None = None
+    release_scope: bool = False

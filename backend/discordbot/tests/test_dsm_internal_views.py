@@ -13,19 +13,26 @@ from social_django.models import UserSocialAuth
 from app.models import CustomUser
 from discordbot.models import (
     DiscordManagedCategory,
+    DiscordManagedChannel,
     DiscordRoleRevocation,
     DiscordServerManagement,
 )
 from discordbot.server_management.constants import org_lease_key, pending_key
 from discordbot.server_management.internal_schemas import (
+    ChannelPlan,
+    DueCleanup,
     GenerationResponse,
     LeaseResponse,
+    OccupancyResponse,
     OrgList,
+    RecordUpdateResponse,
     RevocationPlan,
     SyncPlan,
     SyncResultResponse,
 )
+from league.models import League
 from org.models import Organization, OrgLog
+from tournament.models import Team, Tournament
 
 INTERNAL_TOKEN = "test-token"
 LOCMEM = {
@@ -57,6 +64,11 @@ INTERNAL_ROUTE_NAMES: list[tuple[str, str, dict[str, Any]]] = [
         {"revocation_id": 1, "lease_id": "x"},
     ),
     ("post", "internal_dsm_revocation_result", {"revocation_id": 1}),
+    ("get", "internal_dsm_channel_plan", {}),
+    ("post", "internal_dsm_channel_record", {}),
+    ("get", "internal_dsm_due_cleanup", {}),
+    ("get", "internal_dsm_occupancy", {}),
+    ("post", "internal_dsm_occupancy", {}),
 ]
 
 _next_discord_id = iter(range(500000000000000001, 500000000000099999))
@@ -500,3 +512,136 @@ class InternalViewTests(TestCase):
                     reverse(name, kwargs=kwargs), {}, format="json"
                 )
                 self.assertIn(response.status_code, (401, 403))
+
+
+@override_settings(INTERNAL_SERVICE_TOKEN=INTERNAL_TOKEN, CACHES=LOCMEM)
+class InternalChannelViewTests(TestCase):
+    def setUp(self) -> None:
+        cache.clear()
+        self.api = APIClient()
+        self.api.credentials(HTTP_X_INTERNAL_TOKEN=INTERNAL_TOKEN)
+        self.org = Organization.objects.create(
+            name="Channel Org", discord_server_id=GUILD
+        )
+        self.management = DiscordServerManagement.objects.create(
+            organization=self.org,
+            state=DiscordServerManagement.State.ENABLED,
+            guild_id=GUILD,
+            verified_at=timezone.now(),
+        )
+        self.category = DiscordManagedCategory.objects.create(
+            management=self.management,
+            guild_id=GUILD,
+            channel_id=CATEGORY,
+            origin=DiscordManagedCategory.Origin.CREATED,
+        )
+        league = League.objects.create(
+            organization=self.org, name="Channel League", steam_league_id=93021
+        )
+        self.tournament = Tournament.objects.create(
+            name="Channel Cup", date_played=timezone.now(), league=league
+        )
+        self.team = Team.objects.create(tournament=self.tournament, name="Team 1")
+        self.record = DiscordManagedChannel.objects.create(
+            management=self.management,
+            category=self.category,
+            guild_id=GUILD,
+            parent_id=CATEGORY,
+            kind=DiscordManagedChannel.Kind.TEAM_VOICE,
+            name="Team 1",
+            tournament=self.tournament,
+            team=self.team,
+            state=DiscordManagedChannel.State.CREATING,
+            claimed_at=timezone.now(),
+        )
+
+    def test_channel_plan_route_shape(self) -> None:
+        response = self.api.get(
+            reverse("internal_dsm_channel_plan"),
+            {"scope": "tournament", "id": self.tournament.pk, "category_id": CATEGORY},
+        )
+        self.assertEqual(response.status_code, 200)
+        plan = ChannelPlan.model_validate(response.json())
+        self.assertTrue(plan.available)
+        self.assertEqual(plan.category_id, CATEGORY)
+        self.assertEqual([r.id for r in plan.records], [self.record.pk])
+        self.assertEqual(plan.teams[0].team_pk, self.team.pk)
+        bad = self.api.get(
+            reverse("internal_dsm_channel_plan"), {"scope": "x", "id": 1}
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_channel_record_route_applies_updates(self) -> None:
+        response = self.api.post(
+            reverse("internal_dsm_channel_record"),
+            {
+                "updates": [
+                    {
+                        "id": self.record.pk,
+                        "state": "active",
+                        "channel_id": "300000000000000021",
+                    },
+                    {"id": 999999, "state": "deleted"},
+                ]
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        body = RecordUpdateResponse.model_validate(response.json())
+        self.assertEqual(body.applied, [self.record.pk])
+        self.assertEqual(body.rejected, [999999])
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.state, DiscordManagedChannel.State.ACTIVE)
+        self.assertEqual(self.record.channel_id, "300000000000000021")
+        invalid = self.api.post(
+            reverse("internal_dsm_channel_record"),
+            {"updates": [{"id": 1, "state": "bogus"}]},
+            format="json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_due_cleanup_route_lists_due_records(self) -> None:
+        DiscordManagedChannel.objects.filter(pk=self.record.pk).update(
+            state=DiscordManagedChannel.State.PENDING_DELETE,
+            channel_id="300000000000000022",
+            delete_after=timezone.now(),
+        )
+        response = self.api.get(reverse("internal_dsm_due_cleanup"))
+        self.assertEqual(response.status_code, 200)
+        due = DueCleanup.model_validate(response.json())
+        self.assertEqual([r.id for r in due.records], [self.record.pk])
+        self.assertEqual(due.records[0].guild_id, GUILD)
+
+    def test_occupancy_post_and_get(self) -> None:
+        DiscordManagedChannel.objects.filter(pk=self.record.pk).update(
+            state=DiscordManagedChannel.State.ACTIVE, channel_id="300000000000000023"
+        )
+        response = self.api.post(
+            reverse("internal_dsm_occupancy"),
+            {
+                "guild_id": GUILD,
+                "channels": [
+                    {"channel_id": "300000000000000023", "member_ids": ["7", "8"]},
+                    {"channel_id": "300000000000000024", "member_ids": []},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"stored": 1})
+        read = self.api.get(
+            reverse("internal_dsm_occupancy"),
+            {"channel_ids": "300000000000000023,300000000000000024"},
+        )
+        self.assertEqual(read.status_code, 200)
+        body = OccupancyResponse.model_validate(read.json())
+        entry = body.channels["300000000000000023"]
+        assert entry is not None
+        self.assertEqual(entry.member_count, 2)
+        self.assertIsNone(body.channels["300000000000000024"])
+        self.assertEqual(
+            self.api.get(
+                reverse("internal_dsm_occupancy"), {"channel_ids": "1,x"}
+            ).status_code,
+            400,
+        )

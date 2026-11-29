@@ -56,11 +56,12 @@ from user.models import ProfileClaimRequest
 # An undo takes the event lock the import uses, then reads the event, and
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
-# (one SELECT).
-CLOSE_ADMIN_COMPLETE_QUERIES = 46
-CLOSE_AUTO_CANCEL_QUERIES = 42
-CLOSE_ADMIN_CANCEL_QUERIES = 12
-CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 12
+# (one SELECT). A close also caps the cleanup deadline of the event's DF team
+# voice channels (one UPDATE).
+CLOSE_ADMIN_COMPLETE_QUERIES = 47
+CLOSE_AUTO_CANCEL_QUERIES = 43
+CLOSE_ADMIN_CANCEL_QUERIES = 13
+CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
 REOPEN_QUERIES = 14
 PATCH_NAME_QUERIES = 21
 PATCH_UNRELATED_QUERIES = 15

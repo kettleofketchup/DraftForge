@@ -132,6 +132,7 @@ class FakeWriteSource:
             (rf"{g}/roles/(\d+)", "DELETE", self._delete_role),
             (rf"{g}/channels", "GET", self._list_channels),
             (rf"{g}/channels", "POST", self._create_channel),
+            (r"/channels/(\d+)", "GET", self._get_channel),
             (r"/channels/(\d+)", "PATCH", self._edit_channel),
             (r"/channels/(\d+)", "DELETE", self._delete_channel),
             (r"/channels/(\d+)/permissions/(\d+)", "PUT", self._put_overwrite),
@@ -212,6 +213,12 @@ class FakeWriteSource:
         scenario["channels"].append(channel)
         cache.set(_channel_key(channel["id"]), self.guild_id, FAKE_TTL_S)
         return 201, channel
+
+    def _get_channel(
+        self, scenario: Scenario, channel_id: str, *_: Any
+    ) -> FakeResponse:
+        channel = _find(scenario["channels"], channel_id)
+        return (200, channel) if channel is not None else _unknown(10003)
 
     def _edit_channel(
         self, scenario: Scenario, channel_id: str, body: dict[str, Any], _: Any
