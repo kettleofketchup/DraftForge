@@ -24,6 +24,7 @@ from events.eligibility import (
 )
 from league.models import LeagueUser
 from league.permissions import has_league_staff_access
+from org.discord_management_hooks import enqueue_on_commit
 from org.member_resolution import member_nick, resolve_member_user
 from org.mmr import (
     OrgMmrError,
@@ -90,6 +91,7 @@ def add_org_admin(request: Request, org_id: int) -> Response:
         )
 
     org.admins.add(user)
+    enqueue_on_commit([org.pk], "admin_added")
     OrgUser.objects.get_or_create(user=user, organization=org)
     invalidate_obj(org)
 
@@ -131,6 +133,7 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
         )
 
     org.admins.remove(user)
+    enqueue_on_commit([org.pk], "admin_removed")
     invalidate_obj(org)
 
     OrgLog.objects.create(
@@ -177,6 +180,7 @@ def add_org_staff(request: Request, org_id: int) -> Response:
         )
 
     org.staff.add(user)
+    enqueue_on_commit([org.pk], "staff_added")
     OrgUser.objects.get_or_create(user=user, organization=org)
     invalidate_obj(org)
 
@@ -217,6 +221,7 @@ def remove_org_staff(request: Request, org_id: int, user_id: int) -> Response:
         )
 
     org.staff.remove(user)
+    enqueue_on_commit([org.pk], "staff_removed")
     invalidate_obj(org)
 
     OrgLog.objects.create(
@@ -280,10 +285,12 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
 
     # Remove new owner from admins (owner is separate role)
     org.admins.remove(new_owner)
+    enqueue_on_commit([org.pk], "ownership_transferred")
 
     # Add old owner as admin (if they existed)
     if old_owner:
         org.admins.add(old_owner)
+        enqueue_on_commit([org.pk], "ownership_transferred")
 
     invalidate_obj(org)
 

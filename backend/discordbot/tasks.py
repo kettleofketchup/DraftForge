@@ -17,6 +17,7 @@ from discordbot.activity_launch_gateway import prepare_launch_payload
 from discordbot.internal_client.leadership_actions import SAVE_FAILED, review_click
 from discordbot.live_worker import drain_live_edits
 from discordbot.schemas import ReviewClickBody
+from discordbot.server_management import tasks as server_management_tasks  # noqa: F401
 from discordbot.utils import sync_add_reactions, sync_send_embed
 from telemetry.logging import get_logger
 

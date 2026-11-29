@@ -36,6 +36,7 @@ from org.accounts import (
     merge_member_dependents,
     repoint_org_attribution,
 )
+from org.discord_management_hooks import enqueue_on_commit, managed_org_ids_for_user
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
 from org.mmr import merge_org_mmrs
@@ -178,6 +179,10 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
     # Both Discord IDs, before the merge rewrites either account, for the
     # promotion points settled once the sends have moved.
     merged_discord_ids = {keep.discordId or "", drop.discordId or ""}
+    management_org_ids = [
+        *managed_org_ids_for_user(keep.pk),
+        *managed_org_ids_for_user(drop.pk),
+    ]
 
     # All-or-nothing: a failure mid-loop must not leave a half-merged state
     # (some relations moved, both accounts still alive). (select_for_update is
@@ -244,6 +249,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
             for obj in list(manager.all()):
                 _repoint(obj, field_name)
 
+        enqueue_on_commit(management_org_ids, "accounts_merged")
         dedupe_host_helpers(keep)
         promotion_points.settle_after_merge(keep, merged_discord_ids)
 

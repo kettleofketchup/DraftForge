@@ -61,6 +61,13 @@ def fake_writes(guild_id: str) -> list[dict[str, Any]]:
     return cache.get(_writes_key(guild_id)) or []
 
 
+def bot_user(guild_id: str) -> dict[str, Any] | None:
+    scenario = cache.get(_guild_key(guild_id))
+    if not scenario or not scenario.get("bot_id"):
+        return None
+    return {"id": str(scenario["bot_id"]), "bot": True}
+
+
 def guild_for_path(path: str) -> str | None:
     if match := _GUILD_PATH.match(path):
         guild_id = match.group(1)
@@ -118,9 +125,11 @@ class FakeWriteSource:
     ) -> list[tuple[str, str, Callable[..., FakeResponse]]]:
         g = r"/guilds/\d+"
         return [
+            (g, "GET", self._get_guild),
             (rf"{g}/roles", "GET", self._list_roles),
             (rf"{g}/roles", "POST", self._create_role),
             (rf"{g}/roles/(\d+)", "PATCH", self._edit_role),
+            (rf"{g}/roles/(\d+)", "DELETE", self._delete_role),
             (rf"{g}/channels", "GET", self._list_channels),
             (rf"{g}/channels", "POST", self._create_channel),
             (r"/channels/(\d+)", "PATCH", self._edit_channel),
@@ -138,6 +147,13 @@ class FakeWriteSource:
     def _next_id(self, scenario: Scenario) -> str:
         scenario["next_id"] += 1
         return str(scenario["next_id"])
+
+    def _get_guild(self, scenario: Scenario, *_: Any) -> FakeResponse:
+        return 200, {
+            "id": self.guild_id,
+            "owner_id": str(scenario.get("owner_id", "")),
+            "roles": scenario["roles"],
+        }
 
     def _list_roles(self, scenario: Scenario, *_: Any) -> FakeResponse:
         return 200, scenario["roles"]
@@ -165,6 +181,15 @@ class FakeWriteSource:
             return _unknown(10011)
         role.update(body)
         return 200, role
+
+    def _delete_role(self, scenario: Scenario, role_id: str, *_: Any) -> FakeResponse:
+        role = _find(scenario["roles"], role_id)
+        if role is None:
+            return _unknown(10011)
+        scenario["roles"].remove(role)
+        for member in scenario["members"]:
+            member["roles"] = [r for r in member.get("roles", []) if r != role_id]
+        return 204, None
 
     def _list_channels(self, scenario: Scenario, *_: Any) -> FakeResponse:
         return 200, scenario["channels"]

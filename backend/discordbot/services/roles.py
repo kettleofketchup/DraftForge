@@ -47,6 +47,10 @@ def _fetch_guild_roles(guild_id: str) -> list[dict[str, Any]]:
     ]
 
 
+def invalidate_guild_roles(guild_id: str) -> None:
+    cache.delete(f"discord_roles_{guild_id}")
+
+
 def _get_roles_cached(guild_id: str) -> list[dict[str, Any]]:
     """Get roles with Redis cache."""
     cache_key = f"discord_roles_{guild_id}"
@@ -81,8 +85,7 @@ def get_discord_roles(request: Request, pk: int) -> Response:
         )
 
     if request.query_params.get("refresh") == "true":
-        cache_key = f"discord_roles_{org.discord_server_id}"
-        cache.delete(cache_key)
+        invalidate_guild_roles(org.discord_server_id)
 
     try:
         roles = _get_roles_cached(org.discord_server_id)

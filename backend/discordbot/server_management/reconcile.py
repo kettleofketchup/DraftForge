@@ -8,7 +8,11 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from discordbot.permissions import schemas as perm
-from discordbot.permissions.effective import VOICE_TYPES, channel_permissions
+from discordbot.permissions.effective import (
+    VOICE_TYPES,
+    channel_permissions,
+    guild_permissions,
+)
 from discordbot.permissions.flags import BIT, PermissionFlag
 from discordbot.permissions.schemas import RoleSnap
 
@@ -94,6 +98,10 @@ def _role_overwrite(channel: Channel, role_id: str) -> tuple[int, int] | None:
         if str(overwrite.get("id")) == role_id and _int(overwrite.get("type")) == 0:
             return _int(overwrite.get("allow")), _int(overwrite.get("deny"))
     return None
+
+
+def has_role_overwrite(channel: Channel, role_id: str) -> bool:
+    return _role_overwrite(channel, role_id) is not None
 
 
 def _snap_channel(channel: Channel) -> perm.ChannelSnap | None:
@@ -321,6 +329,69 @@ def inherit_ok(bot_ctx: BotCtx, category: Channel) -> list[tuple[str, int]]:
         if bad:
             found.append((str(overwrite.get("id")), bad))
     return found
+
+
+def build_bot_ctx(
+    guild: dict[str, Any], bot_member: dict[str, Any], now: datetime
+) -> BotCtx | None:
+    try:
+        owner_id = str(guild.get("owner_id") or "")
+        roles = {
+            str(r["id"]): RoleSnap(
+                str(r["id"]),
+                int(r.get("permissions") or 0),
+                bool(r.get("mentionable")),
+                bool(r.get("managed")),
+                int(r.get("position") or 0),
+                str(r.get("name") or ""),
+            )
+            for r in guild["roles"]
+        }
+        guild_snap = perm.GuildSnap(str(guild["id"]), owner_id, roles)
+        bot_id = str(bot_member["user"]["id"])
+        role_ids = tuple(str(r) for r in bot_member.get("roles") or [])
+    except (KeyError, TypeError, ValueError):
+        return None
+    effective = guild_permissions(
+        guild_snap, perm.MemberSnap(bot_id, role_ids, None), now
+    )
+    if not effective.complete:
+        return None
+    top = max(
+        (roles[r] for r in role_ids if r in roles),
+        key=lambda r: (r.position, -int(r.id)),
+        default=None,
+    )
+    return BotCtx(
+        bot_id=bot_id,
+        is_owner=bot_id == owner_id,
+        is_admin=effective.bypass == "administrator",
+        top_position=top.position if top else 0,
+        top_role_id=top.id if top else None,
+        guild_bits=effective.bits or 0,
+        roles=list(roles.values()),
+        member_role_ids=list(role_ids),
+    )
+
+
+def role_add_blockers(bot_ctx: BotCtx, role_id: str) -> list[str]:
+    role = next((r for r in bot_ctx.roles if r.id == role_id), None)
+    if role is None:
+        return ["role_missing"]
+    blockers: list[str] = []
+    if role.managed:
+        blockers.append("role_managed_by_integration")
+    if role.permissions:
+        blockers.append("role_has_permissions")
+    if not hierarchy_ok(
+        bot_ctx.top_position,
+        bot_ctx.top_role_id,
+        role.position,
+        role.id,
+        bot_ctx.is_owner,
+    ):
+        blockers.append("role_above_bot")
+    return blockers
 
 
 def hierarchy_ok(

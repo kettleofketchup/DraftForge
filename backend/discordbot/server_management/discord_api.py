@@ -264,6 +264,20 @@ def edit_role(
     return _request("PATCH", f"/guilds/{g}/roles/{r}", json=payload, reason=reason)
 
 
+def delete_role(g: str, r: str, reason: str) -> Result[None]:
+    return _none(_request("DELETE", f"/guilds/{g}/roles/{r}", reason=reason))
+
+
+def get_guild(g: str) -> Result[dict[str, Any]]:
+    return _request("GET", f"/guilds/{g}")
+
+
+def get_bot_user(g: str) -> Result[dict[str, Any]]:
+    if getattr(settings, "TEST", False) and (bot := fake.bot_user(g)) is not None:
+        return Ok(bot)
+    return _request("GET", "/users/@me")
+
+
 def list_roles(g: str) -> Result[list[dict[str, Any]]]:
     return _request("GET", f"/guilds/{g}/roles")
 

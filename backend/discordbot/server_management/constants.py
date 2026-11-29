@@ -34,6 +34,16 @@ MAX_DELETE_ATTEMPTS = 12
 TEAM_LIMIT_MIN = 1
 TEAM_LIMIT_MAX = 99
 DEFAULT_TEAM_SIZE = 5
+LEASE_TTL_S = 330
+PENDING_TTL_S = 60
+
+
+def org_lease_key(org_id: int) -> str:
+    return f"dsm_lease:{org_id}"
+
+
+def pending_key(org_id: int) -> str:
+    return f"dsm_sync_pending:{org_id}"
 
 
 def mask_to_names(mask: int) -> list[str]:

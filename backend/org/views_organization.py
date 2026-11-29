@@ -14,6 +14,7 @@ from rest_framework.serializers import BaseSerializer
 
 from app.models import CustomUser
 from league.models import League
+from org.discord_management_hooks import enqueue_on_commit
 from org.features import FeatureKey, active_features
 from org.membership import member_access
 from org.mmr import game_mmrs_prefetch
@@ -124,6 +125,7 @@ class OrganizationView(viewsets.ModelViewSet):
         org = serializer.save(owner=self.request.user)
         org.admins.add(self.request.user)
         OrgUser.objects.get_or_create(user=self.request.user, organization=org)
+        enqueue_on_commit([org.pk], "org_created")
 
     def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         response = super().update(request, *args, **kwargs)

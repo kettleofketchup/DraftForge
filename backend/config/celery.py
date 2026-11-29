@@ -86,6 +86,10 @@ _beat_schedule = {
         "task": "user.tasks.discord_name_sync.sync_active_org_discord_names",
         "schedule": 1800.0,
     },
+    "sync-all-discord-management": {
+        "task": "discordbot.server_management.tasks.sync_all_discord_management",
+        "schedule": 1800.0,
+    },
 }
 
 # Event tasks write frequently but via the internal HTTP API (no direct DB

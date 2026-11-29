@@ -18,6 +18,9 @@ from . import internal_live_views as _live_views
 from . import internal_signup_views as _signup_views
 from . import internal_voice_views as _voice_views
 from .activity_launch import activity_launch, activity_notification_invite
+from .server_management import internal_views as _dsm_views
+
+_DSM = "server-management"
 
 urlpatterns: list[URLPattern] = [
     path("live-messages/claim/", _live_views.claim, name="internal_live_edit_claim"),
@@ -153,5 +156,56 @@ urlpatterns: list[URLPattern] = [
         "leadership/review-click/",
         _leadership_views.review_click,
         name="internal_leadership_review_click",
+    ),
+    path(f"{_DSM}/orgs/", _dsm_views.orgs, name="internal_dsm_orgs"),
+    path(
+        f"{_DSM}/orgs/<int:org_id>/lease/",
+        _dsm_views.acquire_lease,
+        name="internal_dsm_lease",
+    ),
+    path(
+        f"{_DSM}/orgs/<int:org_id>/lease/<str:lease_id>/",
+        _dsm_views.release_lease,
+        name="internal_dsm_lease_release",
+    ),
+    path(
+        f"{_DSM}/orgs/<int:org_id>/generation/",
+        _dsm_views.generation,
+        name="internal_dsm_generation",
+    ),
+    path(
+        f"{_DSM}/orgs/<int:org_id>/plan/",
+        _dsm_views.sync_plan,
+        name="internal_dsm_plan",
+    ),
+    path(
+        f"{_DSM}/orgs/<int:org_id>/sync-result/",
+        _dsm_views.sync_result,
+        name="internal_dsm_sync_result",
+    ),
+    path(
+        f"{_DSM}/orgs/<int:org_id>/pending/",
+        _dsm_views.clear_pending,
+        name="internal_dsm_pending",
+    ),
+    path(
+        f"{_DSM}/revocations/<int:revocation_id>/",
+        _dsm_views.revocation_plan,
+        name="internal_dsm_revocation",
+    ),
+    path(
+        f"{_DSM}/revocations/<int:revocation_id>/lease/",
+        _dsm_views.acquire_revocation_lease,
+        name="internal_dsm_revocation_lease",
+    ),
+    path(
+        f"{_DSM}/revocations/<int:revocation_id>/lease/<str:lease_id>/",
+        _dsm_views.release_revocation_lease,
+        name="internal_dsm_revocation_lease_release",
+    ),
+    path(
+        f"{_DSM}/revocations/<int:revocation_id>/result/",
+        _dsm_views.revocation_result,
+        name="internal_dsm_revocation_result",
     ),
 ]

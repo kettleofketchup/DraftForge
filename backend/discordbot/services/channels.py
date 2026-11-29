@@ -50,6 +50,10 @@ def _cache_key(guild_id: str, kind: str) -> str:
     return f"discord_channels_{kind}_{guild_id}"
 
 
+def invalidate_guild_channels(guild_id: str) -> None:
+    cache.delete_many([_cache_key(guild_id, k) for k in CHANNEL_KINDS])
+
+
 def _get_channels_cached(guild_id: str, kind: str) -> list[dict[str, Any]]:
     """Get channels with Redis cache."""
     cache_key = _cache_key(guild_id, kind)
@@ -89,7 +93,7 @@ def get_discord_channels(request: Request, pk: int) -> Response:
         )
 
     if request.query_params.get("refresh") == "true":
-        cache.delete_many([_cache_key(org.discord_server_id, k) for k in CHANNEL_KINDS])
+        invalidate_guild_channels(org.discord_server_id)
         log.info(
             "channels_cache_refreshed",
             system="discord",
