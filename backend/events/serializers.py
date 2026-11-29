@@ -11,11 +11,9 @@ from app.models import CustomUser
 from app.permissions import request_user
 from app.permissions_steam import VOUCH_EXCLUDED_STATUSES
 from common.game import GameType
-from events.capacity import seat_holding_statuses
 from events.constants import LINE_EXCLUDED_STATUSES, EventState, SignupStatus
 from events.history import reduce_history_rules, reduce_history_snapshot
 from events.ledger import restorable_withdrawals
-from events.line import waitlist_ranks
 from events.mmr_suggestions import suggest_mmr
 from events.models import (
     Event,
@@ -52,6 +50,8 @@ from events.signup_schedule import (
     reapply_signup_open_policy_if_changed,
     signup_policy_snapshot,
 )
+from events.signups.capacity import seat_holding_statuses
+from events.signups.line import waitlist_ranks
 from league.models import League
 from league.permissions import check_lobby_steam_league_id
 from lobby.passwords import MAX_LENGTH as LOBBY_PASSWORD_MAX_LENGTH

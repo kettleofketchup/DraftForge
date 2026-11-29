@@ -7,7 +7,6 @@ from django.db.models.signals import post_delete
 from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
-from events.capacity import count_seats
 from events.constants import (
     Commitment,
     EventState,
@@ -31,6 +30,7 @@ from events.services import (
     reject_signup,
     staff_add_signup,
 )
+from events.signups.capacity import count_seats
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 from org.settings_constants import StaffOverridePolicy

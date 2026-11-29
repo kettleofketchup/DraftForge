@@ -23,7 +23,6 @@ from discordbot.payloads import (
     build_channel_message_payload,
 )
 from discordbot.schemas import DiscordEventStateSchema
-from events.capacity import with_signup_counts
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.discord.channels import (
     attendance_reminder_channel,
@@ -110,6 +109,7 @@ from events.signup_schedule import (
     reapply_signup_open_policy_if_changed,
     signup_policy_snapshot,
 )
+from events.signups.capacity import with_signup_counts
 from events.start_mention import build_start_mention_messages, start_mention_payload
 from org.models import Organization
 from org.permissions import has_org_staff_access

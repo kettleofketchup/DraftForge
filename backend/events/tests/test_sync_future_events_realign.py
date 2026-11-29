@@ -18,11 +18,11 @@ from django.utils import timezone
 from structlog.testing import capture_logs
 
 from discordbot.models import DiscordEvent
-from events.capacity import lock_event
 from events.constants import EventState, SignupAction, SignupStatus
 from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
 from events.services import _get_next_occurrences, _today, sync_future_events
+from events.signups.capacity import lock_event
 from events.tests.test_discord_tasks import _DiscordTaskTestCase
 
 

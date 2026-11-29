@@ -10,11 +10,11 @@ from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 
 from app.cache_utils import invalidate_after_commit
-from events.capacity import free_seats
 from events.constants import EventState, SignupStatus
 from events.discord.dispatch import notify_signup_changed
 from events.models import Event, EventSignup
 from events.services import _promote_from_waitlist
+from events.signups.capacity import free_seats
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

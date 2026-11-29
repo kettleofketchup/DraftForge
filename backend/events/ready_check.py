@@ -12,7 +12,6 @@ from django.utils import timezone as tz
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from events.capacity import lock_event
 from events.constants import (
     EventState,
     SignupAction,
@@ -26,7 +25,6 @@ from events.ledger import (
     require_staff_reason,
     snapshot,
 )
-from events.line import ranks_if_waitlisted, waitlist_rank
 from events.models import (
     Event,
     EventSignup,
@@ -76,6 +74,8 @@ from events.services import (
     confirm_signup,
     sync_event_roster,
 )
+from events.signups.capacity import lock_event
+from events.signups.line import ranks_if_waitlisted, waitlist_rank
 from telemetry.logging import get_logger
 from tournament.models import Team
 

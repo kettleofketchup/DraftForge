@@ -10,7 +10,6 @@ from django.db.models.expressions import DatabaseDefault
 from django.db.models.functions import Now
 from django.utils import timezone as tz
 
-from events import line
 from events.constants import (
     LINE_EXCLUDED_STATUSES,
     ActorRole,
@@ -23,6 +22,7 @@ from events.constants import (
 )
 from events.exceptions import ImmutableFieldError, LedgerAppendOnlyError
 from events.models.event import Event, EventTeam
+from events.signups import line
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

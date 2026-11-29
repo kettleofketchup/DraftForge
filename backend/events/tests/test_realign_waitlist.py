@@ -8,9 +8,9 @@ from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
 from events.constants import EventState, SignupAction, SignupStatus
-from events.line_backfill import realign_waitlist
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.services import cancel_signup
+from events.signups.line_backfill import realign_waitlist
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 

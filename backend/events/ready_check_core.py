@@ -8,7 +8,6 @@ from django.db.models import QuerySet
 from django.utils import timezone as tz
 
 from app.cache_utils import invalidate_after_commit
-from events.capacity import lock_event
 from events.constants import EventState, SignupAction, SignupStatus
 from events.ledger import (
     SignupActor,
@@ -16,7 +15,6 @@ from events.ledger import (
     record_signup_change,
     snapshot,
 )
-from events.line import ranks_if_waitlisted, waitlist_rank
 from events.models import Event, EventSignup, ReadyCheck, ReadyCheckEntry, RollCallMode
 from events.ready_check_constants import (
     ReadyCheckConfirmVia,
@@ -25,6 +23,8 @@ from events.ready_check_constants import (
     ReadyCheckScope,
 )
 from events.roster import joins_roster
+from events.signups.capacity import lock_event
+from events.signups.line import ranks_if_waitlisted, waitlist_rank
 from telemetry.logging import get_logger
 
 __all__ = [

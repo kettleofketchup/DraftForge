@@ -25,7 +25,6 @@ from events.ledger import (
     record_signup_change,
     snapshot,
 )
-from events.line import waitlist_rank
 from events.models import (
     Event,
     EventSignup,
@@ -53,6 +52,7 @@ from events.services import (
     reject_signup,
     void_withdrawal,
 )
+from events.signups.line import waitlist_rank
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 from org.settings_constants import StaffOverridePolicy

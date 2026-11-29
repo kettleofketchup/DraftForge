@@ -10,12 +10,6 @@ from rest_framework.test import APIRequestFactory
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from events.capacity import (
-    count_seats,
-    free_seats,
-    has_free_seat,
-    with_signup_counts,
-)
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from events.schemas import EventTaskSchema
@@ -25,6 +19,12 @@ from events.services import (
     cancel_signup,
     create_tentative_signup,
     process_rsvp,
+)
+from events.signups.capacity import (
+    count_seats,
+    free_seats,
+    has_free_seat,
+    with_signup_counts,
 )
 from events.tasks import _sync_discord_event_signups_impl
 from events.tests.actors import SYSTEM

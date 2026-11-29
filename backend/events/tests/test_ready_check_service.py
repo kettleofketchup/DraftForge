@@ -9,7 +9,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from app.models import CustomUser
-from events import capacity, ready_check_core, ready_check_signals
+from events import ready_check_core, ready_check_signals
 from events.constants import (
     ActorRole,
     EventState,
@@ -54,6 +54,7 @@ from events.services import (
     demote_to_waitlist,
     ensure_tournament_with_signups,
 )
+from events.signups import capacity
 from events.tests.base import EventTestCase
 from tournament.models import Team
 

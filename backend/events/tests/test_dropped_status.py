@@ -8,7 +8,6 @@ from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.capacity import count_seats
 from events.constants import EventState, SignupStatus
 from events.discord._shared import _existing_active_signup
 from events.discord.embeds import build_announcement_embeds, build_announcement_v2
@@ -25,6 +24,7 @@ from events.services import (
     process_rsvp,
     reject_signup,
 )
+from events.signups.capacity import count_seats
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import OrgUser

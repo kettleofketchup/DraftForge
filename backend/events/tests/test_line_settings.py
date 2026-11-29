@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
-from events.capacity import count_seats, has_free_seat, with_signup_counts
 from events.constants import RepeatFrequency, SignupStatus, StaffReasonPolicy
 from events.models import Event, EventRepeater, EventSignup, OrgEventDefaults
+from events.signups.capacity import count_seats, has_free_seat, with_signup_counts
 from events.tests.base import EventTestCase
 
 LINE_FIELDS: tuple[str, ...] = ("line_withdraw_forfeits", "line_switch_restamps")

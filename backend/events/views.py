@@ -59,7 +59,6 @@ from discordbot.services.permissions import (
 from discordbot.signup_delivery import ResetOutcome, reset_signup_delivery
 from draft.models import Draft, HeroDraft
 from events.admission import SignupRefused, ensure_self_serve
-from events.capacity import with_signup_counts
 from events.completion import close_event
 from events.constants import ActorRole, Commitment, EventState, SignupAction
 from events.discord import notify_create_discord_event, notify_signup_changed
@@ -179,6 +178,7 @@ from events.services import (
 )
 from events.services import void_withdrawal as void_withdrawal_service
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
+from events.signups.capacity import with_signup_counts
 from events.utils import starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode

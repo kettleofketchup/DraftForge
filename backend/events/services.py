@@ -18,12 +18,6 @@ from discordbot.models import DiscordEvent, DiscordMessageLog
 from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
 from events.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
-from events.capacity import (
-    count_seats,
-    has_free_seat,
-    lock_event,
-    seat_holding_statuses,
-)
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
     EVENT_RESTART_TRANSITIONS,
@@ -62,14 +56,6 @@ from events.ledger import (
     record_signup_change,
     require_staff_reason,
     snapshot,
-)
-from events.line import (
-    forfeits_on_withdraw,
-    restamp_to_back,
-    restamps_on_switch,
-    restore_place,
-    start_first_fields,
-    waitlist_rank,
 )
 from events.models import (
     DiscordEventConfigMixin,
@@ -114,6 +100,20 @@ from events.roster import (
 )
 from events.schemas import DotaModalConfig, SignupSnapshot
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS, apply_signup_open_policy
+from events.signups.capacity import (
+    count_seats,
+    has_free_seat,
+    lock_event,
+    seat_holding_statuses,
+)
+from events.signups.line import (
+    forfeits_on_withdraw,
+    restamp_to_back,
+    restamps_on_switch,
+    restore_place,
+    start_first_fields,
+    waitlist_rank,
+)
 from events.tasks import delete_discord_scheduled_event
 from lobby.passwords import PasswordMode, generate_password
 from org.membership import resolve_or_create_org_user

@@ -8,7 +8,6 @@ from django.test import TransactionTestCase
 from django.utils import timezone as tz
 
 from app.models import CustomUser
-from events import line
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from events.services import (
@@ -17,6 +16,7 @@ from events.services import (
     decline_signup,
     process_rsvp,
 )
+from events.signups import line
 from events.tests.actors import SYSTEM
 from org.models import Organization
 
@@ -46,7 +46,7 @@ class SignupLineSeqTransactionTests(TransactionTestCase):
             return real(event)
 
         self.assertFalse(connection.in_atomic_block)
-        with mock.patch("events.line.next_line_seq", side_effect=wrapper):
+        with mock.patch("events.signups.line.next_line_seq", side_effect=wrapper):
             site = "process_rsvp_seated"
             seated = process_rsvp(self.event, self.users[0], actor=SYSTEM)
             site = "process_rsvp_waitlisted"
