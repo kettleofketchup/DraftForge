@@ -11,11 +11,11 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.game import GameType
-from org.api_connections import tls_adapter
+from common.safe_http import tls
+from common.safe_http.client import SafeHttpError
+from common.safe_http.types import SafeHttpRawResponse, SafeHttpRequest
 from org.api_connections.promotion_config import adopt_legacy_promotion
 from org.api_connections.push import acquire_delivery_lease
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import SafeHttpRawResponse, SafeHttpRequest
 from org.contributions.queries import member_totals
 from org.integration import points
 from org.integration.dispatch import DispatchReport, dispatch_due
@@ -99,7 +99,7 @@ class _PushBase(_LedgerBase):
         self.operator = CustomUser.objects.create_superuser(
             username="push-operator", password="x"
         )
-        resolve = patch.object(tls_adapter, "_resolve", return_value=(PUBLIC,))
+        resolve = patch.object(tls, "_resolve", return_value=(PUBLIC,))
         resolve.start()
         self.addCleanup(resolve.stop)
         self.session = APIClient()

@@ -6,7 +6,6 @@ from django.db import transaction
 
 from org.api_connections.crypto import (
     CredentialError,
-    canonical_origin,
     open_credential,
     seal_credential,
 )
@@ -40,7 +39,7 @@ class Command(BaseCommand):
                     binding = {
                         "org_id": connection.organization_id,
                         "connection_id": connection.pk,
-                        "origin": canonical_origin(connection.outbound_base_url),
+                        "origin": connection.outbound_base_url,
                     }
                     secret = open_credential(
                         connection.outbound_credential_ciphertext, **binding

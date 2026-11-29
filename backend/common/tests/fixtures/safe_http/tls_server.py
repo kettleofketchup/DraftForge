@@ -1,4 +1,3 @@
-import os
 import socket
 import ssl
 import threading
@@ -16,23 +15,14 @@ class RedirectedSocket(socket.socket):
         self.endpoint.targets.append(address)
         super().connect(self.endpoint.address)
 
-    def getpeername(self) -> tuple[str, int]:
-        return (self.endpoint.public_ip, 443)
-
-    def dup(self) -> socket.socket:
-        return socket.socket(
-            self.family, self.type, self.proto, fileno=os.dup(self.fileno())
-        )
-
 
 class TlsEndpoint:
-    def __init__(self, directory: Path, public_ip: str) -> None:
-        self.public_ip = public_ip
+    def __init__(self, cert: Path, key: Path) -> None:
         self.sni: list[str | None] = []
         self.received = b""
         self.targets: list[tuple[str, int]] = []
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.context.load_cert_chain(directory / "server.crt", directory / "server.key")
+        self.context.load_cert_chain(cert, key)
         self.context.set_servername_callback(self.record_sni)
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.bind(("127.0.0.1", 0))
@@ -46,8 +36,13 @@ class TlsEndpoint:
     ) -> None:
         self.sni.append(name)
 
-    def new_socket(self, family: int) -> RedirectedSocket:
-        return RedirectedSocket(family, self)
+    def dial(
+        self, address: tuple[str, int], timeout: float | None = None, **_: object
+    ) -> RedirectedSocket:
+        sock = RedirectedSocket(socket.AF_INET, self)
+        sock.settimeout(timeout)
+        sock.connect(address)
+        return sock
 
     def serve(self) -> None:
         try:
@@ -68,8 +63,8 @@ class TlsEndpoint:
 
 
 @contextmanager
-def tls_endpoint(directory: Path, public_ip: str) -> Iterator[TlsEndpoint]:
-    endpoint = TlsEndpoint(directory, public_ip)
+def tls_endpoint(cert: Path, key: Path) -> Iterator[TlsEndpoint]:
+    endpoint = TlsEndpoint(cert, key)
     endpoint.thread.start()
     try:
         yield endpoint
