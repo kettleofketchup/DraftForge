@@ -1364,10 +1364,29 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
     return reaped
 
 
+ENGINE_ID_ENV: Final = "DF_SLOT_REAPER_ENGINE_ID"
+
+
+def _check_engine(host: Host) -> None:
+    want = os.environ.get(ENGINE_ID_ENV, "")
+    if not want:
+        return
+    try:
+        got = host.engine_id()
+    except SlotError as e:
+        got = f"unknown ({e})"
+    if got != want:
+        raise SlotError(
+            f"docker reaches engine {got}, but the reaper was installed against {want}; "
+            "rerun just test::reaper install from a shell where docker ps lists the df stacks"
+        )
+
+
 def reap_stale(root: Path | None = None, host: Host | None = None) -> list[StaleSlot]:
     root = (root or MODULE_ROOT).resolve()
     _refuse_in_ci("slot reap")
     host = host or REAL_HOST
+    _check_engine(host)
     registry = registry_dir(root, host)
     with registry_lock(registry):
         return _reap_stale_locked(root, host, registry)

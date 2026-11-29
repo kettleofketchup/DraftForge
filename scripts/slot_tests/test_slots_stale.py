@@ -541,3 +541,51 @@ def test_slot_with_containers_is_not_port_checked(
     assert _sweep(fake_host, me) == [3]
     assert fake_host.compose_calls == [DOWN_S3]
     assert fake_host.probed_ports == []
+
+
+def test_engine_mismatch_refuses_before_listing(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", "a")
+    fake_host.engine = "b"
+    me = make_worktree("me")
+    with pytest.raises(SlotError, match="installed against a"):
+        reap_stale(me, fake_host)
+    assert "containers" not in fake_host.calls
+    assert "all_df_containers" not in fake_host.calls
+
+
+def test_engine_error_refuses(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", "engine-a")
+    fake_host.engine = None
+    me = make_worktree("me")
+    with pytest.raises(SlotError, match=r"engine unknown \(fake engine down\)"):
+        reap_stale(me, fake_host)
+    assert "containers" not in fake_host.calls
+
+
+def test_engine_match_sweeps(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", "engine-a")
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    assert _sweep(fake_host, me) == [3]
+    assert "engine_id" in fake_host.calls
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_engine_unset_or_empty_skips_check(
+    value: str | None,
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if value is not None:
+        monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", value)
+    fake_host.engine = None
+    me = make_worktree("me")
+    assert _sweep(fake_host, me) == []
+    assert "engine_id" not in fake_host.calls
