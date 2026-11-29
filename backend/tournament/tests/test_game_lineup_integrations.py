@@ -297,6 +297,7 @@ class HeroDraftLineupTests(TestCase):
         side = self._team(self.serialize(), self.fx.teams[0].pk)
         self.assertEqual(side["team_name"], "Live name")
         self.assertIsNone(side["team_state_id"])
+        self.assertIsNone(side["pinned_members"])
 
     def test_pinned_hero_draft_shows_recorded_roster(self) -> None:
         revision = lock_game_lineup(
@@ -309,10 +310,26 @@ class HeroDraftLineupTests(TestCase):
         side = self._team(data, team.pk)
         self.assertEqual(side["team_name"], "hdl team 0")
         self.assertEqual(side["team_state_id"], str(revision.radiant_state_id))
-        self.assertIn(self.fx.members[0].pk, [m["pk"] for m in side["members"]])
+        self.assertIn(self.fx.members[0].pk, [m["pk"] for m in side["pinned_members"]])
+        self.assertNotIn(self.fx.members[0].pk, [m["pk"] for m in side["members"]])
         self.assertEqual(side["captain"]["pk"], team.captain_id)
         self.assertEqual(data["lineup"]["active_revision_id"], str(revision.pk))
         self.assertFalse(_keys(data) & FORBIDDEN_KEYS)
+
+    def test_pinned_lineup_keeps_live_members_for_turn_checks(self) -> None:
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        team = self.fx.teams[0]
+        removed = self.fx.members[0]
+        substitute = CustomUser.objects.create_user(username="hdl-substitute")
+        team.members.remove(removed)
+        team.members.add(substitute)
+        side = self._team(self.serialize(), team.pk)
+        live = [m["pk"] for m in side["members"]]
+        pinned = [m["pk"] for m in side["pinned_members"]]
+        self.assertIn(substitute.pk, live)
+        self.assertNotIn(removed.pk, live)
+        self.assertIn(removed.pk, pinned)
+        self.assertNotIn(substitute.pk, pinned)
 
     def test_pinned_members_follow_the_live_captain_rule(self) -> None:
         captain = CustomUser.objects.create_user(username="hdl-outside-cap")
@@ -325,7 +342,9 @@ class HeroDraftLineupTests(TestCase):
         lock_game_lineup(game.pk, expected_version=0, actor_id=self.fx.staff.pk)
         data = HeroDraftSerializer(herodraft_state_queryset().get(pk=draft.pk)).data
         side = self._team(data, team.pk)
-        self.assertEqual([m["pk"] for m in side["members"]], [self.fx.members[2].pk])
+        self.assertEqual(
+            [m["pk"] for m in side["pinned_members"]], [self.fx.members[2].pk]
+        )
         self.assertEqual(side["pinned_member_ids"], [self.fx.members[2].pk])
         self.assertEqual(side["pinned_captain_id"], captain.pk)
 

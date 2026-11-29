@@ -119,9 +119,9 @@ class HeroDraftUserSerializer(TournamentUserSerializer):
 
 
 class HeroDraftTeamSerializer(DraftTeamSerializerFull):
-    """A draft side. ``captain`` is the live captain who acts in the draft; when
-    the game's lineup is pinned, ``team_name`` and ``members`` show the pinned
-    lineup instead of today's roster."""
+    """A draft side. ``captain`` and ``members`` stay live for turn and
+    permission checks; when the game's lineup is pinned, ``team_name`` and
+    ``pinned_members`` show the pinned lineup."""
 
     captain = HeroDraftUserSerializer(read_only=True)
     members = HeroDraftUserSerializer(
@@ -137,13 +137,14 @@ class HeroDraftTeamSerializer(DraftTeamSerializerFull):
         data["team_state_id"] = None
         data["pinned_captain_id"] = None
         data["pinned_member_ids"] = None
+        data["pinned_members"] = None
         if pinned is not None:
             state, users = pinned
             data["team_state_id"] = str(state.pk)
             data["team_name"] = state.payload["name"]
             data["pinned_captain_id"] = state.payload["captain_id"]
             data["pinned_member_ids"] = _pinned_ids(state)
-            data["members"] = HeroDraftUserSerializer(
+            data["pinned_members"] = HeroDraftUserSerializer(
                 users, many=True, context=self.context
             ).data
         return data
