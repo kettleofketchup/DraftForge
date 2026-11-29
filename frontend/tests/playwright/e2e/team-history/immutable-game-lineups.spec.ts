@@ -94,7 +94,7 @@ async function openMatch(page: Page, position: number): Promise<Locator> {
   return modal;
 }
 
-test.describe('Immutable team history: game lineups', () => {
+test.describe('Immutable team history: game lineups (@cicd)', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async ({ browser }) => {

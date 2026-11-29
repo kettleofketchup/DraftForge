@@ -46,7 +46,7 @@ async function asUser(
   return context;
 }
 
-test.describe('Immutable team history: draft checkpoints', () => {
+test.describe('Immutable team history: draft checkpoints (@cicd)', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async ({ browser }) => {
