@@ -841,7 +841,7 @@ class _Allocator:
                 f"  slot {n}: owner={who} containers={len(self.owners(n))} lease_age={age}"
             )
         lines.append(
-            "free one with `just test::slot-release --slot N` (needs zero containers) "
+            "free one with `just test::slot-release --slot N` (downs it if idle past the threshold) "
             "or move one here with `just test::slot-claim N`"
         )
         return SlotError("\n".join(lines))
