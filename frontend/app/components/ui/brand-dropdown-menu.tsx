@@ -19,6 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu';
+import type { DialogOpenerProps } from '~/hooks/useDialogOpener';
 import { cn } from '~/lib/utils';
 
 export interface BrandDropdownAction {
@@ -29,6 +30,8 @@ export interface BrandDropdownAction {
   variant?: 'default' | 'primary' | 'edit' | 'success' | 'destructive';
   disabled?: boolean;
   'data-testid'?: string;
+  /** From `useDialogOpener`, when the item opens a dialog. */
+  opener?: DialogOpenerProps;
 }
 
 interface BrandDropdownMenuProps {
@@ -119,6 +122,7 @@ export function BrandDropdownMenu({
               <DropdownMenuSeparator className="!my-0 bg-border/40" />
             )}
             <DropdownMenuItem
+              {...action.opener}
               onClick={action.onClick}
               disabled={action.disabled}
               data-testid={action['data-testid']}

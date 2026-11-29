@@ -139,7 +139,11 @@ def finalize_discord_message_log(
 
 
 def check_message_log_exists(source: str, source_id: int) -> bool:
-    """Check if a successful DiscordMessageLog exists for idempotency."""
+    """Check if a pending or successful DiscordMessageLog row exists.
+
+    Failed rows don't count. A pending row from a crashed worker counts until
+    sweep_stale_discord_leases deletes it (claimed more than 5 minutes ago).
+    """
     resp = transport.get(
         "/discord/check-log/", {"source": source, "source_id": source_id}
     )

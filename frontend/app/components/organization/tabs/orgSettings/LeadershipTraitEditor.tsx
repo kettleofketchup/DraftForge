@@ -27,6 +27,7 @@ import {
 } from '~/features/leadership';
 import { slugifyTraitKey } from '~/features/leadership/traitForm';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 
 const log = getLogger('LeadershipTraitEditor');
@@ -62,6 +63,7 @@ export function LeadershipTraitEditor({
   const deleteTrait = useDeleteTrait(orgId);
   const [newLabel, setNewLabel] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const confirmOpener = useDialogOpener(confirmKey !== null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   const isDirty = form.formState.isDirty;
@@ -254,6 +256,9 @@ export function LeadershipTraitEditor({
                     aria-label={`Delete ${name}`}
                     data-testid={`${testId}-delete`}
                     disabled={deleteTrait.isPending}
+                    {...(row.saved
+                      ? confirmOpener(confirmKey === row.key)
+                      : {})}
                     onClick={() => onDelete(row)}
                   >
                     <Trash2 />
