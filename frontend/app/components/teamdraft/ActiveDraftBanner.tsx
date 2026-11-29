@@ -11,29 +11,22 @@ import {
 } from '~/components/ui/dropdown-menu';
 import { cn } from '~/lib/utils';
 import { useUserStore } from '~/store/userStore';
-import { getDraftLabel, getDraftUrl, isOnDraftPage } from './utils';
+import { getDraftLabel, getDraftUrl, offscreenDrafts } from './utils';
 
 /**
  * Banner displayed below navbar when user has active drafts.
  * Hidden on mobile (use FloatingDraftIndicator instead).
- * Hidden when user is on a draft page.
+ * Skips the draft already on screen.
  */
 export const ActiveDraftBanner: React.FC = () => {
   const [dismissed, setDismissed] = useState(false);
   const location = useLocation();
-  const activeDrafts = useUserStore(
-    (state) => state.currentUser?.active_drafts,
+  const activeDrafts = offscreenDrafts(
+    useUserStore((state) => state.currentUser?.active_drafts),
+    location.pathname,
   );
 
-  // Don't show if no active drafts, dismissed, or on draft page
-  if (
-    !activeDrafts ||
-    activeDrafts.length === 0 ||
-    dismissed ||
-    isOnDraftPage(location.pathname)
-  ) {
-    return null;
-  }
+  if (activeDrafts.length === 0 || dismissed) return null;
 
   const singleDraft = activeDrafts.length === 1;
 

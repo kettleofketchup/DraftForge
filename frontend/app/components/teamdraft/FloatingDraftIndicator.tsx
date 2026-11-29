@@ -1,9 +1,9 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ClipboardPen } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import type { ActiveDraftType } from '~/components/user';
 import { useUserStore } from '~/store/userStore';
-import { getDraftUrl, isOnDraftPage } from './utils';
+import { getDraftUrl, offscreenDrafts } from './utils';
 
 const MotionLink = motion.create(Link);
 
@@ -12,8 +12,8 @@ function useFloatingDrafts(): ActiveDraftType[] | null {
   const activeDrafts = useUserStore(
     (state) => state.currentUser?.active_drafts,
   );
-  if (!activeDrafts?.length || isOnDraftPage(pathname)) return null;
-  return activeDrafts;
+  const drafts = offscreenDrafts(activeDrafts, pathname);
+  return drafts.length ? drafts : null;
 }
 
 /**
@@ -32,11 +32,13 @@ export const FloatingDraftSpacer: React.FC = () =>
 /**
  * Floating indicator shown at bottom-right of screen when user has active drafts.
  * For mobile usage - provides a prominent, always-visible notification.
- * Hidden on desktop (md breakpoint and above) where ActiveDraftBanner is shown instead,
- * and on the team draft page. FloatingDraftSpacer reserves its room in the main scroll area.
+ * Hidden on desktop (md breakpoint and above) where ActiveDraftBanner is shown instead.
+ * Skips the draft already on screen. FloatingDraftSpacer reserves its room in the main
+ * scroll area.
  */
 export const FloatingDraftIndicator: React.FC = () => {
   const activeDrafts = useFloatingDrafts();
+  const reduceMotion = useReducedMotion();
   if (!activeDrafts) return null;
 
   // Show first draft for mobile floating indicator
@@ -52,14 +54,12 @@ export const FloatingDraftIndicator: React.FC = () => {
                  text-white px-4 py-3 rounded-full shadow-lg
                  flex items-center gap-2 cursor-pointer
                  transition-colors duration-200 md:hidden"
-      animate={{
-        scale: [1, 1.05, 1],
-      }}
-      transition={{
-        duration: 1.5,
-        repeat: Infinity,
-        ease: 'easeInOut',
-      }}
+      animate={reduceMotion ? undefined : { scale: [1, 1.05, 1] }}
+      transition={
+        reduceMotion
+          ? undefined
+          : { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
+      }
       aria-label={`Active ${draftLabel}`}
       role="alert"
     >

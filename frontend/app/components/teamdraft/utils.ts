@@ -12,9 +12,29 @@ export function getDraftUrl(draft: ActiveDraftType): string {
   return `/herodraft/${draft.herodraft_pk}`;
 }
 
-/** True on the team draft page, where the draft prompts are redundant. */
-export function isOnDraftPage(pathname: string): boolean {
-  return pathname.includes('/draft');
+// `/tournament/:pk/<tab>/draft` opens the live team draft (TournamentDetailPage slug parsing).
+const TEAM_DRAFT_PATH = /^\/tournament\/(\d+)\/[^/]+\/draft\/?$/;
+const HERO_DRAFT_PATH = /^\/herodraft\/(\d+)\/?$/;
+
+/** True when `pathname` is the page showing `draft` itself. */
+export function isDraftOnScreen(
+  draft: ActiveDraftType,
+  pathname: string,
+): boolean {
+  if (draft.type === 'team_draft') {
+    const m = TEAM_DRAFT_PATH.exec(pathname);
+    return m !== null && Number(m[1]) === draft.tournament_pk;
+  }
+  const m = HERO_DRAFT_PATH.exec(pathname);
+  return m !== null && Number(m[1]) === draft.herodraft_pk;
+}
+
+/** Active drafts other than the one on screen; the ones worth prompting for. */
+export function offscreenDrafts(
+  drafts: readonly ActiveDraftType[] | null | undefined,
+  pathname: string,
+): ActiveDraftType[] {
+  return (drafts ?? []).filter((d) => !isDraftOnScreen(d, pathname));
 }
 
 /**
