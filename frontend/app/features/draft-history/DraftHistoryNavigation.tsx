@@ -129,6 +129,8 @@ export function DraftHistoryNavigation() {
   // Deep link: resolve ?history_run=&checkpoint= for the first draft this view shows only;
   // a later tournament or draft never inherits the earlier one's link.
   const linkedFor = useRef<string | null>(null);
+  // The deep-linked checkpoint until the store pins it, so the URL keeps it meanwhile.
+  const linkedCheckpoint = useRef<string | null>(null);
   useEffect(() => {
     if (tournamentId == null || draftId == null) return;
     const key = `${tournamentId}:${draftId}`;
@@ -138,6 +140,7 @@ export function DraftHistoryNavigation() {
     if (!firstDraft) return;
     const checkpointId = searchParams.get(CHECKPOINT_PARAM);
     if (!checkpointId) return;
+    linkedCheckpoint.current = checkpointId;
     setAutoAdvance(false);
     selectDraftHistory({
       tournamentId,
@@ -155,6 +158,9 @@ export function DraftHistoryNavigation() {
   useEffect(() => {
     if (linkedFor.current == null) return;
     const urlCheckpoint = searchParams.get(CHECKPOINT_PARAM);
+    if (pinnedId != null) linkedCheckpoint.current = null;
+    else if (urlCheckpoint && urlCheckpoint === linkedCheckpoint.current)
+      return;
     const urlRun = searchParams.get(HISTORY_RUN_PARAM);
     if (urlCheckpoint === pinnedId && urlRun === pinnedRun) return;
     if (pinnedId == null && urlCheckpoint == null && urlRun == null) return;

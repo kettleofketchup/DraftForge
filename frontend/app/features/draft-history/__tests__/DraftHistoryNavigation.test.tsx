@@ -112,8 +112,11 @@ function setLive(tournamentId = TOURNAMENT, latestSequence = 4) {
 
 let client: QueryClient;
 
+const seenSearches: string[] = [];
+
 function SearchProbe() {
   const [params] = useSearchParams();
+  seenSearches.push(params.toString());
   return <span data-testid="search">{params.toString()}</span>;
 }
 
@@ -144,6 +147,7 @@ const optionLabels = () =>
 describe('DraftHistoryNavigation', () => {
   beforeEach(() => {
     axiosMock.get.mockReset();
+    seenSearches.length = 0;
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     useTournamentStore.setState({ draftHistory: null, autoAdvance: true });
     setLive();
@@ -228,6 +232,20 @@ describe('DraftHistoryNavigation', () => {
     expect(screen.getByTestId('pinned-current-team')).toHaveTextContent(
       'Team South',
     );
+  });
+
+  it('keeps a deep link in the URL while its checkpoint is being selected', async () => {
+    renderNav(`/x?history_run=${RUN_ID}&checkpoint=${picked.id}`);
+    await waitFor(() =>
+      expect(screen.getByTestId('draft-history-current')).toHaveTextContent(
+        'Pick 2 — after pick · superseded',
+      ),
+    );
+    expect(seenSearches.length).toBeGreaterThan(0);
+    for (const search of seenSearches) {
+      expect(search).toContain(`checkpoint=${picked.id}`);
+      expect(search).toContain(`history_run=${RUN_ID}`);
+    }
   });
 
   it('returns to live and clears the deep link', async () => {

@@ -92,6 +92,11 @@ from tests.populate.bracket import (
     populate_placement_reopen_conflict_tournament,
 )
 from tests.populate.shuffle_tie import populate_shuffle_tie_data
+from tests.populate.team_history import (
+    TEAM_HISTORY_KEY,
+    TEAM_HISTORY_TOURNAMENT_NAME,
+    populate_team_history_data,
+)
 from tests.populate.utils import (
     delete_event_signups,
     delete_events,
@@ -1024,6 +1029,7 @@ def reset_tournament_by_key(request, key: str):
         "captain_removal": populate_captain_removal_tournament,
         "knocked_out_roster": populate_knocked_out_roster_tournament,
         "placement_reopen_conflict": populate_placement_reopen_conflict_tournament,
+        TEAM_HISTORY_KEY: populate_team_history_data,
     }
 
     def clear_existing_draft_redis(name: str) -> None:
@@ -1047,6 +1053,7 @@ def reset_tournament_by_key(request, key: str):
         "captain_removal": CAPTAIN_REMOVAL_TOURNAMENT_NAME,
         "knocked_out_roster": KNOCKED_OUT_ROSTER_TOURNAMENT_NAME,
         "placement_reopen_conflict": PLACEMENT_REOPEN_CONFLICT_TOURNAMENT.name,
+        TEAM_HISTORY_KEY: TEAM_HISTORY_TOURNAMENT_NAME,
     }
 
     reset_fn = RESET_FUNCTIONS.get(key)
