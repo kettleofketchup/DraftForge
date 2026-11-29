@@ -161,7 +161,6 @@ export function MatchStatsModal({
     let draftIdToOpen: number;
 
     if (match.herodraft_id) {
-      // Draft already exists, just open it
       draftIdToOpen = match.herodraft_id;
     } else if (match.gameId) {
       // Create new draft (backend is idempotent - returns existing if race condition)
@@ -196,7 +195,6 @@ export function MatchStatsModal({
       return;
     }
 
-    // Navigate directly to the herodraft page
     navigate(`/herodraft/${draftIdToOpen}`);
   };
 
@@ -241,7 +239,6 @@ export function MatchStatsModal({
               label="Team 1"
             />
 
-            {/* VS divider */}
             <div className="flex flex-col items-center gap-1 text-center shrink-0">
               <span className="text-lg sm:text-2xl font-bold text-muted-foreground">
                 VS
@@ -267,7 +264,6 @@ export function MatchStatsModal({
             />
           </div>
 
-          {/* Staff controls */}
           {!embedded &&
             canManage &&
             match.status !== 'completed' &&
@@ -280,7 +276,7 @@ export function MatchStatsModal({
                 <div className="flex gap-2">
                   <SecondaryButton
                     className={cn(
-                      'flex-1',
+                      'h-auto min-h-9 flex-1 whitespace-normal',
                       lobbyWinnerSlot === 'radiant' && 'ring-2 ring-warning',
                     )}
                     onClick={() => handleSetWinner('radiant')}
@@ -298,7 +294,7 @@ export function MatchStatsModal({
                   </SecondaryButton>
                   <SecondaryButton
                     className={cn(
-                      'flex-1',
+                      'h-auto min-h-9 flex-1 whitespace-normal',
                       lobbyWinnerSlot === 'dire' && 'ring-2 ring-warning',
                     )}
                     onClick={() => handleSetWinner('dire')}
@@ -355,7 +351,6 @@ export function MatchStatsModal({
               </div>
             )}
 
-          {/* Hero Draft button - show for staff or captains */}
           {!embedded &&
             match.radiantTeam &&
             match.direTeam &&
@@ -381,7 +376,7 @@ export function MatchStatsModal({
                 );
               }
 
-              // Check if game exists (bracket has been saved)
+              // Game records exist only once the bracket has been saved.
               const gameNotSaved = !match.herodraft_id && !match.gameId;
 
               return (
@@ -438,7 +433,6 @@ export function MatchStatsModal({
             <LobbyPanel gameId={match.gameId} />
           )}
 
-          {/* Steam match info and Stats button */}
           {hasMatchId && (
             <div className="border-t pt-4">
               <div className="flex items-center justify-between">
@@ -458,7 +452,6 @@ export function MatchStatsModal({
             </div>
           )}
 
-          {/* Staff: Link Steam Match button */}
           {canManage && !embedded && (
             <div className="border-t pt-4">
               <SecondaryButton
@@ -475,7 +468,6 @@ export function MatchStatsModal({
           )}
         </div>
 
-        {/* Detailed Match Stats Modal */}
         <DotaMatchStatsModal
           open={showStatsModal}
           onClose={() => setShowStatsModal(false)}
@@ -483,7 +475,6 @@ export function MatchStatsModal({
           embedded={embedded}
         />
 
-        {/* Link Steam Match Modal */}
         <LinkSteamMatchModal
           isOpen={showLinkModal}
           onClose={() => setShowLinkModal(false)}
@@ -491,7 +482,6 @@ export function MatchStatsModal({
           onLinkUpdated={handleLinkUpdated}
         />
 
-        {/* Reset Draft Confirmation Dialog */}
         <ConfirmDialog
           open={showResetConfirm}
           onOpenChange={setShowResetConfirm}

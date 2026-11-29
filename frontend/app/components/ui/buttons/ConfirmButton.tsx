@@ -2,7 +2,6 @@ import { Loader2 } from 'lucide-react';
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { HotkeyBadge } from './HotkeyBadge';
 import { brandButtonVariants, brandGradient } from './styles';
 
 export type ConfirmButtonVariant =
@@ -21,8 +20,6 @@ export interface ConfirmButtonProps extends Omit<
   variant?: ConfirmButtonVariant;
   /** Whether to apply the soft-shadow lift (default: true) */
   depth?: boolean;
-  /** Optional keyboard shortcut label rendered as a badge in the top-left corner. */
-  hotkey?: string;
   /** Overrides the variant's default loading label (e.g. "Applying..."). */
   loadingText?: string;
 }
@@ -61,7 +58,6 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       className,
       variant = 'default',
       depth = true,
-      hotkey,
       loadingText,
       ...props
     },
@@ -85,8 +81,6 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       success: 'Saving...',
     };
 
-    // When hotkey is unset, pass a single child so `asChild` callers stay
-    // valid (Slot's React.Children.only rejects arrays — see SecondaryButton).
     const inner = loading ? (
       <>
         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -100,22 +94,10 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       <Button
         ref={ref}
         disabled={disabled || loading}
-        className={cn(
-          'min-h-11',
-          variantStyles[variant],
-          hotkey && 'relative',
-          className,
-        )}
+        className={cn('min-h-11', variantStyles[variant], className)}
         {...props}
       >
-        {hotkey ? (
-          <>
-            <HotkeyBadge hotkey={hotkey} />
-            {inner}
-          </>
-        ) : (
-          inner
-        )}
+        {inner}
       </Button>
     );
   },
