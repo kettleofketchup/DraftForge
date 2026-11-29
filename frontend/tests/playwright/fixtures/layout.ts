@@ -1,14 +1,29 @@
-import { expect, type Page } from '@playwright/test';
+import {
+  expect,
+  type Page,
+  type Request,
+  type TestInfo,
+} from '@playwright/test';
 
 import knownFindingsData from '../layout-known-findings.json' with { type: 'json' };
 import { layoutProbeMain } from './layoutProbe';
 import {
+  layoutWalkMain,
+  type TriggerRef,
+  type WalkConfig,
+  type WalkKind,
+  type WalkResult,
+} from './layoutWalk';
+import { installPaintGeometry } from './paintGeometry';
+import {
   ringProbeMain,
   type RingClip,
   type RingProbeConfig,
+  type RingSpill,
 } from './ringProbe';
 
-export type { RingClip } from './ringProbe';
+export type { WalkKind } from './layoutWalk';
+export type { RingClip, RingSpill } from './ringProbe';
 
 /**
  * Playwright half of the layout detector: orchestration, reporting and the quarantine.
@@ -42,17 +57,29 @@ export interface Escape {
   via: 'self' | 'descendant' | 'pointer-events-none-ancestor';
 }
 
+/** Paint past the border box of the nearest ancestor that draws an edge and does not clip. */
+export interface Spill {
+  el: string;
+  elKey: string;
+  container: string;
+  /** px past the container per side, e.g. `right:14.0`. */
+  sides: string;
+  px: number;
+}
+
 export interface StateFinding {
-  /** 'base' | 'scroll:<label>@<fraction>' */
+  /** 'base' | 'scroll:<label>@<fraction>' | a walk state such as 'tab:<id>' */
   state: string;
   collisions: Collision[];
   escapes: Escape[];
+  spills: Spill[];
 }
 
 export interface StateRecord {
   state: string;
   candidates: number;
   escapeCandidates: number;
+  spillCandidates: number;
   elapsedMs: number;
   /** 'busy' = skeleton / aria-busy / loading <img>: recorded, not measured. */
   settled: 'stable' | 'capped' | 'busy';
@@ -64,6 +91,7 @@ export interface StateRecord {
 export interface LayoutLedger {
   candidates: number;
   escapeCandidates: number;
+  spillCandidates: number;
   scrollContainers: number;
   scrollContainersProbed: number;
   statesExercised: string[];
@@ -84,9 +112,22 @@ export interface LayoutReport {
   findings: StateFinding[];
   states: StateRecord[];
   ledger: LayoutLedger;
-  debugKeys?: { candidates: string[]; geometricEscapes: string[] };
+  debugKeys?: {
+    candidates: string[];
+    geometricEscapes: string[];
+    spillCandidates: string[];
+  };
   /** Rings, outlines and hover/focus growth cut by a clip host; set when `rings` is swept. */
   rings?: RingClip[];
+  /** Findings outside the probe's state list: forced-state spills, overflow, derails. */
+  extra?: ExtraFinding[];
+}
+
+export interface ExtraFinding {
+  state: string;
+  kind: 'spill' | 'overflow' | 'derailed';
+  findingKey: string;
+  text: string;
 }
 
 export interface ProbeConfig {
@@ -101,6 +142,11 @@ export interface ProbeConfig {
   baseQuietMs: number;
   states: Array<'scroll'>;
   debugKeys: boolean;
+  root: string | null;
+  exclude: string;
+  statePrefix: string;
+  spill: boolean;
+  minSpillPx: number;
 }
 
 export interface SweepOptions extends Partial<ProbeConfig> {
@@ -117,8 +163,8 @@ export interface KnownFinding {
   route: string;
   viewport: string;
   state: string;
-  kind: 'collision' | 'escape' | 'ring';
-  /** collision: `${keyA} ${keyB}`; escape and ring: elKey. */
+  kind: FindingKind;
+  /** collision: `${keyA} ${keyB}`; escape, ring and spill: elKey; overflow: `document`; derailed: trigger id. */
   findingKey: string;
   owner: string;
   issue: string;
@@ -128,8 +174,23 @@ export interface KnownFinding {
   intermittent?: boolean;
 }
 
-export const LAYOUT_VIEWPORTS = [
+export type FindingKind =
+  | 'collision'
+  | 'escape'
+  | 'ring'
+  | 'spill'
+  | 'overflow'
+  | 'derailed';
+
+export interface Viewport {
+  width: number;
+  height: number;
+}
+
+/** Phone, tablet portrait, desktop: every auditLayout call sweeps these unless told otherwise. */
+export const AUDIT_VIEWPORTS: Viewport[] = [
   { width: 375, height: 667 },
+  { width: 768, height: 1024 },
   { width: 1440, height: 900 },
 ];
 
@@ -148,7 +209,17 @@ const DEFAULTS: ProbeConfig = {
   baseQuietMs: 0,
   states: [],
   debugKeys: false,
+  root: null,
+  exclude: '',
+  statePrefix: '',
+  spill: true,
+  minSpillPx: 2,
 };
+
+/** Installs the shared paint geometry the probes read; a navigation drops it. */
+async function ensurePaint(page: Page): Promise<void> {
+  await page.evaluate(installPaintGeometry);
+}
 
 interface LayoutProbeGlobals {
   __layoutPrepared?: boolean;
@@ -277,6 +348,7 @@ export async function sweepLayoutOnce(
   page: Page,
   opts: Partial<ProbeConfig> = {},
 ): Promise<LayoutReport> {
+  await ensurePaint(page);
   return page.evaluate(layoutProbeMain, { ...DEFAULTS, ...opts });
 }
 
@@ -294,6 +366,7 @@ export async function sweepLayout(
   for (let i = 0; i < viewports.length; i += 1) {
     const vp = viewports[i];
     if (i > 0) await page.setViewportSize(vp);
+    await ensurePaint(page);
     // After a resize, wait out debounced resize/media-query handlers before measuring.
     const report: LayoutReport = await page.evaluate(layoutProbeMain, {
       ...cfg,
@@ -323,6 +396,7 @@ export function ringOnlyReport(
     ledger: {
       candidates: 0,
       escapeCandidates: 0,
+      spillCandidates: 0,
       scrollContainers: 0,
       scrollContainersProbed: 0,
       statesExercised: [],
@@ -347,9 +421,12 @@ export const RING_EXCLUDE =
 export interface RingSweepOptions {
   /** Subtree to measure; null = <body>. */
   root?: string | null;
+  /** Skipped subtrees; one matching the root or an ancestor of it does not apply. */
   exclude?: string;
   /** Cap per state on focused and hovered controls. */
   maxControls?: number;
+  /** Also report forced focus/hover paint spilling its visual container; 0 = off. */
+  minSpillPx?: number;
 }
 
 /**
@@ -364,13 +441,23 @@ export async function sweepRings(
   page: Page,
   opts: RingSweepOptions = {},
 ): Promise<RingClip[]> {
+  return (await sweepRingsAndSpills(page, opts)).clips;
+}
+
+/** sweepRings, plus forced focus/hover spills when `minSpillPx` is set. */
+export async function sweepRingsAndSpills(
+  page: Page,
+  opts: RingSweepOptions = {},
+): Promise<{ clips: RingClip[]; spills: RingSpill[] }> {
   await page.addStyleTag({ content: KILL_ANIMATIONS });
+  await ensurePaint(page);
   const base: RingProbeConfig = {
     root: opts.root ?? null,
     exclude: opts.exclude ?? RING_EXCLUDE,
     mode: 'rest',
     minCutPx: 0.75,
     maxControls: opts.maxControls ?? 400,
+    minSpillPx: 0,
   };
   const first = await page.evaluate(ringProbeMain, base);
   let rest = first.clips;
@@ -386,6 +473,7 @@ export async function sweepRings(
   await page.evaluate(ringProbeMain, { ...base, mode: 'tag' as const });
   const cdp = await page.context().newCDPSession(page);
   const forced: RingClip[] = [];
+  const forcedSpills: RingSpill[] = [];
   try {
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
@@ -414,9 +502,11 @@ export async function sweepRings(
         mode: 'tagged' as const,
         target: `[${mark}]`,
         state,
+        minSpillPx: opts.minSpillPx ?? 0,
       });
       await force([]);
       forced.push(...res.clips);
+      forcedSpills.push(...res.spills);
     }
   } finally {
     await cdp.detach().catch(() => {});
@@ -424,13 +514,20 @@ export async function sweepRings(
   }
 
   const seen = new Set<string>();
-  return [...rest, ...forced].filter((c) => {
+  const clips = [...rest, ...forced].filter((c) => {
     if (c.state !== 'rest' && atRest.has(c.elKey)) return false;
     const id = `${c.state} ${c.elKey}`;
     if (seen.has(id)) return false;
     seen.add(id);
     return true;
   });
+  const spillSeen = new Set<string>();
+  const spills = forcedSpills.filter((s) => {
+    if (spillSeen.has(s.elKey)) return false;
+    spillSeen.add(s.elKey);
+    return true;
+  });
+  return { clips, spills };
 }
 
 function fmtRect(r: Rect): string {
@@ -451,7 +548,7 @@ export function formatReports(
 
   for (const r of reports) {
     lines.push(`${r.viewport.width}x${r.viewport.height}`);
-    if (r.findings.length === 0 && !r.rings?.length)
+    if (r.findings.length === 0 && !r.rings?.length && !r.extra?.length)
       lines.push('  no findings');
     for (const state of r.findings) {
       lines.push(`  state ${state.state}`);
@@ -466,11 +563,21 @@ export function formatReports(
             `probe (${Math.round(e.probe.x)},${Math.round(e.probe.y)})  hit ${e.via}  ${e.hit}`,
         );
       }
+      for (const s of state.spills ?? []) {
+        lines.push(
+          `    spill      ${s.el}  past ${s.sides}  of  ${s.container}`,
+        );
+        lines.push(`               key ${s.elKey}`);
+      }
+    }
+    for (const x of r.extra ?? []) {
+      lines.push(`    ${x.kind.padEnd(10)} ${x.state}  ${x.text}`);
     }
     for (const ring of r.rings ?? []) {
       lines.push(
         `    ring       ${ring.state}  ${ring.el}  cut ${ring.sides}  by  ${ring.clip}`,
       );
+      lines.push(`               key ${ring.elKey}`);
     }
     const l = r.ledger;
     lines.push(
@@ -489,10 +596,20 @@ export function formatReports(
   return lines.join('\n');
 }
 
+// 1024x768: a dialog whose panels reach the viewport edge only between the tablet and desktop navs.
 const KNOWN_VIEWPORTS = new Set(
-  LAYOUT_VIEWPORTS.map((v) => `${v.width}x${v.height}`),
+  [...AUDIT_VIEWPORTS, { width: 1024, height: 768 }].map(
+    (v) => `${v.width}x${v.height}`,
+  ),
 );
-const KNOWN_KINDS = new Set(['collision', 'escape', 'ring']);
+const KNOWN_KINDS = new Set<string>([
+  'collision',
+  'escape',
+  'ring',
+  'spill',
+  'overflow',
+  'derailed',
+]);
 
 /** Reads and validates layout-known-findings.json; a bad row throws with its index and field. */
 export function loadKnownFindings(): KnownFinding[] {
@@ -589,6 +706,18 @@ export function partitionFindings(
           text: `${e.el} escapes ${e.clip} at ${fmtRect(e.escaped)} (via ${e.via})`,
         });
       }
+      for (const s of state.spills ?? []) {
+        observed.push({
+          viewport,
+          state: state.state,
+          kind: 'spill',
+          findingKey: s.elKey,
+          text: `${s.el} paints ${s.sides} past ${s.container}`,
+        });
+      }
+    }
+    for (const x of r.extra ?? []) {
+      observed.push({ viewport, ...x });
     }
     for (const ring of r.rings ?? []) {
       observed.push({
@@ -615,4 +744,751 @@ export function partitionFindings(
     matched: scoped.filter((k) => seen.has(id(k))),
     stale: scoped.filter((k) => !seen.has(id(k)) && k.intermittent !== true),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// auditLayout: one entry point for every rule at every state.
+
+export type AuditState = 'scroll' | WalkKind;
+
+/** Every state kind: the scroll walk, then tabs, disclosures, dialogs and menus. */
+export const AUDIT_STATES: AuditState[] = [
+  'scroll',
+  'tab',
+  'collapse',
+  'dialog',
+  'menu',
+];
+
+/** POST endpoints that only read, which settings panels call when a tab mounts. */
+const READ_ONLY_POSTS: RegExp[] = [/\/permission-checks\/$/];
+
+/** Triggers the route walk leaves alone: the navbar is walked once, on `/`. */
+export const NAV_WALK_EXCLUDE = '[data-testid=nav-root]';
+
+/** What each state may open in turn; overlays never open overlays. */
+const NESTED: Record<WalkKind | 'base', WalkKind[]> = {
+  base: ['tab', 'collapse', 'dialog', 'menu'],
+  tab: ['collapse', 'dialog', 'menu'],
+  dialog: ['tab', 'collapse'],
+  collapse: [],
+  menu: [],
+};
+
+export type WalkOutcome =
+  | 'measured'
+  | 'skipped'
+  | 'derailed'
+  | 'unactivated'
+  | 'stuck'
+  | 'empty';
+
+export interface WalkRecord {
+  viewport: string;
+  state: string;
+  outcome: WalkOutcome;
+  detail?: string;
+}
+
+export interface AuditOptions {
+  /** Quarantine scope: the route pattern, or `<area>:<name>` for an area spec. */
+  label: string;
+  /** Subtree to measure; default <body>. Must match exactly one element. */
+  root?: string;
+  viewports?: Viewport[];
+  states?: AuditState[];
+  /** Extra subtrees skipped by every rule and by the walk. */
+  exclude?: string;
+  /** Triggers inside these are not walked (still measured). Default: the navbar. */
+  walkExclude?: string;
+  /** React Router pattern the page may move within while walking; default: the start path. */
+  routePattern?: string;
+  /** Wall-clock budget for the whole audit; states past it are recorded as skipped. */
+  budgetMs?: number;
+  known?: KnownFinding[];
+}
+
+export interface LayoutAudit {
+  label: string;
+  reports: LayoutReport[];
+  walk: WalkRecord[];
+  fresh: FreshFinding[];
+  matched: KnownFinding[];
+  stale: KnownFinding[];
+  /** Unmeasured or untrustworthy states: unsettled, skipped, empty, stuck, writes. */
+  blind: string[];
+  /** Non-GET API requests sent while walking; the walk must never write. */
+  writes: string[];
+  elapsedMs: number;
+  message: string;
+}
+
+/** `/leagues/:leagueId/:tab?` -> a pathname matcher. */
+export function routePatternRegExp(pattern: string): RegExp {
+  const parts = pattern.split('/').filter(Boolean);
+  let rx = '';
+  for (const p of parts) {
+    if (p === '*') rx += '(?:/.*)?';
+    else if (p.startsWith(':') && p.endsWith('?')) rx += '(?:/[^/]+)?';
+    else if (p.startsWith(':')) rx += '/[^/]+';
+    else rx += `/${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`;
+  }
+  return new RegExp(`^${rx || '/'}/?$`);
+}
+
+const findingId = (kind: string, key: string): string => `${kind} ${key}`;
+
+function emptyReport(vp: Viewport): LayoutReport {
+  const r = ringOnlyReport(vp, []);
+  r.extra = [];
+  return r;
+}
+
+interface MeasureResult {
+  candidates: number;
+  busy: boolean;
+}
+
+interface WalkContext {
+  page: Page;
+  opts: AuditOptions;
+  vpName: string;
+  report: LayoutReport;
+  walk: WalkRecord[];
+  /** Findings already reported at this viewport; a walk state reports only what is new. */
+  seen: Set<string>;
+  /** Trigger identities claimed at this viewport, so each is walked once. */
+  claimed: Set<string>;
+  started: number;
+  budgetMs: number;
+  scroll: boolean;
+  /** Every kind the caller asked for. */
+  kinds: WalkKind[];
+  /** Counter naming each opened overlay's `data-layout-layer`. */
+  layers: number;
+  exclude: string;
+  walkExclude: string;
+  startUrl: string;
+  allowPath: (path: string) => boolean;
+  hasNav: boolean;
+}
+
+const walkEval = (page: Page, cfg: WalkConfig): Promise<WalkResult> =>
+  page.evaluate(layoutWalkMain, cfg);
+
+async function measureState(
+  ctx: WalkContext,
+  prefix: string,
+  root: string | null,
+  quietMs: number,
+): Promise<MeasureResult> {
+  const { page, report, seen } = ctx;
+  const isBase = prefix === '';
+  await ensurePaint(page);
+  const probe: LayoutReport = await page.evaluate(layoutProbeMain, {
+    ...DEFAULTS,
+    root,
+    exclude: ctx.exclude,
+    statePrefix: prefix,
+    states: ctx.scroll ? ['scroll'] : [],
+    scrollFractions: isBase ? [0.25, 0.5, 0.75, 1] : [0.5, 1],
+    budgetMs: 15_000,
+    baseQuietMs: quietMs,
+  } satisfies ProbeConfig);
+  const rings = await sweepRingsAndSpills(page, {
+    root,
+    exclude: [RING_EXCLUDE, ctx.exclude].filter(Boolean).join(','),
+    minSpillPx: DEFAULTS.minSpillPx,
+  });
+
+  const fresh = (kind: string, key: string): boolean => {
+    const id = findingId(kind, key);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  };
+  for (const f of probe.findings) {
+    const kept: StateFinding = {
+      state: f.state,
+      collisions: f.collisions.filter((c) =>
+        fresh('collision', `${c.keyA} ${c.keyB}`),
+      ),
+      escapes: f.escapes.filter((e) => fresh('escape', e.elKey)),
+      spills: f.spills.filter((s) => fresh('spill', s.elKey)),
+    };
+    if (kept.collisions.length + kept.escapes.length + kept.spills.length)
+      report.findings.push(kept);
+  }
+  const ringState = (s: string): string => (isBase ? s : `${prefix}/${s}`);
+  for (const c of rings.clips) {
+    if (fresh(`ring:${c.state}`, c.elKey))
+      report.rings!.push({
+        ...c,
+        state: ringState(c.state) as RingClip['state'],
+      });
+  }
+  for (const s of rings.spills) {
+    if (fresh('spill', s.elKey)) {
+      report.extra!.push({
+        state: ringState(s.state),
+        kind: 'spill',
+        findingKey: s.elKey,
+        text: `${s.el} paints ${s.sides} past ${s.container} when ${s.state === 'focus' ? 'focused' : 'hovered'}`,
+      });
+    }
+  }
+  const baseName = prefix || 'base';
+  if (probe.docOverflow > 0 && fresh('overflow', 'document')) {
+    report.extra!.push({
+      state: baseName,
+      kind: 'overflow',
+      findingKey: 'document',
+      text: `the document is ${probe.docOverflow}px wider than the viewport`,
+    });
+  }
+
+  report.states.push(...probe.states);
+  const l = report.ledger;
+  const p = probe.ledger;
+  if (isBase) {
+    l.candidates = p.candidates;
+    l.escapeCandidates = p.escapeCandidates;
+    l.spillCandidates = p.spillCandidates;
+    l.navbarHeightPx = p.navbarHeightPx;
+    report.docOverflow = probe.docOverflow;
+  }
+  l.scrollContainers += p.scrollContainers;
+  l.scrollContainersProbed += p.scrollContainersProbed;
+  l.statesExercised.push(...p.statesExercised);
+  l.statesSkipped.push(...p.statesSkipped);
+  l.statesUnsettled.push(...p.statesUnsettled);
+  l.disconnectedAtRestore.push(...p.disconnectedAtRestore);
+  l.geometricEscapes += p.geometricEscapes;
+  l.unprobeable += p.unprobeable;
+  l.timersDeferred = p.timersDeferred;
+  if (p.budgetExceededMs !== null) l.budgetExceededMs = p.budgetExceededMs;
+
+  const busy = p.statesUnsettled.includes(baseName);
+  return { candidates: p.candidates + p.spillCandidates, busy };
+}
+
+function stateName(prefix: string, t: TriggerRef): string {
+  return `${prefix ? `${prefix}>` : ''}${t.kind}:${t.id}`;
+}
+
+const sameTrigger = (a: TriggerRef, b: TriggerRef): boolean =>
+  a.kind === b.kind && a.group === b.group && a.id === b.id;
+
+async function findTrigger(
+  ctx: WalkContext,
+  scope: string | null,
+  t: TriggerRef,
+): Promise<TriggerRef | undefined> {
+  const res = await walkEval(ctx.page, {
+    mode: 'list',
+    scope,
+    exclude: ctx.walkExclude,
+    kinds: [t.kind],
+    includeOpen: true,
+  });
+  return res.triggers.find((x) => sameTrigger(x, t));
+}
+
+async function overlayCount(
+  page: Page,
+  overlay: 'dialog' | 'menu',
+  mark?: string,
+): Promise<number> {
+  return (
+    await walkEval(page, {
+      mode: 'overlay',
+      scope: null,
+      exclude: '',
+      kinds: [],
+      overlay,
+      mark,
+    })
+  ).overlays;
+}
+
+/** Pointer first, then a trusted Enter on the focused trigger. */
+async function activate(
+  ctx: WalkContext,
+  scope: string | null,
+  t: TriggerRef,
+  done: () => Promise<boolean>,
+): Promise<'ok' | 'missing' | 'inert'> {
+  const cfg: WalkConfig = {
+    mode: 'activate',
+    scope,
+    exclude: ctx.walkExclude,
+    kinds: [t.kind],
+    target: t,
+  };
+  const res = await walkEval(ctx.page, cfg);
+  if (!res.found) return 'missing';
+  if (await poll(done, 1_500)) return 'ok';
+  if (!ctx.allowPath(new URL(ctx.page.url()).pathname)) return 'ok';
+  await walkEval(ctx.page, { ...cfg, mode: 'focus' });
+  await ctx.page.keyboard.press('Enter');
+  return (await poll(done, 1_500)) ? 'ok' : 'inert';
+}
+
+async function poll(
+  check: () => Promise<boolean>,
+  ms: number,
+): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    if (await check()) return true;
+    if (Date.now() > until) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+async function recover(ctx: WalkContext): Promise<void> {
+  await ctx.page.goto(ctx.startUrl);
+  if (ctx.hasNav) await prepareLayoutProbe(ctx.page);
+}
+
+async function blurActive(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur?.(),
+  );
+}
+
+const derailed = (ctx: WalkContext): boolean =>
+  !ctx.allowPath(new URL(ctx.page.url()).pathname);
+
+function recordDerail(ctx: WalkContext, state: string, t: TriggerRef): void {
+  const path = new URL(ctx.page.url()).pathname;
+  ctx.walk.push({
+    viewport: ctx.vpName,
+    state,
+    outcome: 'derailed',
+    detail: path,
+  });
+  ctx.report.extra!.push({
+    state,
+    kind: 'derailed',
+    findingKey: `${t.kind}:${t.id}`,
+    text: `activating ${t.kind} "${t.id}" left the route for ${path}`,
+  });
+}
+
+function overBudget(ctx: WalkContext): boolean {
+  return Date.now() - ctx.started > ctx.budgetMs;
+}
+
+async function measureWalkState(
+  ctx: WalkContext,
+  state: string,
+  root: string | null,
+): Promise<void> {
+  const m = await measureState(ctx, state, root, 0);
+  if (m.busy) {
+    ctx.walk.push({
+      viewport: ctx.vpName,
+      state,
+      outcome: 'measured',
+      detail: 'unsettled',
+    });
+  } else if (m.candidates === 0) {
+    ctx.walk.push({ viewport: ctx.vpName, state, outcome: 'empty' });
+  } else {
+    ctx.walk.push({ viewport: ctx.vpName, state, outcome: 'measured' });
+  }
+}
+
+/**
+ * Walks every unclaimed trigger in `scope`: tabs one tablist at a time (restoring the original
+ * tab), then disclosures, dialogs and menus. Each state is measured with every rule, then may
+ * open what NESTED allows.
+ */
+async function walkScope(
+  ctx: WalkContext,
+  scope: string | null,
+  kinds: WalkKind[],
+  prefix: string,
+): Promise<void> {
+  if (!kinds.length) return;
+  const { page } = ctx;
+  const listed = (
+    await walkEval(page, {
+      mode: 'list',
+      scope,
+      exclude: ctx.walkExclude,
+      kinds,
+    })
+  ).triggers;
+  const sig = (t: TriggerRef): string => `${t.kind}|${t.group}|${t.id}`;
+  const mine = listed.filter((t) => !ctx.claimed.has(sig(t)) && !t.disabled);
+  // Claimed up front, so a nested state does not walk a trigger this scope will reach itself.
+  for (const t of mine) ctx.claimed.add(sig(t));
+  const skip = (state: string): void => {
+    ctx.walk.push({
+      viewport: ctx.vpName,
+      state,
+      outcome: 'skipped',
+      detail: 'over budget',
+    });
+  };
+
+  const groups = new Map<string, TriggerRef[]>();
+  for (const t of mine.filter((x) => x.kind === 'tab')) {
+    groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
+  }
+  for (const [group, tabs] of groups) {
+    const original = listed.find(
+      (t) => t.kind === 'tab' && t.group === group && t.active,
+    );
+    let moved = false;
+    for (const t of tabs) {
+      if (t.active) continue;
+      const state = stateName(prefix, t);
+      if (overBudget(ctx)) {
+        skip(state);
+        continue;
+      }
+      const r = await activate(
+        ctx,
+        scope,
+        t,
+        async () =>
+          derailed(ctx) || !!(await findTrigger(ctx, scope, t))?.active,
+      );
+      if (derailed(ctx)) {
+        recordDerail(ctx, state, t);
+        await recover(ctx);
+        moved = false;
+        break;
+      }
+      if (r !== 'ok') {
+        ctx.walk.push({
+          viewport: ctx.vpName,
+          state,
+          outcome: 'unactivated',
+          detail: r,
+        });
+        continue;
+      }
+      moved = true;
+      await measureWalkState(ctx, state, scope);
+      await walkScope(
+        ctx,
+        scope,
+        NESTED.tab.filter((k) => kinds.includes(k)),
+        state,
+      );
+    }
+    if (moved && original) {
+      await activate(
+        ctx,
+        scope,
+        original,
+        async () => !!(await findTrigger(ctx, scope, original))?.active,
+      );
+    }
+  }
+
+  for (const t of mine.filter((x) => x.kind !== 'tab')) {
+    const state = stateName(prefix, t);
+    if (overBudget(ctx)) {
+      skip(state);
+      continue;
+    }
+    if (t.kind === 'collapse') {
+      const r = await activate(
+        ctx,
+        scope,
+        t,
+        async () =>
+          derailed(ctx) || !!(await findTrigger(ctx, scope, t))?.active,
+      );
+      if (derailed(ctx)) {
+        recordDerail(ctx, state, t);
+        await recover(ctx);
+        continue;
+      }
+      if (r !== 'ok') {
+        ctx.walk.push({
+          viewport: ctx.vpName,
+          state,
+          outcome: 'unactivated',
+          detail: r,
+        });
+        continue;
+      }
+      await measureWalkState(ctx, state, scope);
+      await activate(
+        ctx,
+        scope,
+        t,
+        async () => !(await findTrigger(ctx, scope, t))?.active,
+      );
+      await blurActive(page);
+      continue;
+    }
+
+    const overlay = t.kind === 'dialog' ? 'dialog' : 'menu';
+    const before = await overlayCount(page, overlay);
+    const r = await activate(
+      ctx,
+      scope,
+      t,
+      async () => derailed(ctx) || (await overlayCount(page, overlay)) > before,
+    );
+    if (derailed(ctx)) {
+      recordDerail(ctx, state, t);
+      await recover(ctx);
+      continue;
+    }
+    if (r !== 'ok') {
+      ctx.walk.push({
+        viewport: ctx.vpName,
+        state,
+        outcome: 'unactivated',
+        detail: r,
+      });
+      continue;
+    }
+    ctx.layers += 1;
+    const layer = String(ctx.layers);
+    await overlayCount(page, overlay, layer);
+    const root = `[data-layout-layer="${layer}"]`;
+    await measureWalkState(ctx, state, root);
+    if (t.kind === 'dialog') {
+      await walkScope(
+        ctx,
+        root,
+        NESTED.dialog.filter((k) => ctx.kinds.includes(k)),
+        state,
+      );
+    }
+    await page.keyboard.press('Escape');
+    const closed = await poll(
+      async () => (await overlayCount(page, overlay)) <= before,
+      3_000,
+    );
+    await page.evaluate(
+      (sel) =>
+        document
+          .querySelectorAll(sel)
+          .forEach((el) => el.removeAttribute('data-layout-layer')),
+      root,
+    );
+    if (!closed) {
+      ctx.walk.push({
+        viewport: ctx.vpName,
+        state,
+        outcome: 'stuck',
+        detail: 'Escape did not close it',
+      });
+      await recover(ctx);
+      continue;
+    }
+    await blurActive(page);
+  }
+}
+
+/**
+ * Measures `root` with every rule (collision, escape, spill, rings at rest/focus/hover, and no
+ * horizontal document overflow) at every viewport and every state the walk reaches. Asserts the
+ * root exists and every measured state saw content, then partitions against the quarantine.
+ * Gate with expectLayoutClean.
+ */
+export async function auditLayout(
+  page: Page,
+  opts: AuditOptions,
+): Promise<LayoutAudit> {
+  const started = Date.now();
+  const viewports = opts.viewports ?? AUDIT_VIEWPORTS;
+  const states = opts.states ?? AUDIT_STATES;
+  const kinds = states.filter((s): s is WalkKind => s !== 'scroll');
+  const root = opts.root ?? null;
+  if (root) {
+    await page
+      .locator(root)
+      .first()
+      .waitFor({ state: 'attached', timeout: 5_000 })
+      .catch(() => {});
+    const n = await page.locator(root).count();
+    if (n !== 1)
+      throw new Error(`auditLayout root ${root} matched ${n} elements, not 1`);
+  }
+  const startUrl = page.url();
+  const startPath = new URL(startUrl).pathname;
+  const rx = opts.routePattern ? routePatternRegExp(opts.routePattern) : null;
+  const allowPath = (p: string): boolean => (rx ? rx.test(p) : p === startPath);
+  const hasNav = (await page.getByTestId('nav-root').count()) > 0;
+
+  const writes: string[] = [];
+  const onRequest = (req: Request): void => {
+    const m = req.method();
+    if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return;
+    const u = new URL(req.url());
+    if (!u.pathname.startsWith('/api/')) return;
+    if (READ_ONLY_POSTS.some((rx) => rx.test(u.pathname))) return;
+    writes.push(`${m} ${u.pathname}`);
+  };
+  page.on('request', onRequest);
+
+  const reports: LayoutReport[] = [];
+  const walk: WalkRecord[] = [];
+  const blind: string[] = [];
+  try {
+    let current = page.viewportSize();
+    for (const vp of viewports) {
+      const vpName = `${vp.width}x${vp.height}`;
+      const resized =
+        current?.width !== vp.width || current?.height !== vp.height;
+      if (resized) await page.setViewportSize(vp);
+      current = vp;
+      const report = emptyReport(vp);
+      const ctx: WalkContext = {
+        page,
+        opts,
+        vpName,
+        report,
+        walk,
+        seen: new Set(),
+        claimed: new Set(),
+        started,
+        budgetMs: opts.budgetMs ?? 150_000,
+        scroll: states.includes('scroll'),
+        kinds,
+        layers: 0,
+        exclude: opts.exclude ?? '',
+        walkExclude: [opts.walkExclude ?? NAV_WALK_EXCLUDE, opts.exclude]
+          .filter(Boolean)
+          .join(','),
+        startUrl,
+        allowPath,
+        hasNav,
+      };
+      const base = await measureState(ctx, '', root, resized ? 400 : 0);
+      walk.push({
+        viewport: vpName,
+        state: 'base',
+        outcome: base.candidates ? 'measured' : 'empty',
+      });
+      await walkScope(ctx, root, kinds, '');
+      reports.push(report);
+    }
+  } finally {
+    page.off('request', onRequest);
+  }
+
+  for (const r of reports) {
+    const vp = `${r.viewport.width}x${r.viewport.height}`;
+    if (r.ledger.statesUnsettled.length)
+      blind.push(
+        `${vp}: still loading when measured: ${r.ledger.statesUnsettled.join(', ')}`,
+      );
+    if (r.ledger.statesSkipped.length)
+      blind.push(
+        `${vp}: scroll states skipped over the probe budget: ${r.ledger.statesSkipped.join(', ')}`,
+      );
+  }
+  for (const w of walk) {
+    if (w.outcome === 'skipped')
+      blind.push(`${w.viewport}: ${w.state} skipped (${w.detail})`);
+    if (w.outcome === 'empty')
+      blind.push(`${w.viewport}: ${w.state} measured no content`);
+    if (w.outcome === 'stuck')
+      blind.push(`${w.viewport}: ${w.state} stuck: ${w.detail}`);
+    if (w.outcome === 'unactivated')
+      blind.push(
+        `${w.viewport}: ${w.state} could not be activated (${w.detail})`,
+      );
+  }
+  if (writes.length)
+    blind.push(`the walk sent writes: ${[...new Set(writes)].join(', ')}`);
+  if (derailedAtEnd(page, allowPath))
+    blind.push(
+      `the audit ended off the route at ${new URL(page.url()).pathname}`,
+    );
+
+  const { fresh, matched, stale } = partitionFindings(
+    reports,
+    opts.label,
+    opts.known,
+  );
+  const elapsedMs = Date.now() - started;
+  const unusual = walk.filter((w) => w.outcome !== 'measured' || w.detail);
+  const message = [
+    `${opts.label}  (${Math.round(elapsedMs / 1000)}s, ${walk.length} states)`,
+    formatReports(reports, matched),
+    ...(unusual.length
+      ? [
+          'walk',
+          ...unusual.map(
+            (w) =>
+              `  ${w.viewport} ${w.state}: ${w.outcome}${w.detail ? ` (${w.detail})` : ''}`,
+          ),
+        ]
+      : []),
+    ...(blind.length ? ['blind', ...blind.map((b) => `  ${b}`)] : []),
+    ...(stale.length
+      ? [
+          'stale quarantine rows (delete from frontend/tests/playwright/layout-known-findings.json)',
+          ...stale.map(
+            (s) =>
+              `  ${s.viewport} ${s.state} ${s.kind} ${s.findingKey}  (${s.issue}, ${s.owner})`,
+          ),
+        ]
+      : []),
+  ].join('\n');
+  return {
+    label: opts.label,
+    reports,
+    walk,
+    fresh,
+    matched,
+    stale,
+    blind,
+    writes,
+    elapsedMs,
+    message,
+  };
+}
+
+function derailedAtEnd(page: Page, allowPath: (p: string) => boolean): boolean {
+  return !allowPath(new URL(page.url()).pathname);
+}
+
+/** The gate every layout spec ends with: no fresh findings, no stale rows, no blind states. */
+export function expectLayoutClean(audit: LayoutAudit): void {
+  expect(audit.stale, audit.message).toEqual([]);
+  expect(audit.fresh, audit.message).toEqual([]);
+  expect(audit.blind, audit.message).toEqual([]);
+}
+
+export async function attachLayoutAudit(
+  testInfo: TestInfo,
+  audit: LayoutAudit,
+): Promise<void> {
+  await testInfo.attach('layout-walk', {
+    contentType: 'application/json',
+    body: JSON.stringify(audit.walk, null, 2),
+  });
+  await testInfo.attach('layout-states', {
+    contentType: 'application/json',
+    body: JSON.stringify(
+      audit.reports.map((r) => ({
+        viewport: r.viewport,
+        states: r.states,
+        ledger: r.ledger,
+      })),
+      null,
+      2,
+    ),
+  });
+  const measured = audit.walk.filter((w) => w.outcome === 'measured').length;
+  testInfo.annotations.push({
+    type: 'layout',
+    description:
+      `${audit.label} ${Math.round(audit.elapsedMs / 1000)}s states=${audit.walk.length} ` +
+      `measured=${measured} fresh=${audit.fresh.length} known=${audit.matched.length} blind=${audit.blind.length}`,
+  });
 }

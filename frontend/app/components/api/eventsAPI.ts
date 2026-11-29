@@ -220,6 +220,11 @@ export async function getEventSignups(
   return data;
 }
 
+export interface VoidWithdrawalBody {
+  reason?: string;
+  acknowledged_codes?: string[];
+}
+
 function reasonPayload(reason?: string): { reason: string } | undefined {
   const trimmed = reason?.trim();
   return trimmed ? { reason: trimmed } : undefined;
@@ -295,6 +300,12 @@ export async function demoteSignup(
   return eventSignupSchema.parse(data);
 }
 
+function acknowledgedPayload(
+  codes: string[] = [],
+): { acknowledged_codes: string[] } | undefined {
+  return codes.length ? { acknowledged_codes: codes } : undefined;
+}
+
 export async function reinstateSignup(
   signupId: number,
   reason?: string,
@@ -302,6 +313,17 @@ export async function reinstateSignup(
   const { data } = await axios.post(
     `/events/signups/${signupId}/reinstate/`,
     reasonPayload(reason),
+  );
+  return eventSignupSchema.parse(data);
+}
+
+export async function voidWithdrawal(
+  signupId: number,
+  { reason, acknowledged_codes }: VoidWithdrawalBody = {},
+): Promise<EventSignupType> {
+  const { data } = await axios.post(
+    `/events/signups/${signupId}/void-withdrawal/`,
+    { ...reasonPayload(reason), ...acknowledgedPayload(acknowledged_codes) },
   );
   return eventSignupSchema.parse(data);
 }

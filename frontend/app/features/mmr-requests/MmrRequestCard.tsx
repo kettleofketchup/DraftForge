@@ -10,11 +10,13 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '~/components/ui/dialog';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { Label } from '~/components/ui/label';
 import { Textarea } from '~/components/ui/textarea';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { cn } from '~/lib/utils';
 import {
   formatMmrDate,
@@ -99,38 +101,37 @@ function Screenshot({ request }: { request: MmrChangeRequest }) {
   }
 
   return (
-    <>
-      <button
-        type="button"
-        className="h-24 w-36 shrink-0 overflow-hidden rounded-md border border-border bg-base-300 p-0"
-        onClick={() => setEnlarged(true)}
-        aria-label="Enlarge screenshot"
-        data-testid={`mmr-card-screenshot-${request.id}`}
-      >
-        <img
-          src={url}
-          alt="MMR screenshot"
-          className="size-full object-cover"
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      </button>
-      <Dialog open={enlarged} onOpenChange={setEnlarged}>
-        <DialogContent className="sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>Screenshot</DialogTitle>
-            <DialogDescription>{targetLabel(request)}</DialogDescription>
-          </DialogHeader>
+    <Dialog open={enlarged} onOpenChange={setEnlarged}>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="h-24 w-36 shrink-0 overflow-hidden rounded-md border border-border bg-base-300 p-0"
+          aria-label="Enlarge screenshot"
+          data-testid={`mmr-card-screenshot-${request.id}`}
+        >
           <img
             src={url}
             alt="MMR screenshot"
-            className="max-h-[75svh] w-full object-contain"
+            className="size-full object-cover"
+            loading="lazy"
             onError={() => setFailed(true)}
-            data-testid={`mmr-card-screenshot-large-${request.id}`}
           />
-        </DialogContent>
-      </Dialog>
-    </>
+        </button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Screenshot</DialogTitle>
+          <DialogDescription>{targetLabel(request)}</DialogDescription>
+        </DialogHeader>
+        <img
+          src={url}
+          alt="MMR screenshot"
+          className="max-h-[75svh] w-full object-contain"
+          onError={() => setFailed(true)}
+          data-testid={`mmr-card-screenshot-large-${request.id}`}
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -183,6 +184,8 @@ function Outcome({ request }: { request: MmrChangeRequest }) {
 export function MmrRequestCard({ request, scope }: MmrRequestCardProps) {
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const approveOpener = useDialogOpener(approveOpen);
+  const rejectOpener = useDialogOpener(rejectOpen);
   const [reason, setReason] = useState('');
   const reject = useRejectMmrRequest();
 
@@ -280,6 +283,7 @@ export function MmrRequestCard({ request, scope }: MmrRequestCardProps) {
                 <ConfirmButton
                   size="sm"
                   variant="success"
+                  {...approveOpener()}
                   onClick={() => setApproveOpen(true)}
                   data-testid={`mmr-approve-btn-${request.id}`}
                 >
@@ -288,6 +292,7 @@ export function MmrRequestCard({ request, scope }: MmrRequestCardProps) {
                 </ConfirmButton>
                 <DestructiveButton
                   size="sm"
+                  {...rejectOpener()}
                   onClick={() => setRejectOpen(true)}
                   data-testid={`mmr-reject-btn-${request.id}`}
                 >
