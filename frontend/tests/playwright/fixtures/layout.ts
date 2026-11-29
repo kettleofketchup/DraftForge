@@ -760,8 +760,13 @@ export const AUDIT_STATES: AuditState[] = [
   'menu',
 ];
 
-/** POST endpoints that only read, which settings panels call when a tab mounts. */
-const READ_ONLY_POSTS: RegExp[] = [/\/permission-checks\/$/];
+/** POSTs that only read: settings panels check permissions on mount, and the auto-assign modal previews on open. */
+const READ_ONLY_POSTS: Array<(path: string, body: unknown) => boolean> = [
+  (path) => /\/permission-checks\/$/.test(path),
+  (path, body) =>
+    path.endsWith('/steam/auto-assign/') &&
+    (body as { preview?: unknown } | null)?.preview === true,
+];
 
 /** Triggers the route walk leaves alone: the navbar is walked once, on `/`. */
 export const NAV_WALK_EXCLUDE = '[data-testid=nav-root]';
@@ -1328,7 +1333,13 @@ export async function auditLayout(
     if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return;
     const u = new URL(req.url());
     if (!u.pathname.startsWith('/api/')) return;
-    if (READ_ONLY_POSTS.some((rx) => rx.test(u.pathname))) return;
+    let body: unknown = null;
+    try {
+      body = req.postDataJSON();
+    } catch {
+      body = null;
+    }
+    if (READ_ONLY_POSTS.some((ok) => ok(u.pathname, body))) return;
     writes.push(`${m} ${u.pathname}`);
   };
   page.on('request', onRequest);
