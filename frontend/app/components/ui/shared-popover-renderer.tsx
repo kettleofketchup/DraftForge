@@ -27,7 +27,6 @@ import {
 const PLAYER_CARD_WIDTH = 400;
 const TEAM_CARD_WIDTH = 640;
 
-// Player popover content
 const PlayerPopoverContent: React.FC<{
   player: UserType;
   statsLeagueId?: number | null;
