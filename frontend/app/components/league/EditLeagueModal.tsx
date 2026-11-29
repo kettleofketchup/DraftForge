@@ -19,6 +19,7 @@ import {
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
 import { Textarea } from '~/components/ui/textarea';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
   useIsLeagueAdmin,
   useIsOrganizationAdmin,
@@ -47,6 +48,7 @@ export function EditLeagueModal({
 }: EditLeagueModalProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const deleteOpener = useDialogOpener(deleteDialogOpen);
   const isLeagueAdmin = useIsLeagueAdmin(league);
   const orgPk =
     typeof league.organization === 'object'
@@ -233,6 +235,7 @@ export function EditLeagueModal({
               <TrashIconButton
                 size="sm"
                 tooltip="Delete league"
+                {...deleteOpener()}
                 onClick={() => setDeleteDialogOpen(true)}
                 data-testid="open-delete-league-dialog"
               />

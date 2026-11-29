@@ -164,7 +164,9 @@ export async function setupRoleContexts(
  * instead of the default auth ``test``.
  */
 export const test = base.extend<{ roleContexts: RoleContexts }>({
-  roleContexts: async ({ browser }, use) => {
+  roleContexts: async ({ browser }, use, testInfo) => {
+    // Ten pages load at once; under two workers that outlasts the 30s default.
+    testInfo.slow();
     const roleContexts = await setupRoleContexts(browser);
     await use(roleContexts);
     await Promise.all(

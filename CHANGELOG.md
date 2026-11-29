@@ -14,6 +14,40 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.24.0] - 2026-11-29
+
+### Added
+
+- Staff reasons for events, series and organization event defaults: choose optional reasons, require them for placements, or require them for every staff signup change. Reasons are saved in staff-only signup History; self-actions and automatic changes stay exempt (#494).
+- Reason fields on the approval recap and roll-call dialogs, with keyboard submission and server-enforced validation. Optional one-click actions stay one-click (#494).
+- Discord post Preview buttons now work in organization event defaults, showing an example event built from the defaults.
+
+### Removed
+
+- Removed the unused tangoes joke: the `Joke` model, `/api/jokes/tangoes/` and `/api/jokes/tangoes/buy/`, and the `PlayerUnderConstruction` component and `useTangoes` hook, which no page rendered. Deploying runs `app/0118_delete_joke`, which drops the `app_joke` table and its `app.*_joke` permissions and grants. The stored tango counts are deleted; rolling the migration back recreates an empty table.
+
+### Fixed
+
+- Buttons no longer show a purple border on hover, and keyboard focus now draws a violet outline inside the button so a scrolling panel or card cannot cut it off.
+- The profile picture menu in the top bar no longer has a large invisible margin that overlapped the banner below it.
+- Buttons still grow on hover but no longer get cut off in dialogs (the player profile's Dotabuff link, Refresh Discord Members). The button's background grows a few pixels while its label stays still and sharp, and it only grows into the space it has, away from any edge it touches. Buttons still shrink slightly when pressed.
+- The first click on a roll call row's Confirm, Approve, Remove or Restore button now registers even when the row isn't selected yet. Showing the keyboard-shortcut badge used to swap out the button's label mid-click, so the click was lost. The badge looks the same, the shortcut hint now appears as the button's hover title, and screen readers announce the shortcut.
+- Removed the unused Discord user-server-list endpoint instead of requesting additional OAuth
+  permissions. Discord sign-in continues to request only the `identify` scope (#990).
+- Player and team hover cards now fit on narrow phone screens instead of running off the left edge.
+- nginx no longer serves cached pages from a previous frontend build after the frontend container is replaced without restarting nginx. Those pages loaded assets the new build no longer had and could reload in a loop. The page cache is now keyed by the frontend container.
+- Secondary buttons, brand selects and dialog panels no longer lose part of their outline when they sit against the edge of a scrolling sheet, dialog or list. The sign-up history sheet also keeps its focus rings fully visible.
+- Focus rings are no longer cut off on tab bars (profile, tournament, tournament form and organization settings tabs), the position selects in the event sign-up dialog, and the Admin Team header in league and organization settings.
+- In Match Details, the two Set Winner buttons wrap long captain names instead of running past the edge of the dialog on phones, so the second button and its focus ring stay visible. The Dotabuff and OpenDota buttons in the Dota match stats keep their full focus ring.
+- League match cards no longer outline a side as the winner before the match has a result, such as an unplayed TBD vs TBD match.
+- On phones, long captain names on league match cards wrap inside the card instead of pushing it past the edge of the screen.
+- A league link with an invalid id now shows "League not found" instead of a spinner that never stops.
+- On the roll call page, the first click on Approve, Confirm or Remove in a row that is not selected now opens its dialog. Before, at wider screen sizes the click only selected the row.
+- The "Open Discord profile" link in the promotion message dialog no longer loses the top of its focus ring.
+- The Dotabuff and Claim Profile buttons in the player profile no longer grow past the dialog edge on hover, where the scroll area cut off their sides.
+- The organization links in a profile's Leagues tab show their whole keyboard focus outline instead of losing its sides.
+- Double-elimination brackets now label the winners-bracket drops into the losers bracket A, B, C and onwards in order. Before, any bracket smaller than 16 teams skipped letters: in a 4-team bracket, the winners final's loser showed as "I" instead of "C".
+
 ## [0.23.0] - 2026-11-28
 
 ### Added

@@ -64,7 +64,7 @@ test.describe('Tournament detail on mobile', () => {
     ).toBeVisible();
   });
 
-  test('?modal=captains deep-link opens the Choose Captains dialog', async ({
+  test('@cicd ?modal=captains deep-link opens the Choose Captains dialog', async ({
     page,
   }) => {
     // ?modal=captains is bookmarkable — opens the dialog without clicking the in-page trigger.
