@@ -21,7 +21,7 @@ class TeamStateMigrationTests(SimpleTestCase):
             db = ConnectionHandler({"default": config, ALIAS: config})[ALIAS]
             connections[ALIAS] = db
             try:
-                previous = [("tournament", "0003_game_scheduled_status_to_pending")]
+                previous = [("tournament", "0001_squashed_0_24_0")]
                 current = [("tournament", "0004_team_states")]
                 db.ensure_connection()
                 connection.ensure_connection()
