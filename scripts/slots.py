@@ -1231,6 +1231,15 @@ def done_stale_after_s() -> float:
     )
 
 
+def idle_threshold_text() -> str:
+    limit, done = stale_after_s(), done_stale_after_s()
+    if done >= limit:
+        return f"{limit / 3600:g}h"
+    return (
+        f"{limit / 3600:g}h ({done / 3600:g}h for merged/closed or removed worktrees)"
+    )
+
+
 @dataclass(frozen=True)
 class StaleSlot:
     slot: int
@@ -1456,14 +1465,82 @@ def _check_engine(host: Host) -> None:
         )
 
 
+def _local_fast(root: Path, host: Host) -> FastPathInfo | None:
+    try:
+        live = frozenset(host.live_worktrees(root))
+        heads = host.worktree_heads(root)
+    except SlotError as exc:
+        print(f"fast path disabled: {exc}", file=sys.stderr)
+        return None
+    return FastPathInfo(live=live, heads=heads, lookups={})
+
+
+@dataclass(frozen=True)
+class Prepass:
+    candidates: bool
+    fast: FastPathInfo | None
+
+
+def _done_candidates(root: Path, host: Host, registry: Path) -> set[Path]:
+    limit = stale_after_s()
+    done_limit = done_stale_after_s()
+    now = host.clock()
+    paths: set[Path] = set()
+    for n in range(SLOT_COUNT):
+        project = _project(n)
+        res = _read_reservation(registry, n)
+        owners = host.containers(project)
+        if res is None and not owners:
+            continue
+        if _keep_reason(n, root, res, owners, host)[0]:
+            continue
+        try:
+            idle = _idle_since(project, res, owners, host, now - done_limit)
+        except SlotError:
+            continue
+        if idle is not None and idle[0] >= now - limit:
+            paths |= _owner_paths(res, owners)
+    return paths
+
+
+def _prepass(root: Path, host: Host, registry: Path) -> Prepass:
+    paths = _done_candidates(root, host, registry)
+    if not paths:
+        return Prepass(False, None)
+    local = _local_fast(root, host)
+    if local is None:
+        return Prepass(True, None)
+    branches = sorted({b for p in paths if (b := _lookup_branch(p, local)) is not None})
+    lookups: dict[str, PrLookup] = {}
+    start = host.clock()
+    for i, b in enumerate(branches):
+        remaining = PR_LOOKUP_BUDGET_S - (host.clock() - start)
+        if remaining <= 0:
+            print(
+                f"fast path: PR lookup budget ({PR_LOOKUP_BUDGET_S:g}s) spent; "
+                f"{len(branches) - i} branch(es) not checked",
+                file=sys.stderr,
+            )
+            break
+        lk = host.pr_lookup(root, b, min(PR_LOOKUP_TIMEOUT_S, remaining))
+        if lk.error is not None:
+            print(f"fast path: PR lookup failed for {b}: {lk.error}", file=sys.stderr)
+        lookups[b] = lk
+    return Prepass(
+        True, FastPathInfo(live=local.live, heads=local.heads, lookups=lookups)
+    )
+
+
 def reap_stale(root: Path | None = None, host: Host | None = None) -> list[StaleSlot]:
     root = (root or MODULE_ROOT).resolve()
     _refuse_in_ci("slot reap")
     host = host or REAL_HOST
     _check_engine(host)
     registry = registry_dir(root, host)
+    pre = _prepass(root, host, registry)
     with registry_lock(registry):
-        return _reap_stale_locked(root, host, registry)
+        fast = pre.fast if pre.candidates else _local_fast(root, host)
+        return _reap_stale_locked(root, host, registry, fast)
 
 
 def check_background_free(slot: SlotEnv | None, project: str, host: Host) -> None:
@@ -2184,7 +2261,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 if not reap_stale(root, host):
                     print(
-                        f"no slot idle longer than {stale_after_s() / 3600:g}h",
+                        f"no slot idle longer than {idle_threshold_text()}",
                         file=sys.stderr,
                     )
                 if not reap_run_orphans(root, host):

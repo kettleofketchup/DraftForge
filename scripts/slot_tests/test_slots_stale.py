@@ -287,7 +287,10 @@ def test_cli_reap_stale(
     err = capsys.readouterr().err
     assert "auto-reaped slot 3" in err and "slot 4" not in err
     assert slots.main(["--root", str(root), "reap", "--stale"]) == 0
-    assert "no slot idle longer than 4h" in capsys.readouterr().err
+    assert (
+        "no slot idle longer than 4h (1h for merged/closed or removed worktrees)"
+        in capsys.readouterr().err
+    )
 
 
 def test_cli_reap_needs_exactly_one_target(
@@ -526,7 +529,7 @@ def test_containerless_reservation_with_free_ports_is_reaped(
     me, other = make_worktree("me"), make_worktree("other")
     reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
     assert _sweep(fake_host, me) == [3]
-    assert sorted(fake_host.probed_ports) == sorted(slots._ports(3))
+    assert set(fake_host.probed_ports) == set(slots._ports(3))
     assert not (_reg(fake_host) / "slot-3").exists()
 
 

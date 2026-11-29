@@ -1,3 +1,5 @@
+import fcntl
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -354,3 +356,209 @@ def test_fast_none_keeps_old_behaviour(
     out = _locked(fake_host, me, None)
     assert [(s.slot, s.reason, s.threshold_s) for s in out] == [(3, None, 4 * H)]
     assert "idle 4.5h > 4h (last activity:" in capsys.readouterr().err
+
+
+MERGED = PrLookup((PrInfo("merged", HEAD),), None)
+
+
+def _slot(
+    h: FakeHost,
+    n: int,
+    wt: Path,
+    hours: float,
+    head: WorktreeHead | None = WorktreeHead("feat/x", HEAD),
+    config_files: tuple[str, ...] = ("/x/docker/docker-compose.test.yaml",),
+) -> None:
+    project = slots._project(n)
+    reserve(_reg(h), n, wt, "t", int(NOW - hours * H))
+    h.projects[project] = [owner(project=project, wd=wt, config_files=config_files)]
+    h.container_active[project] = NOW - hours * H
+    if head is not None:
+        h.heads[wt] = head
+
+
+def _sweep(h: FakeHost, root: Path) -> list[StaleSlot]:
+    return slots.reap_stale(root, h)  # type: ignore[arg-type]
+
+
+def _assert_unlocked(h: FakeHost) -> None:
+    fd = os.open(_reg(h) / ".lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def test_lookup_never_runs_under_registry_lock(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    _slot(fake_host, 3, other, 1.5)
+    fake_host.prs["feat/x"] = MERGED
+    fake_host.on_pr_lookup = lambda b: _assert_unlocked(fake_host)
+    out = _sweep(fake_host, me)
+    assert [(s.slot, s.reason) for s in out] == [(3, "PR merged")]
+    assert fake_host.pr_calls == ["feat/x"]
+
+
+def test_budget_stops_later_lookups(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, a, b = make_worktree("me"), make_worktree("a"), make_worktree("b")
+    _slot(fake_host, 3, a, 1.5, WorktreeHead("a", HEAD))
+    _slot(fake_host, 4, b, 1.5, WorktreeHead("b", HEAD))
+    fake_host.prs = {"a": MERGED, "b": MERGED}
+
+    def advance(branch: str) -> None:
+        fake_host.clock_value[0] += 25
+
+    fake_host.on_pr_lookup = advance
+    out = _sweep(fake_host, me)
+    assert fake_host.pr_calls == ["a"]
+    assert [s.slot for s in out] == [3]
+    assert (_reg(fake_host) / "slot-4").exists()
+    err = capsys.readouterr().err
+    assert "fast path: PR lookup budget (20s) spent; 1 branch(es) not checked" in err
+
+
+def test_lookup_timeout_is_clamped_to_remaining_budget(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me = make_worktree("me")
+    for n, name in ((3, "a"), (4, "b"), (5, "c")):
+        _slot(fake_host, n, make_worktree(name), 1.5, WorktreeHead(name, HEAD))
+        fake_host.prs[name] = MERGED
+
+    def advance(branch: str) -> None:
+        fake_host.clock_value[0] += 15
+
+    fake_host.on_pr_lookup = advance
+    out = _sweep(fake_host, me)
+    assert fake_host.pr_timeouts == [("a", 10.0), ("b", 5.0)]
+    assert [s.slot for s in out] == [3, 4]
+    assert "1 branch(es) not checked" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [None, "exit 4"])
+def test_lookup_memoized_per_branch(
+    error: str | None,
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    me, a, b = make_worktree("me"), make_worktree("a"), make_worktree("b")
+    _slot(fake_host, 3, a, 1.5)
+    _slot(fake_host, 4, b, 1.5)
+    fake_host.prs["feat/x"] = PrLookup(MERGED.prs, error)
+    out = _sweep(fake_host, me)
+    assert fake_host.pr_calls == ["feat/x"]
+    err = capsys.readouterr().err
+    if error is None:
+        assert [s.slot for s in out] == [3, 4]
+    else:
+        assert out == []
+        assert err.count("fast path: PR lookup failed for feat/x: exit 4") == 1
+
+
+def test_activity_between_phases_vetoes(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    _slot(fake_host, 3, other, 1.5)
+    fake_host.prs["feat/x"] = MERGED
+
+    def touch(branch: str) -> None:
+        fake_host.worktree_active[other] = NOW
+
+    fake_host.on_pr_lookup = touch
+    assert _sweep(fake_host, me) == []
+    assert fake_host.pr_calls == ["feat/x"]
+    assert fake_host.compose_calls == []
+
+
+def test_no_lookup_for_recent_slot0_or_past_normal(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, live, old = make_worktree("me"), make_worktree("live"), make_worktree("old")
+    _slot(fake_host, 0, live, 1 / 6)
+    _slot(fake_host, 3, old, 4.5)
+    fake_host.prs["feat/x"] = MERGED
+    out = _sweep(fake_host, me)
+    assert fake_host.pr_calls == []
+    assert [(s.slot, s.reason) for s in out] == [(3, None)]
+    err = capsys.readouterr().err
+    assert "idle 4.5h > 4h (last activity:" in err
+    assert "(PR merged)" not in err
+
+
+def test_no_lookup_for_own_or_non_test(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    _slot(fake_host, 3, me, 1.5)
+    _slot(
+        fake_host,
+        4,
+        other,
+        1.5,
+        config_files=("/x/docker/docker-compose.debug.yaml",),
+    )
+    fake_host.prs["feat/x"] = MERGED
+    assert _sweep(fake_host, me) == []
+    assert fake_host.pr_calls == []
+    assert fake_host.compose_calls == []
+
+
+def test_no_lookup_for_main_or_detached(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me = make_worktree("me")
+    for n, branch in ((3, "main"), (4, "master"), (5, None)):
+        _slot(fake_host, n, make_worktree(f"wt{n}"), 1.5, WorktreeHead(branch, HEAD))
+    fake_host.prs = {"main": MERGED, "master": MERGED, "feat/x": MERGED}
+    assert _sweep(fake_host, me) == []
+    assert fake_host.pr_calls == []
+    assert fake_host.compose_calls == []
+
+
+def test_lookup_positive_control(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    _slot(fake_host, 3, other, 1.5)
+    fake_host.prs["feat/x"] = MERGED
+    out = _sweep(fake_host, me)
+    assert fake_host.pr_calls == ["feat/x"]
+    assert [(s.slot, s.reason) for s in out] == [(3, "PR merged")]
+    assert fake_host.compose_calls == [DOWN_S3]
+    assert "idle 1.5h > 1h (PR merged) (last activity:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("with_candidate", [True, False])
+def test_heads_failure_disables_fast_path(
+    with_candidate: bool,
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    me, old, done = make_worktree("me"), make_worktree("old"), make_worktree("done")
+    _slot(fake_host, 3, old, 4.5)
+    if with_candidate:
+        _slot(fake_host, 4, done, 1.5)
+    fake_host.prs["feat/x"] = MERGED
+    fake_host.heads_error = "git broke"
+    out = _sweep(fake_host, me)
+    assert [s.slot for s in out] == [3]
+    assert fake_host.pr_calls == []
+    assert capsys.readouterr().err.count("fast path disabled: git broke") == 1
+
+
+def test_idle_threshold_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert (
+        slots.idle_threshold_text() == "4h (1h for merged/closed or removed worktrees)"
+    )
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "0.5")
+    assert slots.idle_threshold_text().startswith("4h (0.5h for ")
+    monkeypatch.setenv("DF_SLOT_STALE_HOURS", "0.25")
+    assert slots.idle_threshold_text() == "0.25h"
