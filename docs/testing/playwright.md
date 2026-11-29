@@ -153,6 +153,14 @@ The Playwright config defines three projects:
 | `mobile-chrome` | Mobile viewport tests | Fully parallel |
 | `herodraft` | Multi-browser draft scenarios | Sequential |
 
+### Full local run: two phases
+
+`events-sequential`, `dota-lobby-sequential`, `org-features-sequential` and `herodraft` list `chromium` under `dependencies:`. In a single `npx playwright test` invocation one failed `chromium` test makes Playwright skip all of them, and the summary only says `N did not run`, with no reason given.
+
+`just test::pw::headless` therefore runs two invocations: `--project=chromium` first, then the sequential projects with `--no-deps`. The sequential phase still runs after `chromium`, and it runs even when `chromium` has failures (it does not run when `chromium` exits with anything other than 0 or 1, such as 130 for Ctrl-C). Each phase gets its own run directory under `frontend/test-results/runs/`, and `test-results/latest` points at the sequential one. The recipe prints both exit codes and exits with the higher one.
+
+A bare `just test::pw::run --project=...` keeps the dependencies, so a `chromium` failure there still skips the dependent projects.
+
 ### HeroDraft chat spec
 
 `e2e/herodraft/herodraft-chat.spec.ts` (`@cicd`, `herodraft` project) covers team chat, `/all` chat and hero suggestions. Each test opens four headless contexts (team A captain, a team A member, team B captain and a spectator) on the shared `drafting_phase` draft and records every WebSocket frame they receive. Privacy checks first wait for an `/all` message to reach the outsiders, then assert that no frame they received contains the team message or a suggestion.

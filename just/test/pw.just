@@ -48,10 +48,27 @@ run *args:
         -v "$PWD:$PWD" -w "$PWD" {{quote(pw_image)}} \
         node_modules/.bin/playwright test "$@"
 
-# All suites except demos (chromium, herodraft, events-sequential, dota-lobby-sequential, org-features-sequential)
+# All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential and org-features-sequential (they still run when chromium fails)
 [group('test::pw')]
 headless *args:
-    {{pw}} --project=chromium --project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(root)}}
+    # Fail once on a missing slot instead of once per phase.
+    {{quote(python)}} -m scripts.compose env >/dev/null
+    # The sequential projects depend on chromium in playwright.config.ts, so
+    # one chromium failure would leave them all "did not run". Run them as a
+    # second invocation instead, still after chromium.
+    rc1=0
+    {{pw}} --project=chromium "$@" || rc1=$?
+    if (( rc1 > 1 )); then
+        echo "[pw] chromium phase exited $rc1; sequential projects not run" >&2
+        exit "$rc1"
+    fi
+    rc2=0
+    {{pw}} --project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@" || rc2=$?
+    echo "[pw] chromium phase exit $rc1, sequential phase exit $rc2 (reports: frontend/test-results/runs/, one per phase)" >&2
+    exit $(( rc1 > rc2 ? rc1 : rc2 ))
 
 [group('test::pw')]
 ui:

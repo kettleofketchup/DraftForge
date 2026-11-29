@@ -63,6 +63,13 @@ if [[ "${{1-}} ${{2-}}" == "-m scripts.slots" && " $* " == *" ensure "* && -n "$
     echo "all 10 slots are held" >&2
     exit 1
 fi
+if [[ "$(basename "$0")" == npx && -n "${{DF_FAKE_NPX_EXITS-}}" ]]; then
+    # One exit code per npx call, in order.
+    n=$(( $(cat "{log}.npx" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "{log}.npx"
+    read -ra codes <<< "${{DF_FAKE_NPX_EXITS}}"
+    exit "${{codes[n-1]:-0}}"
+fi
 exit "${{DF_FAKE_EXIT:-0}}"
 """
 
@@ -90,6 +97,7 @@ class Runner:
         assert JUST is not None
         self.log.write_bytes(b"")
         Path(f"{self.log}.ps").unlink(missing_ok=True)
+        Path(f"{self.log}.npx").unlink(missing_ok=True)
         env = {**self.env, "DF_FAKE_EXIT": str(exit_code), **extra_env}
         return subprocess.run(
             [JUST, "--justfile", str(ROOT / "justfile"), *args],
@@ -834,6 +842,45 @@ def test_org_features_cicd_runs_only_its_project(run: Runner) -> None:
 def test_full_suites_include_org_features(run: Runner, recipe: str) -> None:
     assert run(recipe).returncode == 0
     assert "--project=org-features-sequential" in run.calls()[-1].argv
+
+
+SEQUENTIAL_PROJECTS = [
+    "--project=herodraft",
+    "--project=events-sequential",
+    "--project=dota-lobby-sequential",
+    "--project=org-features-sequential",
+]
+
+
+def _npx_argvs(run: Runner) -> list[list[str]]:
+    return [c.argv for c in run.calls() if c.tool == "npx"]
+
+
+def test_headless_runs_chromium_then_the_sequential_projects(run: Runner) -> None:
+    assert run("test::pw::headless", "--workers=2").returncode == 0
+    assert _npx_argvs(run) == [
+        ["playwright", "test", "--project=chromium", "--workers=2"],
+        ["playwright", "test", *SEQUENTIAL_PROJECTS, "--no-deps", "--workers=2"],
+    ]
+
+
+def test_headless_runs_the_sequential_projects_when_chromium_fails(
+    run: Runner,
+) -> None:
+    result = run("test::pw::headless", DF_FAKE_NPX_EXITS="1 0")
+    assert result.returncode == 1
+    assert len(_npx_argvs(run)) == 2
+    assert "chromium phase exit 1, sequential phase exit 0" in result.stderr
+
+
+def test_headless_fails_when_only_the_sequential_projects_fail(run: Runner) -> None:
+    assert run("test::pw::headless", DF_FAKE_NPX_EXITS="0 1").returncode == 1
+
+
+def test_headless_stops_when_chromium_is_interrupted(run: Runner) -> None:
+    result = run("test::pw::headless", DF_FAKE_NPX_EXITS="130")
+    assert result.returncode == 130
+    assert len(_npx_argvs(run)) == 1
 
 
 SIM_PS = [*SLOTS, "ps", "--status", "running", "--quiet", "dota-lobby"]
