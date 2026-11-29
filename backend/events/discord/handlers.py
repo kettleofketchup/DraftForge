@@ -9,9 +9,9 @@ handler via ``get_signup_handler(event.game_type)`` (server truth), and
 delegates. Return dicts with an 'action' key so the caller knows how to respond.
 
 Shared helpers live in ``events/discord/_shared.py``; per-game logic lives in
-``events/discord/providers/``. The ``events.services -> events.discord(__init__)
--> handlers`` cycle stays broken by keeping every ``from events.services import
-...`` import function-local.
+``events/discord/providers/``. The ``events.signups.lifecycle ->
+events.discord(__init__) -> handlers`` cycle stays broken by keeping every
+``from events.signups.lifecycle import ...`` import function-local.
 """
 
 from __future__ import annotations
@@ -369,8 +369,8 @@ def handle_decline_button(
         subsystem="interaction",
         handler="decline_button",
     )
-    # local: cycle: events.services -> events.discord -> handlers
-    from events.services import decline_signup
+    # local: cycle: events.signups.lifecycle -> events.discord -> handlers
+    from events.signups.lifecycle import decline_signup
 
     event = _load_event(event_id)
     if event is None:
@@ -430,8 +430,8 @@ def handle_tentative_button(
     if not user:
         return {"action": "error", "message": "Could not create your account."}
 
-    # local: cycle: events.services -> events.discord -> handlers
-    from events.services import create_tentative_signup
+    # local: cycle: events.signups.lifecycle -> events.discord -> handlers
+    from events.signups.lifecycle import create_tentative_signup
 
     try:
         signup = create_tentative_signup(event, user, actor=SignupActor.discord(user))

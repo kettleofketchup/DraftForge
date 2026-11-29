@@ -34,9 +34,9 @@ from events.ready_check_constants import (
     ReadyCheckEntryState,
     ReadyCheckPhase,
 )
-from events.services import approve_signup
 from events.signups import ledger
 from events.signups.ledger import PLACEMENT_ACTIONS, SignupActor
+from events.signups.lifecycle import approve_signup
 from events.signups.overrides import REASON_MAX_LENGTH, StaffReasonRequired
 from events.tests.base import EventTestCase
 from events.tests.test_signup_post_lock import FakeRedis

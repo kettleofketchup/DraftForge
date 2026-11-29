@@ -16,8 +16,12 @@ from events.constants import EventState, SignupStatus
 from events.event_lifecycle import cancel_event, teardown_event
 from events.models import Event, EventSignup
 from events.reopen import reopen_event
-from events.services import cancel_signup, create_tentative_signup, decline_signup
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
+    cancel_signup,
+    create_tentative_signup,
+    decline_signup,
+)
 from events.tests.actors import SYSTEM
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature

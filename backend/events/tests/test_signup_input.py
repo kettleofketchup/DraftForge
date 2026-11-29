@@ -11,9 +11,9 @@ from rest_framework.test import APIClient
 from app.models import CustomUser, GameType
 from events.models import Event, EventState
 from events.schemas import SignupInputPatch
-from events.services import resolve_or_create_org_user
 from events.signups.input import apply_signup_input
 from events.tests.base import EventTestCase
+from org.membership import resolve_or_create_org_user
 from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from user.models import PositionsModel

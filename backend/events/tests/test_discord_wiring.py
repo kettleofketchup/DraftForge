@@ -1,7 +1,12 @@
 from unittest.mock import patch
 
 from events.constants import EventState
-from events.services import approve_signup, cancel_signup, confirm_signup, process_rsvp
+from events.signups.lifecycle import (
+    approve_signup,
+    cancel_signup,
+    confirm_signup,
+    process_rsvp,
+)
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 

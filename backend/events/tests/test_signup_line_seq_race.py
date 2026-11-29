@@ -10,13 +10,13 @@ from django.utils import timezone as tz
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
-from events.services import (
+from events.signups import line
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
     process_rsvp,
 )
-from events.signups import line
 from events.tests.actors import SYSTEM
 from org.models import Organization
 

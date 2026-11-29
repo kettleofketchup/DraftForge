@@ -1,3 +1,5 @@
+"""Merging one user's signups into another's."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

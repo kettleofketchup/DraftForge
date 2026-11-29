@@ -148,16 +148,6 @@ from events.serializers import (
     SignupLedgerEntrySerializer,
     VoicePresenceOverrideInputSerializer,
 )
-from events.services import (
-    approve_signup,
-    cancel_signup,
-    create_tentative_signup,
-    process_rsvp,
-    reject_signup,
-    resolve_or_create_org_user,
-    staff_add_signup,
-    unconfirm_signup,
-)
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
 from events.signups.admission import SignupRefused, ensure_self_serve
 from events.signups.capacity import with_signup_counts
@@ -172,6 +162,15 @@ from events.signups.history import (
 )
 from events.signups.input import apply_signup_input
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
+    approve_signup,
+    cancel_signup,
+    create_tentative_signup,
+    process_rsvp,
+    reject_signup,
+    staff_add_signup,
+    unconfirm_signup,
+)
 from events.signups.overrides import parse_override_request, parse_staff_reason
 from events.signups.registration import is_registered_for_event
 from events.signups.reinstate import reinstate_signup
@@ -192,6 +191,7 @@ from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode
 from org.display_names import guild_nicknames
 from org.feature_errors import not_permitted
+from org.membership import resolve_or_create_org_user
 from org.mmr import OrgMmrError, game_for_event, validate_org_mmr
 from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
 from org.permissions import (
@@ -1122,7 +1122,7 @@ class EventViewSet(viewsets.ModelViewSet):
         """The event's lobby password, for org staff and registered players.
 
         Staff (who may edit the event) also get the mode and where the
-        password comes from; registered players (events.services.
+        password comes from; registered players (events.signups.registration.
         is_registered_for_event) get the password only; anyone else a 404.
         Never cached: the answer depends on the user.
         """

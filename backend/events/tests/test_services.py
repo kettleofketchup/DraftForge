@@ -23,21 +23,21 @@ class SignupProcessingTests(EventTestCase):
         )
 
     def test_rsvp_creates_signup(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         self.assertEqual(signup.status, SignupStatus.RSVP)
         self.assertEqual(signup.signup_type, SignupType.USER)
 
     def test_rsvp_duplicate_raises(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         process_rsvp(self.event, self.user, actor=SYSTEM)
         with self.assertRaises(ValueError):
             process_rsvp(self.event, self.user, actor=SYSTEM)
 
     def test_rsvp_when_not_signups_open_raises(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         self.event.state = EventState.UPCOMING
         self.event.save(update_fields=["state"])
@@ -45,7 +45,7 @@ class SignupProcessingTests(EventTestCase):
             process_rsvp(self.event, self.user, actor=SYSTEM)
 
     def test_auto_approve_requirements_met(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         self.event.auto_approve = True
         self.event.require_steam_id = True
@@ -54,7 +54,7 @@ class SignupProcessingTests(EventTestCase):
         self.assertEqual(signup.status, SignupStatus.APPROVED)
 
     def test_auto_approve_requirements_not_met(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         self.event.auto_approve = True
         self.event.require_steam_id = True
@@ -65,7 +65,7 @@ class SignupProcessingTests(EventTestCase):
         self.assertEqual(signup.status, SignupStatus.PENDING_APPROVAL)
 
     def test_auto_approve_and_auto_confirm(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         self.event.auto_approve = True
         self.event.auto_confirm = True
@@ -74,13 +74,13 @@ class SignupProcessingTests(EventTestCase):
         self.assertEqual(signup.status, SignupStatus.CONFIRMED)
 
     def test_no_auto_approve_stays_rsvp(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         self.assertEqual(signup.status, SignupStatus.RSVP)
 
     def test_waitlist_when_max_players_reached(self):
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         self.event.max_players = 1
         self.event.save()
@@ -90,14 +90,14 @@ class SignupProcessingTests(EventTestCase):
         self.assertEqual(signup2.waitlist_position, 1)
 
     def test_approve_signup(self):
-        from events.services import approve_signup, process_rsvp
+        from events.signups.lifecycle import approve_signup, process_rsvp
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         approved = approve_signup(signup, actor=SYSTEM)
         self.assertEqual(approved.status, SignupStatus.APPROVED)
 
     def test_approve_only_from_valid_states(self):
-        from events.services import approve_signup
+        from events.signups.lifecycle import approve_signup
 
         signup = EventSignup.objects.create(
             event=self.event,
@@ -108,14 +108,18 @@ class SignupProcessingTests(EventTestCase):
             approve_signup(signup, actor=SYSTEM)
 
     def test_reject_signup(self):
-        from events.services import process_rsvp, reject_signup
+        from events.signups.lifecycle import process_rsvp, reject_signup
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         rejected = reject_signup(signup, actor=SYSTEM)
         self.assertEqual(rejected.status, SignupStatus.REJECTED)
 
     def test_confirm_signup(self):
-        from events.services import approve_signup, confirm_signup, process_rsvp
+        from events.signups.lifecycle import (
+            approve_signup,
+            confirm_signup,
+            process_rsvp,
+        )
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         signup = approve_signup(signup, actor=SYSTEM)
@@ -123,14 +127,14 @@ class SignupProcessingTests(EventTestCase):
         self.assertEqual(confirmed.status, SignupStatus.CONFIRMED)
 
     def test_confirm_only_approved(self):
-        from events.services import confirm_signup, process_rsvp
+        from events.signups.lifecycle import confirm_signup, process_rsvp
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         with self.assertRaises(ValueError):
             confirm_signup(signup, actor=SYSTEM)
 
     def test_cancel_signup(self):
-        from events.services import cancel_signup, process_rsvp
+        from events.signups.lifecycle import cancel_signup, process_rsvp
 
         signup = process_rsvp(self.event, self.user, actor=SYSTEM)
         cancelled = cancel_signup(signup, actor=SYSTEM)
@@ -138,7 +142,7 @@ class SignupProcessingTests(EventTestCase):
 
     def test_approve_with_mmr_override_sets_orguser(self):
         """Approving with mmr_override sets the Dota org MMR and has_active_dota_mmr."""
-        from events.services import approve_signup
+        from events.signups.lifecycle import approve_signup
         from org.models import OrgUser
 
         signup = EventSignup.objects.create(
@@ -157,7 +161,7 @@ class SignupProcessingTests(EventTestCase):
 
     def test_approve_without_mmr_override_unchanged(self):
         """Approving without mmr_override doesn't change the Dota org MMR."""
-        from events.services import approve_signup
+        from events.signups.lifecycle import approve_signup
         from org.models import OrgUser
 
         signup = EventSignup.objects.create(
@@ -275,7 +279,7 @@ class WaitlistPromotionTests(EventTestCase):
         )
 
     def test_cancel_promotes_next_waitlisted(self):
-        from events.services import cancel_signup, process_rsvp
+        from events.signups.lifecycle import cancel_signup, process_rsvp
 
         signup1 = process_rsvp(self.event, self.user, actor=SYSTEM)
         signup2 = process_rsvp(self.event, self.user_incomplete, actor=SYSTEM)
@@ -289,7 +293,7 @@ class WaitlistPromotionTests(EventTestCase):
         self.assertIsNone(signup2.waitlist_position)
 
     def test_reject_promotes_next_waitlisted(self):
-        from events.services import process_rsvp, reject_signup
+        from events.signups.lifecycle import process_rsvp, reject_signup
 
         signup1 = process_rsvp(self.event, self.user, actor=SYSTEM)
         signup2 = process_rsvp(self.event, self.user_incomplete, actor=SYSTEM)
@@ -299,7 +303,7 @@ class WaitlistPromotionTests(EventTestCase):
 
     def test_promotion_respects_order(self):
         from app.models import CustomUser
-        from events.services import cancel_signup, process_rsvp
+        from events.signups.lifecycle import cancel_signup, process_rsvp
 
         user3 = CustomUser.objects.create_user(username="third", password="p")
         user3.positions = PositionsModel.objects.create()

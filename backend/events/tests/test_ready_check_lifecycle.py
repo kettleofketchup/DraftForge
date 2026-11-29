@@ -33,8 +33,8 @@ from events.ready_check_constants import (
     ReadyCheckOutcome,
     ReadyCheckPhase,
 )
-from events.services import approve_signup, staff_add_signup, unconfirm_signup
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import approve_signup, staff_add_signup, unconfirm_signup
 from events.signups.reinstate import reinstate_signup
 from events.tests.base import EventTestCase
 from events.tournament_sync import restart_event_tournament

@@ -275,7 +275,7 @@ class SignupEndpointRollbackTests(TransactionTestCase):
 
         from app.models import CustomUser, GameType
         from events.models import Event, EventSignup, EventState
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         org = Organization.objects.create(name="Org")
         event = Event.objects.create(

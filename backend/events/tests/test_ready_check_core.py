@@ -460,5 +460,5 @@ class CoreImportTests(EventTestCase):
                 modules.update(f"{node.module}.{alias.name}" for alias in node.names)
             elif isinstance(node, ast.Import):
                 modules.update(alias.name for alias in node.names)
-        for forbidden in ("events.services", "events.ready_check"):
+        for forbidden in ("events.signups.lifecycle", "events.ready_check"):
             self.assertNotIn(forbidden, modules)

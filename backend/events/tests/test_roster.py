@@ -17,7 +17,8 @@ from events.roster import (
     roster_statuses,
     team_bound_user_pks,
 )
-from events.services import (
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
     approve_signup,
     cancel_signup,
     confirm_signup,
@@ -25,7 +26,6 @@ from events.services import (
     staff_add_signup,
     unconfirm_signup,
 )
-from events.signups.ledger import SignupActor
 from events.signups.reinstate import reinstate_signup
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM

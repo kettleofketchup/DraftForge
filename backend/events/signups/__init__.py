@@ -5,8 +5,11 @@
 - history: signup history reduction and cursors.
 - input: the profile fields a signup form writes (web and Discord).
 - ledger: the signup ledger (actors, means, record_signup_change).
+- lifecycle: sign up, tentative, decline, staff add, approve, reject, confirm,
+  unconfirm and withdraw.
 - line: the signup line (order, waitlist rank, place restore).
 - line_backfill: line backfill and waitlist realignment for migrations and commands.
+- merge: merging one user's signups into another's.
 - overrides: staff overrides and staff reasons.
 - recording: how a signup step is written to the ledger.
 - reinstate: reinstating a removed signup (delegates to void when history allows).

@@ -47,9 +47,9 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
     ReadyCheckScope,
 )
-from events.services import cancel_signup
 from events.signups import capacity
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import cancel_signup
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.base import EventTestCase
 from events.tournament_sync import (

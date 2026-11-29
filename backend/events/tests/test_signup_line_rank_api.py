@@ -14,8 +14,8 @@ from events.constants import Commitment, EventState, SignupStatus
 from events.models import Event, EventSignup
 from events.schemas import EventSignupSchema
 from events.serializers import EventSignupSerializer
-from events.services import cancel_signup, process_rsvp
 from events.signups import line
+from events.signups.lifecycle import cancel_signup, process_rsvp
 from events.tests.actors import SYSTEM
 from org.models import Organization
 from tests.cache import flush_run_cache

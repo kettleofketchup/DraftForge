@@ -11,7 +11,7 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from events.constants import EventState, SignupAction, SignupStatus
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import process_rsvp
+from events.signups.lifecycle import process_rsvp
 from events.signups.line_backfill import BackfillResult, backfill_signup_line
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase

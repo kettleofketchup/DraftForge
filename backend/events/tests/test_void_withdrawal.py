@@ -25,13 +25,6 @@ from events.models import (
 )
 from events.ready_check_constants import ReadyCheckEntryState
 from events.schemas import SignupSnapshot
-from events.services import (
-    cancel_signup,
-    create_tentative_signup,
-    decline_signup,
-    process_rsvp,
-    reject_signup,
-)
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.ledger import (
     REMOVED_STATUS_FOR,
@@ -40,6 +33,13 @@ from events.signups.ledger import (
     latest_restorable_withdrawal,
     record_signup_change,
     snapshot,
+)
+from events.signups.lifecycle import (
+    cancel_signup,
+    create_tentative_signup,
+    decline_signup,
+    process_rsvp,
+    reject_signup,
 )
 from events.signups.line import waitlist_rank
 from events.signups.overrides import (

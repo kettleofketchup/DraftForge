@@ -21,7 +21,8 @@ from events.constants import (
     SignupStatus,
 )
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import (
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
     _create_action,
     _create_signup,
     approve_signup,
@@ -34,7 +35,6 @@ from events.services import (
     staff_add_signup,
     unconfirm_signup,
 )
-from events.signups.ledger import SignupActor
 from events.signups.reinstate import reinstate_signup
 from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
 from events.tests.actors import SYSTEM

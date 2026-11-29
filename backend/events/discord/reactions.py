@@ -24,8 +24,8 @@ def handle_reaction_signup(
 
     Returns (success: bool, detail: str) tuple.
     """
-    # local: cycle: events.services -> events.discord -> reactions
-    from events.services import process_rsvp
+    # local: cycle: events.signups.lifecycle -> events.discord -> reactions
+    from events.signups.lifecycle import process_rsvp
 
     # 1. Find the event from the announcement message
     # Try new model first
@@ -104,8 +104,8 @@ def handle_reaction_cancel(
 
     Returns (success: bool, detail: str) tuple.
     """
-    # local: cycle: events.services -> events.discord -> reactions
-    from events.services import cancel_signup
+    # local: cycle: events.signups.lifecycle -> events.discord -> reactions
+    from events.signups.lifecycle import cancel_signup
 
     # Try new model first
     signup_msg = (

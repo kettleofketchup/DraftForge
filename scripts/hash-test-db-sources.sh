@@ -5,7 +5,9 @@
 #
 # Inputs: the populate code, every models file and migration, and each backend
 # module the populate code imports directly (it creates or shapes the rows),
-# plus events/signups/ledger.py, which events/services.py writes signup history through.
+# plus the successors of the old events/services.py and events/ledger.py
+# (events/signups/*, roster, tournament_sync, event_lifecycle, lobby_password,
+# repeater), because populate drives the signup write path through them.
 # Not the transitive closure: that is most of the backend, so every PR would
 # repopulate. Modules that never change rows (app/cache_utils.py) are left out.
 # scripts/slot_tests/test_hash_test_db_sources.py fails when populate gains a
@@ -26,11 +28,23 @@ populate_imports=(
     backend/discordbot/permissions/flags.py
     backend/discordbot/services/users.py
     backend/events/constants.py
+    backend/events/event_lifecycle.py
     backend/events/lobby_password.py
     backend/events/ready_check_constants.py
     backend/events/repeater.py
-    backend/events/services.py
+    backend/events/roster.py
+    backend/events/signups/capacity.py
+    backend/events/signups/input.py
     backend/events/signups/ledger.py
+    backend/events/signups/lifecycle.py
+    backend/events/signups/line.py
+    backend/events/signups/recording.py
+    backend/events/signups/registration.py
+    backend/events/signups/reinstate.py
+    backend/events/signups/requirements.py
+    backend/events/signups/reread.py
+    backend/events/signups/void.py
+    backend/events/signups/waitlist.py
     backend/events/tournament_sync.py
     backend/lobby/client.py
     backend/lobby/passwords.py

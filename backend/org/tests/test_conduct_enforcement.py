@@ -19,13 +19,13 @@ from events.discord.handlers import handle_signup_button
 from events.discord.reactions import handle_reaction_signup
 from events.eligibility import Unmet, evaluate_signup, refresh_unmet_requirements
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import (
+from events.signups.admission import SignupRefused, ensure_self_serve
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     process_rsvp,
     staff_add_signup,
 )
-from events.signups.admission import SignupRefused, ensure_self_serve
 from events.signups.waitlist import _promote_from_waitlist
 from events.tests.actors import SYSTEM
 from org.conduct.constants import CONDUCT_BLOCK_MESSAGE, Outcome, Tier

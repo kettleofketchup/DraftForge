@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from events.serializers import EventSignupSerializer, EventSlimSerializer
-from events.services import process_rsvp
+from events.signups.lifecycle import process_rsvp
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 

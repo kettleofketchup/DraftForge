@@ -64,7 +64,6 @@ from events.roster import (
     _roster_remove_if_left,
     add_user_to_tournament,
 )
-from events.services import confirm_signup
 from events.signups.capacity import lock_event
 from events.signups.ledger import (
     SignupActor,
@@ -73,6 +72,7 @@ from events.signups.ledger import (
     require_staff_reason,
     snapshot,
 )
+from events.signups.lifecycle import confirm_signup
 from events.signups.line import ranks_if_waitlisted, waitlist_rank
 from events.signups.waitlist import _promote_from_waitlist
 from events.tournament_sync import sync_event_roster

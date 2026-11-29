@@ -36,8 +36,8 @@ from events.models import (
     RepeaterSubscription,
 )
 from events.repeater import generate_events_for_repeater
-from events.services import process_rsvp
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import process_rsvp
 from events.tasks import sync_discord_events
 from league.models import League, LeagueUser
 from org.mmr import game_mmrs_prefetch, get_org_mmr, get_org_mmrs

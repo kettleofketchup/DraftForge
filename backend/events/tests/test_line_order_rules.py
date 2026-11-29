@@ -17,7 +17,8 @@ from events.constants import (
 from events.models import Event, EventSignup, EventTeam, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.schemas import SignupSnapshot
-from events.services import (
+from events.signups.capacity import count_seats
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
@@ -25,7 +26,6 @@ from events.services import (
     reject_signup,
     staff_add_signup,
 )
-from events.signups.capacity import count_seats
 from events.signups.reinstate import reinstate_signup
 from events.signups.void import RESTORE_OVER_CAPACITY_MESSAGE
 from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist

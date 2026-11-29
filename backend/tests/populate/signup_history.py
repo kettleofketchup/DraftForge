@@ -15,8 +15,8 @@ from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
 from events.constants import ActorRole, EventState, SignupMeans
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import cancel_signup, process_rsvp, staff_add_signup
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import cancel_signup, process_rsvp, staff_add_signup
 from org.models import Organization
 from tests.data.models import TestUser
 from tests.data.signup_history import (

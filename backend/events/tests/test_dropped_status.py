@@ -14,14 +14,14 @@ from events.discord.embeds import build_announcement_embeds, build_announcement_
 from events.discord.handlers import handle_signup_button
 from events.models import Event, EventSignup, ReadyCheck, ReadyCheckEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
-from events.services import (
+from events.signups.capacity import count_seats
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
     process_rsvp,
     reject_signup,
 )
-from events.signups.capacity import count_seats
 from events.signups.registration import is_registered_for_event
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM

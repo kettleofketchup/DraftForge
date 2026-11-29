@@ -11,10 +11,10 @@ from events.completion import CloseResult, close_event
 from events.constants import EventState
 from events.models import Event
 from events.reopen import ReopenNotPermitted, ReopenResult, reopen_event
-from events.services import resolve_or_create_org_user
 from events.tests.test_completion import CompletionTestBase
 from events.tournament_sync import create_tournament_for_event, restart_event_tournament
 from org.contributions.kinds import ContributionKind
+from org.membership import resolve_or_create_org_user
 from org.models import ContributionEntry, Organization, OrgLog
 from tournament.models import Tournament
 

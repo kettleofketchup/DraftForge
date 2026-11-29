@@ -9,8 +9,8 @@ from app.models import CustomUser
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.serializers import EventSignupSerializer
-from events.services import staff_add_signup
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import staff_add_signup
 from events.tests.base import EventTestCase
 from org.models import OrgLog
 from tests.test_auth import bulk_rsvp_for_event
@@ -221,7 +221,8 @@ class SignupLedgerWebTests(EventTestCase):
         self.client.force_authenticate(self.admin)
         url = reverse("event-signup-approve", args=[signup.pk])
         with patch(
-            "events.services._record_leaf", side_effect=ValueError("ledger refused")
+            "events.signups.lifecycle._record_leaf",
+            side_effect=ValueError("ledger refused"),
         ):
             response = self.client.post(url, {"mmr": 4200}, format="json")
         self.assertEqual(response.status_code, 400, response.content)

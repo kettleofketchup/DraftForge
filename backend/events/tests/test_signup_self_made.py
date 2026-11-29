@@ -2,7 +2,7 @@ from rest_framework.test import APIClient
 
 from events.discord._shared import _direct_signup
 from events.models import Event, EventSignup, SignupStatus
-from events.services import (
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     process_rsvp,

@@ -18,8 +18,8 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
 )
 from events.reopen import reopen_event
-from events.services import approve_signup, unconfirm_signup
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import approve_signup, unconfirm_signup
 from org.conduct.adapter import CONDUCT
 from org.conduct.attendance import event_attendance
 from org.conduct.constants import Outcome, OutcomeSource

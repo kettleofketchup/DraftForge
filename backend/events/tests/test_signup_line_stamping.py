@@ -9,7 +9,7 @@ from app.models import CustomUser
 from events.constants import Commitment, EventState, SignupAction, SignupStatus
 from events.exceptions import ImmutableFieldError
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import (
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,

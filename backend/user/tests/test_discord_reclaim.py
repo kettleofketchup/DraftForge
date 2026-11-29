@@ -290,7 +290,8 @@ class MergeDiscordAccountsTest(TestCase):
 
         with (
             mock.patch(
-                "events.merge.record_signup_change", side_effect=RuntimeError("boom")
+                "events.signups.merge.record_signup_change",
+                side_effect=RuntimeError("boom"),
             ),
             self.assertRaises(RuntimeError),
         ):

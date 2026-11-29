@@ -1,3 +1,5 @@
+"""Signup lifecycle actions, from sign-up through approval to withdrawal."""
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -48,7 +50,6 @@ from org.standing import api as standing
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)
-log = get_logger(__name__)
 
 
 def _create_action(
@@ -192,7 +193,7 @@ def _create_signup(
         reason=reason,
     )
     invalidate_after_commit(event)
-    log.info(
+    logger.info(
         "signup_post_commit_hooks_scheduled",
         system="events",
         subsystem="services",
@@ -234,7 +235,7 @@ def process_rsvp(
     actor: SignupActor,
 ) -> EventSignup:
     """Public-path signup. Self-serve admission applies (events.signups.admission)."""
-    log.info(
+    logger.info(
         "process_rsvp_started",
         system="events",
         subsystem="services",
@@ -247,7 +248,7 @@ def process_rsvp(
     # Defer signup_created log until the outermost atomic commits — otherwise
     # rollback paths produce a log claiming a signup that doesn't persist.
     transaction.on_commit(
-        lambda: log.info(
+        lambda: logger.info(
             "signup_created",
             system="events",
             subsystem="services",
@@ -611,7 +612,7 @@ def _withdraw(signup: EventSignup, *, by_member: bool) -> str:
     # callers may roll back the outer transaction, in which case the cancellation
     # never persisted.
     transaction.on_commit(
-        lambda: log.info(
+        lambda: logger.info(
             "signup_cancelled",
             system="events",
             subsystem="services",

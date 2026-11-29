@@ -35,8 +35,8 @@ from events.ready_check_constants import (
     ReadyCheckLowCompletionAction,
     ReadyCheckScope,
 )
-from events.services import process_rsvp
 from events.signups.ledger import SignupActor
+from events.signups.lifecycle import process_rsvp
 from league.models import League
 from org.models import Organization
 from org.models_profiles import PlayerDotaProfile
