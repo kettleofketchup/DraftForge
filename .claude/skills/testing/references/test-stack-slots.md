@@ -95,6 +95,8 @@ on with matching test-only values (API key, webhook secret, `INTERNAL_SERVICE_TO
   main into a worktree before using its test stack. A vanished container may be
   another session's old-code `test::down`: check `docker events --since <time>`
   before calling it a defect.
-- Rootless podman: frontend `EACCES` → `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <wt>`
-  then `just test::compose restart frontend nginx`. Redis `dump.rdb` owned by uid 999
-  needs sudo: report it to the user.
+- Rootless podman: the frontend writes `.react-router/` and `node_modules/.vite*` into
+  per-project volumes, so `frontend/` needs no `setfacl`. Host `EACCES` on those dirs
+  means files left by an older stack: `podman unshare rm -rf <wt>/frontend/.react-router
+  <wt>/frontend/node_modules/.vite <wt>/frontend/node_modules/.vite-temp`. Redis
+  `dump.rdb` owned by uid 999 needs sudo: report it to the user.

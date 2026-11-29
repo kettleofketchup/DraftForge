@@ -278,11 +278,16 @@ workflow files are unchanged.
   changes Python/npm dependencies or Dockerfiles affects other stacks the next time
   they are recreated. `test::setup` warns about this on N ≥ 1. The test-db image is
   keyed by content hash, so schema changes do not leak between worktrees.
-- **Frontend caches are shared within one worktree.** A test slot and `df-dev` started
-  from the same worktree both mount `./frontend` and share `node_modules/.vite`,
-  `node_modules/.cache` and `.react-router/`. Do not set `VITE_FORCE_OPTIMIZE=true`
-  while two stacks run from one worktree: the frontend entrypoint deletes all three
-  under the other stack.
+- **Frontend generated dirs live in per-project volumes.** The frontend container's
+  `.react-router/`, `node_modules/.vite` and `node_modules/.vite-temp` are named volumes
+  (`<project>_frontend_react_router`, `_frontend_vite`, `_frontend_vite_temp`), not the
+  worktree's copies. The host's typegen, `tsc` and `vitest` keep their own copies, so
+  neither side can leave files the other cannot replace, and the container needs no
+  write access to `frontend/`. A slot keeps its volumes when another worktree takes it
+  over; the dev server regenerates types and revalidates the Vite cache on start.
+  `just test::compose down -v` drops them. `node_modules/.cache` is still shared by a
+  test slot and `df-dev` started from one worktree, so do not set `VITE_FORCE_OPTIMIZE=true`
+  while both run.
 
 ## After upgrading
 
@@ -442,6 +447,7 @@ If in doubt, don't touch it.
 | No free slot | `just test::slots`; release idle slots you own, or run the [pre-checks](#before-touching-another-worktrees-slot) and `just test::slot-release --slot N` |
 | Port already in use on `up` | `just test::slots` shows which project holds it; dev and test slot 0 cannot run together |
 | Redis fails to start, permission denied on `dump.rdb` (dev stack) | Rootless podman: `backend/.redis_data-dev/dump.rdb` is owned by the container's uid 999 (a subuid on the host). Remove the directory without sudo: `podman unshare rm -rf backend/.redis_data-dev`. Test stacks use the named volume `<project>_redis_data` and do not hit this. If that fails, ask the user |
-| Frontend `EACCES` writing the worktree | Rootless podman maps the frontend user to uid 100999. Run `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>`, then `just test::compose restart frontend nginx` (restart **both**: nginx caches the frontend upstream IP) |
+| Host `EACCES` on `frontend/.react-router` or `frontend/node_modules/.vite*` (typegen, `tsc`, `vitest`, pre-commit) | Left over from a stack started before the frontend volumes existed: the files belong to the container's uid 100999. Remove them once with `podman unshare rm -rf frontend/.react-router frontend/node_modules/.vite frontend/node_modules/.vite-temp`, then `just test::upd` recreates the frontend on the volumes. The frontend no longer needs `setfacl` |
+| Frontend `EACCES` writing the worktree | Only on branches whose compose predates the frontend volumes. Merge main, or run `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>/frontend`, then `just test::compose restart frontend nginx` (restart **both**: nginx caches the frontend upstream IP) |
 | Orphan stacks (owner worktree deleted) | `just test::slots` flags them; run the [pre-checks](#before-touching-another-worktrees-slot), then `just test::slot-reap <project>` |
 | `redis-run-<hex>` left running after a killed `test::run` | `just test::slot-reap --stale`, or `just test::slot-reap df-run-<hex>` (see [Orphaned `test::run` projects](#orphaned-testrun-projects)) |

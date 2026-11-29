@@ -7,6 +7,11 @@ services:
     env_file: "./docker/.env.dev"
     volumes:
       - ./frontend:/app
+      # Generated dirs stay in volumes: under rootless podman the host can't
+      # delete files the container writes, and host typegen/vitest write here too.
+      - frontend_react_router:/app/.react-router
+      - frontend_vite:/app/node_modules/.vite
+      - frontend_vite_temp:/app/node_modules/.vite-temp
     restart: always
 
   backend:
@@ -94,3 +99,8 @@ services:
       - redis
       - backend
     restart: always
+
+volumes:
+  frontend_react_router:
+  frontend_vite:
+  frontend_vite_temp:

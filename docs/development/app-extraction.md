@@ -53,7 +53,7 @@ Do not run `poetry lock`, `uv run` or `uv run mkdocs` in the worktree. Each of t
 If containers fail with `EACCES` or "readonly database" under rootless podman:
 
 ```bash
-setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>/backend <worktree>/frontend
+setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>/backend
 ```
 
 ## The recipe
