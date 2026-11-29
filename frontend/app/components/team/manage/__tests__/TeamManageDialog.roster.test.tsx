@@ -312,7 +312,10 @@ describe('TeamManageDialog layout', () => {
     const dialog = screen.getByTestId('team-manage-dialog');
     expect(dialog).toHaveClass('min-w-full', 'xl:min-w-[98%]', 'h-full');
     const scroll = within(dialog).getByTestId('team-manage-roster-scroll');
-    expect(scroll).toHaveClass('flex-1', 'min-h-0', '-mx-6', 'px-6');
+    expect(scroll).toHaveClass('flex-1', 'min-h-0', '-mx-6');
+    expect(scroll).not.toHaveClass('px-6');
+    const viewport = scroll.querySelector('[data-slot=scroll-area-viewport]');
+    expect(viewport).toHaveClass('px-7', 'py-1');
     expect(within(scroll).getByTestId('team-roster-table')).toBeTruthy();
   });
 });

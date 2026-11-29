@@ -57,6 +57,7 @@ Walk this list against any diff that touches an [in-scope source tree](scope.md)
   - Yes/no confirm (positive OR negative) → `<ConfirmDialog>` with the appropriate `variant`.
   - Destructive with a typed-name gate (League, Organization, Event Series) → `<DeleteDialog>` with `entityKind` + `entityName`.
   Never hand-roll `<AlertDialog>` for these. Never `window.confirm()` in `.tsx`/`.ts`.
+- [ ] Control outlines (button/select/panel hairlines) use `inset-ring`, not `ring-1`/`ring-px`; scroll bodies holding controls carry `scroll-gutter`. → [edge clipping](scrollbars-dialogs.md#edge-clipping-borders-rings-and-shadows)
 - [ ] Keyboard hints use `<Kbd>` from `~/components/ui/kbd`, never raw `<kbd>`.
 - [ ] Brand buttons exposing a page-level shortcut use the `hotkey` prop, never a hand-rolled `<Kbd>` child. The prop renders `<HotkeyBadge>` (corner pill + LazyTooltip) — bypassing it skips the tooltip and breaks the standardized pattern.
 
