@@ -145,6 +145,10 @@ def fetch_due_cleanup() -> DueCleanup | None:
     return _parse(DueCleanup, _json(transport.get(f"{_BASE}/channels/due-cleanup/")))
 
 
+def release_cleanup(lease_id: str) -> None:
+    transport.delete(f"{_BASE}/channels/due-cleanup/{lease_id}/")
+
+
 def fetch_occupancy(channel_ids: list[str]) -> dict[str, OccupancyEntry | None] | None:
     parsed = _parse(
         OccupancyResponse,

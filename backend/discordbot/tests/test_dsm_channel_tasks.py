@@ -158,6 +158,9 @@ class FakeClient:
         self.record_failures = 0
         self.occupancy: dict[str, OccupancyEntry | None] = {}
         self.due: list[ChannelPlanRecord] = []
+        self.due_members: dict[int, list[ChannelPlanMember]] = {}
+        self.due_managed: dict[str, list[str]] = {}
+        self.released: list[str] = []
         self.order: list[str] = []
 
     def fetch_channel_plan(
@@ -177,7 +180,15 @@ class FakeClient:
         return RecordUpdateResponse(applied=[u.id for u in updates])
 
     def fetch_due_cleanup(self) -> DueCleanup | None:
-        return DueCleanup(records=self.due)
+        return DueCleanup(
+            records=self.due,
+            members=self.due_members,
+            managed_category_ids=self.due_managed,
+            lease_id="lease",
+        )
+
+    def release_cleanup(self, lease_id: str) -> None:
+        self.released.append(lease_id)
 
     def fetch_occupancy(
         self, channel_ids: list[str]
@@ -400,6 +411,27 @@ class CreateTests(_Base):
         self.assertEqual(kwargs["user_limit"], 0)
         self.assertEqual(result.state, "done")
         self.assertEqual(client.updates[-1].id, 20)
+
+    def test_stale_lobby_claim_recovered_when_lobby_not_requested(self) -> None:
+        claimed = datetime.now(UTC) - timedelta(minutes=30)
+        lobby = snowflake_at(claimed + timedelta(seconds=2))
+        self.api.channels.append(_channel(lobby, "Cup Lobby"))
+        stale = _claim(20, None, "Cup Lobby").model_copy(update={"claimed_at": claimed})
+        ghost = _claim(21, None, "Gone Lobby").model_copy(
+            update={"claimed_at": claimed}
+        )
+        client, result = self.create(
+            _plan(teams=[_team(1, "A")], records=[stale, ghost, _claim(11, 1, "A")]),
+            [11],
+        )
+        by_id = {u.id: u for u in client.updates}
+        self.assertEqual((by_id[20].state, by_id[20].channel_id), ("active", lobby))
+        self.assertEqual(by_id[21].state, "deleted")
+        self.assertEqual(by_id[21].last_error, {"code": "lobby_not_requested"})
+        ((_, kwargs),) = self.api.names("create_channel")
+        self.assertEqual(kwargs["name"], "A")
+        self.assertEqual(result.state, "done")
+        self.assertEqual(result.total, 2)
 
     def test_record_failure_retried_then_record_failed(self) -> None:
         plan = _plan(teams=[_team(1, "A")], records=[_claim(11, 1, "A")])
@@ -641,6 +673,66 @@ class CleanupTests(_Base):
         channel_tasks.run_cleanup(client=client, api=self.api)
         self.assertEqual([u.state for u in client.updates], ["deleted"])
         self.assertEqual(self.api.names("delete_channel"), [])
+
+    def test_cleanup_recovers_stale_claim_as_active_without_delete(self) -> None:
+        claimed = datetime.now(UTC) - timedelta(hours=1)
+        cid = snowflake_at(claimed + timedelta(seconds=2))
+        self.api.channels.append(_channel(cid, "Team A"))
+        client = FakeClient(ChannelPlan(available=False))
+        client.due = [_claim(7, 1, "Team A").model_copy(update={"claimed_at": claimed})]
+        channel_tasks.run_cleanup(client=client, api=self.api)
+        self.assertEqual(self.api.names("delete_channel"), [])
+        (update,) = client.updates
+        self.assertEqual((update.state, update.channel_id), ("active", cid))
+        self.assertIsNone(update.delete_after)
+        self.assertIsNone(update.delete_attempts)
+
+    def test_cleanup_reschedules_recovered_ownerless_claim(self) -> None:
+        claimed = datetime.now(UTC) - timedelta(hours=1)
+        cid = snowflake_at(claimed + timedelta(seconds=2))
+        self.api.channels.append(_channel(cid, "Team A"))
+        client = FakeClient(ChannelPlan(available=False))
+        client.due = [
+            _claim(8, None, "Team A").model_copy(
+                update={"claimed_at": claimed, "state": "pending_delete"}
+            )
+        ]
+        channel_tasks.run_cleanup(client=client, api=self.api)
+        self.assertEqual(
+            [(u.state, u.channel_id) for u in client.updates],
+            [("pending_delete", cid), ("pending_delete", None)],
+        )
+        self.assertEqual(self.api.names("delete_channel"), [])
+
+    def test_cleanup_clears_server_mute_for_team_members(self) -> None:
+        cid = "300000000000000092"
+        self.api.channels.append(_channel(cid, "Team"))
+        member = ChannelPlanMember(user_pk=1, discord_id="600000000000000001")
+        self.api.voice = {"600000000000000001": cid}
+        client = FakeClient(ChannelPlan(available=False))
+        client.due = [_active(9, cid)]
+        client.due_members = {9: [member]}
+        client.due_managed = {GUILD: [CATEGORY]}
+        client.occupancy[cid] = OccupancyEntry(
+            member_count=0, observed_at=datetime.now(UTC)
+        )
+        channel_tasks.run_cleanup(client=client, api=self.api)
+        self.assertEqual(
+            self.api.names("clear_server_mute", "delete_channel"),
+            [("clear_server_mute", "600000000000000001"), ("delete_channel", cid)],
+        )
+
+    def test_cleanup_releases_lease_even_on_error(self) -> None:
+        client = FakeClient(ChannelPlan(available=False))
+        client.due = [_active(10, "300000000000000093")]
+
+        def boom(channel_ids: list[str]) -> Any:
+            raise RuntimeError("boom")
+
+        client.fetch_occupancy = boom  # type: ignore[method-assign]
+        with self.assertRaises(RuntimeError):
+            channel_tasks.run_cleanup(client=client, api=self.api)
+        self.assertEqual(client.released, ["lease"])
 
 
 class TaskShortCircuitTests(SimpleTestCase):

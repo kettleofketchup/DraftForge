@@ -200,6 +200,9 @@ class RecordUpdateResponse(_Response):
 
 class DueCleanup(_Response):
     records: list[ChannelPlanRecord] = Field(default_factory=list)
+    members: dict[int, list[ChannelPlanMember]] = Field(default_factory=dict)
+    managed_category_ids: dict[str, list[str]] = Field(default_factory=dict)
+    lease_id: str | None = None
 
 
 class OccupancyChannel(_Request):

@@ -224,6 +224,11 @@ urlpatterns: list[URLPattern] = [
         name="internal_dsm_due_cleanup",
     ),
     path(
+        f"{_DSM}/channels/due-cleanup/<str:lease_id>/",
+        _dsm_views.release_cleanup,
+        name="internal_dsm_due_cleanup_release",
+    ),
+    path(
         f"{_DSM}/occupancy/",
         _dsm_views.occupancy,
         name="internal_dsm_occupancy",

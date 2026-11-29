@@ -8,6 +8,8 @@ from discordbot.models import DiscordManagedChannel
 from events.completion import close_event
 from events.constants import EventState
 from events.models import Event, EventTeam
+from events.reopen import reopen_event
+from events.services import cancel_event
 from league.models import League
 from org.models import Organization
 from tournament.models import Team, Tournament
@@ -89,6 +91,22 @@ class CleanupTimingTests(TestCase):
         earlier.refresh_from_db()
         self.assertNear(record.delete_after, timezone.now() + timedelta(hours=2))
         self.assertNear(earlier.delete_after, timezone.now() + timedelta(minutes=30))
+
+    def test_cancel_without_tournament_caps_at_now_plus_two_hours(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(state=EventState.SIGNUPS_OPEN)
+        self.event.refresh_from_db()
+        record = self.record(event=self.event, event_team=self.event_team)
+        cancel_event(self.event, actor=None)
+        record.refresh_from_db()
+        self.assertNear(record.delete_after, timezone.now() + timedelta(hours=2))
+
+    def test_event_reopen_recomputes_deadline(self) -> None:
+        record = self.record(event=self.event, event_team=self.event_team)
+        close_event(self.event, new_state=EventState.COMPLETED, source="auto")
+        self.event.refresh_from_db()
+        reopen_event(self.event, actor=None)
+        record.refresh_from_db()
+        self.assertNear(record.delete_after, self.ends_at + timedelta(hours=6))
 
     def test_tournament_past_via_serializer_sets_now_plus_six_hours(self) -> None:
         record = self.record(tournament=self.tournament, team=self.team)

@@ -67,6 +67,7 @@ INTERNAL_ROUTE_NAMES: list[tuple[str, str, dict[str, Any]]] = [
     ("get", "internal_dsm_channel_plan", {}),
     ("post", "internal_dsm_channel_record", {}),
     ("get", "internal_dsm_due_cleanup", {}),
+    ("delete", "internal_dsm_due_cleanup_release", {"lease_id": "x"}),
     ("get", "internal_dsm_occupancy", {}),
     ("post", "internal_dsm_occupancy", {}),
 ]

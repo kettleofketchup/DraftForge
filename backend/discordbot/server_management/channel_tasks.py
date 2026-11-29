@@ -114,6 +114,15 @@ def _is_stale_claim(record: ChannelPlanRecord, now: datetime) -> bool:
     )
 
 
+def _is_recoverable(record: ChannelPlanRecord, now: datetime) -> bool:
+    return (
+        record.state in ("creating", "pending_delete")
+        and record.channel_id is None
+        and record.claimed_at is not None
+        and record.claimed_at <= now - STALE_CLAIM_AFTER
+    )
+
+
 def recover_claim(
     record: ChannelPlanRecord, channels: list[Channel], bound: set[str]
 ) -> Channel | None:
@@ -330,10 +339,20 @@ def run_create(
         and r.parent_id == category_id
         and (r.id in wanted or _is_stale_claim(r, now))
     ]
-    lobby_targets = [r for r in targets if r.kind == "lobby_voice"]
-    if not create_lobby or plan.lobby_channel_id:
-        _release(job, lobby_targets, "lobby_not_requested")
-        targets = [r for r in targets if r.kind != "lobby_voice"]
+    skip_lobby = not create_lobby or bool(plan.lobby_channel_id)
+    if skip_lobby:
+        _release(
+            job,
+            [
+                r
+                for r in targets
+                if r.kind == "lobby_voice" and not _is_stale_claim(r, now)
+            ],
+            "lobby_not_requested",
+        )
+        targets = [
+            r for r in targets if r.kind != "lobby_voice" or _is_stale_claim(r, now)
+        ]
     read = _read_bot(api, plan.guild_id)
     if isinstance(read, str):
         _release(job, [r for r in targets if r.id in wanted], read)
@@ -345,6 +364,7 @@ def run_create(
     children = _children(read.channels, category_id)
     bound = set(plan.recorded_channel_ids)
     pending: list[ChannelPlanRecord] = []
+    unrecovered_lobbies: list[ChannelPlanRecord] = []
     for record in targets:
         found = (
             recover_claim(record, children, bound)
@@ -352,7 +372,10 @@ def run_create(
             else None
         )
         if found is None:
-            pending.append(record)
+            if skip_lobby and record.kind == "lobby_voice":
+                unrecovered_lobbies.append(record)
+            else:
+                pending.append(record)
             continue
         channel_id = str(found["id"])
         bound.add(channel_id)
@@ -371,7 +394,8 @@ def run_create(
             job.done += 1
         else:
             job.failed += 1
-    job.total = len(targets)
+    _release(job, unrecovered_lobbies, "lobby_not_requested")
+    job.total = len(targets) - len(unrecovered_lobbies)
     if len(children) + len(pending) > CATEGORY_CHILD_LIMIT:
         _release(job, pending, "category_full")
         return job.finish("category_full")
@@ -484,7 +508,7 @@ def _remove_records(
     *,
     manual: bool,
     members_by_record: dict[int, list[ChannelPlanMember]],
-    managed: set[str],
+    managed_by_guild: dict[str, set[str]],
     bound: set[str],
 ) -> None:
     now = _now()
@@ -506,7 +530,7 @@ def _remove_records(
                 now,
                 manual=manual,
                 members=members_by_record.get(record.id, []),
-                managed=managed,
+                managed=managed_by_guild.get(g, set()),
                 entry=entry,
             )
             if update is None:
@@ -516,7 +540,7 @@ def _remove_records(
             entry.setdefault("outcome", update.state)
             if not recorded:
                 entry["outcome"] = "record_failed"
-            if update.state in ("deleted", "missing") and recorded:
+            if update.state in ("deleted", "missing", "active") and recorded:
                 job.done += 1
             elif entry["outcome"] != "skipped":
                 job.failed += 1
@@ -540,7 +564,7 @@ def _remove_one(
     attempts = 0 if manual else record.delete_attempts
     channel_id = record.channel_id
     if channel_id is None:
-        if not _is_stale_claim(record, now):
+        if not _is_recoverable(record, now):
             entry["outcome"] = "skipped"
             return None
         channels = guild.get()
@@ -553,6 +577,9 @@ def _remove_one(
             return RecordUpdate(id=record.id, state="deleted")
         channel_id = str(found["id"])
         bound.add(channel_id)
+        if not manual and record.state == "creating":
+            entry.update(outcome="recovered", channel_id=channel_id)
+            return RecordUpdate(id=record.id, state="active", channel_id=channel_id)
         if not _record(
             job.client,
             RecordUpdate(id=record.id, state="pending_delete", channel_id=channel_id),
@@ -614,7 +641,7 @@ def run_remove(
         r
         for r in plan.records
         if (wanted is None or r.id in wanted)
-        and (r.state in states or _is_stale_claim(r, now))
+        and (r.state in states or _is_recoverable(r, now))
         and not (auto and r.delete_attempts >= MAX_DELETE_ATTEMPTS)
     ]
     job.total = len(records)
@@ -623,7 +650,7 @@ def run_remove(
         records,
         manual=not auto,
         members_by_record=_members_by_record(plan),
-        managed=set(plan.managed_category_ids),
+        managed_by_guild={plan.guild_id or "": set(plan.managed_category_ids)},
         bound=set(plan.recorded_channel_ids),
     )
     log.info(
@@ -649,14 +676,20 @@ def run_cleanup(
         return None
     job = _Job(None, client, api, total=len(listing.records))
     bound = {r.channel_id for r in listing.records if r.channel_id}
-    _remove_records(
-        job,
-        listing.records,
-        manual=False,
-        members_by_record={},
-        managed=set(),
-        bound=bound,
-    )
+    try:
+        _remove_records(
+            job,
+            listing.records,
+            manual=False,
+            members_by_record=listing.members,
+            managed_by_guild={
+                g: set(ids) for g, ids in listing.managed_category_ids.items()
+            },
+            bound=bound,
+        )
+    finally:
+        if listing.lease_id:
+            client.release_cleanup(listing.lease_id)
     log.info(
         "dsm_cleanup_finished",
         records=len(listing.records),

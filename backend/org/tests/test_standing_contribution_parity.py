@@ -57,12 +57,13 @@ from user.models import ProfileClaimRequest
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
 # (one SELECT). A close also caps the cleanup deadline of the event's DF team
-# voice channels (one UPDATE).
+# voice channels (one UPDATE), and a reopen checks for any to reschedule (one
+# SELECT).
 CLOSE_ADMIN_COMPLETE_QUERIES = 47
 CLOSE_AUTO_CANCEL_QUERIES = 43
 CLOSE_ADMIN_CANCEL_QUERIES = 13
 CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
-REOPEN_QUERIES = 14
+REOPEN_QUERIES = 15
 PATCH_NAME_QUERIES = 21
 PATCH_UNRELATED_QUERIES = 15
 STAFF_PUT_QUERIES = 41

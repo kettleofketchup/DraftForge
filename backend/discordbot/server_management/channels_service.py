@@ -3,6 +3,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Literal
+from uuid import uuid4
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
@@ -18,9 +19,12 @@ from discordbot.models_server_management import (
 )
 from discordbot.server_management.constants import (
     DEFAULT_TEAM_SIZE,
+    LEASE_TTL_S,
     MAX_DELETE_ATTEMPTS,
     TEAM_LIMIT_MAX,
     TEAM_LIMIT_MIN,
+    cleanup_lease_key,
+    scope_job_key,
 )
 from discordbot.server_management.internal_schemas import (
     ChannelPlan,
@@ -28,6 +32,7 @@ from discordbot.server_management.internal_schemas import (
     ChannelPlanRecord,
     ChannelPlanTeam,
     ClaimResult,
+    DueCleanup,
     OccupancyEntry,
     OccupancyReport,
     RecordUpdate,
@@ -457,8 +462,75 @@ def due_cleanup_records(now: datetime) -> list[DiscordManagedChannel]:
     )
 
 
-def due_cleanup_plan_records(now: datetime) -> list[ChannelPlanRecord]:
-    return [_plan_record(r) for r in due_cleanup_records(now)]
+def _record_scope_key(record: DiscordManagedChannel) -> str | None:
+    if record.tournament_id is not None:
+        return scope_job_key("tournament", record.tournament_id)
+    if record.event_id is not None:
+        return scope_job_key("event", record.event_id)
+    return None
+
+
+def _lock_cleanup_scopes(
+    records: list[DiscordManagedChannel], lease_id: str
+) -> list[DiscordManagedChannel]:
+    keys = {k for r in records if (k := _record_scope_key(r)) is not None}
+    held = {k for k in sorted(keys) if cache.add(k, lease_id, LEASE_TTL_S)}
+    cache.set(cleanup_lease_key(lease_id), sorted(held), LEASE_TTL_S)
+    return [r for r in records if (k := _record_scope_key(r)) is None or k in held]
+
+
+def _cleanup_members(
+    records: list[DiscordManagedChannel],
+) -> dict[int, list[ChannelPlanMember]]:
+    team_ids = {r.team_id for r in records if r.team_id is not None}
+    event_team_ids = {r.event_team_id for r in records if r.event_team_id is not None}
+    by_team = _members_by_team(
+        ("tournament", 0), list(Team.objects.nocache().filter(pk__in=team_ids))
+    )
+    by_event_team = _members_by_team(
+        ("event", 0), list(EventTeam.objects.nocache().filter(pk__in=event_team_ids))
+    )
+    members: dict[int, list[ChannelPlanMember]] = {}
+    for r in records:
+        if r.kind != Kind.TEAM_VOICE:
+            continue
+        if r.team_id is not None:
+            members[r.pk] = by_team.get(r.team_id, [])
+        elif r.event_team_id is not None:
+            members[r.pk] = by_event_team.get(r.event_team_id, [])
+    return members
+
+
+def _managed_by_guild(guild_ids: set[str]) -> dict[str, list[str]]:
+    managed: dict[str, list[str]] = defaultdict(list)
+    for guild_id, channel_id in (
+        DiscordManagedCategory.objects.filter(
+            guild_id__in=guild_ids, state=DiscordManagedCategory.State.ACTIVE
+        )
+        .order_by("pk")
+        .values_list("guild_id", "channel_id")
+    ):
+        managed[guild_id].append(channel_id)
+    return dict(managed)
+
+
+def due_cleanup(now: datetime) -> DueCleanup:
+    lease_id = uuid4().hex
+    records = _lock_cleanup_scopes(due_cleanup_records(now), lease_id)
+    return DueCleanup(
+        records=[_plan_record(r) for r in records],
+        members=_cleanup_members(records),
+        managed_category_ids=_managed_by_guild({r.guild_id for r in records}),
+        lease_id=lease_id,
+    )
+
+
+def release_cleanup(lease_id: str) -> None:
+    lease_key = cleanup_lease_key(lease_id)
+    keys: list[str] = cache.get(lease_key) or []
+    found = cache.get_many(keys)
+    cache.delete_many([k for k in keys if found.get(k) == lease_id])
+    cache.delete(lease_key)
 
 
 def store_occupancy(report: OccupancyReport, now: datetime) -> int:

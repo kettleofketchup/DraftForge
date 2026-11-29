@@ -26,7 +26,6 @@ from discordbot.server_management.constants import (
     pending_key,
 )
 from discordbot.server_management.internal_schemas import (
-    DueCleanup,
     GenerationResponse,
     LeaseResponse,
     OccupancyReport,
@@ -347,9 +346,15 @@ def channel_record(request: Request) -> Response:
 @authentication_classes([InternalServiceAuth])
 @permission_classes([IsInternalService])
 def due_cleanup(request: Request) -> Response:
-    return _ok(
-        DueCleanup(records=channels_service.due_cleanup_plan_records(timezone.now()))
-    )
+    return _ok(channels_service.due_cleanup(timezone.now()))
+
+
+@api_view(["DELETE"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def release_cleanup(request: Request, lease_id: str) -> Response:
+    channels_service.release_cleanup(lease_id)
+    return Response(status=204)
 
 
 @api_view(["GET", "POST"])

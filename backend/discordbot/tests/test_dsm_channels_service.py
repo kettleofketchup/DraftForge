@@ -11,6 +11,7 @@ from discordbot.models import (
     DiscordServerManagement,
 )
 from discordbot.server_management import channels_service
+from discordbot.server_management.constants import scope_job_key
 from discordbot.server_management.internal_schemas import RecordUpdate
 from events.models import Event, EventTeam
 from league.models import League
@@ -199,6 +200,40 @@ class DueAndRecordTests(ChannelServiceFixture, TestCase):
         self.record(team=self.team_b, state=State.CREATING, claimed_at=timezone.now())
         ids = [r.pk for r in channels_service.due_cleanup_records(timezone.now())]
         self.assertEqual(ids, [stale.pk])
+
+    def test_due_cleanup_skips_locked_scope_and_locks_listed(self) -> None:
+        due = self.record(team=self.team_a, channel_id="300000000000000071")
+        other = Tournament.objects.create(
+            name="Busy Cup", date_played=timezone.now(), league=self.league
+        )
+        self.record(
+            tournament=other,
+            team=Team.objects.create(tournament=other, name="Busy"),
+            channel_id="300000000000000072",
+        )
+        busy_key = scope_job_key("tournament", other.pk)
+        cache.set(busy_key, "manual-job", 60)
+        listing = channels_service.due_cleanup(timezone.now())
+        self.assertEqual([r.id for r in listing.records], [due.pk])
+        assert listing.lease_id is not None
+        own_key = scope_job_key("tournament", self.tournament.pk)
+        self.assertEqual(cache.get(own_key), listing.lease_id)
+        channels_service.release_cleanup(listing.lease_id)
+        self.assertIsNone(cache.get(own_key))
+        self.assertEqual(cache.get(busy_key), "manual-job")
+
+    def test_due_cleanup_lists_team_members_and_managed_categories(self) -> None:
+        user = CustomUser.objects.create_user(
+            username="due_member", password="x", discordId="500000000000000071"
+        )
+        self.team_a.members.add(user)
+        due = self.record(team=self.team_a, channel_id="300000000000000073")
+        listing = channels_service.due_cleanup(timezone.now())
+        self.assertEqual(
+            [(m.user_pk, m.discord_id) for m in listing.members[due.pk]],
+            [(user.pk, "500000000000000071")],
+        )
+        self.assertEqual(listing.managed_category_ids, {GUILD: [CATEGORY]})
 
     def test_lobby_record_delete_clears_category_lobby(self) -> None:
         lobby = self.record(kind=Kind.LOBBY_VOICE, state=State.CREATING)

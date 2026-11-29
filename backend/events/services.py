@@ -14,6 +14,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser, GameType
 from discordbot.models import DiscordEvent, DiscordMessageLog
+from discordbot.server_management import channels_service
 from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
 from events.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
@@ -1628,6 +1629,7 @@ def cancel_event(event: Event, *, actor: CustomUser | None, reason: str = "") ->
         tournament.delete()
     event.transition_state(EventState.CANCELLED)
     event.refresh_from_db(from_queryset=Event.objects.nocache().all())
+    channels_service.on_event_timing_change(event.pk, closed=True)
     standing.on_event_closed(event, cancelled=True, source="cancel", actor=actor)
     for signup, before in signups:
         _reread_signup(signup)

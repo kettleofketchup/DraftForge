@@ -46,6 +46,14 @@ def pending_key(org_id: int) -> str:
     return f"dsm_sync_pending:{org_id}"
 
 
+def scope_job_key(kind: str, pk: int) -> str:
+    return f"dsm_scope_job:{kind}:{pk}"
+
+
+def cleanup_lease_key(lease_id: str) -> str:
+    return f"dsm_cleanup_lease:{lease_id}"
+
+
 def mask_to_names(mask: int) -> list[str]:
     return [flag.value for flag in F if mask & BIT[flag]]
 
