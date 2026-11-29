@@ -133,13 +133,13 @@ export default defineConfig({
           ],
         },
       },
-      // events specs share a single seeded event PK (returned by
-      // getEventsTestData). Each file mutates event state independently —
-      // running two files in parallel races on resetEventsData /
-      // start_roll_call / reopen_signups. test.describe.serial only
-      // protects within a file; this project serializes ACROSS files too.
+      // events specs share one seeded event and org (getEventsTestData), and
+      // files reset them (/api/tests/events/reset/): files must not overlap.
+      // fullyParallel: false only keeps a file's tests in order; workers: 1
+      // runs the files one after another whatever --workers says.
       dependencies: ['chromium'],
       fullyParallel: false,
+      workers: 1,
     },
     {
       name: 'dota-lobby-sequential',
@@ -213,11 +213,12 @@ export default defineConfig({
           ],
         },
       },
-      // Herodraft tests share a single draft in the DB + Redis captain channel keys,
-      // so they must not run in parallel with each other. Run after chromium project
-      // to avoid competing for workers, and disable parallel execution.
+      // Every herodraft test key resolves to the same draft, and files reset it
+      // and its Redis captain keys: one worker runs the files in order whatever
+      // --workers says.
       dependencies: ['chromium'],
       fullyParallel: false,
+      workers: 1,
     },
     {
       name: 'demo',
