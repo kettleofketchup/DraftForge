@@ -244,6 +244,54 @@ def _releases_lobby_lock(
     )
 
 
+def release_pending_lineup(
+    game: Game,
+    *,
+    actor_id: int | None,
+    cause: str,
+    using: str | None = None,
+) -> bool:
+    """Unpin a pending game so the bracket can move a team out of it.
+
+    The released revision stays in the game's history and the version is kept,
+    so the next lock links to it. Started games are never released.
+    """
+    db = using or router.db_for_write(type(game), instance=game)
+    with transaction.atomic(using=db):
+        persisted = (
+            type(game)
+            .objects.using(db)
+            .nocache()
+            .select_for_update()
+            .filter(pk=game.pk)
+            .values("status", "active_lineup_id")
+            .first()
+        )
+        if (
+            persisted is None
+            or persisted["active_lineup_id"] is None
+            or persisted["status"] != "pending"
+        ):
+            return False
+        with _owned_row_writes(db):
+            type(game).objects.using(db).filter(pk=game.pk).update(
+                active_lineup=None,
+                historical_lineup_status=LineupStatus.LIVE_PREVIEW,
+            )
+    game.active_lineup = None
+    game.historical_lineup_status = LineupStatus.LIVE_PREVIEW
+    log.info(
+        "game_lineup_released",
+        system="bracket",
+        subsystem="lineup",
+        game_id=game.pk,
+        revision_id=str(persisted["active_lineup_id"]),
+        actor_id=actor_id,
+        cause=cause,
+    )
+    return True
+
+
 def save_game_transition(
     game: Game,
     *,

@@ -142,6 +142,14 @@ numbered version, each side pointing at a
 | Result cleared, Steam match unlinked, lobby abandoned | The lock is kept; nothing is re-recorded |
 | A bye or a game with one team | Marked as having no complete lineup; no two-sided version is invented |
 
+A later match only holds the teams that earlier results moved into it. When staff
+clear or change an earlier result, its team is taken back out of a later match that is
+still pending, and that match's lock is released so it shows a live preview again. The
+released version stays in the history and the next lock follows it. If the later match
+is already live or completed, the earlier result cannot be cleared or changed
+(`409 downstream_match_live` or `409 downstream_match_completed`, with
+`details.downstream_game_id`); finish that match and clear its result first.
+
 A lineup records who was **meant** to play. Who actually played stays on the linked
 Steam match. When Steam links a result, it compares the match players with the locked
 lineup's players, not today's roster, and a mismatch is left for manual resolution

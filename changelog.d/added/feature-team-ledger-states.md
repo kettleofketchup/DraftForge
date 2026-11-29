@@ -10,5 +10,7 @@
   the game starts or a result is entered, so later roster changes no longer change who a
   game shows as played. Staff can correct a lineup with a reason; every version stays
   in the lineup history in the match details dialog. Hero drafts show the locked teams.
+  Clearing or changing an earlier result releases the lock of a later pending match it
+  had moved a team into.
 - New endpoints for recorded team states, draft history and game lineups; see the API
   docs.
