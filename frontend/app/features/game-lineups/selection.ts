@@ -55,6 +55,7 @@ export const LINEUP_KIND_LABELS: Record<LineupKind, string> = {
   automatic_start: 'Locked at game start',
   unplayed_result: 'Locked at result',
   correction: 'Correction',
+  bracket_save: 'Bracket save',
 };
 
 export type SideDisplay =

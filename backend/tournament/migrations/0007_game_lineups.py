@@ -146,6 +146,7 @@ class Migration(migrations.Migration):
                             ("automatic_start", "Automatic start"),
                             ("unplayed_result", "Unplayed result"),
                             ("correction", "Correction"),
+                            ("bracket_save", "Bracket save"),
                         ],
                         max_length=32,
                     ),

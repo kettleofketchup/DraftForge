@@ -174,6 +174,12 @@ history. Corrections:
   way, and reset a hero draft that has not started if the correction changes a side's
   captain.
 
+Saving the bracket (for example after **Regenerate bracket**) counts as a staff
+correction for every locked game whose teams it changes: it adds a **Bracket save**
+version for the new teams. If it leaves a side empty, no version is added: the lock is
+released, and a live or completed game is marked as having no complete lineup. The
+open-lobby and hero-draft refusals above still apply.
+
 Lock and Correct are disabled while the bracket has unsaved edits.
 
 ### Viewing lineups

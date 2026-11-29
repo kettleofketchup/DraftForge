@@ -1,5 +1,4 @@
 from django.db import transaction
-from django.dispatch import Signal
 
 from events.overrides import REASON_MAX_LENGTH
 from telemetry.logging import get_logger
@@ -9,6 +8,7 @@ from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.services.game_lifecycle import (
     LineupError,
     append_lineup_revision,
+    lineup_correcting,
     set_game_lineup,
 )
 
@@ -24,12 +24,6 @@ log = get_logger(__name__)
 LOCK_KINDS: frozenset[str] = frozenset(
     {LineupKind.EXPLICIT_LOCK, LineupKind.LOBBY_LOCK, LineupKind.AUTOMATIC_START}
 )
-
-# Sent inside the correction transaction before the game row changes, with
-# ``game`` (still holding its previous teams), ``previous`` (the replaced
-# revision or None), ``revision`` and ``using``. A receiver raising LineupError
-# rejects the correction.
-lineup_correcting = Signal()
 
 
 def _locked_game(game_id: int, using: str) -> Game:
@@ -170,6 +164,7 @@ def correct_game_lineup(
             game=game,
             previous=game.active_lineup,
             revision=revision,
+            pair=(radiant, dire),
             using=using,
         )
         game.radiant_team_id, game.dire_team_id = radiant, dire

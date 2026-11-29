@@ -23,6 +23,7 @@ export const LINEUP_KINDS = [
   'automatic_start',
   'unplayed_result',
   'correction',
+  'bracket_save',
 ] as const;
 export type LineupKind = (typeof LINEUP_KINDS)[number];
 

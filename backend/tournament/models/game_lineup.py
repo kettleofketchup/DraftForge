@@ -14,6 +14,7 @@ class LineupKind(models.TextChoices):
     AUTOMATIC_START = "automatic_start", "Automatic start"
     UNPLAYED_RESULT = "unplayed_result", "Unplayed result"
     CORRECTION = "correction", "Correction"
+    BRACKET_SAVE = "bracket_save", "Bracket save"
 
 
 class LineupStatus(models.TextChoices):

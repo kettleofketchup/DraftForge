@@ -4,6 +4,7 @@ from unittest import mock
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.models import HeroDraftState
@@ -13,7 +14,7 @@ from draft.services.hero_state import herodraft_state_queryset
 from lobby import services as lobby_services
 from lobby.events import release_game
 from lobby.models import GameLobby
-from lobby.tests.helpers import lobby_settings, make_game, make_user
+from lobby.tests.helpers import lobby_settings, make_game, make_team, make_user
 from steam.functions.game_linking import (
     _link_game_to_match,
     auto_link_matches_for_tournament,
@@ -184,6 +185,39 @@ class LobbyLineupTests(TestCase):
             reason="Recapture roster",
         )
         self.assertEqual(revision.version, 2)
+
+    def test_bracket_save_refused_while_in_game_lobby_holds_lineup(
+        self, *_: object
+    ) -> None:
+        claim = lobby_services.claim_lobby(self.game.pk)
+        game = _fresh(self.game)
+        game.status = "live"
+        game.save(update_fields=["status"])
+        GameLobby.objects.filter(pk=claim.game_lobby.pk).update(state="in_game")
+        replacement = make_team(self.game.tournament, "Herons")
+        client = APIClient()
+        client.force_authenticate(self.staff)
+        response = client.post(
+            f"/api/bracket/tournaments/{self.game.tournament_id}/save/",
+            {
+                "matches": [
+                    {
+                        "id": "m",
+                        "round": game.round,
+                        "position": game.position,
+                        "bracketType": game.bracket_type,
+                        "radiantTeam": {"pk": replacement.pk},
+                        "direTeam": {"pk": game.dire_team_id},
+                        "status": "live",
+                    }
+                ]
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(response.json()["code"], "lineup_active_lobby")
+        self.assertEqual(GameLineupRevision.objects.count(), 1)
+        self.assertEqual(_fresh(self.game).radiant_team_id, game.radiant_team_id)
 
     def test_correction_ignores_leftover_lobby_while_lobbies_disabled(
         self, *_: object

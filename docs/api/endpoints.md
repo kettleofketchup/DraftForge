@@ -662,8 +662,9 @@ active_revision_id, active_version, next_cursor}`. **Revision detail** returns
 }
 ```
 
-`kind` is `explicit_lock`, `lobby_lock`, `automatic_start`, `unplayed_result` or
-`correction`. `actor_id` and `reason` are added only for staff of the recorded scope.
+`kind` is `explicit_lock`, `lobby_lock`, `automatic_start`, `unplayed_result`,
+`correction` or `bracket_save`. `actor_id` and `reason` are added only for staff of the
+recorded scope.
 Each revision and each state is checked against the scope it was recorded in, as for
 [recorded team states](#recorded-team-states): unreadable revisions are left out without
 a count, an unreadable state id is `null`, and an unreadable previous revision sets
