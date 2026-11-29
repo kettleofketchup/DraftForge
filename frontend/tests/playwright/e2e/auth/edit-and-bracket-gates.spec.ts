@@ -271,7 +271,7 @@ async function assertModalGateAcrossRoles(
   );
 }
 
-test.describe('Edit + Bracket permission matrix (all roles in parallel) (@cicd)', () => {
+test.describe('Edit + Bracket permission matrix (all roles in parallel)', () => {
   test('Org Users tab visibility', async ({ roleContexts }) => {
     await assertGateAcrossRoles(
       roleContexts,

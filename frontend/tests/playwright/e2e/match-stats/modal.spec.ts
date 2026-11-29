@@ -11,7 +11,7 @@ import { expect, test, visitAndWaitForHydration } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 import { findTournamentCard } from '../../helpers/tournament';
 
-test.describe('Match Stats Modal - Direct API Tests (@cicd)', () => {
+test.describe('Match Stats Modal - Direct API Tests', () => {
   test('should create test match via API endpoint', async ({ context }) => {
     const response = await context.request.post(
       `${API_URL}/tests/create-match/`,
@@ -106,7 +106,7 @@ test.describe('Match Stats Modal - Direct API Tests (@cicd)', () => {
   });
 });
 
-test.describe('Match Stats Modal - UI Integration (@cicd)', () => {
+test.describe('Match Stats Modal - UI Integration', () => {
   test.beforeEach(async ({ loginAdmin }) => {
     await loginAdmin();
   });
@@ -143,7 +143,7 @@ test.describe('Match Stats Modal - UI Integration (@cicd)', () => {
   });
 });
 
-test.describe('Match Stats Modal - Component Tests (@cicd)', () => {
+test.describe('Match Stats Modal - Component Tests', () => {
   test.beforeEach(async ({ loginAdmin }) => {
     await loginAdmin();
   });

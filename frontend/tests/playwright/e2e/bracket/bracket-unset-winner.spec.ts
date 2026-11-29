@@ -169,7 +169,7 @@ test.describe('Bracket Unset Winner (e2e)', () => {
     });
   });
 
-  test('@cicd winner and loser advancement persist across reload without Save (issue #466)', async ({
+  test('winner and loser advancement persist across reload without Save (issue #466)', async ({
     page,
   }) => {
     await loadBracket(page);
@@ -223,7 +223,7 @@ test.describe('Bracket Unset Winner (e2e)', () => {
     });
   });
 
-  test('@cicd unset clears the winner on the bracket card after reload', async ({
+  test('unset clears the winner on the bracket card after reload', async ({
     page,
   }) => {
     await loadBracket(page);

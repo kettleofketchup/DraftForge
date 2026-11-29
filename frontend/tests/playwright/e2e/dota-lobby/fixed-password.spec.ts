@@ -91,7 +91,7 @@ test.describe('Dota lobby: fixed series password (e2e)', () => {
     );
   });
 
-  test('@cicd the seeded series password is what a lobby gets after a reset', async ({
+  test('the seeded series password is what a lobby gets after a reset', async ({
     context,
   }) => {
     test.setTimeout(60_000);

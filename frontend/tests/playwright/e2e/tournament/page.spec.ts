@@ -7,7 +7,7 @@
 
 import { expect, test, visitAndWaitForHydration } from '../../fixtures';
 
-test.describe('API Integration Tests (@cicd)', () => {
+test.describe('API Integration Tests', () => {
   test.beforeEach(async () => {
     // No-op setup - tests handle their own navigation
   });

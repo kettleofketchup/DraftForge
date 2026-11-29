@@ -22,7 +22,7 @@ interface TournamentWithDraft {
   draft?: { pk: number };
 }
 
-test.describe('WebSocket Toast Notifications (@cicd)', () => {
+test.describe('WebSocket Toast Notifications', () => {
   let tournamentPk: number;
 
   test.beforeAll(async ({ browser }) => {
@@ -55,7 +55,7 @@ test.describe('WebSocket Toast Notifications (@cicd)', () => {
     await wsHelper.assertNoToast(2000);
   });
 
-  test('player_picked event shows toast with pick info', async ({
+  test('@cicd player_picked event shows toast with pick info', async ({
     page,
     context,
     loginAdmin,

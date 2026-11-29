@@ -110,7 +110,7 @@ async function setDotaPosition(
   });
 }
 
-test.describe('Edit Profile — Dota tab positions (new layered modal) (@cicd)', () => {
+test.describe('Edit Profile — Dota tab positions (new layered modal)', () => {
   test('user can change a Dota position and have it persist + reflect on re-open', async ({
     page,
     loginAsUser,

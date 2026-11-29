@@ -2,7 +2,7 @@
 
 import { expect, getTournamentByKey, test } from '../../fixtures';
 
-test.describe('Tournament detail on mobile (@cicd)', () => {
+test.describe('Tournament detail on mobile', () => {
   let tournamentPk: number;
 
   test.beforeAll(async ({ browser }) => {
@@ -64,7 +64,7 @@ test.describe('Tournament detail on mobile (@cicd)', () => {
     ).toBeVisible();
   });
 
-  test('?modal=captains deep-link opens the Choose Captains dialog', async ({
+  test('@cicd ?modal=captains deep-link opens the Choose Captains dialog', async ({
     page,
   }) => {
     // ?modal=captains is bookmarkable — opens the dialog without clicking the in-page trigger.

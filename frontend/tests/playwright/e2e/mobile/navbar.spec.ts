@@ -4,7 +4,7 @@ import { expect, test } from '../../fixtures';
 
 const MOBILE_TOGGLE = '[data-testid="mobileNavToggle"]';
 
-test.describe('Mobile navbar (@cicd)', () => {
+test.describe('Mobile navbar', () => {
   test('renders without horizontal overflow on home', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator(MOBILE_TOGGLE)).toBeVisible();

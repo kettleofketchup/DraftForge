@@ -31,7 +31,7 @@ const thisName = `Playwright Tournament ${dateYYYYMMDD}`;
 const editedName = `Playwright Tournament Edited ${date2YYYYMMDD}`;
 const completedBracketTest = 'Completed Bracket Test';
 
-test.describe('Tournaments - create (@cicd)', () => {
+test.describe('Tournaments - create (e2e)', () => {
   test.beforeEach(async ({ page, loginAdmin }) => {
     // Login as admin and navigate to tournaments page
     await loginAdmin();

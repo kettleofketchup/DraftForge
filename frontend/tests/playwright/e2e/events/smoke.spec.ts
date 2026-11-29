@@ -98,7 +98,7 @@ test.describe('Events - List Page (@cicd)', () => {
   });
 });
 
-test.describe('Events - Detail Page (@cicd)', () => {
+test.describe('Events - Detail Page', () => {
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     eventInfo = await getEventsTestData(context);
@@ -191,7 +191,7 @@ test.describe('Events - Detail Page (@cicd)', () => {
   });
 });
 
-test.describe('Events - Signup Flow (@cicd)', () => {
+test.describe('Events - Signup Flow', () => {
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     eventInfo = await getEventsTestData(context);

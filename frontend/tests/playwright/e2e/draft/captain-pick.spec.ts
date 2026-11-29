@@ -22,7 +22,7 @@ import { API_URL } from '../../fixtures/base-url';
 let tournamentPk: number;
 let captainPk: number;
 
-test.describe('Captain Draft Pick (@cicd)', () => {
+test.describe('Captain Draft Pick', () => {
   test.beforeAll(async ({ browser }) => {
     // Get tournament info from test config
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -84,7 +84,7 @@ test.describe('Captain Draft Pick (@cicd)', () => {
       );
     });
 
-    test('should show notification badge on user avatar when captain has active turn', async ({
+    test('@cicd should show notification badge on user avatar when captain has active turn', async ({
       page,
       loginAsUser,
     }) => {

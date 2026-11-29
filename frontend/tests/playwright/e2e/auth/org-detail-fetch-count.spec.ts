@@ -43,9 +43,9 @@ async function forEachRole(
   );
 }
 
-test.describe('Org detail fetch count (8 roles + anonymous in parallel) (@cicd)', () => {
+test.describe('Org detail fetch count (8 roles + anonymous in parallel)', () => {
   for (const query of ['', '?tab=events', '?tab=users']) {
-    test(`one org-detail fetch per load (/organizations/${AUTH_MATRIX_ORG_PK}${query})`, async ({
+    test(`${query === '?tab=users' ? '@cicd ' : ''}one org-detail fetch per load (/organizations/${AUTH_MATRIX_ORG_PK}${query})`, async ({
       roleContexts,
     }) => {
       await forEachRole(roleContexts, async (role, page) => {
@@ -57,7 +57,7 @@ test.describe('Org detail fetch count (8 roles + anonymous in parallel) (@cicd)'
     });
   }
 
-  test('switching tabs does not refetch org detail', async ({
+  test('@cicd switching tabs does not refetch org detail', async ({
     roleContexts,
   }) => {
     await forEachRole(roleContexts, async (role, page) => {

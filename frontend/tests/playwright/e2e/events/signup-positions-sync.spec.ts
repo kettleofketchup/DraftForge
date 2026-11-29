@@ -81,7 +81,7 @@ async function closeDialog(page: Page): Promise<void> {
   await expect(page.getByRole('dialog')).toBeHidden();
 }
 
-test('@cicd positions edited in the signup modal reach Edit Profile without a reload', async ({
+test('positions edited in the signup modal reach Edit Profile without a reload', async ({
   context,
   page,
 }) => {

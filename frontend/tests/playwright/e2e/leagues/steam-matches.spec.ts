@@ -14,7 +14,7 @@ import { expect, getFirstLeague, LeaguePage, test } from '../../fixtures';
 // Will be set dynamically in beforeAll
 let testLeagueId: number;
 
-test.describe('League Steam Matches (@cicd)', () => {
+test.describe('League Steam Matches (e2e)', () => {
   test.beforeAll(async ({ browser }) => {
     // Get the first available league dynamically
     const context = await browser.newContext({ ignoreHTTPSErrors: true });

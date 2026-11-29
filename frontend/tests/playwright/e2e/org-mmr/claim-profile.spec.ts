@@ -62,8 +62,8 @@ async function searchForUser(
   await page.waitForTimeout(800);
 }
 
-test.describe('Claim Profile Feature (@cicd)', () => {
-  test('user_claimer sees claim button for claimable_profile', async ({
+test.describe('Claim Profile Feature', () => {
+  test('@cicd user_claimer sees claim button for claimable_profile', async ({
     page,
     context,
     loginUserClaimer,
@@ -145,7 +145,7 @@ test.describe('Claim Profile Feature (@cicd)', () => {
     }
   });
 
-  test('clicking claim button opens PlayerModal with claim action', async ({
+  test('@cicd clicking claim button opens PlayerModal with claim action', async ({
     page,
     context,
     loginUserClaimer,

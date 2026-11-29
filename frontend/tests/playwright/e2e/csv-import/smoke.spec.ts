@@ -147,7 +147,7 @@ test.describe('CSV Import - Org (@cicd)', () => {
   });
 });
 
-test.describe('CSV Import - Tournament (@cicd)', () => {
+test.describe('CSV Import - Tournament', () => {
   test.beforeAll(async ({ browser }) => {
     // Reuse the orgPk/tournamentPk from the org describe block
     // If running independently, need to fetch again
@@ -193,7 +193,9 @@ test.describe('CSV Import - Tournament (@cicd)', () => {
     });
   });
 
-  test('imports CSV with team names into tournament', async ({ page }) => {
+  test('@cicd imports CSV with team names into tournament', async ({
+    page,
+  }) => {
     await visitAndWaitForHydration(
       page,
       `/tournament/${tournamentPk}/?tab=players`,

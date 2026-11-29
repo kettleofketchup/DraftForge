@@ -21,7 +21,7 @@ const EDITED_LEAGUE_NAME = `Playwright Test League ${Date.now()}`;
 const TEST_PRIZE_POOL = '$5,000';
 const TEST_DESCRIPTION = 'Updated description from Playwright test';
 
-test.describe('League Page - Edit Modal (@cicd)', () => {
+test.describe('League Page - Edit Modal (e2e)', () => {
   test.beforeAll(async ({ browser }) => {
     // Get the first available league dynamically
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -158,7 +158,7 @@ test.describe('League Page - Edit Modal (@cicd)', () => {
   });
 });
 
-test.describe('League Page - Edit Modal Accessibility (@cicd)', () => {
+test.describe('League Page - Edit Modal Accessibility (e2e)', () => {
   test.beforeAll(async ({ browser }) => {
     // Ensure testLeagueId is set (in case tests run in parallel)
     if (!testLeagueId) {

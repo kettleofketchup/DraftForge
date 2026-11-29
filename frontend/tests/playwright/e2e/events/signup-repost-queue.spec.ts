@@ -57,7 +57,7 @@ async function openSchedule(page: Page, eventId: number) {
   ).toContainText(signup.status === 'ready' ? 'Ready' : 'Pending');
 }
 
-test.describe('Signup repost queue safety (@cicd)', () => {
+test.describe('Signup repost queue safety', () => {
   for (const status of [200, 409]) {
     test(`uncertain first delivery requires confirmation before queue response ${status}`, async ({
       context,

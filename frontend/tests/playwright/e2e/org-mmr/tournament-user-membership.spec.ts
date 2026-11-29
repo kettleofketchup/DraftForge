@@ -121,7 +121,7 @@ async function findUserNotInTournament(
   return userNotInTournament || null;
 }
 
-test.describe('Organization-Scoped MMR - Tournament User Membership (@cicd)', () => {
+test.describe('Organization-Scoped MMR - Tournament User Membership', () => {
   test('adding user to tournament creates OrgUser and LeagueUser records', async ({
     page,
     context,

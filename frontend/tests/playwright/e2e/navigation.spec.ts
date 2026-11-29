@@ -5,7 +5,7 @@ import {
   visitAndWaitForHydration,
 } from '../fixtures';
 
-test.describe('Navigation and Basic Functionality (@cicd)', () => {
+test.describe('Navigation and Basic Functionality', () => {
   test.beforeEach(async ({ page }) => {
     // Visit the home page and wait for React hydration before each test
     await visitAndWaitForHydration(page, '/');
@@ -84,7 +84,9 @@ test.describe('Navigation and Basic Functionality (@cicd)', () => {
     }
   });
 
-  test('does not link to the users page from the navbar', async ({ page }) => {
+  test('@cicd does not link to the users page from the navbar', async ({
+    page,
+  }) => {
     await expect(page.locator('a[href="/users"]')).toHaveCount(0);
   });
 

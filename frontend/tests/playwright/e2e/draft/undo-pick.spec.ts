@@ -20,7 +20,7 @@ import {
 // Tournament PK fetched in beforeAll
 let tournamentPk: number;
 
-test.describe('Undo Pick (@cicd)', () => {
+test.describe('Undo Pick', () => {
   test.beforeAll(async ({ browser }) => {
     // Get tournament PK dynamically instead of hardcoding
     const context = await browser.newContext({ ignoreHTTPSErrors: true });

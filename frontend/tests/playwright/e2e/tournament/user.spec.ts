@@ -12,7 +12,7 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-test.describe('Tournament API: User (@cicd)', () => {
+test.describe('Tournament API: User', () => {
   test.beforeEach(async ({ loginAdmin, page }) => {
     // Login as admin before each test
     await loginAdmin();

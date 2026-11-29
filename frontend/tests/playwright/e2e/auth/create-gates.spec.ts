@@ -189,7 +189,7 @@ async function assertGateAcrossRoles(
   );
 }
 
-test.describe('Create-action permission matrix (all roles in parallel) (@cicd)', () => {
+test.describe('Create-action permission matrix (all roles in parallel)', () => {
   test('Create Organization button visibility', async ({ roleContexts }) => {
     await assertGateAcrossRoles(
       roleContexts,

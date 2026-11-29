@@ -51,7 +51,7 @@ async function createClaimRequest(context: {
   return data.claim_request;
 }
 
-test.describe('Admin Claims Approval (@cicd)', () => {
+test.describe('Admin Claims Approval', () => {
   test('org admin can approve a pending claim', async ({
     page,
     context,
@@ -115,7 +115,7 @@ test.describe('Admin Claims Approval (@cicd)', () => {
     ).toBeLessThanOrEqual(390);
   });
 
-  test('org admin can reject a claim with reason', async ({
+  test('@cicd org admin can reject a claim with reason', async ({
     page,
     context,
     loginOrgAdmin,

@@ -145,13 +145,15 @@ const SCENARIOS = [
   { loggedIn: true, preview: true, locale: 'es' },
 ] as const;
 
-test.describe('Navbar width sweep (#252) (@cicd)', () => {
+test.describe('Navbar width sweep (#252)', () => {
   for (const scenario of SCENARIOS) {
     const name = `${scenario.loggedIn ? 'logged-in' : 'logged-out'} ${
       scenario.preview ? 'with' : 'without'
     } preview logins (${scenario.locale})`;
 
-    test(`no navbar items overlap: ${name}`, async ({ browser }) => {
+    test(`${scenario.locale === 'es' ? '@cicd ' : ''}no navbar items overlap: ${name}`, async ({
+      browser,
+    }) => {
       test.setTimeout(120_000);
       const { context, page } = await openNavbar(browser, scenario);
       const failures: string[] = [];

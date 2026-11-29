@@ -20,7 +20,7 @@ import {
 // Tournament PK fetched in beforeAll
 let tournamentPk: number;
 
-test.describe('Bracket Generation and Winner Advancement (@cicd)', () => {
+test.describe('Bracket Generation and Winner Advancement (e2e)', () => {
   test.beforeAll(async ({ browser }) => {
     // Get the tournament pk for the pending bracket test scenario
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
