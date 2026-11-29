@@ -1,0 +1,1 @@
+- Secondary buttons, brand selects and dialog panels no longer lose part of their outline when they sit against the edge of a scrolling sheet, dialog or list. The sign-up history sheet also keeps its focus rings fully visible.

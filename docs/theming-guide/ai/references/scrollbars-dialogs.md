@@ -50,6 +50,22 @@ The Radix Viewport IS the scrolling element (per [radix-ui/primitives scroll-are
 
 This sits the scrollbar flush against the dialog's inner edge without chopping content horizontally.
 
+## Edge clipping: borders, rings and shadows
+
+A scroll container (`<ScrollArea>` viewport, `overflow-y-auto`, `overflow-hidden` on `<DialogContent>`) clips everything painted outside its children's boxes. Tailwind `ring-*` and `shadow-*` are box-shadows painted *outside* the element, so a control flush against the container's edge loses that side.
+
+- **Control outlines use `inset-ring`, never `ring-1`.** `brandSecondary`, `BrandSelectTrigger` and `brandDialogPanel` draw their hairline with `inset-ring inset-ring-<color>`, which paints inside the box and can't be clipped. Outer `ring-*` is for transient states (focus, selected, open).
+- **Scroll bodies holding controls use `scroll-gutter`** (`app.css`): `-m-1 p-1`, so outer focus rings fit inside the clip and the content doesn't move.
+
+```tsx
+// ✗ border lost on the side touching the scroller
+<button className="ring-1 ring-primary/70">…</button>
+// ✓
+<button className="inset-ring inset-ring-primary/70">…</button>
+
+<div className="scroll-gutter min-h-0 flex-1 overflow-y-auto">…</div>
+```
+
 ## Severity & review
 
 Form-heavy `<DialogContent>` with a `<ScrollArea>` (or any flex-scroll child) but no `overflow-hidden` is a `block` finding. Symptoms reviewers will see:
