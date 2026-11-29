@@ -114,7 +114,9 @@ test.describe('League Page - Tab Navigation (e2e)', () => {
     await leaguePage.assertTabActive('tournaments');
   });
 
-  test('should handle browser back/forward navigation', async ({ page }) => {
+  test('@cicd should handle browser back/forward navigation', async ({
+    page,
+  }) => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 

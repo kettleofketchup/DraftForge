@@ -14,6 +14,7 @@ import { Button } from '~/components/ui/button';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useUserStore } from '~/store/userStore';
 
 export const TASK_PERMISSION_KEYS: Record<string, string[]> = {
@@ -124,6 +125,7 @@ export function TaskScheduleSection({
   const queryClient = useQueryClient();
   const currentUser = useUserStore((state) => state.currentUser);
   const [confirmTask, setConfirmTask] = useState<TaskEntry | null>(null);
+  const fireOpener = useDialogOpener(confirmTask !== null);
   // Site staff can always fire, plus explicit isAdmin prop
   const canFire = isAdmin || currentUser?.is_staff || currentUser?.is_superuser;
 
@@ -312,6 +314,7 @@ export function TaskScheduleSection({
                       variant="ghost"
                       size="sm"
                       className="h-7 w-7 p-0"
+                      {...fireOpener(confirmTask?.task === task.task)}
                       onClick={() => setConfirmTask(task)}
                       disabled={fireMutation.isPending}
                       title={

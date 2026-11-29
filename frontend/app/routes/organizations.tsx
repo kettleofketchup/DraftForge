@@ -9,6 +9,7 @@ import type { OrganizationType } from '~/components/organization/schemas';
 import { PrimaryButton } from '~/components/ui/buttons';
 import { Card, CardContent, CardHeader } from '~/components/ui/card';
 import { useDiscordConnectResult } from '~/features/discord-connect';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useIsLoggedIn } from '~/hooks/usePermissions';
 import { generateMeta } from '~/lib/seo';
 
@@ -68,6 +69,7 @@ export default function OrganizationsPage() {
   const { organizations, isLoading } = useOrganizations();
   const isLoggedIn = useIsLoggedIn();
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const createOpener = useDialogOpener(createModalOpen);
   useDiscordConnectResult();
 
   const renderOrganizationGrid = () => {
@@ -100,6 +102,7 @@ export default function OrganizationsPage() {
         </div>
         {isLoggedIn && (
           <PrimaryButton
+            {...createOpener()}
             onClick={() => setCreateModalOpen(true)}
             className="w-full sm:w-auto"
             data-testid="create-organization-button"

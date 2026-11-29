@@ -3,6 +3,7 @@ import datetime
 import re
 from collections.abc import Collection, Sequence
 from datetime import timedelta
+from enum import Enum
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -17,7 +18,12 @@ from discordbot.models import DiscordEvent, DiscordMessageLog
 from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
 from events.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
-from events.capacity import has_free_seat, lock_event, seat_holding_statuses
+from events.capacity import (
+    count_seats,
+    has_free_seat,
+    lock_event,
+    seat_holding_statuses,
+)
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
     EVENT_RESTART_TRANSITIONS,
@@ -50,11 +56,18 @@ from events.eligibility import (
     stamp_eligibility,
     validate_friend_id,
 )
-from events.ledger import SignupActor, record_signup_change, snapshot
+from events.ledger import (
+    SignupActor,
+    latest_restorable_withdrawal,
+    record_signup_change,
+    require_staff_reason,
+    snapshot,
+)
 from events.line import (
     forfeits_on_withdraw,
     restamp_to_back,
     restamps_on_switch,
+    restore_place,
     start_first_fields,
     waitlist_rank,
 )
@@ -70,6 +83,12 @@ from events.models import (
     ReadyCheck,
     SignupLedgerEntry,
     TournamentTemplateMixin,
+)
+from events.overrides import (
+    OverrideRequired,
+    Violation,
+    check_overrides,
+    org_override_settings,
 )
 from events.ready_check_constants import (
     DROPPED_SIGNUP_MESSAGE,
@@ -198,26 +217,8 @@ def _create_action(
     return SignupAction.SIGNED_UP
 
 
-@transaction.atomic
-def _create_signup(
-    event: Event,
-    user: CustomUser,
-    event_team: EventTeam | None = None,
-    *,
-    actor: SignupActor,
-    for_staff_placement: bool = False,
-    reason: str = "",
-) -> EventSignup:
-    """Internal: create a signup, or bring the user's CANCELLED, REJECTED or
-    TENTATIVE row back in place, with no state check.
-
-    Handles waitlist placement, auto-approve / auto-confirm, the line rules,
-    tournament addition, and notify hooks. State authorization is the caller's job.
-
-    INVARIANT: invalidate_after_commit MUST be registered before any transaction.on_commit
-    notify hook. Notify handlers may re-query, and reading through a stale cache would
-    re-warm it with stale data.
-    """
+def _existing_signup_or_refuse(event: Event, user: CustomUser) -> EventSignup | None:
+    """The user's returnable signup on the event, or None; raise if it can't return."""
     existing = (
         EventSignup.objects.nocache()
         .select_related("user__base_profile")
@@ -238,7 +239,30 @@ def _create_signup(
             raise ValueError(DROPPED_SIGNUP_MESSAGE)
         if existing.status not in _RETURNABLE_STATUSES:
             raise ValueError("User has already signed up for this event.")
+    return existing
 
+
+@transaction.atomic
+def _create_signup(
+    event: Event,
+    user: CustomUser,
+    event_team: EventTeam | None = None,
+    *,
+    actor: SignupActor,
+    for_staff_placement: bool = False,
+    reason: str = "",
+) -> EventSignup:
+    """Internal: create a signup, or bring the user's CANCELLED, REJECTED or
+    TENTATIVE row back in place, with no state check.
+
+    Handles waitlist placement, auto-approve / auto-confirm, the line rules,
+    tournament addition, and notify hooks. State authorization is the caller's job.
+
+    INVARIANT: invalidate_after_commit MUST be registered before any transaction.on_commit
+    notify hook. Notify handlers may re-query, and reading through a stale cache would
+    re-warm it with stale data.
+    """
+    existing = _existing_signup_or_refuse(event, user)
     action = _create_action(existing, for_staff_placement=for_staff_placement)
     signup_type = SignupType.TEAM if event_team else SignupType.USER
     result = evaluate_signup(event, user, for_staff_placement=for_staff_placement)
@@ -718,6 +742,16 @@ def staff_add_signup(
     """Staff-path signup. Allowed during SIGNUPS_OPEN or ROLL_CALL."""
     if event.state not in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):
         raise ValueError(NOT_ACCEPTING_MESSAGE)
+    _existing_signup_or_refuse(event, user)
+    reason = require_staff_reason(
+        event_id=event.pk,
+        policy=event.staff_reason_policy,
+        actor=actor,
+        subject_id=user.pk,
+        action=SignupAction.STAFF_ADDED,
+        from_status=None,
+        reason=reason,
+    )
     # Admin-added users join the organization so per-org data (MMR, history)
     # has somewhere to live before they're approved.
     if event.organization_id:
@@ -756,6 +790,24 @@ def _reread_signup(signup: EventSignup) -> None:
     )
 
 
+def _require_reason(
+    signup: EventSignup,
+    *,
+    actor: SignupActor,
+    action: SignupAction,
+    reason: str,
+) -> str:
+    return require_staff_reason(
+        event_id=signup.event_id,
+        policy=signup.event.staff_reason_policy,
+        actor=actor,
+        subject_id=signup.user_id,
+        action=action,
+        from_status=signup.status,
+        reason=reason,
+    )
+
+
 def _record_leaf(
     signup: EventSignup,
     *,
@@ -768,6 +820,7 @@ def _record_leaf(
     reason: str = "",
     rules_overridden: Sequence[str] = (),
     correlation_id: str = "",
+    caused_by: SignupLedgerEntry | None = None,
 ) -> SignupLedgerEntry:
     return record_signup_change(
         event=event,
@@ -779,21 +832,28 @@ def _record_leaf(
         after=after or snapshot(signup, extra=extra),
         reason=reason,
         rules_overridden=rules_overridden,
+        caused_by=caused_by,
         correlation_id=correlation_id,
     )
 
 
 @transaction.atomic
 def approve_signup(
-    signup: EventSignup, mmr_override: int | None = None, *, actor: SignupActor
+    signup: EventSignup,
+    mmr_override: int | None = None,
+    *,
+    actor: SignupActor,
+    reason: str = "",
 ) -> EventSignup:
     """Approve a signup, optionally setting the user's MMR."""
+    lock_event(signup.event)
     _reread_signup(signup)
     if signup.status not in APPROVABLE_STATUSES:
         raise ValueError(f"Cannot approve signup in '{signup.status}' status.")
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.APPROVED, reason=reason
+    )
     in_roll_call = signup.event.state == EventState.ROLL_CALL
-    if in_roll_call:
-        lock_event(signup.event)
     before = _ranked_snapshot(signup)
     extra: dict[str, Any] | None = None
 
@@ -825,6 +885,7 @@ def approve_signup(
         action=SignupAction.APPROVED,
         before=before,
         extra=extra,
+        reason=reason,
     )
     if in_roll_call:
         enrol_signup_if_live(signup, actor=actor)
@@ -834,10 +895,15 @@ def approve_signup(
 
 
 @transaction.atomic
-def reject_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
+def reject_signup(
+    signup: EventSignup, *, actor: SignupActor, reason: str = ""
+) -> EventSignup:
     _reread_signup(signup)
     if signup.status in REMOVED_SIGNUP_STATUSES:
         raise ValueError(f"Cannot reject signup in '{signup.status}' status.")
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.REJECTED, reason=reason
+    )
     before = _ranked_snapshot(signup)
     prior_status = signup.status
     signup.status = SignupStatus.REJECTED
@@ -850,6 +916,7 @@ def reject_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
         actor=actor,
         action=SignupAction.REJECTED,
         before=before,
+        reason=reason,
     )
     if prior_status in seat_holding_statuses(signup.event):
         _promote_from_waitlist(signup.event, cause=entry)
@@ -864,6 +931,7 @@ def confirm_signup(
     *,
     actor: SignupActor,
     reason: str = "",
+    fallback_reason: str = "",
     rules_overridden: Sequence[str] = (),
     correlation_id: str = "",
 ) -> EventSignup:
@@ -871,6 +939,9 @@ def confirm_signup(
     _reread_signup(signup)
     if signup.status != SignupStatus.APPROVED:
         raise ValueError("Only approved signups can be confirmed.")
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.CONFIRMED, reason=reason
+    )
     before = snapshot(signup)
     signup.status = SignupStatus.CONFIRMED
     signup.save(update_fields=["status", "updated_at"])
@@ -881,7 +952,7 @@ def confirm_signup(
         actor=actor,
         action=SignupAction.CONFIRMED,
         before=before,
-        reason=reason,
+        reason=reason or fallback_reason,
         rules_overridden=rules_overridden,
         correlation_id=correlation_id,
     )
@@ -890,9 +961,13 @@ def confirm_signup(
     return signup
 
 
-def _withdraw(signup: EventSignup, *, by_member: bool) -> str:
+def _check_withdrawable(signup: EventSignup) -> None:
     if signup.status in REMOVED_SIGNUP_STATUSES:
         raise ValueError(f"Cannot cancel signup in '{signup.status}' status.")
+
+
+def _withdraw(signup: EventSignup, *, by_member: bool) -> str:
+    _check_withdrawable(signup)
     prior_status = signup.status
     signup.status = SignupStatus.CANCELLED
     signup.waitlist_position = None
@@ -917,8 +992,14 @@ def _withdraw(signup: EventSignup, *, by_member: bool) -> str:
 
 
 @transaction.atomic
-def cancel_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
+def cancel_signup(
+    signup: EventSignup, *, actor: SignupActor, reason: str = ""
+) -> EventSignup:
     _reread_signup(signup)
+    _check_withdrawable(signup)
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.WITHDREW, reason=reason
+    )
     before = _ranked_snapshot(signup)
     prior_status = _withdraw(signup, by_member=_by_member(actor))
     entry = _record_leaf(
@@ -927,6 +1008,7 @@ def cancel_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
         actor=actor,
         action=SignupAction.WITHDREW,
         before=before,
+        reason=reason,
     )
     if prior_status in seat_holding_statuses(signup.event):
         _promote_from_waitlist(signup.event, cause=entry)
@@ -1025,11 +1107,16 @@ def _rank_among(
 
 
 @transaction.atomic
-def unconfirm_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
+def unconfirm_signup(
+    signup: EventSignup, *, actor: SignupActor, reason: str = ""
+) -> EventSignup:
     """Revert a confirmed signup back to approved (e.g., during roll call adjustments)."""
     _reread_signup(signup)
     if signup.status != SignupStatus.CONFIRMED:
         raise ValueError("Only confirmed signups can be unconfirmed.")
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.UNCONFIRMED, reason=reason
+    )
     check = None
     if signup.event.state == EventState.ROLL_CALL:
         check = live_ready_check(lock_event(signup.event), lock=True)
@@ -1049,6 +1136,7 @@ def unconfirm_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
         actor=actor,
         action=SignupAction.UNCONFIRMED,
         before=before,
+        reason=reason,
         correlation_id=f"rc{check.pk}:unconfirm" if check is not None else "",
     )
     invalidate_after_commit(signup, signup.event)
@@ -1057,12 +1145,17 @@ def unconfirm_signup(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
 
 
 @transaction.atomic
-def demote_to_waitlist(signup: EventSignup, *, actor: SignupActor) -> EventSignup:
+def demote_to_waitlist(
+    signup: EventSignup, *, actor: SignupActor, reason: str = ""
+) -> EventSignup:
     """Move an active signup to the end of the waitlist. Staff fill the freed
     seat by hand; nobody is promoted."""
     _reread_signup(signup)
     if signup.status in (*REMOVED_SIGNUP_STATUSES, SignupStatus.WAITLISTED):
         raise ValueError(f"Cannot demote signup in '{signup.status}' status.")
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.DEMOTED, reason=reason
+    )
     lock_event(signup.event)
     before = snapshot(signup, waitlist_rank=None)
     signup.status = SignupStatus.WAITLISTED
@@ -1077,6 +1170,7 @@ def demote_to_waitlist(signup: EventSignup, *, actor: SignupActor) -> EventSignu
         action=SignupAction.DEMOTED,
         before=before,
         after=_ranked_snapshot(signup),
+        reason=reason,
     )
     invalidate_after_commit(signup, signup.event)
     transaction.on_commit(lambda: notify_signup_changed(signup.event))
@@ -1085,7 +1179,11 @@ def demote_to_waitlist(signup: EventSignup, *, actor: SignupActor) -> EventSignu
 
 @transaction.atomic
 def reinstate_signup(
-    signup: EventSignup, *, actor: SignupActor, for_staff_placement: bool = True
+    signup: EventSignup,
+    *,
+    actor: SignupActor,
+    for_staff_placement: bool = True,
+    reason: str = "",
 ) -> EventSignup:
     """Bring a removed signup back into the active list.
 
@@ -1097,6 +1195,10 @@ def reinstate_signup(
                       can re-confirm without leaving the rollcall screen.
     DROPPED is reinstated like CANCELLED, by staff only; a DROPPED entry in
     the live ready check becomes EXCUSED.
+    Staff reinstate with withdrawal history delegates to ``void_withdrawal``
+    when the restore fits under capacity. Otherwise, while signups are open
+    it falls back to the plain reinstate (waitlisted when full); in roll call
+    it refuses, because only an explicit void may seat over capacity.
     """
     _reread_signup(signup)
     event = signup.event
@@ -1111,6 +1213,14 @@ def reinstate_signup(
             raise ValueError(
                 "Only removed or rejected signups can be reinstated during roll call."
             )
+        delegate = _void_delegation(signup, for_staff_placement=for_staff_placement)
+        if delegate == _VoidDelegation.OVER_CAPACITY:
+            raise ValueError(RESTORE_OVER_CAPACITY_MESSAGE)
+        if delegate == _VoidDelegation.VOID:
+            return void_withdrawal(signup, actor=actor, reason=reason)
+        reason = _require_reason(
+            signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
+        )
         before = _ranked_snapshot(signup)
         locked = lock_event(event)
         check = live_ready_check(locked, lock=True)
@@ -1139,7 +1249,9 @@ def reinstate_signup(
             check.entries.filter(
                 signup_id=signup.pk, state=ReadyCheckEntryState.DROPPED
             ).update(state=ReadyCheckEntryState.EXCUSED)
-        _record_reinstated(signup, before, event=event, actor=actor, check=check)
+        _record_reinstated(
+            signup, before, event=event, actor=actor, check=check, reason=reason
+        )
         enrol_signup_if_live(signup, actor=actor)
         invalidate_after_commit(signup, event)
         transaction.on_commit(lambda: notify_signup_changed(event))
@@ -1149,6 +1261,14 @@ def reinstate_signup(
         raise ValueError("Only cancelled signups can be reinstated.")
     if event.state != "signups_open":
         raise ValueError(NOT_ACCEPTING_MESSAGE)
+    if (
+        _void_delegation(signup, for_staff_placement=for_staff_placement)
+        == _VoidDelegation.VOID
+    ):
+        return void_withdrawal(signup, actor=actor, reason=reason)
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
+    )
     before = _ranked_snapshot(signup)
     locked = lock_event(event)
     result = evaluate_signup(
@@ -1177,7 +1297,9 @@ def reinstate_signup(
             "updated_at",
         ]
     )
-    _record_reinstated(signup, before, event=locked, actor=actor, check=None)
+    _record_reinstated(
+        signup, before, event=locked, actor=actor, check=None, reason=reason
+    )
     invalidate_after_commit(signup, event)
     transaction.on_commit(lambda: notify_signup_changed(event))
     return signup
@@ -1210,6 +1332,7 @@ def _record_reinstated(
     event: Event,
     actor: SignupActor,
     check: ReadyCheck | None,
+    reason: str,
 ) -> None:
     _record_leaf(
         signup,
@@ -1218,8 +1341,195 @@ def _record_reinstated(
         action=SignupAction.REINSTATED,
         before=before,
         after=_ranked_snapshot(signup),
+        reason=reason,
         correlation_id=f"rc{check.pk}:reinstate" if check is not None else "",
     )
+
+
+VOID_NOT_REMOVED_MESSAGE = "Only withdrawn or rejected signups can be voided."
+VOID_NO_HISTORY_MESSAGE = "This withdrawal has no recorded place to restore."
+VOIDABLE_STATUSES: frozenset[str] = frozenset(
+    {SignupStatus.CANCELLED, SignupStatus.REJECTED}
+)
+VOIDABLE_EVENT_STATES: frozenset[str] = frozenset(
+    {EventState.SIGNUPS_OPEN, EventState.ROLL_CALL}
+)
+VOID_OVER_CAPACITY_MESSAGE = (
+    "Event is at capacity; restoring seats this member over capacity."
+)
+RESTORE_OVER_CAPACITY_MESSAGE = (
+    "Event is at capacity; use Void withdrawal to restore this member over capacity."
+)
+_STAFF_SEATED_STATUSES: frozenset[str] = frozenset(
+    {SignupStatus.APPROVED, SignupStatus.CONFIRMED}
+)
+
+
+def _over_capacity_violation(event: Event) -> Violation:
+    return Violation(
+        code="over_capacity",
+        rule="capacity",
+        category="seating",
+        message=VOID_OVER_CAPACITY_MESSAGE,
+        params={"capacity": event.max_players, "seated": count_seats(event)},
+    )
+
+
+def _void_violations(event: Event, snap: SignupSnapshot) -> list[Violation]:
+    if snap.status in seat_holding_statuses(event) and not has_free_seat(event):
+        return [_over_capacity_violation(event)]
+    return []
+
+
+def _check_void_overrides(
+    signup: EventSignup,
+    event: Event,
+    snap: SignupSnapshot,
+    *,
+    acknowledged_codes: Collection[str],
+    reason: str,
+) -> list[str]:
+    try:
+        return check_overrides(
+            _void_violations(event, snap),
+            org_settings=org_override_settings(event.organization_id),
+            acknowledged=acknowledged_codes,
+            reason=reason,
+        )
+    except OverrideRequired as exc:
+        log.info(
+            "void_override_required",
+            system="events",
+            subsystem="void",
+            signup_id=signup.pk,
+            event_id=event.pk,
+            codes=[v.code for v in exc.violations],
+            blocked=exc.blocked,
+        )
+        raise
+
+
+def _restored_eligibility(signup: EventSignup, event: Event) -> list[str]:
+    if signup.status in _STAFF_SEATED_STATUSES:
+        return clear_eligibility(signup)
+    return stamp_eligibility(
+        signup, evaluate_signup(event, signup.user, for_staff_placement=True)
+    )
+
+
+class _VoidDelegation(Enum):
+    NONE = "none"
+    VOID = "void"
+    OVER_CAPACITY = "over_capacity"
+
+
+def _void_delegation(
+    signup: EventSignup, *, for_staff_placement: bool
+) -> _VoidDelegation:
+    if not for_staff_placement:
+        return _VoidDelegation.NONE
+    locked = lock_event(signup.event)
+    voided = latest_restorable_withdrawal(signup)
+    if voided is None:
+        return _VoidDelegation.NONE
+    if _void_violations(locked, SignupSnapshot.model_validate(voided.before)):
+        return _VoidDelegation.OVER_CAPACITY
+    return _VoidDelegation.VOID
+
+
+def _voided_extra(voided: SignupLedgerEntry) -> dict[str, Any]:
+    carried = {
+        key: value
+        for key, value in ((voided.before or {}).get("extra") or {}).items()
+        if key != "staff_power"
+    }
+    return {**carried, "voided_entry_id": voided.pk}
+
+
+@transaction.atomic
+def void_withdrawal(
+    signup: EventSignup,
+    *,
+    actor: SignupActor,
+    reason: str = "",
+    acknowledged_codes: Collection[str] = (),
+) -> EventSignup:
+    """Restore a removed signup to the exact place its latest withdrawal,
+    decline or rejection took it from."""
+    locked = lock_event(signup.event)
+    signup.refresh_from_db(
+        from_queryset=EventSignup.objects.select_for_update()
+        .nocache()
+        .select_related("event", "user__base_profile")
+    )
+    if locked.state not in VOIDABLE_EVENT_STATES:
+        raise ValueError(NOT_ACCEPTING_MESSAGE)
+    if signup.status not in VOIDABLE_STATUSES:
+        raise ValueError(VOID_NOT_REMOVED_MESSAGE)
+    voided = latest_restorable_withdrawal(signup)
+    if voided is None:
+        raise ValueError(VOID_NO_HISTORY_MESSAGE)
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.VOIDED_WITHDRAWAL, reason=reason
+    )
+    before = _ranked_snapshot(signup)
+    snap = SignupSnapshot.model_validate(voided.before)
+    overridden = _check_void_overrides(
+        signup, locked, snap, acknowledged_codes=acknowledged_codes, reason=reason
+    )
+    check = live_ready_check(locked, lock=True)
+
+    restore_place(signup, snap)
+    signup.waitlist_position = (
+        _next_waitlist_position(locked)
+        if signup.status == SignupStatus.WAITLISTED
+        else None
+    )
+    eligibility = _restored_eligibility(signup, locked)
+    signup.save(update_fields=["waitlist_position", *eligibility, "updated_at"])
+    _roster_add_if_joins(signup)
+    if check is not None and signup.status in seat_holding_statuses(locked):
+        check.entries.filter(
+            signup_id=signup.pk, state=ReadyCheckEntryState.DROPPED
+        ).update(state=ReadyCheckEntryState.EXCUSED)
+
+    void_entry = _record_leaf(
+        signup,
+        event=locked,
+        actor=actor,
+        action=SignupAction.VOIDED_WITHDRAWAL,
+        before=before,
+        after=snapshot(
+            signup,
+            extra=_voided_extra(voided),
+            waitlist_rank=waitlist_rank(signup),
+        ),
+        reason=reason,
+        rules_overridden=overridden,
+        caused_by=voided,
+        correlation_id=f"rc{check.pk}:void" if check is not None else "",
+    )
+    enrol_signup_if_live(signup, actor=actor)
+    promoted = _promote_from_waitlist(locked, cause=void_entry)
+    if any(p.pk == signup.pk for p in promoted):
+        _reread_signup(signup)
+    invalidate_after_commit(signup, locked)
+    transaction.on_commit(lambda: notify_signup_changed(locked))
+    signup_id, event_id, voided_id = signup.pk, locked.pk, voided.pk
+    restored_status = str(snap.status)
+    transaction.on_commit(
+        lambda: log.info(
+            "signup_withdrawal_voided",
+            system="events",
+            subsystem="void",
+            signup_id=signup_id,
+            event_id=event_id,
+            voided_entry_id=voided_id,
+            restored_status=restored_status,
+            overridden=overridden,
+        )
+    )
+    return signup
 
 
 # ---------------------------------------------------------------------------

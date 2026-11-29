@@ -91,6 +91,13 @@ test.describe('Add Admin to Organization (@cicd)', () => {
     await resetOrgAdminTeam(context, orgPk);
   });
 
+  // Later specs log in as REGULAR_USER expecting a non-admin.
+  test.afterAll(async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    await resetOrgAdminTeam(context, orgPk);
+    await context.close();
+  });
+
   test('@cicd AddUserModal stays open when adding admin (nested dialog regression)', async ({
     page,
     loginOrgAdmin,

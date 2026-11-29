@@ -5,6 +5,7 @@ import { undoLastPick } from '~/components/api/api';
 import { WarningButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { TournamentType } from '~/index';
 import { hydrateTournament } from '~/lib/hydrateTournament';
 import { getLogger } from '~/lib/logger';
@@ -21,6 +22,7 @@ export const UndoPickButton: React.FC = () => {
   const canManage = useCanManageCurrentTournament();
   const [isLoading, setIsLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const confirmOpener = useDialogOpener(open);
 
   // Only staff can undo picks
   if (!canManage) return null;
@@ -68,6 +70,7 @@ export const UndoPickButton: React.FC = () => {
     <>
       <WarningButton
         loading={isLoading}
+        {...confirmOpener()}
         onClick={() => setOpen(true)}
         data-testid="undoPickButton"
       >

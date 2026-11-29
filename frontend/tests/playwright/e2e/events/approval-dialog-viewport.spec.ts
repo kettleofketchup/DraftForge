@@ -10,9 +10,14 @@ import {
   type EventInfo,
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
-import { postWithCsrf } from '../../fixtures/events';
+import {
+  CreatedEvents,
+  postWithCsrf,
+  tempEventName,
+} from '../../fixtures/events';
 
 let eventInfo: EventInfo;
+const created = new CreatedEvents();
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -31,6 +36,10 @@ test.describe('Events - approval dialog fits the viewport (@cicd)', () => {
     await loginEventAdmin(context);
   });
 
+  test.afterEach(async ({ browser }) => {
+    await created.flush(browser);
+  });
+
   for (const viewport of VIEWPORTS) {
     test(`approval actions stay on screen with the delta warning (${viewport.name})`, async ({
       context,
@@ -41,7 +50,7 @@ test.describe('Events - approval dialog fits the viewport (@cicd)', () => {
         `${API_URL}/events/?open_signups=true`,
         {
           organization: eventInfo.orgPk,
-          name: `Approval Viewport Event ${viewport.name}`,
+          name: tempEventName(`Approval Viewport Event ${viewport.name}`),
           description: 'Approval dialog viewport check',
           scheduled_at: new Date(Date.now() + 86400000).toISOString(),
           tournament_name: `Approval Viewport Tournament ${viewport.name}`,
@@ -52,6 +61,7 @@ test.describe('Events - approval dialog fits the viewport (@cicd)', () => {
       );
       expect(createResp.ok()).toBeTruthy();
       const event = await createResp.json();
+      created.add(event.id);
 
       await loginEventPlayer(context);
       const rsvpResp = await postWithCsrf(
