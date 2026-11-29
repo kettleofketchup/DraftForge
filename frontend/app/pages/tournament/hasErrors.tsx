@@ -170,7 +170,7 @@ export const hasErrors = () => {
       data-testid="incomplete-profiles-banner"
     >
       <CollapsibleTrigger
-        className="grid grid-cols-[auto_1fr_auto] items-center gap-3 w-full p-3 sm:p-4 text-error font-bold cursor-pointer min-h-11"
+        className="grid grid-cols-[auto_1fr_auto] items-center gap-3 w-full rounded-md p-3 sm:p-4 text-error font-bold cursor-pointer min-h-11"
         data-testid="incomplete-profiles-toggle"
         aria-label={open ? `Hide ${label}` : `Show ${label}`}
       >

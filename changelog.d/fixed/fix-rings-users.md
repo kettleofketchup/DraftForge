@@ -1,0 +1,1 @@
+- The organization links in a profile's Leagues tab show their whole keyboard focus outline instead of losing its sides.

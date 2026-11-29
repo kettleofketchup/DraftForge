@@ -102,7 +102,8 @@ export const brandErrorPrimary =
 // `border-b-<color>` accents) was removed so action buttons read clean and
 // consistent — no mix of bevelled and flat across a footer. A soft drop
 // shadow keeps the surface separated from the dialog; press feedback comes
-// from <Button>'s `active:scale-[0.95]` (button.tsx).
+// from <Button>'s `active:scale-[0.95]` and hover growth from its btn-surface
+// (button.tsx, app.css), which stays inside the clip host's room.
 export const buttonLift =
   'shadow-lg shadow-black/30 transition-all duration-75';
 
