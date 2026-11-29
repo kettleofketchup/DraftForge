@@ -211,7 +211,9 @@ def test_dir_mode_skips_a_missing_dir(
     assert not log.exists()
 
 
-@pytest.mark.parametrize("argv", [[], ["db"], ["dir"], ["dir", "a", "b"], ["x", "a"]])
+@pytest.mark.parametrize(
+    "argv", [[], ["db"], ["dir"], ["dir", "a", "b"], ["remapped", "a"], ["x", "a"]]
+)
 def test_bad_usage_exits_2(argv: list[str]) -> None:
     result = subprocess.run([str(SCRIPT), *argv], capture_output=True, text=True)
     assert result.returncode != 0
@@ -236,3 +238,31 @@ def test_real_dir_mode_gives_the_uid_write_on_the_tree(tmp_path: Path) -> None:
     assert "user:4242:rwx" in acl(media) and "user:4242:rwx" in acl(media / "sub")
     assert "user:4242:rw-" in acl(media / "sub" / "a.png")
     assert not any(line.startswith("user:4242") for line in acl(media.parent))
+
+
+@pytest.mark.parametrize(
+    ("security", "override", "code"),
+    [
+        (ROOTLESS, None, 0),
+        (ROOTFUL, None, 1),
+        (ROOTLESS, "", 1),
+        (ROOTLESS, str(os.getuid()), 1),
+        (ROOTFUL, "4242", 0),
+    ],
+)
+def test_remapped_reports_whether_uid_1000_is_remapped(
+    host: tuple[Path, Path, dict[str, str]],
+    security: str,
+    override: str | None,
+    code: int,
+) -> None:
+    bin_dir, _, env = host
+    _docker_stub(bin_dir, security)
+    _stub(bin_dir, "podman", f"printf '{PODMAN_MAP}'\n")
+    if override is not None:
+        env = {**env, "DF_CONTAINER_HOST_UID": override}
+    result = subprocess.run(
+        [str(SCRIPT), "remapped"], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == code, result.stderr
+    assert result.stdout == "" and result.stderr == ""

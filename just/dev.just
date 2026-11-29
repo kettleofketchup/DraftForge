@@ -13,6 +13,8 @@ compose := in_env + " - . " + slots + " compose --stack dev"
 container_access := quote(root / "scripts/container-access.sh")
 # The slot guard tests point this at a temp dir
 media_dir := env("DF_MEDIA_DIR", root / "backend/media")
+# The slot guard tests point this at a temp file
+backend_env := env("DF_BACKEND_ENV_FILE", root / "backend/.env")
 
 # Migrate the dev DB, then start the dev stack in the foreground (hot reload)
 [group('dev')]
@@ -182,17 +184,19 @@ release:
         echo "ERROR: stop the backend, then move it and its -wal/-shm files into backend/data/ (CHANGELOG.md, Upgrading)." >&2
         exit 1
     fi
-    env_file={{quote(root / "backend/.env")}}
+    env_file={{quote(backend_env)}}
     if ! grep -qE '^DJANGO_SECRET_KEY=.+' "$env_file" 2>/dev/null; then
         echo "WARNING: ${env_file} has no DJANGO_SECRET_KEY; Django would sign with the public development key." >&2
         echo "WARNING: generating one and saving it there. Sessions signed with the old key end: everyone logs in again." >&2
         key=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')
         printf '\nDJANGO_SECRET_KEY=%s\n' "$key" >> "$env_file"
     fi
-    media_dir={{quote(root / "backend/media")}}
+    media_dir={{quote(media_dir)}}
     mkdir -p "$media_dir"
-    {{container_access}} dir "$media_dir"
-    if [[ "$(stat -c %u "$media_dir")" != 1000 ]]; then
+    # A rootless engine remaps uid 1000, so the ACL grant replaces the chown.
+    if {{container_access}} remapped; then
+        {{container_access}} dir "$media_dir"
+    elif [[ "$(stat -c %u "$media_dir")" != 1000 ]]; then
         echo "WARNING: run sudo chown 1000:1000 ${media_dir} (backend runs as uid 1000)" >&2
     fi
     version=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' {{quote(root / "docker/.env.release")}} | head -n 1)

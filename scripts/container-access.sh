@@ -4,6 +4,7 @@
 #
 #   scripts/container-access.sh db <db-file>...  a SQLite DB, its WAL/SHM sidecars and their directory
 #   scripts/container-access.sh dir <dir>        a directory tree such as backend/media; skipped when missing
+#   scripts/container-access.sh remapped         exit 0 when container uid 1000 is a different host uid
 #
 # Under a rootless engine (podman, rootless Docker) container uid 1000 is a
 # subuid on the host, so a file the host user creates or copies in is read-only
@@ -15,13 +16,14 @@
 # DF_CONTAINER_HOST_UID overrides the detected host uid; empty skips the grant.
 set -euo pipefail
 
-usage="usage: container-access.sh db <db-file>... | dir <dir>"
+usage="usage: container-access.sh db <db-file>... | dir <dir> | remapped"
 mode=${1:?$usage}
 shift
 case "$mode:$#" in
     db:0 | dir:0) echo "$usage" >&2; exit 2 ;;
     db:*) ;;
     dir:1) [[ -d $1 ]] || exit 0 ;;
+    remapped:0) ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
 container_uid=${DF_CONTAINER_UID:-1000}
@@ -46,8 +48,10 @@ mapped_uid() {
 
 uid=$(mapped_uid)
 if [[ -z $uid || $uid == "$(id -u)" ]]; then
-    exit 0
+    [[ $mode != remapped ]]
+    exit
 fi
+[[ $mode == remapped ]] && exit 0
 if ! command -v setfacl >/dev/null; then
     echo "warning: setfacl not found; the container user (host uid $uid) may not be able to write $*" >&2
     exit 0

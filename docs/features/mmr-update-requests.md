@@ -164,15 +164,15 @@ just update::python      # or: .venv/bin/poetry sync
 just dev::release
 ```
 
-`just dev::release` creates `backend/media` and prints a warning unless the directory is
-owned by uid 1000, the user the backend container runs as. Fix it with:
+`just dev::release` creates `backend/media`. On a rootful engine it prints a warning unless
+the directory is owned by uid 1000, the user the backend container runs as. Fix it with:
 
 ```bash
 sudo chown 1000:1000 backend/media
 ```
 
 Under rootless podman the container user maps to a host subuid (100999) instead, and the
-chown above does not apply. `dev::release`, `prod::up`, `dev::debug`/`mac`/`up` and
+chown above does not apply and no warning is printed. `dev::release`, `prod::up`, `dev::debug`/`mac`/`up` and
 `test::up`/`upd`/`setup` run `scripts/container-access.sh dir backend/media`, which gives
 that uid `rwx` on every directory and `rw` on every file under `backend/media` the host
 user owns. Nothing above `backend/media` is changed, and on rootful Docker it does nothing.

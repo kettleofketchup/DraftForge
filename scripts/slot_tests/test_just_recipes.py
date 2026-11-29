@@ -649,6 +649,43 @@ def test_stack_starts_grant_the_media_dir(
     assert f"-m u:4242:rw-,m::rw- -- {media / 'mmr_requests' / 'a.png'}" in calls
 
 
+def _stat_stub(tmp_path: Path, owner: str) -> None:
+    stub = tmp_path / "bin" / "stat"
+    stub.write_text(f"#!/usr/bin/env bash\necho {owner}\n")
+    stub.chmod(0o755)
+
+
+CHOWN_ADVICE = "run sudo chown 1000:1000"
+
+
+# dev::release stops at its (failing) image pull, after the media check.
+@pytest.mark.parametrize(
+    ("recipe", "exit_code"), [("prod::up", 0), ("dev::release", 1)]
+)
+def test_media_chown_advice_only_on_a_rootful_engine(
+    run: Runner, tmp_path: Path, recipe: str, exit_code: int
+) -> None:
+    _stat_stub(tmp_path, "4321")
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, exit_code=exit_code)
+    assert CHOWN_ADVICE in result.stderr
+    assert not log.exists()
+    assert Path(run.env["DF_MEDIA_DIR"]).is_dir()
+
+
+@pytest.mark.parametrize(
+    ("recipe", "exit_code"), [("prod::up", 0), ("dev::release", 1)]
+)
+def test_media_on_a_rootless_engine_gets_the_grant_not_the_advice(
+    run: Runner, tmp_path: Path, recipe: str, exit_code: int
+) -> None:
+    _stat_stub(tmp_path, "4321")
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, exit_code=exit_code, DF_CONTAINER_HOST_UID="4242")
+    assert CHOWN_ADVICE not in result.stderr
+    assert f"-m u:4242:rwx -- {run.env['DF_MEDIA_DIR']}" in log.read_text().splitlines()
+
+
 def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:
     text = run.dry_run("test::populate::all")
     assert "db::populate::fresh" in text
