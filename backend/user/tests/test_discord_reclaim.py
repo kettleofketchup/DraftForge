@@ -555,17 +555,17 @@ class MergeOrgMemberDependentsTest(TestCase):
         dm = DiscordEventDM.objects.create(
             discord_event=de,
             org_user=self.drop_ou,
-            dm_type=DMType.ATTENDANCE_CONFIRM,
-            responded=True,
-            response_text="see you there",
+            dm_type=DMType.SIGNUP_REMINDER,
+            delivered=True,
+            message_id="555",
         )
 
         merge_discord_accounts(keep=self.keep, drop=self.drop)
 
         kept = DiscordEventDM.objects.nocache().get(pk=dm.pk)
         self.assertEqual(
-            (kept.org_user_id, kept.response_text),
-            (self.keep_ou.pk, "see you there"),
+            (kept.org_user_id, kept.message_id),
+            (self.keep_ou.pk, "555"),
         )
 
     def test_org_game_profile_moves_when_kept_membership_has_none(self) -> None:
