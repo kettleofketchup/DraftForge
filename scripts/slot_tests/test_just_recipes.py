@@ -792,6 +792,8 @@ def test_release_pulls_then_stops_migrates_and_starts() -> None:
         text.index("makemigrations --check --dry-run"),
         text.index("compose --stack release down"),
         text.index("db::migrate-env release"),
+        text.index("db::baseline-team-states release --batch-size 100"),
+        text.index("uncaptured=0"),
         text.index("compose --stack release up -d"),
     ]
     assert order == sorted(order)

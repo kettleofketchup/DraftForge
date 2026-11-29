@@ -53,43 +53,47 @@ Two consequences for maintenance:
 ## Deploying
 
 The schema migrations only create tables, columns and triggers. They do not record any
-state. The baseline command records the first state for every existing team.
+state. The baseline command records the first state for every existing team, and it
+must run while nothing can change a team.
 
-1. **Stop writers.** Stop the backend, Celery worker and beat, and the Discord bot, so no
-   team changes while the baseline runs.
-2. **Migrate.** Apply the migrations as usual for the release.
-3. **Baseline.** Run:
+`just dev::release` does this. After it stops the release stack and migrates, and before
+it starts the stack again, it runs:
 
-    ```bash
-    just db::baseline-team-states prod --batch-size 100
-    ```
+```bash
+just db::baseline-team-states release --batch-size 100
+```
 
-    It records a `rollout_baseline` state for each team that has none yet, one team per
-    transaction. Teams that already have a state are left alone, so it is safe to re-run.
-    The last lines report the run:
+So the backend, Celery worker and beat, and the Discord bot are all down while the
+baseline runs. The command records a `rollout_baseline` state for each team that has
+none yet, one team per transaction. Teams that already have a state are left alone, so
+it runs on every deploy and does nothing once all teams are recorded. The deploy prints
+its summary:
 
-    ```text
-    started_at=2026-11-28T18:00:01+00:00 finished_at=2026-11-28T18:00:09+00:00 teams=412 baselined=412 already_recorded=0 vanished=0 uncaptured=0
-    No history before each state's recorded_at is covered; draft rounds and games played earlier stay unavailable.
-    ```
+```text
+started_at=2026-11-28T18:00:01+00:00 finished_at=2026-11-28T18:00:09+00:00 teams=412 baselined=412 already_recorded=0 vanished=0 uncaptured=0
+No history before each state's recorded_at is covered; draft rounds and games played earlier stay unavailable.
+```
 
-4. **Verify.** `uncaptured` must be `0`. Keep the `started_at` timestamp: it is the
-   earliest moment for which recorded history exists.
-5. **Start writers.**
+If the command fails, or the summary does not report `uncaptured=0`, the deploy stops
+with the release stack down, as it does when a migration fails. Fix the cause and run
+`just dev::release` again.
+
+On the first deploy with this feature, keep the `started_at` timestamp from the summary:
+it is the earliest moment for which recorded history exists.
 
 ### Interrupted baseline
 
 If the command fails it stops with `Baseline stopped at team N after M new states;
-re-run to resume.` Teams already baselined keep their state. Fix the cause and run the
-same command again; it skips them.
+re-run to resume.` Teams already baselined keep their state. Fix the cause and run
+`just dev::release` again; the baseline skips them.
 
 ## What stays unavailable
 
 Nothing recorded before the baseline is invented afterwards:
 
-- Draft rounds picked before rollout show **unavailable before capture**. A draft that
-  was running during the deploy gets a `resumed_at_rollout` run at its next pick, undo,
-  skip or rebuild, and only later picks have checkpoints.
+- Draft rounds picked before rollout show the heading "Historical team state
+  unavailable". A draft that was running during the deploy gets a `resumed_at_rollout`
+  run at its next pick, undo, skip or rebuild, and only later picks have checkpoints.
 - Games that were live or completed before rollout have lineup status
   `unknown_pre_rollout`. They show the current teams labelled **Current teams** until
   staff record a lineup with a correction. Pending games are live previews and lock
