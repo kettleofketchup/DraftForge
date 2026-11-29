@@ -88,6 +88,28 @@ class ContainerOwner:
     oneoff: bool
 
 
+PrState = Literal["merged", "closed", "open"]
+PR_STATES: Final[frozenset[str]] = frozenset({"merged", "closed", "open"})
+
+
+@dataclass(frozen=True)
+class WorktreeHead:
+    branch: str | None
+    head: str | None
+
+
+@dataclass(frozen=True)
+class PrInfo:
+    state: PrState
+    head_oid: str
+
+
+@dataclass(frozen=True)
+class PrLookup:
+    prs: tuple[PrInfo, ...]
+    error: str | None
+
+
 @dataclass(frozen=True)
 class Host:
     port_busy: Callable[[int], bool]
@@ -101,6 +123,10 @@ class Host:
     new_token: Callable[[], str]
     container_activity: Callable[[str], float | None]
     worktree_activity: Callable[[Path], float | None]
+    worktree_heads: Callable[[Path], dict[Path, WorktreeHead]]
+    pr_lookup: Callable[[Path, str, float], PrLookup]
+    is_ancestor: Callable[[Path, str, str], bool | None]
+    engine_id: Callable[[], str]
 
 
 def is_ci() -> bool:
@@ -303,13 +329,114 @@ def _common_dir(root: Path) -> Path:
     ).resolve()
 
 
+def parse_worktree_porcelain(text: str) -> dict[Path, WorktreeHead]:
+    heads: dict[Path, WorktreeHead] = {}
+    path: Path | None = None
+    branch: str | None = None
+    head: str | None = None
+
+    def flush() -> None:
+        if path is not None:
+            heads[path] = WorktreeHead(branch, head)
+
+    for line in text.splitlines():
+        if line.startswith("worktree "):
+            flush()
+            path, branch, head = Path(line[len("worktree ") :]).resolve(), None, None
+        elif line.startswith("HEAD "):
+            head = line[len("HEAD ") :].strip() or None
+        elif line.startswith("branch "):
+            ref = line[len("branch ") :].strip()
+            branch = ref.removeprefix("refs/heads/") or None
+    flush()
+    return heads
+
+
+def _worktree_heads(root: Path) -> dict[Path, WorktreeHead]:
+    return parse_worktree_porcelain(_git(root, "worktree", "list", "--porcelain"))
+
+
 def _live_worktrees(root: Path) -> set[Path]:
-    out = _git(root, "worktree", "list", "--porcelain")
-    return {
-        Path(line[len("worktree ") :]).resolve()
-        for line in out.splitlines()
-        if line.startswith("worktree ")
-    }
+    return set(_worktree_heads(root))
+
+
+PR_LOOKUP_TIMEOUT_S: Final = 10.0
+PR_LOOKUP_BUDGET_S: Final = 20.0
+
+
+def _first_line(*texts: str) -> str | None:
+    for text in texts:
+        for line in text.splitlines():
+            if line.strip():
+                return line.strip()
+    return None
+
+
+def parse_pr_list(code: int, stdout: str, stderr: str = "") -> PrLookup:
+    if code != 0:
+        line = _first_line(stderr, stdout)
+        return PrLookup((), f"exit {code}" + (f": {line}" if line else ""))
+    try:
+        data = json.loads(stdout)
+    except ValueError:
+        return PrLookup((), "bad JSON")
+    if not isinstance(data, list):
+        return PrLookup((), "unexpected gh output")
+    prs: list[PrInfo] = []
+    for entry in data:
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("state"), str)
+            and isinstance(entry.get("headRefOid"), str)
+            and isinstance(entry.get("isCrossRepository"), bool)
+        ):
+            return PrLookup((), "unexpected gh output")
+        state = entry["state"].lower()
+        if state not in PR_STATES:
+            return PrLookup((), f"unexpected PR state {entry['state']}")
+        if entry["isCrossRepository"]:
+            continue
+        prs.append(PrInfo(cast(PrState, state), entry["headRefOid"]))
+    return PrLookup(tuple(prs), None)
+
+
+def _pr_lookup(root: Path, branch: str, timeout_s: float) -> PrLookup:
+    argv = [
+        "gh",
+        "pr",
+        "list",
+        f"--head={branch}",
+        "--state",
+        "all",
+        "--json",
+        "number,state,isCrossRepository,headRefOid",
+        "--limit",
+        "20",
+    ]
+    try:
+        r = subprocess.run(
+            argv,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except FileNotFoundError:
+        return PrLookup((), "gh not found")
+    except subprocess.TimeoutExpired:
+        return PrLookup((), f"timed out after {timeout_s:g}s")
+    return parse_pr_list(r.returncode, r.stdout or "", r.stderr or "")
+
+
+def _is_ancestor(worktree: Path, a: str, b: str) -> bool | None:
+    r = subprocess.run(
+        ["git", "-C", str(worktree), "merge-base", "--is-ancestor", a, b],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return {0: True, 1: False}.get(r.returncode)
 
 
 def _run(argv: list[str], env: Mapping[str, str], capture: bool) -> tuple[int, str]:
@@ -397,6 +524,14 @@ def _container_activity(project: str) -> float | None:
     return max(stamps, default=None)
 
 
+def _engine_id() -> str:
+    r = _docker(["info", "--format", "{{.ID}}"])
+    engine = r.stdout.strip()
+    if r.returncode != 0 or not engine:
+        raise SlotError(f"docker info failed ({r.returncode}): {r.stderr.strip()}")
+    return engine
+
+
 WORKTREE_MARKERS: Final = (
     SLOT_FILE_REL,
     Path("frontend/test-results"),
@@ -437,6 +572,10 @@ REAL_HOST: Host = Host(
     new_token=lambda: secrets.token_hex(8),
     container_activity=_container_activity,
     worktree_activity=_worktree_activity,
+    worktree_heads=_worktree_heads,
+    pr_lookup=_pr_lookup,
+    is_ancestor=_is_ancestor,
+    engine_id=_engine_id,
 )
 
 
