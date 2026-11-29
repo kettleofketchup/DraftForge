@@ -19,23 +19,23 @@ interface Props {
 export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
   const [showStats, setShowStats] = useState(false);
 
-  const radiantWon = match.winning_team === match.radiant_team;
-  const direWon = match.winning_team === match.dire_team;
   const hasResult = match.winning_team !== null;
+  const radiantWon = hasResult && match.winning_team === match.radiant_team;
+  const direWon = hasResult && match.winning_team === match.dire_team;
   const hasSteamLink = !!match.gameid;
 
   return (
     <>
       <Card
-        className="hover:shadow-md transition-shadow"
+        className="min-w-0 hover:shadow-md transition-shadow"
         data-testid={`league-match-card-${match.pk}`}
       >
         <CardContent className="p-4">
           {/* Header: Tournament + Round */}
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Trophy className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 break-words text-sm text-muted-foreground">
                 {match.tournament_name || 'Direct Match'}
               </span>
               {match.round && (
@@ -53,20 +53,31 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
           </div>
 
           {/* Captains Display */}
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
             {/* Radiant Captain */}
             <div
+              data-winner={radiantWon ? 'radiant' : undefined}
               className={cn(
-                'flex items-center gap-3 flex-1',
-                radiantWon && 'ring-2 ring-radiant rounded-lg p-2',
+                'flex min-w-0 items-center gap-3 flex-1',
+                radiantWon && 'ring-2 ring-inset ring-radiant rounded-lg p-2',
               )}
             >
               {match.radiant_captain ? (
-                <PlayerPopover player={match.radiant_captain}>
-                  <div className="flex items-center gap-2 cursor-pointer">
-                    <UserAvatar user={match.radiant_captain} size="lg" />
-                    <div>
-                      <p className="font-medium text-radiant">
+                <PlayerPopover
+                  player={match.radiant_captain}
+                  className="min-w-0"
+                >
+                  <div className="flex min-w-0 flex-col items-center gap-1 text-center cursor-pointer sm:flex-row sm:gap-2 sm:text-left">
+                    <UserAvatar
+                      user={match.radiant_captain}
+                      size="lg"
+                      className="shrink-0"
+                    />
+                    <div className="min-w-0 max-w-full">
+                      <p
+                        data-captain-name
+                        className="break-words font-medium text-radiant"
+                      >
                         {DisplayName(match.radiant_captain)}
                       </p>
                       <p className="text-xs text-muted-foreground">Radiant</p>
@@ -79,9 +90,9 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
             </div>
 
             {/* VS / Score */}
-            <div className="text-center px-4">
+            <div className="shrink-0 text-center px-1 sm:px-4">
               {hasResult ? (
-                <div className="text-lg font-bold">
+                <div className="whitespace-nowrap text-lg font-bold">
                   <span
                     className={
                       radiantWon ? 'text-radiant' : 'text-muted-foreground'
@@ -103,21 +114,29 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
 
             {/* Dire Captain */}
             <div
+              data-winner={direWon ? 'dire' : undefined}
               className={cn(
-                'flex items-center gap-3 flex-1 justify-end',
-                direWon && 'ring-2 ring-dire rounded-lg p-2',
+                'flex min-w-0 items-center gap-3 flex-1 justify-end',
+                direWon && 'ring-2 ring-inset ring-dire rounded-lg p-2',
               )}
             >
               {match.dire_captain ? (
-                <PlayerPopover player={match.dire_captain}>
-                  <div className="flex items-center gap-2 cursor-pointer">
-                    <div className="text-right">
-                      <p className="font-medium text-dire">
+                <PlayerPopover player={match.dire_captain} className="min-w-0">
+                  <div className="flex min-w-0 flex-col-reverse items-center gap-1 text-center cursor-pointer sm:flex-row sm:gap-2 sm:text-right">
+                    <div className="min-w-0 max-w-full">
+                      <p
+                        data-captain-name
+                        className="break-words font-medium text-dire"
+                      >
                         {DisplayName(match.dire_captain)}
                       </p>
                       <p className="text-xs text-muted-foreground">Dire</p>
                     </div>
-                    <UserAvatar user={match.dire_captain} size="lg" />
+                    <UserAvatar
+                      user={match.dire_captain}
+                      size="lg"
+                      className="shrink-0"
+                    />
                   </div>
                 </PlayerPopover>
               ) : (
@@ -127,7 +146,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
           </div>
 
           {/* Footer: Date + Actions */}
-          <div className="flex items-center justify-between mt-4 pt-3 border-t">
+          <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t">
             <div className="flex items-center gap-4 text-sm text-muted-foreground">
               {match.date_played && (
                 <div className="flex items-center gap-1">
@@ -149,7 +168,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
         </CardContent>
       </Card>
 
-      {/* Stats Modal - uses onClose and matchId props */}
+      {/* Stats Modal */}
       {hasSteamLink && (
         <DotaMatchStatsModal
           open={showStats}

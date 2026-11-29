@@ -24,6 +24,7 @@ import { ConfirmDialog } from '~/components/ui/dialogs';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { DisplayName } from '~/components/user/avatar';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { useDeleteManualAward, useLedgerEntries } from '../queries';
@@ -64,6 +65,8 @@ export function LedgerTable({
   });
   const [editing, setEditing] = useState<AdminEntry | null>(null);
   const [deleting, setDeleting] = useState<AdminEntry | null>(null);
+  const editOpener = useDialogOpener(editing != null);
+  const deleteOpener = useDialogOpener(deleting != null);
   const options = useMemo(() => periodOptions(timeZone), [timeZone]);
   const { data, isLoading, isError, error, isFetching } = useLedgerEntries(
     orgId,
@@ -227,6 +230,7 @@ export function LedgerTable({
                     <EditIconButton
                       tooltip="Edit award"
                       aria-label="Edit award"
+                      {...editOpener(editing?.pk === entry.pk)}
                       onClick={() => setEditing(entry)}
                       data-testid={`ledger-edit-${entry.pk}`}
                     />
@@ -234,6 +238,7 @@ export function LedgerTable({
                       size="sm"
                       tooltip="Delete award"
                       aria-label="Delete award"
+                      {...deleteOpener(deleting?.pk === entry.pk)}
                       onClick={() => setDeleting(entry)}
                       data-testid={`ledger-delete-${entry.pk}`}
                     />
