@@ -71,15 +71,16 @@ STAFF_PUT_OPEN_QUERIES = 22
 # (connection creator/updater/credential owner/authorizer, run requester,
 # adoption actor, token issuer) and three membership cascades (delivery SELECT,
 # pull-target DELETE, sync-state DELETE). Admin confirmation adds three ledger
-# SELECTs; admin deletion includes that confirmation cost.
-MERGE_DISCORD_QUERIES = 245
-MERGE_CLAIM_QUERIES = 221
-DELETE_API_QUERIES = 136
-DELETE_ADMIN_QUERIES = 193
+# SELECTs; admin deletion includes that confirmation cost. Discord server
+# management adds two SET_NULL updates (verifier, updater) to merge/delete.
+MERGE_DISCORD_QUERIES = 247
+MERGE_CLAIM_QUERIES = 223
+DELETE_API_QUERIES = 138
+DELETE_ADMIN_QUERIES = 195
 DELETE_ADMIN_CONFIRM_QUERIES = 59
 PROMO_SEND_QUERIES = 30
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 153
+PROMO_RELEASE_QUERIES = 155
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

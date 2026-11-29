@@ -1,6 +1,6 @@
 """Organization permission helpers."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
@@ -107,6 +107,29 @@ def is_org_role_holder(
     )
 
 
+def _on_org_roster(
+    user: CustomUser | AnonymousUser, org: Organization, roster_q: Callable[[int], Q]
+) -> bool:
+    if not user.is_authenticated or not user.is_active:
+        return False
+    return (
+        Organization.objects.nocache()
+        .filter(pk=org.pk)
+        .filter(roster_q(user.pk))
+        .exists()
+    )
+
+
+def is_org_roster_admin(user: CustomUser | AnonymousUser, org: Organization) -> bool:
+    """Owner or org admin. No site-admin shortcut."""
+    return _on_org_roster(user, org, org_admin_q)
+
+
+def is_org_roster_staff(user: CustomUser | AnonymousUser, org: Organization) -> bool:
+    """Owner, org admin or org staff. No site-admin shortcut."""
+    return _on_org_roster(user, org, org_staff_q)
+
+
 def has_org_promoter_access(
     user: CustomUser | AnonymousUser, organization: Organization | int
 ) -> bool:
@@ -133,19 +156,20 @@ def can_view_org_members(
     )
 
 
+def org_admin_q(uid: int) -> Q:
+    """Organization rows where `uid` is owner or admin (no site-admin shortcut)."""
+    return Q(owner_id=uid) | Exists(
+        Organization.admins.through.objects.filter(
+            organization_id=OuterRef("pk"), customuser_id=uid
+        )
+    )
+
+
 def org_staff_q(uid: int) -> Q:
     """Organization rows where `uid` is owner, admin or staff (no site-admin shortcut)."""
-    return (
-        Q(owner_id=uid)
-        | Exists(
-            Organization.admins.through.objects.filter(
-                organization_id=OuterRef("pk"), customuser_id=uid
-            )
-        )
-        | Exists(
-            Organization.staff.through.objects.filter(
-                organization_id=OuterRef("pk"), customuser_id=uid
-            )
+    return org_admin_q(uid) | Exists(
+        Organization.staff.through.objects.filter(
+            organization_id=OuterRef("pk"), customuser_id=uid
         )
     )
 

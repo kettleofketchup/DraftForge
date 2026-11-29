@@ -19,6 +19,7 @@ from tournament.models import Game, Team, TeamLog, Tournament
 
 _COUNTED_ON_DELETE = (models.CASCADE, models.SET_NULL)
 # Audit rows and pick history outlive the team (SET_NULL); chat dies with it.
+# DF-created Discord channel records clean themselves up on team delete.
 # None of them blocks a reset or delete.
 _EXCLUDED_KEYS = frozenset(
     {
@@ -27,6 +28,7 @@ _EXCLUDED_KEYS = frozenset(
             for model in (TeamLog, HeroDraftChatMessage, HeroDraftChatMembership)
         ),
         f"{DraftRound._meta.label}.drafting_team",
+        "discordbot.DiscordManagedChannel.team",
     }
 )
 
