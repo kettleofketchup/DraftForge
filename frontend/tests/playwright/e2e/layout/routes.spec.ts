@@ -5,144 +5,94 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 import {
-  formatReports,
-  LAYOUT_VIEWPORTS,
+  attachLayoutAudit,
+  auditLayout,
+  expectLayoutClean,
   loadKnownFindings,
-  partitionFindings,
   prepareLayoutProbe,
-  sweepLayout,
 } from '../../fixtures/layout';
 import {
-  AUDIT_ROUTE_COUNT,
-  resolveAuditRoutes,
-  type AuditRoute,
+  discoverAuditRoutes,
+  discoverRoutePatterns,
+  resolveAuditSeed,
+  resolveRoutePath,
+  ROUTE_SKIPS,
+  unresolvedParams,
+  type AuditSeed,
 } from '../../helpers/audit-routes';
 
 /**
- * Every audit route, measured at 375x667 and 1440x900 on the same document, for overlapping
- * content, content painting outside its clip container, and rings or outlines a clip container
- * cuts at rest, focused or hovered. jsdom has no layout engine, so no
- * unit test can see this class of bug.
+ * Every page route in app/routes.tsx, audited with every layout rule at 375, 768 and 1440 and in
+ * every state the walk reaches: scroll positions, tabs, disclosures, dialogs and menus. jsdom has
+ * no layout engine, so no unit test can see this class of bug.
  *
- * Page content lives inside the #outlet_root scroll area, so the scroll walk is what reaches
- * anything below the first screen.
- *
- * No retries: a layout defect that shows only sometimes is still a defect, and a retry would
- * pass it.
+ * One test per route, generated at collection from the route config, so CI shards balance.
+ * No retries: a layout defect that shows only sometimes is still a defect.
  */
 test.describe.configure({ retries: 0 });
 
 // Module scope: a malformed quarantine row fails collection once, not once per route.
 const KNOWN = loadKnownFindings();
+const ROUTES = discoverAuditRoutes();
 
-let ROUTES: AuditRoute[];
+/** Per route, across all three viewports; overrunning it records skipped states and fails. */
+const ROUTE_BUDGET_MS = 170_000;
 
-test.beforeAll(async ({ browser }) => {
-  ROUTES = await resolveAuditRoutes(browser);
+test.describe('route discovery guard (@cicd)', () => {
+  test('every route has a param resolver or a skip reason', () => {
+    const patterns = discoverRoutePatterns();
+    expect(patterns.length, 'app/routes.tsx yielded no routes').toBeGreaterThan(
+      5,
+    );
+    const unresolved = patterns
+      .filter((p) => !(p in ROUTE_SKIPS))
+      .map((p) => ({ route: p, missing: unresolvedParams(p) }))
+      .filter((r) => r.missing.length > 0);
+    expect(
+      unresolved,
+      'add a resolver to PARAM_RESOLVERS or a reasoned entry to ROUTE_SKIPS in helpers/audit-routes.ts',
+    ).toEqual([]);
+    const staleSkips = Object.keys(ROUTE_SKIPS).filter(
+      (s) => !patterns.includes(s),
+    );
+    expect(staleSkips, 'ROUTE_SKIPS names routes that no longer exist').toEqual(
+      [],
+    );
+    for (const [route, reason] of Object.entries(ROUTE_SKIPS)) {
+      expect(reason.trim(), `${route} needs a skip reason`).not.toBe('');
+    }
+  });
 });
 
-test.describe('layout overlap audit (@cicd)', () => {
+let seed: AuditSeed;
+
+test.beforeAll(async ({ browser }) => {
+  seed = await resolveAuditSeed(browser);
+});
+
+test.describe('layout audit (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await loginAdmin(context);
   });
 
-  for (let i = 0; i < AUDIT_ROUTE_COUNT; i++) {
-    test(`route ${i} has no overlapping or escaping content`, async ({
+  for (const route of ROUTES) {
+    test(`${route} has no layout findings in any state`, async ({
       page,
     }, testInfo) => {
-      test.setTimeout(90_000);
-      const route = ROUTES[i];
-      await visitAndWaitForHydration(page, route.path);
+      test.setTimeout(ROUTE_BUDGET_MS + 60_000);
+      await visitAndWaitForHydration(page, resolveRoutePath(route, seed));
       await prepareLayoutProbe(page);
-      const expectedPath = new URL(page.url()).pathname;
 
-      const reports = await sweepLayout(page, {
-        viewports: LAYOUT_VIEWPORTS,
-        states: ['scroll'],
-        scrollFractions: [0.25, 0.5, 0.75, 1],
-        budgetMs: 15_000,
-        rings: true,
+      const audit = await auditLayout(page, {
+        label: route,
+        routePattern: route,
+        // The navbar's own menus and sheets are walked once, here.
+        walkExclude: route === '/' ? '' : undefined,
+        budgetMs: ROUTE_BUDGET_MS,
+        known: KNOWN,
       });
-      const { fresh, matched, stale } = partitionFindings(
-        reports,
-        route.name,
-        KNOWN,
-      );
-
-      await testInfo.attach('layout-states', {
-        contentType: 'application/json',
-        body: JSON.stringify(
-          reports.map((r) => ({ viewport: r.viewport, states: r.states })),
-          null,
-          2,
-        ),
-      });
-      await testInfo.attach('layout-ledger', {
-        contentType: 'application/json',
-        body: JSON.stringify(
-          reports.map((r) => r.ledger),
-          null,
-          2,
-        ),
-      });
-
-      const totals = reports.reduce(
-        (acc, r) => ({
-          states: acc.states + r.states.length,
-          unprobeable: acc.unprobeable + r.ledger.unprobeable,
-          unsettled: acc.unsettled + r.ledger.statesUnsettled.length,
-          skipped: acc.skipped + r.ledger.statesSkipped.length,
-          scrollers: acc.scrollers + r.ledger.scrollContainers,
-        }),
-        { states: 0, unprobeable: 0, unsettled: 0, skipped: 0, scrollers: 0 },
-      );
-      testInfo.annotations.push({
-        type: 'layout',
-        description:
-          `${route.name} states=${totals.states} unprobeable=${totals.unprobeable} ` +
-          `unsettled=${totals.unsettled} skipped=${totals.skipped} scrollers=${totals.scrollers} ` +
-          `known=${matched.length}`,
-      });
-
-      expect(
-        stale,
-        'stale quarantine entries no longer fire; delete them from ' +
-          `frontend/tests/playwright/layout-known-findings.json:\n${stale
-            .map(
-              (s) =>
-                `  ${s.viewport} ${s.state} ${s.kind} ${s.findingKey}  (${s.issue}, ${s.owner})`,
-            )
-            .join('\n')}`,
-      ).toEqual([]);
-
-      expect(
-        fresh,
-        `${route.path}\n${formatReports(reports, matched)}`,
-      ).toEqual([]);
-
-      // A state that was skipped or never settled was never measured; passing on it would make
-      // a blind run indistinguishable from a clean one. `unprobeable` is reported, not gated:
-      // clipped table cells past the viewport edge are routine.
-      for (const r of reports) {
-        const vp = `${r.viewport.width}x${r.viewport.height}`;
-        expect(
-          r.ledger.statesUnsettled,
-          `${vp}: states still loading when measured`,
-        ).toEqual([]);
-        expect(
-          r.ledger.statesSkipped,
-          `${vp}: states skipped over the time budget`,
-        ).toEqual([]);
-        expect(
-          r.ledger.candidates,
-          `${vp}: the base state measured no content`,
-        ).toBeGreaterThan(0);
-      }
-
-      expect(
-        new URL(page.url()).pathname,
-        'the sweep must not navigate away',
-      ).toBe(expectedPath);
+      await attachLayoutAudit(testInfo, audit);
+      expectLayoutClean(audit);
     });
   }
 });

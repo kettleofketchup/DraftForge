@@ -641,14 +641,13 @@ def _build_reminder_embed(
 
         components.append(row)
 
-    # Return both embed dict and the full result for sync_send_embed_with_components
     result = {
         # Legacy keys for sync_send_embed (title/description/color)
         "title": embed["title"],
         "description": embed["description"],
         "color": embed["color"],
         "fields": embed.get("fields"),
-        # Full embed for sync_send_embed_with_components
+        # Full embed for send_to_configured_channel
         "embed": embed,
         "components": components,
     }

@@ -19,6 +19,7 @@ import {
   type MmrScope,
   type SetOfficialMember,
 } from '~/features/mmr-requests';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { extractApiError } from '~/lib/apiError';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { UserEditForm } from './editForm';
@@ -66,6 +67,8 @@ export function UserEditModal({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [setOfficialOpen, setSetOfficialOpen] = useState(false);
+  const editOpener = useDialogOpener(open);
+  const setOfficialOpener = useDialogOpener(setOfficialOpen);
   // FormDialog stays eagerly mounted — Radix Dialog with `open=false`
   // already hides its DialogContent (it's not in the DOM until the
   // dialog opens), so the per-card cost of having FormDialog in the
@@ -256,6 +259,7 @@ export function UserEditModal({
       <EditIconButton
         tooltip="Edit User"
         data-testid="edit-user-btn"
+        {...editOpener()}
         onClick={handleOpen}
       />
       <FormDialog
@@ -276,6 +280,7 @@ export function UserEditModal({
             <SecondaryButton
               type="button"
               size="sm"
+              {...setOfficialOpener()}
               onClick={() => {
                 setOpen(false);
                 setSetOfficialOpen(true);

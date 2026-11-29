@@ -57,6 +57,10 @@ promotion-only token can be issued without the MMR sync API feature. The same re
 through the API is `POST /api/organizations/<id>/api-tokens/` with
 `{"name": "Contact log adaptor", "operations": ["promotion:import"]}`.
 
+When several legacy credentials are migrated onto one connection, replacing them can
+consolidate their grants. Review and explicitly confirm the resulting grant list before
+[replacing migrated connection keys](org-mmr-sync-api.md#replacing-migrated-connection-keys).
+
 Grants are fixed when the token is created. Every request checks, in order: the token,
 its org, the operation grant (`403 operation_not_granted`), the operation's feature, that
 the owner is still an org admin, and the rate budget. Tokens that existed before grants
@@ -359,9 +363,8 @@ Turn the integration off; do not migrate back over retained data.
 3. Receipts and outbox rows stay in the database as evidence.
 
 Migrations `org.0026_api_token_operations` through `org.0030_promotion_observations_and_keys`
-are additive and reversible on a disposable database, but reversing `0027` drops every
-receipt and outbox row. Upgrading again restores the MMR pair on every token, so a
-rollback never widens a grant.
+shipped the feature; 0.24.0 squashed them into `org.0001_squashed_0_24_0`, so they can no
+longer be reversed one by one.
 
 ## API
 

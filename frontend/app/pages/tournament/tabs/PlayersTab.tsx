@@ -10,6 +10,7 @@ import { AddUserModal } from '~/components/user/AddUserModal';
 import { CSVImportModal } from '~/components/user/CSVImportModal';
 import { UserSearchInput } from '~/components/user/search';
 import type { UserType } from '~/components/user/types';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useTournamentUsers } from '~/hooks/useTournamentUsers';
 import { hydrateTournament } from '~/lib/hydrateTournament';
 import { canEditTournament } from '~/lib/tournamentPermissions';
@@ -28,6 +29,8 @@ export const PlayersTab: React.FC = memo(() => {
   const queryClient = useQueryClient();
   const [showAddUser, setShowAddUser] = useState(false);
   const [showCSVImport, setShowCSVImport] = useState(false);
+  const addUserOpener = useDialogOpener(showAddUser);
+  const csvOpener = useDialogOpener(showCSVImport);
 
   // Org/league context: scopes each UserCard's edit (editable MMR) and keys
   // the scoped half of the cache entries seeded below.
@@ -100,6 +103,7 @@ export const PlayersTab: React.FC = memo(() => {
         {canEdit && (
           <div className="flex flex-col sm:flex-row md:px-5 gap-2 shrink-0">
             <PrimaryButton
+              {...csvOpener()}
               onClick={() => setShowCSVImport(true)}
               data-testid="tournament-csv-import-btn"
               className="w-full sm:flex-1 md:flex-none md:w-auto"
@@ -108,6 +112,7 @@ export const PlayersTab: React.FC = memo(() => {
               Import CSV
             </PrimaryButton>
             <PrimaryButton
+              {...addUserOpener()}
               onClick={() => setShowAddUser(true)}
               data-testid="tournamentAddPlayerBtn"
               className="w-full sm:flex-1 md:flex-none md:w-auto"

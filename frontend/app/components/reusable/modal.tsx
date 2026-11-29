@@ -16,9 +16,12 @@ export const DIALOG_MOBILE_FULL_CSS =
  */
 export const DIALOG_SCREEN_CSS = `${DIALOG_MOBILE_FULL_CSS} flex flex-col overflow-hidden ${DIALOG_CSS} data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100`;
 
-/** The ScrollArea under a DIALOG_SCREEN_CSS header: fills the rest, edge to edge. */
-export const DIALOG_SCREEN_SCROLL_CSS =
-  'flex-1 min-h-0 overflow-hidden -mx-6 px-6';
+/** The ScrollArea root under a DIALOG_SCREEN_CSS header: fills the rest, edge to edge. */
+export const DIALOG_SCREEN_SCROLL_ROOT_CSS =
+  'flex-1 min-h-0 overflow-hidden -mx-6';
+
+/** Its viewport: the dialog's `px-6` plus a 4px focus-ring gutter. */
+export const DIALOG_SCREEN_SCROLL_VIEWPORT_CSS = 'px-7 py-1';
 
 export const SCROLLAREA_CSS =
   'overflow-y-auto overflow-x-auto h-screen max-h-[75vh] py-5em pr-2';

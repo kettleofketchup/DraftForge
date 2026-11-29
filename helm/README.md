@@ -147,6 +147,7 @@ repo-server's bundled Helm changes, update the pins in `just/helm.just` and
 just helm::plugins            # install the pinned helm-unittest into Helm v3.19.4
 just helm::lint               # lint --strict, default and preview profiles
 just helm::template preview   # render a profile to stdout
+just helm::validate           # kubeconform both renders (K8s + pinned CRD schemas); pre-commit hook
 just helm::test               # unittest, budget, render-safety, kubeconform, script tests
 ```
 
@@ -166,6 +167,8 @@ Repo variables and their defaults when unset:
 - `PREVIEW_REQUIRE_VERIFIED` (default `false`). GitHub maps commit logins from the commit
   e-mail, which anyone can set; `true` also requires a verified signature on every commit,
   which is what makes the commit check hold.
+- Draft PRs build no images and hold no slot; converting a PR to draft frees its slot, and
+  marking it ready for review builds its head and queues it; its idle timer restarts.
 - The `no-preview` label opts a PR out. Removing `preview-env` by hand does not last; the
   queue adds it back.
 - Idle or failed holders are evicted while someone waits (`PREVIEW_IDLE_DAYS`, 1 to 365,

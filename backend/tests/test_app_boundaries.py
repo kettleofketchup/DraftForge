@@ -20,7 +20,8 @@ class MovedSlice:
     moved: frozenset[tuple[str, str]]
     retired_modules: frozenset[str]
     model_labels: frozenset[str]
-    move_migration: tuple[str, str]
+    # None once the 0.24.0 squash removed the move migration.
+    move_migration: tuple[str, str] | None
     cached_labels: frozenset[str]
 
 
@@ -80,7 +81,7 @@ HERO_DRAFT = MovedSlice(
     model_labels=frozenset(
         {"herodraft", "draftteam", "herodraftround", "herodraftevent"}
     ),
-    move_migration=("app", "0108_move_hero_draft_models_to_draft"),
+    move_migration=None,
     cached_labels=frozenset({"herodraft", "draftteam"}),
 )
 
@@ -154,7 +155,7 @@ TEAM_DRAFT = MovedSlice(
         }
     ),
     model_labels=frozenset({"draft", "draftround", "draftevent", "draftoptions"}),
-    move_migration=("app", "0109_move_team_draft_models_to_draft"),
+    move_migration=None,
     cached_labels=frozenset({"draft", "draftoptions", "draftround"}),
 )
 
@@ -226,7 +227,7 @@ ORG = MovedSlice(
         }
     ),
     model_labels=frozenset({"organization", "orglog"}),
-    move_migration=("app", "0111_move_organization_models_to_org"),
+    move_migration=None,
     cached_labels=frozenset({"organization"}),
 )
 
@@ -317,7 +318,7 @@ LEAGUE = MovedSlice(
     model_labels=frozenset(
         {"league", "leaguerating", "leaguematch", "leaguematchparticipant", "leaguelog"}
     ),
-    move_migration=("app", "0112_move_league_models_to_league"),
+    move_migration=None,
     cached_labels=frozenset({"league"}),
 )
 
@@ -876,7 +877,7 @@ TOURNAMENT = MovedSlice(
         {"app.permissions_tournament", *_TOURNAMENT_RETIRED_DEFS}
     ),
     model_labels=frozenset({"tournament", "team", "game", "teamlog"}),
-    move_migration=("app", "0115_move_tournament_models_to_tournament"),
+    move_migration=None,
     cached_labels=frozenset({"tournament", "team", "game"}),
 )
 
@@ -1092,7 +1093,7 @@ USER = MovedSlice(
         }
     ),
     model_labels=frozenset({"positionsmodel", "profileclaimrequest"}),
-    move_migration=("app", "0117_move_user_models_to_user"),
+    move_migration=None,
     cached_labels=frozenset(),
 )
 
@@ -1105,8 +1106,10 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     USER,
 )
 
-# Slices cut before the rule that a retired module's defs go into `moved`;
-# their modules were renamed or split on the way out.
+# Installed for the web only: nothing worker-reachable imports them.
+WEB_ONLY_APPS: frozenset[str] = frozenset()
+
+# `moved` omits retired-module definitions for these renamed or split modules.
 RETIRED_DEFS_GRANDFATHERED: frozenset[str] = frozenset(
     {HERO_DRAFT.name, TEAM_DRAFT.name, ORG.name}
 )
@@ -1165,9 +1168,9 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             frozenset({"Organization"}), "home_stats cross-domain aggregate"
         ),
         "app/admin.py": BackEdge(
-            frozenset({"api", "release_earning_sends"}),
+            frozenset({"api", "release_earning_sends", "handle_credential_owner_loss"}),
             "CustomUser admin delete checks standing blockers, releases promo "
-            "earning sends and records standing on user deletion",
+            "earning sends, revokes connection authority and records standing on user deletion",
         ),
         "app/views/internal.py": BackEdge(
             frozenset({"OrgUser"}),
@@ -1484,6 +1487,12 @@ def find_migration_ancestry_violations(
             lines = sorted({line for line, _ in _references_moved_model(tree, s)})
             if not lines:
                 continue
+            if s.move_migration is None:
+                found.append(
+                    f"{path}:{lines[0]}: [{s.name}] uses {s.source_app} models that "
+                    f"moved to {s.new_app} before the 0.24.0 squash"
+                )
+                continue
             if before_move is None:
                 before_move = ancestors(s.move_migration)
             if key not in before_move:
@@ -1799,6 +1808,16 @@ class GuardSelfTests(SimpleTestCase):
         self.assertIn(path, violations[0])
         self.assertEqual(self.ancestry(source, {("dst", "0003_x")}, path), [])
 
+    def test_migration_ancestry_flags_squashed_move(self) -> None:
+        squashed = replace(FIXTURE_SLICE, move_migration=None)
+        violations = find_migration_ancestry_violations(
+            (squashed,),
+            [(FIXTURE_MIGRATION_PATH, 'apps.get_model("src", "Moved")\n')],
+            lambda _key: {FIXTURE_MIGRATION},
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("0.24.0 squash", violations[0])
+
     def unlisted_retired_defs(
         self, source: str, homes: dict[str, str | None] | None = None
     ) -> list[str]:
@@ -1987,10 +2006,15 @@ class AppBoundaryTests(SimpleTestCase):
         self.assertEqual(find_unlisted_retired_defs(MOVED_SLICES, self.base), [])
 
     def test_new_apps_registered(self) -> None:
-        labels = {entry.split(".")[0] for entry in MODEL_APPS}
+        model_labels = {entry.split(".")[0] for entry in MODEL_APPS}
+        installed_labels = {entry.split(".")[0] for entry in settings.INSTALLED_APPS}
         for s in MOVED_SLICES:
             with self.subTest(slice=s.name):
-                self.assertIn(s.new_app, labels)
+                if s.new_app in WEB_ONLY_APPS:
+                    self.assertIn(s.new_app, installed_labels)
+                    self.assertNotIn(s.new_app, model_labels)
+                else:
+                    self.assertIn(s.new_app, model_labels)
 
     def test_no_cacheops_key_for_moved_models(self) -> None:
         keys = {key.casefold() for key in settings.CACHEOPS}

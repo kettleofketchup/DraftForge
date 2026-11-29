@@ -61,7 +61,6 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
       `/tournament/${tournamentData.pk}/teams`,
     );
 
-    // Click start draft button to open the draft modal
     const tournamentPage = new TournamentPage(page);
     await tournamentPage.clickStartDraft();
     await tournamentPage.waitForDraftModal();
@@ -69,13 +68,11 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible();
 
-    // Non-staff should see "Draft Not Started" message
     await expect(dialog.getByText('Draft Not Started')).toBeVisible();
     await expect(
       dialog.getByText('Waiting for tournament staff'),
     ).toBeVisible();
 
-    // Should NOT see the Start Draft button
     await expect(
       dialog.locator('[data-testid="start-draft-button"]'),
     ).not.toBeVisible();
@@ -94,7 +91,6 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
       `/tournament/${tournamentData.pk}/teams`,
     );
 
-    // Open draft modal
     const tournamentPage = new TournamentPage(page);
     await tournamentPage.clickStartDraft();
     await tournamentPage.waitForDraftModal();
@@ -102,24 +98,20 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible();
 
-    // --- Step 1: Verify "Start Draft" UI ---
     await expect(dialog.getByText('Start Team Draft')).toBeVisible();
     await expect(
       dialog.locator('[data-testid="start-draft-button"]'),
     ).toBeVisible();
 
-    // --- Step 2: Select snake draft style and start ---
     // The style selector defaults to "snake" so just click Start Draft
     await dialog.locator('[data-testid="start-draft-button"]').click();
 
-    // Wait for draft to initialize - pick buttons should appear
     await expect(
       dialog.locator('[data-testid="pickPlayerButton"]').first(),
     ).toBeVisible({
       timeout: 30_000,
     });
 
-    // --- Step 3: Pick all players ---
     // 4 teams with 5 members each = 20 users total
     // 4 captains are pre-assigned, so 16 picks needed
     const totalPicks =
@@ -129,7 +121,6 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
     let picksMade = 0;
 
     for (let i = 0; i < totalPicks; i++) {
-      // Wait for a pick button to become visible
       const pickButton = dialog
         .locator('[data-testid="pickPlayerButton"]')
         .first();
@@ -142,15 +133,12 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
         break;
       }
 
-      // Count players before pick to detect when UI updates
       const playerCountBefore = await dialog
         .locator('[data-testid="pickPlayerButton"]')
         .count();
 
-      // Click the first available pick button
       await pickButton.click();
 
-      // Handle confirmation dialog
       const alertDialog = page.locator('[role="alertdialog"]');
       await alertDialog
         .waitFor({ state: 'visible', timeout: 5_000 })
@@ -181,8 +169,6 @@ test.describe('Team Draft - Full Lifecycle Sanity', () => {
     console.log(`Total picks made: ${picksMade}`);
     expect(picksMade).toBeGreaterThan(0);
 
-    // --- Step 4: Verify draft completed ---
-    // After all picks, no more pick buttons should be available
     const remainingPicks = await dialog
       .locator('[data-testid="pickPlayerButton"]')
       .count();

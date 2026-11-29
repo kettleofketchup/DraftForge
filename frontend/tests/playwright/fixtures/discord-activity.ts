@@ -9,6 +9,7 @@
 
 import type { BrowserContext, FrameLocator, Page } from '@playwright/test';
 import { API_URL, BASE_URL } from './base-url';
+import { fulfillStubImage } from './external-apis';
 
 export const ACTIVITY_HARNESS_PATH = '/__activity_harness';
 
@@ -113,6 +114,8 @@ export async function openActivityHarness(
       body: harnessHtml(setup),
     }),
   );
+  // Discord's URL-mapping proxy serves /external/* (ACTIVITY_RESOURCE_MAPPINGS).
+  await page.route(`${BASE_URL}/external/**`, fulfillStubImage);
   await page.goto(`${BASE_URL}${ACTIVITY_HARNESS_PATH}`);
   return page.frameLocator('[data-testid="activity-harness-frame"]');
 }

@@ -88,6 +88,28 @@ class ContainerOwner:
     oneoff: bool
 
 
+PrState = Literal["merged", "closed", "open"]
+PR_STATES: Final[frozenset[str]] = frozenset({"merged", "closed", "open"})
+
+
+@dataclass(frozen=True)
+class WorktreeHead:
+    branch: str | None
+    head: str | None
+
+
+@dataclass(frozen=True)
+class PrInfo:
+    state: PrState
+    head_oid: str
+
+
+@dataclass(frozen=True)
+class PrLookup:
+    prs: tuple[PrInfo, ...]
+    error: str | None
+
+
 @dataclass(frozen=True)
 class Host:
     port_busy: Callable[[int], bool]
@@ -101,6 +123,10 @@ class Host:
     new_token: Callable[[], str]
     container_activity: Callable[[str], float | None]
     worktree_activity: Callable[[Path], float | None]
+    worktree_heads: Callable[[Path], dict[Path, WorktreeHead]]
+    pr_lookup: Callable[[Path, str, float], PrLookup]
+    is_ancestor: Callable[[Path, str, str], bool | None]
+    engine_id: Callable[[], str]
 
 
 def is_ci() -> bool:
@@ -303,13 +329,114 @@ def _common_dir(root: Path) -> Path:
     ).resolve()
 
 
+def parse_worktree_porcelain(text: str) -> dict[Path, WorktreeHead]:
+    heads: dict[Path, WorktreeHead] = {}
+    path: Path | None = None
+    branch: str | None = None
+    head: str | None = None
+
+    def flush() -> None:
+        if path is not None:
+            heads[path] = WorktreeHead(branch, head)
+
+    for line in text.splitlines():
+        if line.startswith("worktree "):
+            flush()
+            path, branch, head = Path(line[len("worktree ") :]).resolve(), None, None
+        elif line.startswith("HEAD "):
+            head = line[len("HEAD ") :].strip() or None
+        elif line.startswith("branch "):
+            ref = line[len("branch ") :].strip()
+            branch = ref.removeprefix("refs/heads/") or None
+    flush()
+    return heads
+
+
+def _worktree_heads(root: Path) -> dict[Path, WorktreeHead]:
+    return parse_worktree_porcelain(_git(root, "worktree", "list", "--porcelain"))
+
+
 def _live_worktrees(root: Path) -> set[Path]:
-    out = _git(root, "worktree", "list", "--porcelain")
-    return {
-        Path(line[len("worktree ") :]).resolve()
-        for line in out.splitlines()
-        if line.startswith("worktree ")
-    }
+    return set(_worktree_heads(root))
+
+
+PR_LOOKUP_TIMEOUT_S: Final = 10.0
+PR_LOOKUP_BUDGET_S: Final = 20.0
+
+
+def _first_line(*texts: str) -> str | None:
+    for text in texts:
+        for line in text.splitlines():
+            if line.strip():
+                return line.strip()
+    return None
+
+
+def parse_pr_list(code: int, stdout: str, stderr: str = "") -> PrLookup:
+    if code != 0:
+        line = _first_line(stderr, stdout)
+        return PrLookup((), f"exit {code}" + (f": {line}" if line else ""))
+    try:
+        data = json.loads(stdout)
+    except ValueError:
+        return PrLookup((), "bad JSON")
+    if not isinstance(data, list):
+        return PrLookup((), "unexpected gh output")
+    prs: list[PrInfo] = []
+    for entry in data:
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("state"), str)
+            and isinstance(entry.get("headRefOid"), str)
+            and isinstance(entry.get("isCrossRepository"), bool)
+        ):
+            return PrLookup((), "unexpected gh output")
+        state = entry["state"].lower()
+        if state not in PR_STATES:
+            return PrLookup((), f"unexpected PR state {entry['state']}")
+        if entry["isCrossRepository"]:
+            continue
+        prs.append(PrInfo(cast(PrState, state), entry["headRefOid"]))
+    return PrLookup(tuple(prs), None)
+
+
+def _pr_lookup(root: Path, branch: str, timeout_s: float) -> PrLookup:
+    argv = [
+        "gh",
+        "pr",
+        "list",
+        f"--head={branch}",
+        "--state",
+        "all",
+        "--json",
+        "number,state,isCrossRepository,headRefOid",
+        "--limit",
+        "20",
+    ]
+    try:
+        r = subprocess.run(
+            argv,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except FileNotFoundError:
+        return PrLookup((), "gh not found")
+    except subprocess.TimeoutExpired:
+        return PrLookup((), f"timed out after {timeout_s:g}s")
+    return parse_pr_list(r.returncode, r.stdout or "", r.stderr or "")
+
+
+def _is_ancestor(worktree: Path, a: str, b: str) -> bool | None:
+    r = subprocess.run(
+        ["git", "-C", str(worktree), "merge-base", "--is-ancestor", a, b],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return {0: True, 1: False}.get(r.returncode)
 
 
 def _run(argv: list[str], env: Mapping[str, str], capture: bool) -> tuple[int, str]:
@@ -383,18 +510,27 @@ def _container_activity(project: str) -> float | None:
         if len(fields) < 4:
             continue
         fields += [""] * (5 - len(fields))
-        cid, running, started, finished, service = fields[:5]
+        cid, _running, started, finished, service = fields[:5]
         stamps += [t for t in (parse_ts(started), parse_ts(finished)) if t is not None]
-        if (
-            running.strip().lower() == "true"
-            and service.strip() in LOG_ACTIVITY_SERVICES
-        ):
+        if service.strip() in LOG_ACTIVITY_SERVICES:
             logs = _docker(["logs", "--timestamps", "--tail", "1", cid])
             for out in (logs.stdout, logs.stderr):
                 stamps += [
                     t for ln in out.splitlines() if (t := parse_ts(ln)) is not None
                 ]
     return max(stamps, default=None)
+
+
+# Rootless podman's compat API returns a fresh {{.ID}} per request.
+ENGINE_ID_FORMAT: Final = "{{.Name}}|{{.DockerRootDir}}"
+
+
+def _engine_id() -> str:
+    r = _docker(["info", "--format", ENGINE_ID_FORMAT])
+    engine = r.stdout.strip()
+    if r.returncode != 0 or not engine:
+        raise SlotError(f"docker info failed ({r.returncode}): {r.stderr.strip()}")
+    return engine
 
 
 WORKTREE_MARKERS: Final = (
@@ -411,9 +547,11 @@ def _worktree_activity(path: Path) -> float | None:
     candidates = [path / m for m in WORKTREE_MARKERS]
     try:
         gitdir = Path(_git(path, "rev-parse", "--absolute-git-dir").strip())
-        candidates += [gitdir / "index", gitdir / "HEAD", gitdir / "logs" / "HEAD"]
+        candidates += [gitdir / "HEAD", gitdir / "logs" / "HEAD"]
         changed = _git(path, "ls-files", "-m", "-o", "--exclude-standard", "-z")
-        candidates += [path / f for f in changed.split("\0")[:CHANGED_FILES_CAP] if f]
+        staged = _git(path, "diff", "--cached", "--name-only", "-z")
+        names = [f for f in (changed + staged).split("\0") if f]
+        candidates += [path / f for f in names[:CHANGED_FILES_CAP]]
     except SlotError:
         pass
     mtimes: list[float] = []
@@ -437,6 +575,10 @@ REAL_HOST: Host = Host(
     new_token=lambda: secrets.token_hex(8),
     container_activity=_container_activity,
     worktree_activity=_worktree_activity,
+    worktree_heads=_worktree_heads,
+    pr_lookup=_pr_lookup,
+    is_ancestor=_is_ancestor,
+    engine_id=_engine_id,
 )
 
 
@@ -703,10 +845,51 @@ class _Allocator:
                 f"  slot {n}: owner={who} containers={len(self.owners(n))} lease_age={age}"
             )
         lines.append(
-            "free one with `just test::slot-release --slot N` (needs zero containers) "
+            "free one with `just test::slot-release --slot N` (downs it if idle past the threshold) "
             "or move one here with `just test::slot-claim N`"
         )
         return SlotError("\n".join(lines))
+
+
+class _Exhausted(SlotError):
+    pass
+
+
+def _ensure_locked(
+    root: Path,
+    host: Host,
+    registry: Path,
+    requested: int | None,
+    fast: Callable[[], FastPathInfo | None],
+) -> tuple[SlotEnv, str | None]:
+    notice: str | None = None
+    prev = _read_slot_kv(root)
+    if prev is not None:
+        _check_worktree(prev, root)
+    alloc = _Allocator(root, host, registry, requested)
+    kept, lost = alloc.existing(prev)
+    if kept is not None:
+        n, token = kept
+    else:
+        if _reap_stale_locked(root, host, registry, fast()):
+            alloc = _Allocator(root, host, registry, requested)
+        found = alloc.adopt()
+        if found is None:
+            found = alloc.fresh()
+        if found is None and requested is None:
+            found = alloc.idle_reclaim()
+        if found is None:
+            raise _Exhausted(str(alloc.exhausted()))
+        n, token = found, host.new_token()
+        if lost is not None and lost != n:
+            notice = f"slot {lost} was reclaimed while idle; now slot {n}"
+    background: bool | None = None
+    if prev is not None and prev.get("DF_SLOT") == str(n) and "DF_BACKGROUND" in prev:
+        background = prev["DF_BACKGROUND"] == "1"
+    env = slot_env_for(n, root, token, registry, background)
+    _write_reservation(registry, n, root, token, int(host.clock()))
+    atomic_write(root / SLOT_FILE_REL, render_slot_file(env), skip_if_same=True)
+    return env, notice
 
 
 def ensure_slot(
@@ -718,38 +901,24 @@ def ensure_slot(
     host = host or REAL_HOST
     requested = _requested_slot(requested)
     registry = registry_dir(root, host)
-    notice: str | None = None
-    with registry_lock(registry):
-        prev = _read_slot_kv(root)
-        if prev is not None:
-            _check_worktree(prev, root)
-        alloc = _Allocator(root, host, registry, requested)
-        kept, lost = alloc.existing(prev)
-        if kept is not None:
-            n, token = kept
-        else:
-            if _reap_stale_locked(root, host, registry):
-                alloc = _Allocator(root, host, registry, requested)
-            found = alloc.adopt()
-            if found is None:
-                found = alloc.fresh()
-            if found is None and requested is None:
-                found = alloc.idle_reclaim()
-            if found is None:
-                raise alloc.exhausted()
-            n, token = found, host.new_token()
-            if lost is not None and lost != n:
-                notice = f"slot {lost} was reclaimed while idle; now slot {n}"
-        background: bool | None = None
-        if (
-            prev is not None
-            and prev.get("DF_SLOT") == str(n)
-            and "DF_BACKGROUND" in prev
-        ):
-            background = prev["DF_BACKGROUND"] == "1"
-        env = slot_env_for(n, root, token, registry, background)
-        _write_reservation(registry, n, root, token, int(host.clock()))
-        atomic_write(root / SLOT_FILE_REL, render_slot_file(env), skip_if_same=True)
+    try:
+        with registry_lock(registry):
+            env, notice = _ensure_locked(
+                root, host, registry, requested, lambda: _local_fast(root, host)
+            )
+    except _Exhausted as exc:
+        original = str(exc)
+        pre = _prepass(root, host, registry)
+        retry = pre.fast
+        if retry is None or not retry.lookups:
+            raise SlotError(original) from None
+        try:
+            with registry_lock(registry):
+                env, notice = _ensure_locked(
+                    root, host, registry, requested, lambda: retry
+                )
+        except _Exhausted:
+            raise SlotError(original) from None
     if notice:
         print(notice, file=sys.stderr)
     return env
@@ -867,6 +1036,47 @@ def _check_target_free(n: int, host: Host) -> None:
             raise SlotError(f"port {p} is busy; slot {n} cannot start here")
 
 
+def _down_idle_other_slot(n: int, root: Path, host: Host, registry: Path) -> None:
+    project = _project(n)
+    owners = host.containers(project)
+    res = _read_reservation(registry, n)
+    keep, msg = _keep_reason(n, root, res, owners, host)
+    if not owners:
+        if keep and msg is not None:
+            raise SlotError(msg.replace("not reaping", "not releasing", 1))
+        return
+    limit = stale_after_s()
+    if keep and msg is None:
+        mine = (res is not None and res.owner == root) or any(
+            o.working_dir == root for o in owners
+        )
+        msg = (
+            "it belongs to this worktree" if mine else "it runs non-test compose files"
+        )
+    idle: tuple[float, str] | None = None
+    if not keep:
+        try:
+            idle = _idle_since(project, res, owners, host, host.clock() - limit)
+        except SlotError as exc:
+            msg = f"activity unknown: {exc}"
+    if idle is None:
+        why = f" ({msg})" if msg else f" (active within {limit / 3600:g}h)"
+        raise SlotError(
+            f"slot {n} has {len(owners)} container(s) in {project}{why}; "
+            f"its owner must run `just test::down` first"
+        )
+    argv = ["docker", "compose", "-p", project, "down", "-v", "--remove-orphans"]
+    code, _ = host.run(argv, {}, False)
+    if code != 0:
+        raise SlotError(f"slot {n}: `{' '.join(argv)}` exited {code}")
+    print(
+        f"released idle slot {n} ({project}): idle "
+        f"{(host.clock() - idle[0]) / 3600:.1f}h > {limit / 3600:g}h "
+        f"(last activity: {idle[1]}); {len(owners)} container(s) and volumes removed",
+        file=sys.stderr,
+    )
+
+
 def _drop_reservation(registry: Path, n: int, root: Path, token: str | None) -> None:
     res = _read_reservation(registry, n)
     if res is None:
@@ -895,7 +1105,7 @@ def release_slot(
         if slot is not None and slot != own_slot:
             if not 0 <= slot < SLOT_COUNT:
                 raise SlotError(f"slot {slot} out of range [0, {SLOT_COUNT - 1}]")
-            _check_target_free_of_containers(slot, host)
+            _down_idle_other_slot(slot, root, host, registry)
             if _read_reservation(registry, slot) is None:
                 print(f"slot {slot} has no reservation", file=sys.stderr)
             (registry / f"slot-{slot}").unlink(missing_ok=True)
@@ -1059,7 +1269,8 @@ def reap_project(
             (registry / f"slot-{n}").unlink(missing_ok=True)
 
 
-STALE_HOURS_DEFAULT: Final = 12.0
+STALE_HOURS_DEFAULT: Final = 4.0
+DONE_STALE_HOURS_DEFAULT: Final = 1.0
 TEST_STACK_FILES: Final = frozenset(
     {
         "docker-compose.test.yaml",
@@ -1070,17 +1281,37 @@ TEST_STACK_FILES: Final = frozenset(
 )
 
 
-def stale_after_s() -> float:
-    raw = os.environ.get("DF_SLOT_STALE_HOURS", "")
+def _hours_env(name: str, default_hours: float) -> float:
+    raw = os.environ.get(name, "")
     if not raw:
-        return STALE_HOURS_DEFAULT * 3600
+        return default_hours * 3600
     try:
         hours = float(raw)
     except ValueError as exc:
-        raise SlotError(f"DF_SLOT_STALE_HOURS={raw!r} is not a number") from exc
+        raise SlotError(f"{name}={raw!r} is not a number") from exc
     if hours <= 0:
-        raise SlotError(f"DF_SLOT_STALE_HOURS={raw!r} must be positive")
+        raise SlotError(f"{name}={raw!r} must be positive")
     return hours * 3600
+
+
+def stale_after_s() -> float:
+    return _hours_env("DF_SLOT_STALE_HOURS", STALE_HOURS_DEFAULT)
+
+
+def done_stale_after_s() -> float:
+    return min(
+        _hours_env("DF_SLOT_DONE_STALE_HOURS", DONE_STALE_HOURS_DEFAULT),
+        stale_after_s(),
+    )
+
+
+def idle_threshold_text() -> str:
+    limit, done = stale_after_s(), done_stale_after_s()
+    if done >= limit:
+        return f"{limit / 3600:g}h"
+    return (
+        f"{limit / 3600:g}h ({done / 3600:g}h for merged/closed or removed worktrees)"
+    )
 
 
 @dataclass(frozen=True)
@@ -1091,6 +1322,8 @@ class StaleSlot:
     containers: int
     last_activity: float
     source: str
+    threshold_s: float = 0.0
+    reason: str | None = None
 
 
 def _idle_since(
@@ -1110,10 +1343,7 @@ def _idle_since(
         if t is None or t >= cutoff:
             return None
         signals.append((t, "containers"))
-    paths = {o.working_dir for o in owners if o.working_dir is not None}
-    if res is not None:
-        paths.add(res.owner)
-    for p in sorted(paths):
+    for p in sorted(_owner_paths(res, owners)):
         t = host.worktree_activity(p)
         if t is not None:
             if t >= cutoff:
@@ -1122,8 +1352,103 @@ def _idle_since(
     return max(signals, default=None)
 
 
-def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot]:
+def _owner_paths(res: Reservation | None, owners: list[ContainerOwner]) -> set[Path]:
+    paths = {o.working_dir for o in owners if o.working_dir is not None}
+    if res is not None:
+        paths.add(res.owner)
+    return paths
+
+
+DEFAULT_BRANCHES: Final = frozenset({"main", "master"})
+DONE_PRIORITY: Final = ("PR merged", "PR closed", "worktree removed")
+DONE_PR_REASONS: Final = (("merged", "PR merged"), ("closed", "PR closed"))
+
+
+@dataclass(frozen=True)
+class FastPathInfo:
+    live: frozenset[Path]
+    heads: Mapping[Path, WorktreeHead]
+    lookups: Mapping[str, PrLookup]
+
+
+def _lookup_branch(p: Path, fast: FastPathInfo) -> str | None:
+    if p not in fast.live:
+        return None
+    wh = fast.heads.get(p)
+    if wh is None or not wh.branch or wh.branch in DEFAULT_BRANCHES or not wh.head:
+        return None
+    return wh.branch
+
+
+def _path_done(p: Path, fast: FastPathInfo, host: Host) -> str | None:
+    if p not in fast.live:
+        return "worktree removed" if host.worktree_activity(p) is None else None
+    branch = _lookup_branch(p, fast)
+    if branch is None:
+        return None
+    lookup = fast.lookups.get(branch)
+    if lookup is None or lookup.error is not None:
+        return None
+    if any(pr.state == "open" for pr in lookup.prs):
+        return None
+    head = fast.heads[p].head
+    assert head is not None
+    matched = {
+        pr.state
+        for pr in lookup.prs
+        if pr.head_oid == head or host.is_ancestor(p, head, pr.head_oid) is True
+    }
+    return next((r for s, r in DONE_PR_REASONS if s in matched), None)
+
+
+def _owners_done(paths: set[Path], fast: FastPathInfo, host: Host) -> str | None:
+    if not paths:
+        return None
+    reasons: set[str] = set()
+    for p in sorted(paths):
+        r = _path_done(p, fast, host)
+        if r is None:
+            return None
+        reasons.add(r)
+    return next(r for r in DONE_PRIORITY if r in reasons)
+
+
+def _keep_reason(
+    n: int,
+    root: Path,
+    res: Reservation | None,
+    owners: list[ContainerOwner],
+    host: Host,
+) -> tuple[bool, str | None]:
+    if (res is not None and res.owner == root) or any(
+        o.working_dir == root for o in owners
+    ):
+        return True, None
+    if any(
+        Path(f).name not in TEST_STACK_FILES for o in owners for f in o.config_files
+    ):
+        return True, None
+    for o in owners:
+        if o.oneoff and o.running:
+            return True, (
+                f"slot {n}: not reaping, one-off container {o.name} is running, "
+                "so its test::run is in progress"
+            )
+    if not owners:
+        for p in _ports(n):
+            if host.port_busy(p):
+                return True, (
+                    f"slot {n}: not reaping, port {p} is in use but docker shows "
+                    f"no containers for {_project(n)}"
+                )
+    return False, None
+
+
+def _reap_stale_locked(
+    root: Path, host: Host, registry: Path, fast: FastPathInfo | None = None
+) -> list[StaleSlot]:
     limit = stale_after_s()
+    done_limit = done_stale_after_s() if fast is not None else limit
     now = host.clock()
     reaped: list[StaleSlot] = []
     for n in range(SLOT_COUNT):
@@ -1132,21 +1457,26 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
         owners = host.containers(project)
         if res is None and not owners:
             continue
-        if (res is not None and res.owner == root) or any(
-            o.working_dir == root for o in owners
-        ):
-            continue
-        if any(
-            Path(f).name not in TEST_STACK_FILES for o in owners for f in o.config_files
-        ):
+        keep, msg = _keep_reason(n, root, res, owners, host)
+        if keep:
+            if msg is not None:
+                print(msg, file=sys.stderr)
             continue
         try:
-            idle = _idle_since(project, res, owners, host, now - limit)
+            idle = _idle_since(project, res, owners, host, now - done_limit)
         except SlotError as exc:
             print(f"slot {n}: not reaping, activity unknown: {exc}", file=sys.stderr)
             continue
         if idle is None:
             continue
+        reason: str | None = None
+        applied = limit
+        if idle[0] >= now - limit:
+            if fast is not None:
+                reason = _owners_done(_owner_paths(res, owners), fast, host)
+            if reason is None:
+                continue
+            applied = done_limit
         if owners:
             argv = [
                 "docker",
@@ -1172,15 +1502,18 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
             containers=len(owners),
             last_activity=idle[0],
             source=idle[1],
+            threshold_s=applied,
+            reason=reason,
         )
         removed = (
             f"; {stale.containers} container(s) and volumes removed"
             if stale.containers
             else ""
         )
+        why = f" ({reason})" if reason else ""
         print(
             f"auto-reaped slot {n} ({project}), owner {stale.owner}: "
-            f"idle {(now - stale.last_activity) / 3600:.1f}h > {limit / 3600:g}h "
+            f"idle {(now - stale.last_activity) / 3600:.1f}h > {applied / 3600:g}h{why} "
             f"(last activity: {stale.source}){removed}",
             file=sys.stderr,
         )
@@ -1188,13 +1521,115 @@ def _reap_stale_locked(root: Path, host: Host, registry: Path) -> list[StaleSlot
     return reaped
 
 
+ENGINE_ID_ENV: Final = "DF_SLOT_REAPER_ENGINE_ID"
+REAPER_SERVICE: Final = "draftforge-slot-reaper.service"
+REAPER_TIMER: Final = "draftforge-slot-reaper.timer"
+
+
+def systemd_user_dir() -> Path:
+    override = os.environ.get("DF_SYSTEMD_USER_DIR", "")
+    if override:
+        return Path(override)
+    config = os.environ.get("XDG_CONFIG_HOME", "") or str(Path.home() / ".config")
+    return Path(config) / "systemd" / "user"
+
+
+def reaper_installed() -> bool:
+    d = systemd_user_dir()
+    return (d / REAPER_SERVICE).is_file() and (d / REAPER_TIMER).is_file()
+
+
+def _check_engine(host: Host) -> None:
+    want = os.environ.get(ENGINE_ID_ENV, "")
+    if not want:
+        return
+    try:
+        got = host.engine_id()
+    except SlotError as e:
+        got = f"unknown ({e})"
+    if got != want:
+        raise SlotError(
+            f"docker reaches engine {got}, but the reaper was installed against {want}; "
+            "rerun just test::reaper install from a shell where docker ps lists the df stacks"
+        )
+
+
+def _local_fast(root: Path, host: Host) -> FastPathInfo | None:
+    try:
+        live = frozenset(host.live_worktrees(root))
+        heads = host.worktree_heads(root)
+    except SlotError as exc:
+        print(f"fast path disabled: {exc}", file=sys.stderr)
+        return None
+    return FastPathInfo(live=live, heads=heads, lookups={})
+
+
+@dataclass(frozen=True)
+class Prepass:
+    candidates: bool
+    fast: FastPathInfo | None
+
+
+def _done_candidates(root: Path, host: Host, registry: Path) -> set[Path]:
+    limit = stale_after_s()
+    done_limit = done_stale_after_s()
+    now = host.clock()
+    paths: set[Path] = set()
+    for n in range(SLOT_COUNT):
+        project = _project(n)
+        res = _read_reservation(registry, n)
+        owners = host.containers(project)
+        if res is None and not owners:
+            continue
+        if _keep_reason(n, root, res, owners, host)[0]:
+            continue
+        try:
+            idle = _idle_since(project, res, owners, host, now - done_limit)
+        except SlotError:
+            continue
+        if idle is not None and idle[0] >= now - limit:
+            paths |= _owner_paths(res, owners)
+    return paths
+
+
+def _prepass(root: Path, host: Host, registry: Path) -> Prepass:
+    paths = _done_candidates(root, host, registry)
+    if not paths:
+        return Prepass(False, None)
+    local = _local_fast(root, host)
+    if local is None:
+        return Prepass(True, None)
+    branches = sorted({b for p in paths if (b := _lookup_branch(p, local)) is not None})
+    lookups: dict[str, PrLookup] = {}
+    start = host.clock()
+    for i, b in enumerate(branches):
+        remaining = PR_LOOKUP_BUDGET_S - (host.clock() - start)
+        if remaining <= 0:
+            print(
+                f"fast path: PR lookup budget ({PR_LOOKUP_BUDGET_S:g}s) spent; "
+                f"{len(branches) - i} branch(es) not checked",
+                file=sys.stderr,
+            )
+            break
+        lk = host.pr_lookup(root, b, min(PR_LOOKUP_TIMEOUT_S, remaining))
+        if lk.error is not None:
+            print(f"fast path: PR lookup failed for {b}: {lk.error}", file=sys.stderr)
+        lookups[b] = lk
+    return Prepass(
+        True, FastPathInfo(live=local.live, heads=local.heads, lookups=lookups)
+    )
+
+
 def reap_stale(root: Path | None = None, host: Host | None = None) -> list[StaleSlot]:
     root = (root or MODULE_ROOT).resolve()
     _refuse_in_ci("slot reap")
     host = host or REAL_HOST
+    _check_engine(host)
     registry = registry_dir(root, host)
+    pre = _prepass(root, host, registry)
     with registry_lock(registry):
-        return _reap_stale_locked(root, host, registry)
+        fast = pre.fast if pre.candidates else _local_fast(root, host)
+        return _reap_stale_locked(root, host, registry, fast)
 
 
 def check_background_free(slot: SlotEnv | None, project: str, host: Host) -> None:
@@ -1304,9 +1739,15 @@ def status_report(root: Path | None = None, host: Host | None = None) -> str:
     limit = stale_after_s()
     if any(now - r.last_used > limit for r in reservations.values()):
         lines.append(
-            f"reservations idle over {limit / 3600:g}h are reaped on the next allocation unless "
-            f"their containers or worktree were active since; `just test::slot-reap --stale` now"
+            f"reservations idle over {idle_threshold_text()} are reaped on the next "
+            "allocation or timer sweep unless their containers or worktree were active "
+            "since; `just test::slot-reap --stale` now"
         )
+    lines.append(
+        "reaper timer: installed"
+        if reaper_installed()
+        else "reaper timer: not installed (just test::reaper install)"
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -1876,19 +2317,23 @@ def _compose_main(root: Path, host: Host, rest: Sequence[str]) -> int:
     return 0
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    ns = _parser().parse_args(argv)
-    root = Path(ns.root).resolve()
+def check_root(root: Path) -> str | None:
     try:
         top: Path | None = _toplevel(Path.cwd())
     except SlotError:
         top = None
     module_root = MODULE_ROOT.resolve()
-    if not (root == top == module_root):
-        print(
-            f"refusing: --root {root} is not this checkout ({module_root})",
-            file=sys.stderr,
-        )
+    if root == top == module_root:
+        return None
+    return f"refusing: --root {root} is not this checkout ({module_root})"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ns = _parser().parse_args(argv)
+    root = Path(ns.root).resolve()
+    refusal = check_root(root)
+    if refusal is not None:
+        print(refusal, file=sys.stderr)
         return 2
     host = REAL_HOST
     try:
@@ -1915,7 +2360,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 if not reap_stale(root, host):
                     print(
-                        f"no slot idle longer than {stale_after_s() / 3600:g}h",
+                        f"no slot idle longer than {idle_threshold_text()}",
                         file=sys.stderr,
                     )
                 if not reap_run_orphans(root, host):
