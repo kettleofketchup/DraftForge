@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0045_realign_waitlist_line'),
+        ('events', '0046_event_leadership_review_dm_dispatch'),
     ]
 
     operations = [
