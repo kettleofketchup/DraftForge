@@ -1,1 +1,1 @@
-0003_game_scheduled_status_to_pending
+0001_squashed_0_24_0

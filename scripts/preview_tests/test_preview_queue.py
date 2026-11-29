@@ -13,8 +13,18 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from scripts import preview_queue
-from scripts.preview_queue import (PR, GitHub, GitHubError, Plan, RegistryError, main,
-                                   manifest_exists, parse_config, plan, tag_for)
+from scripts.preview_queue import (
+    PR,
+    GitHub,
+    GitHubError,
+    Plan,
+    RegistryError,
+    main,
+    manifest_exists,
+    parse_config,
+    plan,
+    tag_for,
+)
 
 BASE = "kettleofketchup/DraftForge"
 OWNER = "kettleofketchup"
@@ -26,6 +36,7 @@ HELD = ("success", "Preview slot held")
 WAITING_IMAGES = ("pending", "Waiting for preview images")
 IMAGES_FAILED = ("failure", "Preview images failed for this commit")
 RELEASED = ("success", "Preview slot released (idle or failed build); queued again")
+DRAFT = ("success", "No preview while the PR is a draft; mark it ready for review")
 NO_BUILD = (
     "success",
     "No preview build for this commit; push a commit (or close and reopen) to build",
@@ -46,7 +57,7 @@ def sha(n, rev=0):
 
 def mk(n, *, built=True, labelled=False, author=OWNER, head_repo=BASE, rev=0,
        labels=(), created=None, images=None, manifests=None,
-       queue=(), grant=None, mergeable=True, outside=False):
+       queue=(), grant=None, mergeable=True, outside=False, draft=False):
     """One open PR. `built=True` means a success status with this PR's tag and
     both manifests present; `images`/`manifests` override that explicitly."""
     head = sha(n, rev)
@@ -72,6 +83,7 @@ def mk(n, *, built=True, labelled=False, author=OWNER, head_repo=BASE, rev=0,
         manifests_exist=manifests,
         mergeable=mergeable,
         outside_commits=outside,
+        draft=draft,
     )
 
 
@@ -96,6 +108,10 @@ def fresh_queue(hours=1):
     """A recent first sighting; its text matches none of the planner's outputs
     used with it, so the planner's status counts as a change."""
     return ((NOW - timedelta(hours=hours), "success", "Queued for a preview slot (position 9 of 9)"),)
+
+
+def queue_at(hours: float, status: tuple[str, str]) -> tuple[datetime, str, str]:
+    return (NOW - timedelta(hours=hours), *status)
 
 
 class TagFor(unittest.TestCase):
@@ -198,6 +214,119 @@ class Eligibility(unittest.TestCase):
         p = run([was_queued, never_seen], cap=3)
         self.assertEqual(status_of(p, 1), NOT_ELIGIBLE)
         self.assertIsNone(status_of(p, 2))
+
+
+class Drafts(unittest.TestCase):
+    def test_draft_never_labelled_and_holder_loses_label(self):
+        p = run([mk(1, draft=True), mk(2, labelled=True, draft=True)], cap=3)
+        self.assertEqual(p.add, [])
+        self.assertEqual(p.remove, [2])
+        self.assertEqual(status_of(p, 2), DRAFT)
+
+    def test_draft_slot_goes_to_waiter(self):
+        p = run([mk(1, labelled=True, draft=True), mk(2)], cap=1)
+        self.assertEqual(p.remove, [1])
+        self.assertEqual(p.add, [2])
+        self.assertEqual(status_of(p, 2), HELD)
+
+    def test_draft_status_only_once_queued(self):
+        was_queued = mk(1, draft=True, queue=fresh_queue())
+        never_seen = mk(2, draft=True)
+        p = run([was_queued, never_seen], cap=3)
+        self.assertEqual(status_of(p, 1), DRAFT)
+        self.assertIsNone(status_of(p, 2))
+
+    def test_ready_ex_draft_built_head_is_granted(self):
+        ex = mk(3, queue=(queue_at(24 * 10, HELD), queue_at(24 * 9, DRAFT)))
+        holder = mk(1, labelled=True, queue=fresh_queue())
+        later = mk(4, created=ex.created_at + timedelta(hours=1))
+        p = run([ex, holder, later], cap=1)
+        self.assertEqual(status_of(p, 3), queued(1, 2))
+        self.assertEqual(status_of(p, 4), queued(2, 2))
+        p = run([ex], cap=1)
+        self.assertEqual(p.add, [3])
+        self.assertEqual(status_of(p, 3), HELD)
+        ex2 = mk(1, queue=(queue_at(24 * 10, DRAFT),))
+        later2 = mk(2, created=ex2.created_at + timedelta(hours=1))
+        p = run([ex2, later2], cap=1)
+        self.assertEqual(p.add, [1])
+        self.assertEqual(status_of(p, 2), queued(1, 1))
+
+    def test_ready_ex_draft_unbuilt_head_waits_not_no_build(self):
+        p = run([mk(1, built=False, queue=(queue_at(3, DRAFT),))])
+        self.assertEqual(status_of(p, 1), WAITING_IMAGES)
+
+    def test_ex_draft_no_build_after_grace_since_ready(self):
+        pr = mk(1, built=False, queue=(queue_at(5, DRAFT), queue_at(3, WAITING_IMAGES)))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), NO_BUILD)
+
+    def test_idle_holder_after_ready_counts_from_ready(self):
+        holder = mk(1, labelled=True, queue=(queue_at(24 * 10, DRAFT), queue_at(1, HELD)))
+        p = run([holder, mk(2, queue=fresh_queue())], cap=1)
+        self.assertEqual(p.remove, [])
+        self.assertEqual(status_of(p, 2), queued(1, 1))
+
+    def test_ready_after_not_eligible_during_draft_waits_not_no_build(self):
+        pr = mk(1, built=False,
+                queue=(queue_at(24 * 10, DRAFT), queue_at(3, NOT_ELIGIBLE)))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), WAITING_IMAGES)
+        self.assertIsNone(preview_queue._first_seen(pr))
+
+    def test_ready_ex_draft_failed_head_shows_images_failed(self):
+        pr = mk(1, built=False, images=("failure", tag_for(1, sha(1))),
+                queue=(queue_at(1, DRAFT),))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), IMAGES_FAILED)
+
+    def test_leaving_not_eligible_restarts_timers(self):
+        pr = mk(1, built=False,
+                queue=(queue_at(24 * 10, HELD), queue_at(3, NOT_ELIGIBLE)))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), WAITING_IMAGES)
+
+    def test_outside_commits_status_resets_first_seen(self):
+        pr = mk(1, queue=(queue_at(24 * 10, HELD), queue_at(5, OUTSIDE), queue_at(2, HELD)))
+        self.assertEqual(preview_queue._first_seen(pr), NOW - timedelta(hours=2))
+        plain = mk(1, queue=(queue_at(5, HELD), queue_at(2, HELD)))
+        self.assertEqual(preview_queue._first_seen(plain), NOW - timedelta(hours=5))
+
+    def test_failed_holder_eviction_uses_reset_age(self):
+        a = mk(1, labelled=True, mergeable=False,
+               queue=(queue_at(240, HELD), queue_at(200, DRAFT), queue_at(1, HELD)))
+        b = mk(2, labelled=True, mergeable=False, queue=(queue_at(48, HELD),))
+        p = run([a, b, mk(3)], cap=2)
+        self.assertEqual(p.remove, [2])
+        self.assertEqual(p.add, [3])
+
+    def test_ineligible_draft_gets_not_eligible(self):
+        p = run([
+            mk(1, draft=True, head_repo="fork/x", queue=fresh_queue()),
+            mk(2, draft=True, author="someone", queue=fresh_queue()),
+            mk(3, draft=True, labels=("no-preview",), queue=fresh_queue()),
+            mk(4, draft=True, head_repo="fork/x", labelled=True),
+        ])
+        for n in (1, 2, 3):
+            self.assertEqual(status_of(p, n), NOT_ELIGIBLE)
+        self.assertIn(4, p.remove)
+        self.assertIsNone(status_of(p, 4))
+
+    def test_failed_build_while_draft_shows_draft(self):
+        failed = ("failure", tag_for(1, sha(1)))
+        p = run([mk(1, draft=True, built=False, images=failed, queue=(queue_at(1, DRAFT),))])
+        self.assertIsNone(status_of(p, 1))
+        self.assertEqual(p.add, [])
+        p = run([mk(1, draft=True, built=False, images=failed, queue=fresh_queue())])
+        self.assertEqual(status_of(p, 1), DRAFT)
+        p = run([mk(1, draft=True, built=False, images=failed, mergeable=False,
+                    queue=fresh_queue())])
+        self.assertEqual(status_of(p, 1), DRAFT)
+
+    def test_draft_status_not_rewritten(self):
+        p = run([mk(1, draft=True, queue=(queue_at(1, DRAFT),))])
+        self.assertIsNone(status_of(p, 1))
+        self.assertEqual(p.remove, [])
 
 
 class OutsideCommits(unittest.TestCase):
@@ -665,6 +794,7 @@ class RealClient(unittest.TestCase):
         self.assertEqual((pr.number, pr.author, pr.head_repo, pr.head_sha),
                          (4, "someone", "fork/DraftForge", sha(4)))
         self.assertEqual(pr.labels, frozenset({"no-preview"}))
+        self.assertIs(pr.draft, True)
         self.assertEqual(pr.created_at, dt("2026-10-02T03:04:05Z"))
         self.assertIsNone(pr.images_status)
         self.assertEqual(pr.queue_statuses, ())
@@ -1021,6 +1151,28 @@ class Main(unittest.TestCase):
         self.assertIn(("add", 2), gh.writes)
         self.assertNotIn(("add", 3), gh.writes)
         self.assertIn(("status", sha(3), *OUTSIDE), gh.writes)
+
+    def test_drafts_skip_commit_and_manifest_checks(self):
+        seen = []
+
+        def record(image, tag):
+            seen.append((image, tag))
+            return True
+
+        gh = FakeGitHub([as_listed(mk(2, draft=True, labelled=True, queue=fresh_queue())),
+                         as_listed(mk(3))])
+        rc, _, _ = run_main(dict(ENV, CAP="1"), gh, manifests=record)
+        self.assertEqual(rc, 0)
+        self.assertEqual(gh.commit_fetches, [3])
+        self.assertNotIn(tag_for(2, sha(2)), [t for _, t in seen])
+        tag = tag_for(3, sha(3))
+        self.assertEqual(sorted(seen), [
+            ("kettleofketchup/draftforge-preview/backend", tag),
+            ("kettleofketchup/draftforge-preview/frontend", tag),
+        ])
+        self.assertNotIn(("add", 2), gh.writes)
+        self.assertIn(("status", sha(2), *DRAFT), gh.writes)
+        self.assertLess(gh.writes.index(("remove", 2)), gh.writes.index(("add", 3)))
 
     def test_require_verified_refuses_unsigned_commits(self):
         gh = FakeGitHub([as_listed(mk(2))])
