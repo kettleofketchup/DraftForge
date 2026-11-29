@@ -313,7 +313,7 @@ export function ReadyCheckConfigSection<
       <CollapsibleTrigger
         data-testid={testId}
         className={cn(
-          'flex w-full min-h-11 items-center gap-2 px-3 py-2 text-sm font-medium',
+          'flex w-full min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium',
           'hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           'disabled:cursor-not-allowed disabled:opacity-50',
         )}
