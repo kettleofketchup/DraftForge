@@ -52,6 +52,7 @@ from discordbot.permissions import service as permission_service
 from discordbot.permissions.actions import EVENT_ACTIONS, PUBLIC_PREVIEW_ACTIONS
 from discordbot.permissions.schemas import PermissionChecksRequest
 from discordbot.serializers_discord_event import DiscordEventDetailSerializer
+from discordbot.server_management import channels_service
 from discordbot.services.permissions import (
     DiscordPermissionRefreshThrottle,
     validation_error_details,
@@ -188,6 +189,7 @@ from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
 from org.permissions import (
     has_org_admin_access,
     has_org_staff_access,
+    is_org_roster_staff,
 )
 from org.standing import api as standing
 from telemetry.logging import get_logger
@@ -234,6 +236,8 @@ def _attach_user_can_manage(
     viewer_pk = user.pk if user and user.is_authenticated else None
     for p in items:
         p["manage_viewer_pk"] = viewer_pk
+        p["discord_management_enabled"] = False
+        p["can_manage_discord_channels"] = False
     if viewer_pk is None or not items:
         return payload
     events_by_pk = {
@@ -261,7 +265,36 @@ def _attach_user_can_manage(
                     user, ev.organization
                 )
             p["user_can_manage_event_staff"] = admin_by_org[ev.organization_id]
+    _attach_discord_channel_flags(items, events_by_pk, user)
     return payload
+
+
+def _attach_discord_channel_flags(
+    items: list[dict[str, Any]],
+    events_by_pk: dict[int, Event],
+    user: CustomUser | AnonymousUser,
+) -> None:
+    enabled = channels_service.enabled_org_ids(
+        {ev.organization_id for ev in events_by_pk.values()}
+    )
+    roster_by_org: dict[int, bool] = {}
+    for p in items:
+        ev = events_by_pk.get(p["id"])
+        if ev is None or ev.organization_id not in enabled:
+            continue
+        p["discord_management_enabled"] = True
+        if not p["user_can_manage"]:
+            continue
+        if ev.tournament_id is not None:
+            p["can_manage_discord_channels"] = (
+                channels_service.can_manage_discord_channels(user, ev)
+            )
+            continue
+        if ev.organization_id not in roster_by_org:
+            roster_by_org[ev.organization_id] = is_org_roster_staff(
+                user, ev.organization
+            )
+        p["can_manage_discord_channels"] = roster_by_org[ev.organization_id]
 
 
 def _event_payload(event_pk: int, user: CustomUser) -> dict[str, Any]:

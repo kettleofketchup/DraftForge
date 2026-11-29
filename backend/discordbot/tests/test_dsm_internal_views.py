@@ -17,7 +17,12 @@ from discordbot.models import (
     DiscordRoleRevocation,
     DiscordServerManagement,
 )
-from discordbot.server_management.constants import org_lease_key, pending_key
+from discordbot.server_management import jobs
+from discordbot.server_management.constants import (
+    org_lease_key,
+    pending_key,
+    scope_job_key,
+)
 from discordbot.server_management.internal_schemas import (
     ChannelPlan,
     DueCleanup,
@@ -70,6 +75,7 @@ INTERNAL_ROUTE_NAMES: list[tuple[str, str, dict[str, Any]]] = [
     ("delete", "internal_dsm_due_cleanup_release", {"lease_id": "x"}),
     ("get", "internal_dsm_occupancy", {}),
     ("post", "internal_dsm_occupancy", {}),
+    ("post", "internal_dsm_job", {"job_id": "00000000-0000-4000-8000-000000000000"}),
 ]
 
 _next_discord_id = iter(range(500000000000000001, 500000000000099999))
@@ -646,3 +652,50 @@ class InternalChannelViewTests(TestCase):
             ).status_code,
             400,
         )
+
+
+@override_settings(INTERNAL_SERVICE_TOKEN=INTERNAL_TOKEN, CACHES=LOCMEM)
+class InternalJobViewTests(TestCase):
+    def setUp(self) -> None:
+        cache.clear()
+        self.api = APIClient()
+        self.api.credentials(HTTP_X_INTERNAL_TOKEN=INTERNAL_TOKEN)
+        self.org = Organization.objects.create(name="Job Org")
+        self.scope = ("tournament", 77)
+        self.job_id = jobs.create_job("create", self.org.pk, None, scope=self.scope)
+        self.assertTrue(jobs.acquire_scope_lock(self.scope, self.job_id))
+
+    def post(self, body: dict[str, Any], job_id: str | None = None) -> Response:
+        return self.api.post(
+            reverse("internal_dsm_job", kwargs={"job_id": job_id or self.job_id}),
+            body,
+            format="json",
+        )
+
+    def test_job_update_route(self) -> None:
+        response = self.post({"state": "running", "progress": 1, "total": 2})
+        self.assertEqual(response.status_code, 204, response.content)
+        entry = jobs.get_job(self.job_id)
+        assert entry is not None
+        self.assertEqual((entry["state"], entry["progress"]), ("running", 1))
+        self.assertEqual(cache.get(scope_job_key(*self.scope)), self.job_id)
+        self.assertFalse(OrgLog.objects.nocache().exists())
+        report = [{"record_id": 1, "outcome": "created", "channel_id": "1"}]
+        response = self.post({"state": "done", "report": report, "release_scope": True})
+        self.assertEqual(response.status_code, 204)
+        entry = jobs.get_job(self.job_id)
+        assert entry is not None
+        self.assertEqual((entry["state"], entry["report"]), ("done", report))
+        self.assertIsNone(cache.get(scope_job_key(*self.scope)))
+        log = OrgLog.objects.nocache().get(action="discord_team_channels_create")
+        self.assertEqual(log.details["counts"], {"created": 1})
+
+    def test_release_only_for_own_job(self) -> None:
+        cache.set(scope_job_key(*self.scope), "someone-else")
+        self.post({"state": "done", "release_scope": True})
+        self.assertEqual(cache.get(scope_job_key(*self.scope)), "someone-else")
+
+    def test_unknown_job_404_and_invalid_400(self) -> None:
+        missing = self.post({"state": "done"}, "00000000-0000-4000-8000-000000000001")
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(self.post({"state": "nope"}).status_code, 400)

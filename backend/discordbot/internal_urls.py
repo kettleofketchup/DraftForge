@@ -233,4 +233,9 @@ urlpatterns: list[URLPattern] = [
         _dsm_views.occupancy,
         name="internal_dsm_occupancy",
     ),
+    path(
+        f"{_DSM}/jobs/<uuid:job_id>/",
+        _dsm_views.job_update,
+        name="internal_dsm_job",
+    ),
 ]

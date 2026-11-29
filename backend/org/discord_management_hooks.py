@@ -28,7 +28,7 @@ _SYNCING_STATES = (
 )
 
 
-def _apply(task: Any, args: list[Any], countdown: int) -> None:
+def publish_task(task: Any, args: list[Any], countdown: int) -> None:
     celery_app = task.app
     transport = dict(celery_app.conf.broker_transport_options or {})
     transport.update(
@@ -41,7 +41,7 @@ def _apply(task: Any, args: list[Any], countdown: int) -> None:
 
 
 def _publish(org_id: int, reason: str) -> None:
-    _apply(sync_org_discord_management, [org_id, reason], SYNC_COUNTDOWN_S)
+    publish_task(sync_org_discord_management, [org_id, reason], SYNC_COUNTDOWN_S)
 
 
 def enqueue_management_sync(org_id: int, reason: str) -> bool:
@@ -114,7 +114,7 @@ def enqueue_revocations_on_commit(revocation_ids: Iterable[int]) -> None:
     def run() -> None:
         for revocation_id in ids:
             try:
-                _apply(revoke_discord_role, [revocation_id], SYNC_COUNTDOWN_S)
+                publish_task(revoke_discord_role, [revocation_id], SYNC_COUNTDOWN_S)
             except Exception:
                 log.warning(
                     "dsm_revocation_enqueue_failed",

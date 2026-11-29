@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.core.cache import cache
 from django.db import transaction
@@ -19,7 +19,7 @@ from discordbot.models_server_management import (
     DiscordServerManagement,
 )
 from discordbot.permissions.reader import invalidate_guild_snapshots
-from discordbot.server_management import channels_service, plan
+from discordbot.server_management import channels_service, jobs, plan
 from discordbot.server_management.constants import (
     LEASE_TTL_S,
     org_lease_key,
@@ -27,6 +27,7 @@ from discordbot.server_management.constants import (
 )
 from discordbot.server_management.internal_schemas import (
     GenerationResponse,
+    JobUpdate,
     LeaseResponse,
     OccupancyReport,
     OccupancyReportResponse,
@@ -381,3 +382,16 @@ def occupancy(request: Request) -> Response:
     if not all(c.isdigit() for c in ids):
         return _error("invalid_request", 400)
     return _ok(OccupancyResponse(channels=channels_service.read_occupancy(ids)))
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def job_update(request: Request, job_id: UUID) -> Response:
+    try:
+        body = JobUpdate.model_validate(request.data)
+    except ValidationError:
+        return _error("invalid_request", 400)
+    if not jobs.update_job(str(job_id), body):
+        return _error("unknown_job", 404)
+    return Response(status=204)

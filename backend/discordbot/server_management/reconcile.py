@@ -128,7 +128,7 @@ def snap_channel(channel: Channel) -> perm.ChannelSnap | None:
         return None
 
 
-def _bot_channel_bits(bot_ctx: BotCtx, channel: Channel) -> int:
+def bot_channel_bits(bot_ctx: BotCtx, channel: Channel) -> int:
     snap = snap_channel(channel)
     if snap is None:
         return 0
@@ -157,7 +157,7 @@ def _explicit_manage_roles(bot_ctx: BotCtx, channel: Channel) -> bool:
 def bot_can_write(bot_ctx: BotCtx, channel: Channel, allow: int) -> WriteCheck:
     if bot_ctx.is_owner or bot_ctx.is_admin:
         return WriteCheck(True, allow, 0, [])
-    held = _bot_channel_bits(bot_ctx, channel)
+    held = bot_channel_bits(bot_ctx, channel)
     needed = _VIEW | _MANAGE_ROLES
     if _int(channel.get("type")) in VOICE_TYPES:
         needed |= _CONNECT

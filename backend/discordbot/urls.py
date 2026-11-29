@@ -13,6 +13,13 @@ from .server_management.views import (
     server_management_sync,
 )
 from .server_management.views_checks import server_management_checks
+from .server_management.views_team_channels import (
+    discord_job_status,
+    event_discord_channels,
+    event_discord_channels_move,
+    tournament_discord_channels,
+    tournament_discord_channels_move,
+)
 from .services.channels import get_discord_channels
 from .services.install import (
     check_discord_bot_status,
@@ -128,5 +135,30 @@ urlpatterns = [
         "organizations/<int:pk>/server-management/reset/",
         server_management_reset,
         name="discord-server-management-reset",
+    ),
+    path(
+        "tournaments/<int:pk>/discord-channels/",
+        tournament_discord_channels,
+        name="discord-tournament-channels",
+    ),
+    path(
+        "tournaments/<int:pk>/discord-channels/move/",
+        tournament_discord_channels_move,
+        name="discord-tournament-channels-move",
+    ),
+    path(
+        "events/<int:pk>/discord-channels/",
+        event_discord_channels,
+        name="discord-event-channels",
+    ),
+    path(
+        "events/<int:pk>/discord-channels/move/",
+        event_discord_channels_move,
+        name="discord-event-channels-move",
+    ),
+    path(
+        "discord-jobs/<uuid:job_id>/",
+        discord_job_status,
+        name="discord-job-status",
     ),
 ]

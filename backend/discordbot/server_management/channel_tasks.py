@@ -70,7 +70,7 @@ def snowflake_time(snowflake: str) -> datetime:
     )
 
 
-def _post_job(
+def post_job_update(
     client: ServerManagementClient, job_id: str | None, update: JobUpdate
 ) -> None:
     if job_id is not None and not client.post_job(job_id, update):
@@ -144,12 +144,12 @@ def _read_code(error: Err) -> str:
 
 
 @dataclass
-class _BotRead:
+class BotRead:
     bot_ctx: reconcile.BotCtx
     channels: list[Channel]
 
 
-def _read_bot(api: DiscordApi, g: str) -> _BotRead | str:
+def read_bot(api: DiscordApi, g: str) -> BotRead | str:
     guild = api.get_guild(g)
     if isinstance(guild, Err):
         return _read_code(guild)
@@ -167,7 +167,7 @@ def _read_bot(api: DiscordApi, g: str) -> _BotRead | str:
     bot_ctx = reconcile.build_bot_ctx(guild.value, bot_member.value, _now())
     if bot_ctx is None:
         return "malformed_snapshot"
-    return _BotRead(bot_ctx, channels.value)
+    return BotRead(bot_ctx, channels.value)
 
 
 @dataclass
@@ -181,7 +181,7 @@ class _Job:
     failed: int = 0
 
     def progress(self) -> None:
-        _post_job(
+        post_job_update(
             self.client,
             self.job_id,
             JobUpdate(state="running", progress=self.done, total=self.total),
@@ -203,7 +203,7 @@ class _Job:
             error=error,
             release_scope=True,
         )
-        _post_job(self.client, self.job_id, update)
+        post_job_update(self.client, self.job_id, update)
         return update
 
 
@@ -325,7 +325,7 @@ def run_create(
     api: DiscordApi = discord_api,
 ) -> JobUpdate:
     job = _Job(job_id, client, api)
-    _post_job(client, job_id, JobUpdate(state="running"))
+    post_job_update(client, job_id, JobUpdate(state="running"))
     plan = client.fetch_channel_plan(scope_kind, scope_id, category_id)
     if not plan.available or not plan.guild_id or plan.category_id != category_id:
         return job.finish("plan_unavailable")
@@ -353,7 +353,7 @@ def run_create(
         targets = [
             r for r in targets if r.kind != "lobby_voice" or _is_stale_claim(r, now)
         ]
-    read = _read_bot(api, plan.guild_id)
+    read = read_bot(api, plan.guild_id)
     if isinstance(read, str):
         _release(job, [r for r in targets if r.id in wanted], read)
         return job.finish(read)
@@ -630,7 +630,7 @@ def run_remove(
     api: DiscordApi = discord_api,
 ) -> JobUpdate:
     job = _Job(job_id, client, api)
-    _post_job(client, job_id, JobUpdate(state="running"))
+    post_job_update(client, job_id, JobUpdate(state="running"))
     plan = client.fetch_channel_plan(scope_kind, scope_id)
     if not plan.available:
         return job.finish("plan_unavailable")

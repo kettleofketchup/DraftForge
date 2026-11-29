@@ -1,0 +1,459 @@
+from typing import Any
+
+from django.core.cache import cache
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.response import Response
+
+from app.models import CustomUser
+from discordbot.models import DiscordManagedChannel, DiscordServerManagement
+from discordbot.server_management import jobs
+from discordbot.server_management.channel_tasks import (
+    create_team_channels,
+    remove_team_channels,
+)
+from discordbot.server_management.constants import scope_job_key
+from discordbot.server_management.internal_schemas import JobUpdate
+from discordbot.server_management.move_tasks import move_players
+from discordbot.server_management.schemas import (
+    JobAccepted,
+    JobStatus,
+    TeamChannelsResponse,
+)
+from discordbot.tests.dsm_view_support import (
+    CATEGORY,
+    VOICE,
+    DsmViewTestCase,
+    channel,
+    scenario,
+)
+from events.models import Event, EventTeam
+from league.models import League
+from org.models import Organization, OrgLog
+from tournament.models import Team, Tournament
+
+LOBBY_ID = "920000000000000050"
+
+
+class TeamChannelViewTestCase(DsmViewTestCase):
+    league_staff: CustomUser
+    player: CustomUser
+    league: League
+    tournament: Tournament
+    teams: list[Team]
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.league_staff = CustomUser.objects.create_user(
+            username="dsmt_league_staff", password="x"
+        )
+        cls.player = CustomUser.objects.create_user(
+            username="dsmt_player", password="x", discordId="920000000000000060"
+        )
+        cls.league = League.objects.create(
+            organization=cls.org, name="Team Channel League", steam_league_id=93091
+        )
+        cls.league.staff.add(cls.league_staff)
+        cls.tournament = Tournament.objects.create(
+            name="Channel Cup", date_played=timezone.now(), league=cls.league
+        )
+        cls.teams = [
+            Team.objects.create(tournament=cls.tournament, name="Team A"),
+            Team.objects.create(tournament=cls.tournament, name="Team B"),
+        ]
+        cls.teams[0].members.add(cls.player)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.publish = self.patch(
+            "discordbot.server_management.views_team_channels.publish_task"
+        )
+        self.client.force_authenticate(self.staff)
+        self.url = f"/api/discord/tournaments/{self.tournament.pk}/discord-channels/"
+
+    def enable(self, **fields: Any) -> DiscordServerManagement:
+        return self.ready(state=DiscordServerManagement.State.ENABLED, **fields)
+
+    def accepted(self, response: Response) -> str:
+        self.assertEqual(response.status_code, 202, response.content)
+        return JobAccepted.model_validate(response.json()).job_id
+
+    def create(self, **body: Any) -> Response:
+        return self.client.post(
+            self.url, {"category_id": CATEGORY, **body}, format="json"
+        )
+
+    def active_record(
+        self, team: Team, channel_id: str, *, parent: str = CATEGORY
+    ) -> DiscordManagedChannel:
+        row = DiscordServerManagement.objects.get(organization=self.org)
+        return DiscordManagedChannel.objects.create(
+            management=row,
+            guild_id=row.guild_id,
+            channel_id=channel_id,
+            parent_id=parent,
+            kind=DiscordManagedChannel.Kind.TEAM_VOICE,
+            tournament=self.tournament,
+            team=team,
+            name=team.name,
+            user_limit=5,
+            state=DiscordManagedChannel.State.ACTIVE,
+        )
+
+
+class TeamChannelAuthTests(TeamChannelViewTestCase):
+    def test_org_staff_with_edit_pass(self) -> None:
+        self.enable()
+        job_id = self.accepted(self.create())
+        jobs.update_job(job_id, JobUpdate(state="done", release_scope=True))
+        self.accepted(self.client.delete(self.url))
+
+    def test_league_staff_not_on_roster_403(self) -> None:
+        self.enable()
+        self.client.force_authenticate(self.league_staff)
+        self.error(self.create(), 403, "not_permitted")
+        self.error(self.client.get(self.url), 403, "not_permitted")
+
+    def test_site_admin_not_on_roster_403(self) -> None:
+        self.enable()
+        self.client.force_authenticate(self.site_admin)
+        self.error(self.create(), 403, "not_permitted")
+
+    def test_scope_org_must_match_management(self) -> None:
+        self.enable()
+        other_owner = CustomUser.objects.create_user(username="dsmt_o", password="x")
+        other = Organization.objects.create(name="Other Org", owner=other_owner)
+        other.staff.add(self.staff)
+        other_league = League.objects.create(
+            organization=other, name="Other League", steam_league_id=93092
+        )
+        other_tournament = Tournament.objects.create(
+            name="Other Cup", date_played=timezone.now(), league=other_league
+        )
+        response = self.client.post(
+            f"/api/discord/tournaments/{other_tournament.pk}/discord-channels/",
+            {"category_id": CATEGORY},
+            format="json",
+        )
+        self.error(response, 409, "unverified_guild")
+        self.publish.assert_not_called()
+
+    def test_management_disabled_409(self) -> None:
+        self.ready()
+        self.error(self.create(), 409, "management_disabled")
+        self.error(
+            self.client.post(
+                f"{self.url}move/", {"direction": "to_teams"}, format="json"
+            ),
+            409,
+            "management_disabled",
+        )
+
+
+class TeamChannelJobTests(TeamChannelViewTestCase):
+    def test_create_claims_and_enqueues_202(self) -> None:
+        self.enable()
+        job_id = self.accepted(self.create())
+        claims = DiscordManagedChannel.objects.filter(tournament=self.tournament)
+        self.assertEqual(claims.count(), 2)
+        self.assertTrue(all(c.state == "creating" for c in claims))
+        task, args, countdown = self.publish.call_args.args
+        self.assertIs(task, create_team_channels)
+        self.assertEqual(args[0], job_id)
+        self.assertEqual(args[1:4], ["tournament", self.tournament.pk, CATEGORY])
+        self.assertEqual(sorted(args[4]), sorted(c.pk for c in claims))
+        self.assertEqual(
+            cache.get(scope_job_key("tournament", self.tournament.pk)), job_id
+        )
+        status = JobStatus.model_validate(
+            self.client.get(f"/api/discord/discord-jobs/{job_id}/").json()
+        )
+        self.assertEqual((status.kind, status.state), ("create", "queued"))
+
+    def test_second_create_while_job_running_409(self) -> None:
+        self.enable()
+        self.accepted(self.create())
+        self.error(self.create(), 409, "job_in_progress")
+        self.error(self.client.delete(self.url), 409, "job_in_progress")
+        self.assertEqual(
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).count(),
+            len(self.teams),
+        )
+        self.assertEqual(self.publish.call_count, 1)
+
+    def test_lock_released_by_terminal_job_update(self) -> None:
+        self.enable()
+        job_id = self.accepted(self.create())
+        jobs.update_job(job_id, JobUpdate(state="done", release_scope=True))
+        self.accepted(self.client.delete(self.url))
+
+    def test_enqueue_failure_releases_lock_and_claims(self) -> None:
+        self.enable()
+        self.publish.side_effect = OSError("broker down")
+        self.error(self.create(), 503, "enqueue_failed")
+        self.assertFalse(
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).exists()
+        )
+        self.assertIsNone(cache.get(scope_job_key("tournament", self.tournament.pk)))
+
+    def test_category_full_409(self) -> None:
+        self.enable()
+        children = [
+            channel(str(930000000000000000 + i), f"Voice {i}", 2, CATEGORY)
+            for i in range(49)
+        ]
+        self.arm(
+            scenario(channels=[channel(CATEGORY, "Tournament Category", 4), *children])
+        )
+        self.error(self.create(), 409, "category_full")
+        self.assertFalse(
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).exists()
+        )
+        self.assertIsNone(cache.get(scope_job_key("tournament", self.tournament.pk)))
+        self.publish.assert_not_called()
+
+    def test_unknown_category_409(self) -> None:
+        self.enable()
+        self.error(self.create(category_id=VOICE), 409, "unknown_id")
+
+    def test_remove_enqueues(self) -> None:
+        self.enable()
+        job_id = self.accepted(self.client.delete(self.url))
+        task, args, _ = self.publish.call_args.args
+        self.assertIs(task, remove_team_channels)
+        self.assertEqual(args, [job_id, "tournament", self.tournament.pk, False, None])
+
+    def test_move_to_teams_enqueues(self) -> None:
+        self.enable()
+        job_id = self.accepted(
+            self.client.post(
+                f"{self.url}move/", {"direction": "to_teams"}, format="json"
+            )
+        )
+        task, args, _ = self.publish.call_args.args
+        self.assertIs(task, move_players)
+        self.assertEqual(args, [job_id, "tournament", self.tournament.pk, "to_teams"])
+        self.assertEqual(jobs.get_job(job_id)["kind"], "move_to_teams")
+
+    def test_move_to_lobby_without_lobby_409(self) -> None:
+        self.enable()
+        self.active_record(self.teams[0], VOICE)
+        self.error(
+            self.client.post(
+                f"{self.url}move/", {"direction": "to_lobby"}, format="json"
+            ),
+            409,
+            "no_lobby",
+        )
+        self.publish.assert_not_called()
+
+    def test_move_to_lobby_with_lobby_enqueues(self) -> None:
+        row = self.enable()
+        row.categories.update(lobby_channel_id=LOBBY_ID)
+        self.active_record(self.teams[0], VOICE)
+        self.accepted(
+            self.client.post(
+                f"{self.url}move/", {"direction": "to_lobby"}, format="json"
+            )
+        )
+
+    def test_event_with_tournament_delegates(self) -> None:
+        self.enable()
+        event = Event.objects.create(
+            organization=self.org,
+            name="Linked Event",
+            scheduled_at=timezone.now(),
+            tournament=self.tournament,
+        )
+        job_id = self.accepted(
+            self.client.post(
+                f"/api/discord/events/{event.pk}/discord-channels/",
+                {"category_id": CATEGORY},
+                format="json",
+            )
+        )
+        self.assertEqual(
+            self.publish.call_args.args[1][1:3], ["tournament", self.tournament.pk]
+        )
+        self.assertEqual(
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).count(), 2
+        )
+        self.assertEqual(
+            cache.get(scope_job_key("tournament", self.tournament.pk)), job_id
+        )
+        self.error(self.create(), 409, "job_in_progress")
+
+    def test_event_without_tournament_uses_event_teams(self) -> None:
+        self.enable()
+        event = Event.objects.create(
+            organization=self.org, name="Solo Event", scheduled_at=timezone.now()
+        )
+        EventTeam.objects.create(event=event, name="Event Team", captain=self.player)
+        url = f"/api/discord/events/{event.pk}/discord-channels/"
+        self.accepted(self.client.post(url, {"category_id": CATEGORY}, format="json"))
+        self.assertEqual(self.publish.call_args.args[1][1:3], ["event", event.pk])
+        claim = DiscordManagedChannel.objects.get(event=event)
+        self.assertEqual(claim.name, "Event Team")
+        self.assertIsNone(claim.tournament_id)
+        body = TeamChannelsResponse.model_validate(self.client.get(url).json())
+        self.assertEqual(body.scope_kind, "event")
+        self.assertEqual([t.name for t in body.teams], ["Event Team"])
+
+    def test_job_status_requester_or_org_reader_only(self) -> None:
+        self.enable()
+        job_id = self.accepted(self.create())
+        url = f"/api/discord/discord-jobs/{job_id}/"
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_authenticate(self.outsider)
+        self.error(self.client.get(url), 403, "not_permitted")
+        self.client.force_authenticate(self.league_staff)
+        self.error(self.client.get(url), 403, "not_permitted")
+        missing = "00000000-0000-4000-8000-000000000000"
+        self.assertEqual(
+            self.client.get(f"/api/discord/discord-jobs/{missing}/").status_code, 404
+        )
+
+    def test_job_orglog_counts_only(self) -> None:
+        self.enable()
+        job_id = self.accepted(
+            self.client.post(
+                f"{self.url}move/", {"direction": "to_teams"}, format="json"
+            )
+        )
+        report = [
+            {"user_pk": self.player.pk, "outcome": "moved", "detail": None},
+            {"user_pk": self.staff.pk, "outcome": "not_in_voice", "detail": None},
+        ]
+        jobs.update_job(
+            job_id, JobUpdate(state="done", report=report, release_scope=True)
+        )
+        jobs.update_job(job_id, JobUpdate(state="done", report=report))
+        logs = OrgLog.objects.nocache().filter(action="discord_move_players")
+        self.assertEqual(logs.count(), 1)
+        self.assertEqual(logs[0].actor, self.staff)
+        self.assertEqual(logs[0].details["counts"], {"moved": 1, "not_in_voice": 1})
+        status = JobStatus.model_validate(
+            self.client.get(f"/api/discord/discord-jobs/{job_id}/").json()
+        )
+        self.assertEqual([m.outcome for m in status.moves], ["moved", "not_in_voice"])
+
+    def test_get_lists_records_and_plan(self) -> None:
+        row = self.enable()
+        row.categories.update(lobby_channel_id=LOBBY_ID)
+        self.active_record(self.teams[0], VOICE)
+        body = TeamChannelsResponse.model_validate(self.client.get(self.url).json())
+        self.assertTrue(body.enabled)
+        self.assertTrue(body.can_manage)
+        self.assertEqual(body.category_id, CATEGORY)
+        self.assertEqual([c.channel_id for c in body.categories], [CATEGORY])
+        self.assertEqual(body.lobby.id if body.lobby else None, LOBBY_ID)
+        self.assertEqual([t.name for t in body.teams], ["Team A", "Team B"])
+        self.assertIsNotNone(body.teams[0].record_id)
+        self.assertIsNone(body.teams[1].record_id)
+        self.assertEqual(
+            [(m.user_pk, m.linked) for m in body.teams[0].members],
+            [(self.player.pk, True)],
+        )
+        self.assertEqual([r.channel_id for r in body.records], [VOICE])
+        self.assertIsNone(body.job)
+
+    def test_get_reports_running_job(self) -> None:
+        self.enable()
+        job_id = self.accepted(self.create())
+        body = TeamChannelsResponse.model_validate(self.client.get(self.url).json())
+        self.assertEqual(body.job.job_id if body.job else None, job_id)
+
+    def test_get_while_disabled_reads(self) -> None:
+        body = TeamChannelsResponse.model_validate(self.client.get(self.url).json())
+        self.assertFalse(body.enabled)
+        self.assertFalse(body.can_manage)
+
+
+class PayloadFlagTests(TeamChannelViewTestCase):
+    def viewer(self) -> dict[str, Any]:
+        response = self.client.get(f"/api/tournaments/{self.tournament.pk}/viewer/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def event(self) -> Event:
+        return Event.objects.create(
+            organization=self.org, name="Flag Event", scheduled_at=timezone.now()
+        )
+
+    def flags(self, payload: dict[str, Any]) -> tuple[bool, bool]:
+        return (
+            payload["discord_management_enabled"],
+            payload["can_manage_discord_channels"],
+        )
+
+    def test_payload_flags(self) -> None:
+        self.enable()
+        event = self.event()
+        self.assertEqual(self.flags(self.viewer()), (True, True))
+        self.assertEqual(
+            self.flags(self.client.get(f"/api/events/{event.pk}/").json()),
+            (True, True),
+        )
+        listed = self.client.get(f"/api/events/?organization={self.org.pk}").json()
+        rows = listed if isinstance(listed, list) else listed["results"]
+        self.assertEqual(
+            self.flags(next(r for r in rows if r["id"] == event.pk)), (True, True)
+        )
+        self.client.force_authenticate(self.league_staff)
+        self.assertEqual(self.flags(self.viewer()), (True, False))
+
+    def test_payload_flags_anonymous_detail_and_list(self) -> None:
+        self.enable()
+        event = self.event()
+        self.client.force_authenticate(None)
+        self.assertEqual(
+            self.flags(self.client.get(f"/api/events/{event.pk}/").json()),
+            (False, False),
+        )
+        listed = self.client.get(f"/api/events/?organization={self.org.pk}").json()
+        rows = listed if isinstance(listed, list) else listed["results"]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertEqual(self.flags(row), (False, False))
+
+    @override_settings(CACHEOPS_ENABLED=True)
+    def test_flags_per_viewer_after_cache(self) -> None:
+        self.enable()
+        event = self.event()
+        url = f"/api/events/{event.pk}/"
+        self.assertEqual(self.flags(self.client.get(url).json()), (True, True))
+        self.client.force_authenticate(self.league_staff)
+        self.assertEqual(self.flags(self.client.get(url).json()), (True, False))
+        detail = self.client.get(f"/api/tournaments/{self.tournament.pk}/").json()
+        self.assertNotIn("discord_management_enabled", detail)
+        self.assertNotIn("can_manage_discord_channels", detail)
+
+    @override_settings(CACHEOPS_ENABLED=True)
+    def test_flags_fresh_after_disable(self) -> None:
+        row = self.enable()
+        event = self.event()
+        url = f"/api/events/{event.pk}/"
+        self.assertEqual(self.flags(self.client.get(url).json()), (True, True))
+        self.assertEqual(self.flags(self.viewer()), (True, True))
+        DiscordServerManagement.objects.filter(pk=row.pk).update(
+            state=DiscordServerManagement.State.REVOKING
+        )
+        self.assertEqual(self.flags(self.client.get(url).json()), (False, False))
+        self.assertEqual(self.flags(self.viewer()), (False, False))
+
+    def test_league_less_tournament_uses_source_event_org(self) -> None:
+        self.enable()
+        tournament = Tournament.objects.create(
+            name="Event Cup", date_played=timezone.now()
+        )
+        Event.objects.create(
+            organization=self.org,
+            name="Spawning Event",
+            scheduled_at=timezone.now(),
+            tournament=tournament,
+        )
+        response = self.client.get(f"/api/tournaments/{tournament.pk}/viewer/")
+        self.assertEqual(self.flags(response.json()), (True, True))

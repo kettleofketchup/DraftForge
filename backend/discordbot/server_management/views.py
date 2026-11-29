@@ -150,6 +150,7 @@ DETAIL: dict[str, str] = {
     "invalid_permissions": "Those permissions cannot be managed by DraftForge.",
     "no_lobby": "This category has no lobby channel.",
     "job_in_progress": "Another Discord job is already running here.",
+    "enqueue_failed": "DraftForge could not start the job. Try again shortly.",
 }
 CLEAR_PERMISSIONS_HELP = (
     "In Server Settings → Roles → the role → Permissions, click Clear "
@@ -201,7 +202,7 @@ def _discord_error(error: Err, *, detail: str | None = None) -> ApiError:
     )
 
 
-def _read_error(exc: GuildReadError) -> ApiError:
+def read_error(exc: GuildReadError) -> ApiError:
     if exc.reason == "bot_unavailable":
         return ApiError(409, "bot_missing")
     if exc.reason == "rate_limited":
@@ -240,7 +241,7 @@ class DiscordServerSyncThrottle(SimpleRateThrottle):
         return max(0.0, self.expires_at - time.time())
 
 
-def _parse[M: BaseModel](model: type[M], data: Any) -> M:
+def parse_body[M: BaseModel](model: type[M], data: Any) -> M:
     try:
         return model.model_validate(data)
     except ValidationError as exc:
@@ -321,7 +322,7 @@ def _snap(guild_id: str) -> GuildSnap:
     try:
         return read_guild_snap(guild_id, refresh=True)
     except GuildReadError as exc:
-        raise _read_error(exc) from None
+        raise read_error(exc) from None
 
 
 def _names(snap: GuildSnap, ids: list[str]) -> list[str]:
@@ -480,7 +481,7 @@ def _config_response(
     return Response(config.model_dump(mode="json"), status=status)
 
 
-def _handle(fn: Callable[..., Response]) -> Callable[..., Response]:
+def handle_api_errors(fn: Callable[..., Response]) -> Callable[..., Response]:
     def wrapped(request: Request, *args: Any, **kwargs: Any) -> Response:
         try:
             return fn(request, *args, **kwargs)
@@ -592,7 +593,7 @@ def _widen(
 
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_config(request: Request, pk: int) -> Response:
     org = _org(pk)
     if request.method == "GET":
@@ -600,7 +601,7 @@ def server_management_config(request: Request, pk: int) -> Response:
             raise ApiError(403, "not_permitted")
         return _config_response(org, request.user)
     row, guild_id = _writable(request.user, org)
-    body = _parse(ServerManagementPatch, request.data)
+    body = parse_body(ServerManagementPatch, request.data)
     masks = _patch_masks(body, row)
     updates: dict[str, Any] = {}
     changes: dict[str, Any] = {}
@@ -795,11 +796,11 @@ def _replace_slot(
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_roles(request: Request, pk: int) -> Response:
     org = _org(pk)
     row, guild_id = _writable(request.user, org)
-    body = _parse(SetRoleRequest, request.data)
+    body = parse_body(SetRoleRequest, request.data)
     if body.mode == "create":
         name = getattr(row, f"{body.which}_role_name")
         result = discord_api.create_role(guild_id, name, "Create DF role")
@@ -919,11 +920,11 @@ def _names_all(snap: GuildSnap, ids: list[str]) -> list[str]:
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_categories(request: Request, pk: int) -> Response:
     org = _org(pk)
     row, guild_id = _writable(request.user, org)
-    body = _parse(AddCategoryRequest, request.data)
+    body = parse_body(AddCategoryRequest, request.data)
     _category_cap(row)
     if body.mode == "create":
         name = body.name or ""
@@ -983,7 +984,7 @@ def _update_category(
     guild_id: str,
     category: DiscordManagedCategory,
 ) -> Response:
-    body = _parse(UpdateCategoryRequest, request.data)
+    body = parse_body(UpdateCategoryRequest, request.data)
     if category.state != CategoryState.ACTIVE:
         raise ApiError(409, "unknown_id", detail="That category is not active.")
     lobby = body.lobby_channel_id
@@ -1063,7 +1064,7 @@ def _remove_category(
 
 @api_view(["PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_category(request: Request, pk: int, cat_pk: int) -> Response:
     org = _org(pk)
     row, guild_id = _writable(request.user, org)
@@ -1075,13 +1076,13 @@ def server_management_category(request: Request, pk: int, cat_pk: int) -> Respon
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_category_include(
     request: Request, pk: int, cat_pk: int
 ) -> Response:
     org = _org(pk)
     row, guild_id = _writable(request.user, org)
-    body = _parse(IncludeChannelRequest, request.data)
+    body = parse_body(IncludeChannelRequest, request.data)
     category = _category(row, cat_pk)
     excluded = [str(c) for c in category.excluded_channel_ids or []]
     if body.channel_id not in excluded:
@@ -1110,7 +1111,7 @@ def server_management_category_include(
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_sync(request: Request, pk: int) -> Response:
     org = _org(pk)
     row, _ = _writable(request.user, org)
@@ -1126,7 +1127,7 @@ def server_management_sync(request: Request, pk: int) -> Response:
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-@_handle
+@handle_api_errors
 def server_management_reset(request: Request, pk: int) -> Response:
     org = _org(pk)
     _require_write(request.user, org)

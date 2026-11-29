@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from app.models import CustomUser
 from app.permissions import IsStaff
 from discordbot.models import DiscordTournamentLog
+from discordbot.server_management import channels_service
 from draft.models import Draft, DraftRound
 from draft.services.team import apply_draft_options
 from events.models import Event
@@ -172,8 +173,21 @@ class TournamentView(viewsets.ModelViewSet):
         tournament = get_object_or_404(
             Tournament.objects.nocache().select_related("league"), pk=pk
         )
+        enabled = (
+            channels_service.enabled_management(
+                channels_service.scope_org_id(tournament)
+            )
+            is not None
+        )
         return Response(
-            {"can_edit_tournament": can_edit_tournament(request.user, tournament)}
+            {
+                "can_edit_tournament": can_edit_tournament(request.user, tournament),
+                "discord_management_enabled": enabled,
+                "can_manage_discord_channels": enabled
+                and channels_service.can_manage_discord_channels(
+                    request.user, tournament, require_enabled=False
+                ),
+            }
         )
 
     def perform_update(self, serializer: TournamentSerializer) -> None:

@@ -5,9 +5,10 @@ from datetime import datetime, timedelta
 from typing import Literal
 from uuid import uuid4
 
+from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from app.models import CustomUser
@@ -40,9 +41,12 @@ from discordbot.server_management.internal_schemas import (
     RoleOverwrite,
 )
 from events.models import Event, EventTeam
+from events.permissions import has_event_staff_access
 from org.models import Organization
+from org.permissions import is_org_roster_staff
 from telemetry.logging import get_logger
 from tournament.models import Team, Tournament
+from tournament.permissions import can_edit_tournament
 
 log = get_logger(__name__)
 
@@ -94,7 +98,7 @@ def clamp_team_size(value: int | None) -> int:
     return max(TEAM_LIMIT_MIN, min(TEAM_LIMIT_MAX, value))
 
 
-def _scope_owner(scope: Scope) -> Tournament | Event:
+def scope_owner(scope: Scope) -> Tournament | Event:
     kind, pk = scope
     if kind == "tournament":
         return Tournament.objects.nocache().select_related("league").get(pk=pk)
@@ -102,21 +106,29 @@ def _scope_owner(scope: Scope) -> Tournament | Event:
 
 
 def team_size(scope: Scope) -> int:
-    return clamp_team_size(_scope_owner(scope).people_per_team)
+    return clamp_team_size(scope_owner(scope).people_per_team)
 
 
-def _scope_org_id(owner: Tournament | Event) -> int | None:
+def scope_org_id(owner: Tournament | Event) -> int | None:
     if isinstance(owner, Event):
         return owner.organization_id
-    return owner.league.organization_id if owner.league else None
+    if owner.league is not None:
+        return owner.league.organization_id
+    return (
+        Event.objects.nocache()
+        .filter(tournament_id=owner.pk)
+        .order_by("pk")
+        .values_list("organization_id", flat=True)
+        .first()
+    )
 
 
-def _scope_filter(scope: Scope) -> Q:
+def scope_filter(scope: Scope) -> Q:
     kind, pk = scope
     return Q(tournament_id=pk) if kind == "tournament" else Q(event_id=pk)
 
 
-def _teams(scope: Scope) -> list[Team] | list[EventTeam]:
+def scope_teams(scope: Scope) -> list[Team] | list[EventTeam]:
     kind, pk = scope
     if kind == "tournament":
         return list(Team.objects.nocache().filter(tournament_id=pk).order_by("pk"))
@@ -124,7 +136,7 @@ def _teams(scope: Scope) -> list[Team] | list[EventTeam]:
 
 
 def compute_delete_after(scope: Scope, now: datetime) -> datetime:
-    owner = _scope_owner(scope)
+    owner = scope_owner(scope)
     if isinstance(owner, Tournament):
         if owner.state == "past":
             return now + TOURNAMENT_PAST_GRACE
@@ -146,11 +158,11 @@ def _team_fields(scope: Scope, team: Team | EventTeam) -> dict[str, int]:
     )
 
 
-def _live_team_ids(scope: Scope) -> set[int]:
+def live_team_ids(scope: Scope) -> set[int]:
     field = "team_id" if scope[0] == "tournament" else "event_team_id"
     return set(
         DiscordManagedChannel.objects.filter(
-            _scope_filter(scope), kind=Kind.TEAM_VOICE, state__in=LIVE_STATES
+            scope_filter(scope), kind=Kind.TEAM_VOICE, state__in=LIVE_STATES
         ).values_list(field, flat=True)
     )
 
@@ -167,10 +179,10 @@ def claim_team_channels(
     scope: Scope, category: DiscordManagedCategory, *, create_lobby: bool
 ) -> ClaimResult:
     now = timezone.now()
-    owner = _scope_owner(scope)
+    owner = scope_owner(scope)
     size = clamp_team_size(owner.people_per_team)
     delete_after = compute_delete_after(scope, now)
-    live = _live_team_ids(scope)
+    live = live_team_ids(scope)
     base = {
         "management_id": category.management_id,
         "category": category,
@@ -182,7 +194,7 @@ def claim_team_channels(
         **_owner_fields(scope),
     }
     result = ClaimResult()
-    for team in _teams(scope):
+    for team in scope_teams(scope):
         if team.pk in live:
             result.exists.append(team.pk)
             continue
@@ -200,7 +212,7 @@ def claim_team_channels(
         else:
             result.claimed.append(row.pk)
     DiscordManagedChannel.objects.filter(
-        _scope_filter(scope), state__in=LIVE_STATES
+        scope_filter(scope), state__in=LIVE_STATES
     ).exclude(pk__in=result.claimed).update(delete_after=delete_after)
     if create_lobby and not category.lobby_channel_id:
         lobby_live = DiscordManagedChannel.objects.filter(
@@ -246,7 +258,7 @@ def _plan_record(record: DiscordManagedChannel) -> ChannelPlanRecord:
     )
 
 
-def _members_by_team(
+def members_by_team(
     scope: Scope, teams: list[Team] | list[EventTeam]
 ) -> dict[int, list[ChannelPlanMember]]:
     model = Team if scope[0] == "tournament" else EventTeam
@@ -276,7 +288,9 @@ def _members_by_team(
     }
 
 
-def _management(org_id: int | None) -> tuple[DiscordServerManagement, str] | None:
+def enabled_management(
+    org_id: int | None,
+) -> tuple[DiscordServerManagement, str] | None:
     if org_id is None:
         return None
     server_id = (
@@ -312,10 +326,10 @@ def _role_overwrites(
 
 def channel_plan(scope: Scope, category_channel_id: str | None = None) -> ChannelPlan:
     try:
-        owner = _scope_owner(scope)
+        owner = scope_owner(scope)
     except (Tournament.DoesNotExist, Event.DoesNotExist):
         return ChannelPlan(available=False)
-    bound = _management(_scope_org_id(owner))
+    bound = enabled_management(scope_org_id(owner))
     if bound is None:
         return ChannelPlan(available=False)
     row, guild_id = bound
@@ -331,12 +345,12 @@ def channel_plan(scope: Scope, category_channel_id: str | None = None) -> Channe
     if category_channel_id is not None and category is None:
         return ChannelPlan(available=False)
     records = list(
-        DiscordManagedChannel.objects.filter(_scope_filter(scope))
+        DiscordManagedChannel.objects.filter(scope_filter(scope))
         .exclude(state__in=_PLAN_HIDDEN_STATES)
         .order_by("pk")
     )
-    teams = _teams(scope)
-    members = _members_by_team(scope, teams)
+    teams = scope_teams(scope)
+    members = members_by_team(scope, teams)
     size = clamp_team_size(owner.people_per_team)
     record_by_team = {
         (r.team_id or r.event_team_id): r.pk
@@ -484,10 +498,10 @@ def _cleanup_members(
 ) -> dict[int, list[ChannelPlanMember]]:
     team_ids = {r.team_id for r in records if r.team_id is not None}
     event_team_ids = {r.event_team_id for r in records if r.event_team_id is not None}
-    by_team = _members_by_team(
+    by_team = members_by_team(
         ("tournament", 0), list(Team.objects.nocache().filter(pk__in=team_ids))
     )
-    by_event_team = _members_by_team(
+    by_event_team = members_by_team(
         ("event", 0), list(EventTeam.objects.nocache().filter(pk__in=event_team_ids))
     )
     members: dict[int, list[ChannelPlanMember]] = {}
@@ -634,3 +648,59 @@ def on_event_timing_change(event_id: int, *, closed: bool) -> None:
             count=count,
             **_LOG,
         )
+
+
+def can_manage_discord_channels(
+    user: CustomUser | AnonymousUser,
+    scope_obj: Tournament | Event,
+    *,
+    require_enabled: bool = True,
+) -> bool:
+    if not user.is_authenticated:
+        return False
+    if isinstance(scope_obj, Event) and scope_obj.tournament_id:
+        scope_obj = (
+            Tournament.objects.nocache()
+            .select_related("league")
+            .get(pk=scope_obj.tournament_id)
+        )
+    org_id = scope_org_id(scope_obj)
+    if org_id is None:
+        return False
+    if require_enabled and enabled_management(org_id) is None:
+        return False
+    org = Organization.objects.nocache().filter(pk=org_id).first()
+    if org is None or not is_org_roster_staff(user, org):
+        return False
+    if isinstance(scope_obj, Tournament):
+        return can_edit_tournament(user, scope_obj)
+    return has_event_staff_access(user, scope_obj)
+
+
+def enabled_org_ids(org_ids: set[int]) -> set[int]:
+    if not org_ids:
+        return set()
+    return set(
+        DiscordServerManagement.objects.filter(
+            organization_id__in=org_ids,
+            state=DiscordServerManagement.State.ENABLED,
+            verified_at__isnull=False,
+            guild_id__isnull=False,
+            organization__discord_server_id=F("guild_id"),
+        ).values_list("organization_id", flat=True)
+    )
+
+
+def scope_category_channel_id(scope: Scope) -> str | None:
+    records = list(
+        DiscordManagedChannel.objects.filter(
+            scope_filter(scope), state=RecordState.ACTIVE
+        )
+        .order_by("pk")
+        .values_list("kind", "parent_id")
+    )
+    for wanted in (Kind.TEAM_VOICE, Kind.LOBBY_VOICE):
+        for kind, parent_id in records:
+            if kind == wanted and parent_id:
+                return parent_id
+    return None
