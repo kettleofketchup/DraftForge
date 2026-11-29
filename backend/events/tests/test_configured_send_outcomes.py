@@ -2,13 +2,18 @@
 
 import json
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import requests
 from django.utils import timezone
+from rest_framework.test import APIRequestFactory, force_authenticate
 from structlog.testing import capture_logs
 
+from app import internal_client
+from app.auth import InternalServiceUser
+from app.views.internal import sweep_stale_discord_leases
 from discordbot.delivery_types import ClaimResult
 from discordbot.models import DiscordEvent, DiscordEventLog, DiscordMessageLog
 from discordbot.utils import DISCORD_API_BASE
@@ -66,7 +71,7 @@ SENDERS: list[tuple[str, Sender, str, str]] = [
 ]
 
 
-class ConfiguredSendOutcomeTest(DiscordTestMixin, EventTestCase):
+class _ConfiguredSendCase(DiscordTestMixin, EventTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.org.discord_server_id = GUILD
@@ -97,6 +102,8 @@ class ConfiguredSendOutcomeTest(DiscordTestMixin, EventTestCase):
     def posts(self) -> list[Any]:
         return [c for c in self.http.call_args_list if c.args[0] == "POST"]
 
+
+class ConfiguredSendOutcomeTest(_ConfiguredSendCase):
     def run_each(
         self,
         check: Callable[[str, str, str, list[dict]], None],
@@ -249,6 +256,60 @@ class ConfiguredSendOutcomeTest(DiscordTestMixin, EventTestCase):
         )
         self.assertFalse(entry.success)
         self.assertIsNotNone(entry.message_log_id)
+
+
+class PendingLeaseRecoveryTest(_ConfiguredSendCase):
+    def pending(self, event: Event, age: timedelta) -> None:
+        DiscordMessageLog.objects.create(
+            source="attendance_reminder",
+            source_id=event.pk,
+            success=None,
+            claimed_at=timezone.now() - age,
+            channel_id=CHANNEL,
+            embed_data={},
+        )
+
+    def sweep(self) -> int:
+        request = APIRequestFactory().post(
+            "/api/internal/discord/sweep-stale-leases/",
+            {"pending_threshold_minutes": 5},
+            format="json",
+        )
+        force_authenticate(request, user=InternalServiceUser())
+        return sweep_stale_discord_leases(request).data["pending_swept"]
+
+    def test_fresh_pending_lease_blocks_fire_and_beat(self) -> None:
+        event = self.event_for_send()
+        self.pending(event, timedelta(minutes=1))
+
+        self.assertEqual(self.sweep(), 0)
+        self.assertTrue(
+            internal_client.check_message_log_exists("attendance_reminder", event.pk)
+        )
+        result = fire_event_reminder(event.pk, "confirm_attendance")
+        self.assertTrue(result.startswith("Already fired or in progress"), result)
+        self.assertIn("lease held", send_attendance_reminder(event.pk))
+        self.assertEqual(self.posts(), [])
+
+    def test_stale_pending_lease_is_swept_and_reclaimed(self) -> None:
+        event = self.event_for_send()
+        self.pending(event, timedelta(minutes=10))
+        self.assertTrue(
+            internal_client.check_message_log_exists("attendance_reminder", event.pk)
+        )
+
+        self.assertEqual(self.sweep(), 1)
+
+        self.assertFalse(
+            internal_client.check_message_log_exists("attendance_reminder", event.pk)
+        )
+        result = fire_event_reminder(event.pk, "confirm_attendance")
+        self.assertTrue(result.startswith("Fired confirm_attendance"), result)
+        self.assertEqual(len(self.posts()), 1)
+        row = DiscordMessageLog.objects.get(
+            source="attendance_reminder", source_id=event.pk
+        )
+        self.assertTrue(row.success)
 
 
 class SubscriberNotificationLeaseTest(_DiscordTaskTestCase):

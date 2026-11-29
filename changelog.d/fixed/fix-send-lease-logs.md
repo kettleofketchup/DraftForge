@@ -4,6 +4,8 @@
   log unavailable, send failed with its category and status, or send outcome uncertain.
   A fired reminder that fails returns "Failed to fire ..." instead of "Fired ...", and a
   fire that loses the lease to another worker no longer adds a failed Activity Log entry.
+  A fire blocked by a send still in progress says "Already fired or in progress"; a lease
+  left by a crashed worker is cleared by the stale-lease sweep after 5 minutes.
 - Log changes for dashboards and saved queries: `new_event_notification_not_sent` is gone.
   Configured-channel reminder tasks log info `configured_send_lease_held` when another
   worker holds the lease, and `configured_send_not_delivered` (error for a failed send,

@@ -719,7 +719,7 @@ def send_start_mention(event_id: int, fired_by_user_id: int | None = None) -> st
 def _send_start_mention_impl(event_id: int, fired_by_user_id: int | None) -> str:
     fields = _celery_bookend_fields("send_start_mention", event_id, None)
     if check_message_log_exists(START_MENTION_SOURCE, event_id):
-        return f"Already fired: start mention for event {event_id}"
+        return f"Already fired or in progress: start mention for event {event_id}"
 
     event = get_event_for_task(event_id)
     if not event:
@@ -1434,7 +1434,7 @@ def fire_event_reminder(
     source, builder = REMINDER_MAP[reminder_type]
 
     if check_message_log_exists(source, event_id):
-        return f"Already fired: {reminder_type} for event {event_id}"
+        return f"Already fired or in progress: {reminder_type} for event {event_id}"
 
     event = get_event_for_task(event_id)
     if not event:
