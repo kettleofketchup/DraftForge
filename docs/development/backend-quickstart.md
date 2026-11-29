@@ -77,13 +77,14 @@ migrations by hand, `just db::manage dev create_max_migration_files --recreate` 
 
 ### Squashed migrations
 
-`app` and `events` migrations up to release 0.17.0 are squashed (`app/0001_squashed_0069`,
-`0070_squashed_0077`, `0078_squashed_0094`, `0096_squashed_0106` and
-`events/0001_squashed_0034`); the files they replaced are deleted. A fresh database runs
-the squashed migrations. A database that had applied every replaced migration (any
-database at 0.17.0 or later) records them as applied without running them, because each
-keeps its `replaces` list. A database older than 0.17.0 cannot migrate on this code:
-upgrade it with a 0.17.0 checkout first, or recreate it.
+Every app's migrations up to release 0.24.0 are squashed into `0001_squashed_0_24_0`
+(and `0002_squashed_0_24_0` where cross-app foreign keys need a second step); the files they
+replaced are deleted. A fresh database runs the squashed migrations. A database that had
+applied every replaced migration (any database at 0.24.0) records them as applied without
+running them, because each keeps its `replaces` list. A database older than 0.24.0 cannot
+migrate on this code: upgrade it with a 0.24.0 checkout first, or recreate it. The deleted
+migrations, including the data migrations and the app-extraction move migrations, are in
+git history at tag 0.24.0.
 
 ### Test Data Population
 
