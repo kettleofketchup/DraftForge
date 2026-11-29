@@ -205,7 +205,6 @@ urlpatterns = [
     ),
     path("api/avatars/refresh/", refresh_all_avatars, name="refresh-avatars"),
     path("api/profile_update", profile_update, name="profile_update"),
-    path("api/jokes/", include("joke.urls")),
     path("api/steam/", include("steam.urls")),
     path("api/bracket/", include("bracket.urls")),
     path("api/discord/", include("discordbot.urls")),
@@ -245,6 +244,10 @@ urlpatterns = [
         "api/organizations/<int:org_id>/features/",
         org_features,
         name="org-features",
+    ),
+    path(
+        "api/organizations/<int:org_id>/api-connections/",
+        include("org.api_connections.urls"),
     ),
     path(
         "api/organizations/<int:org_id>/api-tokens/",

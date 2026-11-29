@@ -67,6 +67,7 @@ from events.discord.preview_schema import (
     Mentions,
     NewEventContext,
     NewRepeaterContext,
+    OrgDefaultsContext,
     PreviewContext,
     PreviewDestination,
     PreviewKind,
@@ -134,6 +135,11 @@ SCHEDULED_EVENT_KEPT_FIELDS: tuple[str, ...] = (
     "scheduled_end_time",
     "entity_metadata",
 )
+SAMPLE_EVENT_NAME = "Example event"
+SAMPLE_EVENT_LEAD = timedelta(days=7)
+SAMPLE_CONFIG_REASONS: frozenset[GateCode] = frozenset(
+    {"toggle_off", "no_channel", "no_signup_channel", "no_discord_server"}
+)
 OPEN_STATES: tuple[EventState, ...] = (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL)
 WEEKDAY_FREQUENCIES: tuple[str, ...] = (
     RepeatFrequency.WEEKLY,
@@ -148,6 +154,7 @@ class _Source:
     discord_state: DiscordEventStateSchema
     saved: bool
     series_pending: bool = False
+    sample: bool = False
     notes: list[NoteCode] = field(default_factory=list)
     note_args: dict[str, str] = field(default_factory=dict)
 
@@ -652,6 +659,29 @@ def _series_one_off_source(
     return _unsaved_source(event)
 
 
+def _org_defaults_source(
+    context: OrgDefaultsContext, values: dict[str, Any], user: CustomUser
+) -> _Source:
+    organization = _load_organization(context.organization_id)
+    _authorize(user, organization)
+    validated = _validated_values(values)
+    validated.pop("scheduled_at", None)
+    validated.pop("ends_at", None)
+    event = Event(organization=organization, created_by=user)
+    for attr, value in validated.items():
+        setattr(event, attr, value)
+    if not (event.name or "").strip():
+        event.name = SAMPLE_EVENT_NAME
+    start = timezone.now() + SAMPLE_EVENT_LEAD
+    event.scheduled_at = start.replace(minute=0, second=0, microsecond=0)
+    event.tournament_date = event.scheduled_at
+    apply_signup_open_policy(event, timezone.now())
+    event.state = initial_state_for_new_event(False)
+    source = _unsaved_source(event, sample=True)
+    source.notes = ["sample_event"]
+    return source
+
+
 def _schedule_complete(repeater: EventRepeater) -> bool:
     if not (repeater.frequency and repeater.time_of_day and repeater.starts_at):
         return False
@@ -853,15 +883,16 @@ def _resolve(
         return _repeater_source(context, values, user)
     if isinstance(context, NewRepeaterContext):
         return _new_repeater_source(context, values, user)
-    organization = _load_organization(context.organization_id)
-    _authorize(user, organization)
-    return _Early(status="unavailable")
+    return _org_defaults_source(context, values, user)
 
 
-def _series_gate(gate: GateResult, source: _Source) -> GateResult:
-    if not source.series_pending:
+def _source_gate(gate: GateResult, source: _Source) -> GateResult:
+    if source.sample:
+        reasons = [r for r in gate.reasons if r in SAMPLE_CONFIG_REASONS]
+    elif source.series_pending:
+        reasons = [r for r in gate.reasons if r != "not_a_series"]
+    else:
         return gate
-    reasons = [r for r in gate.reasons if r != "not_a_series"]
     return GateResult(would_send=not reasons, reasons=reasons)
 
 
@@ -871,7 +902,7 @@ def _response(
     destination = (
         PreviewDestination(**asdict(built.destination)) if built.destination else None
     )
-    gate = _series_gate(built.gate, source)
+    gate = _source_gate(built.gate, source)
     return DiscordPreviewResponse(
         kind=kind,
         status="ok",

@@ -2,6 +2,7 @@ import { History } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { cn } from '~/lib/utils';
 import type { DraftEvent } from '~/types/draftEvent';
 import { DraftEventModal } from './DraftEventModal';
@@ -20,6 +21,7 @@ export const DraftEventFab = memo(function DraftEventFab({
   isConnected,
 }: DraftEventFabProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const modalOpener = useDialogOpener(modalOpen);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -46,6 +48,7 @@ export const DraftEventFab = memo(function DraftEventFab({
           'fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-50',
           hasNewEvent && 'animate-pulse',
         )}
+        {...modalOpener()}
         onClick={handleClick}
       >
         <History className="h-6 w-6" />

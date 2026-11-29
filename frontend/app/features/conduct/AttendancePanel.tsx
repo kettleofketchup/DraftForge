@@ -17,6 +17,7 @@ import {
 } from '~/components/ui/card';
 import { Skeleton } from '~/components/ui/skeleton';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import {
@@ -99,6 +100,8 @@ export function AttendancePanel({
   const [draft, setDraft] = useState<AttendanceDraft>(EMPTY_DRAFT);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
+  const reasonOpener = useDialogOpener(reasonOpen);
+  const walkInOpener = useDialogOpener(walkInOpen);
 
   useEffect(() => {
     if (isError)
@@ -264,6 +267,7 @@ export function AttendancePanel({
             {access.canViewConductDetails && (
               <SecondaryButton
                 data-testid="attendance-add-walkin"
+                {...walkInOpener()}
                 onClick={() => setWalkInOpen(true)}
                 className="col-span-2 min-h-11 sm:col-auto sm:min-h-9"
               >
@@ -296,6 +300,7 @@ export function AttendancePanel({
             </SecondaryButton>
             <PrimaryButton
               data-testid="attendance-save"
+              {...reasonOpener()}
               disabled={changes.length === 0 || put.isPending}
               onClick={() => setReasonOpen(true)}
               className="min-h-11 sm:min-h-9"

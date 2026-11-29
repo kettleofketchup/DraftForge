@@ -34,7 +34,7 @@ export const MatchesTab: React.FC<Props> = ({ leaguePk }) => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3
           className="text-lg font-medium flex items-center gap-2"
           data-testid="league-matches-heading"

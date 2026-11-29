@@ -20,7 +20,6 @@ backend/
 │   ├── models.py          # CustomUser
 │   ├── permissions.py     # Shared DRF permissions
 │   └── views_main.py      # Auth pages and cross-domain home stats
-├── joke/                  # Tangoes counter: model, serializer, views and URLs
 ├── user/                  # User profiles and account operations
 │   ├── models.py          # Profiles, positions and claim requests
 │   ├── serializers.py     # User and positions payloads

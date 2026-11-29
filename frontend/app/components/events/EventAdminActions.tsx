@@ -30,6 +30,7 @@ import {
   WarningButton,
 } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs/ConfirmDialog';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { useEventActionMutation } from '~/hooks/useEvent';
 
 type EventActions = Pick<
@@ -77,6 +78,8 @@ export function EventAdminActions({
 }: EventAdminActionsProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
+  const deleteOpener = useDialogOpener(showDeleteConfirm);
+  const completeOpener = useDialogOpener(showCompleteConfirm);
   const isCancellable = isEventCancellable(event);
 
   // Mobile action IDs must stay distinct from the desktop IDs.
@@ -140,6 +143,7 @@ export function EventAdminActions({
       icon: <CheckCheck className="h-4 w-4 mr-1.5" />,
       label: 'Complete',
       onClick: () => setShowCompleteConfirm(true),
+      opener: completeOpener(),
       variant: 'success',
       disabled: actions.completeEvent.isPending,
     });
@@ -163,6 +167,7 @@ export function EventAdminActions({
       label: 'Delete',
       'data-testid': 'event-mobile-delete',
       onClick: () => setShowDeleteConfirm(true),
+      opener: deleteOpener(),
       variant: 'destructive',
       disabled: actions.deleteEvent.isPending,
     });
@@ -174,6 +179,7 @@ export function EventAdminActions({
       <div className="hidden md:flex items-center gap-2">
         <EditButton
           size="sm"
+          aria-haspopup="dialog"
           onClick={onEditClick}
           title="Edit settings"
           aria-label="Edit event settings"
@@ -199,6 +205,7 @@ export function EventAdminActions({
           <SecondaryButton
             color="orange"
             size="sm"
+            aria-haspopup="dialog"
             onClick={onStartRollCallClick}
             disabled={actions.startRollCall.isPending}
             data-testid="event-start-rollcall-btn"
@@ -215,6 +222,7 @@ export function EventAdminActions({
             <WarningButton
               size="sm"
               depth={false}
+              aria-haspopup="dialog"
               onClick={onReopenSignupsClick}
               loading={actions.reopenSignups.isPending}
               aria-label="Reopen signups for this event"
@@ -237,6 +245,7 @@ export function EventAdminActions({
           <SecondaryButton
             color="emerald"
             size="sm"
+            {...completeOpener()}
             onClick={() => setShowCompleteConfirm(true)}
             disabled={actions.completeEvent.isPending}
             data-testid="event-complete-btn"
@@ -261,6 +270,7 @@ export function EventAdminActions({
         {canDelete && (
           <DestructiveButton
             size="sm"
+            {...deleteOpener()}
             onClick={() => setShowDeleteConfirm(true)}
             loading={actions.deleteEvent.isPending}
             data-testid="event-delete-btn"
