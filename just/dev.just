@@ -10,6 +10,7 @@ in_env := quote(root / "scripts/in-env.sh")
 slots := quote(python) + " -m scripts.slots --root " + quote(root)
 db_dir := env("DF_DB_DIR", root / "backend")
 compose := in_env + " - . " + slots + " compose --stack dev"
+container_access := quote(root / "scripts/container-access.sh")
 
 # Migrate the dev DB, then start the dev stack in the foreground (hot reload)
 [group('dev')]
@@ -36,6 +37,7 @@ up *args:
             *) echo "dev::up: unknown option $arg (use --no-sync)" >&2; exit 2 ;;
         esac
     done
+    {{container_access}} db {{quote(db_dir / "dev.db.sqlite3")}}
     if [[ "$sync" != true ]]; then
         exec {{compose}} up --remove-orphans
     fi

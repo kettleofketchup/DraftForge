@@ -1,4 +1,4 @@
-"""container-db-access.sh against stub docker, podman and setfacl on a minimal PATH."""
+"""container-access.sh against stub docker, podman and setfacl on a minimal PATH."""
 
 import os
 import shutil
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "container-db-access.sh"
+SCRIPT = ROOT / "scripts" / "container-access.sh"
 TOOLS = ("bash", "env", "awk", "dirname", "id", "grep", "cat")
 ROOTLESS = '["name=seccomp,profile=default","name=rootless"]'
 ROOTFUL = '["name=seccomp,profile=default"]'
@@ -49,7 +49,7 @@ def _docker_stub(bin_dir: Path, security: str) -> None:
 
 def _run(env: dict[str, str], db: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(SCRIPT), str(db)], env=env, capture_output=True, text=True
+        [str(SCRIPT), "db", str(db)], env=env, capture_output=True, text=True
     )
 
 

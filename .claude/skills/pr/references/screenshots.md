@@ -126,7 +126,7 @@ the user tells you to free one. Pick one:
 
 | Symptom | Fix |
 |---|---|
-| backend 500 "readonly database" | `cd <tree> && just test::upd  # allow-cd`: it grants the container user write access to the test DB. A tree from before `scripts/container-db-access.sh` needs the `setfacl` below on `<tree>/backend` |
+| backend 500 "readonly database" | `cd <tree> && just test::upd  # allow-cd`: it grants the container user write access to the test DB. A tree from before `scripts/container-access.sh` needs the `setfacl` below on `<tree>/backend` |
 | frontend `EACCES` crash loop, or "readonly database" in an old tree | One `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <dir>` per directory (`<tree>/backend`, then `<tree>/frontend`), each ending `2>/dev/null; true`, then `cd <tree> && just test::compose restart frontend backend nginx  # allow-cd`. Once a stack has run, setfacl prints "Operation not permitted" on container-owned files (`.vite/deps`, `test.db.sqlite3-shm`) and exits non-zero: chained with `&&`, or with both directories in one call, the backend never gets its ACL and the restart never runs. |
 | container-owned `frontend/.react-router` or `frontend/node_modules/.vite` blocks a delete or rebuild | `podman unshare rm -rf <tree>/frontend/.react-router <tree>/frontend/node_modules/.vite` |
 | after a stack ran, host `vitest` or the `tsc typecheck` pre-commit hook fails with `EACCES ... node_modules/.vite-temp/vite.config.ts.timestamp-*` | `cd <tree> && just test::down  # allow-cd`, then `podman unshare rm -rf <tree>/frontend/node_modules/.vite-temp <tree>/frontend/node_modules/.vite <tree>/frontend/.react-router`. Do this before committing a fix found while capturing. |

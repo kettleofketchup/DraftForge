@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# Let the test stack's container user (uid 1000) write a host SQLite DB, its
-# WAL/SHM sidecars and their directory.
+# Let the stacks' container user (uid 1000) write host files bind-mounted into
+# the backend.
 #
-#   scripts/container-db-access.sh <db-file>
+#   scripts/container-access.sh db <db-file>...  a SQLite DB, its WAL/SHM sidecars and their directory
 #
 # Under a rootless engine (podman, rootless Docker) container uid 1000 is a
-# subuid on the host, so a DB file the host user creates or copies in is
-# read-only to the backend. This grants that subuid rwx on the directory and rw
-# (mask rw) on each of those files the host user owns. Idempotent. A no-op when
-# the engine is not rootless (container uid 1000 is then host uid 1000), when
-# that uid is the host user's, or, with a warning, without setfacl.
+# subuid on the host, so a file the host user creates or copies in is read-only
+# to the backend. This grants that subuid rwx on directories and rw (mask rw) on
+# files, only on entries the host user owns. Idempotent. A no-op when the engine
+# is not rootless (container uid 1000 is then host uid 1000), when that uid is
+# the host user's, or, with a warning, without setfacl.
 #
 # DF_CONTAINER_HOST_UID overrides the detected host uid; empty skips the grant.
 set -euo pipefail
 
-db=${1:?usage: container-db-access.sh <db-file>}
+usage="usage: container-access.sh db <db-file>..."
+mode=${1:?$usage}
+shift
+(( $# )) || { echo "$usage" >&2; exit 2; }
+[[ $mode == db ]] || { echo "$usage" >&2; exit 2; }
 container_uid=${DF_CONTAINER_UID:-1000}
 
 # Print the host uid that container_uid maps to, or nothing when it is not remapped.
@@ -40,23 +44,28 @@ if [[ -z $uid || $uid == "$(id -u)" ]]; then
     exit 0
 fi
 if ! command -v setfacl >/dev/null; then
-    echo "warning: setfacl not found; the container user (host uid $uid) may not be able to write $db" >&2
+    echo "warning: setfacl not found; the container user (host uid $uid) may not be able to write $*" >&2
     exit 0
 fi
 
-dir=$(dirname -- "$db")
+dirs=()
 files=()
-for f in "$db" "$db-wal" "$db-shm"; do
-    [[ -f $f && -O $f ]] && files+=("$f")
+for db in "$@"; do
+    dir=$(dirname -- "$db")
+    [[ -O $dir && " ${dirs[*]} " != *" $dir "* ]] && dirs+=("$dir")
+    for f in "$db" "$db-wal" "$db-shm"; do
+        [[ -f $f && -O $f ]] && files+=("$f")
+    done
 done
+
 ok=1
-if [[ -O $dir ]]; then
-    setfacl -m "u:$uid:rwx" -- "$dir" || ok=0
+if (( ${#dirs[@]} )); then
+    setfacl -m "u:$uid:rwx" -- "${dirs[@]}" || ok=0
 fi
 # An explicit mask: a recomputed one would also pass an inherited group x.
 if (( ${#files[@]} )); then
     setfacl -m "u:$uid:rw-,m::rw-" -- "${files[@]}" || ok=0
 fi
 if (( ! ok )); then
-    echo "warning: could not grant host uid $uid write access to $db" >&2
+    echo "warning: could not grant host uid $uid write access to $*" >&2
 fi

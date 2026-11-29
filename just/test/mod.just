@@ -15,7 +15,7 @@ test_db := env("DF_TEST_DB_FILE", root / "backend/test.db.sqlite3")
 # Where setup copies the main checkout's backend/.env; the slot guard tests point it at a temp file
 backend_env := env("DF_BACKEND_ENV_FILE", root / "backend/.env")
 limits := quote(root / "scripts/test-limits.sh")
-db_access := quote(root / "scripts/container-db-access.sh")
+container_access := quote(root / "scripts/container-access.sh")
 
 mod pw 'pw.just'
 mod backend 'backend.just'
@@ -29,7 +29,7 @@ ensure-db:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -s {{quote(test_db)}} ]]; then
-        {{db_access}} {{quote(test_db)}}
+        {{container_access}} db {{quote(test_db)}}
         exit 0
     fi
     echo "backend/test.db.sqlite3 is missing or empty; providing it from the cached test-db image..."

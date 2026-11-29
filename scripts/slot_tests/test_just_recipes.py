@@ -153,7 +153,7 @@ def run(tmp_path: Path) -> Runner:
         "DF_BACKEND_ENV_FILE": str(tmp_path / "backend.env"),
         "DF_PW_RESULTS_DIR": str(tmp_path / "test-results"),
         "DF_TEST_LIMITS": "0",
-        # Keep container-db-access.sh off the real engine and setfacl.
+        # Keep container-access.sh off the real engine and setfacl.
         "DF_CONTAINER_HOST_UID": "",
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
     }
@@ -592,7 +592,36 @@ def test_test_db_writers_grant_the_container_user(
     expected = [f"-m u:4242:rwx -- {Path(db).parent}"]
     if has_db:
         expected.append(f"-m u:4242:rw-,m::rw- -- {db}")
-    assert log.read_text().splitlines() == expected
+    # populate::fresh also migrates, whose touch-dbs grants first.
+    assert log.read_text().splitlines()[-len(expected) :] == expected
+
+
+@pytest.mark.parametrize(
+    "recipe", ["db::touch-dbs", "db::migrate::dev", "dev::debug", "dev::mac"]
+)
+def test_dev_db_writers_grant_the_container_user(
+    run: Runner, tmp_path: Path, recipe: str
+) -> None:
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    db_dir = Path(run.env["DF_DB_DIR"])
+    assert log.read_text().splitlines() == [
+        f"-m u:4242:rwx -- {db_dir}",
+        f"-m u:4242:rw-,m::rw- -- {db_dir / 'test.db.sqlite3'} {db_dir / 'dev.db.sqlite3'}",
+    ]
+
+
+def test_dev_up_grants_the_dev_db_before_starting(run: Runner, tmp_path: Path) -> None:
+    log = _setfacl_stub(tmp_path)
+    db_dir = Path(run.env["DF_DB_DIR"])
+    (db_dir / "dev.db.sqlite3").write_bytes(b"")
+    result = run("dev::up", "--no-sync", DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [
+        f"-m u:4242:rwx -- {db_dir}",
+        f"-m u:4242:rw-,m::rw- -- {db_dir / 'dev.db.sqlite3'}",
+    ]
 
 
 def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:

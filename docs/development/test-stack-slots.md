@@ -68,12 +68,17 @@ and lease age. `DF_SLOT=<n>` in the environment requests one specific slot.
 file is missing or empty, so the stack never starts against an empty database.
 
 Under a rootless engine (podman, rootless Docker) the backend's uid 1000 is a subuid on
-the host (100999 for a subuid range starting at 100000), and a DB file the host creates is read-only to it ("attempt to
-write a readonly database"). Every recipe that writes the test DB (`test::up`/`upd`, even
-when the file already exists, `db::reset-test`, `db::populate::fresh`) runs
-`scripts/container-db-access.sh`, which grants that uid `rw` on the DB and its `-wal`/`-shm`
-sidecars (mask `rw`) and `rwx` on `backend/` itself. No manual `setfacl` or restart is
-needed for the backend. With rootful Docker (CI) the script does nothing; without `setfacl`
+the host (100999 for a subuid range starting at 100000), and a DB file the host creates
+is read-only to it ("attempt to write a readonly database"). Every recipe that creates or
+replaces a stack's DB runs `scripts/container-access.sh db`, which grants that uid `rw` on
+the DB and its `-wal`/`-shm` sidecars (mask `rw`) and `rwx` on `backend/` itself:
+
+- test DB: `test::up`/`upd` (even when the file already exists), `db::reset-test`,
+  `db::populate::fresh`
+- test and dev DBs: `db::touch-dbs`, so every `db::migrate::*`, `dev::debug` and `dev::mac`
+- dev DB: `dev::up`
+
+No manual `setfacl` or restart is needed for the backend. With rootful Docker (CI) the script does nothing; without `setfacl`
 it warns. `DF_CONTAINER_HOST_UID` overrides the detected uid (empty skips the grant).
 
 Read verbs (`ps`, `logs`, `top`, `exec`, `restart`, `down`, `stop`, Playwright tasks)
