@@ -2,6 +2,7 @@ import React, { memo, useState } from 'react';
 import { TrashIconButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { TooltipContent } from '~/components/ui/tooltip';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 
 interface DeleteButtonProps {
   onClick: (event?: React.MouseEvent<HTMLButtonElement>) => void;
@@ -42,6 +43,7 @@ export const DeleteButton: React.FC<DeleteButtonProps> = memo(
     confirmDescription = 'This action cannot be undone.',
   }) => {
     const [open, setOpen] = useState(false);
+    const confirmOpener = useDialogOpener(open);
 
     const handleClick = (e?: React.MouseEvent<HTMLButtonElement>) => {
       if (requireConfirmation) {
@@ -60,6 +62,7 @@ export const DeleteButton: React.FC<DeleteButtonProps> = memo(
       <>
         <TrashIconButton
           size="sm"
+          {...(requireConfirmation ? confirmOpener() : {})}
           onClick={handleClick}
           disabled={disabled}
           tooltip={tooltipText}

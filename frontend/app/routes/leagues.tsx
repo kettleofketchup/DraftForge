@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '~/components/ui/select';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 import { generateMeta } from '~/lib/seo';
 import { useUserStore } from '~/store/userStore';
@@ -81,6 +82,7 @@ export default function LeaguesPage() {
   const { organizations } = useOrganizations();
   const currentUser = useUserStore((state) => state.currentUser);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const createOpener = useDialogOpener(createModalOpen);
 
   // Get selected organization for permission checks
   const selectedOrg = useMemo(
@@ -131,7 +133,10 @@ export default function LeaguesPage() {
           <h1 className="text-2xl font-bold">Leagues</h1>
         </div>
         {canCreate && (
-          <PrimaryButton onClick={() => setCreateModalOpen(true)}>
+          <PrimaryButton
+            {...createOpener()}
+            onClick={() => setCreateModalOpen(true)}
+          >
             <Plus className="w-4 h-4 mr-2" />
             Create League
           </PrimaryButton>
