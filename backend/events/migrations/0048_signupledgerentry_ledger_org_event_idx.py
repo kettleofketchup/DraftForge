@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('events', '0047_staff_reason_policy'),
-        ('org', '0037_orgsettings_signup_record_retention_days'),
+        ('org', '0039_orgsettings_signup_record_retention_days'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
