@@ -32,10 +32,10 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
       >
         <CardContent className="p-4">
           {/* Header: Tournament + Round */}
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Trophy className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 break-words text-sm text-muted-foreground">
                 {match.tournament_name || 'Direct Match'}
               </span>
               {match.round && (
@@ -59,7 +59,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
               data-winner={radiantWon ? 'radiant' : undefined}
               className={cn(
                 'flex min-w-0 items-center gap-3 flex-1',
-                radiantWon && 'ring-2 ring-radiant rounded-lg p-2',
+                radiantWon && 'ring-2 ring-inset ring-radiant rounded-lg p-2',
               )}
             >
               {match.radiant_captain ? (
@@ -114,7 +114,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
               data-winner={direWon ? 'dire' : undefined}
               className={cn(
                 'flex min-w-0 items-center gap-3 flex-1 justify-end',
-                direWon && 'ring-2 ring-dire rounded-lg p-2',
+                direWon && 'ring-2 ring-inset ring-dire rounded-lg p-2',
               )}
             >
               {match.dire_captain ? (
@@ -140,7 +140,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
           </div>
 
           {/* Footer: Date + Actions */}
-          <div className="flex items-center justify-between mt-4 pt-3 border-t">
+          <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t">
             <div className="flex items-center gap-4 text-sm text-muted-foreground">
               {match.date_played && (
                 <div className="flex items-center gap-1">
