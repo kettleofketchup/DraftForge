@@ -117,7 +117,7 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
   const tournamentScope = useTournamentEditScope(editScope, player.pk);
   const canEdit = useScopedEditPermission(tournamentScope);
 
-  // Fetch full user data for editing (player prop may have partial data from herodraft)
+  // Full user data for editing; the player prop may be only a partial user.
   const [fullUserData, setFullUserData] = useState<UserType | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
@@ -179,7 +179,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
   const statsLeaguePk =
     ctx?.statsLeagueId !== undefined ? ctx.statsLeagueId : leagueId;
 
-  // Fetch full user data when modal opens
   useEffect(() => {
     if (open && player.pk && canEdit && !fullUserData) {
       setIsLoadingUser(true);
@@ -239,7 +238,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
     toast.promise(claim, {
       loading: 'Claiming profile...',
       success: (updatedUser) => {
-        // Update current user with merged data
         setCurrentUser(updatedUser);
         onOpenChange(false);
         return `Profile claimed! Your Steam data has been linked.`;
@@ -402,7 +400,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
             className="flex-1 hover:scale-100!"
           />
 
-          {/* Claim Profile button */}
           {canClaimProfile && (
             <PrimaryButton
               size="sm"
