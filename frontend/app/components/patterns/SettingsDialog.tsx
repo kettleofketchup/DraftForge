@@ -67,7 +67,7 @@ export interface SettingsDialogHandle<V extends string = string> {
 
 export interface SettingsDialogProps<V extends string = string> extends Omit<
   FormDialogProps,
-  'children' | 'size' | 'frame' | 'scrollClassName'
+  'children' | 'size' | 'frame' | 'scrollClassName' | 'scrollViewportClassName'
 > {
   sections: SettingsSection<V>[];
   /** Nav items get `${testIdPrefix}-tab-${value}`. */
@@ -784,11 +784,12 @@ export function SettingsDialog<V extends string>({
       {...dialogProps}
       frame={isLoading ? undefined : frame}
       scrollClassName={
-        isLoading
+        isLoading || isMobile
           ? undefined
-          : isMobile
-            ? 'min-h-0 flex-1 overflow-hidden -mx-6 px-6'
-            : 'min-h-0 flex-1 overflow-hidden -mr-6 pr-6'
+          : 'min-h-0 flex-1 overflow-hidden -mr-6'
+      }
+      scrollViewportClassName={
+        isLoading || isMobile ? undefined : 'py-1 pl-1 pr-7'
       }
     >
       {isLoading ? (

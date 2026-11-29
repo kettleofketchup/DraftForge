@@ -81,9 +81,12 @@ export const InfoDialog = React.forwardRef<HTMLDivElement, InfoDialogProps>(
             </DialogDescription>
           </DialogHeader>
 
-          {/* -m-1/p-1: room for focus rings the viewport would clip, text stays aligned. */}
-          <ScrollArea className="-m-1 max-h-[60vh] pr-4">
-            <div className="p-1">{children}</div>
+          {/* -m-1 + viewport p-1: a focus-ring gutter that keeps the text in place. */}
+          <ScrollArea
+            className="-m-1 max-h-[60vh]"
+            viewportProps={{ className: 'p-1 pr-5' }}
+          >
+            {children}
           </ScrollArea>
 
           {showClose && (

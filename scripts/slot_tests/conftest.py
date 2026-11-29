@@ -8,7 +8,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.slot_tests._helpers import FakeHost  # noqa: E402
+from scripts.slot_tests._helpers import (  # noqa: E402
+    FakeHost,
+    unexpected_backend_entries,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +30,7 @@ def _backend_untouched() -> Iterator[None]:
     backend = ROOT / "backend"
     before = {p.name for p in backend.iterdir()}
     yield
-    added = {p.name for p in backend.iterdir()} - before
+    added = unexpected_backend_entries(before, {p.name for p in backend.iterdir()})
     assert not added, f"slot tests created files in the real backend/: {sorted(added)}"
 
 

@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0046_event_leadership_review_dm_dispatch'),
+        ('events', '0047_staff_reason_policy'),
         ('org', '0037_orgsettings_signup_record_retention_days'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

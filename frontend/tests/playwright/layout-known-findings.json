@@ -1,1 +1,35 @@
-[]
+[
+  {
+    "route": "users:add-user:discord",
+    "viewport": "375x667",
+    "state": "hover",
+    "kind": "ring",
+    "findingKey": "button||inline-flex|@add-user-modal/1.1.0.0.1.2.0.0",
+    "owner": "KettleOfKetchup",
+    "issue": "button-hover-scale (ui/button.tsx PR)",
+    "note": "Refresh Discord Members <Button> scales 1.05 on hover past the dialog scroll viewport; shared ui/button.tsx root cause",
+    "added": "2026-11-28"
+  },
+  {
+    "route": "users:add-user:site",
+    "viewport": "1440x900",
+    "state": "hover",
+    "kind": "ring",
+    "findingKey": "button||inline-flex|@add-user-modal/1.1.0.0.1.1.1.0",
+    "owner": "KettleOfKetchup",
+    "issue": "button-hover-scale (ui/button.tsx PR)",
+    "note": "Refresh Discord Members <Button> scales 1.05 on hover past the dialog scroll viewport; shared ui/button.tsx root cause",
+    "added": "2026-11-28"
+  },
+  {
+    "route": "users:add-user:discord",
+    "viewport": "1440x900",
+    "state": "hover",
+    "kind": "ring",
+    "findingKey": "button||inline-flex|@add-user-modal/1.1.0.0.1.1.1.0",
+    "owner": "KettleOfKetchup",
+    "issue": "button-hover-scale (ui/button.tsx PR)",
+    "note": "Refresh Discord Members <Button> scales 1.05 on hover past the dialog scroll viewport; shared ui/button.tsx root cause",
+    "added": "2026-11-28"
+  }
+]

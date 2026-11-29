@@ -922,7 +922,7 @@ class OrgSettingsInertTest(SimpleTestCase):
         }
     )
 
-    # #499 retention purge reads each org's signup_record_retention_days.
+    # The retention purge reads each org's signup_record_retention_days.
     RETENTION: frozenset[str] = frozenset(
         {
             "events/ledger.py",
