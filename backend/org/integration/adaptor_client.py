@@ -37,6 +37,9 @@ import requests
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework.exceptions import PermissionDenied
 
+from common.safe_http.client import SafeHttpError, request_bytes
+from common.safe_http.origin import InvalidOriginError, canonical_origin
+from common.safe_http.types import SafeHttpRequest
 from common.strict_json import StrictJSONError, loads_strict, parse_canonical_id
 from config.promotion_sync import PromotionAdaptorConfig
 from org.api_connections.authority import (
@@ -44,15 +47,8 @@ from org.api_connections.authority import (
     assert_connection_authority,
     denial_code,
 )
-from org.api_connections.crypto import (
-    CredentialError,
-    canonical_origin,
-    open_credential,
-)
+from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import REQUEST_SECONDS
-from org.api_connections.safe_http import request_bytes
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import SafeHttpRequest
 from org.integration.receipts import canonical_receipt_json
 from org.models import OrgApiConnection
 from telemetry.logging import get_logger
@@ -234,7 +230,7 @@ class ConnectionReceiptClient:
             return _held("direction_disabled")
         try:
             current = canonical_origin(connection.outbound_base_url)
-        except CredentialError:
+        except InvalidOriginError:
             current = ""
         if current != origin:
             return _held("origin_changed")

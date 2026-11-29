@@ -16,6 +16,8 @@ from rest_framework.test import APIClient
 from app.internal_client import org_api_sync as sync_client
 from app.internal_client import transport
 from app.models import CustomUser
+from common.safe_http.client import SafeHttpError
+from common.safe_http.types import SafeHttpRawResponse, SafeHttpRequest
 from config import tasks_org_api_sync
 from org.api_connections import internal_views, orchestration
 from org.api_connections.crypto import seal_credential
@@ -32,13 +34,7 @@ from org.api_connections.orchestration import (
 )
 from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.runs import LEASE_SECONDS
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import (
-    SafeHttpRawResponse,
-    SafeHttpRequest,
-    StepResult,
-    WorkClaim,
-)
+from org.api_connections.types import StepResult, WorkClaim
 from org.mmr import set_org_mmr
 from org.models import (
     OrgApiConnection,

@@ -3,11 +3,11 @@ from typing import Literal
 from pydantic import JsonValue
 
 from app.models import CustomUser
-from org.api_connections.crypto import canonical_origin
+from common.safe_http.origin import canonical_origin
+from common.safe_http.types import SafeHttpRequest
 from org.api_connections.types import (
     ConnectionConfig,
     MemberSnapshot,
-    SafeHttpRequest,
     SnapshotMember,
 )
 
