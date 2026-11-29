@@ -167,37 +167,53 @@ nginx:
 
 `location /` caches server-rendered HTML for 10 minutes in `/var/cache/nginx/ssr`, inside
 the container (no volume). The cache key is
-`frontend address | URI | query | locale | has-session`:
+`frontend build id | URI | query | locale | has-session`:
 
 - Each release ships new hashed `/assets/*` files and a new React Router manifest, and
   the old ones are gone from the new frontend container. HTML cached from the previous
   build would load missing assets and fail the client's manifest check
   (`X-Remix-Reload-Document` reload loops).
-- `nginx/entrypoint.sh` writes the frontend container's address to
-  `/etc/nginx/df/frontend.conf` (`set $df_frontend ...`), and the key starts with it. The
-  upstream watcher already reloads nginx when `frontend` resolves to a new address; it
-  rewrites that file first. A new frontend build is a new container, so after the reload
-  no request matches HTML cached from the old one, even when only the frontend was
-  replaced (`docker compose up -d frontend`, a hotfix pull) and nginx kept running.
-- An empty `$df_frontend` turns the cache off (`X-Cache-Status: BYPASS`). That covers an
-  older nginx image running a newer template.
-- Until the watcher notices a swap (`UPSTREAM_WATCH_INTERVAL`, 5 s) nginx still proxies
-  to the old address, so a page can fail during that window. A new frontend container
-  that gets back the exact address of the one it replaced keeps the old key. Docker and
-  Podman hand out addresses in order, so that does not happen on a normal recreate.
+- At start the frontend runs `frontend/docker-build-id.sh`, which writes its build id to
+  `/run/df/frontend-build-id` on the `frontend-build` named volume. A production image
+  writes its client manifest hash, so restarting the same build keeps the cache. The dev
+  server (`docker-entrypoint-frontend.sh`, `--per-start`) writes a fresh id on every
+  start. nginx mounts the volume read-only.
+- `nginx/entrypoint.sh` reads the id into `/etc/nginx/df/frontend.conf`
+  (`set $df_build ...`), and the key starts with it. Every `UPSTREAM_WATCH_INTERVAL`
+  (5 s) its watcher checks the id and the `frontend`/`backend` addresses, and reloads when
+  either changes. The address is not part of the key: Docker gives a recreated container
+  the address its predecessor just released.
+- `X-Frontend-Build` on a page shows the id nginx keyed it under.
+- No id (an older frontend image, an unwritable volume, an older nginx image) turns the
+  cache off (`X-Cache-Status: BYPASS`).
+- Until the watcher sees a new id, nginx can still serve the old build's HTML for up to
+  `UPSTREAM_WATCH_INTERVAL`.
+- The volume outlives containers. A frontend image older than this mechanism writes
+  nothing and leaves the previous id in place. After rolling back to one, remove the
+  volume (`docker volume rm <project>_frontend-build`, with the stack down).
 
 `just dev::release` runs `down` then `up -d`, which also recreates nginx and starts with
 an empty cache. To drop the cache by hand, recreate nginx:
 `docker compose ... up -d --force-recreate nginx`. `restart` keeps the files, but they are
-still keyed by the frontend address.
+still keyed by the build id.
+
+The Helm chart has no nginx (Traefik routes to the frontend directly), so it has no SSR
+cache. The frontend's write to `/run/df` lands in its own filesystem there and nothing
+reads it.
 
 `just docker::nginx::test` (`scripts/nginx_tests/`, run by the `Unit tests` workflow)
-checks the key and bypass rules. It runs this template and `entrypoint.sh` on the
-`nginx/Dockerfile` base image in front of stub upstreams. A response to `?q=a` is cached
-and never served for `?q=b` or the bare path, and locale and session each get their own
-entry. A replaced frontend container gets no old HTML. `Set-Cookie`, `Cache-Control:
-no-store` and an empty `$df_frontend` all skip the cache. It needs docker and takes
-about 10 s.
+checks the key and bypass rules. It runs this template, `entrypoint.sh` and
+`docker-build-id.sh` on the `nginx/Dockerfile` base image, with stub upstreams and a
+shared volume:
+
+- A response to `?q=a` is cached and never served for `?q=b` or the bare path.
+- Locale and session each get their own entry.
+- A production build keys on its manifest hash.
+- A replaced frontend container gets no old HTML.
+- A new build id re-keys even when the address stays the same.
+- `Set-Cookie`, `Cache-Control: no-store` and a missing build id all skip the cache.
+
+It needs docker and takes about 10 s.
 
 ### Celery Worker Service
 
