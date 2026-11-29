@@ -560,12 +560,10 @@ export const RolePositions: React.FC<RolePositionsProps> = ({
   const isResponsive = compact === undefined;
   const forceCompact = compact === true;
 
-  // Route user-wide positions through the gameType-aware selector over the
-  // list-populated entity adapter. Falls back to the passed user.positions when
-  // the selector returns undefined: off-Dota surfaces (currentGameType !== DOTA2),
-  // users not yet in the cache, or synthetic-user callers (unranked org-boolean
-  // strips) that supply positions inline and have no cached pk. unranked callers
-  // (org DotaProfile booleans) are never re-routed.
+  // Prefer the gameType-aware selector over the list-populated entity adapter;
+  // fall back to user.positions when it returns undefined (currentGameType !==
+  // DOTA2, user not cached, or a synthetic user with inline positions and no
+  // cached pk). unranked callers (org DotaProfile booleans) always use user.positions.
   const selected = usePlayerPositions(user?.pk ?? -1);
   const resolved = !unranked && selected ? selected : user?.positions;
   const resolvedUser = (

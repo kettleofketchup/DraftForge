@@ -72,7 +72,6 @@ export const RandomizeTeamsModal: React.FC<Props> = ({
   const [teams, setTeams] = useState<TeamType[]>([]);
   const [open, setOpen] = useState(false);
 
-  // Generate teams when modal opens (not on every tab render)
   const handleOpenChange = (isOpen: boolean) => {
     setOpen(isOpen);
     // Generate teams when opening the modal (fresh generation each time)

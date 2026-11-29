@@ -25,7 +25,6 @@ export const BracketBadge = memo(function BracketBadge({
 }: BracketBadgeProps) {
   const color = getBadgeColor(letter);
 
-  // Position classes based on where badge should appear
   const positionClasses = cn(
     'absolute flex items-center',
     position === 'right' &&

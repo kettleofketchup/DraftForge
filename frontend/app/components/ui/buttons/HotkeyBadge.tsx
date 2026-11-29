@@ -26,10 +26,8 @@ export interface HotkeyBadgeProps {
  * dense lists; eager Tooltips would inflate render counts.
  */
 export function HotkeyBadge({ hotkey, tooltip, className }: HotkeyBadgeProps) {
-  // Plain-text key in the tooltip — the shadcn Kbd applies a tooltip-context
-  // override (`text-background`) that renders the keycap nearly invisible
-  // against the tooltip's own bg. A bold inline string keeps the shortcut
-  // legible in the popover.
+  // Bold text, not Kbd: inside a tooltip the shadcn Kbd's `text-background`
+  // override renders the keycap nearly invisible against the tooltip's bg.
   const tooltipContent =
     tooltip === null
       ? null
@@ -40,16 +38,10 @@ export function HotkeyBadge({ hotkey, tooltip, className }: HotkeyBadgeProps) {
           </>
         ));
 
-  // The outer <span> owns positioning + pointer events (Kbd itself sets
-  // `pointer-events-none`, which would block tooltip hover detection).
-  // LazyTooltip uses asChild on TooltipTrigger, so its ref / handlers attach
-  // to this span — the Kbd inside is purely visual.
-  //
-  // The badge is `aria-hidden` so it doesn't pollute the parent button's
-  // accessible name (a button labeled "Reopen Signups" should NOT announce
-  // as "Reopen Signups Keyboard shortcut: ↵"). The hover/focus tooltip
-  // already wires the shortcut into the button's accessible description
-  // via aria-describedby — that's the right vehicle for screen readers.
+  // The span owns positioning and pointer events: Kbd sets `pointer-events-none`,
+  // which would block tooltip hover, and LazyTooltip's asChild TooltipTrigger
+  // attaches its ref and handlers here. aria-hidden keeps the key out of the
+  // parent button's accessible name; the tooltip supplies it via aria-describedby.
   const badge = (
     // data-overhang: the keycap hangs off the button corner by design.
     <span
