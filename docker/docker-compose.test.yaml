@@ -8,8 +8,13 @@ services:
     env_file: "./docker/.env.test"
     volumes:
       - ./frontend:/app
+      # Generated dirs stay in volumes: under rootless podman the host can't
+      # delete files the container writes, and host typegen/vitest write here too.
+      - frontend_react_router:/app/.react-router
+      - frontend_vite:/app/node_modules/.vite
+      - frontend_vite_temp:/app/node_modules/.vite-temp
     restart: always
-    # Uses docker-entrypoint-frontend.sh which cleans cache and pre-optimizes on startup
+    # Uses docker-entrypoint-frontend.sh, which clears the Vite cache when VITE_FORCE_OPTIMIZE=true
     networks:
       - test-network
 
@@ -74,8 +79,8 @@ services:
     cgroup_parent: ${DF_TEST_CGROUP_PARENT:-}
     user: "1000:1000"
     entrypoint: ["celery"]
-    # Prod/release run --pool=gevent --concurrency=20.
-    command: ["-A", "config.celery_light", "worker", "-l", "info", "--pool=prefork", "--concurrency=4", "--prefetch-multiplier=1"]
+    # Keep in sync with prod/release.
+    command: ["-A", "config.celery_light", "worker", "-l", "info", "--pool=gevent", "--concurrency=20", "--prefetch-multiplier=1"]
     volumes:
       - ./backend:/app/backend
     env_file: "./docker/.env.test"
@@ -154,6 +159,9 @@ services:
 
 volumes:
   redis_data:
+  frontend_react_router:
+  frontend_vite:
+  frontend_vite_temp:
 
 networks:
   test-network:

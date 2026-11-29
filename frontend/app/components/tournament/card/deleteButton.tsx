@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { TrashIconButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
 
@@ -22,6 +23,7 @@ export const TournamentRemoveButton: React.FC<PropsRemoveButton> = ({
   disabled,
 }) => {
   const [open, setOpen] = useState(false);
+  const confirmOpener = useDialogOpener(open);
   const queryClient = useQueryClient();
   const delTournamentStore = useUserStore(
     useShallow((state) => state.delTournament),
@@ -59,6 +61,7 @@ export const TournamentRemoveButton: React.FC<PropsRemoveButton> = ({
         size="sm"
         disabled={disabled}
         tooltip="Delete tournament"
+        {...confirmOpener()}
         onClick={() => setOpen(true)}
       />
       <ConfirmDialog

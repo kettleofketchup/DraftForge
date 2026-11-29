@@ -53,13 +53,7 @@ ln -s /path/to/draftforge/.venv /path/to/.worktrees/<slice>/.venv
 
 Do not run `poetry lock`, `uv run` or `uv run mkdocs` in the worktree. Each of them can create or resync a venv and wipe the shared one.
 
-If the frontend container fails with `EACCES` under rootless podman:
-
-```bash
-setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>/frontend
-```
-
-The test DB recipes grant the backend write access to `backend/test.db.sqlite3` themselves.
+Rootless podman needs no `setfacl` here: the frontend writes its generated dirs into per-project volumes, and the test DB recipes grant the backend write access to `backend/test.db.sqlite3` themselves.
 
 ## The recipe
 
