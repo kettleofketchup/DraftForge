@@ -71,7 +71,7 @@ def _validate_required(data: Mapping[str, Any], fields: list[str]) -> Response |
 
 
 # ---------------------------------------------------------------------------
-# DiscordMessageLog (CACHED — write via ORM save/create, never .update())
+# DiscordMessageLog (CACHED — .update() bypasses cacheops; write via save/create)
 # ---------------------------------------------------------------------------
 
 
