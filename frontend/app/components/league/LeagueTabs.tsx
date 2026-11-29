@@ -24,11 +24,12 @@ interface Props {
   lobbyBotsAccessSettled: boolean;
 }
 
+// Five or six labels do not fit one row on a tablet; they wrap to two rows of three.
 const GRID_COLS: Record<number, string> = {
   3: 'grid-cols-3',
   4: 'grid-cols-4',
-  5: 'grid-cols-5',
-  6: 'grid-cols-6',
+  5: 'grid-cols-3 lg:grid-cols-5',
+  6: 'grid-cols-3 lg:grid-cols-6',
 };
 
 export const LeagueTabs: React.FC<Props> = ({
