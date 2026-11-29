@@ -10,6 +10,8 @@ from django.utils import timezone
 from structlog.testing import capture_logs
 
 from common.game import GameType
+from common.safe_http.client import SafeHttpError
+from common.safe_http.types import SafeHttpRequest, SafeHttpResponse
 from org.api_connections import recovery
 from org.api_connections.config import apply_config_patch
 from org.api_connections.crypto import seal_credential
@@ -26,8 +28,7 @@ from org.api_connections.recovery import (
     resync_mmr_deliveries,
 )
 from org.api_connections.schemas import ConnectionConfigError
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import SafeHttpRequest, SafeHttpResponse, StepResult
+from org.api_connections.types import StepResult
 from org.api_tokens.tokens import issue_token
 from org.features import FeatureKey, set_org_feature
 from org.mmr import set_org_mmr
