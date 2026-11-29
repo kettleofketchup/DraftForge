@@ -182,9 +182,12 @@ def plan(prs: list[PR], closed_labelled: list[int], now: datetime, cap: int,
     closed_set = set(closed)
     open_prs = [p for p in prs if p.number not in closed_set]
 
-    def by_author(p: PR) -> bool:
+    def by_author_ignoring_draft(p: PR) -> bool:
         return (p.head_repo == base_repo and p.author in authors
-                and OPT_OUT not in p.labels and not p.draft)
+                and OPT_OUT not in p.labels)
+
+    def by_author(p: PR) -> bool:
+        return by_author_ignoring_draft(p) and not p.draft
 
     def allowed(p: PR) -> bool:
         return by_author(p) and p.outside_commits is False
@@ -277,7 +280,8 @@ def plan(prs: list[PR], closed_labelled: list[int], now: datetime, cap: int,
         else:
             wanted[p.number] = WAITING_IMAGES
     for p in ineligible:
-        if p.draft and (LABEL in p.labels or p.queue_statuses):
+        if (p.draft and by_author_ignoring_draft(p)
+                and (LABEL in p.labels or p.queue_statuses)):
             wanted[p.number] = DRAFT
         elif by_author(p):
             wanted[p.number] = OUTSIDE_COMMITS

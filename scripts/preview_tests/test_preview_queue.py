@@ -300,6 +300,34 @@ class Drafts(unittest.TestCase):
         self.assertEqual(p.remove, [2])
         self.assertEqual(p.add, [3])
 
+    def test_ineligible_draft_gets_not_eligible(self):
+        p = run([
+            mk(1, draft=True, head_repo="fork/x", queue=fresh_queue()),
+            mk(2, draft=True, author="someone", queue=fresh_queue()),
+            mk(3, draft=True, labels=("no-preview",), queue=fresh_queue()),
+            mk(4, draft=True, head_repo="fork/x", labelled=True),
+        ])
+        for n in (1, 2, 3):
+            self.assertEqual(status_of(p, n), NOT_ELIGIBLE)
+        self.assertIn(4, p.remove)
+        self.assertIsNone(status_of(p, 4))
+
+    def test_failed_build_while_draft_shows_draft(self):
+        failed = ("failure", tag_for(1, sha(1)))
+        p = run([mk(1, draft=True, built=False, images=failed, queue=(queue_at(1, DRAFT),))])
+        self.assertIsNone(status_of(p, 1))
+        self.assertEqual(p.add, [])
+        p = run([mk(1, draft=True, built=False, images=failed, queue=fresh_queue())])
+        self.assertEqual(status_of(p, 1), DRAFT)
+        p = run([mk(1, draft=True, built=False, images=failed, mergeable=False,
+                    queue=fresh_queue())])
+        self.assertEqual(status_of(p, 1), DRAFT)
+
+    def test_draft_status_not_rewritten(self):
+        p = run([mk(1, draft=True, queue=(queue_at(1, DRAFT),))])
+        self.assertIsNone(status_of(p, 1))
+        self.assertEqual(p.remove, [])
+
 
 class OutsideCommits(unittest.TestCase):
     def test_outside_commit_never_labelled_and_loses_label(self):
