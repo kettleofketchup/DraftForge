@@ -14,6 +14,10 @@ import { createI18nInstance } from '~/i18n/config';
 import { TestQueryClientProvider } from '~/test/TestQueryClientProvider';
 
 // Mutation seam: the PATCH body is the assertion target.
+vi.mock('~/components/organization/hooks/useOrganization', () => ({
+  useOrganization: () => ({ organization: null }),
+}));
+
 const mutateAsync = vi.fn().mockResolvedValue({});
 vi.mock('~/hooks/useEvent', () => ({
   useUpdateEventRepeaterMutation: () => ({ mutateAsync, isPending: false }),
@@ -123,6 +127,8 @@ const repeater = {
   signup_deadline_hours: null,
   allow_team_signups: false,
   allow_user_signups: true,
+  line_withdraw_forfeits: true,
+  line_switch_restamps: true,
   auto_approve: true,
   auto_confirm: false,
   require_mmr_verified: false,

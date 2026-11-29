@@ -509,6 +509,19 @@ the game and lists it in `skipped_roster_conflicts` (`game_id`, `match_id`, `tea
 `skipped_roster_conflict_count`. Both leave the game unchanged and log
 `game_link_skipped_roster_conflict`.
 
+### Saving a bracket
+
+`POST /api/bracket/tournaments/{tid}/save/` refuses with `400` and changes nothing when a
+match's `radiantTeam` or `direTeam` is not a team of that tournament:
+
+```json
+{
+  "code": "team_not_in_tournament",
+  "error": "Bracket references teams that are not in this tournament",
+  "team_ids": [87]
+}
+```
+
 ### Stale bracket saves
 
 `GET /api/bracket/tournaments/{tid}/` returns a `version` alongside `matches`. It covers
@@ -918,6 +931,16 @@ they are computed per viewer after the cached payload. Review `PUT`/`DELETE` are
 throttled per user. Leaderboards (`rating`, `points`, `rating.<trait>`) go through the
 [standing endpoints](#organization-standing).
 
+`GET review-dm-preview/` returns `{"messages": [...]}` for organization admins. Each sample uses the organization’s active traits and review window with a fictional captain and event. More than five traits produce a second message. The preview also works while sending is disabled.
+
+`GET/PATCH settings/` includes `review_dms_enabled` (default `false`) and
+`captain_feedback_visible` (default `true`). While `captain_feedback_visible` is off,
+a captain's own `members/{org_user_id}/` summary and own entry in
+`events/{event_id}/reviews/` carry `feedback_private: true` with the review-derived
+fields `null` (`reviews` is nullable), and leaderboards plus `standing_tracks[]` carry
+`own_private: true` for that viewer. See
+[Private captain feedback](../features/organization-leadership.md#private-captain-feedback).
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/organizations/{id}/leadership/events/{event_id}/release/` | Release an event's captain review results when the org requires staff release. Body `{"captains": [org_user_id, ...]}` (1–64 ids, all or nothing) or `{}` (every pending captain except your own). `200 {"released": [ids], "skipped": [{"org_user_id", "code"}]}` (skip codes: `own_snapshot`, `voided`, `window_open`, `not_enough_reviews`, `already_released`); `400` malformed body, `403 not_permitted` / `cannot_release_own_reviews`, `404` event or captain not in the org, `409 release_not_required` / `already_released` / `window_open` / `not_enough_reviews` / `snapshot_voided` / `nothing_to_release` |
@@ -948,6 +971,21 @@ Both POSTs return `success`, `detail`, and counts (`events`, `joined`, `left`, `
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/internal/events/{id}/auto-close/` | Used by `cleanup_stale_events` (X-Internal-Token). Closes to `completed` from `roll_call`/`in_progress`, or `cancelled` from `upcoming`/`signups_open`. `200 {"closed": true, "state"}` when it closed the event, `200 {"closed": false, "state"}` when it was already terminal or lost the race, `400` for other states, `404` if missing. |
+
+Discord DM ledger and leadership review DM routes use the same internal token and
+IP allowlist. Ledger rows are described in
+[Discord DM Ledger](../development/discord-dm-ledger.md).
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/internal/discord/dms/claim/` | Claim a ledger row before a DM: `kind`, `idempotency_key`, `claim_token`, `discord_user_id`, optional `recipient_user_id`, `organization_id`, `subject_type`, `subject_id`, `tournament_log_id`, `context`, `has_components`, `initial_status` (`skipped_*` only). `201 {id, status, attempts}` new row, `200` same body when granted on an existing row, `409 {id, status}` not granted, `400 invalid_request` |
+| POST | `/api/internal/discord/dms/{id}/sending/` | Body `{claim_token}`. Marks the row as sending right before the Discord POST. `204`; `409` wrong token or not pending |
+| POST | `/api/internal/discord/dms/{id}/finalize/` | Body `{claim_token, status, error_class?, discord_channel_id?, discord_message_id?, http_status?, error_code?, error?}`. `200 {id, status}` (also on a repeat with the same token and status), `409` conflict, `404` missing, `400` pending status or bad body |
+| POST | `/api/internal/discord/dms/click/` | Body `{discord_message_id, discord_user_id}`. Counts a component click on a DM. Always `204` |
+| POST | `/api/internal/discord/leadership/review-click/` | A leadership review DM button click: `discord_user_id`, `discord_message_id`, `discord_channel_id`, `interaction_id`, `snapshot_id`, `trait_id`, `score`. `200 {message, ephemeral}` (the re-rendered message and/or a private reply); 30 a minute per Discord user |
+| POST | `/api/internal/leadership/review-dms/plan/` | Body `{event_id, snapshot_ids}` (up to 500). Returns the review DMs to send for those snapshots, rendered |
+
+No ledger endpoint returns Discord channel or message ids.
 
 Event endpoints added with these features (`complete/`, `staff/`, `stale_before`) are
 listed in [Events: API Endpoints](../features/events.md#api-endpoints).

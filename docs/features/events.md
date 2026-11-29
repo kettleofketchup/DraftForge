@@ -83,7 +83,7 @@ Every config field on the create form is optional and prefilled from the series,
 Pausing a series (`is_active = false`) stops event generation. **Reactivate** turns it back on and realigns in one step, so a paused series doesn't come back with a mix of stale and fresh rows:
 
 1. `is_active` is set back to `true`.
-2. Upcoming events are realigned against the *current* schedule — rows that no longer match a scheduled occurrence (typically left behind by a schedule edit made while paused) are torn down, taking their Discord scheduled event with them, and the missing occurrences are generated.
+2. Upcoming events are realigned against the *current* schedule. Rows that no longer match a scheduled occurrence are torn down only when they have no signup ledger entries; record-bearing rows keep their timestamp. Missing occurrences are generated.
 3. Off-schedule extra sessions are left alone.
 
 The response carries `created_count` plus a message that distinguishes "no new events were due" from "the series' end date has passed", so the page can say which of the two happened. A `PATCH` that flips `is_active` from `false` to `true` realigns identically — `is_active` is part of the schedule-change snapshot that `perform_update` compares.
@@ -92,7 +92,24 @@ While a series is paused, realign is skipped entirely rather than run against a 
 
 ### Deleting a Series
 
-Deleting a series (`events.services.teardown_event_repeater`) also deletes its `upcoming`, `signups_open` and `roll_call` events, with their Discord scheduled events and tournaments. Its `in_progress`, `completed` and `cancelled` events are kept and lose their link to the series.
+Deleting a series (`events.services.teardown_event_repeater`) processes its `upcoming`, `signups_open` and `roll_call` occurrences, including past-dated and off-schedule ones:
+
+- Any occurrence with a signup (including only cancelled, rejected or dropped signups) or historical signup ledger entries is **cancelled and kept**. Its signups and history remain.
+- Genuinely empty occurrences, with neither signups nor ledger entries, are deleted.
+- The processed active occurrences' linked tournaments and live Discord scheduled events are removed. `in_progress`, `completed` and already-`cancelled` occurrences are kept without this cleanup.
+- All retained occurrences become standalone events when the series is removed.
+
+Schedule realignment separately protects every stale upcoming occurrence with ledger entries. It logs `realign_skipped_signup_records` and leaves the event's timestamp unchanged. The usual upcoming configuration cascade still applies: preservation does not mark the occurrence off-schedule or freeze its settings. A legacy signup without any ledger entries does not gain this particular realignment protection.
+
+### Cancelling or deleting an event
+
+**Cancel** is available to event staff in `upcoming`, `signups_open` and `roll_call`. It keeps every signup's ID, status, commitment and line position, closes ready checks, removes the linked tournament, voids attendance outcomes and removes the live Discord scheduled event after commit. Each non-removed signup receives an `event_cancelled` ledger entry; cancelled, rejected and dropped signups remain but do not receive that entry. Repeated cancellation fails without adding entries; reopening and cancelling again records a new cycle.
+
+**Delete** requires organization staff. An ordinary DELETE returns `409 {"error": "has_signup_records", "count": N}` when the event has any ledger entries. This historical record count includes event-only entries and history of deleted signups; it is not the active signup count shown on the page. Only an organization administrator (including its owner or site staff) may explicitly send `?confirm=true`. The browser requires the event's exact name before this second, permanent action and offers cancellation instead wherever the lifecycle allows it. A true confirmation requires administrator access even on an empty event.
+
+Confirmed deletion removes the live event and its signups, but keeps existing ledger IDs and snapshots. It does not manufacture cancellation records. The ordinary event/history page no longer exists; surviving records remain available in the read-only ledger admin. See [Signup Ledger & Line Position](events/signup-ledger.md) for the staff-only live history and snapshot contract.
+
+The `cleanup_stale_repeater_events` maintenance script also uses shared cancellation: remaining non-removed signups receive system-attributed history, ready checks close, attendance outcomes are voided, and Discord scheduled-event deletion is queued after commit. Maintenance only accepts `upcoming` or `signups_open` events and refuses a linked tournament that has started. Arbitrary ORM cascades and the generic internal transition endpoint do not have these lifecycle guarantees.
 
 ### Discord Integration
 
@@ -119,6 +136,8 @@ Each post that sends a channel message has its own channel field:
 | Profile reminder | `discord_profile_reminder_channel_id` | Announcement channel |
 | New-event post | `discord_new_event_channel_id` | Announcement channel, whether or not the pre-day announcement is on |
 
+Each setting shows a permission badge for the destination it would actually use (own channel, fallback or posted message), green only when the bot has every permission that action needs. See [Discord Permission Badges](events/discord-permissions.md).
+
 The signup destination receives a regular message in a text or announcement channel, or an event-titled post in a forum channel.
 
 The start mention has no channel: it replies to the signup post. Existing events and series have the three new fields blank, so they keep posting where they did before. An optional picker shows *Use announcement channel (#name)* while it is blank, has a clear button to go back to blank, and warns when neither it nor the announcement channel is set. The announcement channel picker sits in the pre-day announcement card while that post is on; otherwise it is shown at the end of the channel posts whenever a post with no channel of its own would fall back to it.
@@ -133,16 +152,39 @@ Each message toggle has a **Preview** button that shows exactly what Discord wil
 
 **Discord signup pipeline** (Dota events): clicking *Sign Up* either signs the user up directly (profile complete) or opens a modal with rank-status select → position select view → optional medal+star follow-up → optional screenshot upload. Each step routes through `events.services.apply_signup_input` — the **same service the web `/signup/` endpoint uses** — so the two paths converge on identical writes. Deadlock signups take a separate Discord-only branch that writes `PlayerDeadlockProfile.rank` directly.
 
+#### Signup post delivery
+
+Signup posts use the selected channel's type: ordinary text and announcement channels receive a normal message; forum channels receive a new forum post. The per-post channel choices and announcement-channel defaults above still apply.
+
+When Discord confirms a failed automatic attempt, retries wait 1, 2, 4 and 8 minutes after successive failures, stopping after 5 attempts in total. Changing the channel does not reset this limit or trigger a retry by itself. After fixing the configuration, use **Repost** in the event's **Discord Tasks** panel to start a fresh attempt budget.
+
+Repost requires confirmation and is refused while a signup post attempt is in progress. **Queue repost** queues work; a queued response does not mean the post has appeared in Discord. A queue failure means the work was not accepted, not that Discord rejected a post.
+
+!!! warning "An earlier post may already exist"
+    If an earlier attempt's result is unknown, automatic posting stops to avoid duplicates. Check the destination in Discord before explicitly reposting: an earlier post may already exist, and Repost can create a second post. This warning also applies when no successful post has been recorded yet.
+
+A failed announcement notice does not cause the signup post to be posted again. If the current signup post is deleted in Discord, it is eligible for automatic recreation when the deletion is detected; a deletion for an older, replaced post does not clear its replacement.
+
 ### RSVP & Signups
 
 Players RSVP from the event page (web) or via the Discord signup post. The signup flow respects event configuration:
 
 - **Auto-approve** — signups go directly to Approved status
 - **Manual approval** — admin reviews and approves each signup
-- **Waitlist** — when max players is reached, new signups are waitlisted with position tracking
-- **Re-RSVP** — cancelled signups can re-register
+- **Waitlist** — when max players is reached, new signups are waitlisted. A signup's waitlist position is its rank among the waitlisted signups in line order, and promotion takes the next waitlisted signup in line
+- **Re-RSVP** — cancelled, declined and rejected signups can sign up again. The same signup is reused, so its history stays in one place
+- **Main/Maybe switch** — switching between RSVP (Main) and tentative (Maybe) changes the same signup. Moving from Main to Maybe frees the seat for the next waitlisted signup
 
 Each signup keeps a place in line and its original sign-up, and the signup ledger records every change to it, with who made it and how: see [Signup Ledger & Line Position](events/signup-ledger.md).
+
+The **Signup Line** settings decide whether a returning or switching signup keeps its place in line. They sit on the event's approval tab, on the series' event tab and in the organization's New Event Defaults, and a series passes them on to its future events:
+
+| Setting | Default | When on | When off |
+|---|---|---|---|
+| **Withdrawing gives up your place** (`line_withdraw_forfeits`) | on | A member who withdraws, declines or is rejected and signs up again goes to the back of the line | They get their old place back |
+| **Switching Main/Maybe gives up your place** (`line_switch_restamps`) | on | Moving between Main and Maybe sends the signup to the back of the line | It keeps its place |
+
+With both on, which is the default, the order is the same as before these settings existed. Signup rows on the event page and the roll call page show **in line since**: the time the signup took its current place.
 
 #### Web vs Discord parity
 
@@ -249,7 +291,8 @@ Finalize and void each run once per event, inside the close's transaction, so a
 Complete press racing the cleanup job does not double-process. They run whether or not
 Conduct is unlocked; while it is locked they only finalize or void outcomes that already
 exist. `conduct_finalized_at` is read-only on `EventSerializer`. The generic internal
-`/transition/` endpoint and `cleanup_stale_repeater_events` skip these hooks.
+`/transition/` endpoint skips these hooks; stale-repeater maintenance uses shared
+cancellation and runs them.
 
 A member's own cancel within the org's late-cancel window (or after the start) before
 the event closes is recorded as a late cancel or no-show; staff actions never are.
@@ -288,10 +331,13 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | POST | `/api/events/{id}/open_signups/` | Transition to signups_open |
 | POST | `/api/events/{id}/start_roll_call/` | Transition to roll_call |
 | POST | `/api/events/{id}/start_tournament/` | Start tournament with the confirmed roster |
-| POST | `/api/events/{id}/cancel/` | Cancel event. Deletes the linked tournament **and** the event's live Discord scheduled event, then clears `scheduled_event_id` so the 60-second `sync-discord-events` beat can't resurrect it. Voids the event's attendance outcomes. |
+| POST | `/api/events/{id}/cancel/` | Cancel while retaining signup statuses and writing cancellation history. Optional `{"reason": "text"}` accepts strings up to 2,000 characters; omitted/blank is allowed, null/non-string/oversized input is `400`. Removes the linked tournament and live Discord scheduled event, clears `scheduled_event_id` and voids attendance outcomes. |
+| DELETE | `/api/events/{id}/` | Org staff: delete an empty-history event, or receive `409` with the ledger-entry count. Only org admins may explicitly confirm with `?confirm=true`; existing history survives. |
 | POST | `/api/events/{id}/complete/` | Complete the event from `roll_call` or `in_progress`, award host/helper points and finalize attendance outcomes (org admin). Returns the event; `400` from any other state or when another close won the race. |
 | PUT | `/api/events/{id}/staff/` | Set host and helpers (org admin). Body: `{"host_id": <int\|null>, "helper_ids": [<int>, ...]}`. Returns the event. `400` if the host is also a helper or a user doesn't exist. Writes an `OrgLog` `set_event_staff` entry. |
 | GET | `/api/events/{id}/discord-logs/` | Discord notification audit log for the event's tournament |
+| GET | `/api/events/{id}/permission-checks/` | Read-only Discord permission checks for the saved event's destinations (event staff). `?refresh=true` rechecks. See [Discord Permission Badges](events/discord-permissions.md). |
+| POST | `/api/events/{id}/permission-checks/` | Permission checks for unsaved edits to this event (event staff). Body: `{"checks": [...], "refresh": <bool>}`. |
 | GET | `/api/events/{id}/lobby-password/` | The event's lobby password. Org staff get `{mode, password, source, can_manage}`, registered players (approved or confirmed signup, or rostered) get `{password}`, anyone else `404`. Never cached. |
 | POST | `/api/events/{id}/lobby-password/regenerate/` | New random lobby password (org staff); `409` in fixed mode. Existing lobbies keep theirs. |
 
@@ -303,7 +349,7 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | POST | `/api/event-signups/{id}/reject/` | Reject a signup |
 | POST | `/api/event-signups/{id}/confirm/` | Confirm attendance (roll-call) |
 | POST | `/api/event-signups/{id}/unconfirm/` | Reverse a confirm |
-| POST | `/api/event-signups/{id}/demote/` | Move an active signup to the end of the waitlist. Nobody is promoted into the freed seat; staff fill it by hand |
+| POST | `/api/event-signups/{id}/demote/` | Move an active signup to the waitlist; it moves to the back of the line. Nobody is promoted into the freed seat; staff fill it by hand |
 | POST | `/api/event-signups/{id}/cancel_signup/` | Cancel a signup (user or admin) |
 | POST | `/api/event-signups/{id}/reinstate/` | Re-enable a cancelled signup |
 
@@ -320,3 +366,4 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | GET | `/api/events/defaults/` | Get org event defaults |
 | PATCH | `/api/events/defaults/{id}/` | Update org defaults |
 | GET | `/api/discord/organizations/{id}/channels/` | List Discord channels |
+| POST | `/api/discord/organizations/{id}/permission-checks/` | Read-only Discord permission checks for draft creation, series and defaults settings (org staff). Body: `{"checks": [...], "refresh": <bool>}`. |

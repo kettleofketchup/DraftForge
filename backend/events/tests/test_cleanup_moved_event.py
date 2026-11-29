@@ -10,10 +10,20 @@ from django.test import TestCase
 from django.utils import timezone as tz
 
 from app.models import CustomUser
+from discordbot.models import DiscordEvent
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
 from events.ledger import ActorRole, SignupMeans
-from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
+from events.models import (
+    Event,
+    EventRepeater,
+    EventSignup,
+    ReadyCheck,
+    ReadyCheckEntry,
+    SignupLedgerEntry,
+)
+from events.ready_check_constants import ReadyCheckPhase
 from org.models import Organization
+from org.standing import api as standing
 from tournament.models import Tournament
 
 _SCRIPT = (
@@ -75,6 +85,118 @@ class CleanupMovedEventTests(TestCase):
             .exclude(action=SignupAction.BACKFILLED)
             .order_by("pk")
         )
+
+    def test_cancel_stale_event_uses_shared_lifecycle_before_discord_row_deletion(
+        self,
+    ) -> None:
+        stale = self._event("Stale", self.sunday, EventState.SIGNUPS_OPEN)
+        tournament = Tournament.objects.create(name="Future", date_played=tz.now())
+        stale.tournament = tournament
+        stale.save(update_fields=["tournament"])
+        signup = self._signup(stale, self.mover, SignupStatus.APPROVED)
+        removed = self._signup(stale, self.clash, SignupStatus.REJECTED)
+        original_signups = list(EventSignup.objects.filter(event=stale).values())
+        check = ReadyCheck.objects.create(event=stale)
+        ReadyCheckEntry.objects.create(
+            ready_check=check, signup=signup, user=self.mover
+        )
+        discord = DiscordEvent.objects.create(
+            event=stale,
+            guild_id="cleanup-guild",
+            scheduled_event_id="cleanup-scheduled",
+        )
+
+        with (
+            patch("events.services.delete_discord_scheduled_event.delay") as delete,
+            patch(
+                "events.services.standing.on_event_closed",
+                wraps=standing.on_event_closed,
+            ) as closed,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            cleanup.cancel_stale_event(stale)
+            delete.assert_not_called()
+
+        stale.refresh_from_db()
+        check.refresh_from_db()
+        self.assertEqual(stale.state, EventState.CANCELLED)
+        self.assertIsNone(stale.tournament_id)
+        self.assertFalse(Tournament.objects.filter(pk=tournament.pk).exists())
+        self.assertFalse(DiscordEvent.objects.filter(pk=discord.pk).exists())
+        self.assertEqual(check.phase, ReadyCheckPhase.CANCELLED)
+        rows = list(SignupLedgerEntry.objects.filter(event=stale).order_by("pk"))
+        self.assertEqual(
+            [(row.action, row.reason) for row in rows],
+            [
+                (SignupAction.READY_CHECK_WITHDRAWN, "event_cancelled"),
+                (SignupAction.READY_CHECK_TRANSITION, "event_cancelled"),
+                (SignupAction.EVENT_CANCELLED, ""),
+            ],
+        )
+        for row in rows:
+            self.assertEqual(row.actor_role, ActorRole.SYSTEM)
+            self.assertEqual(row.means, SignupMeans.SYSTEM)
+            self.assertIsNone(row.actor_user_id)
+        cancelled = rows[-1]
+        self.assertEqual(cancelled.signup_id, signup.pk)
+        self.assertEqual(cancelled.before["status"], SignupStatus.APPROVED)
+        self.assertEqual(cancelled.before, cancelled.after)
+        self.assertEqual(cancelled.event_snapshot["state"], EventState.CANCELLED)
+        self.assertFalse(
+            SignupLedgerEntry.objects.filter(
+                signup_id=removed.pk, action=SignupAction.EVENT_CANCELLED
+            ).exists()
+        )
+        self.assertEqual(
+            list(EventSignup.objects.nocache().filter(event=stale).values()),
+            original_signups,
+        )
+        self.assertIsNotNone(stale.conduct_finalized_at)
+        closed.assert_called_once_with(
+            stale, cancelled=True, source="cancel", actor=None
+        )
+        delete.assert_called_once_with("cleanup-guild", "cleanup-scheduled")
+
+    def test_cancel_stale_event_rechecks_lifecycle_under_lock(self) -> None:
+        stale = self._event("Stale", self.sunday, EventState.UPCOMING)
+        for state in (
+            EventState.ROLL_CALL,
+            EventState.IN_PROGRESS,
+            EventState.COMPLETED,
+            EventState.CANCELLED,
+        ):
+            with self.subTest(state=state):
+                Event.objects.filter(pk=stale.pk).update(state=state)
+                with self.assertRaises(ValueError):
+                    cleanup.cancel_stale_event(stale)
+                self.assertEqual(Event.objects.get(pk=stale.pk).state, state)
+
+    def test_cancel_stale_event_preserves_started_tournament(self) -> None:
+        stale = self._event("Stale", self.sunday, EventState.SIGNUPS_OPEN)
+        tournament = Tournament.objects.create(
+            name="Started", date_played=tz.now(), state="in_progress"
+        )
+        stale.tournament = tournament
+        stale.save(update_fields=["tournament"])
+        with self.assertRaises(ValueError):
+            cleanup.cancel_stale_event(stale)
+        stale.refresh_from_db()
+        self.assertEqual(stale.state, EventState.SIGNUPS_OPEN)
+        self.assertEqual(stale.tournament_id, tournament.pk)
+        self.assertTrue(Tournament.objects.filter(pk=tournament.pk).exists())
+
+    def test_cancel_stale_event_rolls_back_if_standing_cleanup_fails(self) -> None:
+        stale = self._event("Stale", self.sunday, EventState.SIGNUPS_OPEN)
+        discord = DiscordEvent.objects.create(event=stale, guild_id="cleanup-guild")
+        with patch(
+            "events.services.standing.on_event_closed",
+            side_effect=RuntimeError("standing failed"),
+        ):
+            with self.assertRaises(RuntimeError):
+                cleanup.cancel_stale_event(stale)
+        stale.refresh_from_db()
+        self.assertEqual(stale.state, EventState.SIGNUPS_OPEN)
+        self.assertTrue(DiscordEvent.objects.filter(pk=discord.pk).exists())
 
     def test_migrate_signups_records_pair(self) -> None:
         stale = self._event(
@@ -205,8 +327,8 @@ class CleanupMovedEventTests(TestCase):
         target.max_players = 3
         target.save(update_fields=["max_players"])
         seated = self._signup(stale, self._user("seated"), SignupStatus.APPROVED)
-        later = self._signup(stale, self._user("later"), SignupStatus.WAITLISTED, 2)
-        earlier = self._signup(stale, self._user("earlier"), SignupStatus.WAITLISTED, 1)
+        earlier = self._signup(stale, self._user("earlier"), SignupStatus.WAITLISTED, 2)
+        later = self._signup(stale, self._user("later"), SignupStatus.WAITLISTED, 1)
 
         cleanup.migrate_signups(stale, target, correlation_id="cleanup-0123456789ab")
 
@@ -220,8 +342,14 @@ class CleanupMovedEventTests(TestCase):
         earlier_move = SignupLedgerEntry.objects.get(
             event=target, signup=earlier, action=SignupAction.MOVED_EVENT
         )
+        self.assertEqual(earlier_move.before["waitlist_position"], 1)
         self.assertEqual(earlier_move.after["status"], SignupStatus.WAITLISTED)
         self.assertEqual(earlier_move.after["waitlist_position"], 1)
+        later_move = SignupLedgerEntry.objects.get(
+            event=target, signup=later, action=SignupAction.MOVED_EVENT
+        )
+        self.assertEqual(later_move.before["waitlist_position"], 1)
+        self.assertEqual(later_move.after["waitlist_position"], 2)
         promoted = SignupLedgerEntry.objects.filter(
             event=target, action=SignupAction.PROMOTED
         )
@@ -229,6 +357,39 @@ class CleanupMovedEventTests(TestCase):
         for entry in promoted:
             self.assertEqual(entry.caused_by_id, earlier_move.pk)
             self.assertEqual(entry.correlation_id, "cleanup-0123456789ab")
+
+    def test_migrate_signups_moves_waitlist_in_line_order(self) -> None:
+        stale = self._event(
+            "Stale", self.sunday + timedelta(days=1), EventState.SIGNUPS_OPEN
+        )
+        target = self._event("Target", self.sunday, EventState.SIGNUPS_OPEN)
+        target.max_players = 1
+        target.save(update_fields=["max_players"])
+        self._signup(target, self._user("held"), SignupStatus.APPROVED)
+        target_wait = self._signup(
+            target, self._user("twait"), SignupStatus.WAITLISTED, 7
+        )
+        first = self._signup(stale, self._user("first"), SignupStatus.WAITLISTED, 3)
+        second = self._signup(stale, self._user("second"), SignupStatus.WAITLISTED, 1)
+        third = self._signup(stale, self._user("third"), SignupStatus.WAITLISTED, 2)
+
+        cleanup.migrate_signups(stale, target, correlation_id="cleanup-0123456789ab")
+
+        waiting = list(
+            EventSignup.objects.filter(
+                event=target, status=SignupStatus.WAITLISTED
+            ).in_line_order()
+        )
+        self.assertEqual(
+            [r.pk for r in waiting], [target_wait.pk, first.pk, second.pk, third.pk]
+        )
+        self.assertEqual([r.waitlist_position for r in waiting[1:]], [8, 9, 10])
+        for rank, row in enumerate((first, second, third), start=1):
+            dest = SignupLedgerEntry.objects.get(
+                event=target, signup=row, action=SignupAction.MOVED_EVENT
+            )
+            self.assertEqual(dest.before["waitlist_position"], 1)
+            self.assertEqual(dest.after["waitlist_position"], rank + 1)
 
     def test_migrate_tournament_users_skips_overflow(self) -> None:
         stale = self._event(
@@ -293,9 +454,26 @@ class CleanupMovedEventTests(TestCase):
             event=stale, user=self.mover, status=SignupStatus.APPROVED
         )
         baseline = SignupLedgerEntry.objects.count()
+        discord = DiscordEvent.objects.create(
+            event=stale,
+            guild_id="cleanup-guild",
+            scheduled_event_id="cleanup-scheduled",
+        )
+        check = ReadyCheck.objects.create(event=stale)
 
-        self._run_main()
+        with (
+            patch("events.services.delete_discord_scheduled_event.delay") as delete,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self._run_main()
+        delete.assert_not_called()
 
         self.assertEqual(SignupLedgerEntry.objects.count(), baseline)
         row.refresh_from_db()
+        stale.refresh_from_db()
+        check.refresh_from_db()
+        discord.refresh_from_db()
         self.assertEqual(row.event_id, stale.pk)
+        self.assertEqual(stale.state, EventState.UPCOMING)
+        self.assertEqual(check.phase, ReadyCheckPhase.OPEN)
+        self.assertEqual(discord.scheduled_event_id, "cleanup-scheduled")

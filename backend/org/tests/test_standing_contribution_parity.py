@@ -14,6 +14,7 @@ from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
+from discordbot.models import LiveDiscordMessage
 from events.completion import close_event
 from events.constants import EventState
 from events.models import Event
@@ -71,14 +72,14 @@ PATCH_UNRELATED_QUERIES = 15
 STAFF_PUT_QUERIES = 41
 STAFF_PUT_NOOP_QUERIES = 26
 STAFF_PUT_OPEN_QUERIES = 22
-MERGE_DISCORD_QUERIES = 244
-MERGE_CLAIM_QUERIES = 221
-DELETE_API_QUERIES = 130
-DELETE_ADMIN_QUERIES = 183
-DELETE_ADMIN_CONFIRM_QUERIES = 55
+MERGE_DISCORD_QUERIES = 247
+MERGE_CLAIM_QUERIES = 223
+DELETE_API_QUERIES = 132
+DELETE_ADMIN_QUERIES = 186
+DELETE_ADMIN_CONFIRM_QUERIES = 56
 PROMO_SEND_QUERIES = 30
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 144
+PROMO_RELEASE_QUERIES = 149
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
@@ -146,12 +147,20 @@ class _ParityBase(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
 
-    def measure(self, expected: int, fn: Callable[[], Any]) -> Any:
+    def measure(
+        self, expected: int, fn: Callable[[], Any], *, live_updates: int = 0
+    ) -> Any:
         ContentType.objects.clear_cache()
         with CaptureQueriesContext(connection) as ctx:
             result = fn()
         self.queries = ctx.captured_queries
-        self.assertEqual(len(ctx.captured_queries), expected)
+        # The displayed event fields and event state transitions each mark the
+        # live reminders dirty once. Keep the original budget for all other SQL.
+        live_update = f'UPDATE "{LiveDiscordMessage._meta.db_table}"'
+        self.assertEqual(
+            sum(q["sql"].startswith(live_update) for q in self.queries), live_updates
+        )
+        self.assertEqual(len(self.queries), expected + live_updates)
         return result
 
     def assertDetails(self, action: str, expected: dict[str, Any]) -> None:
@@ -205,7 +214,7 @@ class _ParityBase(TestCase):
 class CloseParityTest(_ParityBase):
     def test_admin_complete_awards_staff(self) -> None:
         with capture_logs() as logs:
-            self.measure(CLOSE_ADMIN_COMPLETE_QUERIES, self._complete)
+            self.measure(CLOSE_ADMIN_COMPLETE_QUERIES, self._complete, live_updates=1)
         self.assertEqual(
             ledger(self.org),
             self._staff_rows(self.host, [self.helper_a, self.helper_b]),
@@ -234,6 +243,7 @@ class CloseParityTest(_ParityBase):
             self.measure(
                 CLOSE_AUTO_CANCEL_QUERIES,
                 lambda: self._close(EventState.CANCELLED, "auto"),
+                live_updates=1,
             )
         self.assertEqual(
             ledger(self.org),
@@ -257,6 +267,7 @@ class CloseParityTest(_ParityBase):
             self.measure(
                 CLOSE_ADMIN_CANCEL_QUERIES,
                 lambda: self._close(EventState.CANCELLED, "admin"),
+                live_updates=1,
             )
         self.assertEqual(ledger(self.org), [])
         closed = one_log(logs, "event_closed")
@@ -281,6 +292,7 @@ class CloseParityTest(_ParityBase):
             self.measure(
                 CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES,
                 lambda: self._close(EventState.CANCELLED, "auto"),
+                live_updates=1,
             )
         self.assertEqual(ledger(self.org), [])
         closed = one_log(logs, "event_closed")
@@ -298,7 +310,9 @@ class ReopenParityTest(_ParityBase):
         self._entry(self.helper_b, "promo_message", 1, event=self.event)
         with capture_logs() as logs:
             self.measure(
-                REOPEN_QUERIES, lambda: reopen_event(self.event, actor=self.admin)
+                REOPEN_QUERIES,
+                lambda: reopen_event(self.event, actor=self.admin),
+                live_updates=1,
             )
         updates = [
             q["sql"]
@@ -356,7 +370,7 @@ class EventEditParityTest(_ParityBase):
     def test_patch_name_resyncs_completed_event(self) -> None:
         self._complete()
         response = self.measure(
-            PATCH_NAME_QUERIES, lambda: self._patch({"name": "Renamed"})
+            PATCH_NAME_QUERIES, lambda: self._patch({"name": "Renamed"}), live_updates=1
         )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(
@@ -370,7 +384,9 @@ class EventEditParityTest(_ParityBase):
             event_name="Stale"
         )
         response = self.measure(
-            PATCH_UNRELATED_QUERIES, lambda: self._patch({"description": "New text"})
+            PATCH_UNRELATED_QUERIES,
+            lambda: self._patch({"description": "New text"}),
+            live_updates=1,
         )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(

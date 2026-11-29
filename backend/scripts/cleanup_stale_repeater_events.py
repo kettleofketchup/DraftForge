@@ -26,9 +26,9 @@ Run with --apply to commit. Default is dry-run.
 Usage:
     python scripts/cleanup_stale_repeater_events.py REPEATER_ID [--apply]
 
-Note: the Discord-side scheduled event living in the guild is NOT removed --
-only the local DiscordEvent row. An admin must remove the guild-side event
-manually (or extend this script to call the Discord API).
+Cancellation uses the shared lifecycle service, including ready-check history,
+standing cleanup and Discord scheduled-event deletion queued after commit.
+Events with a started tournament are refused.
 """
 
 import argparse
@@ -57,6 +57,7 @@ from events.capacity import (  # noqa: E402
 )
 from events.constants import EventState, SignupAction, SignupStatus  # noqa: E402
 from events.ledger import SignupActor, record_signup_change, snapshot  # noqa: E402
+from events.line import waitlist_ranks  # noqa: E402
 from events.models import (  # noqa: E402
     Event,
     EventRepeater,
@@ -66,6 +67,7 @@ from events.models import (  # noqa: E402
 from events.services import (  # noqa: E402
     _promote_from_waitlist,
     _python_weekday,
+    cancel_event,
     generate_events_for_repeater,
 )
 
@@ -108,7 +110,7 @@ def find_correct_day_events(
 
 
 def find_target_event(stale: Event, candidates: list[Event]) -> Event | None:
-    """Closest candidate by scheduled_at within 7 days, else None."""
+    """Closest by scheduled_at, less than 7 days + 1 second away, else None."""
     best: Event | None = None
     best_diff = datetime.timedelta(days=7, seconds=1)
     for c in candidates:
@@ -119,13 +121,11 @@ def find_target_event(stale: Event, candidates: list[Event]) -> Event | None:
 
 
 def _move_order(rows: list[EventSignup], stale: Event) -> list[EventSignup]:
-    """Seated rows in line order, then the waitlist in waitlist order, then the rest."""
-    seated = [r for r in rows if r.status in seat_holding_statuses(stale)]
-    waiting = sorted(
-        (r for r in rows if r.status == SignupStatus.WAITLISTED),
-        key=lambda r: (r.waitlist_position is None, r.waitlist_position or 0, r.pk),
-    )
-    rest = [r for r in rows if r not in seated and r not in waiting]
+    """Seated rows, then the waitlist, then the rest, each in line order."""
+    in_line = sorted(rows, key=lambda r: (r.line_seq is None, r.line_seq or 0, r.pk))
+    seated = [r for r in in_line if r.status in seat_holding_statuses(stale)]
+    waiting = [r for r in in_line if r.status == SignupStatus.WAITLISTED]
+    rest = [r for r in in_line if r not in seated and r not in waiting]
     return [*seated, *waiting, *rest]
 
 
@@ -147,6 +147,9 @@ def migrate_signups(
         .aggregate(max_pos=Max("waitlist_position"))["max_pos"]
         or 0
     ) + 1
+    stale_ranks = waitlist_ranks(stale)
+    target_waiting = len(waitlist_ranks(locked))
+    moved_ranks: list[int] = []
     actor = SignupActor.system(correlation_id=correlation_id)
     rows = list(
         EventSignup.objects.nocache()
@@ -161,12 +164,19 @@ def migrate_signups(
             print(f"    skip signup user={s.user_id} ({s.user}) — already on target")
             skipped += 1
             continue
-        before = snapshot(s, extra={"event_id": stale.pk})
+        stale_rank = stale_ranks.get(s.pk)
+        if stale_rank is not None:
+            moved_ranks.append(stale_rank)
+            stale_rank -= sum(1 for gone in moved_ranks if gone < stale_rank)
+        before = snapshot(s, extra={"event_id": stale.pk}, waitlist_rank=stale_rank)
         if s.status in seat_holding_statuses(stale) and not has_free_seat(locked):
             s.status = SignupStatus.WAITLISTED
+        target_rank: int | None = None
         if s.status == SignupStatus.WAITLISTED:
             s.waitlist_position = next_position
             next_position += 1
+            target_waiting += 1
+            target_rank = target_waiting
         else:
             s.waitlist_position = None
         s.event = locked
@@ -180,7 +190,7 @@ def migrate_signups(
                 "updated_at",
             ]
         )
-        after = snapshot(s, extra={"event_id": target.pk})
+        after = snapshot(s, extra={"event_id": target.pk}, waitlist_rank=target_rank)
         source = record_signup_change(
             event=stale,
             subject=s.user,
@@ -230,14 +240,15 @@ def migrate_tournament_users(stale: Event, target: Event) -> int:
     return moved
 
 
+@transaction.atomic
 def cancel_stale_event(stale: Event) -> None:
-    if stale.tournament and stale.tournament.state == "future":
-        tournament = stale.tournament
-        stale.tournament = None
-        stale.save(update_fields=["tournament", "updated_at"])
-        tournament.delete()
+    stale = lock_event(stale)
+    if stale.state not in STALE_STATES:
+        raise ValueError("Only upcoming or signups-open events can be cleaned up.")
+    if stale.tournament and stale.tournament.state != "future":
+        raise ValueError("Cannot clean up an event with a started tournament.")
+    cancel_event(stale, actor=None)
     DiscordEvent.objects.filter(event=stale).delete()
-    stale.transition_state(EventState.CANCELLED)
 
 
 def main() -> None:
@@ -345,10 +356,7 @@ def main() -> None:
     if not args.apply:
         print("DRY RUN — no changes made. Re-run with --apply to commit.")
     else:
-        print(
-            "Done. NOTE: any Discord-side scheduled events created by the stale "
-            "events still exist in the guild — clean them up manually."
-        )
+        print("Done. Discord scheduled-event deletions are queued after commit.")
 
 
 if __name__ == "__main__":

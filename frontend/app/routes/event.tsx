@@ -77,6 +77,7 @@ import {
   SignupHistoryButton,
   SignupHistorySheet,
 } from '~/components/events/SignupHistorySheet';
+import { SignupInLineSince } from '~/components/events/SignupInLineSince';
 import { SubscriberList } from '~/components/events/SubscriberList';
 import { canCompleteEvent } from '~/components/events/eventCompletion';
 import {
@@ -168,6 +169,10 @@ import {
 import { useContextGameType, useProvideGameType } from '~/hooks/useGameType';
 import { useMemberAccess } from '~/hooks/useMemberAccess';
 import { usePageNav } from '~/hooks/usePageNav';
+import {
+  useIsOrganizationAdmin,
+  useIsOrganizationStaff,
+} from '~/hooks/usePermissions';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { useUserDotaProfile } from '~/hooks/useUserProfile';
 import { extractApiError } from '~/lib/apiError';
@@ -207,6 +212,8 @@ export default function EventPage() {
   // Permission check uses backend-derived flag (covers org staff AND league staff).
   const isAdmin = event?.user_can_manage ?? false;
   const eventOrgAccess = useOrgFeatureAccess(eventOrg ?? undefined);
+  const isEventOrgAdmin = useIsOrganizationAdmin(eventOrg);
+  const isEventOrgStaff = useIsOrganizationStaff(eventOrg);
   const canComplete = canCompleteEvent(event, eventOrgAccess);
   const { memberFor: conductMemberFor } = useEventConduct(
     event,
@@ -507,6 +514,7 @@ export default function EventPage() {
               </span>
               <HighlightButton
                 size="sm"
+                data-testid="event-series-link"
                 onClick={() =>
                   navigate(`/event-series/${event.event_repeater}`)
                 }
@@ -534,11 +542,13 @@ export default function EventPage() {
                 onStartRollCallClick={() => setShowRollCallConfirm(true)}
                 onReopenSignupsClick={() => setShowReopenConfirm(true)}
                 onOpenRollCallClick={() => navigate(`/rollcall/${eventId}`)}
-                onDeleteConfirmed={() => {
-                  actions.deleteEvent.mutate(undefined, {
-                    onSuccess: () => navigate('/events'),
-                  });
+                canDelete={isEventOrgStaff}
+                isOrganizationAdmin={isEventOrgAdmin}
+                onDelete={(options) => actions.deleteEvent.mutateAsync(options)}
+                onCancel={async () => {
+                  await actions.cancelEvent.mutateAsync();
                 }}
+                onDeleted={() => navigate('/events')}
                 canComplete={canComplete}
                 showCompletePointsNote={showCompletePointsNote}
                 onCompleteConfirmed={async () => {
@@ -696,6 +706,7 @@ export default function EventPage() {
               orgId={event.organization}
               hasDiscordServer={!!eventOrg?.discord_server_id}
               state={event.state}
+              eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
           </TabsContent>
@@ -707,6 +718,7 @@ export default function EventPage() {
               signupActions={signupActions}
               conductMemberFor={conductMemberFor}
               state={event.state}
+              eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
           </TabsContent>
@@ -718,6 +730,7 @@ export default function EventPage() {
               signupActions={signupActions}
               conductMemberFor={conductMemberFor}
               state={event.state}
+              eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
           </TabsContent>
@@ -729,6 +742,7 @@ export default function EventPage() {
               signupActions={signupActions}
               conductMemberFor={conductMemberFor}
               state={event.state}
+              eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
           </TabsContent>
@@ -737,6 +751,8 @@ export default function EventPage() {
             <TabsContent value="discord">
               <DiscordLogSection
                 eventId={event.id}
+                guildId={eventOrg?.discord_server_id ?? null}
+                canCheckPermissions={isAdmin && Boolean(eventOrg)}
                 isAdmin={isAdmin}
                 eventTimezone={event.timezone}
               />
@@ -965,9 +981,11 @@ function SignupsTab({
   autoApprove = true,
   conductMemberFor,
   onShowHistory,
+  eventTimezone,
 }: {
   conductMemberFor?: ConductMemberLookup;
   onShowHistory?: (user: HistorySubject) => void;
+  eventTimezone?: string;
   signups: EventSignupType[];
   autoApprove?: boolean;
   isAdmin: boolean;
@@ -1259,6 +1277,10 @@ function SignupsTab({
                 </span>
                 <EventStateBadge state={signup.status} />
               </span>
+              <SignupInLineSince
+                signup={signup}
+                eventTimezone={eventTimezone}
+              />
               <ConductBadge member={conductMemberFor?.(signup.user)} />
               {holdReason && (
                 <span

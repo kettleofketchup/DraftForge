@@ -38,6 +38,11 @@ from .test_csv import reset_csv_import
 from .test_demo import generate_demo_bracket, get_demo_tournament, reset_demo_tournament
 from .test_discord import seed_discord_members
 from .test_discord_activity import discord_activity_setup
+from .test_discord_permissions import (
+    discord_permissions_data,
+    reset_discord_permissions,
+    set_discord_permission_scenario,
+)
 from .test_dota_lobby import (
     dota_lobby_data,
     dota_lobby_game_lobby,
@@ -67,6 +72,7 @@ from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
 from .test_org_features import login_org_features, org_features_data, reset_org_features
 from .test_signup_history import reset_signup_history, signup_history_data
+from .test_signup_records import reset_signup_records, signup_records_data
 from .test_steam import create_test_match
 from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
@@ -407,6 +413,25 @@ urlpatterns = [
         "team-history/<str:key>/reset/",
         reset_team_history,
         name="test-team-history-reset",
+    ),
+    path("signup-records/data/", signup_records_data, name="test-signup-records-data"),
+    path(
+        "signup-records/reset/", reset_signup_records, name="test-signup-records-reset"
+    ),
+    path(
+        "discord-permissions/data/",
+        discord_permissions_data,
+        name="test-discord-permissions-data",
+    ),
+    path(
+        "discord-permissions/reset/",
+        reset_discord_permissions,
+        name="test-discord-permissions-reset",
+    ),
+    path(
+        "discord-permissions/scenario/",
+        set_discord_permission_scenario,
+        name="test-discord-permissions-scenario",
     ),
     path("healthz/", healthz, name="test-healthz"),
     # Bracket scenario helpers (gated on TEST=true)

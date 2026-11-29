@@ -25,6 +25,7 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 
 app.autodiscover_tasks()
 app.autodiscover_tasks(["events"], related_name="tournament_tasks")
+app.autodiscover_tasks(["org.leadership"], related_name="tasks")
 
 # Beat schedule — copied from config/celery.py
 _beat_schedule = {
@@ -47,6 +48,11 @@ _beat_schedule = {
         "task": "events.tournament_tasks.sweep_auto_herodrafts",
         "schedule": 10.0,
     },
+    "refresh-live-discord-messages": {
+        "task": "discordbot.tasks.refresh_live_messages",
+        "schedule": 15.0,
+        "options": {"expires": 15},
+    },
     "sweep-stale-discord-leases": {
         "task": "discordbot.tasks.sweep_stale_discord_leases",
         "schedule": 60.0,
@@ -65,6 +71,10 @@ _beat_schedule = {
     "refresh-avatars-batched-daily": {
         "task": "user.tasks.avatar_refresh.refresh_avatars_batched",
         "schedule": crontab(hour=4, minute=15),
+    },
+    "purge-mmr-screenshots-nightly": {
+        "task": "org.tasks.purge_expired_mmr_screenshots",
+        "schedule": crontab(hour=3, minute=30),
     },
     "sync-active-org-discord-names": {
         "task": "user.tasks.discord_name_sync.sync_active_org_discord_names",
