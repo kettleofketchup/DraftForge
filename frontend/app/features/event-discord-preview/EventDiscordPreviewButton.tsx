@@ -10,6 +10,7 @@ import {
   useEventFormNavigation,
   type EventFormNavigation,
 } from '~/components/events/form/EventFormNavigation';
+import { WEEKDAY_FREQUENCIES } from '~/components/events/schemas';
 import { useUserStore } from '~/store/userStore';
 import { previewEventDiscordMessage } from './api';
 import {
@@ -38,21 +39,62 @@ export function kindTitle(
   };
 }
 
-const MISSING_FIELD_DESTINATIONS: ReadonlyMap<string, string> = new Map([
-  ['name', 'name'],
-  ['scheduled_at', 'scheduled_at'],
-  ['schedule', 'frequency'],
+type FormValues = Record<string, unknown>;
+
+const isEmpty = (value: unknown) =>
+  value === undefined || value === null || value === '';
+
+/** The first empty schedule control in visual order, else Frequency. */
+function scheduleTarget(
+  values: FormValues,
+  { startsAtRendered }: { startsAtRendered: boolean },
+): string {
+  const { frequency } = values;
+  if (isEmpty(frequency)) return 'frequency';
+  if (
+    WEEKDAY_FREQUENCIES.includes(frequency as string) &&
+    isEmpty(values.day_of_week)
+  ) {
+    return 'day_of_week';
+  }
+  if (isEmpty(values.time_of_day)) return 'time_of_day';
+  if (startsAtRendered && isEmpty(values.starts_at)) return 'starts_at';
+  return 'frequency';
+}
+
+type DestinationFor = (
+  values: FormValues,
+  context: DiscordPreviewContext,
+) => string;
+
+const MISSING_FIELD_DESTINATIONS: ReadonlyMap<string, DestinationFor> = new Map<
+  string,
+  DestinationFor
+>([
+  ['name', () => 'name'],
+  ['scheduled_at', () => 'scheduled_at'],
+  [
+    'schedule',
+    (values, context) =>
+      scheduleTarget(values, {
+        startsAtRendered: valuesModeFor(context).creating,
+      }),
+  ],
 ]);
 
 function missingFieldActions(
   navigation: EventFormNavigation,
   controls: DiscordPreviewRenderControls,
+  getValues: () => FormValues,
+  context: DiscordPreviewContext,
 ): MissingFieldAction {
   return (code) => {
     const destination = MISSING_FIELD_DESTINATIONS.get(code);
     if (destination === undefined) return undefined;
     return () =>
-      controls.closeAndThen(() => navigation.navigateToField(destination));
+      controls.closeAndThen(() =>
+        navigation.navigateToField(destination(getValues(), context)),
+      );
   };
 }
 
@@ -66,7 +108,7 @@ export function EventDiscordPreviewButton({
   context?: DiscordPreviewContext;
 }) {
   const { t } = useTranslation('discordPreview');
-  const form = useFormContext<Record<string, unknown>>();
+  const form = useFormContext<FormValues>();
   const viewerId = useUserStore((s) => s.currentUser?.pk);
   const navigation = useEventFormNavigation();
   const title = kindTitle(t)[kind]();
@@ -111,7 +153,14 @@ export function EventDiscordPreviewButton({
           data={data}
           organizationId={organizationId}
           missingFieldAction={
-            navigation ? missingFieldActions(navigation, controls) : undefined
+            navigation
+              ? missingFieldActions(
+                  navigation,
+                  controls,
+                  () => form.getValues(),
+                  context,
+                )
+              : undefined
           }
         />
       )}

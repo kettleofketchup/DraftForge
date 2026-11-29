@@ -94,12 +94,13 @@ function renderButton(
 function renderWithNavigation(
   context: DiscordPreviewContext,
   kind: Parameters<typeof EventDiscordPreviewButton>[0]['kind'],
+  values: Record<string, unknown> = { name: '', timezone: 'UTC' },
 ) {
   const navigation: EventFormNavigation = { navigateToField: vi.fn() };
   const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
   render(
     <TestQueryClientProvider>
-      <FormHarness values={{ name: '', timezone: 'UTC' }}>
+      <FormHarness values={values}>
         <EventFormNavigationProvider value={navigation}>
           <form onSubmit={onSubmit}>
             <EventDiscordPreviewButton
@@ -339,6 +340,128 @@ describe('EventDiscordPreviewButton', () => {
       expect(navigateToField).toHaveBeenCalledTimes(1);
       expect(screen.queryByTestId('discord-preview-dialog')).toBeNull();
       expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    const repeater: DiscordPreviewContext = { type: 'repeater', repeaterId: 3 };
+    const newRepeater: DiscordPreviewContext = {
+      type: 'new_repeater',
+      organizationId: 7,
+    };
+    const filled = {
+      name: 'Weekly Inhouse',
+      timezone: 'UTC',
+      frequency: 'weekly',
+      day_of_week: 5,
+      time_of_day: '19:00',
+    };
+    it.each([
+      ['no frequency', repeater, { ...filled, frequency: '' }, 'frequency'],
+      [
+        'weekly without a day',
+        repeater,
+        { ...filled, day_of_week: undefined },
+        'day_of_week',
+      ],
+      [
+        'every two weeks with a null day',
+        repeater,
+        { ...filled, frequency: 'every_two_weeks', day_of_week: null },
+        'day_of_week',
+      ],
+      [
+        'daily without a day or time',
+        repeater,
+        {
+          ...filled,
+          frequency: 'daily',
+          day_of_week: undefined,
+          time_of_day: '',
+        },
+        'time_of_day',
+      ],
+      [
+        'monthly without a day or time',
+        repeater,
+        {
+          ...filled,
+          frequency: 'monthly',
+          day_of_week: undefined,
+          time_of_day: '',
+        },
+        'time_of_day',
+      ],
+      [
+        'a new series without a start date',
+        newRepeater,
+        { ...filled, starts_at: '' },
+        'starts_at',
+      ],
+      [
+        'a saved series, whose form has no start date',
+        repeater,
+        filled,
+        'frequency',
+      ],
+      [
+        'a complete new series',
+        newRepeater,
+        { ...filled, starts_at: '2026-12-01' },
+        'frequency',
+      ],
+    ] as const)(
+      'targets the first empty schedule field for %s',
+      async (_case, context, values, field) => {
+        needsInput(['schedule']);
+        const { navigateToField } = renderWithNavigation(
+          context,
+          'scheduled_event',
+          values,
+        );
+        const dialog = await openDialog('scheduled_event');
+        fireEvent.click(
+          await within(dialog).findByTestId('discord-preview-missing-schedule'),
+        );
+        await waitFor(() => expect(navigateToField).toHaveBeenCalledTimes(1));
+        expect(navigateToField).toHaveBeenCalledWith(field);
+      },
+    );
+
+    it('reads the schedule from the form when the action is chosen', async () => {
+      needsInput(['schedule']);
+      const navigation: EventFormNavigation = { navigateToField: vi.fn() };
+      let setValue: ((name: string, value: unknown) => void) | undefined;
+      function Harness() {
+        const form = useForm<Record<string, unknown>>({
+          defaultValues: { ...filled, day_of_week: undefined },
+        });
+        setValue = (name, value) => form.setValue(name, value);
+        return (
+          <Form {...form}>
+            <EventFormNavigationProvider value={navigation}>
+              <EventDiscordPreviewButton
+                kind="scheduled_event"
+                organizationId={7}
+                context={repeater}
+              />
+            </EventFormNavigationProvider>
+          </Form>
+        );
+      }
+      render(
+        <TestQueryClientProvider>
+          <Harness />
+        </TestQueryClientProvider>,
+      );
+      const dialog = await openDialog('scheduled_event');
+      const action = await within(dialog).findByTestId(
+        'discord-preview-missing-schedule',
+      );
+      setValue?.('day_of_week', 2);
+      setValue?.('time_of_day', '');
+      fireEvent.click(action);
+      await waitFor(() =>
+        expect(navigation.navigateToField).toHaveBeenCalledWith('time_of_day'),
+      );
     });
 
     it.each([

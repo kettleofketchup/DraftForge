@@ -592,6 +592,12 @@ export const Frequency = {
   MONTHLY: 'monthly',
 } as const;
 
+// Mirrors backend events/discord/preview.py WEEKDAY_FREQUENCIES.
+export const WEEKDAY_FREQUENCIES: readonly string[] = [
+  Frequency.WEEKLY,
+  Frequency.EVERY_TWO_WEEKS,
+];
+
 export const FREQUENCY_LABELS: Record<string, string> = {
   [Frequency.DAILY]: 'Daily',
   [Frequency.WEEKLY]: 'Weekly',

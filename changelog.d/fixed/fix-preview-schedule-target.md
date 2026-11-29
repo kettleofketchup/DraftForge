@@ -1,0 +1,1 @@
+- In the Discord preview, choosing the missing **Schedule** field now moves to the first empty schedule control (Day of Week, Time or Starts) instead of always to Frequency.

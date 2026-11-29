@@ -62,7 +62,7 @@ Each missing field in that list is a button. Choosing one closes the preview and
 |---------------|---------------|
 | Name | **Event Name** on the **Event** tab |
 | Date and time | **Scheduled Date & Time** on the **Event** tab |
-| Schedule | The series' **Frequency** control on the **Event** tab (there is no separate Schedule tab) |
+| Schedule | The first empty schedule control on the **Event** tab, in the order they appear: **Frequency**, **Day of Week** (for weekly and every-two-weeks series), **Time**, then **Starts** when creating a series. If they are all filled in but no event fits the look-ahead window, it goes to **Frequency** (there is no separate Schedule tab) |
 
 Nothing is saved, and your unsaved edits stay in the form. Fill in the field, go back to the Discord tab and open the preview again. Closing the preview with **Close** or Escape leaves you on the Discord tab.
 
