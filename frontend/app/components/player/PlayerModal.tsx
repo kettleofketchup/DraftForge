@@ -267,7 +267,7 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
       size="lg"
       showClose={false}
     >
-      {/* p-1 keeps the avatar's ring-2 inside the scroll viewport's clip edge */}
+      {/* p-1 insets the body from the title; InfoDialog's gutter keeps the avatar ring unclipped */}
       <div className="space-y-4 p-1">
         {/* Header with avatar and name */}
         <div className="flex items-center gap-4">
@@ -394,19 +394,19 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
           </div>
         )}
 
-        {/* Action buttons */}
+        {/* Full-width buttons: a hover scale would grow past the scroll viewport's edge. */}
         <div className="pt-2 flex gap-2">
           <DotabuffButton
             steamAccountId={displayPlayer.steam_account_id}
             responsive={false}
-            className="flex-1"
+            className="flex-1 hover:scale-100!"
           />
 
           {/* Claim Profile button */}
           {canClaimProfile && (
             <PrimaryButton
               size="sm"
-              className="flex-1"
+              className="flex-1 hover:scale-100!"
               onClick={handleClaimProfile}
               disabled={isClaiming}
               data-testid={`claim-profile-modal-btn-${displayPlayer.pk}`}
