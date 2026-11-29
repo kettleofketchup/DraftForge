@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('org', '0036_api_connection_constraints'),
+        ('org', '0038_api_connection_key_version'),
     ]
 
     operations = [
