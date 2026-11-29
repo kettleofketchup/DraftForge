@@ -297,7 +297,9 @@ class ServerManagementModelTests(ServerManagementModelFixture, TestCase):
         self.assertIsNone(tournament_record.category_id)
         self.assertEqual(tournament_record.guild_id, GUILD)
         self.assertEqual(tournament_record.tournament_id, self.tournament.pk)
-        self.assertEqual(tournament_record.state, DiscordManagedChannel.State.ACTIVE)
+        self.assertEqual(
+            tournament_record.state, DiscordManagedChannel.State.PENDING_DELETE
+        )
         event_record = self.reload(event_record)
         self.assertIsNone(event_record.management_id)
         self.assertEqual(event_record.guild_id, GUILD)
