@@ -37,9 +37,11 @@ export const BracketBadge = memo(function BracketBadge({
   );
 
   return (
+    // Hangs off the match node's edge by design, linking it to its feeder.
     <div
       className={cn(positionClasses, className)}
       data-testid={`bracket-badge-${letter}-${position}${slot ? `-${slot}` : ''}`}
+      data-overhang
     >
       {/* Connecting line */}
       <div

@@ -112,7 +112,8 @@ export const RandomizeTeamsModal: React.FC<Props> = ({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {dialogButton()}
       <DialogContent className={`${DIALOG_CSS}`}>
-        <ScrollArea className={`${SCROLLAREA_CSS}`}>
+        {/* pl-2 keeps the Regenerate button's ring and hover growth inside the scroll clip. */}
+        <ScrollArea className={`${SCROLLAREA_CSS} pl-2`}>
           <DialogHeader>
             <DialogTitle>Auto-created Teams</DialogTitle>
             <DialogDescription>

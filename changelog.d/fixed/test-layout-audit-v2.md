@@ -1,0 +1,3 @@
+- League pages on tablets wrap their five or six tabs onto two rows instead of squeezing labels like "MMR requests" past their tab.
+- Sortable table headers shorten their title when a column is narrow instead of drawing it over the next column, as in the API access tables in organization settings.
+- The keyboard focus outline on the phone menu's links and on the "Regenerate Teams" button is no longer cut off at the edge of their scrolling panel.

@@ -51,9 +51,11 @@ export function HotkeyBadge({ hotkey, tooltip, className }: HotkeyBadgeProps) {
   // already wires the shortcut into the button's accessible description
   // via aria-describedby — that's the right vehicle for screen readers.
   const badge = (
+    // data-overhang: the keycap hangs off the button corner by design.
     <span
       className={cn('absolute -top-1.5 -left-1.5 z-10 inline-flex cursor-help')}
       aria-hidden="true"
+      data-overhang
     >
       <Kbd
         className={cn(
