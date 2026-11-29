@@ -2,7 +2,8 @@ import * as React from 'react';
 import {
   DIALOG_MOBILE_FULL_CSS,
   DIALOG_SCREEN_CSS,
-  DIALOG_SCREEN_SCROLL_CSS,
+  DIALOG_SCREEN_SCROLL_ROOT_CSS,
+  DIALOG_SCREEN_SCROLL_VIEWPORT_CSS,
 } from '~/components/reusable/modal';
 import { CancelButton, ConfirmButton } from '~/components/ui/buttons';
 import {
@@ -68,8 +69,10 @@ export interface FormDialogProps {
   formTestId?: string;
   /** Wraps the scrollable body, e.g. to put navigation beside it. */
   frame?: (body: React.ReactNode) => React.ReactNode;
-  /** Replaces the size's default class on the body's ScrollArea. */
+  /** Replaces the size's default class on the body's ScrollArea root. */
   scrollClassName?: string;
+  /** Replaces the size's default padding on the body's ScrollArea viewport. */
+  scrollViewportClassName?: string;
 }
 
 const sizeClasses: Record<FormDialogSize, string> = {
@@ -122,6 +125,7 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
       formTestId,
       frame,
       scrollClassName,
+      scrollViewportClassName,
     },
     ref,
   ) => {
@@ -191,11 +195,10 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
     // inside the dialog — its own Escape handler closes the popper and the
     // same keystroke would otherwise also close the outer Dialog.
     //
-    // Then, opt-in two-step Escape via `escapeBlursToContent` (used by
-    // forms with field-level keyboard shortcuts where focus normally lives
-    // in inputs/triggers): first Escape refocuses the dialog content,
-    // second Escape closes. Default mode is the long-standing one-press
-    // close so existing AddUser/Tournament/etc. forms keep their Esc UX.
+    // Then, opt-in two-step Escape via `escapeBlursToContent` (for forms
+    // with field-level keyboard shortcuts where focus normally lives in
+    // inputs/triggers): first Escape refocuses the dialog content, second
+    // Escape closes. By default one press closes.
     const handleEscapeKeyDown = React.useCallback(
       (event: KeyboardEvent) => {
         const openPopper = document.querySelector(
@@ -223,10 +226,8 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
       [escapeBlursToContent],
     );
 
-    // Stable handlers for Radix Dialog's outside-interaction props — these
-    // were inline arrows previously, so each FormDialog re-render handed
-    // DialogContent fresh function refs, which the Scan trace showed as
-    // `onPointerDownOutside:28x onInteractOutside:28x` prop-changes.
+    // Stable handlers for Radix Dialog's outside-interaction props, so a
+    // FormDialog re-render doesn't hand DialogContent fresh function refs.
     const preventOutside = React.useCallback(
       (e: Event) => e.preventDefault(),
       [],
@@ -254,18 +255,19 @@ export const FormDialog = React.forwardRef<HTMLDivElement, FormDialogProps>(
         className={
           scrollClassName ??
           (isScreen
-            ? DIALOG_SCREEN_SCROLL_CSS
-            : 'max-h-[calc(100svh-10rem)] sm:max-h-[60vh] pr-4')
+            ? DIALOG_SCREEN_SCROLL_ROOT_CSS
+            : 'max-h-[calc(100svh-10rem)] sm:max-h-[60vh]')
         }
+        viewportProps={{
+          className:
+            scrollViewportClassName ??
+            (isScreen ? DIALOG_SCREEN_SCROLL_VIEWPORT_CSS : 'p-1 pr-5'),
+        }}
       >
-        {/* px-1 py-1 leaves room for focus rings (3px box-shadow on
-            shadcn Input/Button) which would otherwise be clipped by
-            Radix Viewport's overflow:hidden. `relative` keeps absolutely
-            positioned hidden inputs (Radix Select's native select) inside
-            the scroll viewport instead of overflowing the root. */}
+        {/* `relative` keeps Radix Select's hidden native select inside the viewport. */}
         <form
           onSubmit={handleSubmit}
-          className="relative space-y-4 px-1 py-1"
+          className="relative space-y-4"
           data-testid={formTestId}
         >
           {children}
