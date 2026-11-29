@@ -1,8 +1,8 @@
 # Backend App Extraction
 
-`backend/app` started as the only Django app and still holds most of the backend. We are splitting it into domain apps one slice per PR, models included. Each PR moves one slice, and `app/` only ever gets smaller.
+`backend/app` started as the only Django app and now holds the user model and shared infrastructure. We are splitting it into domain apps one slice per PR, models included. Each PR moves one slice, and `app/` only ever gets smaller.
 
-The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. This page is the recipe they followed, written so later slices can repeat it step by step.
+The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. This page is the recipe they followed, written so later slices can repeat it step by step.
 
 Planned slices, in order:
 
@@ -16,11 +16,11 @@ Planned slices, in order:
 | Bracket models (later: `TournamentBracket`, `BracketSlot`; bracket views and URL wiring already live in `tournament`) | `bracket` | `tournament` |
 | User, 6a (done: account, display-name, Steam/Discord identity and social-auth pipeline modules, serializers, payload cache, views, SSR, search, avatar and internal endpoints, tasks, internal client, management commands, `is_site_admin`) | `app`, `org` | `user` |
 | User, 6b (done: `PositionsModel`, `ProfileClaimRequest`) | `app` | `user` |
-| Jokes (later) | `app` | to be decided |
+| Jokes (done: removed, not moved; the tangoes counter had no reachable UI) | `app` | — |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
-After the user slice, `app/models.py` holds `CustomUser` and `Joke`, and imports `BaseUserProfile`, `DotaUserProfile` and `PositionsModel` from `user.models` at module top for the `CustomUser` profile accessors (an `ALLOWED_BACK_EDGES["user"]` entry). The `"league.League"` and `"league.LeagueUser"` lazy strings left with `Tournament`, `Game` and `Team`. Two lazy `"org.Organization"` strings remain, on `CustomUser.default_organization` and `user.ProfileClaimRequest.organization` (it left `app` with the user slice and keeps `related_name="claim_requests"`). Lazy strings are not import edges, so they are not in `ALLOWED_BACK_EDGES`. `app.models` still re-exports `GameType` from `common.game` for its many importers outside `app`.
+After the user slice and the `Joke` removal, `app/models.py` holds only `CustomUser`, and `app.serializers` is gone. It imports `BaseUserProfile`, `DotaUserProfile` and `PositionsModel` from `user.models` at module top for the `CustomUser` profile accessors (an `ALLOWED_BACK_EDGES["user"]` entry). The `"league.League"` and `"league.LeagueUser"` lazy strings left with `Tournament`, `Game` and `Team`. Two lazy `"org.Organization"` strings remain, on `CustomUser.default_organization` and `user.ProfileClaimRequest.organization` (it left `app` with the user slice and keeps `related_name="claim_requests"`). Lazy strings are not import edges, so they are not in `ALLOWED_BACK_EDGES`. `app.models` still re-exports `GameType` from `common.game` for its many importers outside `app`.
 
 ## Rules for every slice
 
@@ -50,11 +50,13 @@ ln -s /path/to/draftforge/.venv /path/to/.worktrees/<slice>/.venv
 
 Do not run `poetry lock`, `uv run` or `uv run mkdocs` in the worktree. Each of them can create or resync a venv and wipe the shared one.
 
-If containers fail with `EACCES` or "readonly database" under rootless podman:
+If the frontend container fails with `EACCES` under rootless podman:
 
 ```bash
-setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>/backend <worktree>/frontend
+setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>/frontend
 ```
+
+The test DB recipes grant the backend write access to `backend/test.db.sqlite3` themselves.
 
 ## The recipe
 
@@ -94,8 +96,8 @@ grep -rniE "['\"]app\.(draft|draftround|draftevent|draftoptions)['\"]" $B/*/migr
 For a new app:
 
 - Add `backend/<new_app>/` with `apps.py`, and empty `models/__init__.py`, `migrations/__init__.py`, `tests/__init__.py`.
-- Add it to `MODEL_APPS` in `backend/config/installed_apps.py`. Celery installs only `MODEL_APPS`.
-- Add it to the `apps` list in `just/db/mod.just` **and** to `APPS` in `scripts/slot_tests/test_just_recipes.py`. `scripts/slot_tests/test_app_lists.py` fails if any `MODEL_APPS` entry with migrations is missing from either list.
+- Add it to `MODEL_APPS` in `backend/config/installed_apps.py` if worker-reachable code imports its models. Celery installs only `MODEL_APPS`. Otherwise register it web-only in `backend/settings.py`, list it in the guard's `WEB_ONLY_APPS`, and pin its models unloaded in the worker boot test. Preserve the existing apps' relative order: that order also controls admin routes.
+- Add it to the `apps` list in `just/db/mod.just` **and** to `APPS` in `scripts/slot_tests/test_just_recipes.py`. `scripts/slot_tests/test_app_lists.py` fails if any app with a migrations directory is missing from either list.
 - Add `backend/<new_app>/**` to the matching label in `.github/labeler.yml`.
 
 Not every source app is `app`:
@@ -342,7 +344,7 @@ python manage.py migrate tournament zero
 python manage.py shell -c "from django.contrib.contenttypes.models import ContentType; ContentType.objects.filter(app_label='tournament', model__in=['tournament', 'team', 'game', 'teamlog']).delete()"
 ```
 
-`migrate app 0114` reverses the relabel first. Each other app goes back only to the migration before its `retarget` migration. `user/0005_move_user_models_from_app` depends on `app/0115`, so `migrate app 0114` also unapplies `user/0005` and `app/0117` and rolls back the user slice (and `app/0116_customuser_steam_account_verified`, which drops the Steam verification columns), relabelling its ContentTypes to `app`; no move migration is left applied, so no duplicate ContentTypes remain. `tournament` has no other models yet, but the delete still filters on model names, as later slices may add some. The 5a and 5b PRs have no migrations, so they stay if only 5c is rolled back.
+`migrate app 0114` reverses the relabel first. Each other app goes back only to the migration before its `retarget` migration. `user/0005_move_user_models_from_app` depends on `app/0115`, so `migrate app 0114` also unapplies `user/0005` and `app/0117` and rolls back the user slice (and `app/0116_customuser_steam_account_verified`, which drops the Steam verification columns), relabelling its ContentTypes to `app`; no move migration is left applied, so no duplicate ContentTypes remain. It also unapplies `app/0118_delete_joke`, which recreates an empty `app_joke` table; the code no longer has a `Joke` model, so nothing reads it. `tournament` has no other models yet, but the delete still filters on model names, as later slices may add some. The 5a and 5b PRs have no migrations, so they stay if only 5c is rolled back.
 
 For the user slice, the clean rollback is:
 
@@ -352,7 +354,9 @@ python manage.py migrate user 0004
 python manage.py shell -c "from django.contrib.contenttypes.models import ContentType; ContentType.objects.filter(app_label='user', model__in=['positionsmodel', 'profileclaimrequest']).delete()"
 ```
 
-`migrate app 0116` unapplies `app/0117_move_user_models_to_user`, which reverses the relabel. `migrate user 0004` then unapplies `user/0005_move_user_models_from_app`; no other migration depends on it. Both steps are state-only. The delete is required: `post_migrate` after `migrate app 0116` recreates `(user, positionsmodel)` and `(user, profileclaimrequest)` ContentTypes with fresh permissions next to the relabelled `app` rows. Left in place, they make a later forward `migrate` skip the relabel (`contenttype_relabel_skipped`) and strand existing grants on the `app` rows. Never delete `app_label='user'` alone: `user` holds `BaseUserProfile`, `DotaUserProfile` and `DeadlockUserProfile`. The 6a PR has no migrations, so it stays if only 6b is rolled back.
+`migrate app 0116` unapplies `app/0117_move_user_models_to_user`, which reverses the relabel. `migrate user 0004` then unapplies `user/0005_move_user_models_from_app`; no other migration depends on it. Both steps are state-only, apart from `migrate app 0116` also unapplying `app/0118_delete_joke`, which recreates an empty `app_joke` table that no code reads. The delete is required: `post_migrate` after `migrate app 0116` recreates `(user, positionsmodel)` and `(user, profileclaimrequest)` ContentTypes with fresh permissions next to the relabelled `app` rows. Left in place, they make a later forward `migrate` skip the relabel (`contenttype_relabel_skipped`) and strand existing grants on the `app` rows. Never delete `app_label='user'` alone: `user` holds `BaseUserProfile`, `DotaUserProfile` and `DeadlockUserProfile`. The 6a PR has no migrations, so it stays if only 6b is rolled back.
+
+To roll back the joke removal, run `python manage.py migrate app 0117` before deploying the previous image. It recreates an empty `app_joke` table; the dropped rows and their permission grants are gone, and the previous image recreates the `(app, joke)` ContentType.
 
 !!! danger "Never delete by `app_label` alone"
     `ContentType.objects.filter(app_label='<new_app>').delete()` also hits every other model in the destination app, including slices moved earlier. The delete cascades through `auth_permission`, `auth_user_user_permissions` and `auth_group_permissions`, so their real grants are wiped, and `django_admin_log.content_type` is set to NULL for their log entries. Always filter on the moved model names.
@@ -431,3 +435,16 @@ python manage.py shell -c "from django.contrib.contenttypes.models import Conten
     | After 6b, `main` merged | 118s (280) | — | 319s (18) | 377s (25) | 395s (6437) |
 
     The split cut the slowest backend group from 782s to 343s. After 6b, `migrations-user` grew 10% with six new move-migration tests, and `rest` grew 12% with 488 more tests (moved `app` tests and merged `main`). `migrations-draft` grew 19% with the same 18 tests, because its rollbacks now step through the app move migration and `user/0005`. An earlier run of that group on the same branch took 368s, so host load also plays a part. No group grew more than 20%, so the groups stay as they are.
+
+
+## Removing instead of moving
+
+`Joke`, the tangoes counter, was removed rather than extracted. Nothing rendered its UI: `PlayerUnderConstruction` was only re-exported after its last render site was deleted, so the model, serializer, views, `/api/jokes/tangoes/` routes, component and hook all went in one PR.
+
+- **A removal is a normal schema migration, not a state-only move.** `app/0118_delete_joke` drops `app_joke` and deletes the `(app, joke)` ContentType, which cascades its permissions and group or user grants. Reversing it recreates an empty table; the rows are gone.
+- **Older move tests must not assume later migrations are state-only.** Rolling `app` back to before a move now passes through `app/0118`, so the user move test's no-DDL check is scoped to the tables that move covers. Check every move-migration test after adding any `app` migration.
+- **Replace test fixtures that used the removed model.** The Discord merge tests used `Joke` as their reverse one-to-one example; they now use `BaseUserProfile`, the remaining reverse one-to-one on `CustomUser`.
+- **Move-migration tests assert one leaf per app, not its name.** The user move test pinned `app/0117`, so any later `app` migration broke it. Count leaves instead.
+- **App lists follow migration directories, not worker registration.** `scripts/slot_tests/test_app_lists.py` builds its expected list from every app with a `migrations/` package, web-only apps such as `bracket` included.
+- **New tests belong outside a retired module's home.** Add methods to a moved test class or create a separate module; new top-level definitions in the exact home of a retired module fail the retired-def guard.
+- **A short-lived move can be undone before it ships.** The `joke` app (#986) merged but was never in a release, so this PR deleted `joke/0001` and `app/0118_move_joke_to_joke` instead of adding a delete migration to an otherwise empty app. `app/0118_delete_joke` also removes their `django_migrations` rows and the `(joke, joke)` ContentType on databases that applied them. Only do this when no release tag contains the migrations.

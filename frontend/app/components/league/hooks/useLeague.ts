@@ -21,6 +21,9 @@ export function useLeague(pk: number | undefined) {
           })
           .catch(setError)
           .finally(() => setIsLoading(false));
+      } else {
+        setLeague(null);
+        setIsLoading(false);
       }
     },
     [pk],
