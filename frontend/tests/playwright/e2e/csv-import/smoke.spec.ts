@@ -193,7 +193,9 @@ test.describe('CSV Import - Tournament', () => {
     });
   });
 
-  test('imports CSV with team names into tournament', async ({ page }) => {
+  test('@cicd imports CSV with team names into tournament', async ({
+    page,
+  }) => {
     await visitAndWaitForHydration(
       page,
       `/tournament/${tournamentPk}/?tab=players`,

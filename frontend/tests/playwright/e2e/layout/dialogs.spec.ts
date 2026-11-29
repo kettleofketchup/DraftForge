@@ -7,12 +7,13 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 import {
-  formatReports,
+  attachLayoutAudit,
+  AUDIT_VIEWPORTS,
+  auditLayout,
+  expectLayoutClean,
   loadKnownFindings,
-  partitionFindings,
   prepareLayoutProbe,
-  ringOnlyReport,
-  sweepRings,
+  type Viewport,
 } from '../../fixtures/layout';
 import {
   getSignupHistoryData,
@@ -20,22 +21,22 @@ import {
 } from '../../fixtures/signup-history';
 
 /**
- * The route audit skips dialogs and sheets, and those are where controls sit flush with a
- * scroll container. Each one is opened and swept for rings, outlines and hover/focus growth
- * the container cuts. Viewports are listed per dialog: an opener that only exists at one width
- * is declared, not skipped.
+ * Dialogs and sheets the route walk cannot open from a route's default state (behind a parent
+ * dialog's tab, on a sub-tab, or only at one width), audited with every layout rule. Each is
+ * opened fresh at each listed viewport: some swap components between breakpoints.
  */
 test.describe.configure({ retries: 0 });
 
 const KNOWN = loadKnownFindings();
 
-type Vp = '375x667' | '1024x768' | '1440x900';
-const SIZES: Record<Vp, { width: number; height: number }> = {
+type Vp = '375x667' | '768x1024' | '1024x768' | '1440x900';
+const SIZES: Record<Vp, Viewport> = {
   '375x667': { width: 375, height: 667 },
+  '768x1024': { width: 768, height: 1024 },
   '1024x768': { width: 1024, height: 768 },
   '1440x900': { width: 1440, height: 900 },
 };
-const BOTH: Vp[] = ['375x667', '1440x900'];
+const ALL = AUDIT_VIEWPORTS.map((v) => `${v.width}x${v.height}` as Vp);
 
 interface DialogCase {
   name: string;
@@ -50,13 +51,13 @@ interface DialogCase {
 const DIALOGS: DialogCase[] = [
   {
     name: 'signup-history-sheet',
-    viewports: BOTH,
+    viewports: ALL,
     path: (d) => `/events/${d.event_pk}/signups`,
     opener: '[data-testid^="signup-history-btn-user-"]',
   },
   {
     name: 'event-signup',
-    viewports: BOTH,
+    viewports: ALL,
     path: (d) => `/events/${d.event_pk}`,
     opener: '[data-testid="event-signup-btn"]',
   },
@@ -78,13 +79,13 @@ const DIALOGS: DialogCase[] = [
   },
   {
     name: 'event-host',
-    viewports: BOTH,
+    viewports: ALL,
     path: (d) => `/events/${d.event_pk}`,
     opener: '[data-testid="event-host-edit-btn"]',
   },
   {
     name: 'event-add-signup',
-    viewports: BOTH,
+    viewports: ALL,
     path: (d) => `/events/${d.event_pk}/signups`,
     opener: '[data-testid="admin-add-signup-btn"]',
   },
@@ -103,19 +104,19 @@ const DIALOGS: DialogCase[] = [
   },
   {
     name: 'create-organization',
-    viewports: BOTH,
+    viewports: ALL,
     path: () => '/organizations',
     opener: '[data-testid="create-organization-button"]',
   },
   {
     name: 'edit-league',
-    viewports: BOTH,
+    viewports: ALL,
     path: () => '/leagues/1',
     opener: '[data-testid="edit-league-button"]',
   },
   {
     name: 'create-tournament',
-    viewports: BOTH,
+    viewports: ALL,
     path: () => '/tournaments',
     opener: '[data-testid="tournament-create-button"]',
   },
@@ -142,8 +143,8 @@ async function openDialog(
     .last();
   await expect(dialog).toBeVisible();
   await page.waitForLoadState('networkidle');
-  // The sweep's root: the topmost open dialog, whatever its markup.
-  await dialog.evaluate((el) => el.setAttribute('data-ring-root', ''));
+  // The audit's root: the topmost open dialog, whatever its markup.
+  await dialog.evaluate((el) => el.setAttribute('data-dialog-root', ''));
   expect(
     await dialog
       .locator('button, a[href], input, select, textarea, [role=combobox]')
@@ -152,40 +153,32 @@ async function openDialog(
   ).toBeGreaterThan(0);
 }
 
-test.describe('dialog ring audit (@cicd)', () => {
+test.describe('dialog layout audit (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await loginAdmin(context);
   });
 
   for (const d of DIALOGS) {
     for (const vp of d.viewports) {
-      test(`${d.name} at ${vp} has no clipped rings or outlines`, async ({
+      test(`${d.name} at ${vp} has no layout findings`, async ({
         page,
-      }) => {
-        test.setTimeout(90_000);
+      }, testInfo) => {
+        test.setTimeout(120_000);
         await page.setViewportSize(SIZES[vp]);
         await visitAndWaitForHydration(page, d.path(data));
         await prepareLayoutProbe(page);
         await openDialog(page, d.opener, d.steps);
 
-        const rings = await sweepRings(page, {
-          root: '[data-ring-root]',
-          exclude: '',
+        const audit = await auditLayout(page, {
+          label: `dialog:${d.name}`,
+          root: '[data-dialog-root]',
+          viewports: [SIZES[vp]],
+          // Nested dialogs are cases of their own; Escape would close the parent too.
+          states: ['scroll', 'tab', 'collapse', 'menu'],
+          known: KNOWN.filter((k) => k.viewport === vp),
         });
-        const reports = [ringOnlyReport(SIZES[vp], rings)];
-        const { fresh, matched, stale } = partitionFindings(
-          reports,
-          `dialog:${d.name}`,
-          KNOWN,
-        );
-        expect(
-          stale.filter((s) => s.viewport === vp),
-          'stale quarantine entries no longer fire; delete them from ' +
-            'frontend/tests/playwright/layout-known-findings.json',
-        ).toEqual([]);
-        expect(fresh, `${d.name}\n${formatReports(reports, matched)}`).toEqual(
-          [],
-        );
+        await attachLayoutAudit(testInfo, audit);
+        expectLayoutClean(audit);
       });
     }
   }

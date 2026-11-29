@@ -10,6 +10,7 @@ in_env := quote(root / "scripts/in-env.sh")
 slots := quote(python) + " -m scripts.slots --root " + quote(root)
 compose := in_env + " - . " + slots + " compose"
 slots_py := "cd " + quote(root) + " && " + slots
+reaper_py := "cd " + quote(root) + " && " + quote(python) + " -m scripts.slot_reaper --root " + quote(root)
 # The file ensure-db checks; the slot guard tests point it at a temp file
 test_db := env("DF_TEST_DB_FILE", root / "backend/test.db.sqlite3")
 # Where setup copies the main checkout's backend/.env; the slot guard tests point it at a temp file
@@ -183,10 +184,15 @@ slot-release *args:
 slot-claim n:
     {{slots_py}} claim "$1"
 
-# Tear down an orphaned df* project, or every slot idle past 12h with --stale
+# Tear down an orphaned df* project, or every slot idle past 4h (1h when its PR is merged/closed) with --stale
 [group('test')]
 slot-reap *args:
     {{slots_py}} reap "$@"
+
+# Periodic sweep of idle slots: just test::reaper install|uninstall|status|render
+[group('test')]
+reaper verb:
+    {{reaper_py}} "$1"
 
 # Turn the Discord bot and celery beat on or off for this slot
 [group('test')]

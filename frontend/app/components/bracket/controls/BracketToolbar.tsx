@@ -14,6 +14,7 @@ import {
 } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { useSaveBracket } from '~/hooks/useBracket';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useBracketStore } from '~/store/bracketStore';
 import type { SeedingMethod } from '../types';
 
@@ -38,6 +39,8 @@ export function BracketToolbar({
   const [showAutoAssign, setShowAutoAssign] = useState(false);
   const [pendingSeedMethod, setPendingSeedMethod] =
     useState<SeedingMethod | null>(null);
+  const resetOpener = useDialogOpener(showResetConfirm);
+  const autoAssignOpener = useDialogOpener(showAutoAssign);
 
   const handleAutoAssignComplete = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['bracket', tournamentId] });
@@ -89,6 +92,7 @@ export function BracketToolbar({
         icon: <Wand2 className="h-4 w-4" />,
         label: 'Auto-Assign Matches',
         onClick: () => setShowAutoAssign(true),
+        opener: autoAssignOpener(),
         variant: 'edit',
         'data-testid': 'auto-assign-btn-mobile',
       },
@@ -97,11 +101,19 @@ export function BracketToolbar({
         icon: <RotateCcw className="h-4 w-4" />,
         label: 'Reset',
         onClick: () => setShowResetConfirm(true),
+        opener: resetOpener(),
         variant: 'destructive',
         'data-testid': 'resetBracketButton-mobile',
       },
     ];
-  }, [hasMatches, isDirty, saveMutation.isPending, handleSave]);
+  }, [
+    hasMatches,
+    isDirty,
+    saveMutation.isPending,
+    handleSave,
+    autoAssignOpener,
+    resetOpener,
+  ]);
 
   return (
     <div className="flex flex-wrap items-center gap-2 mb-4 p-2 bg-muted/50 rounded-lg relative z-10">
@@ -172,6 +184,7 @@ export function BracketToolbar({
       {/* Desktop: Auto-Assign Matches */}
       {hasMatches && (
         <SecondaryButton
+          {...autoAssignOpener()}
           onClick={() => setShowAutoAssign(true)}
           className="hidden sm:inline-flex min-h-11"
           data-testid="auto-assign-btn"
@@ -184,6 +197,7 @@ export function BracketToolbar({
       {/* Desktop: Reset button */}
       {hasMatches && (
         <DestructiveButton
+          {...resetOpener()}
           onClick={() => setShowResetConfirm(true)}
           className="hidden sm:inline-flex"
         >

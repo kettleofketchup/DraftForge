@@ -55,7 +55,7 @@ test.describe('WebSocket Toast Notifications', () => {
     await wsHelper.assertNoToast(2000);
   });
 
-  test('player_picked event shows toast with pick info', async ({
+  test('@cicd player_picked event shows toast with pick info', async ({
     page,
     context,
     loginAdmin,
