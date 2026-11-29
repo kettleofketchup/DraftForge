@@ -318,13 +318,18 @@ disabled treatment in `buttonDisabled`; the gradient primary adds `brandGlowLift
 (violet glow + inset highlight). The `depth` prop is retained for backwards
 compatibility but only toggles the soft shadow now — there is no bevel.
 
-**Hover never grows a button.** `<Button>` (`ui/button.tsx`) carries press
-feedback only (`transform-gpu active:scale-[0.95]`); hover feedback comes from
-each variant's colour, brightness or shadow change, which stays inside the box.
-A hover `scale-*` paints past the layout box, so a full-width or edge-flush
-button in a dialog's scroll viewport has its sides cut (the `layout` project's
-`sweepRings` reports it as a `hover` ring finding). A shrinking press never
-clips.
+**Hover grows the surface, not the button.** `<Button>` (`ui/button.tsx`)
+carries `btn-surface` (`app.css`): a `::after` clone of the button's own
+background, border and shadow that grows up to 3px per side on hover (less on
+small buttons) while the box and label stay put, so the text stays sharp and
+nothing reflows. `lib/buttonSurface.ts` sizes it on `pointerover`, one listener
+for the document, clamped to the room left inside the nearest clip host and the
+viewport, so a flush button grows only away from the edge it touches. Scroll
+bodies keep their 4px `scroll-gutter`/`px-1` room for it. Never put a hover
+`scale-*` on a button: a percentage scale paints a wide button 9px past its box
+and a scroll viewport cuts it (the `layout` project's `sweepRings` reports a
+`hover` ring finding, `::after` surfaces included). Press feedback is
+`active:scale-[0.95]`, which shrinks and never clips.
 
 The caller's `className` merges last (via `cn`/tailwind-merge), so a call site
 overrides any interaction class with a plain class (`active:scale-100`,

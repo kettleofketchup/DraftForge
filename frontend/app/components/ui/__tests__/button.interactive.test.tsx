@@ -16,7 +16,7 @@ function classesOf(name: string): string[] {
 }
 
 describe('Button interaction classes', () => {
-  it('never scales up on hover', () => {
+  it('grows the surface, never the box, on hover', () => {
     render(
       <TooltipProvider>
         <Button>Plain</Button>
@@ -41,7 +41,17 @@ describe('Button interaction classes', () => {
         name,
       ).toEqual([]);
       expect(classes, name).toContain('active:scale-[0.95]');
+      expect(classes, name).toContain('btn-surface');
+      expect(classes, name).toContain('isolate');
     }
+  });
+
+  it('lets a caller position override relative without losing the surface', () => {
+    render(<Button className="fixed bottom-4 right-4">Fab</Button>);
+    const classes = classesOf('Fab');
+    expect(classes).toContain('fixed');
+    expect(classes).not.toContain('relative');
+    expect(classes).toContain('btn-surface');
   });
 
   it('lets a caller className override the press scale and transition', () => {

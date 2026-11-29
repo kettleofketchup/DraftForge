@@ -20,9 +20,11 @@ import {
 } from '../../fixtures/signup-history';
 
 /**
- * The shared <Button> must not grow past its layout box on hover: a full-width button flush
- * with a dialog's scroll viewport would lose its sides to the clip. Two known cases are opened
- * and swept for hover findings, and the button's hovered box is compared with its resting box.
+ * The shared <Button> grows its surface (btn-surface ::after) on hover, never its layout box,
+ * and only into the room its clip hosts leave: a full-width button flush with a dialog's scroll
+ * viewport used to lose its sides to a hover scale. Two known cases are opened and swept for
+ * hover findings, then really hovered: the box must not change, the surface must grow, and the
+ * grown surface must stay inside every clip host.
  */
 test.describe.configure({ retries: 0 });
 
@@ -115,6 +117,59 @@ async function expectNoHoverGrowth(
     rest!.height,
     0,
   );
+
+  const surface = await button.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const ps = getComputedStyle(el, '::after');
+    const r = el.getBoundingClientRect();
+    const out = (inset: string, border: string) =>
+      -(parseFloat(inset) || 0) - (parseFloat(border) || 0);
+    const grow = {
+      t: out(ps.top, cs.borderTopWidth),
+      r: out(ps.right, cs.borderRightWidth),
+      b: out(ps.bottom, cs.borderBottomWidth),
+      l: out(ps.left, cs.borderLeftWidth),
+    };
+    const painted = {
+      top: r.top - grow.t,
+      right: r.right + grow.r,
+      bottom: r.bottom + grow.b,
+      left: r.left - grow.l,
+    };
+    const cuts: string[] = [];
+    for (
+      let p = el.parentElement;
+      p && p !== document.body;
+      p = p.parentElement
+    ) {
+      const pcs = getComputedStyle(p);
+      if (pcs.overflowX === 'visible' && pcs.overflowY === 'visible') continue;
+      const pr = p.getBoundingClientRect();
+      const L = pr.left + p.clientLeft;
+      const T = pr.top + p.clientTop;
+      const R = L + p.clientWidth;
+      const B = T + p.clientHeight;
+      if (pcs.overflowX !== 'visible') {
+        if (painted.left < L - 0.25)
+          cuts.push(`left:${(L - painted.left).toFixed(1)}`);
+        if (painted.right > R + 0.25)
+          cuts.push(`right:${(painted.right - R).toFixed(1)}`);
+      }
+      if (pcs.overflowY !== 'visible') {
+        if (painted.top < T - 0.25)
+          cuts.push(`top:${(T - painted.top).toFixed(1)}`);
+        if (painted.bottom > B + 0.25)
+          cuts.push(`bottom:${(painted.bottom - B).toFixed(1)}`);
+      }
+    }
+    return { opacity: ps.opacity, grow, cuts };
+  });
+  expect(surface.opacity, `${name}: hover surface not shown`).toBe('1');
+  expect(
+    Math.max(surface.grow.t, surface.grow.r, surface.grow.b, surface.grow.l),
+    `${name}: hover surface did not grow ${JSON.stringify(surface.grow)}`,
+  ).toBeGreaterThan(0.5);
+  expect(surface.cuts, `${name}: hover surface cut by a clip host`).toEqual([]);
 }
 
 test.describe('button hover ring audit (@cicd)', () => {

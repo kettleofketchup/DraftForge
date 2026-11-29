@@ -73,7 +73,7 @@ That's it. Existing imports keep working because everything funnels through the 
 ## Anti-patterns
 
 - ❌ Buttons that re-implement `brandGradient` / `buttonLift` instead of composing `PrimaryButton`/`SecondaryButton`/etc.
-- ❌ Hover `scale-*` growth on a button (inline or in a style constant). It paints past the layout box and a scroll viewport cuts the sides of a flush button; hover feedback is colour, brightness or shadow, and `<Button>` supplies the `active:scale-[0.95]` press.
+- ❌ Hover `scale-*` growth on a button (inline or in a style constant). It paints past the layout box and a scroll viewport cuts the sides of a flush button. `<Button>`'s `btn-surface` already grows the surface on hover, clamped to the room available, and supplies the `active:scale-[0.95]` press.
 - ❌ `!` overrides on a button's interaction classes. The caller's `className` merges last in `<Button>`, so a plain class wins.
 - ❌ Domain-specific buttons in the root folder.
 - ❌ Buttons that import from a feature folder back into `ui/buttons/` (introduces circular dependency).
