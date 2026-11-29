@@ -1,16 +1,16 @@
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
+import { installButtonSurface } from '~/lib/buttonSurface';
 import { cn } from '~/lib/utils';
 
-// Hover/tap micro-animations — pure CSS so every <Button> on screen
-// doesn't pay Framer Motion's pipeline tax (used to wrap each Button
-// in a motion.div with whileHover/whileTap; with dozens of buttons
-// visible in dense grids that dominated the React render budget).
-// transform-gpu promotes to its own compositor layer so neighboring
-// elements don't reflow on hover.
+// Hover grows the button's surface (btn-surface in app.css: a ::after clone of
+// its background, sized per hover by lib/buttonSurface.ts to fit the clip
+// host) while the box and label stay put; press shrinks the whole button.
 const buttonInteractive =
-  'transform-gpu transition-transform duration-300 hover:scale-[1.05] active:scale-[0.95]';
+  'relative isolate btn-surface transform-gpu active:scale-[0.95]';
+
+installButtonSurface();
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
@@ -43,24 +43,73 @@ const buttonVariants = cva(
   },
 );
 
+// Keycap badge for `hotkey`, drawn as a ::before pseudo-element so the
+// button's children never change when the hotkey toggles (a remount between
+// pointerdown and pointerup drops the click). The `/ ''` alt text keeps the
+// key out of the button's accessible name; aria-keyshortcuts carries it.
+const hotkeyBadge =
+  "data-[hotkey]:before:content-[attr(data-hotkey)_/_''] data-[hotkey]:before:pointer-events-none data-[hotkey]:before:absolute data-[hotkey]:before:-top-1.5 data-[hotkey]:before:-left-1.5 data-[hotkey]:before:z-10 data-[hotkey]:before:inline-flex data-[hotkey]:before:h-4 data-[hotkey]:before:min-w-4 data-[hotkey]:before:select-none data-[hotkey]:before:items-center data-[hotkey]:before:justify-center data-[hotkey]:before:rounded data-[hotkey]:before:border data-[hotkey]:before:border-border data-[hotkey]:before:bg-base-300 data-[hotkey]:before:px-1 data-[hotkey]:before:font-sans data-[hotkey]:before:text-[10px] data-[hotkey]:before:font-semibold data-[hotkey]:before:leading-none data-[hotkey]:before:text-foreground data-[hotkey]:before:shadow-sm data-[hotkey]:before:[text-shadow:none]";
+
+// Display glyphs to aria-keyshortcuts key names.
+const KEY_NAMES: Record<string, string> = {
+  '↵': 'Enter',
+  '⏎': 'Enter',
+  '⌫': 'Backspace',
+  '⎋': 'Escape',
+  '⇥': 'Tab',
+  '␣': 'Space',
+  '←': 'ArrowLeft',
+  '→': 'ArrowRight',
+  '↑': 'ArrowUp',
+  '↓': 'ArrowDown',
+};
+
+function ariaKeyShortcut(hotkey: string): string | undefined {
+  if (KEY_NAMES[hotkey]) return KEY_NAMES[hotkey];
+  return /^[\x21-\x7e]+$/.test(hotkey) ? hotkey : undefined;
+}
+
+type ButtonProps = React.ComponentProps<'button'> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    /** Keyboard shortcut shown as a keycap badge on the top-left corner. */
+    hotkey?: string;
+    /**
+     * Native `title` hint for `hotkey`; defaults to
+     * `Press <hotkey> for keyboard shortcut`. `null` omits it, e.g. when a
+     * tooltip already wraps the button. A caller `title` always wins.
+     */
+    hotkeyTooltip?: string | null;
+  };
+
 function Button({
   className,
   variant,
   size,
   asChild = false,
+  hotkey,
+  hotkeyTooltip,
+  title,
   ...props
-}: React.ComponentProps<'button'> &
-  VariantProps<typeof buttonVariants> & {
-    asChild?: boolean;
-  }) {
+}: ButtonProps) {
   const Comp = asChild ? Slot : 'button';
+  const hint =
+    title ??
+    (hotkey && hotkeyTooltip !== null
+      ? (hotkeyTooltip ?? `Press ${hotkey} for keyboard shortcut`)
+      : undefined);
 
   return (
     <Comp
       data-slot="button"
+      data-hotkey={hotkey || undefined}
+      aria-keyshortcuts={hotkey ? ariaKeyShortcut(hotkey) : undefined}
+      title={hint}
       className={cn(
-        buttonVariants({ variant, size, className }),
+        buttonVariants({ variant, size }),
         buttonInteractive,
+        hotkeyBadge,
+        className,
       )}
       {...props}
     />
@@ -68,3 +117,4 @@ function Button({
 }
 
 export { Button, buttonVariants };
+export type { ButtonProps };

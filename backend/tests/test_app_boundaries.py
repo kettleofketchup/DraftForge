@@ -1105,8 +1105,10 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     USER,
 )
 
-# Slices cut before the rule that a retired module's defs go into `moved`;
-# their modules were renamed or split on the way out.
+# Installed for the web only: nothing worker-reachable imports them.
+WEB_ONLY_APPS: frozenset[str] = frozenset()
+
+# `moved` omits retired-module definitions for these renamed or split modules.
 RETIRED_DEFS_GRANDFATHERED: frozenset[str] = frozenset(
     {HERO_DRAFT.name, TEAM_DRAFT.name, ORG.name}
 )
@@ -2003,10 +2005,15 @@ class AppBoundaryTests(SimpleTestCase):
         self.assertEqual(find_unlisted_retired_defs(MOVED_SLICES, self.base), [])
 
     def test_new_apps_registered(self) -> None:
-        labels = {entry.split(".")[0] for entry in MODEL_APPS}
+        model_labels = {entry.split(".")[0] for entry in MODEL_APPS}
+        installed_labels = {entry.split(".")[0] for entry in settings.INSTALLED_APPS}
         for s in MOVED_SLICES:
             with self.subTest(slice=s.name):
-                self.assertIn(s.new_app, labels)
+                if s.new_app in WEB_ONLY_APPS:
+                    self.assertIn(s.new_app, installed_labels)
+                    self.assertNotIn(s.new_app, model_labels)
+                else:
+                    self.assertIn(s.new_app, model_labels)
 
     def test_no_cacheops_key_for_moved_models(self) -> None:
         keys = {key.casefold() for key in settings.CACHEOPS}
