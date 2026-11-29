@@ -1,0 +1,1 @@
+- League match cards no longer outline a side as the winner before the match has a result, such as an unplayed TBD vs TBD match.

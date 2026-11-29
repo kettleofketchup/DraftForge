@@ -72,6 +72,7 @@ async function expectNoClippedRings(
   root: string,
   exclude: string = EXCLUDE,
 ): Promise<void> {
+  await expect(page.locator(root)).toHaveCount(1);
   const rings = await sweepRings(page, { root, exclude });
   const reports = [ringOnlyReport(SIZES[vp], rings)];
   const { fresh, matched, stale } = partitionFindings(
@@ -127,7 +128,12 @@ test.describe('league ring audit (@cicd)', () => {
         await visitAndWaitForHydration(page, `/leagues/${matchesPk}/${tab}`);
         await waitForTab(page, tab);
         await prepareLayoutProbe(page);
-        await expectNoClippedRings(page, vp, `tab:${tab}`, 'main');
+        await expectNoClippedRings(
+          page,
+          vp,
+          `tab:${tab}`,
+          '[data-testid="league-page"]',
+        );
       });
     }
 

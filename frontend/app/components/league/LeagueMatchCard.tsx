@@ -19,9 +19,9 @@ interface Props {
 export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
   const [showStats, setShowStats] = useState(false);
 
-  const radiantWon = match.winning_team === match.radiant_team;
-  const direWon = match.winning_team === match.dire_team;
   const hasResult = match.winning_team !== null;
+  const radiantWon = hasResult && match.winning_team === match.radiant_team;
+  const direWon = hasResult && match.winning_team === match.dire_team;
   const hasSteamLink = !!match.gameid;
 
   return (
