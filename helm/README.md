@@ -119,6 +119,12 @@ for a branch that has preview support: `backend/backend/env_utils.py` exists and
 `frontend/Dockerfile` declares `ARG VITE_PREVIEW_TEST_FEATURES`. An older branch gets a comment
 asking for a rebase on `main`, and no images are built.
 
+## `/external/`
+
+The frontend route excludes `/external/`, so Traefik answers those paths with its own 404, as
+prod nginx does. They are the Discord Activity's image URL mappings, which Discord's proxy
+serves; one that reaches this host must not fall through to the SSR server.
+
 ## `/api/internal` and a prod cutover
 
 With `ingress.blockInternalApi: true` (the default, and mandatory in preview mode), the

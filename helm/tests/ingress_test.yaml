@@ -42,7 +42,7 @@ tests:
       - matchRegex: {path: "spec.routes[0].match", pattern: "^Host\\(`draftforge-pr-1\\.preview\\.example\\.test`\\) && "}
       - matchRegex: {path: "spec.routes[1].match", pattern: "^Host\\(`draftforge-pr-1\\.preview\\.example\\.test`\\) && "}
       - matchRegex: {path: "spec.routes[2].match", pattern: "^Host\\(`draftforge-pr-1\\.preview\\.example\\.test`\\) && "}
-      - equal: {path: "spec.routes[3].match", value: "Host(`draftforge-pr-1.preview.example.test`)"}
+      - equal: {path: "spec.routes[3].match", value: "Host(`draftforge-pr-1.preview.example.test`) && !PathPrefix(`/external/`)"}
 
   - it: "preview: routes are in priority order 300, 250, 200, 100"
     release: *previewRelease
@@ -95,6 +95,16 @@ tests:
     documentSelector: *ingressRoute
     asserts:
       - equal: {path: "spec.routes[3].services", value: [{name: frontend, port: 3000}]}
+
+  - it: "preview: no route sends /external/ to the frontend"
+    release: *previewRelease
+    values: *previewValues
+    documentSelector: *ingressRoute
+    asserts:
+      - matchRegex: {path: "spec.routes[3].match", pattern: "&& !PathPrefix\\(`/external/`\\)$"}
+      - notMatchRegex: {path: "spec.routes[0].match", pattern: "/external"}
+      - notMatchRegex: {path: "spec.routes[1].match", pattern: "/external"}
+      - notMatchRegex: {path: "spec.routes[2].match", pattern: "/external"}
 
   - it: "preview: every route lists the aggregate limit, the rate limit, forward-auth, then strip-identity first"
     release: *previewRelease
@@ -227,7 +237,7 @@ tests:
         documentSelector: *ingressRoute
       - notExists: {path: "spec.routes[3].middlewares"}
         documentSelector: *ingressRoute
-      - equal: {path: "spec.routes[3].match", value: "Host(`dota.kettle.sh`)"}
+      - equal: {path: "spec.routes[3].match", value: "Host(`dota.kettle.sh`) && !PathPrefix(`/external/`)"}
         documentSelector: *ingressRoute
 
   - it: "defaults: a single websecure entry point from ingress.entryPoint"
