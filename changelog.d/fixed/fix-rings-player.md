@@ -1,0 +1,1 @@
+- The Dotabuff and Claim Profile buttons in the player profile no longer grow past the dialog edge on hover, where the scroll area cut off their sides.
