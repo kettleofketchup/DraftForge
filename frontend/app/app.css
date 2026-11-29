@@ -644,6 +644,13 @@ body {
   }
 }
 
+/* Scroll bodies clip outer focus rings and shadows of controls flush with
+   their edge; this pads them in without moving the content. */
+@utility scroll-gutter {
+  margin: -0.25rem;
+  padding: 0.25rem;
+}
+
 /* Fades a horizontal scroller's edge while more content sits past it.
    Set data-fade-start / data-fade-end on the scroller. */
 @utility scroll-fade-x {
