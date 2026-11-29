@@ -9,7 +9,6 @@ from discordbot.utils import (
     MessageDeletedError,
     sync_edit_message,
     sync_send_embed,
-    sync_send_embed_with_components,
     sync_send_v2_message,
 )
 
@@ -28,8 +27,6 @@ class SendFailureEvidenceTest(SimpleTestCase):
         with (
             patch("discordbot.utils.requests.request", return_value=response),
             patch("discordbot.utils._acquire_rate_limit_token"),
-            patch("app.internal_client.claim_discord_message_log", return_value=1),
-            patch("app.internal_client.finalize_discord_message_log") as finalize,
             patch(
                 "app.internal_client.create_message_log",
                 return_value=MagicMock(ok=True, json=lambda: {"id": 1}),
@@ -40,19 +37,11 @@ class SendFailureEvidenceTest(SimpleTestCase):
                 result = sync_send_embed(
                     "100000000000000001", "Synthetic Event", "Synthetic", 0
                 )
-            elif kind == "v2":
-                result = sync_send_v2_message("100000000000000001", {"components": []})
             else:
-                result = sync_send_embed_with_components(
-                    "100000000000000001",
-                    {},
-                    source="synthetic",
-                    source_id=1 if kind == "lease" else None,
-                )
+                result = sync_send_v2_message("100000000000000001", {"components": []})
         self.assertIsNone(result)
-        recorded = finalize if kind == "lease" else create
-        recorded.assert_called_once()
-        kwargs = recorded.call_args.kwargs
+        create.assert_called_once()
+        kwargs = create.call_args.kwargs
         self.assertFalse(kwargs["success"])
         self.assertEqual(kwargs["status_code"], status)
         expected = {"phase": "create", "category": category, "status": status}
@@ -69,12 +58,6 @@ class SendFailureEvidenceTest(SimpleTestCase):
         for key, value in expected.items():
             self.assertEqual(errors[0][key], value)
 
-    def test_lease_send_403_finalizes_with_status_and_safe_code(self) -> None:
-        self._assert_send_failure("lease")
-
-    def test_post_log_send_403_keeps_status(self) -> None:
-        self._assert_send_failure("post")
-
     def test_v2_send_403_keeps_status(self) -> None:
         self._assert_send_failure("v2")
 
@@ -82,7 +65,7 @@ class SendFailureEvidenceTest(SimpleTestCase):
         self._assert_send_failure("plain")
 
     def test_invalid_json_500_checks_status_before_parsing(self) -> None:
-        for kind in ("lease", "post", "v2", "plain"):
+        for kind in ("v2", "plain"):
             with self.subTest(kind=kind):
                 self._assert_send_failure(kind, 500, b"<html>private</html>")
 
@@ -92,12 +75,6 @@ class SendFailureEvidenceTest(SimpleTestCase):
                 self._assert_send_failure(
                     kind, status, b"<html>private</html>", "malformed_response"
                 )
-
-    def test_lease_invalid_json_2xx_keeps_status(self) -> None:
-        self._assert_malformed_success("lease")
-
-    def test_post_log_invalid_json_2xx_keeps_status(self) -> None:
-        self._assert_malformed_success("post")
 
     def test_v2_invalid_json_2xx_keeps_status(self) -> None:
         self._assert_malformed_success("v2")

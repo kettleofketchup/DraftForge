@@ -24,7 +24,7 @@ const ORG_DELETE_ORG_NAME = 'Org Delete Test Org';
 
 let orgPk: number;
 
-test.describe('Organization delete — permission matrix', () => {
+test.describe('Organization delete — permission matrix (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     const resp = await context.request.get(`${API_URL}/organizations/`);

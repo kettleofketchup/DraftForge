@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { deleteOrganization } from '~/components/api/orgAPI';
 import { DestructiveButton } from '~/components/ui/buttons';
 import { DeleteDialog } from '~/components/ui/dialogs';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { extractApiError } from '~/lib/apiError';
 import { organizationsQueryKey } from './hooks/useOrganizations';
 import type { OrganizationType } from './schemas';
@@ -19,6 +20,7 @@ export function DeleteOrganizationDangerZone({
 }: DeleteOrganizationDangerZoneProps) {
   const [showDelete, setShowDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const deleteOpener = useDialogOpener(showDelete);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -53,6 +55,7 @@ export function DeleteOrganizationDangerZone({
       </p>
       <div className="mt-4">
         <DestructiveButton
+          {...deleteOpener()}
           onClick={() => setShowDelete(true)}
           data-testid="org-danger-zone-trigger"
         >

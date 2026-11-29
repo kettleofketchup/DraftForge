@@ -1,2 +1,0 @@
-- Buttons no longer show a purple border on hover, and keyboard focus now draws a violet outline inside the button so a scrolling panel or card cannot cut it off.
-- The profile picture menu in the top bar no longer has a large invisible margin that overlapped the banner below it.
