@@ -6,6 +6,7 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import { MobileNavDropdown } from '~/components/ui/mobile-nav-dropdown';
 import { Spinner } from '~/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { withPendingCount } from './format';
 import { MmrRequestCard } from './MmrRequestCard';
 import { useMmrPendingCount, useMmrQueue } from './queries';
@@ -29,6 +30,7 @@ const STATUS_OPTIONS: { value: MmrQueueStatus; label: string }[] = [
 export function MmrRequestsTab({ scope }: MmrRequestsTabProps) {
   const [status, setStatus] = useState<MmrQueueStatus>('pending');
   const [setOfficialOpen, setSetOfficialOpen] = useState(false);
+  const setOfficialOpener = useDialogOpener(setOfficialOpen);
   const queue = useMmrQueue(scope, status);
   const pendingCount = useMmrPendingCount(scope).data?.count ?? 0;
   const rows = queue.data ?? [];
@@ -46,6 +48,7 @@ export function MmrRequestsTab({ scope }: MmrRequestsTabProps) {
         <h2 className="text-xl font-semibold">MMR requests</h2>
         <SecondaryButton
           size="sm"
+          {...setOfficialOpener()}
           onClick={() => setSetOfficialOpen(true)}
           data-testid="set-official-mmr-open"
         >

@@ -106,6 +106,8 @@ DEMO_CSV_ORG_NAME = DEMO_CSV_ORG.name
 USER_EDIT_ORG_NAME = USER_EDIT_ORG.name
 SHUFFLE_TIE_ORG_NAME = SHUFFLE_TIE_ORG.name
 EVENTS_ORG_NAME = EVENTS_ORG.name
+# Name prefix of throwaway Events Test Org events; reset_events_data deletes them.
+E2E_TEMP_EVENT_PREFIX = "E2E Temp "
 AUTH_MATRIX_ORG_NAME = AUTH_MATRIX_ORG.name
 STRIP_STATS_ORG_NAME = STRIP_STATS_ORG.name
 

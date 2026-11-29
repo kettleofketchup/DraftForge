@@ -13,7 +13,14 @@ const h = vi.hoisted(() => ({
   event: {} as EventType,
   signups: [] as EventSignupType[],
   actions: Object.fromEntries(
-    ['approve', 'reject', 'confirm', 'cancel', 'reinstate'].map((name) => [
+    [
+      'approve',
+      'reject',
+      'confirm',
+      'cancel',
+      'reinstate',
+      'voidWithdrawal',
+    ].map((name) => [
       name,
       { mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false },
     ]),
@@ -71,8 +78,11 @@ export { h };
 export function signup(
   id = 101,
   status: EventSignupType['status'] = 'approved',
+  extra: Partial<EventSignupType> = {},
 ): EventSignupType {
   return {
+    can_void_withdrawal: true,
+    ...extra,
     id,
     user: id + 100,
     username: `player_${id}`,

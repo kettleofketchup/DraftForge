@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '~/components/ui/select';
 import { RolePositions } from '~/components/user/positions';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
   DotaProfileApiSchema,
   type DotaProfileApi,
@@ -82,6 +83,7 @@ export function DotaProfileCard({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
+  const deleteOpener = useDialogOpener(showDelete);
 
   const endpoint = userPk
     ? `/organizations/${orgId}/users/${userPk}/dota-profile/`
@@ -168,6 +170,7 @@ export function DotaProfileCard({
               <DestructiveButton
                 size="sm"
                 depth={false}
+                {...deleteOpener()}
                 onClick={() => setShowDelete(true)}
               >
                 <X className="h-3.5 w-3.5" />
