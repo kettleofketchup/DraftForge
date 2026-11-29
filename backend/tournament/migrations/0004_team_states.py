@@ -24,7 +24,7 @@ def remove_protection(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> No
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("tournament", "0003_game_scheduled_status_to_pending"),
+        ("tournament", "0001_squashed_0_24_0"),
     ]
 
     operations = [
