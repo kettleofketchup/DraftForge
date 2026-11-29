@@ -293,6 +293,10 @@ Website requests and draft WebSocket URLs retain their normal behavior.
 Without these mappings Discord's proxy policy blocks hero portraits and avatars,
 even if the same absolute URLs load in an ordinary browser.
 
+nginx answers any `/external/` request that reaches the site itself with a plain
+404, so it never falls through to the React Router server. The Playwright
+Activity harness stubs `/external/**` the way Discord's proxy would.
+
 ## Verify
 
 Use the acceptance checklist in [the design plan](discord-activity-design.md).
