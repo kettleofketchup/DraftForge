@@ -147,6 +147,40 @@ test.describe('Bracket Badges (e2e)', () => {
     );
   });
 
+  test('@cicd should letter the 4-team winners final C on both ends of its loser path', async ({
+    page,
+  }) => {
+    await visitAndWaitForHydration(
+      page,
+      `/tournament/${completedBracketPk}/games`,
+    );
+    await expect(page.locator('[data-testid="bracketContainer"]')).toBeVisible({
+      timeout: 15000,
+    });
+
+    const winnersFinal = page.locator(
+      '[data-testid="bracket-match-node"][data-bracket-type="winners"][data-round="2"][data-position="0"]',
+    );
+    const losersFinal = page.locator(
+      '[data-testid="bracket-match-node"][data-bracket-type="losers"][data-round="2"][data-position="0"]',
+    );
+    await expect(
+      winnersFinal.locator('[data-testid="bracket-badge-C-right"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      losersFinal.locator('[data-testid="bracket-badge-C-left-bottom"]'),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        (
+          await page
+            .locator('[data-testid^="bracket-badge-letter-"]')
+            .allInnerTexts()
+        ).sort(),
+      )
+      .toEqual(['A', 'A', 'B', 'B', 'C', 'C']);
+  });
+
   test('@cicd should show Winners Bracket label', async ({ page }) => {
     await visitAndWaitForHydration(
       page,
