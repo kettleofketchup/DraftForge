@@ -11,15 +11,15 @@ from app.models import CustomUser
 from events.constants import EventState, RepeatFrequency, SignupStatus
 from events.lobby_password import regenerate_event_lobby_password
 from events.models import Event, EventRepeater, EventSignup
-from events.serializers import EventSerializer
-from events.services import (
+from events.repeater import (
     create_off_schedule_event,
-    create_tournament_for_event,
     generate_events_for_repeater,
     sync_future_events,
 )
+from events.serializers import EventSerializer
 from events.signups.registration import is_registered_for_event
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from lobby.passwords import ALPHABET, GENERATED_LENGTH, PasswordMode
 from tournament.choices import DotaLobbyMode, GameMode
 from tournament.models import Team, Tournament
@@ -32,8 +32,8 @@ def _is_generated(password: str) -> bool:
     return len(password) == GENERATED_LENGTH and set(password) <= set(ALPHABET)
 
 
-@patch("events.services.notify_create_discord_event")
-@patch("events.services.notify_new_event")
+@patch("events.repeater.notify_create_discord_event")
+@patch("events.repeater.notify_new_event")
 class SeriesCascadeTests(EventTestCase):
     def make_repeater(self, **fields):
         defaults = dict(
@@ -670,7 +670,7 @@ class LobbyCreateUsesEventPasswordTests(EventPasswordApiTestCase):
         self.event.dota_lobby_password = "from-the-event"
         self.event.game_mode = GameMode.CAPTAINS_MODE
         self.event.save()
-        from events.services import sync_tournament_from_event
+        from events.tournament_sync import sync_tournament_from_event
 
         sync_tournament_from_event(self.event)
         self.tournament.refresh_from_db()

@@ -20,8 +20,8 @@ from rest_framework.test import APIClient
 from discordbot.models import DiscordEvent, DiscordMessageLog
 from events.admin import EventAdmin, EventRepeaterAdmin
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
+from events.event_lifecycle import teardown_event_repeater
 from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
-from events.services import teardown_event_repeater
 from events.signups.capacity import lock_event
 from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
@@ -68,7 +68,7 @@ class SeriesDeleteCleanupTest(EventTestCase):
             state=EventState.COMPLETED,
         )
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_delete_series_removes_future_events_and_discord(
         self, mock_delete_task: MagicMock
     ) -> None:
@@ -86,7 +86,7 @@ class SeriesDeleteCleanupTest(EventTestCase):
         self.past_event.refresh_from_db()
         self.assertIsNone(self.past_event.event_repeater_id)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_delete_single_event_deletes_live_discord_event(
         self, mock_delete_task: MagicMock
     ) -> None:
@@ -134,7 +134,7 @@ class AdminDeleteCleanupTest(SeriesDeleteCleanupTest):
             DiscordMessageLog.objects.filter(pk=self.message_log.pk).exists()
         )
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_admin_event_delete_tears_down(self, mock_delete_task: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             EventAdmin(Event, admin_site).delete_model(
@@ -142,7 +142,7 @@ class AdminDeleteCleanupTest(SeriesDeleteCleanupTest):
             )
         self._assert_torn_down(mock_delete_task)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_admin_event_bulk_delete_tears_down(
         self, mock_delete_task: MagicMock
     ) -> None:
@@ -152,7 +152,7 @@ class AdminDeleteCleanupTest(SeriesDeleteCleanupTest):
             )
         self._assert_torn_down(mock_delete_task)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_admin_series_delete_tears_down(self, mock_delete_task: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             EventRepeaterAdmin(EventRepeater, admin_site).delete_model(
@@ -162,7 +162,7 @@ class AdminDeleteCleanupTest(SeriesDeleteCleanupTest):
         self.past_event.refresh_from_db()
         self.assertIsNone(self.past_event.event_repeater_id)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_admin_series_bulk_delete_tears_down(
         self, mock_delete_task: MagicMock
     ) -> None:
@@ -229,7 +229,7 @@ class SeriesPreservationTest(EventTestCase):
             )
         )
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_registered_occurrences_are_cancelled_and_kept(
         self, delete_task: MagicMock
     ) -> None:
@@ -300,7 +300,7 @@ class SeriesPreservationTest(EventTestCase):
                 self.assertEqual(fetched.state, state)
                 self.assertIsNone(fetched.event_repeater_id)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_retained_occurrence_scheduled_event_removed_after_commit(
         self, delete_task: MagicMock
     ) -> None:
@@ -314,7 +314,7 @@ class SeriesPreservationTest(EventTestCase):
         self.assertIsNone(discord.scheduled_event_id)
         delete_task.delay.assert_called_once_with("31", "32")
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_series_rollback_discards_all_discord_dispatches(
         self, delete_task: MagicMock
     ) -> None:
@@ -329,7 +329,7 @@ class SeriesPreservationTest(EventTestCase):
         )
         with (
             patch(
-                "events.services.standing.on_event_closed",
+                "org.standing.api.on_event_closed",
                 side_effect=RuntimeError("standing failure"),
             ),
             self.captureOnCommitCallbacks(execute=True),
@@ -359,7 +359,7 @@ class SeriesPreservationTest(EventTestCase):
             Event.objects.filter(pk=target.pk).update(state=EventState.IN_PROGRESS)
             return lock_event(target)
 
-        with patch("events.services.lock_event", side_effect=progress_then_lock):
+        with patch("events.event_lifecycle.lock_event", side_effect=progress_then_lock):
             teardown_event_repeater(self.repeater, actor=self.admin)
         fetched = Event.objects.nocache().get(pk=event.pk)
         self.assertEqual(fetched.state, EventState.IN_PROGRESS)
@@ -399,7 +399,7 @@ class AdminRecordedDeletionTest(EventTestCase):
             list(SignupLedgerEntry.objects.filter(event_id=event_id).values()), original
         )
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_bulk_admin_delete_rolls_back_all_events_and_dispatches(
         self, delete_task: MagicMock
     ) -> None:
@@ -420,7 +420,7 @@ class AdminRecordedDeletionTest(EventTestCase):
                 raise RuntimeError("late standing failure")
 
         with (
-            patch("events.services.standing.on_event_deleted", side_effect=fail_second),
+            patch("org.standing.api.on_event_deleted", side_effect=fail_second),
             self.captureOnCommitCallbacks(execute=True),
             self.assertRaises(RuntimeError),
         ):

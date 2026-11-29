@@ -18,8 +18,8 @@ REQUIRED_POLICIES: tuple[str, ...] = (
 )
 
 
-@patch("events.services.notify_create_discord_event", MagicMock())
-@patch("events.services.notify_new_event", MagicMock())
+@patch("events.repeater.notify_create_discord_event", MagicMock())
+@patch("events.repeater.notify_new_event", MagicMock())
 class LineSettingsTests(EventTestCase):
     def setUp(self) -> None:
         self.repeater = EventRepeater.objects.create(
@@ -87,8 +87,8 @@ class LineSettingsTests(EventTestCase):
         self.assertEqual(annotated.signup_count, 0)
 
 
-@patch("events.services.notify_create_discord_event", MagicMock())
-@patch("events.services.notify_new_event", MagicMock())
+@patch("events.repeater.notify_create_discord_event", MagicMock())
+@patch("events.repeater.notify_new_event", MagicMock())
 class StaffReasonPolicySettingsTests(EventTestCase):
     def setUp(self) -> None:
         self.repeater = EventRepeater.objects.create(

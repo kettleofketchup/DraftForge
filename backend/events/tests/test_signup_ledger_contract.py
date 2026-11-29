@@ -519,7 +519,7 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
         for name, actor, expected in rows:
             with self.subTest(actor=name):
                 event, seated = self._seated_event(waitlisted=0)
-                with patch("events.services.standing.on_signup_withdrawn") as withdrawn:
+                with patch("org.standing.api.on_signup_withdrawn") as withdrawn:
                     cancel_signup(seated, actor=actor)
                 withdrawn.assert_called_once()
                 self.assertIs(withdrawn.call_args.kwargs["by_member"], expected)
@@ -971,7 +971,7 @@ class TentativeDeclineLedgerTests(LedgerContractMixin, EventTestCase):
             with self.subTest(fn=name):
                 event = self.make_event()
                 self._row(event, SignupStatus.APPROVED)
-                with patch("events.services.standing.on_signup_withdrawn") as withdrawn:
+                with patch("org.standing.api.on_signup_withdrawn") as withdrawn:
                     call(event)
                 withdrawn.assert_called_once()
                 self.assertIs(withdrawn.call_args.kwargs["by_member"], True)

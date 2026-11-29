@@ -36,7 +36,7 @@ from events.discord.gates import (
     start_mention_gate,
 )
 from events.models import Event, EventRepeater
-from events.services import generate_events_for_repeater
+from events.repeater import generate_events_for_repeater
 from events.tasks import (
     _create_discord_scheduled_event_impl,
     _send_new_event_notification_impl,
@@ -592,10 +592,10 @@ class InitialStateTest(EventTestCase):
         event = Event.objects.nocache().get(pk=resp.json()["id"])
         self.assertEqual(event.state, EventState.UPCOMING)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_one_off_open_signups_opens_and_refreshes(self, *_mocks: MagicMock) -> None:
         repeater = EventRepeater.objects.create(
             organization=self.org,
@@ -662,7 +662,7 @@ class RepeaterGeneratesTest(EventTestCase):
             repeater_generates(self._repeater(ends_at=today), today).would_send
         )
 
-    @patch("events.services._today", return_value=date(2026, 3, 2))
+    @patch("events.repeater._today", return_value=date(2026, 3, 2))
     def test_generate_events_for_repeater_calls_it(self, _today: MagicMock) -> None:
         for fields, expected in (
             ({}, 1),
@@ -673,7 +673,7 @@ class RepeaterGeneratesTest(EventTestCase):
             with (
                 self.subTest(fields=fields),
                 patch(
-                    "events.services.repeater_generates", wraps=repeater_generates
+                    "events.repeater.repeater_generates", wraps=repeater_generates
                 ) as spy,
             ):
                 self.assertEqual(len(generate_events_for_repeater(repeater)), expected)

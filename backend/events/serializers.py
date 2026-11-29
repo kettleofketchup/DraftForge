@@ -31,7 +31,7 @@ from events.ready_check_settings import (
     READY_CHECK_SETTINGS_FIELDS,
     validate_ready_check_settings,
 )
-from events.services import (
+from events.repeater import (
     DISCORD_CONFIG_FIELDS,
     DISCORD_TOURNAMENT_TEMPLATE_FIELDS,
     DOTA_LOBBY_CONFIG_FIELDS,

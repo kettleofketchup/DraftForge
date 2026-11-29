@@ -33,9 +33,9 @@ from events.ready_check_constants import (
     ReadyCheckOutcome,
     ReadyCheckPhase,
 )
-from events.services import create_tournament_for_event
 from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from tournament.models import Team
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"

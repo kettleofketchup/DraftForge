@@ -9,6 +9,7 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventRepeater, EventSignup
+from events.repeater import sync_future_events
 from events.roster import (
     RosterPhase,
     joins_roster,
@@ -20,13 +21,8 @@ from events.services import (
     approve_signup,
     cancel_signup,
     confirm_signup,
-    create_tournament_for_event,
-    ensure_tournament_with_signups,
     reject_signup,
-    restart_event_tournament,
     staff_add_signup,
-    sync_event_roster,
-    sync_future_events,
     unconfirm_signup,
 )
 from events.signups.ledger import SignupActor
@@ -34,6 +30,12 @@ from events.signups.reinstate import reinstate_signup
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tournament_sync import (
+    create_tournament_for_event,
+    ensure_tournament_with_signups,
+    restart_event_tournament,
+    sync_event_roster,
+)
 from tournament.models import Game, Team, Tournament
 
 

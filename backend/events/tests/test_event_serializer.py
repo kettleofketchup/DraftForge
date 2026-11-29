@@ -189,8 +189,8 @@ class PostChannelFieldsTest(EventTestCase):
             for field in POST_CHANNEL_FIELDS:
                 self.assertIn(field, serializer.Meta.fields, serializer.__name__)
 
-    @patch("events.services.notify_create_discord_event", MagicMock())
-    @patch("events.services.notify_new_event", MagicMock())
+    @patch("events.repeater.notify_create_discord_event", MagicMock())
+    @patch("events.repeater.notify_new_event", MagicMock())
     def test_post_channel_fields_round_trip(self) -> None:
         for target in self.TARGETS:
             for field in POST_CHANNEL_FIELDS:
@@ -204,8 +204,8 @@ class PostChannelFieldsTest(EventTestCase):
                         self.assertEqual(got.status_code, 200, got.content)
                         self.assertEqual(got.data[field], value)
 
-    @patch("events.services.notify_create_discord_event", MagicMock())
-    @patch("events.services.notify_new_event", MagicMock())
+    @patch("events.repeater.notify_create_discord_event", MagicMock())
+    @patch("events.repeater.notify_new_event", MagicMock())
     def test_post_channel_fields_reject_invalid_id(self) -> None:
         for target in self.TARGETS:
             for field in POST_CHANNEL_FIELDS:
@@ -217,8 +217,8 @@ class PostChannelFieldsTest(EventTestCase):
                         self.assertEqual(resp.status_code, 400, resp.content)
                         self.assertIn(field, resp.data)
 
-    @patch("events.services.notify_create_discord_event", MagicMock())
-    @patch("events.services.notify_new_event", MagicMock())
+    @patch("events.repeater.notify_create_discord_event", MagicMock())
+    @patch("events.repeater.notify_new_event", MagicMock())
     def test_one_off_create_accepts_post_channels(self) -> None:
         resp = self.client.post(
             f"/api/events/repeaters/{self.repeater.pk}/create-event/",

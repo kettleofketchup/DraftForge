@@ -9,7 +9,7 @@ from common.game import GameType
 from draft.models import Draft
 from draft.services.shuffle import get_lowest_mmr_team, get_team_total_mmr
 from events.models import Event
-from events.services import create_tournament_for_event
+from events.tournament_sync import create_tournament_for_event
 from league.models import League
 from org.mmr import set_org_mmr
 from org.models import Organization, OrgUser, OrgUserGameMmr

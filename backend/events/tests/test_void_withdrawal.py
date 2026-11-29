@@ -28,7 +28,6 @@ from events.schemas import SignupSnapshot
 from events.services import (
     cancel_signup,
     create_tentative_signup,
-    create_tournament_for_event,
     decline_signup,
     process_rsvp,
     reject_signup,
@@ -57,6 +56,7 @@ from events.signups.void import (
 from events.signups.waitlist import _next_waitlist_position
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
+from events.tournament_sync import create_tournament_for_event
 from org.settings_constants import StaffOverridePolicy
 from tests.helpers.override_policy import set_org_override_policy
 from tournament.models import Team, Tournament

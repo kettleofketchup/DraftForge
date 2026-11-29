@@ -93,8 +93,7 @@ from events.models import (
     OrgEventDefaults,
     normalize_event_fields,
 )
-from events.schemas import EventSignupSchema
-from events.services import (
+from events.repeater import (
     REPEATER_CREATE_COPY_FIELDS,
     REPEATER_SCHEDULE_FIELDS,
     _copy_mixin_fields,
@@ -103,6 +102,7 @@ from events.services import (
     apply_repeater_config_to_event,
     off_schedule_collision,
 )
+from events.schemas import EventSignupSchema
 from events.signup_schedule import (
     SIGNUP_OPEN_POLICY_FIELDS,
     apply_signup_open_policy,

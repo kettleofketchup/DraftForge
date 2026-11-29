@@ -46,8 +46,8 @@ from events.constants import DISCORD_SYNC_HORIZON, EventState
 from events.discord.state import load_discord_event_state, message_log_exists
 from events.models import Event, EventRepeater, RepeaterSubscription
 from events.ready_check import READY_CHECK_HELD_MESSAGE, transition_with_ready_check
+from events.repeater import generate_events_for_repeater
 from events.serializers import EventSerializer
-from events.services import generate_events_for_repeater
 from events.signups.capacity import with_signup_counts
 from events.signups.input import clear_signup_dedup_state
 from events.signups.ledger import SignupActor

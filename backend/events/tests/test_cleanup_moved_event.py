@@ -107,9 +107,11 @@ class CleanupMovedEventTests(TestCase):
         )
 
         with (
-            patch("events.services.delete_discord_scheduled_event.delay") as delete,
             patch(
-                "events.services.standing.on_event_closed",
+                "events.event_lifecycle.delete_discord_scheduled_event.delay"
+            ) as delete,
+            patch(
+                "org.standing.api.on_event_closed",
                 wraps=standing.on_event_closed,
             ) as closed,
             self.captureOnCommitCallbacks(execute=True),
@@ -189,7 +191,7 @@ class CleanupMovedEventTests(TestCase):
         stale = self._event("Stale", self.sunday, EventState.SIGNUPS_OPEN)
         discord = DiscordEvent.objects.create(event=stale, guild_id="cleanup-guild")
         with patch(
-            "events.services.standing.on_event_closed",
+            "org.standing.api.on_event_closed",
             side_effect=RuntimeError("standing failed"),
         ):
             with self.assertRaises(RuntimeError):
@@ -462,7 +464,9 @@ class CleanupMovedEventTests(TestCase):
         check = ReadyCheck.objects.create(event=stale)
 
         with (
-            patch("events.services.delete_discord_scheduled_event.delay") as delete,
+            patch(
+                "events.event_lifecycle.delete_discord_scheduled_event.delay"
+            ) as delete,
             self.captureOnCommitCallbacks(execute=True),
         ):
             self._run_main()

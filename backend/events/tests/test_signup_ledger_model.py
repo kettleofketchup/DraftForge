@@ -18,9 +18,9 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
+from events.event_lifecycle import SignupRecordsConflict, teardown_event
 from events.exceptions import LedgerAppendOnlyError
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import SignupRecordsConflict, teardown_event
 from events.tests.base import EventTestCase
 from user.discord_accounts import merge_discord_accounts
 

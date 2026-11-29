@@ -20,7 +20,7 @@ from structlog.testing import capture_logs
 from discordbot.models import DiscordEvent
 from events.constants import EventState, SignupAction, SignupStatus
 from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
-from events.services import _get_next_occurrences, _today, sync_future_events
+from events.repeater import _get_next_occurrences, _today, sync_future_events
 from events.signups.capacity import lock_event
 from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.test_discord_tasks import _DiscordTaskTestCase
@@ -106,13 +106,13 @@ class SyncFutureEventsRealignTest(_DiscordTaskTestCase):
         # If sync_future_events is called without realign_schedule (default False),
         # generate_events_for_repeater should NOT be invoked — rows stay as-is.
         repeater = self._make_repeater()
-        with patch("events.services.generate_events_for_repeater") as mock_gen:
+        with patch("events.repeater.generate_events_for_repeater") as mock_gen:
             sync_future_events(repeater)
             mock_gen.assert_not_called()
 
     def test_realign_true_calls_generate_events_for_repeater(self):
         repeater = self._make_repeater()
-        with patch("events.services.generate_events_for_repeater") as mock_gen:
+        with patch("events.repeater.generate_events_for_repeater") as mock_gen:
             mock_gen.return_value = []
             sync_future_events(repeater, realign_schedule=True)
             mock_gen.assert_called_once_with(repeater)
@@ -228,7 +228,7 @@ class RealignSignupRecordsTest(_DiscordTaskTestCase):
         self.assertEqual(fetched.tournament_date, protected.scheduled_at)
         self.assertFalse(fetched.is_off_schedule)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_realign_rechecks_locked_candidate(self, delete_task: MagicMock) -> None:
         for field, value in (
             ("state", EventState.SIGNUPS_OPEN),
@@ -246,7 +246,7 @@ class RealignSignupRecordsTest(_DiscordTaskTestCase):
                     return lock_event(target)
 
                 with (
-                    patch("events.services.lock_event", side_effect=change_then_lock),
+                    patch("events.repeater.lock_event", side_effect=change_then_lock),
                     self.captureOnCommitCallbacks(execute=True),
                 ):
                     sync_future_events(self.repeater, realign_schedule=True)
@@ -254,7 +254,7 @@ class RealignSignupRecordsTest(_DiscordTaskTestCase):
                 delete_task.delay.assert_not_called()
                 Event.objects.filter(pk=event.pk).delete()
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_empty_stale_teardown_dispatches_after_commit(
         self, delete_task: MagicMock
     ) -> None:

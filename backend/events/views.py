@@ -77,6 +77,14 @@ from events.eligibility import (
     precheck_friend_id,
     recheck_signup,
 )
+from events.event_lifecycle import (
+    SignupRecordsConflict,
+    SignupRecordsPermissionError,
+    cancel_event,
+    ensure_discord_event,
+    teardown_event,
+    teardown_event_repeater,
+)
 from events.lobby_password import (
     log_lobby_password_changed,
     regenerate_event_lobby_password,
@@ -113,6 +121,12 @@ from events.ready_check import (
 from events.ready_check_constants import ReadyCheckConfirmVia, ReadyCheckPhase
 from events.ready_check_core import LIVE_PHASES
 from events.reopen import ReopenNotPermitted
+from events.repeater import (
+    REPEATER_SCHEDULE_FIELDS,
+    OccurrenceCollision,
+    create_off_schedule_event,
+    sync_future_events,
+)
 from events.roster import RosterSyncResult
 from events.schemas import SignupInputPatch
 from events.serializers import (
@@ -135,31 +149,13 @@ from events.serializers import (
     VoicePresenceOverrideInputSerializer,
 )
 from events.services import (
-    REPEATER_SCHEDULE_FIELDS,
-    OccurrenceCollision,
-    SignupRecordsConflict,
-    SignupRecordsPermissionError,
     approve_signup,
-    cancel_event,
     cancel_signup,
-    changed_draft_option_fields,
-    create_off_schedule_event,
     create_tentative_signup,
-    create_tournament_for_event,
-    ensure_discord_event,
-    ensure_tournament_with_signups,
-    event_draft_option_values,
-    finalize_event_tournament,
     process_rsvp,
     reject_signup,
     resolve_or_create_org_user,
-    restart_event_tournament,
     staff_add_signup,
-    sync_event_roster,
-    sync_future_events,
-    sync_tournament_from_event,
-    teardown_event,
-    teardown_event_repeater,
     unconfirm_signup,
 )
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
@@ -181,6 +177,16 @@ from events.signups.registration import is_registered_for_event
 from events.signups.reinstate import reinstate_signup
 from events.signups.void import void_withdrawal as void_withdrawal_service
 from events.signups.waitlist import demote_to_waitlist
+from events.tournament_sync import (
+    changed_draft_option_fields,
+    create_tournament_for_event,
+    ensure_tournament_with_signups,
+    event_draft_option_values,
+    finalize_event_tournament,
+    restart_event_tournament,
+    sync_event_roster,
+    sync_tournament_from_event,
+)
 from events.utils import starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode

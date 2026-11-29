@@ -6,6 +6,7 @@ from django.db.models import Model, QuerySet
 from django.http import HttpRequest
 
 from app.models import CustomUser
+from events.event_lifecycle import teardown_event, teardown_event_repeater
 from events.models import (
     Event,
     EventRepeater,
@@ -16,7 +17,6 @@ from events.models import (
     ReadyCheckEntry,
     SignupLedgerEntry,
 )
-from events.services import teardown_event, teardown_event_repeater
 from events.signups.line import waitlist_rank
 
 

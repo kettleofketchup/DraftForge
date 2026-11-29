@@ -23,10 +23,9 @@ from app.models import CustomUser, GameType
 from events.constants import EventState, RepeatFrequency, SignupStatus
 from events.lobby_password import push_lobby_password_to_tournament
 from events.models import Event, EventRepeater, EventSignup
-from events.services import (
-    REPEATER_CREATE_COPY_FIELDS,
+from events.repeater import REPEATER_CREATE_COPY_FIELDS, sync_future_events
+from events.tournament_sync import (
     create_tournament_for_event,
-    sync_future_events,
     sync_tournament_from_event,
 )
 from league.models import League

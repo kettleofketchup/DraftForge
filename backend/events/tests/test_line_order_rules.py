@@ -20,7 +20,6 @@ from events.schemas import SignupSnapshot
 from events.services import (
     cancel_signup,
     create_tentative_signup,
-    create_tournament_for_event,
     decline_signup,
     process_rsvp,
     reject_signup,
@@ -32,6 +31,7 @@ from events.signups.void import RESTORE_OVER_CAPACITY_MESSAGE
 from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
+from events.tournament_sync import create_tournament_for_event
 from org.settings_constants import StaffOverridePolicy
 from org.standing.cache import StandingCache
 from tests.helpers.override_policy import set_org_override_policy
@@ -620,7 +620,7 @@ class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
         )
         tournament.users.add(self.subject)
 
-        with patch("events.services.standing.on_signup_withdrawn") as withdrawn:
+        with patch("org.standing.api.on_signup_withdrawn") as withdrawn:
             create_tentative_signup(event, self.subject, actor=self.member_actor)
 
         row = self._row(seated)

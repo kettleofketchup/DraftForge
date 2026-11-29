@@ -28,8 +28,10 @@ populate_imports=(
     backend/events/constants.py
     backend/events/lobby_password.py
     backend/events/ready_check_constants.py
+    backend/events/repeater.py
     backend/events/services.py
     backend/events/signups/ledger.py
+    backend/events/tournament_sync.py
     backend/lobby/client.py
     backend/lobby/passwords.py
     backend/lobby/services.py

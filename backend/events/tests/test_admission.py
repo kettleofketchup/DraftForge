@@ -6,10 +6,10 @@ from rest_framework.test import APIClient
 
 from events.constants import EventState, RepeatFrequency, SignupStatus
 from events.models import Event, EventRepeater, EventSignup
+from events.repeater import generate_events_for_repeater
 from events.services import (
     create_tentative_signup,
     decline_signup,
-    generate_events_for_repeater,
     process_rsvp,
     staff_add_signup,
 )
@@ -125,8 +125,8 @@ class SelfServeAdmissionTests(EventTestCase):
         listed = {row["pk"] for row in self.client.get(LIST_URL).json()}
         self.assertIn(tournament.pk, listed)
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_generated_event_inherits_flag(
         self, _notify: MagicMock, _create: MagicMock
     ) -> None:

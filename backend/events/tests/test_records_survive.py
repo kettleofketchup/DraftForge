@@ -13,18 +13,14 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
+from events.event_lifecycle import SignupRecordsConflict, cancel_event, teardown_event
 from events.models import Event, EventSignup, EventTeam, ReadyCheck, SignupLedgerEntry
 from events.ready_check import open_ready_check
 from events.ready_check_constants import ReadyCheckPhase
 from events.reopen import reopen_event
-from events.services import (
-    SignupRecordsConflict,
-    cancel_event,
-    create_tournament_for_event,
-    teardown_event,
-)
 from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from tournament.models import Tournament
 
 
@@ -362,7 +358,7 @@ class CancellationRecordsTest(EventTestCase):
                 target = (
                     "events.signups.recording.record_signup_change"
                     if failure == "ledger"
-                    else "events.services.standing.on_event_closed"
+                    else "org.standing.api.on_event_closed"
                 )
                 effect = (
                     fail_second_append
@@ -372,7 +368,7 @@ class CancellationRecordsTest(EventTestCase):
                 with (
                     patch(target, side_effect=effect),
                     patch(
-                        "events.services.delete_discord_scheduled_event"
+                        "events.event_lifecycle.delete_discord_scheduled_event"
                     ) as delete_task,
                 ):
                     with self.captureOnCommitCallbacks(execute=True):
@@ -402,7 +398,7 @@ class CancellationRecordsTest(EventTestCase):
                 discord.refresh_from_db()
                 self.assertEqual(discord.scheduled_event_id, "202")
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_discord_cleanup_waits_for_outer_commit(self, delete_task: Mock) -> None:
         event = self.make_event()
         self._signup(event)
@@ -418,7 +414,7 @@ class CancellationRecordsTest(EventTestCase):
         delete_task.delay.assert_called_once_with("101", "202")
         self.assertEqual(len(self._entries(event)), 1)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_outer_rollback_discards_discord_cleanup(self, delete_task: Mock) -> None:
         event = self.make_event()
         signup = self._signup(event)
@@ -450,7 +446,7 @@ class CancellationRecordsTest(EventTestCase):
                 event, tournament, check, discord = self._rollback_fixture()
                 Event.objects.filter(pk=event.pk).update(state=state)
                 now = timezone.now()
-                with patch("events.services.cancel_ready_check") as cancel_check:
+                with patch("events.event_lifecycle.cancel_ready_check") as cancel_check:
                     with self.assertRaises(ValueError):
                         cancel_event(event, actor=self.admin)
                     cancel_check.assert_not_called()
@@ -508,7 +504,7 @@ class RecordDeletionAPITest(EventTestCase):
             with self.subTest(query=query):
                 event = self._recorded_event()
                 original_rows = self._snapshot(event.pk)
-                with patch("events.services.standing.on_event_deleted") as deleted:
+                with patch("org.standing.api.on_event_deleted") as deleted:
                     response = self.client.delete(f"/api/events/{event.pk}/{query}")
                 self.assertEqual(response.status_code, 409, response.content)
                 self.assertEqual(
@@ -607,7 +603,7 @@ class RecordDeletionAPITest(EventTestCase):
         event = self._recorded_event()
         event_id = event.pk
         before = self._snapshot(event_id)
-        with patch("events.services.standing.on_event_deleted") as deleted:
+        with patch("org.standing.api.on_event_deleted") as deleted:
             with self.assertRaises(SignupRecordsConflict) as raised:
                 teardown_event(event, actor=self.admin)
         self.assertEqual(type(raised.exception).__name__, "SignupRecordsConflict")

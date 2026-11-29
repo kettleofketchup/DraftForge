@@ -38,9 +38,9 @@ from events.ready_check_core import (
     ready_check_population,
     ready_check_promotion_status,
 )
-from events.services import create_tournament_for_event
 from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from tournament.models import Tournament
 
 

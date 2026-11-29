@@ -47,15 +47,15 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
     ReadyCheckScope,
 )
-from events.services import (
-    cancel_signup,
-    create_tournament_for_event,
-    ensure_tournament_with_signups,
-)
+from events.services import cancel_signup
 from events.signups import capacity
 from events.signups.ledger import SignupActor
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.base import EventTestCase
+from events.tournament_sync import (
+    create_tournament_for_event,
+    ensure_tournament_with_signups,
+)
 from tournament.models import Team
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"

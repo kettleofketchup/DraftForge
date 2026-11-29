@@ -18,7 +18,6 @@ from events.services import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
-    ensure_tournament_with_signups,
     process_rsvp,
     reject_signup,
 )
@@ -27,6 +26,7 @@ from events.signups.registration import is_registered_for_event
 from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tournament_sync import ensure_tournament_with_signups
 from org.models import OrgUser
 from org.promotion.recipients import candidates
 from org.tests.test_promotion_recipients import _PoolFixture
