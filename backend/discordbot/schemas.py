@@ -16,7 +16,8 @@ transport layer.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal, Optional, Self
+from enum import StrEnum
+from typing import Annotated, Any, Literal, Optional, Self
 from uuid import UUID
 
 from pydantic import (
@@ -328,6 +329,132 @@ class VoicePresenceResponse(BaseModel):
     model_config = {"extra": "ignore"}
 
 
+# --- DM ledger (discordbot/internal_dm_views.py) -----------------------------
+# Imported before the app registry is ready, so the DiscordDM enums are mirrored
+# as Literals; test_internal_dm_views checks they match.
+
+DMKindValue = Literal[
+    "signup_reminder",
+    "tournament_draft_link",
+    "tournament_herodraft_link",
+    "lobby_info",
+    "signup_confirmation",
+    "leadership_review",
+    "test_notification",
+]
+DMStatusValue = Literal[
+    "pending",
+    "sent",
+    "failed",
+    "unknown",
+    "skipped_test_mode",
+    "skipped_no_discord",
+    "skipped_disabled",
+]
+DMSubjectValue = Literal["event", "tournament", "game_lobby", "captain_snapshot"]
+DMErrorClassValue = Literal[
+    "pre_send", "rate_limit_timeout", "before_send_failed", "permanent"
+]
+LedgerToken = Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class DMClaimBody(BaseModel):
+    kind: DMKindValue
+    idempotency_key: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    claim_token: LedgerToken
+    discord_user_id: DiscordId | Literal[""] = ""
+    recipient_user_id: int | None = None
+    organization_id: int | None = None
+    subject_type: DMSubjectValue | None = None
+    subject_id: int | None = None
+    tournament_log_id: int | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+    has_components: bool = False
+    initial_status: DMStatusValue | None = None
+    model_config = {"extra": "ignore"}
+
+    @model_validator(mode="after")
+    def _subject_pair(self) -> DMClaimBody:
+        if (self.subject_type is None) != (self.subject_id is None):
+            raise ValueError("subject_type and subject_id go together")
+        return self
+
+
+class DMSendingBody(BaseModel):
+    claim_token: LedgerToken
+    model_config = {"extra": "ignore"}
+
+
+class DMFinalizeBody(BaseModel):
+    claim_token: LedgerToken
+    status: DMStatusValue
+    error_class: DMErrorClassValue | None = None
+    discord_channel_id: DiscordId | Literal[""] = ""
+    discord_message_id: DiscordId | None = None
+    http_status: Annotated[int, Field(ge=100, le=599)] | None = None
+    error_code: int | None = None
+    error: str = ""
+    model_config = {"extra": "ignore"}
+
+
+class DMClickBody(BaseModel):
+    discord_message_id: DiscordId
+    discord_user_id: DiscordId
+    model_config = {"extra": "ignore"}
+
+
+class DMLedgerRowResponse(BaseModel):
+    id: int
+    status: DMStatusValue
+    attempts: int = 0
+    model_config = {"extra": "ignore"}
+
+
+# --- Leadership review DMs (org/leadership/internal_views.py) ----------------
+
+
+class PlannedMessage(BaseModel):
+    snapshot_id: int
+    part: Annotated[int, Field(ge=1)]
+    parts: Annotated[int, Field(ge=1)]
+    trait_ids: list[int]
+    rater_org_user_id: int
+    recipient_user_id: int
+    organization_id: int
+    discord_user_id: DiscordId | None = None
+    skip: Literal["disabled"] | None = None
+    payload: dict[str, Any]
+    model_config = {"extra": "ignore"}
+
+
+class ReviewDMPlanBody(BaseModel):
+    event_id: int
+    snapshot_ids: list[int] = Field(max_length=500)
+    model_config = {"extra": "ignore"}
+
+
+class ReviewDMPlanResponse(BaseModel):
+    messages: list[PlannedMessage] = Field(default_factory=list)
+    model_config = {"extra": "ignore"}
+
+
+class ReviewClickBody(BaseModel):
+    discord_user_id: DiscordId
+    discord_message_id: DiscordId
+    discord_channel_id: DiscordId
+    interaction_id: DiscordId
+    snapshot_id: Annotated[int, Field(gt=0)]
+    trait_id: Annotated[int, Field(gt=0)]
+    score: Annotated[int, Field(ge=1, le=5)]
+    model_config = {"extra": "ignore"}
+
+
+class ClickResult(BaseModel):
+    message: dict[str, Any] | None = None
+    ephemeral: str | None = None
+    model_config = {"extra": "ignore", "frozen": True}
+
+
 # ---------------------------------------------------------------------------
 # Signup delivery reservations (``discordbot/internal_signup_delivery_views.py``).
 # ---------------------------------------------------------------------------
@@ -440,3 +567,38 @@ class SignupDeliveryCompleteReply(BaseModel):
 class SignupDeliveryBlockedReply(BaseModel):
     event_ids: list[PositiveId]
     model_config = {"extra": "ignore"}
+
+
+class LiveEditClaimRequest(BaseModel):
+    # A test worker can only narrow the backend's own eligible destinations.
+    discord_user_id: DiscordId | None = None
+    model_config = {"extra": "forbid"}
+
+
+LIVE_EDIT_SCAN_HEADER = "X-Live-Edit-Scan"
+
+
+class LiveEditScan(StrEnum):
+    LIMIT_REACHED = "limit-reached"
+
+
+class LiveEditPayload(BaseModel):
+    """The worker sends only editable components and its own quiet mention policy."""
+
+    components: list[dict[str, Any]] = Field(min_length=1)
+
+
+class LiveEditClaim(BaseModel):
+    id: PositiveId
+    token: UUID
+    channel_id: DiscordId
+    message_id: DiscordId
+    payload: LiveEditPayload
+
+
+class LiveEditFinish(BaseModel):
+    token: UUID
+    outcome: Literal["edited", "missing", "blocked", "retry"]
+    error_code: StrictCode | None = None
+    retry_after: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+    model_config = {"extra": "forbid"}
