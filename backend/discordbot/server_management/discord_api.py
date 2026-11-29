@@ -337,6 +337,12 @@ def create_channel(
     )
 
 
+def create_category(g: str, name: str, reason: str) -> Result[dict[str, Any]]:
+    return _request(
+        "POST", f"/guilds/{g}/channels", json={"name": name, "type": 4}, reason=reason
+    )
+
+
 def edit_channel(
     c: str,
     *,

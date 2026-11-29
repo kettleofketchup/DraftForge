@@ -1,6 +1,7 @@
 """Enqueue DF-role syncs when an org roster changes."""
 
 from collections.abc import Iterable
+from typing import Any
 
 from django.core.cache import cache
 from django.db import transaction
@@ -9,7 +10,10 @@ from django.utils import timezone
 
 from discordbot.models_server_management import DiscordServerManagement
 from discordbot.server_management.constants import PENDING_TTL_S, pending_key
-from discordbot.server_management.tasks import sync_org_discord_management
+from discordbot.server_management.tasks import (
+    revoke_discord_role,
+    sync_org_discord_management,
+)
 from org.models import Organization
 from org.permissions import org_staff_q
 from telemetry.logging import get_logger
@@ -24,8 +28,8 @@ _SYNCING_STATES = (
 )
 
 
-def _publish(org_id: int, reason: str) -> None:
-    celery_app = sync_org_discord_management.app
+def _apply(task: Any, args: list[Any], countdown: int) -> None:
+    celery_app = task.app
     transport = dict(celery_app.conf.broker_transport_options or {})
     transport.update(
         socket_connect_timeout=_BROKER_TIMEOUT_S, socket_timeout=_BROKER_TIMEOUT_S
@@ -33,12 +37,11 @@ def _publish(org_id: int, reason: str) -> None:
     with celery_app.connection_for_write(
         connect_timeout=_BROKER_TIMEOUT_S, transport_options=transport
     ) as conn:
-        sync_org_discord_management.apply_async(
-            args=[org_id, reason],
-            countdown=SYNC_COUNTDOWN_S,
-            retry=False,
-            connection=conn,
-        )
+        task.apply_async(args=args, countdown=countdown, retry=False, connection=conn)
+
+
+def _publish(org_id: int, reason: str) -> None:
+    _apply(sync_org_discord_management, [org_id, reason], SYNC_COUNTDOWN_S)
 
 
 def enqueue_management_sync(org_id: int, reason: str) -> bool:
@@ -95,3 +98,39 @@ def managed_org_ids_for_user(user_id: int) -> list[int]:
         .filter(org_staff_q(user_id), discord_management__state__in=_SYNCING_STATES)
         .values_list("pk", flat=True)
     )
+
+
+def roster_guard_active(org_id: int) -> bool:
+    return DiscordServerManagement.objects.filter(
+        organization_id=org_id, state__in=_SYNCING_STATES
+    ).exists()
+
+
+def enqueue_revocations_on_commit(revocation_ids: Iterable[int]) -> None:
+    ids = sorted(set(revocation_ids))
+    if not ids:
+        return
+
+    def run() -> None:
+        for revocation_id in ids:
+            try:
+                _apply(revoke_discord_role, [revocation_id], SYNC_COUNTDOWN_S)
+            except Exception:
+                log.warning(
+                    "dsm_revocation_enqueue_failed",
+                    system="discord",
+                    subsystem="server_management",
+                    revocation_id=revocation_id,
+                    exc_info=True,
+                )
+
+    transaction.on_commit(run)
+
+
+def management_state(org_id: int) -> str:
+    state = (
+        DiscordServerManagement.objects.filter(organization_id=org_id)
+        .values_list("state", flat=True)
+        .first()
+    )
+    return state or DiscordServerManagement.State.DISABLED

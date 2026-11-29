@@ -10,6 +10,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from discordbot.permissions.evaluate import top_role
+from discordbot.permissions.reader import SnapshotReader, source_for
+from discordbot.server_management.reconcile import hierarchy_ok
 from org.models import Organization
 from org.permissions import has_org_staff_access
 from telemetry.logging import get_logger
@@ -40,10 +43,37 @@ def _fetch_guild_roles(guild_id: str) -> list[dict[str, Any]]:
             "color": role["color"],
             "mentionable": role.get("mentionable", False),
             "position": role.get("position", 0),
+            "permissions": str(role.get("permissions") or "0"),
         }
         for role in roles
         if role["id"] != guild_id  # Exclude @everyone
         and not role.get("managed", False)  # Exclude bot-managed roles
+    ]
+
+
+def _with_above_bot(
+    guild_id: str, roles: list[dict[str, Any]], refresh: bool
+) -> list[dict[str, Any]]:
+    bundle = SnapshotReader(source_for(guild_id)).guild_bundle(guild_id, refresh)
+    guild, member = bundle.guild, bundle.member
+    top = top_role(guild, member) if guild and member and not bundle.error else None
+    is_owner = bool(guild and member and member.user_id == guild.owner_id)
+    return [
+        {
+            **role,
+            "above_bot": not is_owner
+            and (
+                top is None
+                or not hierarchy_ok(
+                    top.position,
+                    top.id,
+                    int(role.get("position") or 0),
+                    str(role["id"]),
+                    False,
+                )
+            ),
+        }
+        for role in roles
     ]
 
 
@@ -84,7 +114,8 @@ def get_discord_roles(request: Request, pk: int) -> Response:
             {"error": "Organization has no Discord server configured"}, status=400
         )
 
-    if request.query_params.get("refresh") == "true":
+    refresh = request.query_params.get("refresh") == "true"
+    if refresh:
         invalidate_guild_roles(org.discord_server_id)
 
     try:
@@ -99,4 +130,4 @@ def get_discord_roles(request: Request, pk: int) -> Response:
         )
         return Response({"error": "Failed to fetch Discord roles"}, status=502)
 
-    return Response({"roles": roles})
+    return Response({"roles": _with_above_bot(org.discord_server_id, roles, refresh)})

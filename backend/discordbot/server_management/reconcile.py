@@ -76,6 +76,7 @@ class OverwriteWrite:
 
 @dataclass(frozen=True)
 class GuildSnap:
+    guild_id: str
     bot: BotCtx
     roles: list[RoleSnap]
     channels: list[Channel]
@@ -104,7 +105,7 @@ def has_role_overwrite(channel: Channel, role_id: str) -> bool:
     return _role_overwrite(channel, role_id) is not None
 
 
-def _snap_channel(channel: Channel) -> perm.ChannelSnap | None:
+def snap_channel(channel: Channel) -> perm.ChannelSnap | None:
     try:
         overwrites = tuple(
             perm.Overwrite(
@@ -128,7 +129,7 @@ def _snap_channel(channel: Channel) -> perm.ChannelSnap | None:
 
 
 def _bot_channel_bits(bot_ctx: BotCtx, channel: Channel) -> int:
-    snap = _snap_channel(channel)
+    snap = snap_channel(channel)
     if snap is None:
         return 0
     guild = perm.GuildSnap(

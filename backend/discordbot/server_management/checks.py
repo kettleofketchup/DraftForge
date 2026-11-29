@@ -84,7 +84,7 @@ def _flags(mask: int) -> tuple[F, ...]:
     return tuple(flag for flag in F if mask & BIT[flag])
 
 
-def _raw(channel: ChannelSnap) -> dict[str, Any]:
+def raw_channel(channel: ChannelSnap) -> dict[str, Any]:
     return {
         "id": channel.id,
         "guild_id": channel.guild_id,
@@ -103,7 +103,9 @@ def _raw(channel: ChannelSnap) -> dict[str, Any]:
     }
 
 
-def _bot_ctx(bundle: SnapshotBundle, now: datetime) -> reconcile.BotCtx | None:
+def bot_ctx_from_bundle(
+    bundle: SnapshotBundle, now: datetime
+) -> reconcile.BotCtx | None:
     guild, member = bundle.guild, bundle.member
     if guild is None or member is None:
         return None
@@ -219,7 +221,7 @@ def _category_blockers(
     guild = snapshot.bundle.guild
     head = channels.get(category.channel_id)
     if bot_ctx is not None and head is not None:
-        for overwrite_id, bits in reconcile.inherit_ok(bot_ctx, _raw(head)):
+        for overwrite_id, bits in reconcile.inherit_ok(bot_ctx, raw_channel(head)):
             role = guild.roles.get(overwrite_id) if guild else None
             blockers.append(
                 Blocker(
@@ -249,7 +251,7 @@ def _outside_blockers(
 ) -> list[Blocker]:
     if snapshot is None or snapshot.channels is None or not role_ids:
         return []
-    raws = [_raw(c) for c in snapshot.channels.values()]
+    raws = [raw_channel(c) for c in snapshot.channels.values()]
     managed = reconcile.managed_target_ids(
         [
             reconcile.CategoryPlan(
@@ -344,7 +346,7 @@ def build_management_descriptors(
         and snapshot.bundle.guild is not None
         and snapshot.bundle.member is not None
     )
-    bot_ctx = _bot_ctx(snapshot.bundle, now) if usable and snapshot else None
+    bot_ctx = bot_ctx_from_bundle(snapshot.bundle, now) if usable and snapshot else None
     children: list[ResolvedCheckInput] = []
     for category in categories:
         extra = _flags((admin_allow | staff_allow) & category.authorized_mask)

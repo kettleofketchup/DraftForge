@@ -100,3 +100,10 @@ gen-discord-permissions-api *args:
     {{quote(python)}} -I {{quote(backend / "discordbot/permissions/export_schema.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/discord-permissions/api.generated.ts")}} "$@"
+
+# Regenerate Discord server management API schemas; --check fails when stale
+[group('py')]
+gen-discord-server-management-api *args:
+    {{quote(python)}} -I {{quote(backend / "discordbot/server_management/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/discord-server-management/api.generated.ts")}} "$@"

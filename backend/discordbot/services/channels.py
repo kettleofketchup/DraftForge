@@ -22,6 +22,7 @@ CHANNELS_CACHE_TTL = 600  # 10 minutes
 CHANNEL_KINDS: Final[dict[str, dict[int, str]]] = {
     "text": {0: "text", 5: "announcement", 15: "forum"},
     "voice": {2: "voice", 13: "stage"},
+    "category": {4: "category"},
 }
 
 
@@ -38,6 +39,7 @@ def _fetch_guild_channels(guild_id: str, kind: str) -> list[dict[str, Any]]:
             "name": ch["name"],
             "type": ch["type"],
             "type_label": labels[ch["type"]],
+            "parent_id": ch.get("parent_id"),
         }
         for ch in response.json()
         if ch["type"] in labels
@@ -72,7 +74,7 @@ def get_discord_channels(request: Request, pk: int) -> Response:
 
     GET /api/discord/organizations/<pk>/channels/
     Query params:
-        kind=text|voice — channel kind (default text)
+        kind=text|voice|category — channel kind (default text)
         refresh=true — bust the cache for every kind and re-fetch from Discord
     """
     try:

@@ -3,6 +3,15 @@ from django.urls import path
 from .activity import activity_session
 from .activity_config import activity_config
 from .activity_views import activity_drafts, activity_views
+from .server_management.views import (
+    server_management_categories,
+    server_management_category,
+    server_management_category_include,
+    server_management_config,
+    server_management_reset,
+    server_management_roles,
+    server_management_sync,
+)
 from .server_management.views_checks import server_management_checks
 from .services.channels import get_discord_channels
 from .services.install import (
@@ -84,5 +93,40 @@ urlpatterns = [
         "organizations/<int:pk>/server-management/checks/",
         server_management_checks,
         name="discord-server-management-checks",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/",
+        server_management_config,
+        name="discord-server-management",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/roles/",
+        server_management_roles,
+        name="discord-server-management-roles",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/categories/",
+        server_management_categories,
+        name="discord-server-management-categories",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/categories/<int:cat_pk>/",
+        server_management_category,
+        name="discord-server-management-category",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/categories/<int:cat_pk>/include/",
+        server_management_category_include,
+        name="discord-server-management-category-include",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/sync/",
+        server_management_sync,
+        name="discord-server-management-sync",
+    ),
+    path(
+        "organizations/<int:pk>/server-management/reset/",
+        server_management_reset,
+        name="discord-server-management-reset",
     ),
 ]

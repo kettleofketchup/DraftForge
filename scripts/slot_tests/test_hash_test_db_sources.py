@@ -63,7 +63,10 @@ POPULATE_GLOBS = (
     "app/management/commands/populate_*.py",
 )
 # Imported by populate but never change the rows it writes.
-NOT_DATA = {"app/cache_utils.py": "cache invalidation only"}
+NOT_DATA = {
+    "app/cache_utils.py": "cache invalidation only",
+    "discordbot/permissions/reader.py": "snapshot cache keys only",
+}
 
 
 def _module_file(dotted: str) -> Path | None:

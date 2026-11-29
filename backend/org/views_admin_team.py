@@ -24,7 +24,7 @@ from events.eligibility import (
 )
 from league.models import LeagueUser
 from league.permissions import has_league_staff_access
-from org.discord_management_hooks import enqueue_on_commit
+from org.discord_management_hooks import enqueue_on_commit, roster_guard_active
 from org.member_resolution import member_nick, resolve_member_user
 from org.mmr import (
     OrgMmrError,
@@ -38,6 +38,7 @@ from org.permissions import (
     has_org_admin_access,
     has_org_staff_access,
     is_org_owner,
+    is_org_roster_admin,
 )
 from org.serializers import OrgUserSerializer
 from tournament.models import Tournament
@@ -48,6 +49,17 @@ from user.steam_accounts import (
     steam_account_id_conflict_payload,
     steam_account_id_holder,
 )
+
+ROSTER_GUARD_TEXT = "Server management is on for this org: an org admin must add you"
+
+
+def _roster_guard(request: Request, org: Organization) -> Response | None:
+    if roster_guard_active(org.pk) and not is_org_roster_admin(request.user, org):
+        return Response(
+            {"error": ROSTER_GUARD_TEXT, "code": "not_permitted"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
 
 
 @api_view(["POST"])
@@ -67,6 +79,8 @@ def add_org_admin(request: Request, org_id: int) -> Response:
             {"error": "You do not have permission to manage this organization"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if (refused := _roster_guard(request, org)) is not None:
+        return refused
 
     user_id = request.data.get("user_id")
     if not user_id:
@@ -123,6 +137,8 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
             {"error": "Only owner can remove admins"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if (refused := _roster_guard(request, org)) is not None:
+        return refused
 
     try:
         user = CustomUser.objects.get(pk=user_id)
@@ -163,6 +179,8 @@ def add_org_staff(request: Request, org_id: int) -> Response:
             {"error": "You do not have permission to manage this organization"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if (refused := _roster_guard(request, org)) is not None:
+        return refused
 
     user_id = request.data.get("user_id")
     if not user_id:
@@ -211,6 +229,8 @@ def remove_org_staff(request: Request, org_id: int, user_id: int) -> Response:
             {"error": "You do not have permission to manage this organization"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if (refused := _roster_guard(request, org)) is not None:
+        return refused
 
     try:
         user = CustomUser.objects.get(pk=user_id)
@@ -252,6 +272,8 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
             {"error": "Only owner or site admin can transfer ownership"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    if (refused := _roster_guard(request, org)) is not None:
+        return refused
 
     new_owner_id = request.data.get("user_id")
     if not new_owner_id:
