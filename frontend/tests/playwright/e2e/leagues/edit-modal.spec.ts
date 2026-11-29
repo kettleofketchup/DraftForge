@@ -71,7 +71,6 @@ test.afterAll(async ({ browser }) => {
 
 test.describe('League Page - Edit Modal (e2e)', () => {
   test.beforeEach(async ({ loginAdmin }) => {
-    // Login as admin to have edit permissions
     await loginAdmin();
   });
 
@@ -79,7 +78,6 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Edit button should be visible
     await leaguePage.assertEditButtonVisible();
     await expect(leaguePage.editButton).toContainText('Edit League');
   });
@@ -88,10 +86,8 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Click edit button
     await leaguePage.openEditModal();
 
-    // Modal should be visible with correct elements
     await expect(
       page.locator('[data-testid="edit-league-modal-heading"]'),
     ).toBeVisible();
@@ -106,13 +102,10 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Open modal
     await leaguePage.openEditModal();
 
-    // Click cancel button
     await leaguePage.closeEditModal();
 
-    // Modal should be closed
     await leaguePage.assertEditModalNotVisible();
   });
 
@@ -120,10 +113,8 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Open modal
     await leaguePage.openEditModal();
 
-    // Form should have current league data - name should not be empty
     const nameValue = await leaguePage.nameInput.inputValue();
     expect(nameValue).not.toBe('');
   });
@@ -132,16 +123,12 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Open modal
     await leaguePage.openEditModal();
 
-    // Clear name field (required)
     await leaguePage.nameInput.clear();
 
-    // Submit
     await leaguePage.submitEditForm();
 
-    // Should show error message
     await expect(
       page.locator('[data-testid="form-error-message"]'),
     ).toBeVisible({ timeout: 5000 });
@@ -151,28 +138,23 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Open modal
     await leaguePage.openEditModal();
 
-    // Fill form with new data
     await leaguePage.fillEditForm({
       name: EDITED_LEAGUE_NAME,
       prizePool: TEST_PRIZE_POOL,
       description: TEST_DESCRIPTION,
     });
 
-    // Submit
     await leaguePage.submitEditForm();
 
-    // Should show success message (sonner toast)
     await expect(
       page.locator('[data-sonner-toast][data-type="success"]'),
     ).toBeVisible({ timeout: 10000 });
 
-    // Modal should close
     await leaguePage.assertEditModalNotVisible();
 
-    // Page should show updated name (use .first() — name appears in heading and possibly breadcrumb)
+    // .first(): the name can also appear in the breadcrumb.
     await expect(page.getByText(EDITED_LEAGUE_NAME).first()).toBeVisible({
       timeout: 5000,
     });
@@ -182,13 +164,11 @@ test.describe('League Page - Edit Modal (e2e)', () => {
     page,
     loginUser,
   }) => {
-    // Login as regular user
     await loginUser();
 
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'info');
 
-    // Edit button should not be visible
     await leaguePage.assertEditButtonNotVisible();
   });
 });
@@ -204,17 +184,14 @@ test.describe('League Page - Edit Modal Accessibility (e2e)', () => {
   test('should have proper form labels', async ({ page }) => {
     const leaguePage = new LeaguePage(page);
 
-    // Check that form fields have associated labels
     await leaguePage.assertFormLabelsVisible();
   });
 
   test('should close modal with Escape key', async ({ page }) => {
     const leaguePage = new LeaguePage(page);
 
-    // Press Escape key
     await leaguePage.closeEditModalWithEscape();
 
-    // Modal should be closed
     await leaguePage.assertEditModalNotVisible();
   });
 });

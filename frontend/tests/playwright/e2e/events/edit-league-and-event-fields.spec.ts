@@ -9,20 +9,15 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-// Wrap in describe.serial — Tests 1 and 5 both mutate League pk=7's
-// steam_league_id. Under parallel workers (CI sharding, --workers=N), they
-// would race on the same row. Serial ordering eliminates that risk and is
-// also necessary because afterEach revert assumes the test that ran just
-// before knew which value to put back.
+// Serial: several tests mutate League pk=7's steam_league_id and the event's
+// tournament_league; under parallel workers (CI sharding, --workers=N) they
+// would race on the same rows.
 //
-// Login choice:
-// - UI tests (1, 2, 3) use loginAdmin (site superuser). The events admin
-//   user (pk=5000) is on org.admins but the embedded league.organization
-//   sub-serializer omits admin info, so useIsLeagueAdmin can't see it and
-//   the Edit button stays hidden. Org-admin API authorization is already
-//   covered by backend tests; here we only validate the UI flow.
-// - API-only tests (4, 5) keep loginEventAdmin so they exercise the real
-//   org-admin authorization path the feature targets.
+// UI tests use loginAdmin (site superuser). The events admin user (pk=5000)
+// is on org.admins, but the embedded league.organization sub-serializer omits
+// admin info, so useIsLeagueAdmin can't see it and the Edit button stays
+// hidden. Backend tests cover org-admin API authorization; the API-only tests
+// here use loginEventAdmin to exercise it end to end.
 test.describe.serial('Edit league + event fields @cicd', () => {
   // resetEventsData restores neither League.steam_league_id nor
   // Event.tournament_league; afterEach puts both back, also on failure.
