@@ -543,9 +543,11 @@ def _worktree_activity(path: Path) -> float | None:
     candidates = [path / m for m in WORKTREE_MARKERS]
     try:
         gitdir = Path(_git(path, "rev-parse", "--absolute-git-dir").strip())
-        candidates += [gitdir / "index", gitdir / "HEAD", gitdir / "logs" / "HEAD"]
+        candidates += [gitdir / "HEAD", gitdir / "logs" / "HEAD"]
         changed = _git(path, "ls-files", "-m", "-o", "--exclude-standard", "-z")
-        candidates += [path / f for f in changed.split("\0")[:CHANGED_FILES_CAP] if f]
+        staged = _git(path, "diff", "--cached", "--name-only", "-z")
+        names = [f for f in (changed + staged).split("\0") if f]
+        candidates += [path / f for f in names[:CHANGED_FILES_CAP]]
     except SlotError:
         pass
     mtimes: list[float] = []
@@ -1030,6 +1032,38 @@ def _check_target_free(n: int, host: Host) -> None:
             raise SlotError(f"port {p} is busy; slot {n} cannot start here")
 
 
+def _down_idle_other_slot(n: int, root: Path, host: Host, registry: Path) -> None:
+    project = _project(n)
+    owners = host.containers(project)
+    if not owners:
+        return
+    res = _read_reservation(registry, n)
+    limit = stale_after_s()
+    keep, msg = _keep_reason(n, root, res, owners, host)
+    idle: tuple[float, str] | None = None
+    if not keep:
+        try:
+            idle = _idle_since(project, res, owners, host, host.clock() - limit)
+        except SlotError as exc:
+            msg = f"activity unknown: {exc}"
+    if idle is None:
+        why = f" ({msg})" if msg else f" (active within {limit / 3600:g}h)"
+        raise SlotError(
+            f"slot {n} has {len(owners)} container(s) in {project}{why}; "
+            f"its owner must run `just test::down` first"
+        )
+    argv = ["docker", "compose", "-p", project, "down", "-v", "--remove-orphans"]
+    code, _ = host.run(argv, {}, False)
+    if code != 0:
+        raise SlotError(f"slot {n}: `{' '.join(argv)}` exited {code}")
+    print(
+        f"released idle slot {n} ({project}): idle "
+        f"{(host.clock() - idle[0]) / 3600:.1f}h > {limit / 3600:g}h "
+        f"(last activity: {idle[1]}); {len(owners)} container(s) and volumes removed",
+        file=sys.stderr,
+    )
+
+
 def _drop_reservation(registry: Path, n: int, root: Path, token: str | None) -> None:
     res = _read_reservation(registry, n)
     if res is None:
@@ -1058,7 +1092,7 @@ def release_slot(
         if slot is not None and slot != own_slot:
             if not 0 <= slot < SLOT_COUNT:
                 raise SlotError(f"slot {slot} out of range [0, {SLOT_COUNT - 1}]")
-            _check_target_free_of_containers(slot, host)
+            _down_idle_other_slot(slot, root, host, registry)
             if _read_reservation(registry, slot) is None:
                 print(f"slot {slot} has no reservation", file=sys.stderr)
             (registry / f"slot-{slot}").unlink(missing_ok=True)

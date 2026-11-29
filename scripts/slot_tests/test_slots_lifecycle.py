@@ -232,6 +232,35 @@ def test_release_other_slot_refuses_with_containers(
     assert (_reg(fake_host) / "slot-0").exists()
 
 
+def test_release_other_slot_downs_an_idle_stack(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    a, b = make_worktree("a"), make_worktree("b")
+    stale_at = fake_host.clock_value[0]
+    ensure_slot(a, fake_host)
+    fake_host.projects["df"] = [owner(wd=a)]
+    fake_host.container_active["df"] = stale_at
+    fake_host.worktree_active[a] = stale_at
+    fake_host.clock_value[0] = stale_at + 5 * 3600
+    release_slot(b, fake_host, slot=0)
+    assert fake_host.compose_calls[-1][:5] == ["docker", "compose", "-p", "df", "down"]
+    assert not (_reg(fake_host) / "slot-0").exists()
+    assert "released idle slot 0 (df): idle 5.0h > 4h" in capsys.readouterr().err
+
+
+def test_release_other_slot_refuses_a_recently_active_stack(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    a, b = make_worktree("a"), make_worktree("b")
+    ensure_slot(a, fake_host)
+    fake_host.projects["df"] = [owner(wd=a)]
+    fake_host.container_active["df"] = fake_host.clock_value[0] - 600
+    with pytest.raises(SlotError, match=r"slot 0 has 1 container.*active within 4h"):
+        release_slot(b, fake_host, slot=0)
+    assert fake_host.compose_calls == []
+    assert (_reg(fake_host) / "slot-0").exists()
+
+
 def test_reap_refuses_bad_names(fake_host: FakeHost, make_worktree: MakeWt) -> None:
     wt = make_worktree("a")
     for p in ["web", "df-s10", "df-run-xyz", "df-sx", ""]:

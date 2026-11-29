@@ -364,6 +364,28 @@ def test_worktree_activity_reads_git_and_changed_files(tmp_path: Path) -> None:
     assert slots._worktree_activity(tmp_path / "missing") is None
 
 
+def test_worktree_activity_ignores_index_refresh_but_counts_staged(
+    tmp_path: Path,
+) -> None:
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    git = ["git", "-C", str(wt), "-c", "user.email=a@b", "-c", "user.name=a"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (wt / "kept.py").write_text("x")
+    subprocess.run([*git, "add", "kept.py"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    gitdir = wt / ".git"
+    for p in [wt / "kept.py", gitdir / "HEAD", gitdir / "logs" / "HEAD"]:
+        os.utime(p, (100, 100))
+    os.utime(gitdir / "index", (9000, 9000))
+    assert slots._worktree_activity(wt) == 100
+    (wt / "staged.py").write_text("y")
+    subprocess.run([*git, "add", "staged.py"], check=True)
+    os.utime(wt / "staged.py", (7000, 7000))
+    os.utime(gitdir / "index", (9000, 9000))
+    assert slots._worktree_activity(wt) == 7000
+
+
 def test_container_activity_uses_inspect_and_last_log_line(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

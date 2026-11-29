@@ -111,7 +111,7 @@ container); see [Orphaned `test::run` projects](#orphaned-testrun-projects).
 | `just test::slot` | Allocate or re-adopt this worktree's slot and print it (slot, project, URL, ports, background) |
 | `just test::slots` | List every reservation and every `df`, `df-sN`, `df-dev`, `df-run-*` project on the host, with owners, container counts and lease ages. Read-only; safe from any checkout |
 | `just test::slot-release` | Release this worktree's slot. Refuses while its containers exist; run `just test::down` first |
-| `just test::slot-release --slot N` | Release another worktree's reservation N, only if `df-sN` (or `df`) has zero containers. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
+| `just test::slot-release --slot N` | Release another worktree's reservation N. If `df-sN` (or `df`) still has containers, it takes the stack down (`down -v --remove-orphans`) when the slot has been idle past the 4h threshold (the [keep rules](#keep-rules) still apply) and refuses, with the reason, when it was active more recently. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-claim N` | Move slot N to this worktree (releases this worktree's current slot first). Needs the current owner to have zero containers and the ports free. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-reap <project>` | `down -v --remove-orphans` an orphaned `df`, `df-sN` or `df-dev` project whose owner worktree no longer exists, and drop its reservation. Refuses while the owner is a live worktree. A `df-run-<hex>` project follows the [orphaned `test::run` rule](#orphaned-testrun-projects) instead, live worktree or not. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-reap --stale` | Run the [auto-reap](#auto-reap) sweep and the [orphaned `test::run`](#orphaned-testrun-projects) sweep now, and print what they removed |
@@ -340,9 +340,11 @@ A slot's **last activity** is the latest of:
   ignored: redis logs every periodic RDB save and celery runs scheduled tasks, so
   both write logs on an idle stack;
 - the owner worktree (and the working dir of each container): mtimes of its git
-  `index`, `HEAD` and `logs/HEAD`, `docker/.env.slot`, `frontend/test-results`,
-  `frontend/playwright-report`, and every modified or untracked file
-  (`git ls-files -m -o --exclude-standard`, first 500).
+  `HEAD` and `logs/HEAD`, `docker/.env.slot`, `frontend/test-results`,
+  `frontend/playwright-report`, and every modified, untracked or staged file
+  (`git ls-files -m -o --exclude-standard` plus `git diff --cached --name-only`,
+  first 500). The git `index` file does not count: a read-only `git status` from any
+  session rewrites it, which would keep an idle slot alive.
 
 When an allocating verb (`test::up`, `upd`, `setup`, `build`, `pull`, `just test::slot`)
 needs a new slot, it reaps every other worktree's slot whose last activity is older

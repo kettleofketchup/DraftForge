@@ -33,7 +33,7 @@ not be your worktree. Never hardcode `https://localhost`: Playwright code import
 | `just test::dota-lobby [up\|down\|restart\|logs\|ps]` | The simulated dota_lobby (service `dota-lobby`, profile `dota-lobby`) for the dota-lobby specs. `up` runs the slot's `up -d` with the profile on |
 | `just test::background on\|off` | Discord bot + celery beat + real tokens for this N ≥ 1 slot (one project at a time) |
 | `just test::slot-release` | Release own slot (stack must be down) |
-| `just test::slot-release --slot N` | Release someone else's idle slot. Pre-checks first (Rules) |
+| `just test::slot-release --slot N` | Release someone else's slot; downs its stack if idle past 4h, refuses if active more recently. Pre-checks first (Rules) |
 | `just test::slot-claim N` | Take slot N (owner must have no containers). Pre-checks first (Rules) |
 | `just test::slot-reap <project>` | Remove an orphaned `df*` stack whose worktree is gone. A `df-run-<hex>` left by a killed `test::run` is reapable once no one-off container runs in it and its creator's lock is free (or, with no lock file, it is over 10 min old). Pre-checks first (Rules) |
 | `just test::slot-reap --stale` | Reap every other slot whose last activity is older than 4h (`DF_SLOT_STALE_HOURS`), or 1h when every owner's PR is merged/closed or its worktree is gone (`DF_SLOT_DONE_STALE_HOURS`), plus every orphaned `df-run-<hex>` project |
