@@ -1,13 +1,18 @@
 """Series previews whose next occurrence lies past the generation window."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_tz
 from typing import Any
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
-from events.discord.preview import _taken_occurrences
+from events.discord.preview import (
+    _Ahead,
+    _first_new_occurrence,
+    _next_occurrence_past_horizon,
+    _taken_occurrences,
+)
 from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventRepeater, EventSignup
 from events.tests.test_discord_preview_contexts import _ContextTestCase
@@ -140,3 +145,128 @@ class TakenOccurrencesTest(_HorizonTestCase):
         self.ledger(self.rows(r))
         with self.assertNumQueries(1):
             _taken_occurrences(r, set())
+
+
+UTC = dt_tz.utc
+
+
+class LookaheadTest(_HorizonTestCase):
+    def daily_fully_taken(self, **overrides: Any) -> EventRepeater:
+        fields: dict[str, Any] = {
+            "frequency": RepeatFrequency.DAILY,
+            "day_of_week": None,
+            "generate_days_ahead": 0,
+            "timezone": "UTC",
+            "ends_at": None,
+        }
+        fields.update(overrides)
+        r = self.weekly(**fields)
+        for offset in range(6):
+            self.make_event(
+                event_repeater=r,
+                scheduled_at=datetime.combine(
+                    self.SUNDAY + timedelta(days=offset), time(20, 0), tzinfo=UTC
+                ),
+                state=EventState.SIGNUPS_OPEN,
+            )
+        return r
+
+    def test_weekly_outside_window(self) -> None:
+        r = self.weekly()
+        self.assertEqual(
+            _next_occurrence_past_horizon(r, self.SUNDAY, None),
+            _Ahead(self.at(DEC2), date(2026, 12, 1), None),
+        )
+
+    def test_ends_before_next_occurrence(self) -> None:
+        r = self.weekly(ends_at=date(2026, 12, 1))
+        self.assertEqual(_next_occurrence_past_horizon(r, self.SUNDAY, None), "ended")
+
+    def test_ends_on_occurrence_day_is_inclusive(self) -> None:
+        r = self.weekly(ends_at=DEC2)
+        ahead = _next_occurrence_past_horizon(r, self.SUNDAY, None)
+        assert isinstance(ahead, _Ahead)
+        self.assertEqual(ahead.occurrence, self.at(DEC2))
+
+    def test_fully_taken_before_end_is_ended(self) -> None:
+        r = self.weekly(ends_at=date(2026, 12, 10))
+        self.row(r, DEC2, state=EventState.SIGNUPS_OPEN)
+        self.row(r, DEC9, state=EventState.SIGNUPS_OPEN)
+        with self.assertNumQueries(1):
+            result = _next_occurrence_past_horizon(r, self.SUNDAY, None)
+        self.assertEqual(result, "ended")
+
+    @patch("events.discord.preview.SERIES_LOOKAHEAD_DAYS", 3)
+    def test_open_ended_fully_taken_returns_none(self) -> None:
+        r = self.daily_fully_taken()
+        with self.assertNumQueries(1):
+            result = _next_occurrence_past_horizon(r, self.SUNDAY, None)
+        self.assertIsNone(result)
+
+    @patch("events.discord.preview.SERIES_LOOKAHEAD_DAYS", 3)
+    def test_fully_taken_ends_on_last_day_is_ended(self) -> None:
+        last_day = self.SUNDAY + timedelta(days=3)
+        r = self.daily_fully_taken(ends_at=last_day)
+        self.assertEqual(_next_occurrence_past_horizon(r, self.SUNDAY, None), "ended")
+
+    @patch("events.discord.preview.SERIES_LOOKAHEAD_DAYS", 3)
+    def test_fully_taken_ends_after_last_day_is_none(self) -> None:
+        last_day = self.SUNDAY + timedelta(days=3)
+        r = self.daily_fully_taken(ends_at=last_day + timedelta(days=1))
+        self.assertIsNone(_next_occurrence_past_horizon(r, self.SUNDAY, None))
+
+    def test_starts_after_horizon(self) -> None:
+        starts_at = self.SUNDAY + timedelta(days=90)
+        r = EventRepeater(
+            organization=self.org,
+            frequency=RepeatFrequency.WEEKLY,
+            day_of_week=3,
+            time_of_day=time(20, 0),
+            timezone="America/New_York",
+            generate_days_ahead=1,
+            starts_at=starts_at,
+        )
+        wednesday = starts_at + timedelta(days=(2 - starts_at.weekday()) % 7)
+        ahead = _next_occurrence_past_horizon(r, self.SUNDAY, None)
+        self.assertEqual(
+            ahead, _Ahead(self.at(wednesday), wednesday - timedelta(days=1), None)
+        )
+
+    def test_monthly_next_month(self) -> None:
+        r = self.weekly(
+            frequency=RepeatFrequency.MONTHLY,
+            day_of_week=None,
+            starts_at=date(2026, 1, 15),
+        )
+        self.assertEqual(
+            _next_occurrence_past_horizon(r, self.SUNDAY, None),
+            _Ahead(self.at(date(2026, 12, 15)), date(2026, 12, 14), None),
+        )
+
+    def test_daily_gda0_today_taken(self) -> None:
+        r = self.weekly(
+            frequency=RepeatFrequency.DAILY, day_of_week=None, generate_days_ahead=0
+        )
+        self.row(r, self.SUNDAY)
+        self.assertIsNone(_first_new_occurrence(r, self.SUNDAY))
+        self.assertEqual(
+            _next_occurrence_past_horizon(r, self.SUNDAY, None),
+            _Ahead(self.at(date(2026, 11, 30)), date(2026, 11, 30), None),
+        )
+
+    def test_realign_survivor_returned(self) -> None:
+        r = self.weekly()
+        dec2 = self.row(r, DEC2)
+        self.ledger(dec2)
+        ahead = _next_occurrence_past_horizon(r, self.SUNDAY, set())
+        assert isinstance(ahead, _Ahead)
+        self.assertEqual(ahead.occurrence, self.at(DEC2))
+        self.assertEqual(ahead.survivor_pk, dec2.pk)
+
+    def test_realign_doomed_row_not_taken(self) -> None:
+        r = self.weekly()
+        self.row(r, DEC2)
+        self.assertEqual(
+            _next_occurrence_past_horizon(r, self.SUNDAY, set()),
+            _Ahead(self.at(DEC2), date(2026, 12, 1), None),
+        )

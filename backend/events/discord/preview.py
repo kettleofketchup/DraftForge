@@ -9,7 +9,7 @@ import datetime
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
@@ -711,6 +711,41 @@ def _taken_occurrences(
         elif has_ledger:
             survivors[scheduled_at] = pk
     return taken, survivors
+
+
+SERIES_LOOKAHEAD_DAYS: int = 400
+
+
+@dataclass
+class _Ahead:
+    occurrence: datetime.datetime
+    generates_on: datetime.date
+    survivor_pk: int | None = None
+
+
+def _next_occurrence_past_horizon(
+    repeater: EventRepeater,
+    today: datetime.date,
+    kept: set[datetime.datetime] | None,
+) -> _Ahead | Literal["ended"] | None:
+    taken, survivors = _taken_occurrences(repeater, kept)
+    ahead = timedelta(days=repeater.generate_days_ahead)
+    last_day = max(today + ahead, repeater.starts_at) + timedelta(
+        days=SERIES_LOOKAHEAD_DAYS
+    )
+    day = today + timedelta(days=1)
+    while day <= last_day:
+        if repeater.ends_at and day > repeater.ends_at:
+            return "ended"
+        for occurrence in _get_next_occurrences(repeater, day, day + ahead):
+            if occurrence in survivors:
+                return _Ahead(occurrence, day, survivors[occurrence])
+            if occurrence not in taken:
+                return _Ahead(occurrence, day)
+        day += timedelta(days=1)
+    if repeater.ends_at and repeater.ends_at <= last_day:
+        return "ended"
+    return None
 
 
 def _synthesized_event(
