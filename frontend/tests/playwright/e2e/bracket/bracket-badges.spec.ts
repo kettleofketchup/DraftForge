@@ -24,12 +24,7 @@ let completedBracketPk: number;
 let partialBracketPk: number;
 let pendingBracketPk: number;
 
-// SKIP REASON: Test data issue - tournaments don't have generated brackets.
-// The page shows "No bracket generated yet" for completed_bracket, partial_bracket,
-// and pending_bracket tournaments. Tests need bracket fixtures to be set up
-// with actual bracket data (games, match results) before tests can run.
-// Feature: BracketBadge.tsx exists and is implemented.
-test.describe.skip('Bracket Badges (e2e)', () => {
+test.describe('Bracket Badges (e2e)', () => {
   test.beforeAll(async ({ browser }) => {
     // Get tournament PKs by key (stable across populate changes)
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -62,7 +57,9 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await loginStaff();
   });
 
-  test('should display bracket with completed games', async ({ page }) => {
+  test('@cicd should display bracket with completed games', async ({
+    page,
+  }) => {
     // Completed Bracket Test has all 6 games completed
     await visitAndWaitForHydration(
       page,
@@ -78,10 +75,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
   });
 
-  // SKIP REASON: Requires test data with specific double elimination bracket
-  // structure where loser paths are configured. Test data needs badges A/B
-  // positioned on winners R1 matches pointing to losers bracket.
-  test.skip('should display bracket badges on winners bracket matches', async ({
+  test('@cicd should display bracket badges on winners bracket matches', async ({
     page,
   }) => {
     // Completed Bracket Test has completed bracket with badges
@@ -104,10 +98,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(badgeBRight).toBeAttached();
   });
 
-  // SKIP REASON: Same as above - requires bracket with loser path badges.
-  // Test data needs bracket-badge-A-left-top and bracket-badge-B-left-bottom
-  // test IDs on losers bracket slots.
-  test.skip('should display corresponding badges on losers bracket slots', async ({
+  test('@cicd should display corresponding badges on losers bracket slots', async ({
     page,
   }) => {
     await visitAndWaitForHydration(
@@ -132,9 +123,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(badgeBLeftBottom).toBeAttached();
   });
 
-  // SKIP REASON: Same as above - requires bracket with loser path badges.
-  // Test verifies badge-letter-A and badge-letter-B test IDs exist with content.
-  test.skip('should show badge letters with distinct colors', async ({
+  test('@cicd should show badge letters with distinct colors', async ({
     page,
   }) => {
     await visitAndWaitForHydration(
@@ -158,9 +147,14 @@ test.describe.skip('Bracket Badges (e2e)', () => {
       .first();
     await expect(badgeLetterB).toBeAttached();
     await expect(badgeLetterB).toContainText('B');
+
+    const background = (el: Element) => getComputedStyle(el).backgroundColor;
+    expect(await badgeLetterA.evaluate(background)).not.toBe(
+      await badgeLetterB.evaluate(background),
+    );
   });
 
-  test('should show Winners Bracket label', async ({ page }) => {
+  test('@cicd should show Winners Bracket label', async ({ page }) => {
     await visitAndWaitForHydration(
       page,
       `/tournament/${completedBracketPk}/games`,
@@ -173,7 +167,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(page.locator('text=Winners Bracket')).toBeVisible();
   });
 
-  test('should show Losers Bracket divider', async ({ page }) => {
+  test('@cicd should show Losers Bracket divider', async ({ page }) => {
     await visitAndWaitForHydration(
       page,
       `/tournament/${completedBracketPk}/games`,
@@ -186,7 +180,9 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(page.locator('text=Losers Bracket')).toBeVisible();
   });
 
-  test('should handle tournament with partial bracket', async ({ page }) => {
+  test('@cicd should handle tournament with partial bracket', async ({
+    page,
+  }) => {
     // Partial Bracket Test has 2 games completed, 4 pending
     await visitAndWaitForHydration(
       page,
@@ -205,7 +201,9 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(badgeARight).toBeAttached();
   });
 
-  test('should handle tournament with no bracket games', async ({ page }) => {
+  test('@cicd should handle tournament with no bracket games', async ({
+    page,
+  }) => {
     // Pending Bracket Test has 0 games completed
     await visitAndWaitForHydration(
       page,
