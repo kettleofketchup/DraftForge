@@ -52,7 +52,8 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'bg-transparent text-muted-foreground inline-flex min-h-11 w-fit items-center justify-center gap-2 p-1',
+        // pt-2: a focused, lifted trigger paints 6px above itself (ring, offset, translate).
+        'bg-transparent text-muted-foreground inline-flex min-h-11 w-fit items-center justify-center gap-2 p-1 pt-2',
         className,
       )}
       {...props}

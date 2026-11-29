@@ -44,9 +44,9 @@ export const BrandSelectTrigger = React.forwardRef<
     className={cn(
       'inline-flex w-fit items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[box-shadow,background-color,border-color] outline-none',
       'data-[size=default]:h-9 data-[size=sm]:h-8',
-      'bg-gradient-to-r from-selection/20 to-accent/15 ring-1 ring-primary/60',
+      'bg-gradient-to-r from-selection/20 to-accent/15 inset-ring inset-ring-primary/60',
       'text-foreground',
-      'hover:from-selection/30 hover:to-accent/25 hover:ring-primary/80',
+      'hover:from-selection/30 hover:to-accent/25 hover:inset-ring-primary/80',
       'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-base-200',
       'data-[state=open]:ring-2 data-[state=open]:ring-primary data-[state=open]:from-selection/35 data-[state=open]:to-accent/35',
       'data-[placeholder]:text-muted-foreground',
