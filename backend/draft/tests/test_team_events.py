@@ -223,7 +223,7 @@ class ShuffleDraftEventIntegrationTest(TestCase):
 
         # Make a pick to trigger next captain assignment
         first_round = self.draft.draft_rounds.first()
-        legacy_round_choice(first_round, self.captains[1])  # Pick someone
+        legacy_round_choice(first_round, self.captains[1])
 
         with self.captureOnCommitCallbacks(execute=True):
             assign_next_shuffle_captain(self.draft)
