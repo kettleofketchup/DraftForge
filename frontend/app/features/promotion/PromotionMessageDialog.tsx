@@ -89,7 +89,7 @@ export function PromotionMessageDialog({
           </DialogHeader>
           <ScrollArea
             className="min-h-0 flex-1 -mx-6"
-            viewportProps={{ className: 'px-6' }}
+            viewportProps={{ className: 'px-6 pt-1' }}
           >
             <div className="pb-2">
               <ComposePanel

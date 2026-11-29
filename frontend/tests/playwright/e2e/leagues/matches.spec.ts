@@ -11,23 +11,22 @@
 
 import { expect, getFirstLeague, LeaguePage, test } from '../../fixtures';
 
-// Will be set dynamically in beforeAll
 let testLeagueId: number;
 
-test.describe('League Page - Matches Tab (e2e)', () => {
-  test.beforeAll(async ({ browser }) => {
-    // Get the first available league dynamically
-    const context = await browser.newContext({ ignoreHTTPSErrors: true });
-    const league = await getFirstLeague(context);
-    if (!league) {
-      throw new Error(
-        'No leagues found in database. Run just db::populate::all first.',
-      );
-    }
-    testLeagueId = league.pk;
-    await context.close();
-  });
+// File level, so every describe gets the league even when it runs alone in a worker.
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const league = await getFirstLeague(context);
+  if (!league) {
+    throw new Error(
+      'No leagues found in database. Run just db::populate::all first.',
+    );
+  }
+  testLeagueId = league.pk;
+  await context.close();
+});
 
+test.describe('League Page - Matches Tab (e2e) (@cicd)', () => {
   test.beforeEach(async ({ loginAdmin }) => {
     await loginAdmin();
   });
@@ -36,7 +35,6 @@ test.describe('League Page - Matches Tab (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    // Should show matches heading with count
     await expect(
       page.locator('[data-testid="league-matches-heading"]'),
     ).toBeVisible({ timeout: 10000 });
@@ -46,7 +44,6 @@ test.describe('League Page - Matches Tab (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    // Filter button should be visible
     await expect(leaguePage.steamLinkedFilterButton).toBeVisible({
       timeout: 10000,
     });
@@ -56,14 +53,12 @@ test.describe('League Page - Matches Tab (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    // Click filter button
     await leaguePage.toggleSteamLinkedFilter();
 
     // Button should change state (have check icon or different variant)
     const isActive = await leaguePage.isSteamLinkedFilterActive();
     expect(isActive).toBe(true);
 
-    // Click again to toggle off
     await leaguePage.toggleSteamLinkedFilter();
 
     // Button should be back to outline variant
@@ -73,10 +68,8 @@ test.describe('League Page - Matches Tab (e2e)', () => {
 
   test('should show empty state when no matches', async ({ page }) => {
     const leaguePage = new LeaguePage(page);
-    // This test will pass if there are no matches - checking the empty state
     await leaguePage.goto(testLeagueId, 'matches');
 
-    // Wait for content to load
     await page.waitForLoadState('networkidle');
 
     // Either matches are shown or empty state is shown
@@ -86,7 +79,6 @@ test.describe('League Page - Matches Tab (e2e)', () => {
       .isVisible()
       .catch(() => false);
 
-    // One of these should be true
     expect(matchCardCount > 0 || hasEmptyState).toBe(true);
   });
 
@@ -106,7 +98,6 @@ test.describe('League Page - Matches Tab (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    // Wait for both request and response
     const [request, response] = await Promise.all([
       matchesRequestPromise,
       matchesResponsePromise,
@@ -118,8 +109,7 @@ test.describe('League Page - Matches Tab (e2e)', () => {
   });
 });
 
-// Skip: Flaky - league page loading can timeout (30s) due to slow API response under load
-test.describe.skip('League Match Card (e2e)', () => {
+test.describe('League Match Card (e2e) (@cicd)', () => {
   test.beforeEach(async ({ page, loginAdmin }) => {
     await loginAdmin();
     const leaguePage = new LeaguePage(page);
@@ -129,19 +119,19 @@ test.describe.skip('League Match Card (e2e)', () => {
   test('should display match cards if matches exist', async ({ page }) => {
     const leaguePage = new LeaguePage(page);
 
-    // Wait for page content to load
-    await page.waitForLoadState('networkidle');
+    // The heading renders once the matches request settles.
+    await expect(
+      page.locator('[data-testid="league-matches-heading"]'),
+    ).toBeVisible();
 
     const matchCardCount = await leaguePage.getMatchCardCount();
 
     if (matchCardCount > 0) {
-      // Wait for the first card to be visible before asserting
       await leaguePage.matchCards
         .first()
         .waitFor({ state: 'visible', timeout: 10000 });
       await expect(leaguePage.matchCards.first()).toBeVisible();
     } else {
-      // No match cards found - this is expected if no matches exist
       console.log(
         'No match cards found - this is expected if no matches exist',
       );
