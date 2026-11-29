@@ -4,30 +4,34 @@ import math
 import re
 import ssl
 import time
+import traceback
 import zlib
 from contextlib import suppress
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from opentelemetry import trace
 from opentelemetry.instrumentation.utils import suppress_instrumentation
+from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import SSLError
-from urllib3.response import HTTPResponse
+from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
+from urllib3.response import BaseHTTPResponse
 from urllib3.util.ssl_match_hostname import CertificateError
 
-from org.api_connections.crypto import CredentialError, canonical_origin
-from org.api_connections.limits import (
-    CONFIG_BYTES,
+from common.safe_http.limits import (
     CREDENTIAL_BYTES,
-    PAGE_BYTES,
+    REQUEST_BODY_BYTES,
     REQUEST_SECONDS,
+    RESPONSE_BYTES,
 )
-from org.api_connections.tls_adapter import (
-    PinnedHTTPSAdapter,
+from common.safe_http.origin import canonical_origin
+from common.safe_http.tls import (
     SafeHttpError,
+    pinned_pool,
     public_address,
+    quiet_urllib3,
     remaining,
 )
-from org.api_connections.types import SafeHttpRequest, SafeHttpResponse
+from common.safe_http.types import SafeHttpRequest, SafeHttpResponse
 
 tracer = trace.get_tracer(__name__)
 
@@ -58,7 +62,7 @@ def canonical_url(url: str) -> str:
             public_address(host)
         authority = f"[{host}]" if ":" in host else host
         return f"https://{authority}{quote(parts.path or '/', safe='/%:@!$&\'()*+,;=-._~')}"
-    except (CredentialError, ValueError, UnicodeError):
+    except (ValueError, UnicodeError):
         raise SafeHttpError("invalid_url") from None
 
 
@@ -67,7 +71,9 @@ def _render(
 ) -> tuple[str, bytes | None, dict[str, str]]:
     query = dict(request.query)
     body = dict(request.body) if request.body is not None else None
+    host = urlsplit(url).hostname or ""
     headers = {
+        "Host": f"[{host}]" if ":" in host else host,
         "Accept": "application/json",
         "Accept-Encoding": "gzip, deflate",
         "Connection": "close",
@@ -114,13 +120,15 @@ def _render(
     target = urlsplit(url).path + (f"?{suffix}" if suffix else "")
     if (
         len(target.encode()) + len(encoded_body or b"")
-        > CONFIG_BYTES + CREDENTIAL_BYTES
+        > REQUEST_BODY_BYTES + CREDENTIAL_BYTES
     ):
         raise SafeHttpError("request_too_large")
     return target, encoded_body, headers
 
 
-def _read_json(response: HTTPResponse, deadline: float, cap: int) -> SafeHttpResponse:
+def _read_json(
+    response: BaseHTTPResponse, deadline: float, cap: int
+) -> SafeHttpResponse:
     if 300 <= response.status < 400:
         raise SafeHttpError("redirect_forbidden")
     encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
@@ -133,6 +141,7 @@ def _read_json(response: HTTPResponse, deadline: float, cap: int) -> SafeHttpRes
     )
     result = bytearray()
     wire_bytes = 0
+    # Each read is bounded by the read timeout, so the deadline can overrun by one.
     while True:
         remaining(deadline)
         chunk = response.read1(8192, decode_content=False)
@@ -140,7 +149,7 @@ def _read_json(response: HTTPResponse, deadline: float, cap: int) -> SafeHttpRes
         if not chunk:
             break
         wire_bytes += len(chunk)
-        if wire_bytes > PAGE_BYTES:
+        if wire_bytes > RESPONSE_BYTES:
             raise SafeHttpError("response_too_large")
         decoded = decoder.decompress(chunk, cap - len(result) + 1) if decoder else chunk
         result.extend(decoded)
@@ -163,14 +172,22 @@ def _read_json(response: HTTPResponse, deadline: float, cap: int) -> SafeHttpRes
     )
 
 
+def _failure(exc: Exception, deadline: float, default: str) -> str:
+    # The library frames hold the raw response; a retained error must not keep it open.
+    traceback.clear_frames(exc.__traceback__)
+    if isinstance(exc, (TimeoutError, Urllib3TimeoutError)):
+        return "deadline_exceeded"
+    return "deadline_exceeded" if time.monotonic() >= deadline else default
+
+
 def request_json(
-    request: SafeHttpRequest, *, deadline: float, max_bytes: int = PAGE_BYTES
+    request: SafeHttpRequest, *, deadline: float, max_bytes: int = RESPONSE_BYTES
 ) -> SafeHttpResponse:
-    adapter: PinnedHTTPSAdapter | None = None
-    response: HTTPResponse | None = None
+    pool: HTTPSConnectionPool | None = None
+    response: BaseHTTPResponse | None = None
     if (
         type(max_bytes) is not int
-        or not 0 < max_bytes <= PAGE_BYTES
+        or not 0 < max_bytes <= RESPONSE_BYTES
         or not math.isfinite(deadline)
     ):
         raise SafeHttpError("invalid_request")
@@ -178,8 +195,9 @@ def request_json(
     # Suppress library URL/exception capture; this span contains fixed metadata only.
     with (
         suppress_instrumentation(),
+        quiet_urllib3(),
         tracer.start_as_current_span(
-            "org.api_connections.http",
+            "common.safe_http",
             record_exception=False,
             set_status_on_exception=False,
         ) as span,
@@ -187,30 +205,39 @@ def request_json(
         try:
             url = canonical_url(request.url)
             target, body, headers = _render(request, url)
-            adapter = PinnedHTTPSAdapter(url, deadline)
-            response = adapter.send(request.method, target, body, headers)
+            pool = pinned_pool(urlsplit(url).hostname or "", deadline)
+            seconds = remaining(deadline)
+            response = pool.urlopen(
+                request.method,
+                target,
+                body=body,
+                headers=headers,
+                retries=False,
+                redirect=False,
+                assert_same_host=False,
+                timeout=Timeout(connect=seconds, read=seconds),
+                preload_content=False,
+                decode_content=False,
+                release_conn=False,
+            )
             result = _read_json(response, deadline, max_bytes)
             span.set_attribute("http.response.status_code", result.status)
             return result
         except SafeHttpError as exc:
             span.set_attribute("error.type", exc.code)
             raise
-        except (ssl.SSLError, SSLError, CertificateError):
-            code = "deadline_exceeded" if time.monotonic() >= deadline else "tls_failed"
+        except (ssl.SSLError, SSLError, CertificateError) as exc:
+            code = _failure(exc, deadline, "tls_failed")
             span.set_attribute("error.type", code)
             raise SafeHttpError(code) from None
-        except Exception:
-            code = (
-                "deadline_exceeded"
-                if time.monotonic() >= deadline
-                else "network_failed"
-            )
+        except Exception as exc:
+            code = _failure(exc, deadline, "network_failed")
             span.set_attribute("error.type", code)
             raise SafeHttpError(code) from None
         finally:
             if response is not None:
                 with suppress(Exception):
                     response.close()
-            if adapter is not None:
+            if pool is not None:
                 with suppress(Exception):
-                    adapter.close()
+                    pool.close()

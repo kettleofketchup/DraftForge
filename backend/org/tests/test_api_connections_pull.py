@@ -10,11 +10,12 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from common.game import GameType
+from common.safe_http.client import SafeHttpError
+from common.safe_http.types import SafeHttpRequest, SafeHttpResponse
 from org.api_connections.crypto import seal_credential
 from org.api_connections.pull import create_pull_run, step_pull
 from org.api_connections.runs import acquire_lease
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import SafeHttpRequest, SafeHttpResponse, StepResult
+from org.api_connections.types import StepResult
 from org.mmr import mark_org_mmr_verified, set_org_mmr
 from org.models import (
     OrgApiConnection,

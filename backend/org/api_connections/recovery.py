@@ -5,12 +5,12 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from app.models import CustomUser
+from common.safe_http.origin import InvalidOriginError, canonical_origin
 from org.api_connections.audit import audit_connection
 from org.api_connections.authority import (
     ConnectionAuthorityLost,
     assert_connection_authority,
 )
-from org.api_connections.crypto import CredentialError, canonical_origin
 from org.api_connections.mmr_delivery import (
     UNSENT_STATES,
     build_mmr_delivery,
@@ -82,7 +82,7 @@ def resume_mmr_deliveries(
         current = _lock(connection, expected_version)
         try:
             origin = canonical_origin(current.outbound_base_url)
-        except CredentialError:
+        except InvalidOriginError:
             return 0
         ids = list(
             OrgApiMmrDelivery.objects.filter(
