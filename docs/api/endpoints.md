@@ -958,6 +958,22 @@ See [Voice presence](../features/events/roll-call.md#voice-presence) for confirm
 
 ### Internal
 
+Every `/api/internal/` route requires `X-Internal-Token` and a caller address in
+`INTERNAL_SERVICE_ALLOWED_IPS` (default: loopback and the RFC 1918 ranges).
+
+The caller address is the TCP peer, unless the peer is in
+`INTERNAL_SERVICE_TRUSTED_PROXIES` (comma-separated IPs/CIDRs, default: the same loopback
+and RFC 1918 ranges, which cover the nginx container and Traefik pods). From a trusted
+proxy, the backend walks `X-Forwarded-For` from the right, skips trusted entries and uses
+the first one left. Clients can put anything in their own `X-Forwarded-For`, but nginx
+(`$proxy_add_x_forwarded_for`) and Traefik append the peer they saw, so a spoofed left-most
+`127.0.0.1` is ignored. An external caller such as dota_lobby is still matched by its
+public egress address. Leaving the variable empty keeps the defaults: trusting no proxy
+would make every request through nginx look like it came from nginx's private address.
+If a load balancer that rewrites the source address sits in front of the proxy, the
+allowlist cannot tell callers apart; block `/api/internal` there instead (the Helm chart's
+`ingress.blockInternalApi`).
+
 Voice feed routes require `X-Internal-Token` and an allowed source IP. Logical outcomes are 200; invalid payloads are 400, unauthorized calls are 401/403. IDs are strings of 1–20 digits.
 
 | Method | Endpoint | Description |
