@@ -1,1 +1,0 @@
-- Discord post Preview buttons now work in organization event defaults, showing an example event built from the defaults.
