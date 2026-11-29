@@ -24,6 +24,8 @@ populate_imports=(
     backend/common/game.py
     backend/config/promotion_sync.py
     backend/discordbot/permissions/flags.py
+    backend/draft/services/team_history.py
+    backend/draft/services/team_reset.py
     backend/discordbot/services/users.py
     backend/events/constants.py
     backend/events/ledger.py
@@ -51,6 +53,8 @@ populate_imports=(
     backend/tests/test_auth.py
     backend/tournament/choices.py
     backend/tournament/services/bracket_placement.py
+    backend/tournament/services/game_lineup.py
+    backend/tournament/services/team_management.py
     backend/user/steam_accounts.py
 )
 
