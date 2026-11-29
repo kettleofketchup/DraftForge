@@ -562,7 +562,7 @@ class StateTransitionRaceTest(EventStaffApiTestBase):
         self._set_state(EventState.ROLL_CALL)
         invalidated: list[tuple[int, str]] = []
         with patch(
-            "events.models.invalidate_after_commit",
+            "events.models.event.invalidate_after_commit",
             side_effect=lambda *objs: invalidated.extend((o.pk, o.state) for o in objs),
         ):
             self.event.transition_state(EventState.IN_PROGRESS)
