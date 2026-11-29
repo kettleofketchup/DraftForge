@@ -43,7 +43,7 @@ async function forEachRole(
   );
 }
 
-test.describe('Org detail fetch count (8 roles + anonymous in parallel)', () => {
+test.describe('Org detail fetch count (8 roles + anonymous in parallel) (@cicd)', () => {
   for (const query of ['', '?tab=events', '?tab=users']) {
     test(`one org-detail fetch per load (/organizations/${AUTH_MATRIX_ORG_PK}${query})`, async ({
       roleContexts,
