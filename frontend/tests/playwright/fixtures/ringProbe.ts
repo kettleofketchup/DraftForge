@@ -105,6 +105,11 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
           t: number;
           b: number;
         };
+        addPseudoExtent: (
+          el: Element,
+          cs: CSSStyleDeclaration,
+          e: { l: number; r: number; t: number; b: number },
+        ) => void;
         spillOf: (
           el: Element,
           opts: {
@@ -119,6 +124,7 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
   ).__layoutPaint;
   if (!paint) throw new Error('paint geometry is not installed');
   const extentOf = paint.extentOf;
+  const addPseudoExtent = paint.addPseudoExtent;
 
   const moved = (cs: CSSStyleDeclaration): boolean =>
     cs.transform !== 'none' ||
@@ -223,6 +229,7 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.opacity === '0') return null;
     const e = extentOf(cs);
+    addPseudoExtent(el, cs, e);
     const box = state === 'rest' ? r : restRect(el, cs);
     const grown = Math.max(
       box.left - r.left,

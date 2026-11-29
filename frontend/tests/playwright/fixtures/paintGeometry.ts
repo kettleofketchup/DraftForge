@@ -34,6 +34,13 @@ export interface SpillOptions {
 
 export interface PaintGeometry {
   extentOf: (cs: CSSStyleDeclaration) => PaintExtent;
+  /** Adds absolutely positioned ::before/::after paint past the border box to `e`. */
+  addPseudoExtent: (
+    el: Element,
+    cs: CSSStyleDeclaration,
+    e: PaintExtent,
+    opts?: { allowHotkey?: boolean },
+  ) => void;
   isVisualContainer: (
     el: Element,
     styleOf: (el: Element) => CSSStyleDeclaration,
@@ -104,6 +111,43 @@ export function installPaintGeometry(): void {
       e.b = Math.max(e.b, o);
     }
     return e;
+  };
+
+  /**
+   * An absolutely positioned ::before/::after painting past the border box (a hover surface, a
+   * corner badge). `allowHotkey` skips the `[data-hotkey]::before` keycap, which hangs off its
+   * control by design.
+   */
+  const addPseudoExtent = (
+    el: Element,
+    cs: CSSStyleDeclaration,
+    e: PaintExtent,
+    opts: { allowHotkey?: boolean } = {},
+  ): void => {
+    for (const which of ['::before', '::after']) {
+      if (
+        opts.allowHotkey &&
+        which === '::before' &&
+        el.hasAttribute('data-hotkey')
+      )
+        continue;
+      const ps = getComputedStyle(el, which);
+      if (
+        ps.content === 'none' ||
+        ps.content === 'normal' ||
+        ps.position !== 'absolute' ||
+        ps.display === 'none' ||
+        ps.visibility === 'hidden' ||
+        parseFloat(ps.opacity) === 0
+      )
+        continue;
+      const off = (inset: string, border: string): number =>
+        -((parseFloat(inset) || 0) + (parseFloat(border) || 0));
+      e.t = Math.max(e.t, off(ps.top, cs.borderTopWidth));
+      e.r = Math.max(e.r, off(ps.right, cs.borderRightWidth));
+      e.b = Math.max(e.b, off(ps.bottom, cs.borderBottomWidth));
+      e.l = Math.max(e.l, off(ps.left, cs.borderLeftWidth));
+    }
   };
 
   const opaque = (color: string): boolean => !!color && alphaOf(color) > 0;
@@ -202,6 +246,7 @@ export function installPaintGeometry(): void {
     if (cs.position === 'fixed') return null;
     const r = el.getBoundingClientRect();
     const e = opts.rest ? { l: 0, r: 0, t: 0, b: 0 } : extentOf(cs);
+    if (!opts.rest) addPseudoExtent(el, cs, e, { allowHotkey: true });
     const box = {
       x1: Math.min(r.left, opts.rest?.left ?? r.left) - e.l,
       y1: Math.min(r.top, opts.rest?.top ?? r.top) - e.t,
@@ -256,6 +301,7 @@ export function installPaintGeometry(): void {
 
   w.__layoutPaint = {
     extentOf,
+    addPseudoExtent,
     isVisualContainer,
     spillOf,
     reset: () => effectiveBg.clear(),

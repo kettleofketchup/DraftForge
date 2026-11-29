@@ -52,14 +52,15 @@ document to each viewport itself.
   and ring own that), fixed elements, sides with no edge inside their fixed layer, dialogs, popovers,
   tooltips and select content in a page sweep, and anything under `data-overhang`. Clip
   hosts between the element and its container cut the painted rect first, so content
-  scrolled out of a scroller paints nothing. Pseudo-elements are not measured, so the
-  `[data-hotkey]::before` keycap never fires. Descendants of a spilling element that spill
+  scrolled out of a scroller paints nothing. An absolutely positioned `::before`/`::after`
+  counts as the element's paint, as it does for the ring rule, except the
+  `[data-hotkey]::before` keycap, which hangs off its control by design. Descendants of a spilling element that spill
   the same container are one defect. Spill does not depend on outer scroll position, so it
   is measured once per state, not per scroll step. With `:hover` or `:focus-visible` forced
   (as for the ring rule), only transform growth over the resting box counts: a button that
   scales past its card on hover is a spill, a focus ring drawn over the card's edge is not.
-- **ring**: paint outside the border box (a hard-edged ring, an outline and its offset, or a
-  transform that differs from the resting one) is cut by at least 0.75px by a clip
+- **ring**: paint outside the border box (a hard-edged ring, an outline and its offset, an
+  absolutely positioned `::before`/`::after`, or a transform that differs from the resting one) is cut by at least 0.75px by a clip
   ancestor, while the box itself is inside it. On a scrolling axis the clip edge is the
   scrolled content's edge. `<body>`/`<html>` never clip. Measured at `rest`, then `focus`
   (`:focus-visible` forced on every control) and `hover` (`:hover` forced on every element

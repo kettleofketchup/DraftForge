@@ -59,7 +59,11 @@ const FIXTURES = `
       <div data-testid="footer-spill" style="width:240px;background:rgb(220 225 250)">past the card</div>
     </div>
   </div>
-  <style>[data-hotkey]{position:relative}[data-hotkey]::before{content:'K';position:absolute;top:-12px;left:-12px;background:rgb(0 0 0);color:rgb(255 255 255)}</style>
+  <style>.pseudo-badge{position:relative;margin:8px}.pseudo-badge::after{content:'9';position:absolute;top:-16px;right:-16px;background:rgb(200 50 50)}</style>
+  <div style="${CARD}" data-testid="card-pseudo">
+    <p class="pseudo-badge" data-testid="pseudo-badge">corner badge</p>
+  </div>
+    <style>[data-hotkey]{position:relative}[data-hotkey]::before{content:'K';position:absolute;top:-12px;left:-12px;background:rgb(0 0 0);color:rgb(255 255 255)}</style>
   <div style="${CARD}" data-testid="card-hotkey">
     <button data-testid="hotkey-btn" data-hotkey="k" style="margin:4px">hotkey</button>
   </div>`;
@@ -110,6 +114,11 @@ test.describe('spill detector self-test (@cicd)', () => {
     expect(byId(spills, 'dedupe-inner'), 'nested spill is one defect').toEqual(
       [],
     );
+    const pseudo = byId(spills, 'pseudo-badge');
+    expect(pseudo, `an absolute ::after counts as paint\n${msg}`).toHaveLength(
+      1,
+    );
+    expect(pseudo[0].sides).toMatch(/top:7\.0 right:7\.0/);
     const footer = byId(spills, 'footer-spill');
     expect(footer, msg).toHaveLength(1);
     expect(
