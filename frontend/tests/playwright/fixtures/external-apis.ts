@@ -5,7 +5,7 @@
  * Reference: docs/testing/auth/fixtures.md
  */
 
-import type { Browser, BrowserContext } from '@playwright/test';
+import type { Browser, BrowserContext, Route } from '@playwright/test';
 import { test as base } from '@playwright/test';
 
 // Every stubbed response carries it, so a spec can tell a stub from a real third-party hit.
@@ -38,17 +38,19 @@ export async function stubExternalApis(context: BrowserContext): Promise<void> {
     }),
   );
   for (const pattern of IMAGE_HOST_PATTERNS) {
-    await context.route(pattern, (route) =>
-      route.request().resourceType() === 'image'
-        ? route.fulfill({
-            status: 200,
-            headers: { [STUB_HEADER]: '1' },
-            contentType: 'image/svg+xml',
-            body: STUB_IMAGE_SVG,
-          })
-        : route.fulfill({ status: 404, headers: { [STUB_HEADER]: '1' } }),
-    );
+    await context.route(pattern, fulfillStubImage);
   }
+}
+
+export function fulfillStubImage(route: Route): Promise<void> {
+  return route.request().resourceType() === 'image'
+    ? route.fulfill({
+        status: 200,
+        headers: { [STUB_HEADER]: '1' },
+        contentType: 'image/svg+xml',
+        body: STUB_IMAGE_SVG,
+      })
+    : route.fulfill({ status: 404, headers: { [STUB_HEADER]: '1' } });
 }
 
 // Wraps browser.newContext so every context gets the stubs: the built-in
