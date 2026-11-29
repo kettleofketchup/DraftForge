@@ -20,7 +20,8 @@ import {
 
 /**
  * Every audit route, measured at 375x667 and 1440x900 on the same document, for overlapping
- * content and content painting outside its clip container. jsdom has no layout engine, so no
+ * content, content painting outside its clip container, and rings or outlines a clip container
+ * cuts at rest, focused or hovered. jsdom has no layout engine, so no
  * unit test can see this class of bug.
  *
  * Page content lives inside the #outlet_root scroll area, so the scroll walk is what reaches
@@ -60,6 +61,7 @@ test.describe('layout overlap audit (@cicd)', () => {
         states: ['scroll'],
         scrollFractions: [0.25, 0.5, 0.75, 1],
         budgetMs: 15_000,
+        rings: true,
       });
       const { fresh, matched, stale } = partitionFindings(
         reports,

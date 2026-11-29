@@ -47,7 +47,10 @@ export function EditProfileModal({
           <DialogDescription>Update your profile information</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="-mx-6 min-h-0 flex-1 px-6">
+        <ScrollArea
+          className="-mx-6 min-h-0 flex-1"
+          viewportProps={{ className: 'px-6' }}
+        >
           <div className="pb-4">
             <ErrorBoundary FallbackComponent={ProfileErrorFallback}>
               <Suspense fallback={<ProfileSkeleton />}>
