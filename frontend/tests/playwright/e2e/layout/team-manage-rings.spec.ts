@@ -2,7 +2,6 @@ import type { Locator, Page, Route } from '@playwright/test';
 
 import {
   expect,
-  getTournamentByKey,
   loginOrgStaff,
   resetTournamentByKey,
   test,
@@ -19,8 +18,8 @@ import {
 
 /**
  * Ring audit of the team manage dialog: every tab at both viewports, at rest and with
- * :focus-visible and :hover forced. Opens no team action, so the `team_management` roster is
- * left as found; the history tab gets a stubbed page so its focusable badges and pager render.
+ * :focus-visible and :hover forced. The `team_management` fixture is reset once and no team
+ * action runs; the history tab gets a stubbed page so its focusable badges and pager render.
  */
 test.describe.configure({ retries: 0 });
 
@@ -132,11 +131,9 @@ function teamPk(name: string): number {
 test.beforeAll(async ({ browser }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
-    // The fixture is built on first reset; reuse it when another spec already has.
-    const data =
-      (await getTournamentByKey(ctx, KEY)) ??
-      (await resetTournamentByKey(ctx, KEY));
-    if (!data) throw new Error(`Could not load or reset ${KEY}`);
+    // Reset-only fixture: tournament-by-key does not map it, and a reset gives known rosters.
+    const data = await resetTournamentByKey(ctx, KEY);
+    if (!data) throw new Error(`Could not reset ${KEY}`);
     tournament = data;
   } finally {
     await ctx.close();
