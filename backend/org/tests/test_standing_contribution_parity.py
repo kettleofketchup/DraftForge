@@ -72,14 +72,16 @@ STAFF_PUT_OPEN_QUERIES = 22
 # run requester, adoption actor, token issuer), and three membership cascades
 # (delivery SELECT, pull-target DELETE, sync-state DELETE). Admin confirmation
 # adds three ledger SELECTs; admin deletion includes that confirmation cost.
-MERGE_DISCORD_QUERIES = 244
-MERGE_CLAIM_QUERIES = 221
-DELETE_API_QUERIES = 136
-DELETE_ADMIN_QUERIES = 192
+# Team-state recording adds its owner checks and team lookups: 9 to the Discord
+# merge, 8 to the claim merge, 5 to each user delete and to the promotion release.
+MERGE_DISCORD_QUERIES = 253
+MERGE_CLAIM_QUERIES = 229
+DELETE_API_QUERIES = 141
+DELETE_ADMIN_QUERIES = 197
 DELETE_ADMIN_CONFIRM_QUERIES = 58
 PROMO_SEND_QUERIES = 30
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 153
+PROMO_RELEASE_QUERIES = 158
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

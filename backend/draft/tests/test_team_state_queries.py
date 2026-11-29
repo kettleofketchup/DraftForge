@@ -63,7 +63,8 @@ DRAFT_STATE_QUERIES: int = 18
 # check, row locks, update and event insert. Same for 4 and 8 teams. The
 # leagueless fixture's source_event org lookup runs once per users dict; it has
 # no org, so no OrgUser batch (and no OrgUserGameMmr prefetch) runs.
-READY_ENDPOINT_QUERIES: int = 41
+# Team-state recording adds 16: the ready flag save captures and records the team.
+READY_ENDPOINT_QUERIES: int = 41 + 16
 # Pick, outermost transaction (TransactionTestCase, cacheops off): 26 for
 # auth, locks, the pick, timing, next-round activation and two event inserts
 # (+BEGIN/COMMIT), 18 for the one shared broadcast state behind both events,
@@ -71,13 +72,17 @@ READY_ENDPOINT_QUERIES: int = 41
 # build, 23 for the tournament response, 1 for the hero draft chat tenure
 # lookup the roster change triggers on commit. The broadcast state and the
 # tournament response each include one OrgUserGameMmr prefetch.
-PICK_QUERIES: int = 74
+# Team-state recording adds 62: the pick's member add (46: team lock, captures
+# before and after, state and ledger inserts) and the team's runtime-field save (16).
+PICK_QUERIES: int = 74 + 62
 # The draft state plus the broadcast's data_version stamp.
 BROADCAST_EVENT_QUERIES: int = DRAFT_STATE_QUERIES + 1
 # Includes the OrgUserGameMmr prefetch in the broadcast state and tournament response.
 RESUME_ENDPOINT_QUERIES: int = 56
 # Includes the hero draft chat tenure lookup the roster change triggers.
-UNDO_ENDPOINT_QUERIES: int = 67
+# Team-state recording adds 69 (member and left-member removals plus the team
+# save, each capturing the team).
+UNDO_ENDPOINT_QUERIES: int = 67 + 69
 
 
 def organization_pk(tournament: Tournament) -> int | None:
