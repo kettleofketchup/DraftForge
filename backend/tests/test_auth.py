@@ -900,7 +900,6 @@ def login_as_user(request):
     """
     TEST ONLY: Login as any user by primary key.
 
-    This endpoint only works when TEST_MODE environment is set.
     Playwright fixtures call it to log in as specific users (e.g., captains).
 
     Request body:
@@ -938,7 +937,7 @@ def login_as_discord_id(request):
     """
     Login as a user by their Discord ID (TEST ONLY).
 
-    This endpoint is only available when TEST_ENDPOINTS=true.
+    Returns 404 unless isTestEnvironment() passes.
     Discord IDs are stable across populate runs, unlike PKs.
 
     Request body:
@@ -992,7 +991,6 @@ def get_tournament_by_key(request, key: str):
     """
     TEST ONLY: Get tournament by test config key.
 
-    This endpoint only works when TEST_MODE environment is set.
     Playwright global setup and specs call it to fetch a tournament by config key.
 
     Path params:
