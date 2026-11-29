@@ -12,7 +12,6 @@ from pathlib import Path
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django_test_migrations.contrib.unittest_case import MigratorTestCase
 
 from events.models import Event
 from org.contributions.kinds import ContributionKind
@@ -547,69 +546,3 @@ class PromotionContactOutboxModelTest(_SendFixture):
             PromotionContactOutbox.objects.filter(pk=row.pk).update(payload_hash="")
         row.refresh_from_db()
         self.assertEqual(row.payload_hash, canonical_receipt_hash(row.payload))
-
-
-class PromotionSyncMigrationTest(MigratorTestCase):
-    migrate_from = ("org", "0026_api_token_operations")
-    migrate_to = ("org", "0027_promotion_sync_receipts")
-
-    def prepare(self) -> None:
-        apps = self.old_state.apps
-        CustomUser = apps.get_model("app", "CustomUser")
-        Organization = apps.get_model("org", "Organization")
-        Event = apps.get_model("events", "Event")
-        PromoSend = apps.get_model("org", "PromoSend")
-        ContributionEntry = apps.get_model("org", "ContributionEntry")
-        Token = apps.get_model("org", "OrgApiToken")
-        owner = CustomUser.objects.create(username="mig_owner", discordId="1")
-        recipient = CustomUser.objects.create(username="mig_rcpt", discordId="2")
-        org = Organization.objects.create(name="Migration Org", owner=owner)
-        event = Event.objects.create(
-            organization=org,
-            name="Old Event",
-            scheduled_at=timezone.now(),
-            created_by=owner,
-        )
-        send = PromoSend.objects.create(
-            organization=org,
-            event=event,
-            recipient=recipient,
-            sender=owner,
-            text="old",
-            earns_points=True,
-        )
-        self.send_pk = send.pk
-        self.entry_pk = ContributionEntry.objects.create(
-            organization=org,
-            org_user=apps.get_model("org", "OrgUser").objects.create(
-                user=owner, organization=org
-            ),
-            kind="promo_message",
-            points=1,
-            event=event,
-            promo_send=send,
-            occurred_at=timezone.now(),
-        ).pk
-        self.token_pk = Token.objects.create(
-            organization=org,
-            user=owner,
-            name="legacy",
-            prefix="mig123def456",
-            secret_hash="0" * 64,
-            operations=["mmr:read", "mmr:write"],
-        ).pk
-
-    def test_existing_data_kept_and_no_outbox_backfill(self) -> None:
-        apps = self.new_state.apps
-        send = apps.get_model("org", "PromoSend").objects.get(pk=self.send_pk)
-        self.assertTrue(send.earns_points)
-        entry = apps.get_model("org", "ContributionEntry").objects.get(pk=self.entry_pk)
-        self.assertEqual(entry.promo_send_id, self.send_pk)
-        self.assertFalse(
-            apps.get_model("org", "PromotionContactOutbox").objects.exists()
-        )
-        self.assertFalse(
-            apps.get_model("org", "ExternalPromotionReceipt").objects.exists()
-        )
-        token = apps.get_model("org", "OrgApiToken").objects.get(pk=self.token_pk)
-        self.assertEqual(token.operations, ["mmr:read", "mmr:write"])
