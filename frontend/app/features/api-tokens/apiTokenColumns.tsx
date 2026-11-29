@@ -198,8 +198,8 @@ export function makeApiTokenColumns({
         );
       },
       meta: {
-        headClassName: 'hidden w-32 md:table-cell',
-        cellClassName: 'hidden w-32 md:table-cell',
+        headClassName: 'hidden w-32 lg:table-cell',
+        cellClassName: 'hidden w-32 lg:table-cell',
       },
     },
     created: {
@@ -224,8 +224,8 @@ export function makeApiTokenColumns({
       ),
       cell: ({ row }) => relativeTime(row.original.last_used_at),
       meta: {
-        headClassName: 'hidden w-32 md:table-cell',
-        cellClassName: 'hidden w-32 text-muted-foreground md:table-cell',
+        headClassName: 'hidden w-32 xl:table-cell',
+        cellClassName: 'hidden w-32 text-muted-foreground xl:table-cell',
       },
     },
     status: {

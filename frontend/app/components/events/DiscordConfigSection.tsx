@@ -278,7 +278,7 @@ export interface DiscordConfigSectionProps<
    *  `isRepeater`; a one-off event inherits the series' setting instead of
    *  exposing its own toggle. */
   showNotifyNewEvents?: boolean;
-  /** What the Preview buttons build from; absent for org defaults. */
+  /** What the Preview buttons build from. */
   previewContext?: DiscordPreviewContext;
   /** Shows the signup-reminder DM. Defaults to `isRepeater`; org defaults
    *  pass it to edit the value new series inherit. */

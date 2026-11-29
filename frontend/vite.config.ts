@@ -1,7 +1,29 @@
 import { reactRouter } from '@react-router/dev/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
+
+// Vitest files under app/ import things the dev server never serves (vitest,
+// @testing-library, fixtures in backend/), so keep them out of its globs.
+const NOT_TESTS = ['!**/__tests__/**', '!**/*.test.*'];
+
+// nginx caches SSR HTML for 10 min (proxy_cache_valid). Dev-server HTML embeds
+// this server instance's React Router manifest version, so after a frontend
+// restart the cached page fails every /__manifest check and reloads in a loop.
+// Vite sets its own Cache-Control on modules and deps, so this only lands on
+// documents and other app responses.
+function noStoreDevResponses(): Plugin {
+  return {
+    name: 'draftforge:no-store-dev-responses',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((_req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        next();
+      });
+    },
+  };
+}
 
 // Note: `reactRouter()` no longer accepts a babel option in current versions;
 // React Compiler integration (babel-plugin-react-compiler) must be configured
@@ -9,7 +31,12 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 // babel plugin if reintroduced.
 
 export default defineConfig({
-  plugins: [tailwindcss(), reactRouter(), tsconfigPaths()],
+  plugins: [
+    noStoreDevResponses(),
+    tailwindcss(),
+    reactRouter(),
+    tsconfigPaths(),
+  ],
   build: {
     rollupOptions: {
       // Fewer, larger chunks; without this a cold load is ~60 requests, many single icons.
@@ -38,20 +65,20 @@ export default defineConfig({
         .map((h) => h.trim())
         .filter(Boolean),
     ],
-    // Don't watch Playwright artifact directories — they churn during
-    // test runs (HTML reports, traces, screenshots, videos) and Vite's
-    // file watcher fires HMR page-reloads on every write, invalidating
-    // the transform cache mid-flight. Long suite runs orphan dozens of
-    // module-transform requests this way and surface as random "page
-    // stuck on loader spinner" flakes (GH issue #214). Adding to both
-    // the chokidar-level `watch.ignored` and HMR's logical exclusion
-    // list belt-and-suspenders.
+    // Playwright writes reports, traces and videos here mid-run. Watching them
+    // reloaded Vite and orphaned module requests, stalling pages (#214).
     watch: {
       ignored: [
         '**/playwright-report/**',
         '**/test-results/**',
         '**/.playwright/**',
       ],
+      // Chokidar drops a second `change` for a file within 50ms of the first
+      // (no trailing emit), so an edit and a quick revert or `git checkout`
+      // leaves the first edit's transform cached until the next change.
+      // Waiting for the file to settle bypasses that throttle, at ~100ms of
+      // extra HMR latency.
+      awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 20 },
     },
     // HMR goes through nginx on the stack's published HTTPS port, not Vite's 3000.
     hmr: {
@@ -66,10 +93,20 @@ export default defineConfig({
         './app/root.tsx',
         './app/routes/*.tsx',
         './app/components/**/*.tsx',
+        ...NOT_TESTS,
       ],
     },
   },
   optimizeDeps: {
+    // React Router passes no scan entries, so without these the startup scan
+    // finds nothing and every dep outside `include` is discovered at runtime.
+    // The scanner follows the routes' lazy imports into pages/ and features/.
+    entries: [
+      'app/entry.client.tsx',
+      'app/root.tsx',
+      'app/routes/*.tsx',
+      ...NOT_TESTS,
+    ],
     // Pre-bundle these dependencies for faster cold starts
     // Anything missing here that a route imports gets discovered after the
     // initial crawl, and Vite then re-optimizes and bumps the ?v= hash on
@@ -107,7 +144,6 @@ export default defineConfig({
       'react-hook-form',
       '@hookform/resolvers',
       'zod',
-      'i18next',
       // UI components (Radix)
       '@radix-ui/react-dialog',
       '@radix-ui/react-dropdown-menu',

@@ -44,6 +44,7 @@ const compactNumberClasses =
 
 // hover:brightness-125 sets a filter, which makes the badge the bubble's
 // containing block; Badge's default overflow-hidden would then clip the bubble.
+// The bubble hangs off the badge corner by design, so it carries data-overhang.
 const rankAnchorClasses = 'relative overflow-visible';
 
 const getRankLabel = (rank: number): string => {
@@ -112,6 +113,7 @@ export const CarryBadge: React.FC<BadgeProps> = memo(
         >
           {!unranked && (
             <Badge
+              data-overhang
               className={cn(
                 '!bg-pos-carry-surface brightness-125',
                 forceCompact
@@ -189,6 +191,7 @@ export const MidBadge: React.FC<BadgeProps> = memo(
         >
           {!unranked && (
             <Badge
+              data-overhang
               className={cn(
                 '!bg-pos-mid-surface brightness-125',
                 forceCompact
@@ -264,6 +267,7 @@ export const OfflaneBadge: React.FC<BadgeProps> = memo(
         >
           {!unranked && (
             <Badge
+              data-overhang
               className={cn(
                 '!bg-pos-offlane-surface brightness-125',
                 forceCompact
@@ -341,6 +345,7 @@ export const SoftSupportBadge: React.FC<BadgeProps> = memo(
         >
           {!unranked && (
             <Badge
+              data-overhang
               className={cn(
                 '!bg-pos-soft-support-surface brightness-125',
                 forceCompact
@@ -419,6 +424,7 @@ export const HardSupportBadge: React.FC<BadgeProps> = memo(
         >
           {!unranked && (
             <Badge
+              data-overhang
               className={cn(
                 '!bg-pos-hard-support-surface brightness-125',
                 forceCompact
@@ -521,6 +527,7 @@ const PlaceholderBadge: React.FC<{
         )}
       >
         <Badge
+          data-overhang
           className={cn(
             '!bg-base-50/50',
             forceCompact
@@ -553,12 +560,10 @@ export const RolePositions: React.FC<RolePositionsProps> = ({
   const isResponsive = compact === undefined;
   const forceCompact = compact === true;
 
-  // Route user-wide positions through the gameType-aware selector over the
-  // list-populated entity adapter. Falls back to the passed user.positions when
-  // the selector returns undefined: off-Dota surfaces (currentGameType !== DOTA2),
-  // users not yet in the cache, or synthetic-user callers (unranked org-boolean
-  // strips) that supply positions inline and have no cached pk. unranked callers
-  // (org DotaProfile booleans) are never re-routed.
+  // Prefer the gameType-aware selector over the list-populated entity adapter;
+  // fall back to user.positions when it returns undefined (currentGameType !==
+  // DOTA2, user not cached, or a synthetic user with inline positions and no
+  // cached pk). unranked callers (org DotaProfile booleans) always use user.positions.
   const selected = usePlayerPositions(user?.pk ?? -1);
   const resolved = !unranked && selected ? selected : user?.positions;
   const resolvedUser = (

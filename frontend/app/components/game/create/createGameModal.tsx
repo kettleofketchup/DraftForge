@@ -9,6 +9,7 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import type { UserType } from '~/components/user/types';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 
 import { useUserStore } from '~/store/userStore';
 import { GameCreateForm } from './createForm';
@@ -19,6 +20,7 @@ export const GameCreateModal: React.FC<Props> = (props) => {
   const currentUser: UserType = useUserStore((state) => state.currentUser);
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const createOpener = useDialogOpener(open);
 
   const handleSubmit = async () => {
     // Form submission is handled by GameCreateForm internally
@@ -34,7 +36,11 @@ export const GameCreateModal: React.FC<Props> = (props) => {
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
-            <PrimaryButton size="lg" onClick={() => setOpen(true)}>
+            <PrimaryButton
+              size="lg"
+              {...createOpener()}
+              onClick={() => setOpen(true)}
+            >
               <PlusCircleIcon className="text-white" />
               Create Game
             </PrimaryButton>

@@ -47,6 +47,7 @@ export function PlayerStatsTable({
 
   return (
     <div
+      data-testid={`player-stats-${team}`}
       className={cn(
         'rounded-lg overflow-hidden',
         team === 'radiant' ? 'bg-radiant-surface/60' : 'bg-dire-surface/60',

@@ -149,6 +149,8 @@ Every context made through the project fixtures has `https://api.github.com/**` 
 GitHub's rate limit. The image hosts in `IMAGE_HOST_PATTERNS` (the `assets.kettle.sh`
 feature previews, ui-avatars, the Discord and Steam CDNs) get a local placeholder image,
 so no spec waits on a CDN. Import `test` from `../fixtures`, not `@playwright/test`, to get it.
+`openActivityHarness` also stubs this origin's `/external/**` paths, where the Activity's
+URL mappings send those images.
 
 Stubbed responses carry an `x-e2e-stub` header. `external-api-stubs.spec.ts` fails if
 the home page fetches anything from a third-party host without it; add the host to the

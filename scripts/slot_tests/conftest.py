@@ -8,13 +8,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.slot_tests._helpers import FakeHost  # noqa: E402
+from scripts.slot_tests._helpers import (  # noqa: E402
+    FakeHost,
+    unexpected_backend_entries,
+)
 
 
 @pytest.fixture(autouse=True)
 def _scrub_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for k in list(os.environ):
         if k.startswith(("DF_", "COMPOSE_")) or k in (
+            "CI",
             "GITHUB_ACTIONS",
             "RUNNER_TEMP",
             "GITHUB_WORKSPACE",
@@ -22,12 +26,19 @@ def _scrub_env(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.delenv(k)
 
 
+@pytest.fixture(autouse=True)
+def _systemd_user_dir(
+    _scrub_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DF_SYSTEMD_USER_DIR", str(tmp_path / "systemd-user"))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _backend_untouched() -> Iterator[None]:
     backend = ROOT / "backend"
     before = {p.name for p in backend.iterdir()}
     yield
-    added = {p.name for p in backend.iterdir()} - before
+    added = unexpected_backend_entries(before, {p.name for p in backend.iterdir()})
     assert not added, f"slot tests created files in the real backend/: {sorted(added)}"
 
 

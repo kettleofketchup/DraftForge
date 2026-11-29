@@ -9,6 +9,7 @@ import {
   SecondaryButton,
 } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
   useCloseGameLobby,
   useCreateGameLobby,
@@ -393,6 +394,9 @@ function StaffControls({
   const [confirmClose, setConfirmClose] = useState(false);
   const [confirmForce, setConfirmForce] = useState(false);
   const [confirmReplay, setConfirmReplay] = useState(false);
+  const closeOpener = useDialogOpener(confirmClose);
+  const forceOpener = useDialogOpener(confirmForce);
+  const replayOpener = useDialogOpener(confirmReplay);
 
   // The backend decides whether a lobby may be created; it also knows whether
   // a played match was for the game's current teams.
@@ -452,6 +456,7 @@ function StaffControls({
       {canReplay && (
         <SecondaryButton
           size="sm"
+          {...replayOpener()}
           onClick={() => setConfirmReplay(true)}
           disabled={create.isPending}
           data-testid="lobby-replay-btn"
@@ -497,6 +502,7 @@ function StaffControls({
       {joinable && (
         <SecondaryButton
           size="sm"
+          {...(active?.state === 'ready' ? {} : forceOpener())}
           onClick={() =>
             active?.state === 'ready'
               ? run(
@@ -520,6 +526,7 @@ function StaffControls({
       {pregame && (
         <DestructiveButton
           size="sm"
+          {...closeOpener()}
           onClick={() => setConfirmClose(true)}
           disabled={close.isPending}
           data-testid="lobby-close-btn"
