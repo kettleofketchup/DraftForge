@@ -38,7 +38,7 @@ export function DotaMatchStatsModal({
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className={DIALOG_CSS}>
-        <ScrollArea className={SCROLLAREA_CSS}>
+        <ScrollArea className={cn(SCROLLAREA_CSS, 'scroll-gutter')}>
           <DialogHeader>
             <DialogTitle className="sr-only">Match Statistics</DialogTitle>
             <DialogDescription className="sr-only">

@@ -280,7 +280,7 @@ export function MatchStatsModal({
                 <div className="flex gap-2">
                   <SecondaryButton
                     className={cn(
-                      'flex-1',
+                      'h-auto min-h-9 flex-1 whitespace-normal',
                       lobbyWinnerSlot === 'radiant' && 'ring-2 ring-warning',
                     )}
                     onClick={() => handleSetWinner('radiant')}
@@ -298,7 +298,7 @@ export function MatchStatsModal({
                   </SecondaryButton>
                   <SecondaryButton
                     className={cn(
-                      'flex-1',
+                      'h-auto min-h-9 flex-1 whitespace-normal',
                       lobbyWinnerSlot === 'dire' && 'ring-2 ring-warning',
                     )}
                     onClick={() => handleSetWinner('dire')}
