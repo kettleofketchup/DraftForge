@@ -156,8 +156,9 @@ current states again. Each correction adds a new version; earlier versions stay 
 history. Corrections:
 
 - need tournament staff; a captain's roster permissions are not enough;
-- are refused with **The lineup changed** (`409 stale_lineup_version`) if someone else
-  changed the lineup since it was loaded, and the dialog reloads the current version;
+- are refused (`409 stale_lineup_version`) if someone else changed the lineup since it
+  was loaded; the dialog says "This lineup changed since you opened it", reloads the
+  current version and asks staff to review it and submit again;
 - need the result cleared first when they change a team (`lineup_result_must_be_unset`);
 - are refused (`lineup_active_lobby`) while an open lobby already past its pregame
   stage uses the old lineup; close the lobby first;
