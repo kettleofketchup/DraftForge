@@ -10,6 +10,11 @@ import { Card, CardContent } from '~/components/ui/card';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { cn } from '~/lib/utils';
+import {
+  leagueSideDisplay,
+  leagueWinner,
+  type LeagueSideDisplay,
+} from './leagueMatchDisplay';
 import type { LeagueMatchType } from './schemas';
 
 interface Props {
@@ -19,9 +24,10 @@ interface Props {
 export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
   const [showStats, setShowStats] = useState(false);
 
-  const radiantWon = match.winning_team === match.radiant_team;
-  const direWon = match.winning_team === match.dire_team;
-  const hasResult = match.winning_team !== null;
+  const winner = leagueWinner(match);
+  const radiantWon = winner === 'radiant';
+  const direWon = winner === 'dire';
+  const hasResult = match.winning_team !== null || winner !== null;
   const hasSteamLink = !!match.gameid;
 
   return (
@@ -61,21 +67,10 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
                 radiantWon && 'ring-2 ring-radiant rounded-lg p-2',
               )}
             >
-              {match.radiant_captain ? (
-                <PlayerPopover player={match.radiant_captain}>
-                  <div className="flex items-center gap-2 cursor-pointer">
-                    <UserAvatar user={match.radiant_captain} size="lg" />
-                    <div>
-                      <p className="font-medium text-radiant">
-                        {DisplayName(match.radiant_captain)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">Radiant</p>
-                    </div>
-                  </div>
-                </PlayerPopover>
-              ) : (
-                <div className="text-muted-foreground">TBD</div>
-              )}
+              <LeagueSide
+                side={leagueSideDisplay(match, 'radiant')}
+                slot="radiant"
+              />
             </div>
 
             {/* VS / Score */}
@@ -108,21 +103,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
                 direWon && 'ring-2 ring-dire rounded-lg p-2',
               )}
             >
-              {match.dire_captain ? (
-                <PlayerPopover player={match.dire_captain}>
-                  <div className="flex items-center gap-2 cursor-pointer">
-                    <div className="text-right">
-                      <p className="font-medium text-dire">
-                        {DisplayName(match.dire_captain)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">Dire</p>
-                    </div>
-                    <UserAvatar user={match.dire_captain} size="lg" />
-                  </div>
-                </PlayerPopover>
-              ) : (
-                <div className="text-muted-foreground">TBD</div>
-              )}
+              <LeagueSide side={leagueSideDisplay(match, 'dire')} slot="dire" />
             </div>
           </div>
 
@@ -160,3 +141,56 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
     </>
   );
 };
+
+const EMPTY_LABELS: Record<'bye' | 'unavailable' | 'tbd', string> = {
+  bye: 'Bye',
+  unavailable: 'Recorded team not public',
+  tbd: 'TBD',
+};
+
+function LeagueSide({
+  side,
+  slot,
+}: {
+  side: LeagueSideDisplay;
+  slot: 'radiant' | 'dire';
+}) {
+  const isDire = slot === 'dire';
+  const colour = isDire ? 'text-dire' : 'text-radiant';
+  const sideLabel = isDire ? 'Dire' : 'Radiant';
+  if (side.mode === 'person') {
+    return (
+      <PlayerPopover player={side.user}>
+        <div
+          className="flex items-center gap-2 cursor-pointer"
+          data-testid={`league-match-${slot}`}
+        >
+          {!isDire && <UserAvatar user={side.user} size="lg" />}
+          <div className={cn(isDire && 'text-right')}>
+            <p className={cn('font-medium', colour)}>
+              {DisplayName(side.user)}
+            </p>
+            <p className="text-xs text-muted-foreground">{sideLabel}</p>
+          </div>
+          {isDire && <UserAvatar user={side.user} size="lg" />}
+        </div>
+      </PlayerPopover>
+    );
+  }
+  if (side.mode === 'team') {
+    return (
+      <div
+        className={cn(isDire && 'text-right')}
+        data-testid={`league-match-${slot}`}
+      >
+        <p className={cn('font-medium', colour)}>{side.teamName}</p>
+        <p className="text-xs text-muted-foreground">{sideLabel}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="text-muted-foreground" data-testid={`league-match-${slot}`}>
+      {EMPTY_LABELS[side.mode]}
+    </div>
+  );
+}

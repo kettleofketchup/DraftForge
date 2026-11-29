@@ -85,12 +85,16 @@ def serialize_revisions(
     can_read: Reader,
     can_manage: Reader,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
-    """Revision envelopes plus the readable states and people they reference."""
+    """Revision envelopes plus the readable states and people they reference,
+    including the actor of each revision the viewer may manage."""
     states: dict[str, TeamState] = {}
+    actor_ids: set[int] = set()
     for revision in revisions:
         for state in (revision.radiant_state, revision.dire_state):
             if can_read(state.scope):
                 states[str(state.pk)] = state
+        if revision.actor_id is not None and can_manage(revision.scope):
+            actor_ids.add(revision.actor_id)
     ordered = [states[key] for key in sorted(states)]
     return (
         [
@@ -98,7 +102,7 @@ def serialize_revisions(
             for revision in revisions
         ],
         {str(state.pk): state_envelope(state) for state in ordered},
-        hydrate_people(state_person_ids(ordered)),
+        hydrate_people(state_person_ids(ordered) | actor_ids),
     )
 
 

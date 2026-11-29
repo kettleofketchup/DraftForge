@@ -9,6 +9,7 @@ import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   GAME,
+  bracketMatch,
   liveNorth,
   liveSouth,
   revId,
@@ -90,6 +91,18 @@ function Harness() {
 
 let qc: QueryClient;
 
+function providers(url: string) {
+  return ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[url]}>
+      <QueryClientProvider client={qc}>
+        <TooltipProvider>
+          <SharedPopoverProvider>{children}</SharedPopoverProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+}
+
 function renderAt(url: string) {
   const Providers = ({ children }: { children: ReactNode }) => (
     <MemoryRouter initialEntries={[url]}>
@@ -128,6 +141,56 @@ beforeEach(() => {
 });
 
 describe('MatchStatsModal pinned lineup', () => {
+  it('keeps the series score on a pinned completed game', async () => {
+    const match = bracketMatch({
+      status: 'completed',
+      radiantScore: 2,
+      direScore: 1,
+    });
+    render(<MatchStatsModal match={match} isOpen onClose={() => {}} />, {
+      wrapper: providers('/tournament/5/bracket/match/41'),
+    });
+    expect(
+      within(screen.getByTestId('lineup-side-radiant')).getByTestId(
+        'lineup-side-score',
+      ),
+    ).toHaveTextContent('2');
+    await waitFor(() =>
+      expect(screen.getByTestId('lineup-side-radiant')).toHaveAttribute(
+        'data-team-view',
+        'pinned',
+      ),
+    );
+    expect(
+      within(screen.getByTestId('lineup-side-radiant')).getByTestId(
+        'lineup-side-score',
+      ),
+    ).toHaveTextContent('2');
+    expect(
+      within(screen.getByTestId('lineup-side-dire')).getByTestId(
+        'lineup-side-score',
+      ),
+    ).toHaveTextContent('1');
+  });
+
+  it('hides the earlier-version banner when the active revision is deep-linked', async () => {
+    renderAt(`/tournament/5/bracket/match/41?lineup_revision=${revId(2)}`);
+    await waitFor(() =>
+      expect(screen.getByTestId('lineup-side-radiant')).toHaveAttribute(
+        'data-team-view',
+        'pinned',
+      ),
+    );
+    expect(screen.queryByTestId('lineup-selected-banner')).toBeNull();
+  });
+
+  it('names the selected earlier version, its kind and time', async () => {
+    renderAt(`/tournament/5/bracket/match/41?lineup_revision=${revId(1)}`);
+    const banner = await screen.findByTestId('lineup-selected-banner');
+    await waitFor(() => expect(banner).toHaveTextContent('Viewing lineup v1'));
+    expect(banner).toHaveTextContent('Locked by staff');
+  });
+
   it('shows recorded sides while result buttons act on live teams', async () => {
     canManage.value = true;
     renderAt('/tournament/5/bracket/match/41');

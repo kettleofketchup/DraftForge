@@ -4,19 +4,28 @@ import { toast } from 'sonner';
 import type { BracketMatch } from '~/components/bracket/types';
 import type { TeamType } from '~/components/tournament/types';
 import { Badge } from '~/components/ui/badge';
+import { Button } from '~/components/ui/button';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
+import { DisplayName } from '~/components/user/avatar';
+import type { TeamStatePeople } from '~/features/team-states/schemas';
 import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
+import { useBracketStore } from '~/store/bracketStore';
 import { useUserStore } from '~/store/userStore';
 import { lineupError } from './api';
 import { GameLineupCorrectionDialog } from './GameLineupCorrectionDialog';
 import { useGameLineupHistory, useLockLineup } from './queries';
-import { LINEUP_KIND_LABELS, lineupStatus } from './selection';
+import { LINEUP_KIND_LABELS, lineupStatus, type LineupView } from './selection';
 
 const log = getLogger('game-lineups:panel');
 
 function formatRecordedAt(value: string): string {
   return new Date(value).toLocaleString();
+}
+
+function actorLabel(actorId: number, people: TeamStatePeople): string {
+  const person = people[String(actorId)];
+  return person?.available ? DisplayName(person) : `Player #${actorId}`;
 }
 
 interface HistoryProps {
@@ -64,13 +73,13 @@ export function GameLineupHistory({
             (selectedRevisionId == null && isActive);
           return (
             <li key={revision.id}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => onSelect(revision.id)}
                 aria-current={isSelected ? 'true' : undefined}
                 data-testid={`lineup-version-${revision.id}`}
                 className={cn(
-                  'flex w-full min-h-11 flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60',
+                  'h-auto w-full min-h-11 flex-col items-start gap-0.5 whitespace-normal border px-3 py-2 text-left font-normal',
                   isSelected ? 'border-primary bg-primary/10' : 'border-border',
                 )}
               >
@@ -82,12 +91,20 @@ export function GameLineupHistory({
                 <span className="text-xs text-muted-foreground">
                   {formatRecordedAt(revision.recorded_at)}
                 </span>
+                {revision.actor_id != null ? (
+                  <span
+                    className="text-xs text-muted-foreground"
+                    data-testid="lineup-version-actor"
+                  >
+                    By {actorLabel(revision.actor_id, data.people)}
+                  </span>
+                ) : null}
                 {revision.reason ? (
                   <span className="text-xs text-muted-foreground">
                     Reason: {revision.reason}
                   </span>
                 ) : null}
-              </button>
+              </Button>
             </li>
           );
         })}
@@ -123,6 +140,7 @@ interface PanelProps {
   selectedRevisionId: string | null;
   onSelect: (revisionId: string | null) => void;
   teams: TeamType[];
+  view?: LineupView;
 }
 
 /** Lineup status, version history and staff lock/correction for one game. */
@@ -133,8 +151,10 @@ export function GameLineupPanel({
   selectedRevisionId,
   onSelect,
   teams,
+  view,
 }: PanelProps) {
   const tournamentId = useUserStore((s) => s.tournament?.pk ?? null);
+  const bracketDirty = useBracketStore((s) => s.isDirty);
   const [showHistory, setShowHistory] = useState(selectedRevisionId != null);
   const [showCorrection, setShowCorrection] = useState(false);
   const gameId = match.gameId;
@@ -145,6 +165,17 @@ export function GameLineupPanel({
   );
   const staff = canManage && !embedded && gameId != null;
   const version = match.lineup?.version ?? 0;
+  const liveRadiant = match.liveTeamIds?.radiant ?? match.radiantTeam?.pk;
+  const liveDire = match.liveTeamIds?.dire ?? match.direTeam?.pk;
+  const canCorrect =
+    staff &&
+    liveRadiant != null &&
+    liveDire != null &&
+    (status.key === 'locked' || status.key === 'unknown');
+  const selected =
+    view?.mode === 'pinned' && !view.isActive ? view.revision : null;
+  const showSelectionBanner =
+    selectedRevisionId != null && !(view?.mode === 'pinned' && view.isActive);
 
   const handleLock = () => {
     if (gameId == null) return;
@@ -180,17 +211,22 @@ export function GameLineupPanel({
         </Badge>
         {status.key === 'unknown' && (
           <span className="text-xs text-muted-foreground">
-            Teams below are current, not as played.
+            Teams shown are current, not as played.
           </span>
         )}
       </div>
 
-      {selectedRevisionId && (
+      {showSelectionBanner && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-2 rounded bg-warning/10 px-3 py-2 text-sm text-warning"
+          data-testid="lineup-selected-banner"
         >
-          <span>Viewing an earlier recorded lineup version.</span>
+          <span>
+            {selected
+              ? `Viewing lineup v${selected.version} · ${LINEUP_KIND_LABELS[selected.kind]} · ${formatRecordedAt(selected.recorded_at)}`
+              : 'Viewing a selected lineup version.'}
+          </span>
           <SecondaryButton
             size="sm"
             onClick={() => onSelect(null)}
@@ -206,14 +242,19 @@ export function GameLineupPanel({
           <PrimaryButton
             size="sm"
             onClick={handleLock}
-            disabled={lock.isPending}
+            disabled={lock.isPending || bracketDirty}
+            title={
+              bracketDirty
+                ? 'Save or discard bracket edits before locking the lineup'
+                : undefined
+            }
             data-testid="lineup-lock-btn"
           >
             <Lock className="size-4 mr-1" />
             Lock lineup
           </PrimaryButton>
         )}
-        {staff && status.key !== 'preview' && (
+        {canCorrect && (
           <SecondaryButton
             size="sm"
             onClick={() => setShowCorrection(true)}
@@ -238,22 +279,22 @@ export function GameLineupPanel({
 
       {showHistory && gameId != null && (
         <GameLineupHistory
+          key={gameId}
           gameId={gameId}
           selectedRevisionId={selectedRevisionId}
           onSelect={onSelect}
         />
       )}
 
-      {staff && gameId != null && (
+      {canCorrect && gameId != null && (
         <GameLineupCorrectionDialog
           open={showCorrection}
           onOpenChange={setShowCorrection}
           gameId={gameId}
           tournamentId={tournamentId}
-          expectedVersion={version}
           teams={teams}
-          radiantTeamId={match.liveTeamIds?.radiant ?? match.radiantTeam?.pk}
-          direTeamId={match.liveTeamIds?.dire ?? match.direTeam?.pk}
+          radiantTeamId={liveRadiant}
+          direTeamId={liveDire}
           onCorrected={() => {
             onSelect(null);
             toast.success('Lineup correction recorded');

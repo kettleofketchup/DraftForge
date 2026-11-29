@@ -5,7 +5,15 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameLineupCorrectionDialog } from '../GameLineupCorrectionDialog';
 import { gameLineupKeys } from '../queries';
-import { GAME, TOURNAMENT, liveNorth, liveSouth, revision } from './fixtures';
+import {
+  GAME,
+  TOURNAMENT,
+  historyPage,
+  liveNorth,
+  liveSouth,
+  revId,
+  revision,
+} from './fixtures';
 
 const axiosMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('~/components/api/axios', () => ({
@@ -27,7 +35,6 @@ function renderDialog(onCorrected = vi.fn()) {
       onOpenChange={vi.fn()}
       gameId={GAME}
       tournamentId={TOURNAMENT}
-      expectedVersion={2}
       teams={[liveNorth, liveSouth]}
       radiantTeamId={1}
       direTeamId={2}
@@ -40,6 +47,8 @@ function renderDialog(onCorrected = vi.fn()) {
 
 const submit = () => screen.getByTestId('lineup-correction-submit');
 
+let activeVersion = 2;
+
 function fillValid() {
   fireEvent.change(screen.getByTestId('lineup-correction-reason'), {
     target: { value: 'Stand-in played for North' },
@@ -49,12 +58,21 @@ function fillValid() {
 
 beforeEach(() => {
   axiosMock.post.mockReset();
+  activeVersion = 2;
+  axiosMock.get.mockReset();
+  axiosMock.get.mockImplementation(async () => ({
+    data: historyPage([revision(activeVersion)], {
+      active_revision_id: revId(activeVersion),
+      active_version: activeVersion,
+    }),
+  }));
 });
 
 describe('GameLineupCorrectionDialog', () => {
-  it('requires a nonblank reason and confirmation', () => {
+  it('requires a nonblank reason and confirmation', async () => {
     renderDialog();
     expect(submit()).toBeDisabled();
+    await waitFor(() => expect(axiosMock.get).toHaveBeenCalled());
     fireEvent.change(screen.getByTestId('lineup-correction-reason'), {
       target: { value: '   ' },
     });
@@ -63,7 +81,7 @@ describe('GameLineupCorrectionDialog', () => {
     fireEvent.change(screen.getByTestId('lineup-correction-reason'), {
       target: { value: 'Stand-in played' },
     });
-    expect(submit()).toBeEnabled();
+    await waitFor(() => expect(submit()).toBeEnabled());
   });
 
   it('posts the expected version and team ids, never state ids', async () => {
@@ -73,6 +91,7 @@ describe('GameLineupCorrectionDialog', () => {
     });
     renderDialog(onCorrected);
     fillValid();
+    await waitFor(() => expect(submit()).toBeEnabled());
     fireEvent.click(submit());
     await waitFor(() => expect(onCorrected).toHaveBeenCalled());
     expect(axiosMock.post).toHaveBeenCalledWith(
@@ -90,6 +109,7 @@ describe('GameLineupCorrectionDialog', () => {
     axiosMock.post.mockReturnValue(new Promise(() => {}));
     renderDialog();
     fillValid();
+    await waitFor(() => expect(submit()).toBeEnabled());
     fireEvent.click(submit());
     await waitFor(() => expect(submit()).toBeDisabled());
   });
@@ -107,6 +127,7 @@ describe('GameLineupCorrectionDialog', () => {
     const onCorrected = vi.fn();
     const { invalidate } = renderDialog(onCorrected);
     fillValid();
+    await waitFor(() => expect(submit()).toBeEnabled());
     fireEvent.click(submit());
     expect(
       await screen.findByTestId('lineup-correction-error'),
@@ -136,9 +157,38 @@ describe('GameLineupCorrectionDialog', () => {
     );
     renderDialog();
     fillValid();
+    await waitFor(() => expect(submit()).toBeEnabled());
     fireEvent.click(submit());
     expect(
       await screen.findByTestId('lineup-correction-error'),
     ).toHaveTextContent('Clear this game result');
+  });
+
+  it('resubmits a conflicted correction with the reloaded version', async () => {
+    const conflict = Object.assign(new Error('conflict'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: { error: 'stale', code: 'stale_lineup_version' },
+      },
+    });
+    axiosMock.post.mockRejectedValueOnce(conflict).mockResolvedValueOnce({
+      data: { lineup: revision(4), game: undefined },
+    });
+    renderDialog();
+    fillValid();
+    await waitFor(() => expect(submit()).toBeEnabled());
+    activeVersion = 3;
+    fireEvent.click(submit());
+    await screen.findByTestId('lineup-correction-error');
+    await waitFor(() => expect(submit()).toBeEnabled());
+    fireEvent.click(submit());
+    await waitFor(() => expect(axiosMock.post).toHaveBeenCalledTimes(2));
+    expect(axiosMock.post.mock.calls[0][1]).toMatchObject({
+      expected_version: 2,
+    });
+    expect(axiosMock.post.mock.calls[1][1]).toMatchObject({
+      expected_version: 3,
+    });
   });
 });

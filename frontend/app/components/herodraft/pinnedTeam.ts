@@ -14,7 +14,16 @@ export function displayCaptain(team: DraftTeam | null | undefined): Captain {
   const pinned = team.pinned_captain_id;
   if (pinned == null) return null;
   if (team.captain?.pk === pinned) return team.captain;
-  return team.members.find((m) => m.pk === pinned) ?? null;
+  return displayMembers(team).find((m) => m.pk === pinned) ?? null;
+}
+
+/** The roster to display: the pinned lineup when recorded, else today's members. */
+export function displayMembers(
+  team: DraftTeam | null | undefined,
+): NonNullable<Captain>[] {
+  if (!team) return [];
+  if (team.team_state_id == null) return team.members;
+  return team.pinned_members ?? [];
 }
 
 export function draftTeamLabel(team: DraftTeam | null | undefined): string {

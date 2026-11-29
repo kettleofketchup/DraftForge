@@ -26,10 +26,12 @@ export const DraftTeamSchema = z.object({
   reserve_time_remaining: z.number(), // milliseconds
   is_ready: z.boolean(),
   is_connected: z.boolean(),
-  // Set when the game's lineup is pinned; team_name and members then show it.
+  // Set when the game's lineup is pinned; team_name and pinned_members show
+  // it. captain and members stay live for turn and permission checks.
   team_state_id: z.uuid().nullable().optional(),
   pinned_captain_id: z.number().nullable().optional(),
   pinned_member_ids: z.array(z.number()).nullable().optional(),
+  pinned_members: z.array(DraftTeamCaptainSchema).nullable().optional(),
 });
 
 export const HeroDraftRoundSchema = z.object({

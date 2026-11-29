@@ -295,12 +295,14 @@ export function MatchStatsModal({
 
           {match.gameId != null && (
             <GameLineupPanel
+              key={match.gameId}
               match={match}
               canManage={canManage}
               embedded={embedded}
               selectedRevisionId={lineupSelection.selectedRevisionId}
               onSelect={lineupSelection.select}
               teams={tournament?.teams ?? []}
+              view={lineupView}
             />
           )}
 
@@ -582,6 +584,7 @@ function LineupSideCard({
       <PinnedTeamCard
         state={view[slot]}
         slot={slot}
+        score={score}
         isWinner={view.winnerSide === slot}
         label={label}
       />
@@ -600,18 +603,39 @@ function LineupSideCard({
       <div className="h-12 w-12 rounded-full bg-muted mx-auto mb-2" />
       <p className="text-sm text-muted-foreground">{message}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
+      <MatchScore score={score} isWinner={false} />
     </div>
+  );
+}
+
+function MatchScore({
+  score,
+  isWinner,
+}: {
+  score: number | undefined;
+  isWinner: boolean;
+}) {
+  if (score === undefined) return null;
+  return (
+    <p
+      className={cn('text-2xl font-bold mt-1', isWinner && 'text-success')}
+      data-testid="lineup-side-score"
+    >
+      {score}
+    </p>
   );
 }
 
 function PinnedTeamCard({
   state,
   slot,
+  score,
   isWinner,
   label,
 }: {
   state: TeamState;
   slot: 'radiant' | 'dire';
+  score: number | undefined;
   isWinner: boolean;
   label: string;
 }) {
@@ -649,6 +673,7 @@ function PinnedTeamCard({
         {pinnedTeamName(team)}
       </p>
       <p className="text-xs text-muted-foreground">{label} · recorded</p>
+      <MatchScore score={score} isWinner={isWinner} />
       {isWinner && (
         <span className="text-xs sm:text-sm text-success">Winner</span>
       )}
@@ -698,13 +723,7 @@ function TeamCard({ team, score, isWinner, label }: TeamCardProps) {
         {displayName}
       </p>
       <p className="text-xs text-muted-foreground">{label}</p>
-      {score !== undefined && (
-        <p
-          className={cn('text-2xl font-bold mt-1', isWinner && 'text-success')}
-        >
-          {score}
-        </p>
-      )}
+      <MatchScore score={score} isWinner={isWinner} />
       {isWinner && (
         <span className="text-xs sm:text-sm text-success">Winner</span>
       )}

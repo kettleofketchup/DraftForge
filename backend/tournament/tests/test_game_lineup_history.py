@@ -79,9 +79,13 @@ class GameLineupHistoryTests(TestCase):
         body = self.get("history/", self.a_staff).json()
         self.assertEqual(body["revisions"][0]["reason"], "Roster changed before start")
         self.assertEqual(body["revisions"][0]["actor_id"], self.a_staff.pk)
+        self.assertEqual(
+            body["people"][str(self.a_staff.pk)]["username"], self.a_staff.username
+        )
         public = self.get("history/").json()
         self.assertNotIn("reason", public["revisions"][0])
         self.assertNotIn("actor_id", public["revisions"][0])
+        self.assertNotIn(str(self.a_staff.pk), public["people"])
 
     def test_cursor_pagination_is_bound_to_the_game(self) -> None:
         first = self.get("history/?limit=1").json()

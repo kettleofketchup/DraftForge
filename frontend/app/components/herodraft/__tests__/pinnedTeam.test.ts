@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayCaptain, draftTeamLabel } from '../pinnedTeam';
+import { displayCaptain, displayMembers, draftTeamLabel } from '../pinnedTeam';
 import type { DraftTeam } from '../types';
 
 const person = (pk: number, username: string) => ({
@@ -34,9 +34,12 @@ describe('hero draft pinned display', () => {
     const pinned = team({
       team_state_id: '6f1c1c84-5b5e-4f4e-9a65-6f0a8f1f2c01',
       pinned_captain_id: 2,
+      members: [person(4, 'member')],
+      pinned_members: [person(2, 'captain_at_lock'), person(4, 'member')],
     });
     expect(displayCaptain(pinned)?.pk).toBe(2);
     expect(draftTeamLabel(pinned)).toBe('captain_at_lock');
+    expect(displayMembers(pinned).map((m) => m.pk)).toEqual([2, 4]);
   });
 
   it('falls back to the recorded team name when the captain is not hydrated', () => {

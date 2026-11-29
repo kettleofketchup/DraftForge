@@ -11,12 +11,15 @@ import {
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useBracketStore } from '~/store/bracketStore';
 import { GameLineupHistory, GameLineupPanel } from '../GameLineupHistory';
 import { useLineupRevisionSelection, useLineupView } from '../queries';
 import {
   GAME,
   bracketMatch,
   historyPage,
+  people,
+  person,
   revId,
   revision,
   revisionDetail,
@@ -57,7 +60,10 @@ describe('GameLineupHistory', () => {
         return {
           data: historyPage(
             [revision(2, { actor_id: 4, reason: 'Wrong side recorded' })],
-            { next_cursor: 'older' },
+            {
+              next_cursor: 'older',
+              people: { ...people, '4': person(4, 'staff_corrector') },
+            },
           ),
         };
       },
@@ -80,6 +86,9 @@ describe('GameLineupHistory', () => {
     expect(active).toHaveTextContent('v2');
     expect(active).toHaveTextContent('Active');
     expect(screen.getByText(/Wrong side recorded/)).toBeInTheDocument();
+    expect(screen.getByTestId('lineup-version-actor')).toHaveTextContent(
+      'staff_corrector',
+    );
 
     fireEvent.click(screen.getByTestId('lineup-history-older'));
     const old = await screen.findByTestId(`lineup-version-${revId(1)}`);
@@ -108,6 +117,7 @@ describe('GameLineupHistory', () => {
     );
     await screen.findByTestId(`lineup-version-${revId(1)}`);
     expect(screen.queryByText(/Reason/)).toBeNull();
+    expect(screen.queryByTestId('lineup-version-actor')).toBeNull();
     expect(screen.getByTestId(`lineup-version-${revId(1)}`)).toHaveAttribute(
       'aria-current',
       'true',
@@ -272,6 +282,81 @@ describe('GameLineupPanel', () => {
         { expected_version: 0 },
       ),
     );
+  });
+
+  it('offers no correction for a bye or a game awaiting teams', () => {
+    const { unmount } = panel({
+      canManage: true,
+      match: bracketMatch({
+        direTeam: undefined,
+        liveTeamIds: { radiant: 1, dire: null, winning: null },
+        lineup: summary({
+          status: 'no_complete_lineup',
+          available: false,
+          active_revision_id: null,
+        }) as never,
+      }),
+    });
+    expect(screen.queryByTestId('lineup-correct-btn')).toBeNull();
+    unmount();
+    panel({
+      canManage: true,
+      match: bracketMatch({
+        direTeam: undefined,
+        liveTeamIds: { radiant: 1, dire: null, winning: null },
+        lineup: summary({
+          status: 'live_preview',
+          version: 0,
+          available: false,
+          active_revision_id: null,
+          radiant: null,
+          dire: null,
+        }) as never,
+      }),
+    });
+    expect(screen.getByTestId('lineup-status')).toHaveAttribute(
+      'data-lineup-status',
+      'awaiting_teams',
+    );
+    expect(screen.queryByTestId('lineup-correct-btn')).toBeNull();
+    expect(screen.queryByTestId('lineup-lock-btn')).toBeNull();
+  });
+
+  it('holds the lock while the bracket has unsaved edits', () => {
+    useBracketStore.setState({ isDirty: true });
+    try {
+      panel({
+        canManage: true,
+        match: bracketMatch({
+          lineup: summary({
+            status: 'live_preview',
+            version: 0,
+            available: false,
+            active_revision_id: null,
+            radiant: null,
+            dire: null,
+          }) as never,
+        }),
+      });
+      expect(screen.getByTestId('lineup-lock-btn')).toBeDisabled();
+    } finally {
+      useBracketStore.setState({ isDirty: false });
+    }
+  });
+
+  it('describes the unknown lineup without pointing at the cards', () => {
+    panel({
+      match: bracketMatch({
+        lineup: summary({
+          status: 'unknown_pre_rollout',
+          available: false,
+          active_revision_id: null,
+        }) as never,
+      }),
+    });
+    expect(
+      screen.getByText('Teams shown are current, not as played.'),
+    ).toBeInTheDocument();
   });
 
   it('hides controls in the embedded bracket', () => {

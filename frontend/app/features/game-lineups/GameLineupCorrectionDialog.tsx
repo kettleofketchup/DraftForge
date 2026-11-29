@@ -21,7 +21,11 @@ import { Textarea } from '~/components/ui/textarea';
 import { DisplayName } from '~/components/user/avatar';
 import { getLogger } from '~/lib/logger';
 import { lineupError } from './api';
-import { invalidateLineup, useCorrectLineup } from './queries';
+import {
+  invalidateLineup,
+  useCorrectLineup,
+  useGameLineupHistory,
+} from './queries';
 
 const log = getLogger('game-lineups:correction');
 
@@ -32,7 +36,6 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   gameId: number;
   tournamentId: number | null | undefined;
-  expectedVersion: number;
   teams: TeamType[];
   radiantTeamId: number | null | undefined;
   direTeamId: number | null | undefined;
@@ -52,7 +55,6 @@ export function GameLineupCorrectionDialog({
   onOpenChange,
   gameId,
   tournamentId,
-  expectedVersion,
   teams,
   radiantTeamId,
   direTeamId,
@@ -60,6 +62,11 @@ export function GameLineupCorrectionDialog({
 }: Props) {
   const client = useQueryClient();
   const correct = useCorrectLineup(gameId, tournamentId);
+  // The bracket store keeps unsaved edits and skips refetches, so the
+  // expected version comes from a fresh history read.
+  const current = useGameLineupHistory(gameId, null, open);
+  const expectedVersion = current.data?.active_version ?? 0;
+  const versionReady = current.isSuccess && !current.isFetching;
   const [radiant, setRadiant] = useState<number | null>(radiantTeamId ?? null);
   const [dire, setDire] = useState<number | null>(direTeamId ?? null);
   const [reason, setReason] = useState('');
@@ -79,6 +86,7 @@ export function GameLineupCorrectionDialog({
     (t): t is TeamType & { pk: number } => t.pk != null,
   );
   const valid =
+    versionReady &&
     reason.trim().length > 0 &&
     confirmed &&
     radiant != null &&
