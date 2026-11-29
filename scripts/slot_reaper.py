@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import re
+import shutil
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
@@ -13,9 +15,15 @@ from scripts.slots import (
     REAL_HOST,
     REAPER_SERVICE,
     REAPER_TIMER,
+    SLOT_COUNT,
     Host,
     SlotError,
+    _read_reservation,
+    atomic_write,
     check_root,
+    is_ci,
+    registry_dir,
+    systemd_user_dir,
 )
 
 UNIT_ENV_ALLOW: Final = (
@@ -26,6 +34,10 @@ UNIT_ENV_ALLOW: Final = (
 )
 SAFE_PATH_RE: Final = re.compile(r"^[A-Za-z0-9._/@+-]+$")
 VERBS: Final = ("render", "install", "uninstall", "status")
+NO_SYSTEMD: Final = (
+    "systemd user manager not available; the slot reaper timer needs "
+    "systemctl --user (no cron fallback)"
+)
 
 HOST: Host = REAL_HOST
 
@@ -100,6 +112,148 @@ def render_units(root: Path, host: Host, environ: Mapping[str, str]) -> dict[str
     return {REAPER_SERVICE: render_service(main, env), REAPER_TIMER: render_timer()}
 
 
+def smoke_argv(main: Path, env: Mapping[str, str], cmd: list[str]) -> list[str]:
+    return [
+        "systemd-run",
+        "--user",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--quiet",
+        "-p",
+        f"WorkingDirectory={main}",
+        *[f"--setenv={k}={v}" for k, v in env.items()],
+        *cmd,
+    ]
+
+
+def _first_line(rc: int, out: str) -> str:
+    return next((ln.strip() for ln in out.splitlines() if ln.strip()), f"exit {rc}")
+
+
+def _warn(msg: str) -> None:
+    print(f"warning: {msg}", file=sys.stderr)
+
+
+def _require_systemd(host: Host, which: Callable[[str], str | None]) -> None:
+    if which("systemctl") is None:
+        raise SlotError(NO_SYSTEMD)
+    rc, _ = host.run(["systemctl", "--user", "show-environment"], {}, True)
+    if rc != 0:
+        raise SlotError(NO_SYSTEMD)
+
+
+def _check_shell_engine(root: Path, host: Host, environ: Mapping[str, str]) -> str:
+    engine = host.engine_id()
+    if not environ.get("DOCKER_HOST"):
+        rc, out = host.run(["docker", "context", "show"], {}, True)
+        context = out.strip()
+        if rc == 0 and context and context != "default":
+            raise SlotError(
+                f"DOCKER_HOST is unset but the active docker context is {context}; "
+                "export DOCKER_HOST so the timer reaches the same engine"
+            )
+    if not host.all_df_containers():
+        reg = registry_dir(root, host)
+        reserved = sum(_read_reservation(reg, n) is not None for n in range(SLOT_COUNT))
+        if reserved >= 2:
+            _warn(
+                f"docker here shows no df containers but {reserved} slots are "
+                "reserved; check DOCKER_HOST points at the engine running the stacks"
+            )
+    return engine
+
+
+def _smoke_test(host: Host, main: Path, env: Mapping[str, str], engine: str) -> None:
+    rc, out = host.run(
+        smoke_argv(main, env, ["docker", "info", "--format", "{{.ID}}"]), {}, True
+    )
+    got = out.strip() if rc == 0 and out.strip() else f"nothing (exit {rc})"
+    if got != engine:
+        raise SlotError(f"under systemd, docker reaches {got} (expected {engine})")
+    git = ["git", "-C", str(main), "rev-parse", "--show-toplevel"]
+    rc, out = host.run(smoke_argv(main, env, git), {}, True)
+    if rc != 0 or out.strip() != str(main):
+        detail = f"exit {rc}" if rc != 0 else f"printed {out.strip() or 'nothing'}"
+        raise SlotError(f"under systemd, git -C {main} rev-parse failed ({detail})")
+    rc, out = host.run(smoke_argv(main, env, ["gh", "auth", "status"]), {}, True)
+    gh = "ok"
+    if rc != 0:
+        gh = "failed"
+        _warn(
+            f"gh is not authenticated under systemd ({_first_line(rc, out)}); the 1h "
+            "PR fast path will not fire, only the 4h rule and removed worktrees"
+        )
+    print(f"smoke test under systemd: docker engine {engine} ok, git ok, gh {gh}")
+
+
+def _systemctl(host: Host, *args: str) -> None:
+    rc, _ = host.run(["systemctl", "--user", *args], {}, True)
+    if rc != 0:
+        raise SlotError(f"systemctl --user {' '.join(args)} failed (exit {rc})")
+
+
+def install(
+    root: Path,
+    host: Host,
+    environ: Mapping[str, str],
+    which: Callable[[str], str | None] = shutil.which,
+) -> None:
+    if is_ci() or environ.get("CI"):
+        raise SlotError(
+            "reaper install is not available in CI (CI or GITHUB_ACTIONS set)"
+        )
+    _require_systemd(host, which)
+    main = main_checkout(root, host)
+    engine = _check_shell_engine(root, host, environ)
+    env = captured_env(environ, engine)
+    _smoke_test(host, main, env, engine)
+    d = systemd_user_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    units = {REAPER_SERVICE: render_service(main, env), REAPER_TIMER: render_timer()}
+    changed = False
+    for name, text in units.items():
+        if atomic_write(d / name, text, skip_if_same=True):
+            changed = True
+            print(f"wrote {d / name}")
+    if changed:
+        _systemctl(host, "daemon-reload")
+    _systemctl(host, "enable", "--now", REAPER_TIMER)
+    rc, out = host.run(
+        ["systemctl", "--user", "show", REAPER_TIMER, "-p", "NextElapseUSecRealtime"]
+        + ["--value"],
+        {},
+        True,
+    )
+    when = out.strip() if rc == 0 and out.strip() else "unknown"
+    if changed:
+        print(f"installed: next sweep {when} (every 30 min, from {main})")
+    else:
+        print(f"already installed (unchanged): next sweep {when}")
+    user = environ.get("USER") or getpass.getuser()
+    rc, out = host.run(
+        ["loginctl", "show-user", user, "-p", "Linger", "--value"], {}, True
+    )
+    if rc != 0 or out.strip() != "yes":
+        _warn(
+            "the timer runs only while you are logged in; "
+            "loginctl enable-linger to keep it running"
+        )
+
+
+def uninstall(root: Path, host: Host) -> None:
+    d = systemd_user_dir()
+    paths = [d / REAPER_SERVICE, d / REAPER_TIMER]
+    if not any(p.exists() for p in paths):
+        print("not installed")
+        return
+    host.run(["systemctl", "--user", "disable", "--now", REAPER_TIMER], {}, True)
+    for p in paths:
+        p.unlink(missing_ok=True)
+    _systemctl(host, "daemon-reload")
+    print("uninstalled")
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m scripts.slot_reaper")
     p.add_argument("--root", required=True)
@@ -118,6 +272,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if ns.verb == "render":
             for name, text in render_units(root, HOST, os.environ).items():
                 print(f"# {name}\n{text}", end="")
+        elif ns.verb == "install":
+            install(root, HOST, os.environ, which=shutil.which)
+        elif ns.verb == "uninstall":
+            uninstall(root, HOST)
         else:
             raise SlotError(f"reaper {ns.verb}: not implemented")
     except SlotError as e:

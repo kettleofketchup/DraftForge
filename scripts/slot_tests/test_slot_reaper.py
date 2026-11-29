@@ -9,12 +9,15 @@ import scripts.slots as slots
 from scripts.slot_reaper import (
     captured_env,
     env_line,
+    install,
     main_checkout,
     render_service,
     render_timer,
     render_units,
+    smoke_argv,
+    uninstall,
 )
-from scripts.slot_tests._helpers import FakeHost
+from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
     REAPER_SERVICE,
     REAPER_TIMER,
@@ -206,14 +209,11 @@ def test_cli_render_slot_error_exits_1(
     assert "fake engine down" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("verb", ["install", "uninstall", "status"])
-def test_cli_unwired_verbs_exit_1(
-    reaper_cli: tuple[Path, FakeHost],
-    capsys: pytest.CaptureFixture[str],
-    verb: str,
+def test_cli_status_not_wired_yet(
+    reaper_cli: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
 ) -> None:
     main, _ = reaper_cli
-    assert slot_reaper.main(["--root", str(main), verb]) == 1
+    assert slot_reaper.main(["--root", str(main), "status"]) == 1
     assert "not implemented" in capsys.readouterr().err
 
 
@@ -260,3 +260,411 @@ def test_reaper_installed_needs_both_units() -> None:
 def test_slot_env_is_isolated(tmp_path: Path) -> None:
     assert "CI" not in os.environ
     assert systemd_user_dir().is_relative_to(tmp_path)
+
+
+ENV = {"PATH": "/usr/bin:/bin", "USER": "dev", "GH_TOKEN": "ghp_secret"}
+SYSTEMCTL = lambda _: "/usr/bin/systemctl"  # noqa: E731
+SHOW_ENV = ["systemctl", "--user", "show-environment"]
+CONTEXT = ["docker", "context", "show"]
+RELOAD = ["systemctl", "--user", "daemon-reload"]
+ENABLE = ["systemctl", "--user", "enable", "--now", REAPER_TIMER]
+NEXT = ["systemctl", "--user", "show", REAPER_TIMER, "-p", "NextElapseUSecRealtime"]
+NEXT += ["--value"]
+LINGER = ["loginctl", "show-user", "dev", "-p", "Linger", "--value"]
+DISABLE = ["systemctl", "--user", "disable", "--now", REAPER_TIMER]
+
+
+def _smoke(main: Path, env: dict[str, str], cmd: list[str]) -> list[str]:
+    return [
+        "systemd-run",
+        "--user",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--quiet",
+        "-p",
+        f"WorkingDirectory={main}",
+        *[f"--setenv={k}={v}" for k, v in env.items()],
+        *cmd,
+    ]
+
+
+def _smokes(main: Path, env: dict[str, str]) -> list[list[str]]:
+    return [
+        _smoke(main, env, ["docker", "info", "--format", "{{.ID}}"]),
+        _smoke(main, env, ["git", "-C", str(main), "rev-parse", "--show-toplevel"]),
+        _smoke(main, env, ["gh", "auth", "status"]),
+    ]
+
+
+def _queue(
+    host: FakeHost,
+    main: Path,
+    *,
+    context: tuple[int, str] | None = (0, "default\n"),
+    engine: tuple[int, str] = (0, "engine-a\n"),
+    git: tuple[int, str] | None = None,
+    gh: tuple[int, str] = (0, "Logged in\n"),
+    reload: bool = True,
+    linger: str = "yes\n",
+) -> None:
+    out: list[tuple[int, str]] = [(0, "PATH=/usr/bin\n")]
+    if context is not None:
+        out.append(context)
+    out += [engine, git or (0, f"{main}\n"), gh]
+    if reload:
+        out.append((0, ""))
+    out += [(0, ""), (0, "Sun 2026-11-29 14:30:12 CST\n"), (0, linger)]
+    host.run_outputs[:] = out
+
+
+def _units(main: Path) -> dict[str, str]:
+    env = {"PATH": ENV["PATH"], "DF_SLOT_REAPER_ENGINE_ID": "engine-a"}
+    return {REAPER_SERVICE: render_service(main, env), REAPER_TIMER: render_timer()}
+
+
+def _written() -> dict[str, str]:
+    d = systemd_user_dir()
+    return {n: (d / n).read_text() for n in (REAPER_SERVICE, REAPER_TIMER)}
+
+
+def test_smoke_argv_shape() -> None:
+    assert smoke_argv(Path("/srv/df"), {"A": "1", "B": "x y"}, ["true"]) == [
+        "systemd-run",
+        "--user",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--quiet",
+        "-p",
+        "WorkingDirectory=/srv/df",
+        "--setenv=A=1",
+        "--setenv=B=x y",
+        "true",
+    ]
+
+
+def test_install_order_and_files(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    env = {"PATH": ENV["PATH"], "DF_SLOT_REAPER_ENGINE_ID": "engine-a"}
+    assert host.compose_calls == [
+        SHOW_ENV,
+        CONTEXT,
+        *_smokes(main, env),
+        RELOAD,
+        ENABLE,
+        NEXT,
+        LINGER,
+    ]
+    for argv in host.compose_calls[2:5]:
+        setenv = sorted(a for a in argv if a.startswith("--setenv="))
+        assert setenv == sorted(f"--setenv={k}={v}" for k, v in env.items())
+        assert not any("ghp_secret" in a for a in argv)
+    assert _written() == _units(main)
+    assert _written() == render_units(main, host, ENV)
+    out = capsys.readouterr()
+    assert (
+        "smoke test under systemd: docker engine engine-a ok, git ok, gh ok" in out.out
+    )
+    assert f"wrote {systemd_user_dir() / REAPER_SERVICE}" in out.out
+    assert (
+        "installed: next sweep Sun 2026-11-29 14:30:12 CST "
+        f"(every 30 min, from {main})" in out.out
+    )
+    assert out.err == ""
+
+
+def test_install_with_docker_host_skips_context(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    environ = {**ENV, "DOCKER_HOST": "unix:///run/podman.sock"}
+    _queue(host, main, context=None)
+    install(main, host, environ, which=SYSTEMCTL)
+    assert CONTEXT not in host.compose_calls
+    assert "--setenv=DOCKER_HOST=unix:///run/podman.sock" in host.compose_calls[1]
+
+
+def test_install_twice_writes_nothing_and_skips_reload(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    capsys.readouterr()
+    host.compose_calls.clear()
+    _queue(host, main, reload=False)
+    install(main, host, ENV, which=SYSTEMCTL)
+    assert RELOAD not in host.compose_calls
+    assert ENABLE in host.compose_calls
+    out = capsys.readouterr().out
+    assert "already installed (unchanged): next sweep Sun 2026-11-29" in out
+    assert "wrote " not in out
+
+
+def test_install_refuses_engine_mismatch_under_systemd(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    _queue(host, main, engine=(0, "engine-b\n"))
+    with pytest.raises(SlotError) as e:
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert str(e.value) == "under systemd, docker reaches engine-b (expected engine-a)"
+    assert not systemd_user_dir().exists() or not any(systemd_user_dir().iterdir())
+    assert RELOAD not in host.compose_calls and ENABLE not in host.compose_calls
+
+
+def test_install_refuses_docker_failure_under_systemd(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    _queue(host, main, engine=(1, ""))
+    with pytest.raises(SlotError, match=r"docker reaches nothing \(exit 1\)"):
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert not reaper_installed()
+
+
+@pytest.mark.parametrize("git", [(128, ""), (0, "/somewhere/else\n")])
+def test_install_refuses_git_failure_under_systemd(
+    main_host: tuple[Path, FakeHost], git: tuple[int, str]
+) -> None:
+    main, host = main_host
+    _queue(host, main, git=git)
+    with pytest.raises(SlotError, match="under systemd, git -C"):
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert not (systemd_user_dir() / REAPER_SERVICE).exists()
+    assert not (systemd_user_dir() / REAPER_TIMER).exists()
+    assert ENABLE not in host.compose_calls
+
+
+def test_install_refuses_non_default_context_without_docker_host(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    _queue(host, main, context=(0, "colima\n"))
+    with pytest.raises(SlotError) as e:
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert str(e.value) == (
+        "DOCKER_HOST is unset but the active docker context is colima; "
+        "export DOCKER_HOST so the timer reaches the same engine"
+    )
+    assert host.compose_calls == [SHOW_ENV, CONTEXT]
+    assert not reaper_installed()
+
+
+@pytest.mark.parametrize(
+    ("gh", "detail"),
+    [
+        ((1, "You are not logged into any GitHub hosts.\n"), "You are not logged"),
+        ((4, ""), "exit 4"),
+    ],
+)
+def test_install_warns_on_gh_failure_and_installs(
+    main_host: tuple[Path, FakeHost],
+    capsys: pytest.CaptureFixture[str],
+    gh: tuple[int, str],
+    detail: str,
+) -> None:
+    main, host = main_host
+    _queue(host, main, gh=gh)
+    install(main, host, ENV, which=SYSTEMCTL)
+    err = capsys.readouterr().err
+    assert f"warning: gh is not authenticated under systemd ({detail}" in err
+    assert (
+        "the 1h PR fast path will not fire, only the 4h rule and removed worktrees"
+        in err
+    )
+    assert reaper_installed()
+    assert ENABLE in host.compose_calls
+
+
+def test_install_warns_when_no_df_containers_but_reservations(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    reg = host.common / "df-slots"
+    reserve(reg, 2, main / ".worktrees" / "a", "t2", 1)
+    reserve(reg, 5, main / ".worktrees" / "b", "t5", 1)
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    assert (
+        "warning: docker here shows no df containers but 2 slots are reserved; "
+        "check DOCKER_HOST points at the engine running the stacks"
+    ) in capsys.readouterr().err
+    assert reaper_installed()
+
+
+def test_install_no_warning_with_one_reservation_or_containers(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    reg = host.common / "df-slots"
+    reserve(reg, 2, main / ".worktrees" / "a", "t2", 1)
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    reserve(reg, 5, main / ".worktrees" / "b", "t5", 1)
+    host.projects["df-s5"] = [owner(project="df-s5")]
+    _queue(host, main, reload=False)
+    install(main, host, ENV, which=SYSTEMCTL)
+    assert "shows no df containers" not in capsys.readouterr().err
+
+
+def test_install_refuses_in_ci_env(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    with pytest.raises(SlotError, match="not available in CI"):
+        install(main, host, {**ENV, "CI": "1"}, which=SYSTEMCTL)
+    assert host.compose_calls == []
+    assert "engine_id" not in host.calls
+    assert not reaper_installed()
+
+
+def test_install_refuses_under_github_actions(
+    main_host: tuple[Path, FakeHost], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, host = main_host
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(SlotError, match="not available in CI"):
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert host.compose_calls == []
+
+
+def test_install_empty_ci_is_not_ci(main_host: tuple[Path, FakeHost]) -> None:
+    main, host = main_host
+    _queue(host, main)
+    install(main, host, {**ENV, "CI": ""}, which=SYSTEMCTL)
+    assert reaper_installed()
+
+
+NO_SYSTEMD = (
+    "systemd user manager not available; the slot reaper timer needs "
+    "systemctl --user (no cron fallback)"
+)
+
+
+def test_install_without_systemd_fails_with_no_cron_message(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    with pytest.raises(SlotError) as e:
+        install(main, host, ENV, which=lambda _: None)
+    assert str(e.value) == NO_SYSTEMD
+    assert host.compose_calls == []
+
+    host.run_outputs[:] = [(1, "")]
+    with pytest.raises(SlotError) as e:
+        install(main, host, ENV, which=SYSTEMCTL)
+    assert str(e.value) == NO_SYSTEMD
+    assert host.compose_calls == [SHOW_ENV]
+    assert "engine_id" not in host.calls
+    assert not reaper_installed()
+
+
+def test_install_enable_failure_raises(main_host: tuple[Path, FakeHost]) -> None:
+    main, host = main_host
+    _queue(host, main)
+    host.run_outputs[6] = (1, "")
+    with pytest.raises(SlotError, match="enable --now"):
+        install(main, host, ENV, which=SYSTEMCTL)
+
+
+@pytest.mark.parametrize("linger", ["no\n", ""])
+def test_install_warns_when_linger_off(
+    main_host: tuple[Path, FakeHost],
+    capsys: pytest.CaptureFixture[str],
+    linger: str,
+) -> None:
+    main, host = main_host
+    _queue(host, main, linger=linger)
+    install(main, host, ENV, which=SYSTEMCTL)
+    assert (
+        "warning: the timer runs only while you are logged in; "
+        "loginctl enable-linger to keep it running"
+    ) in capsys.readouterr().err
+    assert host.compose_calls[-1] == LINGER
+
+
+def test_install_linger_on_is_quiet(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    assert "linger" not in capsys.readouterr().err
+
+
+def test_uninstall_absent_is_noop(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    uninstall(main, host)
+    assert host.compose_calls == []
+    assert capsys.readouterr().out == "not installed\n"
+
+
+@pytest.mark.parametrize("disable_rc", [0, 5])
+def test_uninstall_removes_and_reloads(
+    main_host: tuple[Path, FakeHost],
+    capsys: pytest.CaptureFixture[str],
+    disable_rc: int,
+) -> None:
+    main, host = main_host
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    capsys.readouterr()
+    host.compose_calls.clear()
+    host.run_outputs[:] = [(disable_rc, ""), (0, "")]
+    uninstall(main, host)
+    assert host.compose_calls == [DISABLE, RELOAD]
+    assert not (systemd_user_dir() / REAPER_SERVICE).exists()
+    assert not (systemd_user_dir() / REAPER_TIMER).exists()
+    assert capsys.readouterr().out == "uninstalled\n"
+    host.compose_calls.clear()
+    uninstall(main, host)
+    assert host.compose_calls == []
+
+
+def test_uninstall_partial_install_removes_remaining_file(
+    main_host: tuple[Path, FakeHost],
+) -> None:
+    main, host = main_host
+    d = systemd_user_dir()
+    d.mkdir(parents=True)
+    (d / REAPER_TIMER).write_text("x")
+    uninstall(main, host)
+    assert host.compose_calls == [DISABLE, RELOAD]
+    assert not (d / REAPER_TIMER).exists()
+
+
+def test_cli_install_and_uninstall(
+    reaper_cli: tuple[Path, FakeHost],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main, host = reaper_cli
+    monkeypatch.setattr(slot_reaper.shutil, "which", SYSTEMCTL)
+    monkeypatch.setenv("USER", "dev")
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    _queue(host, main)
+    assert slot_reaper.main(["--root", str(main), "install"]) == 0
+    assert reaper_installed()
+    host.run_outputs[:] = []
+    assert slot_reaper.main(["--root", str(main), "uninstall"]) == 0
+    assert not reaper_installed()
+    assert capsys.readouterr().out.endswith("uninstalled\n")
+
+
+def test_cli_install_refusal_exits_1(
+    reaper_cli: tuple[Path, FakeHost],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main, _ = reaper_cli
+    monkeypatch.setattr(slot_reaper.shutil, "which", lambda _: None)
+    assert slot_reaper.main(["--root", str(main), "install"]) == 1
+    assert "no cron fallback" in capsys.readouterr().err
