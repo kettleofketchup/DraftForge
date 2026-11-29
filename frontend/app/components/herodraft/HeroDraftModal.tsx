@@ -32,6 +32,7 @@ import { VisuallyHidden } from '~/components/ui/visually-hidden';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { useCanManageTournament } from '~/hooks/useCanManageTournament';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
   getHeroIcon,
   getHeroName as getHeroNameFromLib,
@@ -208,6 +209,8 @@ export function HeroDraftModal({
     value: 'first' | 'second' | 'radiant' | 'dire';
   } | null>(null);
   const [showFullDraft, setShowFullDraft] = useState(false);
+  const historyOpener = useDialogOpener(showHistoryModal);
+  const choiceOpener = useDialogOpener(pendingChoice !== null);
 
   // Close handler - navigates to bracket if tournament context exists, otherwise calls onClose
   const handleClose = useCallback(() => {
@@ -787,6 +790,10 @@ export function HeroDraftModal({
                             data-testid="herodraft-choice-buttons"
                           >
                             <SecondaryButton
+                              {...choiceOpener(
+                                pendingChoice?.type === 'pick_order' &&
+                                  pendingChoice.value === 'first',
+                              )}
                               onClick={() =>
                                 setPendingChoice({
                                   type: 'pick_order',
@@ -799,6 +806,10 @@ export function HeroDraftModal({
                               {isSubmitting ? '...' : 'First Pick'}
                             </SecondaryButton>
                             <SecondaryButton
+                              {...choiceOpener(
+                                pendingChoice?.type === 'pick_order' &&
+                                  pendingChoice.value === 'second',
+                              )}
                               onClick={() =>
                                 setPendingChoice({
                                   type: 'pick_order',
@@ -811,6 +822,10 @@ export function HeroDraftModal({
                               {isSubmitting ? '...' : 'Second Pick'}
                             </SecondaryButton>
                             <SecondaryButton
+                              {...choiceOpener(
+                                pendingChoice?.type === 'side' &&
+                                  pendingChoice.value === 'radiant',
+                              )}
                               onClick={() =>
                                 setPendingChoice({
                                   type: 'side',
@@ -823,6 +838,10 @@ export function HeroDraftModal({
                               {isSubmitting ? '...' : 'Radiant'}
                             </SecondaryButton>
                             <SecondaryButton
+                              {...choiceOpener(
+                                pendingChoice?.type === 'side' &&
+                                  pendingChoice.value === 'dire',
+                              )}
                               onClick={() =>
                                 setPendingChoice({
                                   type: 'side',
@@ -862,6 +881,10 @@ export function HeroDraftModal({
                           {rollWinnerTeam?.is_first_pick === null && (
                             <>
                               <SecondaryButton
+                                {...choiceOpener(
+                                  pendingChoice?.type === 'pick_order' &&
+                                    pendingChoice.value === 'first',
+                                )}
                                 onClick={() =>
                                   setPendingChoice({
                                     type: 'pick_order',
@@ -874,6 +897,10 @@ export function HeroDraftModal({
                                 {isSubmitting ? '...' : 'First Pick'}
                               </SecondaryButton>
                               <SecondaryButton
+                                {...choiceOpener(
+                                  pendingChoice?.type === 'pick_order' &&
+                                    pendingChoice.value === 'second',
+                                )}
                                 onClick={() =>
                                   setPendingChoice({
                                     type: 'pick_order',
@@ -890,6 +917,10 @@ export function HeroDraftModal({
                           {rollWinnerTeam?.is_radiant === null && (
                             <>
                               <SecondaryButton
+                                {...choiceOpener(
+                                  pendingChoice?.type === 'side' &&
+                                    pendingChoice.value === 'radiant',
+                                )}
                                 onClick={() =>
                                   setPendingChoice({
                                     type: 'side',
@@ -902,6 +933,10 @@ export function HeroDraftModal({
                                 {isSubmitting ? '...' : 'Radiant'}
                               </SecondaryButton>
                               <SecondaryButton
+                                {...choiceOpener(
+                                  pendingChoice?.type === 'side' &&
+                                    pendingChoice.value === 'dire',
+                                )}
                                 onClick={() =>
                                   setPendingChoice({
                                     type: 'side',
@@ -1058,6 +1093,7 @@ export function HeroDraftModal({
                   )}
                   <HistoryButton
                     data-testid="herodraft-history-btn"
+                    {...historyOpener()}
                     onClick={() => setShowHistoryModal(true)}
                     eventCount={
                       draft.rounds.filter((r) => r.state === 'completed').length

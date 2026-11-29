@@ -86,6 +86,7 @@
     "next_event_already_open_not_updated": "The next event already has signups open, so it is not changed.",
     "next_event_not_generated_yet": "The next event is not created yet. The series creates it on {{date}} (Generate Days Ahead: {{days}}); the event link works from then. Shown as it will look then.",
     "notice_falls_back_if_signup_post_fails": "If the signup post fails, the signup post is posted here instead of this announcement.",
+    "sample_event": "Example event: real posts use each event's own name, time and link.",
     "shown_as_posted_when_signups_open": "Shown as it will be posted when signups open.",
     "signup_link_points_to_post": "The \"Sign up here!\" link opens the signup post, which is created just before this notice.",
     "signup_post_in_signup_channel": "The signup post goes to the signup channel.",

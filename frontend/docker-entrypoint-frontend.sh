@@ -4,7 +4,9 @@ set -e
 # Only clean cache if VITE_FORCE_OPTIMIZE is set (for fresh starts)
 if [ "$VITE_FORCE_OPTIMIZE" = "true" ]; then
     echo "Force optimize requested - cleaning Vite cache..."
-    rm -rf node_modules/.vite node_modules/.cache .react-router
+    # .vite and .react-router are volume mount points: empty them, don't remove them.
+    find node_modules/.vite .react-router -mindepth 1 -delete 2>/dev/null || true
+    rm -rf node_modules/.cache
 fi
 
 echo "Starting dev server..."

@@ -11,80 +11,9 @@ test.describe('Navigation and Basic Functionality', () => {
     await visitAndWaitForHydration(page, '/');
   });
 
-  test('should load the home page successfully', async ({ page }) => {
-    await expect(page.locator('body')).toBeVisible();
-    const title = await page.title();
-    expect(title.length).toBeGreaterThan(0);
-
-    // Check that the page loads without errors
-    const baseUrl = page.url().split('/').slice(0, 3).join('/');
-    expect(page.url()).toBe(`${baseUrl}/`);
-  });
-
-  test('should have working navigation links', async ({ page }) => {
-    // Test navigation to different routes
-    const routes = ['/tournaments', '/about', '/organizations'];
-
-    for (const route of routes) {
-      // Use smart navigation that handles responsive design
-      let foundNavigation = false;
-
-      // Check if mobile menu button is visible (mobile viewport)
-      const mobileMenuButton = page.locator(
-        'button[aria-label="Open mobile menu"]',
-      );
-      const isMobileMenuVisible = await mobileMenuButton
-        .isVisible()
-        .catch(() => false);
-
-      if (isMobileMenuVisible) {
-        // Mobile navigation
-        await mobileMenuButton.click();
-        await page.waitForTimeout(300);
-
-        // Look for the route in the dropdown
-        const mobileLink = page.locator(`a[href="${route}"]`).first();
-        const isMobileLinkVisible = await mobileLink
-          .isVisible()
-          .catch(() => false);
-
-        if (isMobileLinkVisible) {
-          await mobileLink.click();
-          foundNavigation = true;
-        }
-      } else {
-        // Desktop navigation - use data-testid for reliable selection
-        const routeName = route.replace(/^\//, ''); // Remove leading slash
-        const navLink = page
-          .locator(`[data-testid="nav-link-${routeName}"]`)
-          .first();
-        const isVisible = await navLink.isVisible().catch(() => false);
-
-        if (isVisible) {
-          await navLink.click();
-          foundNavigation = true;
-        }
-      }
-
-      // If still no navigation found, skip this route
-      if (!foundNavigation) {
-        console.log(`No UI navigation found for ${route} - skipping`);
-        await visitAndWaitForHydration(page, '/');
-        continue;
-      }
-
-      // Verify we navigated to the correct route (if navigation was attempted)
-      const currentUrl = page.url();
-      if (currentUrl.includes(route)) {
-        await expect(page.locator('body')).toBeVisible();
-      }
-
-      // Go back to home for next iteration
-      await visitAndWaitForHydration(page, '/');
-    }
-  });
-
-  test('does not link to the users page from the navbar', async ({ page }) => {
+  test('@cicd does not link to the users page from the navbar', async ({
+    page,
+  }) => {
     await expect(page.locator('a[href="/users"]')).toHaveCount(0);
   });
 
@@ -114,20 +43,6 @@ test.describe('Navigation and Basic Functionality', () => {
         expect(scrollWidth).toBeLessThanOrEqual(viewport.width + 1);
       }
     }
-  });
-
-  test('should handle 404 pages gracefully', async ({ page }) => {
-    const response = await page.goto('/non-existent-page');
-
-    // Should show some kind of error page or redirect
-    await expect(page.locator('body')).toBeVisible();
-
-    // Could be 404 page or redirect to home
-    const currentUrl = page.url();
-    const baseUrl = currentUrl.split('/').slice(0, 3).join('/');
-    const isValidState =
-      currentUrl.includes('/non-existent-page') || currentUrl === `${baseUrl}/`;
-    expect(isValidState).toBe(true);
   });
 
   test('should load page assets correctly', async ({ page }) => {

@@ -216,6 +216,10 @@ describe('EventDiscordPreviewButton', () => {
       { type: 'new_repeater', organizationId: 7 },
       { type: 'new_repeater', organization_id: 7 },
     ],
+    [
+      { type: 'org_defaults', organizationId: 7 },
+      { type: 'org_defaults', organization_id: 7 },
+    ],
   ] as const)('posts context %o as %o', async (context, api) => {
     renderButton(context);
     await openDialog();

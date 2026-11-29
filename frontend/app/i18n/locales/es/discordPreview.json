@@ -86,6 +86,7 @@
     "next_event_already_open_not_updated": "El próximo evento ya tiene inscripciones abiertas, así que no cambia.",
     "next_event_not_generated_yet": "El próximo evento aún no se ha creado. La serie lo crea el {{date}} (Días de generación anticipada: {{days}}); el enlace del evento funciona desde entonces. Se muestra como se verá entonces.",
     "notice_falls_back_if_signup_post_fails": "Si falla la publicación de inscripción, se publica aquí en lugar de este anuncio.",
+    "sample_event": "Evento de ejemplo: las publicaciones reales usan el nombre, la hora y el enlace de cada evento.",
     "shown_as_posted_when_signups_open": "Se muestra como se publicará al abrir las inscripciones.",
     "signup_link_points_to_post": "El enlace \"Sign up here!\" abre la publicación de inscripción, que se crea justo antes de este aviso.",
     "signup_post_in_signup_channel": "La publicación de inscripción va al canal de inscripción.",

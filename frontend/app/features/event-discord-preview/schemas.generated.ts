@@ -334,6 +334,7 @@ export const DiscordPreviewResponseSchema = z.object({
       'next_event_already_open_not_updated',
       'existing_event_still_posts',
       'next_event_not_generated_yet',
+      'sample_event',
     ]),
   ),
   note_args: z.record(z.string(), z.string()),

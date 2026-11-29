@@ -35,6 +35,7 @@ import {
 import { Card, CardContent, CardHeader } from '~/components/ui/card';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { EntityBreadcrumb } from '~/components/ui/entity-breadcrumb';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
   repeaterKeys,
   useDeleteEventRepeaterMutation,
@@ -133,6 +134,10 @@ export default function SeriesPage() {
   const [showDeleteSeries, setShowDeleteSeries] = useState(false);
   const [oneOffOpen, setOneOffOpen] = useState(false);
   const [showReactivate, setShowReactivate] = useState(false);
+  const editOpener = useDialogOpener(editOpen);
+  const deleteOpener = useDialogOpener(showDeleteSeries);
+  const oneOffOpener = useDialogOpener(oneOffOpen);
+  const reactivateOpener = useDialogOpener(showReactivate);
   const currentUser = useUserStore((state) => state.currentUser);
 
   const { organization } = useOrganization(repeater?.organization);
@@ -260,6 +265,7 @@ export default function SeriesPage() {
             <>
               <SecondaryButton
                 size="sm"
+                {...oneOffOpener()}
                 onClick={() => setOneOffOpen(true)}
                 data-testid="create-one-off-btn"
               >
@@ -269,6 +275,7 @@ export default function SeriesPage() {
               {!repeater.is_active && (
                 <SecondaryButton
                   size="sm"
+                  {...reactivateOpener()}
                   onClick={() => setShowReactivate(true)}
                   disabled={reactivateMutation.isPending}
                   data-testid="reactivate-series-btn"
@@ -279,6 +286,7 @@ export default function SeriesPage() {
               )}
               <SecondaryButton
                 size="sm"
+                {...editOpener()}
                 onClick={() => setEditOpen(true)}
                 data-testid="edit-series-btn"
               >
@@ -287,6 +295,7 @@ export default function SeriesPage() {
               </SecondaryButton>
               <DestructiveButton
                 size="sm"
+                {...deleteOpener()}
                 onClick={() => setShowDeleteSeries(true)}
                 loading={deleteMutation.isPending}
                 data-testid="delete-series-btn"

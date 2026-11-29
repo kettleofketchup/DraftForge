@@ -29,7 +29,6 @@ just test::pw::ui
 ```
 frontend/tests/playwright/
 ├── e2e/                    # Test specs organized by feature
-│   ├── hydration-handling.spec.ts
 │   ├── navigation.spec.ts
 │   ├── tournaments/     # Tournament list: page, form, card layout, discovery (tabs, tiers, search)
 │   ├── tournament/      # Single tournament tests
@@ -132,6 +131,18 @@ just test::pw::headless --shard=3/4
 just test::pw::headless --shard=4/4
 ```
 
+### CI selection (`@cicd`)
+
+Every CI Playwright job runs a `just test::pw::cicd-*` recipe, and those pass `--grep @cicd`: a test runs in CI only when `@cicd` is in its title or in an enclosing `describe` title.
+
+```typescript
+test.describe('League tabs (@cicd)', () => {
+  test('loads the info tab by default', async ({ page }) => { /* ... */ });
+});
+```
+
+Tag a test `@cicd` when it covers a feature that no other CI-run spec, Vitest or backend test covers. Tests that stay out of CI (slow and largely redundant, visual-only, manual) are listed in `frontend/tests/playwright/cicd-exclusions.json`, each with a `reason` naming what covers them instead. An entry without `titles` covers the whole file; with `titles` (`"Describe › test"`) only those tests. `just test::pw::cicd-coverage`, run by the Unit tests workflow, lists every e2e test per project with and without the CI filters and fails when one runs in no CI job and is not excluded. Statically skipped tests are ignored; an exclusion that no longer matches anything prints a warning.
+
 ### Projects
 
 The Playwright config defines three projects:
@@ -141,6 +152,14 @@ The Playwright config defines three projects:
 | `chromium` | General E2E tests | Fully parallel |
 | `mobile-chrome` | Mobile viewport tests | Fully parallel |
 | `herodraft` | Multi-browser draft scenarios | Sequential |
+
+### Full local run: two phases
+
+`events-sequential`, `dota-lobby-sequential`, `org-features-sequential` and `herodraft` list `chromium` under `dependencies:`. In a single `npx playwright test` invocation one failed `chromium` test makes Playwright skip all of them, and the summary only says `N did not run`, with no reason given.
+
+`just test::pw::headless` therefore runs two invocations: `--project=chromium` first, then the sequential projects with `--no-deps`. The sequential phase still runs after `chromium`, and it runs even when `chromium` has failures (it does not run when `chromium` exits with anything other than 0 or 1, such as 130 for Ctrl-C). Each phase gets its own run directory under `frontend/test-results/runs/`, and `test-results/latest` points at the sequential one. The recipe prints both exit codes and exits with the higher one.
+
+A bare `just test::pw::run --project=...` keeps the dependencies, so a `chromium` failure there still skips the dependent projects.
 
 ### HeroDraft chat spec
 

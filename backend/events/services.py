@@ -3,6 +3,7 @@ import datetime
 import re
 from collections.abc import Collection, Sequence
 from datetime import timedelta
+from enum import Enum
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -17,7 +18,12 @@ from discordbot.models import DiscordEvent, DiscordMessageLog
 from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
 from events.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
-from events.capacity import has_free_seat, lock_event, seat_holding_statuses
+from events.capacity import (
+    count_seats,
+    has_free_seat,
+    lock_event,
+    seat_holding_statuses,
+)
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
     EVENT_RESTART_TRANSITIONS,
@@ -52,6 +58,7 @@ from events.eligibility import (
 )
 from events.ledger import (
     SignupActor,
+    latest_restorable_withdrawal,
     record_signup_change,
     require_staff_reason,
     snapshot,
@@ -60,6 +67,7 @@ from events.line import (
     forfeits_on_withdraw,
     restamp_to_back,
     restamps_on_switch,
+    restore_place,
     start_first_fields,
     waitlist_rank,
 )
@@ -75,6 +83,12 @@ from events.models import (
     ReadyCheck,
     SignupLedgerEntry,
     TournamentTemplateMixin,
+)
+from events.overrides import (
+    OverrideRequired,
+    Violation,
+    check_overrides,
+    org_override_settings,
 )
 from events.ready_check_constants import (
     DROPPED_SIGNUP_MESSAGE,
@@ -806,6 +820,7 @@ def _record_leaf(
     reason: str = "",
     rules_overridden: Sequence[str] = (),
     correlation_id: str = "",
+    caused_by: SignupLedgerEntry | None = None,
 ) -> SignupLedgerEntry:
     return record_signup_change(
         event=event,
@@ -817,6 +832,7 @@ def _record_leaf(
         after=after or snapshot(signup, extra=extra),
         reason=reason,
         rules_overridden=rules_overridden,
+        caused_by=caused_by,
         correlation_id=correlation_id,
     )
 
@@ -1179,6 +1195,10 @@ def reinstate_signup(
                       can re-confirm without leaving the rollcall screen.
     DROPPED is reinstated like CANCELLED, by staff only; a DROPPED entry in
     the live ready check becomes EXCUSED.
+    Staff reinstate with withdrawal history delegates to ``void_withdrawal``
+    when the restore fits under capacity. Otherwise, while signups are open
+    it falls back to the plain reinstate (waitlisted when full); in roll call
+    it refuses, because only an explicit void may seat over capacity.
     """
     _reread_signup(signup)
     event = signup.event
@@ -1193,6 +1213,11 @@ def reinstate_signup(
             raise ValueError(
                 "Only removed or rejected signups can be reinstated during roll call."
             )
+        delegate = _void_delegation(signup, for_staff_placement=for_staff_placement)
+        if delegate == _VoidDelegation.OVER_CAPACITY:
+            raise ValueError(RESTORE_OVER_CAPACITY_MESSAGE)
+        if delegate == _VoidDelegation.VOID:
+            return void_withdrawal(signup, actor=actor, reason=reason)
         reason = _require_reason(
             signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
         )
@@ -1236,6 +1261,11 @@ def reinstate_signup(
         raise ValueError("Only cancelled signups can be reinstated.")
     if event.state != "signups_open":
         raise ValueError(NOT_ACCEPTING_MESSAGE)
+    if (
+        _void_delegation(signup, for_staff_placement=for_staff_placement)
+        == _VoidDelegation.VOID
+    ):
+        return void_withdrawal(signup, actor=actor, reason=reason)
     reason = _require_reason(
         signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
     )
@@ -1314,6 +1344,192 @@ def _record_reinstated(
         reason=reason,
         correlation_id=f"rc{check.pk}:reinstate" if check is not None else "",
     )
+
+
+VOID_NOT_REMOVED_MESSAGE = "Only withdrawn or rejected signups can be voided."
+VOID_NO_HISTORY_MESSAGE = "This withdrawal has no recorded place to restore."
+VOIDABLE_STATUSES: frozenset[str] = frozenset(
+    {SignupStatus.CANCELLED, SignupStatus.REJECTED}
+)
+VOIDABLE_EVENT_STATES: frozenset[str] = frozenset(
+    {EventState.SIGNUPS_OPEN, EventState.ROLL_CALL}
+)
+VOID_OVER_CAPACITY_MESSAGE = (
+    "Event is at capacity; restoring seats this member over capacity."
+)
+RESTORE_OVER_CAPACITY_MESSAGE = (
+    "Event is at capacity; use Void withdrawal to restore this member over capacity."
+)
+_STAFF_SEATED_STATUSES: frozenset[str] = frozenset(
+    {SignupStatus.APPROVED, SignupStatus.CONFIRMED}
+)
+
+
+def _over_capacity_violation(event: Event) -> Violation:
+    return Violation(
+        code="over_capacity",
+        rule="capacity",
+        category="seating",
+        message=VOID_OVER_CAPACITY_MESSAGE,
+        params={"capacity": event.max_players, "seated": count_seats(event)},
+    )
+
+
+def _void_violations(event: Event, snap: SignupSnapshot) -> list[Violation]:
+    if snap.status in seat_holding_statuses(event) and not has_free_seat(event):
+        return [_over_capacity_violation(event)]
+    return []
+
+
+def _check_void_overrides(
+    signup: EventSignup,
+    event: Event,
+    snap: SignupSnapshot,
+    *,
+    acknowledged_codes: Collection[str],
+    reason: str,
+) -> list[str]:
+    try:
+        return check_overrides(
+            _void_violations(event, snap),
+            org_settings=org_override_settings(event.organization_id),
+            acknowledged=acknowledged_codes,
+            reason=reason,
+        )
+    except OverrideRequired as exc:
+        log.info(
+            "void_override_required",
+            system="events",
+            subsystem="void",
+            signup_id=signup.pk,
+            event_id=event.pk,
+            codes=[v.code for v in exc.violations],
+            blocked=exc.blocked,
+        )
+        raise
+
+
+def _restored_eligibility(signup: EventSignup, event: Event) -> list[str]:
+    if signup.status in _STAFF_SEATED_STATUSES:
+        return clear_eligibility(signup)
+    return stamp_eligibility(
+        signup, evaluate_signup(event, signup.user, for_staff_placement=True)
+    )
+
+
+class _VoidDelegation(Enum):
+    NONE = "none"
+    VOID = "void"
+    OVER_CAPACITY = "over_capacity"
+
+
+def _void_delegation(
+    signup: EventSignup, *, for_staff_placement: bool
+) -> _VoidDelegation:
+    if not for_staff_placement:
+        return _VoidDelegation.NONE
+    locked = lock_event(signup.event)
+    voided = latest_restorable_withdrawal(signup)
+    if voided is None:
+        return _VoidDelegation.NONE
+    if _void_violations(locked, SignupSnapshot.model_validate(voided.before)):
+        return _VoidDelegation.OVER_CAPACITY
+    return _VoidDelegation.VOID
+
+
+def _voided_extra(voided: SignupLedgerEntry) -> dict[str, Any]:
+    carried = {
+        key: value
+        for key, value in ((voided.before or {}).get("extra") or {}).items()
+        if key != "staff_power"
+    }
+    return {**carried, "voided_entry_id": voided.pk}
+
+
+@transaction.atomic
+def void_withdrawal(
+    signup: EventSignup,
+    *,
+    actor: SignupActor,
+    reason: str = "",
+    acknowledged_codes: Collection[str] = (),
+) -> EventSignup:
+    """Restore a removed signup to the exact place its latest withdrawal,
+    decline or rejection took it from."""
+    locked = lock_event(signup.event)
+    signup.refresh_from_db(
+        from_queryset=EventSignup.objects.select_for_update()
+        .nocache()
+        .select_related("event", "user__base_profile")
+    )
+    if locked.state not in VOIDABLE_EVENT_STATES:
+        raise ValueError(NOT_ACCEPTING_MESSAGE)
+    if signup.status not in VOIDABLE_STATUSES:
+        raise ValueError(VOID_NOT_REMOVED_MESSAGE)
+    voided = latest_restorable_withdrawal(signup)
+    if voided is None:
+        raise ValueError(VOID_NO_HISTORY_MESSAGE)
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.VOIDED_WITHDRAWAL, reason=reason
+    )
+    before = _ranked_snapshot(signup)
+    snap = SignupSnapshot.model_validate(voided.before)
+    overridden = _check_void_overrides(
+        signup, locked, snap, acknowledged_codes=acknowledged_codes, reason=reason
+    )
+    check = live_ready_check(locked, lock=True)
+
+    restore_place(signup, snap)
+    signup.waitlist_position = (
+        _next_waitlist_position(locked)
+        if signup.status == SignupStatus.WAITLISTED
+        else None
+    )
+    eligibility = _restored_eligibility(signup, locked)
+    signup.save(update_fields=["waitlist_position", *eligibility, "updated_at"])
+    _roster_add_if_joins(signup)
+    if check is not None and signup.status in seat_holding_statuses(locked):
+        check.entries.filter(
+            signup_id=signup.pk, state=ReadyCheckEntryState.DROPPED
+        ).update(state=ReadyCheckEntryState.EXCUSED)
+
+    void_entry = _record_leaf(
+        signup,
+        event=locked,
+        actor=actor,
+        action=SignupAction.VOIDED_WITHDRAWAL,
+        before=before,
+        after=snapshot(
+            signup,
+            extra=_voided_extra(voided),
+            waitlist_rank=waitlist_rank(signup),
+        ),
+        reason=reason,
+        rules_overridden=overridden,
+        caused_by=voided,
+        correlation_id=f"rc{check.pk}:void" if check is not None else "",
+    )
+    enrol_signup_if_live(signup, actor=actor)
+    promoted = _promote_from_waitlist(locked, cause=void_entry)
+    if any(p.pk == signup.pk for p in promoted):
+        _reread_signup(signup)
+    invalidate_after_commit(signup, locked)
+    transaction.on_commit(lambda: notify_signup_changed(locked))
+    signup_id, event_id, voided_id = signup.pk, locked.pk, voided.pk
+    restored_status = str(snap.status)
+    transaction.on_commit(
+        lambda: log.info(
+            "signup_withdrawal_voided",
+            system="events",
+            subsystem="void",
+            signup_id=signup_id,
+            event_id=event_id,
+            voided_entry_id=voided_id,
+            restored_status=restored_status,
+            overridden=overridden,
+        )
+    )
+    return signup
 
 
 # ---------------------------------------------------------------------------
