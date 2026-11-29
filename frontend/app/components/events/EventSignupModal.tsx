@@ -293,7 +293,8 @@ export function EventSignupModal({
 
   const scrollableBody = (
     <ScrollArea
-      className="flex-1 min-h-0 -mx-6 px-6"
+      className="flex-1 min-h-0 -mx-6"
+      viewportProps={{ className: 'px-6' }}
       data-testid="event-signup-modal-body"
     >
       <div className="flex flex-col gap-4 pb-4">
