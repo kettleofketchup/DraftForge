@@ -562,3 +562,97 @@ def test_idle_threshold_text(monkeypatch: pytest.MonkeyPatch) -> None:
     assert slots.idle_threshold_text().startswith("4h (0.5h for ")
     monkeypatch.setenv("DF_SLOT_STALE_HOURS", "0.25")
     assert slots.idle_threshold_text() == "0.25h"
+
+
+DOWN_S4 = ["docker", "compose", "-p", "df-s4", "down", "-v", "--remove-orphans"]
+
+
+def _busy_except(h: FakeHost, make_worktree: MakeWt, free: int) -> None:
+    for n in range(slots.SLOT_COUNT):
+        if n != free:
+            reserve(_reg(h), n, make_worktree(f"busy{n}"), "t", int(NOW))
+
+
+def _down_clears_stack(h: FakeHost, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = h.run
+
+    def run(argv: list[str], env: dict[str, str], capture: bool) -> tuple[int, str]:
+        out = real(argv, env, capture)
+        if argv[:2] == ["docker", "compose"] and "down" in argv:
+            h.projects.pop(argv[argv.index("-p") + 1], None)
+        return out
+
+    monkeypatch.setattr(h, "run", run)
+
+
+def _ensure(h: FakeHost, root: Path, requested: int | None = None) -> int:
+    return slots.ensure_slot(root, h, requested=requested).slot  # type: ignore[arg-type]
+
+
+def test_ensure_with_free_slot_makes_no_lookup(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me = make_worktree("me")
+    fake_host.prs["feat/x"] = MERGED
+    assert _ensure(fake_host, me) == 0
+    assert fake_host.pr_calls == []
+
+
+def test_ensure_reaps_removed_worktree_slot_without_lookup(
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    me = make_worktree("me")
+    _busy_except(fake_host, make_worktree, 4)
+    gone = tmp_path / "gone"
+    reserve(_reg(fake_host), 4, gone, "t", int(NOW - 1.5 * H))
+    fake_host.projects["df-s4"] = [owner(project="df-s4", wd=gone)]
+    fake_host.container_active["df-s4"] = NOW - 1.5 * H
+    _down_clears_stack(fake_host, monkeypatch)
+    assert _ensure(fake_host, me) == 4
+    assert fake_host.pr_calls == []
+    assert DOWN_S4 in fake_host.compose_calls
+    err = capsys.readouterr().err
+    assert "auto-reaped slot 4 (df-s4)" in err
+    assert "> 1h (worktree removed)" in err
+
+
+def test_ensure_exhausted_runs_prepass_then_retries(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    _busy_except(fake_host, make_worktree, 5)
+    _slot(fake_host, 5, other, 1.5)
+    fake_host.prs["feat/x"] = MERGED
+    fake_host.on_pr_lookup = lambda b: _assert_unlocked(fake_host)
+    _down_clears_stack(fake_host, monkeypatch)
+    assert _ensure(fake_host, me) == 5
+    assert fake_host.pr_calls == ["feat/x"]
+    assert ["docker", "compose", "-p", "df-s5", "down", "-v", "--remove-orphans"] in (
+        fake_host.compose_calls
+    )
+
+
+@pytest.mark.parametrize(
+    ("requested", "head"), [(None, "no free test slot:"), (5, "slot 5 is not free:")]
+)
+def test_ensure_exhausted_after_retry_keeps_original_message(
+    requested: int | None,
+    head: str,
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    _busy_except(fake_host, make_worktree, 5)
+    _slot(fake_host, 5, other, 1.5)
+    fake_host.prs["feat/x"] = PrLookup((PrInfo("open", HEAD),), None)
+    with pytest.raises(SlotError) as exc:
+        _ensure(fake_host, me, requested)
+    assert type(exc.value) is SlotError
+    assert str(exc.value).startswith(head)
+    assert fake_host.pr_calls == ["feat/x"]
+    assert (_reg(fake_host) / "slot-5").exists()

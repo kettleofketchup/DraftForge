@@ -256,8 +256,11 @@ def test_ensure_with_kept_slot_does_not_sweep(
     me, other = make_worktree("me"), make_worktree("other")
     ensure_slot(me, fake_host)
     reserve(_reg(fake_host), 7, other, "t", 1)
+    fake_host.calls.clear()
     ensure_slot(me, fake_host)
     assert (_reg(fake_host) / "slot-7").exists()
+    assert "live_worktrees" not in fake_host.calls
+    assert "worktree_heads" not in fake_host.calls
 
 
 def test_ensure_in_ci_does_not_sweep(

@@ -845,6 +845,47 @@ class _Allocator:
         return SlotError("\n".join(lines))
 
 
+class _Exhausted(SlotError):
+    pass
+
+
+def _ensure_locked(
+    root: Path,
+    host: Host,
+    registry: Path,
+    requested: int | None,
+    fast: Callable[[], FastPathInfo | None],
+) -> tuple[SlotEnv, str | None]:
+    notice: str | None = None
+    prev = _read_slot_kv(root)
+    if prev is not None:
+        _check_worktree(prev, root)
+    alloc = _Allocator(root, host, registry, requested)
+    kept, lost = alloc.existing(prev)
+    if kept is not None:
+        n, token = kept
+    else:
+        if _reap_stale_locked(root, host, registry, fast()):
+            alloc = _Allocator(root, host, registry, requested)
+        found = alloc.adopt()
+        if found is None:
+            found = alloc.fresh()
+        if found is None and requested is None:
+            found = alloc.idle_reclaim()
+        if found is None:
+            raise _Exhausted(str(alloc.exhausted()))
+        n, token = found, host.new_token()
+        if lost is not None and lost != n:
+            notice = f"slot {lost} was reclaimed while idle; now slot {n}"
+    background: bool | None = None
+    if prev is not None and prev.get("DF_SLOT") == str(n) and "DF_BACKGROUND" in prev:
+        background = prev["DF_BACKGROUND"] == "1"
+    env = slot_env_for(n, root, token, registry, background)
+    _write_reservation(registry, n, root, token, int(host.clock()))
+    atomic_write(root / SLOT_FILE_REL, render_slot_file(env), skip_if_same=True)
+    return env, notice
+
+
 def ensure_slot(
     root: Path | None = None, host: Host | None = None, *, requested: int | None = None
 ) -> SlotEnv:
@@ -854,38 +895,24 @@ def ensure_slot(
     host = host or REAL_HOST
     requested = _requested_slot(requested)
     registry = registry_dir(root, host)
-    notice: str | None = None
-    with registry_lock(registry):
-        prev = _read_slot_kv(root)
-        if prev is not None:
-            _check_worktree(prev, root)
-        alloc = _Allocator(root, host, registry, requested)
-        kept, lost = alloc.existing(prev)
-        if kept is not None:
-            n, token = kept
-        else:
-            if _reap_stale_locked(root, host, registry):
-                alloc = _Allocator(root, host, registry, requested)
-            found = alloc.adopt()
-            if found is None:
-                found = alloc.fresh()
-            if found is None and requested is None:
-                found = alloc.idle_reclaim()
-            if found is None:
-                raise alloc.exhausted()
-            n, token = found, host.new_token()
-            if lost is not None and lost != n:
-                notice = f"slot {lost} was reclaimed while idle; now slot {n}"
-        background: bool | None = None
-        if (
-            prev is not None
-            and prev.get("DF_SLOT") == str(n)
-            and "DF_BACKGROUND" in prev
-        ):
-            background = prev["DF_BACKGROUND"] == "1"
-        env = slot_env_for(n, root, token, registry, background)
-        _write_reservation(registry, n, root, token, int(host.clock()))
-        atomic_write(root / SLOT_FILE_REL, render_slot_file(env), skip_if_same=True)
+    try:
+        with registry_lock(registry):
+            env, notice = _ensure_locked(
+                root, host, registry, requested, lambda: _local_fast(root, host)
+            )
+    except _Exhausted as exc:
+        original = str(exc)
+        pre = _prepass(root, host, registry)
+        retry = pre.fast
+        if retry is None or not retry.lookups:
+            raise SlotError(original) from None
+        try:
+            with registry_lock(registry):
+                env, notice = _ensure_locked(
+                    root, host, registry, requested, lambda: retry
+                )
+        except _Exhausted:
+            raise SlotError(original) from None
     if notice:
         print(notice, file=sys.stderr)
     return env
