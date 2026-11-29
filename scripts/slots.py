@@ -1258,16 +1258,74 @@ def _idle_since(
         if t is None or t >= cutoff:
             return None
         signals.append((t, "containers"))
-    paths = {o.working_dir for o in owners if o.working_dir is not None}
-    if res is not None:
-        paths.add(res.owner)
-    for p in sorted(paths):
+    for p in sorted(_owner_paths(res, owners)):
         t = host.worktree_activity(p)
         if t is not None:
             if t >= cutoff:
                 return None
             signals.append((t, f"worktree {p}"))
     return max(signals, default=None)
+
+
+def _owner_paths(res: Reservation | None, owners: list[ContainerOwner]) -> set[Path]:
+    paths = {o.working_dir for o in owners if o.working_dir is not None}
+    if res is not None:
+        paths.add(res.owner)
+    return paths
+
+
+DEFAULT_BRANCHES: Final = frozenset({"main", "master"})
+DONE_PRIORITY: Final = ("PR merged", "PR closed", "worktree removed")
+DONE_PR_REASONS: Final = (("merged", "PR merged"), ("closed", "PR closed"))
+
+
+@dataclass(frozen=True)
+class FastPathInfo:
+    live: frozenset[Path]
+    heads: Mapping[Path, WorktreeHead]
+    lookups: Mapping[str, PrLookup]
+
+
+def _lookup_branch(p: Path, fast: FastPathInfo) -> str | None:
+    if p not in fast.live:
+        return None
+    wh = fast.heads.get(p)
+    if wh is None or not wh.branch or wh.branch in DEFAULT_BRANCHES or not wh.head:
+        return None
+    return wh.branch
+
+
+def _path_done(p: Path, fast: FastPathInfo, host: Host) -> str | None:
+    if p not in fast.live:
+        return "worktree removed" if host.worktree_activity(p) is None else None
+    branch = _lookup_branch(p, fast)
+    if branch is None:
+        return None
+    lookup = fast.lookups.get(branch)
+    if lookup is None or lookup.error is not None:
+        return None
+    if any(pr.state == "open" for pr in lookup.prs):
+        return None
+    head = fast.heads[p].head
+    assert head is not None
+    matched = {
+        pr.state
+        for pr in lookup.prs
+        if pr.head_oid == head or host.is_ancestor(p, head, pr.head_oid) is True
+    }
+    return next((r for s, r in DONE_PR_REASONS if s in matched), None)
+
+
+def _owners_done(paths: set[Path], fast: FastPathInfo, host: Host) -> str | None:
+    if not paths:
+        return None
+    reasons: set[str] = set()
+    for p in sorted(paths):
+        r = _path_done(p, fast, host)
+        if r is None:
+            return None
+        reasons.add(r)
+    return next(r for r in DONE_PRIORITY if r in reasons)
 
 
 def _keep_reason(
