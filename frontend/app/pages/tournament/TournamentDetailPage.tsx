@@ -25,6 +25,7 @@ import {
 } from '~/components/ui/entity-breadcrumb';
 import { PageHeader } from '~/components/ui/page-header';
 import type { UserType } from '~/components/user/types';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useProvideGameType } from '~/hooks/useGameType';
 import { useTournament } from '~/hooks/useTournament';
 import { useTournamentSocket } from '~/hooks/useTournamentSocket';
@@ -218,6 +219,8 @@ export const TournamentDetailPage: React.FC = () => {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showDeleteTournament, setShowDeleteTournament] = useState(false);
+  const settingsOpener = useDialogOpener(settingsOpen);
+  const deleteOpener = useDialogOpener(showDeleteTournament);
   const leagueOrgPk =
     (typeof tournament?.league === 'object'
       ? tournament?.league?.organization?.pk
@@ -255,6 +258,7 @@ export const TournamentDetailPage: React.FC = () => {
         icon: <Pencil className="h-4 w-4 mr-1.5" />,
         label: 'Edit',
         onClick: () => setSettingsOpen(true),
+        opener: settingsOpener(),
         variant: 'edit',
         'data-testid': 'tournament-edit-btn',
       });
@@ -265,12 +269,13 @@ export const TournamentDetailPage: React.FC = () => {
         icon: <Trash2 className="h-4 w-4 mr-1.5" />,
         label: 'Delete',
         onClick: openDeleteDialog,
+        opener: deleteOpener(),
         variant: 'destructive',
         'data-testid': 'tournament-delete-btn',
       });
     }
     return actions;
-  }, [canEdit, canDelete, tournament]);
+  }, [canEdit, canDelete, tournament, settingsOpener, deleteOpener]);
 
   if (isLoading) {
     return (
@@ -323,6 +328,7 @@ export const TournamentDetailPage: React.FC = () => {
             <EditButton
               size="sm"
               className="min-w-24 justify-center"
+              {...settingsOpener()}
               onClick={() => setSettingsOpen(true)}
               data-testid="tournament-edit-btn"
             >
@@ -334,6 +340,7 @@ export const TournamentDetailPage: React.FC = () => {
             <DestructiveButton
               size="sm"
               className="min-w-24 justify-center"
+              {...deleteOpener()}
               onClick={openDeleteDialog}
               data-testid="tournament-delete-btn"
             >

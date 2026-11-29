@@ -9,11 +9,13 @@
 
 import type { Page } from '@playwright/test';
 import {
+  CreatedEvents,
   expect,
   getEventsTestData,
   loginEventAdmin,
   loginEventPlayer,
   resetEventsData,
+  tempEventName,
   test,
   visitAndWaitForHydration,
   type EventInfo,
@@ -28,6 +30,10 @@ async function openTab(page: Page, tab: 'event' | 'tournament' | 'lobby') {
 }
 
 let eventInfo: EventInfo;
+const created = new CreatedEvents();
+const ONE_OFF_NAME = tempEventName('One-Off Test');
+const DOUBLE_ELIM_NAME = tempEventName('Double Elim Event');
+const CLEAR_LEAGUE_NAME = tempEventName('Clear-League Test');
 
 test.describe('Events - Create Event (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
@@ -36,9 +42,15 @@ test.describe('Events - Create Event (@cicd)', () => {
     await context.close();
   });
 
-  test.beforeEach(async ({ context }) => {
+  test.beforeEach(async ({ context, page }) => {
     await resetEventsData(context);
     await loginEventAdmin(context);
+    created.track(page);
+  });
+
+  test.afterEach(async ({ browser, context }) => {
+    await created.flush(browser);
+    await resetEventsData(context);
   });
 
   test('org page shows events tab with create button', async ({ page }) => {
@@ -150,7 +162,7 @@ test.describe('Events - Create Event (@cicd)', () => {
     await page.getByTestId('org-tab-events').click();
     await page.getByTestId('create-event-btn').click();
 
-    await page.getByTestId('event-name-input').fill('E2E One-Off Test');
+    await page.getByTestId('event-name-input').fill(ONE_OFF_NAME);
     await openTab(page, 'tournament');
     await page
       .getByTestId('event-tournament-name-input')
@@ -172,7 +184,7 @@ test.describe('Events - Create Event (@cicd)', () => {
     await expect(
       page.getByRole('heading', { name: 'Create Event' }),
     ).not.toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('E2E One-Off Test').first()).toBeVisible({
+    await expect(page.getByText(ONE_OFF_NAME).first()).toBeVisible({
       timeout: 10000,
     });
   });
@@ -185,7 +197,7 @@ test.describe('Events - Create Event (@cicd)', () => {
     await page.getByTestId('org-tab-events').click();
     await page.getByTestId('create-event-btn').click();
 
-    await page.getByTestId('event-name-input').fill('E2E Double Elim Event');
+    await page.getByTestId('event-name-input').fill(DOUBLE_ELIM_NAME);
     await openTab(page, 'tournament');
     await page.getByTestId('event-tournament-name-input').fill('DE Tournament');
 
@@ -214,11 +226,11 @@ test.describe('Events - Create Event (@cicd)', () => {
     );
     expect(resp.ok()).toBeTruthy();
     const events = await resp.json();
-    const created = events.find(
-      (e: { name: string }) => e.name === 'E2E Double Elim Event',
+    const event = events.find(
+      (e: { name: string }) => e.name === DOUBLE_ELIM_NAME,
     );
-    expect(created).toBeTruthy();
-    expect(created.tournament_type).toBe('double_elimination');
+    expect(event).toBeTruthy();
+    expect(event.tournament_type).toBe('double_elimination');
   });
 
   test('switching game to Deadlock updates people per team', async ({
@@ -326,20 +338,23 @@ test.describe('Events - Create Event (@cicd)', () => {
       .getByTestId('event-tournament-name-input')
       .fill('E2E Tournament');
     await openTab(page, 'event');
-    await page.getByTestId('event-name-input').fill('E2E Clear-League Test');
+    await page.getByTestId('event-name-input').fill(CLEAR_LEAGUE_NAME);
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     await page
       .getByTestId('event-scheduled-input')
       .fill(tomorrow.toISOString().slice(0, 16));
 
-    const createReqPromise = page.waitForRequest(
-      (req) => req.url().includes('/api/events') && req.method() === 'POST',
+    const createRespPromise = page.waitForResponse(
+      (resp) =>
+        resp.url().includes('/api/events') &&
+        resp.request().method() === 'POST',
     );
     await page.getByTestId('form-dialog-submit').click();
-    const createReq = await createReqPromise;
+    const createResp = await createRespPromise;
+    expect(createResp.status()).toBe(201);
 
-    const body = createReq.postDataJSON();
+    const body = createResp.request().postDataJSON();
     expect(body.tournament_league ?? null).toBeNull();
   });
 
@@ -421,11 +436,11 @@ test.describe('Events - Create Event (@cicd)', () => {
     );
     expect(resp.ok()).toBeTruthy();
     const repeaters = await resp.json();
-    const created = repeaters.find(
+    const repeater = repeaters.find(
       (r: { name: string }) => r.name === 'E2E Weekly Recurring',
     );
-    expect(created).toBeTruthy();
-    expect(created.frequency).toBe('weekly');
-    expect(created.day_of_week).toBe(3); // Wednesday
+    expect(repeater).toBeTruthy();
+    expect(repeater.frequency).toBe('weekly');
+    expect(repeater.day_of_week).toBe(3); // Wednesday
   });
 });

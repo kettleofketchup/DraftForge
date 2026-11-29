@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import type { EventType } from '~/components/events/schemas';
 import { PrimaryButton } from '~/components/ui/buttons';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { leadershipAccess } from './access';
 import { refusalCode, refusalMessage } from './errors';
@@ -61,6 +62,7 @@ function ModerationSection({
   const [releaseTarget, setReleaseTarget] = useState<ReleaseTarget | null>(
     null,
   );
+  const releaseOpener = useDialogOpener(releaseTarget !== null);
 
   useEffect(() => {
     if (reviews.isError)
@@ -141,6 +143,7 @@ function ModerationSection({
             type="button"
             className="min-h-11 shrink-0 sm:min-h-9"
             data-testid="leadership-release-all"
+            {...releaseOpener(releaseTarget?.explicit === false)}
             onClick={() =>
               setReleaseTarget({ captains: releasable, explicit: false })
             }

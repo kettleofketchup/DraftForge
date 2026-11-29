@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useUserStore } from '~/store/userStore';
 import type { GameType } from '../types';
 
@@ -24,6 +25,7 @@ export const GameRemoveButton: React.FC<PropsRemoveButton> = ({
   disabled,
 }) => {
   const [open, setOpen] = useState(false);
+  const deleteOpener = useDialogOpener(open);
   const tournament = useUserStore((state) => state.tournament);
   const setTournament = useUserStore((state) => state.setTournament);
 
@@ -41,6 +43,7 @@ export const GameRemoveButton: React.FC<PropsRemoveButton> = ({
             <TrashIconButton
               size="sm"
               disabled={disabled}
+              {...deleteOpener()}
               onClick={() => setOpen(true)}
             />
           </div>

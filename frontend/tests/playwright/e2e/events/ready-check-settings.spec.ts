@@ -7,12 +7,14 @@
 
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import {
+  CreatedEvents,
   expect,
   getEventsTestData,
   loginAsUser,
   loginEventAdmin,
   patchWithCsrf,
   resetEventsData,
+  tempEventName,
   test,
   visitAndWaitForHydration,
   type EventInfo,
@@ -51,6 +53,7 @@ const READY_CHECK_KEYS = [
 type Defaults = Record<string, unknown> & { id: number };
 
 let eventInfo: EventInfo;
+const created = new CreatedEvents();
 
 async function getDefaults(context: BrowserContext): Promise<Defaults> {
   const resp = await context.request.get(
@@ -119,9 +122,10 @@ async function createEventWithToggle(
   );
   expect(resp.ok()).toBeTruthy();
   const events: { id: number; name: string }[] = await resp.json();
-  const created = events.find((e) => e.name === name);
-  expect(created).toBeTruthy();
-  return created!.id;
+  const event = events.find((e) => e.name === name);
+  expect(event).toBeTruthy();
+  created.add(event!.id);
+  return event!.id;
 }
 
 async function findDemoEvent(context: BrowserContext): Promise<number> {
@@ -181,11 +185,15 @@ test.describe.serial('Events - Ready check settings (@cicd)', () => {
     await loginEventAdmin(context);
   });
 
+  test.afterEach(async ({ browser }) => {
+    await created.flush(browser);
+  });
+
   test('ready check toggle sets the preset on create', async ({ page }) => {
     const stamp = Date.now();
     const onId = await createEventWithToggle(
       page,
-      `E2E Ready On ${stamp}`,
+      tempEventName(`Ready On ${stamp}`),
       true,
     );
     const on = await (
@@ -198,7 +206,7 @@ test.describe.serial('Events - Ready check settings (@cicd)', () => {
 
     const offId = await createEventWithToggle(
       page,
-      `E2E Ready Off ${stamp}`,
+      tempEventName(`Ready Off ${stamp}`),
       false,
     );
     const off = await (

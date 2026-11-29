@@ -1,1 +1,0 @@
-- Double-elimination brackets now label the winners-bracket drops into the losers bracket A, B, C and onwards in order. Before, any bracket smaller than 16 teams skipped letters: in a 4-team bracket, the winners final's loser showed as "I" instead of "C".

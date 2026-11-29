@@ -20,7 +20,7 @@ export function usageToday(since: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-const NUMERIC = 'w-24 text-right tabular-nums';
+const NUMERIC = 'w-32 text-right tabular-nums';
 
 function makeUsageColumns(
   testIdPrefix: string,

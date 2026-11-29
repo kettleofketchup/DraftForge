@@ -2,11 +2,12 @@ import itertools
 import json
 import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from scripts.slots import ContainerOwner
+from scripts.slots import ContainerOwner, PrLookup, SlotError, WorktreeHead
 
 ROOT = Path(__file__).resolve().parents[2]
 SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
@@ -74,6 +75,44 @@ class FakeHost:
         self.container_active: dict[str, float] = {}
         self.worktree_active: dict[Path, float] = {}
         self._tok = itertools.count()
+        self.heads: dict[Path, WorktreeHead] = {}
+        self.prs: dict[str, PrLookup] = {}
+        self.ancestors: dict[tuple[str, str], bool | None] = {}
+        self.engine: str | None = "engine-a"
+        self.engine_sequence: list[str] = []
+        self.pr_calls: list[str] = []
+        self.pr_timeouts: list[tuple[str, float]] = []
+        self.on_pr_lookup: Callable[[str], None] | None = None
+        self.heads_error: str | None = None
+
+    def worktree_heads(self, root: Path) -> dict[Path, WorktreeHead]:
+        self.calls.append("worktree_heads")
+        if self.heads_error is not None:
+            raise SlotError(self.heads_error)
+        return {
+            p: self.heads.get(p, WorktreeHead(None, None))
+            for p in self.worktrees | set(self.heads)
+        }
+
+    def pr_lookup(self, root: Path, branch: str, timeout_s: float) -> PrLookup:
+        self.calls.append("pr_lookup")
+        self.pr_calls.append(branch)
+        self.pr_timeouts.append((branch, timeout_s))
+        if self.on_pr_lookup is not None:
+            self.on_pr_lookup(branch)
+        return self.prs.get(branch, PrLookup((), "no fake PR"))
+
+    def is_ancestor(self, worktree: Path, a: str, b: str) -> bool | None:
+        self.calls.append("is_ancestor")
+        return self.ancestors.get((a, b))
+
+    def engine_id(self) -> str:
+        self.calls.append("engine_id")
+        if self.engine_sequence:
+            return self.engine_sequence.pop(0)
+        if self.engine is None:
+            raise SlotError("fake engine down")
+        return self.engine
 
     def container_activity(self, project: str) -> float | None:
         self.calls.append("container_activity")
@@ -111,7 +150,9 @@ class FakeHost:
 
     def live_worktrees(self, root: Path) -> set[Path]:
         self.calls.append("live_worktrees")
-        return set(self.worktrees)
+        if self.heads_error is not None:
+            raise SlotError(self.heads_error)
+        return set(self.worktrees) | set(self.heads)
 
     def run(
         self, argv: list[str], env: dict[str, str], capture: bool

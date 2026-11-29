@@ -14,6 +14,7 @@ import { SubmitButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import type { UserType } from '~/components/user/types';
 import { useCanEditTournamentFromServer } from '~/features/tournament-viewer/queries';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { deleteTeamsInOrder, deleteTeamsMessage } from '~/lib/deleteTeams';
 import { hydrateTournament } from '~/lib/hydrateTournament';
 import { getLogger } from '~/lib/logger';
@@ -37,6 +38,7 @@ export const CreateTeamsButton: React.FC<CreateTeamsButtonProps> = ({
   const setTournament = useUserStore((state) => state.setTournament);
   const canEdit = useCanEditTournamentFromServer(tournament.pk);
   const [showConfirm, setShowConfirm] = useState(false);
+  const confirmOpener = useDialogOpener(showConfirm);
 
   const refreshTournament = async () => {
     if (!tournament.pk) return;
@@ -107,6 +109,7 @@ export const CreateTeamsButton: React.FC<CreateTeamsButtonProps> = ({
       <SubmitButton
         data-testid="submitTeamsBtn"
         aria-label="Submit and create teams"
+        {...confirmOpener()}
         onClick={() => setShowConfirm(true)}
       >
         Submit this

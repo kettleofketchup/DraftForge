@@ -318,6 +318,25 @@ disabled treatment in `buttonDisabled`; the gradient primary adds `brandGlowLift
 (violet glow + inset highlight). The `depth` prop is retained for backwards
 compatibility but only toggles the soft shadow now — there is no bevel.
 
+**Hover grows the surface, not the button.** `<Button>` (`ui/button.tsx`)
+carries `btn-surface` (`app.css`): a `::after` clone of the button's own
+background, border and shadow that grows up to 3px per side on hover (less on
+small buttons) while the box and label stay put, so the text stays sharp and
+nothing reflows. `lib/buttonSurface.ts` sizes it on `pointerover`, one listener
+for the document, clamped to the room left inside the nearest clip host and the
+viewport, so a flush button grows only away from the edge it touches. Scroll
+bodies keep their 4px `scroll-gutter`/`px-1` room for it. Never put a hover
+`scale-*` on a button: a percentage scale paints a wide button 9px past its box
+and a scroll viewport cuts it (the `layout` project's `sweepRings` reports a
+`hover` ring finding, `::after` surfaces included). Press feedback is
+`active:scale-[0.95]`, which shrinks and never clips.
+
+The caller's `className` merges last (via `cn`/tailwind-merge), so a call site
+overrides any interaction class with a plain class (`active:scale-100`,
+`transition-colors`); never reach for the `!` important modifier.
+
+**Keyboard shortcuts.** Pass `hotkey="1"` (or `"↵"`, `"⌫"`) to any `<Button>` or brand wrapper. The base `<Button>` draws a keycap badge on the top-left corner as a `::before` pseudo-element. Because the badge is not a child, toggling `hotkey` (a roll call row only shows it on the selected row) never remounts the label, and the click survives. The button also gets `aria-keyshortcuts` (glyphs map to `Enter`/`Backspace`) and a native `title` hint, "Press X for keyboard shortcut". Pass `hotkeyTooltip={null}` when a Radix tooltip already wraps the button; a caller `title` always wins. The badge sits outside the corner, so keep hotkey buttons clear of clip edges, like focus rings.
+
 > **Do not reintroduce 3D bevels.** Never add `border-b-4` /
 > `active:translate-y-*` to a button (inline or via a new constant). Buttons
 > must read consistently flat across a footer — no mix of bevelled and flat.
