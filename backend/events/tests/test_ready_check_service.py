@@ -17,7 +17,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import (
     Event,
     EventSignup,
@@ -55,6 +54,7 @@ from events.services import (
     ensure_tournament_with_signups,
 )
 from events.signups import capacity
+from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
 from tournament.models import Team
 

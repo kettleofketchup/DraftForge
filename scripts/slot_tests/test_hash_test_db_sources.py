@@ -109,7 +109,7 @@ def test_hashes_every_backend_module_populate_imports() -> None:
 
 def test_hashes_the_signup_write_path() -> None:
     listed = set(_list(ROOT))
-    assert {"backend/events/services.py", "backend/events/ledger.py"} <= listed
+    assert {"backend/events/services.py", "backend/events/signups/ledger.py"} <= listed
 
 
 def _list(cwd: Path) -> list[str]:

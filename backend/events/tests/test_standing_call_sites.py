@@ -13,7 +13,6 @@ from app.models import CustomUser
 from events.admin import EventAdmin
 from events.completion import close_event
 from events.constants import EventState, SignupStatus
-from events.ledger import SignupActor
 from events.models import Event, EventSignup
 from events.reopen import reopen_event
 from events.services import (
@@ -23,6 +22,7 @@ from events.services import (
     decline_signup,
     teardown_event,
 )
+from events.signups.ledger import SignupActor
 from events.tests.actors import SYSTEM
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature

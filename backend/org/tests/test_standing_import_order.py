@@ -25,7 +25,7 @@ ENTRY_POINTS = (
     "org.conduct.services",
     "events.eligibility.checks.conduct",
     "events.eligibility.store",
-    "events.admission",
+    "events.signups.admission",
 )
 WEB_SETTINGS = "backend.settings"
 RESTAMP_ENTRY_POINTS = (

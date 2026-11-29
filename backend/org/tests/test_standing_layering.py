@@ -56,7 +56,7 @@ EVENT_FLOWS = (
     "events.views",
     "events.completion",
     "events.reopen",
-    "events.admission",
+    "events.signups.admission",
     "events.eligibility",
 )
 PUBLIC_STANDING = ("org.standing.api", "org.standing.cache")

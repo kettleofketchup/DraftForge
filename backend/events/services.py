@@ -17,7 +17,6 @@ from app.models import CustomUser, GameType
 from discordbot.models import DiscordEvent, DiscordMessageLog
 from discordbot.signup_delivery import clear_signup_success_gates
 from draft.services.team import apply_draft_options
-from events.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
     EVENT_RESTART_TRANSITIONS,
@@ -50,13 +49,6 @@ from events.eligibility import (
     stamp_eligibility,
     validate_friend_id,
 )
-from events.ledger import (
-    SignupActor,
-    latest_restorable_withdrawal,
-    record_signup_change,
-    require_staff_reason,
-    snapshot,
-)
 from events.models import (
     DiscordEventConfigMixin,
     DiscordTournamentConfigMixin,
@@ -69,12 +61,6 @@ from events.models import (
     ReadyCheck,
     SignupLedgerEntry,
     TournamentTemplateMixin,
-)
-from events.overrides import (
-    OverrideRequired,
-    Violation,
-    check_overrides,
-    org_override_settings,
 )
 from events.ready_check_constants import (
     DROPPED_SIGNUP_MESSAGE,
@@ -100,11 +86,19 @@ from events.roster import (
 )
 from events.schemas import DotaModalConfig, SignupSnapshot
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS, apply_signup_open_policy
+from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.signups.capacity import (
     count_seats,
     has_free_seat,
     lock_event,
     seat_holding_statuses,
+)
+from events.signups.ledger import (
+    SignupActor,
+    latest_restorable_withdrawal,
+    record_signup_change,
+    require_staff_reason,
+    snapshot,
 )
 from events.signups.line import (
     forfeits_on_withdraw,
@@ -113,6 +107,12 @@ from events.signups.line import (
     restore_place,
     start_first_fields,
     waitlist_rank,
+)
+from events.signups.overrides import (
+    OverrideRequired,
+    Violation,
+    check_overrides,
+    org_override_settings,
 )
 from events.tasks import delete_discord_scheduled_event
 from lobby.passwords import PasswordMode, generate_password
@@ -392,7 +392,7 @@ def process_rsvp(
     *,
     actor: SignupActor,
 ) -> EventSignup:
-    """Public-path signup. Self-serve admission applies (events.admission)."""
+    """Public-path signup. Self-serve admission applies (events.signups.admission)."""
     log.info(
         "process_rsvp_started",
         system="events",
@@ -428,7 +428,7 @@ def create_tentative_signup(
     Funnel point for both the DRF action and the Discord tentative button.
 
     Behavior:
-      - Self-serve admission applies (events.admission).
+      - Self-serve admission applies (events.signups.admission).
       - If existing TENTATIVE signup -> raise ValueError (already tentative).
       - If existing DROPPED signup -> raise ValueError; the row is kept.
       - If existing seat-holding or WAITLISTED row -> switch it to Maybe in

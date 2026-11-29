@@ -1,7 +1,7 @@
 """Which tournaments currently accept user signups through their source event."""
 
-from events.admission import self_serve_open_q
 from events.models import Event
+from events.signups.admission import self_serve_open_q
 
 
 def user_signups_open_tournament_ids() -> set[int]:

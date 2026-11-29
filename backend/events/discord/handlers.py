@@ -36,10 +36,10 @@ from events.discord._shared import (
 from events.discord.providers.dota import DotaHandler
 from events.discord.providers.registry import SIGNUP_HANDLERS, get_signup_handler
 from events.eligibility import precheck_friend_id
-from events.ledger import SignupActor
 from events.models import RepeaterSubscription
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.schemas import STALE_MODAL_MESSAGE
+from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

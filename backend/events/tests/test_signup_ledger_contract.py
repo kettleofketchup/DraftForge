@@ -20,7 +20,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.services import (
     _create_action,
@@ -38,6 +37,7 @@ from events.services import (
     staff_add_signup,
     unconfirm_signup,
 )
+from events.signups.ledger import SignupActor
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.mmr import game_for_event

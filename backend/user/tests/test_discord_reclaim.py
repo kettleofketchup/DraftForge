@@ -17,8 +17,8 @@ from app.models import CustomUser
 from common.game import GameType
 from discordbot.models import DiscordEvent, DiscordEventDM, DMType
 from events.constants import EventState, SignupAction, SignupStatus
-from events.ledger import ActorRole, SignupMeans
 from events.models import Event, EventSignup, SignupLedgerEntry
+from events.signups.ledger import ActorRole, SignupMeans
 from league.models import League, LeagueUser
 from org.contributions.kinds import ContributionKind
 from org.models import (

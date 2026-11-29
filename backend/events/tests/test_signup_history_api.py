@@ -14,16 +14,16 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from events.constants import Commitment, SignupAction, SignupStatus
-from events.history import HistoryCursor
-from events.ledger import (
+from events.models import Event, SignupLedgerEntry
+from events.schemas import SignupSnapshot
+from events.services import cancel_signup, process_rsvp
+from events.signups.history import HistoryCursor
+from events.signups.ledger import (
     ActorRole,
     SignupActor,
     SignupMeans,
     record_signup_change,
 )
-from events.models import Event, SignupLedgerEntry
-from events.schemas import SignupSnapshot
-from events.services import cancel_signup, process_rsvp
 from events.tests.base import EventTestCase
 from league.models import League
 from org.models import Organization, OrgUser

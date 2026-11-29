@@ -14,10 +14,10 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from events.constants import Commitment, EventState, RsvpClass, SignupStatus
 from events.exceptions import ImmutableFieldError
-from events.ledger import snapshot
 from events.models import Event, EventSignup
 from events.schemas import SignupSnapshot
 from events.signups import line
+from events.signups.ledger import snapshot
 from events.signups.line import (
     EventSignupQuerySet,
     forfeits_on_withdraw,

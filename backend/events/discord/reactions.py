@@ -10,8 +10,8 @@ from app.models import CustomUser
 from discordbot.models import DiscordEventMsgSignup, DiscordMessageLog
 from events.constants import SignupMeans
 from events.discord._shared import _discord_self_serve_refusal
-from events.ledger import SignupActor
 from events.models import Event, EventSignup
+from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)

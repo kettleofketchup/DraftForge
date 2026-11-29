@@ -7,9 +7,9 @@ from django.dispatch import Signal
 
 from events import ready_check_signals
 from events.constants import SignupAction
-from events.ledger import SignupActor, record_ready_check_transition
 from events.models import ReadyCheck
 from events.ready_check_signals import ReadyCheckChange, send_on_commit
+from events.signups.ledger import SignupActor, record_ready_check_transition
 from events.tests.base import EventTestCase
 
 

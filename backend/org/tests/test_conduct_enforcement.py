@@ -14,7 +14,6 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
 from discordbot.models import DiscordMessageLog
-from events.admission import SignupRefused, ensure_self_serve
 from events.constants import EventState, SignupAction, SignupStatus
 from events.discord.handlers import handle_signup_button
 from events.discord.reactions import handle_reaction_signup
@@ -27,6 +26,7 @@ from events.services import (
     process_rsvp,
     staff_add_signup,
 )
+from events.signups.admission import SignupRefused, ensure_self_serve
 from events.tests.actors import SYSTEM
 from org.conduct.constants import CONDUCT_BLOCK_MESSAGE, Outcome, Tier
 from org.conduct.enforcement import (
@@ -240,7 +240,7 @@ class EnforcementHooksTest(ConductTestCase):
 
         with (
             patch(
-                "events.admission.evaluate_signup", wraps=evaluate_signup
+                "events.signups.admission.evaluate_signup", wraps=evaluate_signup
             ) as admitted,
             patch("events.views.evaluate_signup", wraps=evaluate_signup) as reevaluated,
         ):

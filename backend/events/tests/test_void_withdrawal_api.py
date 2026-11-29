@@ -17,9 +17,7 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.ledger import SignupActor, record_signup_change, snapshot
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.overrides import REASON_MAX_LENGTH
 from events.schemas import SignupSnapshot
 from events.services import (
     RESTORE_OVER_CAPACITY_MESSAGE,
@@ -27,6 +25,8 @@ from events.services import (
     cancel_signup,
     process_rsvp,
 )
+from events.signups.ledger import SignupActor, record_signup_change, snapshot
+from events.signups.overrides import REASON_MAX_LENGTH
 from events.tests.base import EventTestCase
 from org.models import Organization
 from org.settings_constants import StaffOverridePolicy

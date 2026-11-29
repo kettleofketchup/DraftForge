@@ -19,11 +19,11 @@ from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
 from discordbot.models import DiscordEventLog
-from events.admission import self_serve_refusal
 from events.constants import SignupStatus
 from events.eligibility import unmet_labels
-from events.ledger import SignupActor
 from events.models import Event, EventSignup
+from events.signups.admission import self_serve_refusal
+from events.signups.ledger import SignupActor
 from org.membership import resolve_or_create_org_user
 from telemetry.logging import get_logger
 from user.models import PositionsModel

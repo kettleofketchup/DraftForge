@@ -18,13 +18,6 @@ from events.constants import (
     SignupStatus,
     VoicePresenceSource,
 )
-from events.ledger import (
-    SignupActor,
-    record_ready_check_transition,
-    record_signup_change,
-    require_staff_reason,
-    snapshot,
-)
 from events.models import (
     Event,
     EventSignup,
@@ -75,6 +68,13 @@ from events.services import (
     sync_event_roster,
 )
 from events.signups.capacity import lock_event
+from events.signups.ledger import (
+    SignupActor,
+    record_ready_check_transition,
+    record_signup_change,
+    require_staff_reason,
+    snapshot,
+)
 from events.signups.line import ranks_if_waitlisted, waitlist_rank
 from telemetry.logging import get_logger
 from tournament.models import Team

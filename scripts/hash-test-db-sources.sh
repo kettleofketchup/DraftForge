@@ -5,7 +5,7 @@
 #
 # Inputs: the populate code, every models file and migration, and each backend
 # module the populate code imports directly (it creates or shapes the rows),
-# plus events/ledger.py, which events/services.py writes signup history through.
+# plus events/signups/ledger.py, which events/services.py writes signup history through.
 # Not the transitive closure: that is most of the backend, so every PR would
 # repopulate. Modules that never change rows (app/cache_utils.py) are left out.
 # scripts/slot_tests/test_hash_test_db_sources.py fails when populate gains a
@@ -26,9 +26,9 @@ populate_imports=(
     backend/discordbot/permissions/flags.py
     backend/discordbot/services/users.py
     backend/events/constants.py
-    backend/events/ledger.py
     backend/events/ready_check_constants.py
     backend/events/services.py
+    backend/events/signups/ledger.py
     backend/lobby/client.py
     backend/lobby/passwords.py
     backend/lobby/services.py

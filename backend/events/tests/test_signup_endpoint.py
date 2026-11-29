@@ -6,8 +6,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
-from events import admission
 from events.models import Event, EventSignup, EventState
+from events.signups import admission
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import Organization, OrgUser
@@ -398,7 +398,7 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         ev = self.make_event()
         self.api.force_authenticate(self.make_user())
         with patch(
-            "events.admission.evaluate_signup", wraps=admission.evaluate_signup
+            "events.signups.admission.evaluate_signup", wraps=admission.evaluate_signup
         ) as evaluated:
             resp = self._post(ev, "rsvp")
         self.assertEqual(resp.status_code, 201, resp.content)
@@ -408,7 +408,7 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         ev = self.make_event()
         self.api.force_authenticate(self.make_user())
         with patch(
-            "events.admission.evaluate_signup", wraps=admission.evaluate_signup
+            "events.signups.admission.evaluate_signup", wraps=admission.evaluate_signup
         ) as evaluated:
             resp = self._post(ev, "tentative")
         self.assertEqual(resp.status_code, 201, resp.content)
@@ -420,7 +420,7 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         with (
             patch("events.views.ensure_self_serve") as view_check,
             patch(
-                "events.admission.self_serve_refusal",
+                "events.signups.admission.self_serve_refusal",
                 wraps=admission.self_serve_refusal,
             ) as refused,
         ):

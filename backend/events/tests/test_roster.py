@@ -8,7 +8,6 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
-from events.ledger import SignupActor
 from events.models import Event, EventRepeater, EventSignup
 from events.roster import (
     RosterPhase,
@@ -32,6 +31,7 @@ from events.services import (
     sync_future_events,
     unconfirm_signup,
 )
+from events.signups.ledger import SignupActor
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from tournament.models import Game, Team, Tournament

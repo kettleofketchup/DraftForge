@@ -20,10 +20,10 @@ from rest_framework.test import APIClient
 from discordbot.models import DiscordEvent, DiscordMessageLog
 from events.admin import EventAdmin, EventRepeaterAdmin
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
-from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
 from events.services import teardown_event_repeater
 from events.signups.capacity import lock_event
+from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
 from tournament.models import Tournament
 

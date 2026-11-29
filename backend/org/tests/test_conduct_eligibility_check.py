@@ -9,7 +9,6 @@ from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.admission import SignupRefused, ensure_self_serve
 from events.completion import close_event
 from events.constants import EventState, SignupStatus
 from events.eligibility import evaluate_signup
@@ -24,6 +23,7 @@ from events.eligibility.store import (
 )
 from events.models import EventSignup
 from events.services import staff_add_signup
+from events.signups.admission import SignupRefused, ensure_self_serve
 from events.tests.actors import SYSTEM
 from org.conduct.constants import Outcome
 from org.conduct.gate import conduct_gate

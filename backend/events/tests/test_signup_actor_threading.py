@@ -5,7 +5,6 @@ from typing import Any
 from django.db import transaction
 
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
-from events.ledger import SignupActor
 from events.models import SignupLedgerEntry
 from events.services import (
     _promote_from_waitlist,
@@ -18,6 +17,7 @@ from events.services import (
     staff_add_signup,
     unconfirm_signup,
 )
+from events.signups.ledger import SignupActor
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 

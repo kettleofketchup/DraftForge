@@ -19,10 +19,10 @@ from events.constants import (
     StaffReasonPolicy,
 )
 from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
-from events.overrides import StaffReasonRequired
 from events.permissions import has_event_staff_access
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.schemas import SignupSnapshot
+from events.signups.overrides import StaffReasonRequired
 from telemetry.logging import get_logger
 
 if TYPE_CHECKING:

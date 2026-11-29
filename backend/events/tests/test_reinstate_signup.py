@@ -31,7 +31,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.services import (
     cancel_signup,
@@ -39,6 +38,7 @@ from events.services import (
     reinstate_signup,
     reject_signup,
 )
+from events.signups.ledger import SignupActor
 from events.tests.actors import SYSTEM
 from org.models import Organization
 from user.models import PositionsModel

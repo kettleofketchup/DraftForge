@@ -44,12 +44,12 @@ from discordbot.signup_delivery import (
 from events.completion import close_event
 from events.constants import DISCORD_SYNC_HORIZON, EventState
 from events.discord.state import load_discord_event_state, message_log_exists
-from events.ledger import SignupActor
 from events.models import Event, EventRepeater, RepeaterSubscription
 from events.ready_check import READY_CHECK_HELD_MESSAGE, transition_with_ready_check
 from events.serializers import EventSerializer
 from events.services import clear_signup_dedup_state, generate_events_for_repeater
 from events.signups.capacity import with_signup_counts
+from events.signups.ledger import SignupActor
 from org.models import OrgUser
 from telemetry.logging import get_logger
 

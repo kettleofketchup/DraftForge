@@ -13,7 +13,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventSignup, EventTeam, ReadyCheck, SignupLedgerEntry
 from events.ready_check import open_ready_check
 from events.ready_check_constants import ReadyCheckPhase
@@ -24,6 +23,7 @@ from events.services import (
     create_tournament_for_event,
     teardown_event,
 )
+from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
 from tournament.models import Tournament
 

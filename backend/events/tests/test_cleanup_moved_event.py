@@ -12,7 +12,6 @@ from django.utils import timezone as tz
 from app.models import CustomUser
 from discordbot.models import DiscordEvent
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
-from events.ledger import ActorRole, SignupMeans
 from events.models import (
     Event,
     EventRepeater,
@@ -22,6 +21,7 @@ from events.models import (
     SignupLedgerEntry,
 )
 from events.ready_check_constants import ReadyCheckPhase
+from events.signups.ledger import ActorRole, SignupMeans
 from org.models import Organization
 from org.standing import api as standing
 from tournament.models import Tournament

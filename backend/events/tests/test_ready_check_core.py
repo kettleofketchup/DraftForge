@@ -14,7 +14,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import (
     Event,
     EventSignup,
@@ -40,6 +39,7 @@ from events.ready_check_core import (
     ready_check_promotion_status,
 )
 from events.services import create_tournament_for_event
+from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
 from tournament.models import Tournament
 
