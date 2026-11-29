@@ -56,6 +56,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
           <div className="flex items-center justify-between gap-4">
             {/* Radiant Captain */}
             <div
+              data-winner={radiantWon ? 'radiant' : undefined}
               className={cn(
                 'flex items-center gap-3 flex-1',
                 radiantWon && 'ring-2 ring-radiant rounded-lg p-2',
@@ -103,6 +104,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
 
             {/* Dire Captain */}
             <div
+              data-winner={direWon ? 'dire' : undefined}
               className={cn(
                 'flex items-center gap-3 flex-1 justify-end',
                 direWon && 'ring-2 ring-dire rounded-lg p-2',
