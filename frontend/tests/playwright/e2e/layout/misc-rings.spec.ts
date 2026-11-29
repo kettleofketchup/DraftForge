@@ -256,6 +256,22 @@ test.describe('roll call ring audit (@cicd)', () => {
     await expect(focused).toHaveCount(1);
   }
 
+  test('an action in an unfocused row opens its dialog on the first click', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await openRollcall(page, '1440x900');
+    const unfocused = page
+      .locator('[data-rollcall-row]:not([data-focused])')
+      .filter({ has: page.getByTestId('rollcall-approve-btn') })
+      .first();
+    await unfocused
+      .getByTestId('rollcall-approve-btn')
+      .getByText('Approve')
+      .click();
+    await expect(page.locator('[role=dialog]:visible')).toHaveCount(1);
+  });
+
   for (const vp of VIEWPORTS) {
     test(`roll call with a keyboard-focused row at ${vp}`, async ({ page }) => {
       test.setTimeout(90_000);

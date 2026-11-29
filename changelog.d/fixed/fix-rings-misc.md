@@ -1,1 +1,2 @@
+- On the roll call page, the first click on Approve, Confirm or Remove in a row that is not selected now opens its dialog. Before, at wider screen sizes the click only selected the row.
 - The "Open Discord profile" link in the promotion message dialog no longer loses the top of its focus ring.
