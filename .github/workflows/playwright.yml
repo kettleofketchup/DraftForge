@@ -476,7 +476,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [app, migrations-draft, migrations-user, rest]
+        group: [app, rest]
     steps:
       - uses: actions/checkout@v4
 

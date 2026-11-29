@@ -176,6 +176,10 @@ class PreviewImagesStructureTest(unittest.TestCase):
             self.build["if"],
         )
 
+    def test_images_skip_draft_prs(self):
+        self.assertIn("!github.event.pull_request.draft", self.build["if"])
+        self.assertNotIn("github.event.action", self.build["if"])
+
     def test_images_matrix_legs(self):
         legs = {leg["name"]: leg for leg in self.build["strategy"]["matrix"]["include"]}
         self.assertEqual(set(legs), {"backend", "frontend"})
@@ -370,7 +374,8 @@ class PreviewImagesStructureTest(unittest.TestCase):
     def test_triggers(self):
         self.assertEqual(
             self.wf["on"],
-            {"pull_request": {"types": ["opened", "synchronize", "reopened"]}},
+            {"pull_request": {"types": ["opened", "synchronize", "reopened",
+                                       "ready_for_review"]}},
         )
 
 
@@ -613,7 +618,8 @@ class PreviewQueueStructureTest(unittest.TestCase):
         )
         self.assertEqual(
             on["pull_request_target"],
-            {"types": ["closed", "reopened", "labeled", "unlabeled"]},
+            {"types": ["closed", "reopened", "labeled", "unlabeled",
+                       "converted_to_draft", "ready_for_review"]},
         )
         self.assertNotIn("branches", on["pull_request_target"])
         self.assertEqual(on["schedule"], [{"cron": "*/10 * * * *"}])
