@@ -29,6 +29,7 @@ from events.models import (
 )
 from events.overrides import StaffReasonRequired
 from events.permissions import has_event_staff_access
+from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.schemas import SignupSnapshot
 from org.models import OrgSettings
 from telemetry.logging import get_logger
@@ -40,7 +41,9 @@ __all__ = [
     "LEDGER_STATE_DELETED",
     "LEDGER_STATE_MOVED",
     "PLACEMENT_ACTIONS",
+    "REMOVED_STATUS_FOR",
     "RESOLVE_CHUNK_SIZE",
+    "RESTORABLE_ACTIONS",
     "LedgerEvent",
     "RecordsWindow",
     "SignupPurgeResult",
@@ -51,8 +54,10 @@ __all__ = [
     "current_interaction_id",
     "event_snapshot",
     "is_placement",
+    "latest_restorable_withdrawal",
     "parse_snapshot_time",
     "purge_expired",
+    "restorable_withdrawals",
     "record_ready_check_transition",
     "record_signup_change",
     "require_staff_reason",
@@ -73,6 +78,18 @@ PLACEMENT_ACTIONS: frozenset[str] = frozenset(
         SignupAction.TRANSFERRED_IN,
         SignupAction.SWAPPED,
     }
+)
+
+REMOVED_STATUS_FOR: dict[str, str] = {
+    SignupAction.WITHDREW: SignupStatus.CANCELLED,
+    SignupAction.DECLINED: SignupStatus.CANCELLED,
+    SignupAction.REJECTED: SignupStatus.REJECTED,
+}
+
+RESTORABLE_ACTIONS: frozenset[str] = frozenset(REMOVED_STATUS_FOR)
+
+_PLACE_HANDOFF_ACTIONS: frozenset[str] = frozenset(
+    {SignupAction.MOVED_EVENT, SignupAction.TRANSFERRED_OUT}
 )
 
 CORRELATION_ID_MAX_LENGTH = 64
@@ -228,6 +245,65 @@ def snapshot(
         event_team_id=signup.event_team_id,
         extra=dict(extra) if extra else {},
     )
+
+
+def _after_status(entry: SignupLedgerEntry) -> str | None:
+    if entry.after is not None and entry.after.get("status"):
+        return str(entry.after["status"])
+    return REMOVED_STATUS_FOR.get(entry.action)
+
+
+def _restorable_in(
+    signup: EventSignup, entries: Sequence[SignupLedgerEntry]
+) -> SignupLedgerEntry | None:
+    """``entries`` are this signup's ledger entries, newest first."""
+    index = next(
+        (i for i, e in enumerate(entries) if e.action in RESTORABLE_ACTIONS), None
+    )
+    if index is None:
+        return None
+    candidate = entries[index]
+    if candidate.before is None:
+        return None
+    if candidate.before.get("status") in REMOVED_SIGNUP_STATUSES:
+        return None
+    removed_status = _after_status(candidate)
+    if removed_status != signup.status:
+        return None
+    for later in entries[:index]:
+        if later.action in _PLACE_HANDOFF_ACTIONS:
+            return None
+        later_status = (later.after or {}).get("status")
+        if later_status is not None and later_status != removed_status:
+            return None
+    return candidate
+
+
+def _signup_entries(signups: Sequence[EventSignup]) -> QuerySet[SignupLedgerEntry]:
+    return SignupLedgerEntry.objects.filter(
+        signup__in=[s.pk for s in signups]
+    ).order_by("-occurred_at", "-pk")
+
+
+def latest_restorable_withdrawal(signup: EventSignup) -> SignupLedgerEntry | None:
+    """The withdrawal, decline or rejection that still describes the row, if any."""
+    entries = _signup_entries([signup]).filter(
+        event_id=signup.event_id, subject_user_id=signup.user_id
+    )
+    return _restorable_in(signup, list(entries))
+
+
+def restorable_withdrawals(
+    signups: Sequence[EventSignup],
+) -> dict[int, SignupLedgerEntry | None]:
+    """``latest_restorable_withdrawal`` for many signups in one query."""
+    by_signup: dict[int, list[SignupLedgerEntry]] = {s.pk: [] for s in signups}
+    keys = {s.pk: (s.event_id, s.user_id) for s in signups}
+    if signups:
+        for entry in _signup_entries(signups):
+            if keys[entry.signup_id] == (entry.event_id, entry.subject_user_id):
+                by_signup[entry.signup_id].append(entry)
+    return {s.pk: _restorable_in(s, by_signup[s.pk]) for s in signups}
 
 
 def event_snapshot(event: Event) -> dict[str, Any]:

@@ -71,11 +71,13 @@ git -C <main> worktree add --detach <main>/.worktrees/pr-<n>-base "$base"
 ln -s <main>/.venv <main>/.worktrees/pr-<n>-base/.venv     # recipes need .venv
 cp <main>/backend/.env <main>/.worktrees/pr-<n>-base/backend/.env
 npm --prefix <main>/.worktrees/pr-<n>-base/frontend ci       # else the frontend container crash-loops: "could not determine executable to run"
-setfacl -R -m u:100999:rwX -m d:u:100999:rwX <main>/.worktrees/pr-<n>-base/frontend <main>/.worktrees/pr-<n>-base/backend
+setfacl -R -m u:100999:rwX -m d:u:100999:rwX <main>/.worktrees/pr-<n>-base/backend
 ```
 
-Run `setfacl` after `npm ci` so `node_modules` gets the ACL too. If the frontend
-already started without them, restart it with nginx:
+The frontend needs `setfacl` only when the base's `docker/docker-compose.test.yaml`
+has no `frontend_vite` volume (a base older than the frontend volumes). Then also
+run it on `<base-wt>/frontend`, after `npm ci` so `node_modules` gets the ACL. If the
+frontend already started without it, restart it with nginx:
 `cd <base-wt> && just test::compose restart frontend nginx  # allow-cd`.
 
 Then, in the base worktree (cd form for each):

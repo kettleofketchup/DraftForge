@@ -72,7 +72,6 @@ export const RandomizeTeamsModal: React.FC<Props> = ({
   const [teams, setTeams] = useState<TeamType[]>([]);
   const [open, setOpen] = useState(false);
 
-  // Generate teams when modal opens (not on every tab render)
   const handleOpenChange = (isOpen: boolean) => {
     setOpen(isOpen);
     // Generate teams when opening the modal (fresh generation each time)
@@ -112,7 +111,8 @@ export const RandomizeTeamsModal: React.FC<Props> = ({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {dialogButton()}
       <DialogContent className={`${DIALOG_CSS}`}>
-        <ScrollArea className={`${SCROLLAREA_CSS}`}>
+        {/* pl-2 keeps the Regenerate button's ring and hover growth inside the scroll clip. */}
+        <ScrollArea className={`${SCROLLAREA_CSS} pl-2`}>
           <DialogHeader>
             <DialogTitle>Auto-created Teams</DialogTitle>
             <DialogDescription>

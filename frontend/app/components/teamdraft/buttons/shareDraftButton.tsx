@@ -10,10 +10,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '~/components/ui/popover';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useUserStore } from '~/store/userStore';
 
 export const ShareDraftButton = () => {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const dialogOpener = useDialogOpener(dialogOpen);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const tournament = useUserStore((state) => state.tournament);
   const shareUrl = `${window.location.origin}/tournament/${tournament.pk}/teams/draft?draft=open`;
@@ -30,6 +32,7 @@ export const ShareDraftButton = () => {
     <>
       {/* Desktop: Full button with text and dialog */}
       <PrimaryButton
+        {...dialogOpener()}
         onClick={() => setDialogOpen(true)}
         className="hidden lg:inline-flex"
       >
