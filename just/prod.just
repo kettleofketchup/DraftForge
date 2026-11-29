@@ -6,15 +6,21 @@ set positional-arguments
 
 root := clean(source_directory() / "..")
 python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
+container_access := quote(root / "scripts/container-access.sh")
+# The slot guard tests point this at a temp dir
+media_dir := env("DF_MEDIA_DIR", root / "backend/media")
 compose := quote(root / "scripts/in-env.sh") + " - . " + quote(python) + " -m scripts.slots --root " + quote(root) + " compose --stack prod"
 
 [group('prod')]
 up:
     #!/usr/bin/env bash
     set -euo pipefail
-    media_dir={{quote(root / "backend/media")}}
+    media_dir={{quote(media_dir)}}
     mkdir -p "$media_dir"
-    if [[ "$(stat -c %u "$media_dir")" != 1000 ]]; then
+    # A rootless engine remaps uid 1000, so the ACL grant replaces the chown.
+    if {{container_access}} remapped; then
+        {{container_access}} dir "$media_dir"
+    elif [[ "$(stat -c %u "$media_dir")" != 1000 ]]; then
         echo "WARNING: run sudo chown 1000:1000 ${media_dir} (backend runs as uid 1000)" >&2
     fi
     {{compose}} up --remove-orphans
