@@ -4,6 +4,9 @@
 
 The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. This page is the recipe they followed, written so later slices can repeat it step by step.
 
+!!! note "Migrations squashed in 0.24.0"
+    Every migration up to release 0.24.0 was squashed into one or two initial migrations per app. The move, retarget and relabel migrations and the move-migration tests named below are gone from the tree; read them at tag 0.24.0. The rollback steps that name those migrations only apply to a 0.24.0 checkout.
+
 Planned slices, in order:
 
 | Slice | Source app | Target app |
@@ -127,7 +130,7 @@ After adding or renumbering a migration, update that app's `migrations/max_migra
 
 Every new migration in an app other than the source app also lists its own app's previous leaf as a dependency, or that app ends up with two leaf nodes. Check that each touched app has exactly one leaf afterwards (`backend/league/tests/test_league_move_migration.py` pins this with `test_one_leaf_per_app`).
 
-The ContentType relabel is required. Without it, `post_migrate` creates new permission rows that nobody holds, and the existing user and group grants stay behind on stale rows. The relabel must be symmetric and defensive: for each model, skip it (and log once) when the destination row already exists, in both directions. Then neither direction can hit `UNIQUE(app_label, model)`. See `backend/app/migrations/0108_move_hero_draft_models_to_draft.py`.
+The ContentType relabel is required. Without it, `post_migrate` creates new permission rows that nobody holds, and the existing user and group grants stay behind on stale rows. The relabel must be symmetric and defensive: for each model, skip it (and log once) when the destination row already exists, in both directions. Then neither direction can hit `UNIQUE(app_label, model)`. See `backend/app/migrations/0108_move_hero_draft_models_to_draft.py` at tag 0.24.0.
 
 Move migrations log with `structlog.get_logger(__name__)`, never `telemetry.logging`: a historical migration must not import app code, and stdlib `extra=` fields are dropped from rendered logs.
 
@@ -163,12 +166,10 @@ After each commit, run the touched-name sweep (every test module that mentions t
 grep -rlE 'HeroDraft|DraftTeam|herodraft|HERODRAFT' <worktree>/backend --include='test*.py'
 ```
 
-Convert the paths to dotted labels and pass them to `just test::run`. For commits that move code, also run all four CI groups:
+Convert the paths to dotted labels and pass them to `just test::run`. For commits that move code, also run both CI groups:
 
 ```bash
 cd <worktree> && just ci::backend-test-labels app # allow-cd
-cd <worktree> && just ci::backend-test-labels migrations-draft # allow-cd
-cd <worktree> && just ci::backend-test-labels migrations-user # allow-cd
 cd <worktree> && just ci::backend-test-labels rest # allow-cd
 ```
 
@@ -250,7 +251,7 @@ Hard-coded path lists in code and config also name old modules and files. Grep f
 Run the full verification before opening the PR:
 
 - `manage.py check`, `makemigrations --check --dry-run`, and `sqlmigrate` for each new migration (no SQL).
-- All CI test groups. Record the `app`, `migrations-draft`, `migrations-user` and `rest` backend-test durations on the base branch and on the slice branch in the PR description. If the slower group grows by more than about 20%, rebalance `just ci::backend-test-labels` (for example by splitting the slower migration group) in that PR or a follow-up.
+- All CI test groups. Record the `app` and `rest` backend-test durations on the base branch and on the slice branch in the PR description. If the slower group grows by more than about 20%, rebalance `just ci::backend-test-labels` (for example by splitting migration tests into their own group again) in that PR or a follow-up.
 - Migrate a copy of a populated pre-move database forward and back (`just docker::db::pull` gets one). Diff `sqlite_master` before and after; only `django_migrations` rows may change, and `django_content_type` must have one row per moved model.
 - The guard and the host-side script tests (`just test::slots-unit`).
 - An audit of every `mock.patch` target in the slice's tests.

@@ -30,14 +30,6 @@ from org.integration.base import IntegrationAPIView
 from org.models import OrgApiLimits, OrgApiToken, OrgApiTokenUsage
 from org.tests.test_api_tokens import LOCMEM_CACHE, ApiTokenBase
 
-try:
-    from django_test_migrations.contrib.unittest_case import MigratorTestCase
-except ImportError as _import_error:  # pragma: no cover
-    raise unittest.SkipTest(
-        "django-test-migrations not installed — rebuild backend-dev image "
-        "to pick up the new dev dep from pyproject.toml."
-    ) from _import_error
-
 
 class _PromotionProbe(IntegrationAPIView):
     def get(self, request: Request, org_id: int) -> Response:
@@ -360,31 +352,3 @@ class MmrOperationRegressionTests(ApiTokenBase):
         resp = self.bearer(raw).get(self.sync_url())
         self.assertEqual(resp.data["code"], "feature_locked")
         self.assertNotIn("error", resp.data)
-
-
-class OperationsBackfillMigrationTest(MigratorTestCase):
-    migrate_from = ("org", "0025_mmrchangerequest")
-    migrate_to = ("org", "0026_api_token_operations")
-
-    def prepare(self) -> None:
-        apps = self.old_state.apps
-        CustomUser = apps.get_model("app", "CustomUser")
-        Organization = apps.get_model("org", "Organization")
-        Token = apps.get_model("org", "OrgApiToken")
-        owner = CustomUser.objects.create(username="legacy_owner")
-        org = Organization.objects.create(name="Legacy Org", owner=owner)
-        self.token_pk = Token.objects.create(
-            organization=org,
-            user=owner,
-            name="legacy",
-            prefix="abc123def456",
-            secret_hash="0" * 64,
-        ).pk
-
-    def test_existing_token_gets_both_mmr_grants_and_no_promotion_grants(
-        self,
-    ) -> None:
-        Token = self.new_state.apps.get_model("org", "OrgApiToken")
-        self.assertEqual(
-            Token.objects.get(pk=self.token_pk).operations, ["mmr:read", "mmr:write"]
-        )
