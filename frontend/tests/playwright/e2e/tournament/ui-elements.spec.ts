@@ -12,7 +12,7 @@ import {
   TournamentPage,
 } from '../../fixtures';
 
-test.describe('Tournament UI Elements (e2e)', () => {
+test.describe('Tournament UI Elements (@cicd)', () => {
   let tournamentPk: number;
 
   test.beforeAll(async ({ browser }) => {

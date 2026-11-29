@@ -17,7 +17,7 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-test.describe('League Page - Tab Navigation (e2e)', () => {
+test.describe('League Page - Tab Navigation (@cicd)', () => {
   let testLeagueId: number;
 
   test.beforeAll(async ({ browser }) => {
