@@ -39,6 +39,10 @@ test.describe('Event Notification DM (@cicd)', () => {
     await loginEventAdmin(context);
   });
 
+  test.afterEach(async ({ context }) => {
+    await resetEventsData(context);
+  });
+
   test('send pre-event notification DM to specific Discord user', async ({
     context,
     page,

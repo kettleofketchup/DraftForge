@@ -48,10 +48,27 @@ run *args:
         -v "$PWD:$PWD" -w "$PWD" {{quote(pw_image)}} \
         node_modules/.bin/playwright test "$@"
 
-# All suites except demos (chromium, herodraft, events-sequential, dota-lobby-sequential, org-features-sequential)
+# All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential and org-features-sequential (they still run when chromium fails)
 [group('test::pw')]
 headless *args:
-    {{pw}} --project=chromium --project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(root)}}
+    # Fail once on a missing slot instead of once per phase.
+    {{quote(python)}} -m scripts.compose env >/dev/null
+    # The sequential projects depend on chromium in playwright.config.ts, so
+    # one chromium failure would leave them all "did not run". Run them as a
+    # second invocation instead, still after chromium.
+    rc1=0
+    {{pw}} --project=chromium "$@" || rc1=$?
+    if (( rc1 > 1 )); then
+        echo "[pw] chromium phase exited $rc1; sequential projects not run" >&2
+        exit "$rc1"
+    fi
+    rc2=0
+    {{pw}} --project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@" || rc2=$?
+    echo "[pw] chromium phase exit $rc1, sequential phase exit $rc2 (reports: frontend/test-results/runs/, one per phase)" >&2
+    exit $(( rc1 > rc2 ? rc1 : rc2 ))
 
 [group('test::pw')]
 ui:
@@ -125,7 +142,7 @@ report dir="":
 
 [group('test::pw')]
 navigation *args:
-    {{pw}} tests/playwright/e2e/hydration-handling.spec.ts tests/playwright/e2e/navigation.spec.ts "$@"
+    {{pw}} tests/playwright/e2e/navigation.spec.ts "$@"
 
 [group('test::pw')]
 tournament *args:
@@ -161,6 +178,11 @@ all *args:
 [group('test::pw')]
 cicd *args:
     {{cicd}} --project=chromium --project=mobile-pixel5 --project=mobile-iphone13 --project=mobile-iphone-se --project=herodraft --project=events-sequential --project=layout --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@"
+
+# Fail when an e2e test runs in no recipe a CI workflow calls and is not in tests/playwright/cicd-exclusions.json
+[group('test::pw')]
+cicd-coverage:
+    node {{quote(root / "frontend/scripts/check-cicd-coverage.mjs")}}
 
 # CI/CD per-project runners — used by the matrix shards in
 # .github/workflows/playwright.yml. Local devs typically just use `cicd`.

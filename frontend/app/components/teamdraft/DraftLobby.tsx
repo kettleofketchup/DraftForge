@@ -6,6 +6,7 @@ import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { TournamentType } from '~/index';
 import { hydrateTournament } from '~/lib/hydrateTournament';
 import { cn } from '~/lib/utils';
@@ -32,6 +33,7 @@ export function DraftLobby({
   const setTournament = useUserStore((s) => s.setTournament);
   const setDraft = useUserStore((s) => s.setDraft);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const confirmOpener = useDialogOpener(confirmOpen);
   const [busy, setBusy] = useState(false);
 
   const ordered = [...teams].sort(
@@ -170,6 +172,7 @@ export function DraftLobby({
             <PrimaryButton
               data-testid="lobby-start-button"
               disabled={busy}
+              {...(allReady ? {} : confirmOpener())}
               onClick={onStartClick}
             >
               {allReady ? 'Start draft' : 'Force start'}

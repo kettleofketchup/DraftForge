@@ -85,6 +85,10 @@ test.describe('Events - Repeater Generation (@cicd)', () => {
     await loginEventAdmin(context);
   });
 
+  test.afterEach(async ({ context }) => {
+    await resetEventsData(context);
+  });
+
   test('triggers event generation from existing repeater', async ({
     context,
   }) => {
