@@ -161,7 +161,7 @@ Repo variables and their defaults when unset:
   e-mail, which anyone can set; `true` also requires a verified signature on every commit,
   which is what makes the commit check hold.
 - Draft PRs build no images and hold no slot; converting a PR to draft frees its slot, and
-  marking it ready for review builds its head and queues it.
+  marking it ready for review builds its head and queues it; its idle timer restarts.
 - The `no-preview` label opts a PR out. Removing `preview-env` by hand does not last; the
   queue adds it back.
 - Idle or failed holders are evicted while someone waits (`PREVIEW_IDLE_DAYS`, 1 to 365,
