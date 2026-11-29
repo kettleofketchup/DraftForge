@@ -7,7 +7,6 @@ import {
   lobbyStateToneName,
   showLobbyDot,
 } from '~/components/lobby/states';
-import type { TeamType } from '~/components/tournament/types';
 import { Badge } from '~/components/ui/badge';
 import { BaseHandle } from '~/components/ui/base-handle';
 import {
@@ -18,6 +17,12 @@ import {
 } from '~/components/ui/base-node';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import {
+  bracketSideDisplay,
+  displayWinner,
+  lineupStatus,
+  type SideDisplay,
+} from '~/features/game-lineups/selection';
 import { cn } from '~/lib/utils';
 import { BracketBadge } from '../BracketBadge';
 import type { MatchNodeData } from '../types';
@@ -70,6 +75,11 @@ export const MatchNode = memo(
     // Get badges for losers bracket slots
     const radiantBadgeLetter = data.badgeMapping?.[`${data.id}:radiant`];
     const direBadgeLetter = data.badgeMapping?.[`${data.id}:dire`];
+    const winner = displayWinner(data);
+    const lineupKey = lineupStatus(
+      data.lineup,
+      !!data.radiantTeam && !!data.direTeam,
+    ).key;
 
     return (
       <BaseNode
@@ -78,6 +88,7 @@ export const MatchNode = memo(
         data-round={data.round}
         data-position={data.position}
         data-game-pk={data.gameId ?? ''}
+        data-lineup-status={lineupKey}
         className={cn(
           'w-52 cursor-pointer transition-all relative',
           bracketStyle.bg,
@@ -133,17 +144,17 @@ export const MatchNode = memo(
         {/* Team slots */}
         <BaseNodeContent className="gap-1 p-2">
           <TeamSlot
-            team={data.radiantTeam}
+            display={bracketSideDisplay(data, 'radiant')}
             score={data.radiantScore}
-            isWinner={data.winner === 'radiant'}
+            isWinner={winner === 'radiant'}
             isCompleted={data.status === 'completed'}
             slot="radiant"
           />
           <div className="border-t my-1" />
           <TeamSlot
-            team={data.direTeam}
+            display={bracketSideDisplay(data, 'dire')}
             score={data.direScore}
-            isWinner={data.winner === 'dire'}
+            isWinner={winner === 'dire'}
             isCompleted={data.status === 'completed'}
             slot="dire"
           />
@@ -164,15 +175,21 @@ export const MatchNode = memo(
 MatchNode.displayName = 'MatchNode';
 
 interface TeamSlotProps {
-  team?: TeamType;
+  display: SideDisplay;
   score?: number;
   isWinner: boolean;
   isCompleted: boolean;
   slot: 'radiant' | 'dire';
 }
 
-function TeamSlot({ team, score, isWinner, isCompleted, slot }: TeamSlotProps) {
-  if (!team) {
+function TeamSlot({
+  display,
+  score,
+  isWinner,
+  isCompleted,
+  slot,
+}: TeamSlotProps) {
+  if (display.mode === 'empty') {
     return (
       <div
         className="flex items-center gap-2 p-1.5 rounded bg-muted/50"
@@ -185,9 +202,13 @@ function TeamSlot({ team, score, isWinner, isCompleted, slot }: TeamSlotProps) {
     );
   }
 
-  // Use captain's username and avatar
-  const captain = team.captain;
-  const displayName = captain ? DisplayName(captain) : (team.name ?? 'Unknown');
+  // Captain's current name and avatar; a pinned side whose recorded captain
+  // differs from today's falls back to the recorded team name.
+  const pinned = display.mode === 'pinned';
+  const captain = pinned ? display.captain : display.team.captain;
+  const teamName = pinned ? display.side.name : display.team.name;
+  const teamPk = pinned ? display.side.team_identity_id : display.team.pk;
+  const displayName = captain ? DisplayName(captain) : teamName || 'Unknown';
 
   return (
     <div
@@ -200,12 +221,13 @@ function TeamSlot({ team, score, isWinner, isCompleted, slot }: TeamSlotProps) {
       data-team-status={
         isCompleted ? (isWinner ? 'winner' : 'loser') : 'pending'
       }
-      data-team-pk={team.pk}
+      data-team-pk={teamPk}
+      data-team-view={display.mode}
     >
       {/* Captain avatar */}
       <UserAvatar
         user={captain ?? undefined}
-        fallbackName={team.name ?? 'Unknown'}
+        fallbackName={teamName || 'Unknown'}
         size="sm"
       />
 

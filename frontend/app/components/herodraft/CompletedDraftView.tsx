@@ -3,10 +3,10 @@ import { History } from 'lucide-react';
 import { useMemo } from 'react';
 import { PrimaryButton } from '~/components/ui/buttons';
 import { FastTooltip } from '~/components/ui/tooltip';
-import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { getHeroIcon, getHeroName } from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
+import { displayCaptain, draftTeamLabel } from './pinnedTeam';
 import type { DraftTeam, HeroDraft, HeroDraftRound } from './types';
 
 interface CompletedDraftViewProps {
@@ -21,8 +21,8 @@ interface TeamPicksProps {
 }
 
 function TeamPicks({ team, picks, side }: TeamPicksProps) {
-  const captain = team.captain;
-  const displayName = captain ? DisplayName(captain) : team.team_name;
+  const captain = displayCaptain(team);
+  const displayName = draftTeamLabel(team);
 
   const sideColors = {
     radiant: {
@@ -50,6 +50,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
         colors.border,
       )}
       data-testid={`completed-draft-${side}`}
+      data-team-view={team.team_state_id ? 'pinned' : 'live'}
     >
       {/* Team header */}
       <div className="flex flex-col items-center mb-4 md:mb-6">
@@ -159,9 +160,17 @@ export function CompletedDraftView({
       className="flex-1 flex flex-col items-center justify-center p-4 md:p-8"
       data-testid="completed-draft-view"
     >
-      <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 md:mb-8">
+      <h2 className="text-2xl md:text-3xl font-bold text-white mb-2">
         Draft Complete
       </h2>
+      <p
+        className="text-sm text-muted-foreground mb-6 md:mb-8"
+        data-testid="completed-draft-lineup"
+      >
+        {draft.lineup?.available
+          ? `Teams as recorded in lineup v${draft.lineup.version}`
+          : 'Current teams'}
+      </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 w-full max-w-4xl">
         {/* Radiant on left */}

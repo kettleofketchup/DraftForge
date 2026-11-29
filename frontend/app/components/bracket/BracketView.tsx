@@ -24,6 +24,7 @@ import './bracket-styles.css';
 import { HeroDraftModal } from '~/components/herodraft/HeroDraftModal';
 import { useOrganization } from '~/components/organization';
 import { SecondaryButton } from '~/components/ui/buttons';
+import { withoutLineupRevision } from '~/features/game-lineups/selection';
 import { useBracketQuery } from '~/hooks/useBracket';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
 import { cn } from '~/lib/utils';
@@ -517,9 +518,9 @@ function BracketFlowInner({
       // Update URL to shareable match URL - prefer gameId (backend ID) over temporary id
       const match = matches.find((m) => m.id === node.id);
       const urlId = match?.gameId ?? node.id;
-      // Preserve search params (especially ?tab=bracket) to prevent tab switching
-      const params = searchParams.toString();
-      const queryString = params ? `?${params}` : '';
+      // Preserve search params (especially ?tab=bracket) to prevent tab
+      // switching; a lineup version selection belongs to the previous match.
+      const queryString = withoutLineupRevision(searchParams);
       navigate(
         `/tournament/${tournamentId}/bracket/match/${urlId}${queryString}`,
         { replace: true },
@@ -651,8 +652,7 @@ function BracketFlowInner({
           setInitialDraftId(null);
           if (embedded) return;
           // Restore URL without match - preserve search params to keep tab
-          const params = searchParams.toString();
-          const queryString = params ? `?${params}` : '';
+          const queryString = withoutLineupRevision(searchParams);
           navigate(`/tournament/${tournamentId}/bracket${queryString}`, {
             replace: true,
           });

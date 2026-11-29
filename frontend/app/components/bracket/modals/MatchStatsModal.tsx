@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { LobbyPanel } from '~/components/lobby/LobbyPanel';
 import { provisionalWinnerSlot } from '~/components/lobby/provisional';
 import { AdminOnlyButton } from '~/components/reusable/adminButton';
+import { TeamPopoverTrigger } from '~/components/team/TeamPopoverTrigger';
 import type { TeamType } from '~/components/tournament/types';
 import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
@@ -19,6 +20,21 @@ import {
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { GameLineupPanel } from '~/features/game-lineups/GameLineupHistory';
+import {
+  useLineupRevisionSelection,
+  useLineupView,
+} from '~/features/game-lineups/queries';
+import type { LineupView } from '~/features/game-lineups/selection';
+import {
+  pinnedReference,
+  type TeamState,
+} from '~/features/team-states/schemas';
+import {
+  personLabel,
+  pinnedTeamName,
+  toDisplayTeam,
+} from '~/features/team-states/view';
 import {
   MATCH_RESULT_MUTATION_KEY,
   usePersistMatchResult,
@@ -88,6 +104,12 @@ export function MatchStatsModal({
   const { data: lobbyData } = useGameLobby(
     match?.gameId,
     isOpen && !!currentUser && !embedded,
+  );
+
+  const lineupSelection = useLineupRevisionSelection(embedded, match?.gameId);
+  const lineupView = useLineupView(
+    match ?? null,
+    lineupSelection.selectedRevisionId,
   );
 
   if (!match) return null;
@@ -234,10 +256,12 @@ export function MatchStatsModal({
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-center py-3 sm:gap-4 sm:py-4">
             {/* Stored as "radiant", but captains pick sides at draft time, so
                 the labels stay neutral. */}
-            <TeamCard
+            <LineupSideCard
+              view={lineupView}
+              slot="radiant"
               team={match.radiantTeam}
               score={match.radiantScore}
-              isWinner={match.winner === 'radiant'}
+              liveWinner={match.winner}
               label="Team 1"
             />
 
@@ -259,13 +283,26 @@ export function MatchStatsModal({
             </div>
 
             {/* Team 2 (stored as "dire") */}
-            <TeamCard
+            <LineupSideCard
+              view={lineupView}
+              slot="dire"
               team={match.direTeam}
               score={match.direScore}
-              isWinner={match.winner === 'dire'}
+              liveWinner={match.winner}
               label="Team 2"
             />
           </div>
+
+          {match.gameId != null && (
+            <GameLineupPanel
+              match={match}
+              canManage={canManage}
+              embedded={embedded}
+              selectedRevisionId={lineupSelection.selectedRevisionId}
+              onSelect={lineupSelection.select}
+              teams={tournament?.teams ?? []}
+            />
+          )}
 
           {/* Staff controls */}
           {!embedded &&
@@ -503,6 +540,119 @@ export function MatchStatsModal({
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface LineupSideCardProps {
+  view: LineupView;
+  slot: 'radiant' | 'dire';
+  team?: TeamType;
+  score?: number;
+  liveWinner?: 'radiant' | 'dire';
+  label: string;
+}
+
+/** The recorded side when the game is pinned; the live team only when it is not. */
+function LineupSideCard({
+  view,
+  slot,
+  team,
+  score,
+  liveWinner,
+  label,
+}: LineupSideCardProps) {
+  if (view.mode === 'live') {
+    return (
+      <div
+        className="min-w-0"
+        data-testid={`lineup-side-${slot}`}
+        data-team-view="live"
+      >
+        <TeamCard
+          team={team}
+          score={score}
+          isWinner={liveWinner === slot}
+          label={label}
+        />
+      </div>
+    );
+  }
+  if (view.mode === 'pinned' && view[slot]) {
+    return (
+      <PinnedTeamCard
+        state={view[slot]}
+        slot={slot}
+        isWinner={view.winnerSide === slot}
+        label={label}
+      />
+    );
+  }
+  const message =
+    view.mode === 'loading'
+      ? 'Loading recorded team…'
+      : 'Recorded team not available';
+  return (
+    <div
+      className="text-center p-4 rounded-lg bg-muted/50"
+      data-testid={`lineup-side-${slot}`}
+      data-team-view={view.mode === 'loading' ? 'loading' : 'unavailable'}
+    >
+      <div className="h-12 w-12 rounded-full bg-muted mx-auto mb-2" />
+      <p className="text-sm text-muted-foreground">{message}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+    </div>
+  );
+}
+
+function PinnedTeamCard({
+  state,
+  slot,
+  isWinner,
+  label,
+}: {
+  state: TeamState;
+  slot: 'radiant' | 'dire';
+  isWinner: boolean;
+  label: string;
+}) {
+  const team = toDisplayTeam(state);
+  const captain = team.captain;
+  const displayName = captain ? personLabel(captain) : pinnedTeamName(team);
+  return (
+    <div
+      className={cn(
+        'text-center p-3 sm:p-4 rounded-lg min-w-0',
+        isWinner ? 'bg-success/10 ring-2 ring-success' : 'bg-muted/50',
+      )}
+      data-testid={`lineup-side-${slot}`}
+      data-team-view="pinned"
+      data-state-id={state.id}
+    >
+      <TeamPopoverTrigger reference={pinnedReference(state)}>
+        <UserAvatar
+          user={captain?.available ? captain.user : undefined}
+          fallbackName={pinnedTeamName(team)}
+          size="lg"
+          className="sm:h-12 sm:w-12 mb-2 mx-auto"
+        />
+        <p
+          className={cn(
+            'font-medium text-sm sm:text-base truncate',
+            isWinner && 'text-success',
+          )}
+          title={displayName}
+        >
+          {displayName}
+        </p>
+      </TeamPopoverTrigger>
+      <p className="text-xs text-muted-foreground truncate" title={team.name}>
+        {pinnedTeamName(team)}
+      </p>
+      <p className="text-xs text-muted-foreground">{label} · recorded</p>
+      {isWinner && (
+        <span className="text-xs sm:text-sm text-success">Winner</span>
+      )}
+    </div>
   );
 }
 
