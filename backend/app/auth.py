@@ -7,6 +7,8 @@ X-Internal-Token header, compared with hmac.compare_digest() for timing safety.
 Security layers:
 - Timing-safe token comparison (hmac.compare_digest)
 - IP whitelist (INTERNAL_SERVICE_ALLOWED_IPS, defaults to Docker networks + localhost)
+- X-Forwarded-For is read only from trusted proxies (INTERNAL_SERVICE_TRUSTED_PROXIES),
+  right to left, so a client cannot choose the address the whitelist sees
 - is_staff=False: internal token must NOT grant access to staff-only endpoints
 - pk=-1: sentinel that never matches real user PKs in DRF serializers
 - Failed auth attempts are logged for monitoring
@@ -16,6 +18,7 @@ import hmac
 import ipaddress
 
 from django.conf import settings
+from django.http import HttpRequest
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
@@ -33,13 +36,8 @@ DEFAULT_ALLOWED_IPS = [
     "192.168.0.0/16",
 ]
 
-
-def _get_client_ip(request: Request) -> str:
-    """Extract client IP from request, handling proxy headers."""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
+# Proxies whose X-Forwarded-For is trusted: nginx (Docker) and Traefik (k8s pods)
+DEFAULT_TRUSTED_PROXIES = DEFAULT_ALLOWED_IPS
 
 
 def _ip_in_allowlist(ip: str, allowed: list[str]) -> bool:
@@ -48,18 +46,43 @@ def _ip_in_allowlist(ip: str, allowed: list[str]) -> bool:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         return False
+    candidates: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [addr]
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        candidates.append(addr.ipv4_mapped)
 
     for entry in allowed:
         try:
-            if "/" in entry:
-                if addr in ipaddress.ip_network(entry, strict=False):
-                    return True
-            else:
-                if addr == ipaddress.ip_address(entry):
-                    return True
+            network = ipaddress.ip_network(entry, strict=False)
         except ValueError:
             continue
+        if any(candidate in network for candidate in candidates):
+            return True
     return False
+
+
+def _get_client_ip(request: HttpRequest) -> str:
+    """Return the first address, from the right, that no trusted proxy added.
+
+    Proxies append the peer they saw to X-Forwarded-For, so everything left of
+    the last trusted hop is client-supplied and ignored. If every hop is
+    trusted, the right-most one is used: entries further left were not
+    appended by our own peer.
+    """
+    remote = request.META.get("REMOTE_ADDR", "")
+    trusted = getattr(settings, "INTERNAL_SERVICE_TRUSTED_PROXIES", None)
+    if trusted is None:
+        trusted = DEFAULT_TRUSTED_PROXIES
+    if not _ip_in_allowlist(remote, trusted):
+        return remote
+
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+    if not hops:
+        return remote
+    for hop in reversed(hops):
+        if not _ip_in_allowlist(hop, trusted):
+            return hop
+    return hops[-1]
 
 
 class InternalServiceUser:
