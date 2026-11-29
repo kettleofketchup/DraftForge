@@ -187,6 +187,7 @@ just prod::down          # Stop prod environment
 just helm::plugins            # Install the pinned helm-unittest plugin
 just helm::lint               # Lint the default and preview profiles
 just helm::template preview   # Render a profile (default or preview)
+just helm::validate           # kubeconform both renders (K8s + pinned CRD schemas); pre-commit hook
 just helm::test               # Unit tests, budget, render-safety, kubeconform, script tests
 
 # Database Migrations
