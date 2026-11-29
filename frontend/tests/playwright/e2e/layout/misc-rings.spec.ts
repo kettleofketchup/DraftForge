@@ -114,7 +114,7 @@ interface Signup {
   status: string;
 }
 
-/** Deletes `only`, or every audit event left by a run that ended over an hour ago. */
+/** Deletes `only`, or every roll call event this spec created over an hour ago. */
 async function deleteRollcallEvents(
   ctx: BrowserContext,
   orgPk: number,
