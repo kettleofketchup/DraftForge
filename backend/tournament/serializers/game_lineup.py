@@ -19,10 +19,6 @@ from tournament.state_types import RecordedScope
 Reader = Callable[[RecordedScope], bool]
 
 LINEUP_READER = "lineup_reader"
-GAME_LINEUP_RELATIONS: tuple[str, ...] = (
-    "active_lineup__radiant_state",
-    "active_lineup__dire_state",
-)
 SIDES: tuple[str, str] = ("radiant", "dire")
 
 

@@ -16,7 +16,6 @@ from league.permissions import has_league_staff_access
 from tournament.models import Game, Team, Tournament
 from tournament.permissions import CanEditTournament, CanManageGame, can_manage_game
 from tournament.serializers.game import GameSerializer
-from tournament.serializers.game_lineup import GAME_LINEUP_RELATIONS
 from user.models import BaseUserProfile, DotaUserProfile
 
 
@@ -75,7 +74,8 @@ class GameView(viewsets.ModelViewSet):
             "dire_team",
             "winning_team",
             "herodraft",
-            *GAME_LINEUP_RELATIONS,
+            "active_lineup__radiant_state",
+            "active_lineup__dire_state",
         )
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
