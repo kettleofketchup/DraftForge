@@ -14,7 +14,7 @@ import {
  * fonts, timestamps). These tests ensure the app remains functional despite
  * such warnings.
  */
-test.describe('Hydration Error Handling', () => {
+test.describe('Hydration Error Handling (@cicd)', () => {
   test.beforeEach(async ({ page }) => {
     // Set up console message filtering to suppress hydration-related errors
     page.on('console', (msg) => {

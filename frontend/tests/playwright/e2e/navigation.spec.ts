@@ -5,7 +5,7 @@ import {
   visitAndWaitForHydration,
 } from '../fixtures';
 
-test.describe('Navigation and Basic Functionality', () => {
+test.describe('Navigation and Basic Functionality (@cicd)', () => {
   test.beforeEach(async ({ page }) => {
     // Visit the home page and wait for React hydration before each test
     await visitAndWaitForHydration(page, '/');

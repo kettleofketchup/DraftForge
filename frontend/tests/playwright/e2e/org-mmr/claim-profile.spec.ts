@@ -62,7 +62,7 @@ async function searchForUser(
   await page.waitForTimeout(800);
 }
 
-test.describe('Claim Profile Feature', () => {
+test.describe('Claim Profile Feature (@cicd)', () => {
   test('user_claimer sees claim button for claimable_profile', async ({
     page,
     context,

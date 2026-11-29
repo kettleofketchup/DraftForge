@@ -145,7 +145,7 @@ const SCENARIOS = [
   { loggedIn: true, preview: true, locale: 'es' },
 ] as const;
 
-test.describe('Navbar width sweep (#252)', () => {
+test.describe('Navbar width sweep (#252) (@cicd)', () => {
   for (const scenario of SCENARIOS) {
     const name = `${scenario.loggedIn ? 'logged-in' : 'logged-out'} ${
       scenario.preview ? 'with' : 'without'

@@ -16,7 +16,7 @@ const DOCUMENT_HEADERS = {
 const ORG_FILTER_LABEL =
   /data-testid="events-org-filter"[^>]*><span class="truncate">([^<]*)</;
 
-test.describe('SSR cache key includes the query string', () => {
+test.describe('SSR cache key includes the query string (@cicd)', () => {
   test('a ?organization= render is not served for plain /events', async ({
     request,
   }) => {

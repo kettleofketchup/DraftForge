@@ -51,7 +51,7 @@ async function createClaimRequest(context: {
   return data.claim_request;
 }
 
-test.describe('Admin Claims Approval', () => {
+test.describe('Admin Claims Approval (@cicd)', () => {
   test('org admin can approve a pending claim', async ({
     page,
     context,
