@@ -16,8 +16,7 @@ import { HeroDraftPage } from '../../helpers/HeroDraftPage';
 /**
  * The hero draft screen in its main states, swept for rings, outlines and hover/focus growth
  * a clip container cuts: drafting (banned, suggested, search-matched and selected heroes, chat)
- * and the completed draft. Runs on the shared drafting_phase draft, which the fetch resets;
- * the file name also matches the herodraft project, so it runs only in the layout project.
+ * and the completed draft. Runs on the shared drafting_phase draft, which the fetch resets.
  */
 test.describe.configure({ mode: 'serial', retries: 0 });
 
