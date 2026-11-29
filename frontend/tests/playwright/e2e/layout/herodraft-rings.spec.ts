@@ -178,10 +178,6 @@ test.describe('hero draft ring audit (@cicd)', () => {
   let captains: Captain[] = [];
 
   test.beforeEach(async ({ browser }) => {
-    test.skip(
-      test.info().project.name !== 'layout',
-      'a layout sweep; the herodraft project also matches this file name',
-    );
     const setup = await browser.newContext({ ignoreHTTPSErrors: true });
     try {
       draft = await fetchJson<DraftInfo>(

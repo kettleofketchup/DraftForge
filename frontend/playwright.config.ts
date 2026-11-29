@@ -93,7 +93,7 @@ export default defineConfig({
       // (dota-lobby-sequential) and org-features specs
       // (org-features-sequential).
       testIgnore: [
-        /herodraft/i,
+        /e2e\/herodraft\//,
         /e2e\/mobile\//,
         /e2e\/events\//,
         /e2e\/layout\//,
@@ -191,7 +191,7 @@ export default defineConfig({
     },
     {
       name: 'herodraft',
-      testMatch: /herodraft.*\.spec\.ts/,
+      testMatch: /e2e\/herodraft\/.*\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         // Always headless — visible browsers steal user focus during local
