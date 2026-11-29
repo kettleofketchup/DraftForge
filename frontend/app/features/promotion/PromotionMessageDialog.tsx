@@ -87,7 +87,10 @@ export function PromotionMessageDialog({
               </div>
             </div>
           </DialogHeader>
-          <ScrollArea className="min-h-0 flex-1 -mx-6 px-6">
+          <ScrollArea
+            className="min-h-0 flex-1 -mx-6"
+            viewportProps={{ className: 'px-6' }}
+          >
             <div className="pb-2">
               <ComposePanel
                 key={`${event.id}-${composer.candidate.user_pk}-${composer.mode}`}
