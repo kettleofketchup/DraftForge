@@ -2,6 +2,13 @@ import { expect, type Page } from '@playwright/test';
 
 import knownFindingsData from '../layout-known-findings.json' with { type: 'json' };
 import { layoutProbeMain } from './layoutProbe';
+import {
+  ringProbeMain,
+  type RingClip,
+  type RingProbeConfig,
+} from './ringProbe';
+
+export type { RingClip } from './ringProbe';
 
 /**
  * Playwright half of the layout detector: orchestration, reporting and the quarantine.
@@ -78,6 +85,8 @@ export interface LayoutReport {
   states: StateRecord[];
   ledger: LayoutLedger;
   debugKeys?: { candidates: string[]; geometricEscapes: string[] };
+  /** Rings, outlines and hover/focus growth cut by a clip host; set when `rings` is swept. */
+  rings?: RingClip[];
 }
 
 export interface ProbeConfig {
@@ -98,6 +107,8 @@ export interface SweepOptions extends Partial<ProbeConfig> {
   viewports: Array<{ width: number; height: number }>;
   /** Throw on a budget overrun instead of recording skipped states. */
   budgetIsFatal?: boolean;
+  /** Also sweep rings at rest, focused and hovered (sweepRings) at each viewport. */
+  rings?: boolean;
 }
 
 /** A quarantined finding: known, owned, and tracked by an issue. */
@@ -106,8 +117,8 @@ export interface KnownFinding {
   route: string;
   viewport: string;
   state: string;
-  kind: 'collision' | 'escape';
-  /** collision: `${keyA} ${keyB}`; escape: elKey. */
+  kind: 'collision' | 'escape' | 'ring';
+  /** collision: `${keyA} ${keyB}`; escape and ring: elKey. */
   findingKey: string;
   owner: string;
   issue: string;
@@ -277,14 +288,14 @@ export async function sweepLayout(
   page: Page,
   opts: SweepOptions,
 ): Promise<LayoutReport[]> {
-  const { viewports, budgetIsFatal, ...probeOpts } = opts;
+  const { viewports, budgetIsFatal, rings, ...probeOpts } = opts;
   const cfg: ProbeConfig = { ...DEFAULTS, ...probeOpts };
   const out: LayoutReport[] = [];
   for (let i = 0; i < viewports.length; i += 1) {
     const vp = viewports[i];
     if (i > 0) await page.setViewportSize(vp);
     // After a resize, wait out debounced resize/media-query handlers before measuring.
-    const report = await page.evaluate(layoutProbeMain, {
+    const report: LayoutReport = await page.evaluate(layoutProbeMain, {
       ...cfg,
       baseQuietMs: i > 0 ? 400 : cfg.baseQuietMs,
     });
@@ -293,9 +304,133 @@ export async function sweepLayout(
         `layout probe exceeded ${cfg.budgetMs}ms at ${vp.width}x${vp.height}`,
       );
     }
+    if (rings) report.rings = await sweepRings(page);
     out.push(report);
   }
   return out;
+}
+
+/** A report carrying only ring findings, so a dialog sweep shares partitionFindings and formatReports. */
+export function ringOnlyReport(
+  viewport: { width: number; height: number },
+  rings: RingClip[],
+): LayoutReport {
+  return {
+    viewport,
+    docOverflow: 0,
+    findings: [],
+    states: [],
+    ledger: {
+      candidates: 0,
+      escapeCandidates: 0,
+      scrollContainers: 0,
+      scrollContainersProbed: 0,
+      statesExercised: [],
+      statesSkipped: [],
+      statesUnsettled: [],
+      disconnectedAtRestore: [],
+      geometricEscapes: 0,
+      unprobeable: 0,
+      budgetExceededMs: null,
+      navbarHeightPx: 0,
+      timersDeferred: 0,
+    },
+    rings,
+  };
+}
+
+/** Overlays sit above the page by design; a route sweep leaves them to the dialog audit. */
+export const RING_EXCLUDE =
+  '[role=dialog],[role=alertdialog],[data-slot=tooltip-content],' +
+  '[data-slot=popover-content],[data-slot=select-content],[data-slot=hover-card-content]';
+
+export interface RingSweepOptions {
+  /** Subtree to measure; null = <body>. */
+  root?: string | null;
+  exclude?: string;
+  /** Cap per state on focused and hovered controls. */
+  maxControls?: number;
+}
+
+/**
+ * Rings, outlines and hover/focus transforms cut by a clip host: at rest, then with every
+ * control's :focus-visible and every :hover-grown element's :hover forced over CDP. Forcing
+ * never really focuses, clicks or moves the pointer, so nothing activates (a Radix tab selects
+ * on focus), navigates, or opens a hover card, and every target is measured in one pass.
+ * Forced :hover does not reach a `group-hover` ancestor. Focus and hover findings already
+ * present at rest are dropped; a rest finding must survive a re-measure.
+ */
+export async function sweepRings(
+  page: Page,
+  opts: RingSweepOptions = {},
+): Promise<RingClip[]> {
+  await page.addStyleTag({ content: KILL_ANIMATIONS });
+  const base: RingProbeConfig = {
+    root: opts.root ?? null,
+    exclude: opts.exclude ?? RING_EXCLUDE,
+    mode: 'rest',
+    minCutPx: 0.75,
+    maxControls: opts.maxControls ?? 400,
+  };
+  const first = await page.evaluate(ringProbeMain, base);
+  let rest = first.clips;
+  if (rest.length) {
+    await page.waitForTimeout(300);
+    const again = new Set(
+      (await page.evaluate(ringProbeMain, base)).clips.map((c) => c.elKey),
+    );
+    rest = rest.filter((c) => again.has(c.elKey));
+  }
+  const atRest = new Set(rest.map((c) => c.elKey));
+
+  await page.evaluate(ringProbeMain, { ...base, mode: 'tag' as const });
+  const cdp = await page.context().newCDPSession(page);
+  const forced: RingClip[] = [];
+  try {
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+    const passes: Array<[string, RingClip['state'], string[]]> = [
+      ['data-ring-focus', 'focus', ['focus', 'focus-visible']],
+      ['data-ring-hover', 'hover', ['hover']],
+    ];
+    for (const [mark, state, pseudo] of passes) {
+      const { nodeIds } = await cdp.send('DOM.querySelectorAll', {
+        nodeId: root.nodeId,
+        selector: `[${mark}]`,
+      });
+      const force = (classes: string[]) =>
+        Promise.all(
+          nodeIds.map((nodeId) =>
+            cdp.send('CSS.forcePseudoState', {
+              nodeId,
+              forcedPseudoClasses: classes,
+            }),
+          ),
+        );
+      await force(pseudo);
+      const res = await page.evaluate(ringProbeMain, {
+        ...base,
+        mode: 'tagged' as const,
+        target: `[${mark}]`,
+        state,
+      });
+      await force([]);
+      forced.push(...res.clips);
+    }
+  } finally {
+    await cdp.detach().catch(() => {});
+    await page.evaluate(ringProbeMain, { ...base, mode: 'untag' as const });
+  }
+
+  const seen = new Set<string>();
+  return [...rest, ...forced].filter((c) => {
+    if (c.state !== 'rest' && atRest.has(c.elKey)) return false;
+    const id = `${c.state} ${c.elKey}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 function fmtRect(r: Rect): string {
@@ -316,7 +451,8 @@ export function formatReports(
 
   for (const r of reports) {
     lines.push(`${r.viewport.width}x${r.viewport.height}`);
-    if (r.findings.length === 0) lines.push('  no findings');
+    if (r.findings.length === 0 && !r.rings?.length)
+      lines.push('  no findings');
     for (const state of r.findings) {
       lines.push(`  state ${state.state}`);
       for (const c of state.collisions) {
@@ -330,6 +466,11 @@ export function formatReports(
             `probe (${Math.round(e.probe.x)},${Math.round(e.probe.y)})  hit ${e.via}  ${e.hit}`,
         );
       }
+    }
+    for (const ring of r.rings ?? []) {
+      lines.push(
+        `    ring       ${ring.state}  ${ring.el}  cut ${ring.sides}  by  ${ring.clip}`,
+      );
     }
     const l = r.ledger;
     lines.push(
@@ -351,7 +492,7 @@ export function formatReports(
 const KNOWN_VIEWPORTS = new Set(
   LAYOUT_VIEWPORTS.map((v) => `${v.width}x${v.height}`),
 );
-const KNOWN_KINDS = new Set(['collision', 'escape']);
+const KNOWN_KINDS = new Set(['collision', 'escape', 'ring']);
 
 /** Reads and validates layout-known-findings.json; a bad row throws with its index and field. */
 export function loadKnownFindings(): KnownFinding[] {
@@ -396,7 +537,7 @@ export function loadKnownFindings(): KnownFinding[] {
       route: str('route'),
       viewport,
       state: str('state'),
-      kind: kind as 'collision' | 'escape',
+      kind: kind as KnownFinding['kind'],
       findingKey: str('findingKey'),
       owner: str('owner'),
       issue: str('issue'),
@@ -448,6 +589,15 @@ export function partitionFindings(
           text: `${e.el} escapes ${e.clip} at ${fmtRect(e.escaped)} (via ${e.via})`,
         });
       }
+    }
+    for (const ring of r.rings ?? []) {
+      observed.push({
+        viewport,
+        state: ring.state,
+        kind: 'ring',
+        findingKey: ring.elKey,
+        text: `${ring.el} ${ring.state} paint cut ${ring.sides} by ${ring.clip}`,
+      });
     }
   }
 
