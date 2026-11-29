@@ -5,6 +5,7 @@ set positional-arguments
 
 root := clean(source_directory() / "../..")
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
+container_access := quote(root / "scripts/container-access.sh")
 # The slot guard tests point this at a temp file
 test_db := env("DF_TEST_DB_FILE", root / "backend/test.db.sqlite3")
 
@@ -24,6 +25,7 @@ fresh:
     touch {{quote(test_db)}}
     {{just}} db::migrate::test
     {{just}} db::manage test populate_all --force
+    {{container_access}} db {{quote(test_db)}}
     read -ra stopped_services <<< "$stopped"
     {{just}} db::start-test-db-users "${stopped_services[@]}"
 

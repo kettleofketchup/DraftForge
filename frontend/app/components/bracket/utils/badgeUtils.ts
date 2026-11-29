@@ -17,36 +17,6 @@ const BADGE_COLORS = [
 ] as const;
 
 /**
- * Get the badge letter for a winners bracket game based on its position.
- * Returns null if the game doesn't have a loser path.
- */
-export function getBadgeLetter(
-  bracketType: string,
-  round: number,
-  position: number,
-  hasLoserPath: boolean,
-): string | null {
-  // Only winners bracket games with loser path get badges
-  if (bracketType !== 'winners' || !hasLoserPath) {
-    return null;
-  }
-
-  // Calculate sequential index based on round and position
-  // Round 1 has most games, each subsequent round has half
-  // Round 1: positions 0,1,2,3 → indices 0,1,2,3 → A,B,C,D
-  // Round 2: positions 0,1 → indices 4,5 → E,F
-  // Round 3: position 0 → index 6 → G
-  let index = 0;
-  for (let r = 1; r < round; r++) {
-    // Estimate games in earlier rounds (this is approximate, works for power-of-2 brackets)
-    index += Math.pow(2, Math.max(0, 4 - r)); // Assumes max 16-team bracket
-  }
-  index += position;
-
-  return String.fromCharCode(65 + (index % 26)); // A-Z, wraps after Z
-}
-
-/**
  * Get the badge color for a given letter.
  */
 export function getBadgeColor(letter: string): string {
@@ -55,62 +25,28 @@ export function getBadgeColor(letter: string): string {
 }
 
 /**
- * Find which badge letter a losers bracket slot should display.
- * This requires knowing which winners bracket game feeds into this slot.
- */
-export function getLoserSlotBadgeLetter(
-  sourceGameId: string | undefined,
-  allMatches: Array<{
-    id: string;
-    bracketType: string;
-    round: number;
-    position: number;
-    loserNextMatchId?: string;
-  }>,
-): string | null {
-  if (!sourceGameId) return null;
-
-  // Find the winners bracket game that feeds into this slot
-  const sourceGame = allMatches.find(
-    (m) => m.bracketType === 'winners' && m.loserNextMatchId === sourceGameId,
-  );
-
-  if (!sourceGame) return null;
-
-  return getBadgeLetter(
-    sourceGame.bracketType,
-    sourceGame.round,
-    sourceGame.position,
-    true,
-  );
-}
-
-/**
- * Build a mapping of losers bracket slots to their source badge letters.
- * This pre-computes which badge each losers bracket slot should display.
+ * Letter every winners game that drops its loser into the losers bracket,
+ * and every losers slot those losers land in.
+ *
+ * Letters run A, B, C... over the bracket's own winners games with a loser
+ * path, ordered by round then position, so they follow the real bracket
+ * size: a 4-team bracket gets A-C, 8 teams A-G, 16 teams A-O.
  */
 export function buildBadgeMapping(matches: BracketMatch[]): BadgeMapping {
-  const mapping: BadgeMapping = {};
+  const mapping: BadgeMapping = { winners: {}, losers: {} };
 
-  // Find all winners bracket games with loser paths
-  const winnersWithLoserPath = matches.filter(
-    (m) =>
-      m.bracketType === 'winners' && m.loserNextMatchId && m.loserNextMatchSlot,
-  );
+  const sources = matches
+    .filter((m) => m.bracketType === 'winners' && m.loserNextMatchId)
+    .sort((a, b) => a.round - b.round || a.position - b.position);
 
-  for (const game of winnersWithLoserPath) {
-    const letter = getBadgeLetter(
-      game.bracketType,
-      game.round,
-      game.position,
-      true,
-    );
-
-    if (letter && game.loserNextMatchId && game.loserNextMatchSlot) {
-      const key = `${game.loserNextMatchId}:${game.loserNextMatchSlot}`;
-      mapping[key] = letter;
+  sources.forEach((game, index) => {
+    const letter = String.fromCharCode(65 + (index % 26));
+    mapping.winners[game.id] = letter;
+    if (game.loserNextMatchId && game.loserNextMatchSlot) {
+      mapping.losers[`${game.loserNextMatchId}:${game.loserNextMatchSlot}`] =
+        letter;
     }
-  }
+  });
 
   return mapping;
 }

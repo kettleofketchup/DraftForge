@@ -7,6 +7,7 @@ root := clean(source_directory() / "../..")
 python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
 in_env := quote(root / "scripts/in-env.sh")
+container_access := quote(root / "scripts/container-access.sh")
 image := env("DF_TEST_DB_IMAGE", "draftforge/test-db")
 # Where touch-dbs creates the sqlite files; the slot guard tests point it at a temp dir
 db_dir := env("DF_DB_DIR", root / "backend")
@@ -55,9 +56,11 @@ migrate-env stack:
     {{just}} db::manage "$1" makemigrations {{apps}}
     {{just}} db::manage "$1" migrate
 
+# Create the sqlite files if missing; the test and dev stacks' container user can write theirs
 [private]
 touch-dbs:
     cd {{quote(db_dir)}} && mkdir -p data && touch -a test.db.sqlite3 dev.db.sqlite3 data/prod.db.sqlite3
+    {{container_access}} db {{quote(db_dir / "test.db.sqlite3")}} {{quote(db_dir / "dev.db.sqlite3")}}
 
 [group('db')]
 reset-test:
@@ -79,6 +82,7 @@ reset-test:
     docker create --name "$CONTAINER_NAME" "$IMAGE"
     docker cp "$CONTAINER_NAME:/data/test.db.sqlite3" {{quote(test_db)}}
     docker rm "$CONTAINER_NAME"
+    {{container_access}} db {{quote(test_db)}}
     echo "Restored {{test_db}}"
     read -ra stopped_services <<< "$stopped"
     {{just}} db::start-test-db-users "${stopped_services[@]}"

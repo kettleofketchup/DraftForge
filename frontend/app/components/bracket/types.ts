@@ -84,8 +84,8 @@ export interface BracketResponse {
   matches: BracketMatch[];
 }
 
-// Badge mapping for losers bracket slots
-// Maps losers game ID + slot to the badge letter
+// Badge letters linking winners games to the losers slots their losers drop into
 export interface BadgeMapping {
-  [gameIdAndSlot: string]: string; // e.g., "l-1-0:radiant" -> "A"
+  winners: Record<string, string>; // winners game ID -> "A"
+  losers: Record<string, string>; // "l-1-0:radiant" -> "A"
 }
