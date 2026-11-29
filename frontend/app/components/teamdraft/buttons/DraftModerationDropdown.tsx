@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
 import { useUserStore } from '~/store/userStore';
@@ -29,6 +30,7 @@ export const DraftModerationDropdown: React.FC<
   DraftModerationDropdownProps
 > = ({ onOpenDraftStyleModal }) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const confirmOpener = useDialogOpener(confirmOpen);
   const tournament = useUserStore((state) => state.tournament);
   const setTournament = useUserStore((state) => state.setTournament);
   const draft = useUserStore((state) => state.draft);
@@ -84,6 +86,7 @@ export const DraftModerationDropdown: React.FC<
           <DropdownMenuLabel>Draft Moderation</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
+            {...confirmOpener()}
             onClick={() => setConfirmOpen(true)}
             className="text-destructive focus:text-destructive focus:bg-destructive/10"
             data-testid="restart-draft-option"
@@ -92,6 +95,7 @@ export const DraftModerationDropdown: React.FC<
             Restart Draft
           </DropdownMenuItem>
           <DropdownMenuItem
+            aria-haspopup="dialog"
             onClick={onOpenDraftStyleModal}
             data-testid="change-draft-style-option"
           >

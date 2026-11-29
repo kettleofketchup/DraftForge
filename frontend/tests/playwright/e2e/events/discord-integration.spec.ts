@@ -23,13 +23,16 @@ import {
 import { API_URL } from '../../fixtures/base-url';
 
 import {
+  CreatedEvents,
   discordBotConfigured,
   patchWithCsrf,
   postWithCsrf,
   syncDiscordEvents,
+  tempEventName,
 } from '../../fixtures/events';
 
 let eventInfo: EventInfo;
+const created = new CreatedEvents();
 
 test.describe('Events - Discord Integration (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
@@ -41,6 +44,10 @@ test.describe('Events - Discord Integration (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await resetEventsData(context);
     await loginEventAdmin(context);
+  });
+
+  test.afterEach(async ({ browser }) => {
+    await created.flush(browser);
   });
 
   test('creating event with Discord config generates Discord posts', async ({
@@ -58,7 +65,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Discord E2E Test Event',
+        name: tempEventName('Discord E2E Test Event'),
         description: 'Testing Discord integration end-to-end',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(), // Tomorrow
         tournament_name: 'Discord E2E Tournament',
@@ -81,6 +88,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
     const eventId = event.id;
 
     // 2. Wait for Celery worker to process send_event_announcement
@@ -147,7 +155,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Signup Notification Test',
+        name: tempEventName('Signup Notification Test'),
         description: 'Testing signup updates on Discord',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Signup Notif Tournament',
@@ -169,6 +177,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
     const eventId = event.id;
 
     // 2. Wait for Discord posts
@@ -231,7 +240,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Screenshot Config Test',
+        name: tempEventName('Screenshot Config Test'),
         description: 'Testing screenshot config fields',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Screenshot Config Tournament',
@@ -256,6 +265,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     // Verify fields persisted
     expect(event.discord_require_rank_screenshot).toBe(true);
@@ -272,7 +282,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'MMR Approval Test',
+        name: tempEventName('MMR Approval Test'),
         description: 'Testing MMR approval',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'MMR Test Tournament',
@@ -289,6 +299,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     // Login as player and RSVP
     await loginEventPlayer(context);
@@ -322,7 +333,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'MMR Approval E2E Test',
+        name: tempEventName('MMR Approval E2E Test'),
         description: 'Testing admin MMR approval workflow',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'MMR Approval Tournament',
@@ -339,6 +350,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     // 2. Login as player and RSVP
     await loginEventPlayer(context);
@@ -454,7 +466,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Self-Report Precedence Event',
+        name: tempEventName('Self-Report Precedence Event'),
         description: 'Tests self-reported MMR pre-fills over prior',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Self-Report MMR Tournament',
@@ -465,6 +477,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer(context);
     const rsvpResp = await postWithCsrf(
@@ -517,7 +530,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Battle Cup Path Event',
+        name: tempEventName('Battle Cup Path Event'),
         description: 'Tests battle-cup MMR range surface',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'BC Path Tournament',
@@ -528,6 +541,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer4(context);
     const rsvpResp = await postWithCsrf(
@@ -588,7 +602,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Large Change Confirm Event',
+        name: tempEventName('Large Change Confirm Event'),
         description: 'Tests 20% large-change confirm dialog',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Large Change Tournament',
@@ -599,6 +613,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer(context);
     const rsvpResp = await postWithCsrf(
@@ -679,7 +694,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Player Modal Edit Event',
+        name: tempEventName('Player Modal Edit Event'),
         description: 'Tests org-scoped edit from PlayerModal',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'PM Edit Tournament',
@@ -690,6 +705,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer(context);
     const rsvpResp = await postWithCsrf(
@@ -769,7 +785,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'No Discord Config Event',
+        name: tempEventName('No Discord Config Event'),
         description: 'Event without Discord integration',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'No Discord Tournament',
@@ -784,6 +800,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await visitAndWaitForHydration(page, `/events/${event.id}`);
     await page.getByTestId('event-tab-discord').click();

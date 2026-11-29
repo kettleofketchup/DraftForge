@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.slots import DF_PROJECT_RE, REAL_HOST, parse_ps_output, port_busy
+from scripts.slots import (
+    DF_PROJECT_RE,
+    REAL_HOST,
+    WorktreeHead,
+    parse_ps_output,
+    port_busy,
+)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -83,6 +89,37 @@ def test_live_worktrees_lists_resolved_paths(tmp_path: Path) -> None:
         main.resolve(),
         (tmp_path / "wt").resolve(),
     }
+
+
+def test_real_worktree_heads_and_is_ancestor(tmp_path: Path) -> None:
+    main, wt = tmp_path / "main", tmp_path / "wt"
+    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    subprocess.run(
+        ["git", "-C", str(main), *GIT_ID, "commit", "-q", "--allow-empty", "-m", "i"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(main), "worktree", "add", "-q", str(wt), "-b", "b"],
+        check=True,
+    )
+
+    def commit(msg: str) -> str:
+        subprocess.run(
+            ["git", "-C", str(wt), *GIT_ID, "commit", "-q", "--allow-empty", "-m", msg],
+            check=True,
+        )
+        return subprocess.run(
+            ["git", "-C", str(wt), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    first, tip = commit("first"), commit("tip")
+    assert REAL_HOST.worktree_heads(main)[wt.resolve()] == WorktreeHead("b", tip)
+    assert REAL_HOST.is_ancestor(wt, first, tip) is True
+    assert REAL_HOST.is_ancestor(wt, tip, first) is False
+    assert REAL_HOST.is_ancestor(wt, "deadbeef", tip) is None
 
 
 def test_real_run_merges_process_env(monkeypatch: pytest.MonkeyPatch) -> None:

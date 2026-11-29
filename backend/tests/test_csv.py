@@ -87,7 +87,8 @@ def reset_csv_import(request):
 
     # 3. Delete stub users created during import (not in known CSV user PKs)
     # Stubs have usernames like steam_76561198899999901
-    stub_users = CustomUser.objects.filter(username__startswith="steam_").exclude(
+    # Exact pattern: other fixtures use names like steam_verify_unverified.
+    stub_users = CustomUser.objects.filter(username__regex=r"^steam_\d+$").exclude(
         pk__in=CSV_USER_PKS
     )
     stub_count = stub_users.count()

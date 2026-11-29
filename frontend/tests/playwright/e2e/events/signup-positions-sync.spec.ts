@@ -185,8 +185,10 @@ test('positions edited in the signup modal reach Edit Profile without a reload',
     await loginPlayer(context);
     await setPositions(context);
     await loginEventAdmin(context);
-    await context.request.delete(`${API_URL}/events/${eventId}/`, {
-      headers: { 'X-CSRFToken': await getCsrfToken(context) },
-    });
+    const deleteResp = await context.request.delete(
+      `${API_URL}/events/${eventId}/?confirm=true`,
+      { headers: { 'X-CSRFToken': await getCsrfToken(context) } },
+    );
+    expect(deleteResp.status()).toBe(204);
   }
 });

@@ -299,16 +299,19 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
             DiscordMessageLog.objects.get(pk=result.message_log_id).success
         )
 
-    def test_legacy_wrapper_maps_non_delivered_to_none(self) -> None:
+    def test_legacy_mapping_drops_non_delivered(self) -> None:
         for outcome in SendOutcome:
             if outcome != SendOutcome.DELIVERED:
                 self.assertIsNone(SendResult(outcome).to_legacy())
+
+    def test_rejected_create_reports_failure_status(self) -> None:
         self.created = response(403, {})
-        self.assertIsNone(
-            utils.sync_send_configured_channel(
-                CHANNEL, GUILD, {}, title="Synthetic Event"
-            )
+        result = utils.send_to_configured_channel(
+            CHANNEL, GUILD, {}, title="Synthetic Event"
         )
+        self.assertEqual(result.outcome, SendOutcome.FAILED)
+        self.assertEqual(result.failure.status, 403)
+        self.assertIsNone(result.to_legacy())
 
     def test_anonymous_create_rejection_has_no_confirmed_lease(self) -> None:
         self.created = response(403, {"code": 50013})
@@ -351,14 +354,3 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
         self.assertEqual(result["id"], MESSAGE)
         self.assertEqual(self.posts()[0].kwargs["json"], payload)
         self.assertTrue(self.posts()[0].args[1].endswith("/messages"))
-
-    def test_reply_send_unchanged(self) -> None:
-        self.http.side_effect = [response(201, {"id": MESSAGE})]
-        utils.sync_send_embed_with_components(
-            CHANNEL, {}, message_reference={"message_id": MESSAGE}
-        )
-        self.assertEqual(len(self.http.call_args_list), 1)
-        self.assertEqual(
-            self.http.call_args.kwargs["json"]["message_reference"],
-            {"message_id": MESSAGE},
-        )

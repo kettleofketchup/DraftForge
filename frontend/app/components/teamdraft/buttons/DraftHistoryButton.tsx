@@ -1,5 +1,6 @@
 import { memo, useCallback, useState } from 'react';
 import { HistoryButton } from '~/components/ui/buttons';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { DraftEvent } from '~/types/draftEvent';
 import { DraftEventModal } from '../DraftEventModal';
 
@@ -15,6 +16,7 @@ export const DraftHistoryButton = memo(function DraftHistoryButton({
   onViewed,
 }: DraftHistoryButtonProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const modalOpener = useDialogOpener(modalOpen);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -35,6 +37,7 @@ export const DraftHistoryButton = memo(function DraftHistoryButton({
     <>
       <HistoryButton
         data-testid="draft-history-button"
+        {...modalOpener()}
         onClick={handleClick}
         eventCount={events.length}
         hasNewEvent={hasNewEvent}

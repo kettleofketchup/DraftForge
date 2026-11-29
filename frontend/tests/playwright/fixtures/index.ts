@@ -150,6 +150,8 @@ export {
 
 // Events utilities
 export {
+  CreatedEvents,
+  E2E_TEMP_EVENT_PREFIX,
   EVENTS_EVENT_NAME,
   EVENTS_ORG_NAME,
   getEventsTestData,
@@ -164,6 +166,7 @@ export {
   setApprovedMmr,
   simulateDiscordSignup,
   syncDiscordEvents,
+  tempEventName,
   triggerEventGeneration,
   verifyDiscordMessages,
   type EventInfo,
