@@ -9,6 +9,8 @@ import pytest
 import scripts.slots as slots
 from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
+    REAPER_SERVICE,
+    REAPER_TIMER,
     SLOT_FILE_REL,
     SlotError,
     done_stale_after_s,
@@ -16,6 +18,8 @@ from scripts.slots import (
     parse_ts,
     reap_stale,
     stale_after_s,
+    status_report,
+    systemd_user_dir,
 )
 
 MakeWt = Callable[[str], Path]
@@ -595,3 +599,34 @@ def test_engine_unset_or_empty_skips_check(
     me = make_worktree("me")
     assert _sweep(fake_host, me) == []
     assert "engine_id" not in fake_host.calls
+
+
+def test_status_report_shows_reaper_line(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me = make_worktree("me")
+    out = status_report(me, fake_host)
+    assert out.endswith("reaper timer: not installed (just test::reaper install)\n")
+    d = systemd_user_dir()
+    d.mkdir(parents=True)
+    (d / REAPER_SERVICE).write_text("x")
+    (d / REAPER_TIMER).write_text("x")
+    assert status_report(me, fake_host).endswith("reaper timer: installed\n")
+    (d / REAPER_TIMER).unlink()
+    assert "reaper timer: not installed" in status_report(me, fake_host)
+    assert fake_host.compose_calls == [] and fake_host.pr_calls == []
+    assert "engine_id" not in fake_host.calls
+
+
+def test_status_report_idle_hint_names_both_thresholds(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, idle = make_worktree("me"), make_worktree("idle")
+    fake_host.clock_value[0] = NOW
+    reserve(_reg(fake_host), 3, idle, "t", NOW - 5 * H)
+    out = status_report(me, fake_host)
+    assert (
+        "reservations idle over 4h (1h for merged/closed or removed worktrees) are "
+        "reaped on the next allocation or timer sweep" in out
+    )
+    assert fake_host.compose_calls == [] and fake_host.pr_calls == []

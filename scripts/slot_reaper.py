@@ -22,6 +22,7 @@ from scripts.slots import (
     atomic_write,
     check_root,
     is_ci,
+    reaper_installed,
     registry_dir,
     systemd_user_dir,
 )
@@ -34,6 +35,17 @@ UNIT_ENV_ALLOW: Final = (
 )
 SAFE_PATH_RE: Final = re.compile(r"^[A-Za-z0-9._/@+-]+$")
 VERBS: Final = ("render", "install", "uninstall", "status")
+DRIFT_KEYS: Final = frozenset(
+    {"ExecStart", "WorkingDirectory", "Type", "Unit", "OnBootSec", "OnUnitActiveSec"}
+)
+SHOW_PROPS: Final = (
+    "Result",
+    "ExecMainStatus",
+    "ExecMainExitTimestamp",
+    "ConditionResult",
+    "AssertResult",
+)
+ENV_UNESCAPE_RE: Final = re.compile(r"\\(.)|%%")
 NO_SYSTEMD: Final = (
     "systemd user manager not available; the slot reaper timer needs "
     "systemctl --user (no cron fallback)"
@@ -254,6 +266,85 @@ def uninstall(root: Path, host: Host) -> None:
     print("uninstalled")
 
 
+def _drift_lines(text: str) -> list[str]:
+    return [ln for ln in text.splitlines() if ln.split("=", 1)[0] in DRIFT_KEYS]
+
+
+def unit_env(text: str) -> dict[str, str]:
+    env: dict[str, str] = {}
+    for ln in text.splitlines():
+        if not (ln.startswith('Environment="') and ln.endswith('"')):
+            continue
+        name, sep, raw = ln[len('Environment="') : -1].partition("=")
+        if sep:
+            env[name] = ENV_UNESCAPE_RE.sub(lambda m: m.group(1) or "%", raw)
+    return env
+
+
+def _last_run(rc: int, out: str) -> None:
+    if rc != 0:
+        print(f"last run: unknown (systemctl show failed, exit {rc})")
+        return
+    props = dict(ln.partition("=")[::2] for ln in out.splitlines() if "=" in ln)
+    cond, asrt = props.get("ConditionResult"), props.get("AssertResult")
+    if not props.get("ExecMainExitTimestamp") and cond == asrt == "no":
+        print("last run: none yet")
+    elif "no" in (cond, asrt):
+        _warn("last start was skipped (condition/assert failed); no sweep ran")
+    else:
+        result = props.get("Result", "unknown")
+        print(f"last run: {result} (exit {props.get('ExecMainStatus', '?')})")
+
+
+def status(root: Path, host: Host, environ: Mapping[str, str]) -> None:
+    if not reaper_installed():
+        print("not installed")
+        return
+    d = systemd_user_dir()
+    installed = {n: (d / n).read_text() for n in (REAPER_SERVICE, REAPER_TIMER)}
+    rc, out = host.run(
+        ["systemctl", "--user", "list-timers", REAPER_TIMER, "--all", "--no-pager"],
+        {},
+        True,
+    )
+    print(out.rstrip("\n") if out.strip() else f"list-timers failed (exit {rc})")
+    show = ["systemctl", "--user", "show", REAPER_SERVICE]
+    rc, out = host.run([*show, *(a for p in SHOW_PROPS for a in ("-p", p))], {}, True)
+    _last_run(rc, out)
+    main = host.common_dir(root).parent
+    env = unit_env(installed[REAPER_SERVICE])
+    expected = {REAPER_SERVICE: render_service(main, env), REAPER_TIMER: render_timer()}
+    stale = any(
+        _drift_lines(installed[n]) != _drift_lines(t) for n, t in expected.items()
+    )
+    print(
+        "units: stale; rerun just test::reaper install"
+        if stale
+        else "units: up to date"
+    )
+    for name in UNIT_ENV_ALLOW:
+        if env.get(name) != (environ.get(name) or None):
+            print(f"env: unit {name} differs from this shell's (informational)")
+    want = env.get(ENGINE_ID_ENV)
+    try:
+        got = host.engine_id()
+    except SlotError as e:
+        _warn(f"this shell's docker is unreachable: {e}")
+    else:
+        if want != got:
+            _warn(
+                f"this shell's docker reaches engine {got}, "
+                f"the unit was installed for {want or 'no recorded engine'}"
+            )
+    rc, out = host.run(
+        ["journalctl", "--user", "-u", REAPER_SERVICE, "-n", "20", "--no-pager"],
+        {},
+        True,
+    )
+    print("-- last 20 log lines --")
+    print(out.rstrip("\n") if out.strip() else f"(no journal output, exit {rc})")
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m scripts.slot_reaper")
     p.add_argument("--root", required=True)
@@ -277,7 +368,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif ns.verb == "uninstall":
             uninstall(root, HOST)
         else:
-            raise SlotError(f"reaper {ns.verb}: not implemented")
+            status(root, HOST, os.environ)
     except SlotError as e:
         print(e, file=sys.stderr)
         return 1

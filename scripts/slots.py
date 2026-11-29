@@ -1692,9 +1692,15 @@ def status_report(root: Path | None = None, host: Host | None = None) -> str:
     limit = stale_after_s()
     if any(now - r.last_used > limit for r in reservations.values()):
         lines.append(
-            f"reservations idle over {limit / 3600:g}h are reaped on the next allocation unless "
-            f"their containers or worktree were active since; `just test::slot-reap --stale` now"
+            f"reservations idle over {idle_threshold_text()} are reaped on the next "
+            "allocation or timer sweep unless their containers or worktree were active "
+            "since; `just test::slot-reap --stale` now"
         )
+    lines.append(
+        "reaper timer: installed"
+        if reaper_installed()
+        else "reaper timer: not installed (just test::reaper install)"
+    )
     return "\n".join(lines) + "\n"
 
 

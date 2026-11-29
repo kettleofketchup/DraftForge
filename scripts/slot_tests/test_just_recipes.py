@@ -584,6 +584,10 @@ def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:
             ("test::demo::trim", "--no-auto"),
             ["-m", "scripts.demo", "trim", "--no-auto"],
         ),
+        *[
+            (("test::reaper", v), ["-m", "scripts.slot_reaper", "--root", str(ROOT), v])
+            for v in ("install", "uninstall", "status", "render")
+        ],
     ],
 )
 def test_python_cli_recipes(
@@ -592,6 +596,12 @@ def test_python_cli_recipes(
     assert run(*args).returncode == 0
     [call] = run.calls()
     assert call.cwd == ROOT and call.argv == tail
+
+
+def test_reaper_recipe_dry_run(run: Runner) -> None:
+    text = run.dry_run("test::reaper", "status").strip()
+    assert text.startswith("cd ")
+    assert "-m scripts.slot_reaper --root" in text
 
 
 def test_playwright_runs_in_frontend_with_the_slot_url(run: Runner) -> None:

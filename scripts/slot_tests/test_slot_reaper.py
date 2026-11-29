@@ -15,7 +15,9 @@ from scripts.slot_reaper import (
     render_timer,
     render_units,
     smoke_argv,
+    status,
     uninstall,
+    unit_env,
 )
 from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
@@ -209,12 +211,13 @@ def test_cli_render_slot_error_exits_1(
     assert "fake engine down" in capsys.readouterr().err
 
 
-def test_cli_status_not_wired_yet(
+def test_cli_status_not_installed(
     reaper_cli: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    main, _ = reaper_cli
-    assert slot_reaper.main(["--root", str(main), "status"]) == 1
-    assert "not implemented" in capsys.readouterr().err
+    main, host = reaper_cli
+    assert slot_reaper.main(["--root", str(main), "status"]) == 0
+    assert capsys.readouterr().out == "not installed\n"
+    assert host.compose_calls == []
 
 
 def test_check_root_matches_main_refusal(
@@ -668,3 +671,226 @@ def test_cli_install_refusal_exits_1(
     monkeypatch.setattr(slot_reaper.shutil, "which", lambda _: None)
     assert slot_reaper.main(["--root", str(main), "install"]) == 1
     assert "no cron fallback" in capsys.readouterr().err
+
+
+LIST_TIMERS = [
+    "systemctl",
+    "--user",
+    "list-timers",
+    REAPER_TIMER,
+    "--all",
+    "--no-pager",
+]
+SHOW_SERVICE = ["systemctl", "--user", "show", REAPER_SERVICE]
+for _p in (
+    "Result",
+    "ExecMainStatus",
+    "ExecMainExitTimestamp",
+    "ConditionResult",
+    "AssertResult",
+):
+    SHOW_SERVICE += ["-p", _p]
+JOURNAL = ["journalctl", "--user", "-u", REAPER_SERVICE, "-n", "20", "--no-pager"]
+TIMERS_OUT = (
+    "NEXT LEFT LAST PASSED UNIT\nSun 12min Sun 17min draftforge-slot-reaper.timer\n"
+)
+RAN_OK = (
+    "Result=success\nExecMainStatus=0\n"
+    "ExecMainExitTimestamp=Sun 2026-11-29 14:00:05 CST\n"
+    "ConditionResult=yes\nAssertResult=yes\n"
+)
+STATUS_ENV = {"PATH": "/usr/bin:/bin", "DF_SLOT_STALE_HOURS": "2"}
+
+
+def _write_units(
+    main: Path, env: dict[str, str], edit: tuple[str, str] = ("", "")
+) -> None:
+    d = systemd_user_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    units = {REAPER_SERVICE: render_service(main, env), REAPER_TIMER: render_timer()}
+    for name, text in units.items():
+        (d / name).write_text(text.replace(*edit) if edit[0] else text)
+
+
+def _status(
+    host: FakeHost,
+    main: Path,
+    capsys: pytest.CaptureFixture[str],
+    environ: dict[str, str] = STATUS_ENV,
+    show: str = RAN_OK,
+) -> tuple[str, str]:
+    host.run_outputs[:] = [(0, TIMERS_OUT), (0, show), (0, "auto-reaped slot 4\n")]
+    status(main, host, environ)
+    assert host.compose_calls == [LIST_TIMERS, SHOW_SERVICE, JOURNAL]
+    out = capsys.readouterr()
+    return out.out, out.err
+
+
+def _unit_env(engine: str = "engine-a") -> dict[str, str]:
+    return {**STATUS_ENV, "DF_SLOT_REAPER_ENGINE_ID": engine}
+
+
+def test_status_not_installed(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    status(main, host, STATUS_ENV)
+    assert capsys.readouterr().out == "not installed\n"
+    assert host.compose_calls == [] and "engine_id" not in host.calls
+
+
+def test_status_up_to_date(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env())
+    out, err = _status(host, main, capsys)
+    assert out == (
+        TIMERS_OUT
+        + "last run: success (exit 0)\n"
+        + "units: up to date\n"
+        + "-- last 20 log lines --\n"
+        + "auto-reaped slot 4\n"
+    )
+    assert err == ""
+
+
+def test_status_stale_on_execstart_change(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env(), ("reap --stale", "reap"))
+    out, _ = _status(host, main, capsys)
+    assert "units: stale; rerun just test::reaper install\n" in out
+    assert "env:" not in out
+
+
+def test_status_stale_on_timer_schedule_change(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env(), ("OnUnitActiveSec=30min", "OnUnitActiveSec=1h"))
+    out, _ = _status(host, main, capsys)
+    assert "units: stale; rerun just test::reaper install\n" in out
+
+
+def test_status_env_diff_is_informational(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env())
+    shell = {"PATH": "/opt/bin:/usr/bin", "DF_SLOT_STALE_HOURS": "3"}
+    out, err = _status(host, main, capsys, environ=shell)
+    assert "units: up to date\n" in out and "stale" not in out
+    assert "env: unit PATH differs from this shell's (informational)\n" in out
+    assert (
+        "env: unit DF_SLOT_STALE_HOURS differs from this shell's (informational)\n"
+        in out
+    )
+    assert "DOCKER_HOST" not in out and err == ""
+
+
+def test_status_env_set_only_in_shell_is_reported(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env())
+    shell = {**STATUS_ENV, "DOCKER_HOST": "unix:///run/podman.sock"}
+    out, _ = _status(host, main, capsys, environ=shell)
+    assert "env: unit DOCKER_HOST differs from this shell's (informational)\n" in out
+
+
+def test_status_condition_skipped_warns(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env())
+    skipped = RAN_OK.replace("ConditionResult=yes", "ConditionResult=no").replace(
+        "Result=success", "Result=exec-condition"
+    )
+    out, err = _status(host, main, capsys, show=skipped)
+    assert "last run:" not in out
+    assert (
+        "warning: last start was skipped (condition/assert failed); no sweep ran" in err
+    )
+
+
+def test_status_never_run_is_not_a_skip(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env())
+    never = (
+        "Result=success\nExecMainStatus=0\nExecMainExitTimestamp=\n"
+        "ConditionResult=no\nAssertResult=no\n"
+    )
+    out, err = _status(host, main, capsys, show=never)
+    assert "last run: none yet\n" in out and err == ""
+
+
+def test_status_failed_run_reports_exit(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-a"
+    _write_units(main, _unit_env())
+    failed = RAN_OK.replace("Result=success", "Result=exit-code").replace(
+        "ExecMainStatus=0", "ExecMainStatus=1"
+    )
+    out, _ = _status(host, main, capsys, show=failed)
+    assert "last run: exit-code (exit 1)\n" in out
+
+
+def test_status_engine_mismatch_warns(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = "engine-b"
+    _write_units(main, _unit_env("engine-a"))
+    out, err = _status(host, main, capsys)
+    assert (
+        "warning: this shell's docker reaches engine engine-b, "
+        "the unit was installed for engine-a" in err
+    )
+    assert "units: up to date\n" in out
+
+
+def test_status_engine_unreachable_warns(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    host.engine = None
+    _write_units(main, _unit_env())
+    out, err = _status(host, main, capsys)
+    assert "warning: this shell's docker is unreachable: fake engine down" in err
+    assert out.endswith("-- last 20 log lines --\nauto-reaped slot 4\n")
+
+
+def test_unit_env_round_trips_escaping() -> None:
+    env = {"PATH": 'a"b\\c%d$HOME', "DF_SLOT_REAPER_ENGINE_ID": "e1"}
+    assert unit_env(render_service(Path("/srv/df"), env)) == env
+
+
+def test_cli_status_installed(
+    reaper_cli: tuple[Path, FakeHost],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main, host = reaper_cli
+    host.engine = "engine-a"
+    for k in ("DOCKER_HOST", "DF_SLOT_DONE_STALE_HOURS"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("PATH", STATUS_ENV["PATH"])
+    monkeypatch.setenv("DF_SLOT_STALE_HOURS", "2")
+    _write_units(main, _unit_env())
+    host.run_outputs[:] = [(0, TIMERS_OUT), (0, RAN_OK), (0, "")]
+    assert slot_reaper.main(["--root", str(main), "status"]) == 0
+    out = capsys.readouterr().out
+    assert "units: up to date\n" in out and "env:" not in out
