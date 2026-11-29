@@ -19,17 +19,11 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-// Tournament PKs fetched in beforeAll
 let completedBracketPk: number;
 let partialBracketPk: number;
 let pendingBracketPk: number;
 
-// SKIP REASON: Test data issue - tournaments don't have generated brackets.
-// The page shows "No bracket generated yet" for completed_bracket, partial_bracket,
-// and pending_bracket tournaments. Tests need bracket fixtures to be set up
-// with actual bracket data (games, match results) before tests can run.
-// Feature: BracketBadge.tsx exists and is implemented.
-test.describe.skip('Bracket Badges (e2e)', () => {
+test.describe('Bracket Badges (e2e)', () => {
   test.beforeAll(async ({ browser }) => {
     // Get tournament PKs by key (stable across populate changes)
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -62,26 +56,23 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await loginStaff();
   });
 
-  test('should display bracket with completed games', async ({ page }) => {
+  test('@cicd should display bracket with completed games', async ({
+    page,
+  }) => {
     // Completed Bracket Test has all 6 games completed
     await visitAndWaitForHydration(
       page,
       `/tournament/${completedBracketPk}/games`,
     );
 
-    // Wait for the games tab to load
     const bracketTab = page.locator('[data-testid="bracketTab"]');
     await expect(bracketTab).toBeVisible({ timeout: 10000 });
 
-    // Bracket container is the only view now (List View was removed)
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
   });
 
-  // SKIP REASON: Requires test data with specific double elimination bracket
-  // structure where loser paths are configured. Test data needs badges A/B
-  // positioned on winners R1 matches pointing to losers bracket.
-  test.skip('should display bracket badges on winners bracket matches', async ({
+  test('@cicd should display bracket badges on winners bracket matches', async ({
     page,
   }) => {
     // Completed Bracket Test has completed bracket with badges
@@ -90,24 +81,18 @@ test.describe.skip('Bracket Badges (e2e)', () => {
       `/tournament/${completedBracketPk}/games`,
     );
 
-    // Wait for bracket to load
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
 
-    // Winners bracket matches that have loser paths should have badges on the right
-    // Badge A should appear on the first winners R1 match (position right)
+    // Winners R1 matches with loser paths carry right-side badges: A on the first, B on the second.
     const badgeARight = page.locator('[data-testid="bracket-badge-A-right"]');
     await expect(badgeARight).toBeAttached({ timeout: 10000 });
 
-    // Badge B should appear on the second winners R1 match
     const badgeBRight = page.locator('[data-testid="bracket-badge-B-right"]');
     await expect(badgeBRight).toBeAttached();
   });
 
-  // SKIP REASON: Same as above - requires bracket with loser path badges.
-  // Test data needs bracket-badge-A-left-top and bracket-badge-B-left-bottom
-  // test IDs on losers bracket slots.
-  test.skip('should display corresponding badges on losers bracket slots', async ({
+  test('@cicd should display corresponding badges on losers bracket slots', async ({
     page,
   }) => {
     await visitAndWaitForHydration(
@@ -132,9 +117,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(badgeBLeftBottom).toBeAttached();
   });
 
-  // SKIP REASON: Same as above - requires bracket with loser path badges.
-  // Test verifies badge-letter-A and badge-letter-B test IDs exist with content.
-  test.skip('should show badge letters with distinct colors', async ({
+  test('@cicd should show badge letters with distinct colors', async ({
     page,
   }) => {
     await visitAndWaitForHydration(
@@ -145,22 +128,60 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
 
-    // Verify badge A shows letter A (use first() since there may be multiple badges)
+    // first(): a letter can appear on more than one badge.
     const badgeLetterA = page
       .locator('[data-testid="bracket-badge-letter-A"]')
       .first();
     await expect(badgeLetterA).toBeAttached();
     await expect(badgeLetterA).toContainText('A');
 
-    // Verify badge B shows letter B (use first() since there may be multiple badges)
     const badgeLetterB = page
       .locator('[data-testid="bracket-badge-letter-B"]')
       .first();
     await expect(badgeLetterB).toBeAttached();
     await expect(badgeLetterB).toContainText('B');
+
+    const background = (el: Element) => getComputedStyle(el).backgroundColor;
+    expect(await badgeLetterA.evaluate(background)).not.toBe(
+      await badgeLetterB.evaluate(background),
+    );
   });
 
-  test('should show Winners Bracket label', async ({ page }) => {
+  test('@cicd should letter the 4-team winners final C on both ends of its loser path', async ({
+    page,
+  }) => {
+    await visitAndWaitForHydration(
+      page,
+      `/tournament/${completedBracketPk}/games`,
+    );
+    await expect(page.locator('[data-testid="bracketContainer"]')).toBeVisible({
+      timeout: 15000,
+    });
+
+    const winnersFinal = page.locator(
+      '[data-testid="bracket-match-node"][data-bracket-type="winners"][data-round="2"][data-position="0"]',
+    );
+    const losersFinal = page.locator(
+      '[data-testid="bracket-match-node"][data-bracket-type="losers"][data-round="2"][data-position="0"]',
+    );
+    await expect(
+      winnersFinal.locator('[data-testid="bracket-badge-C-right"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      losersFinal.locator('[data-testid="bracket-badge-C-left-bottom"]'),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        (
+          await page
+            .locator('[data-testid^="bracket-badge-letter-"]')
+            .allInnerTexts()
+        ).sort(),
+      )
+      .toEqual(['A', 'A', 'B', 'B', 'C', 'C']);
+  });
+
+  test('@cicd should show Winners Bracket label', async ({ page }) => {
     await visitAndWaitForHydration(
       page,
       `/tournament/${completedBracketPk}/games`,
@@ -173,7 +194,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(page.locator('text=Winners Bracket')).toBeVisible();
   });
 
-  test('should show Losers Bracket divider', async ({ page }) => {
+  test('@cicd should show Losers Bracket divider', async ({ page }) => {
     await visitAndWaitForHydration(
       page,
       `/tournament/${completedBracketPk}/games`,
@@ -186,7 +207,9 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(page.locator('text=Losers Bracket')).toBeVisible();
   });
 
-  test('should handle tournament with partial bracket', async ({ page }) => {
+  test('@cicd should handle tournament with partial bracket', async ({
+    page,
+  }) => {
     // Partial Bracket Test has 2 games completed, 4 pending
     await visitAndWaitForHydration(
       page,
@@ -196,7 +219,6 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     const bracketTab = page.locator('[data-testid="bracketTab"]');
     await expect(bracketTab).toBeVisible({ timeout: 10000 });
 
-    // Should still show bracket container
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
 
@@ -205,7 +227,9 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     await expect(badgeARight).toBeAttached();
   });
 
-  test('should handle tournament with no bracket games', async ({ page }) => {
+  test('@cicd should handle tournament with no bracket games', async ({
+    page,
+  }) => {
     // Pending Bracket Test has 0 games completed
     await visitAndWaitForHydration(
       page,
@@ -215,8 +239,7 @@ test.describe.skip('Bracket Badges (e2e)', () => {
     const bracketTab = page.locator('[data-testid="bracketTab"]');
     await expect(bracketTab).toBeVisible({ timeout: 10000 });
 
-    // May show bracket container with pending games or empty state
-    // The bracket structure should still exist
+    // Bracket structure renders even with no games played.
     const bracketContainer = page.locator('[data-testid="bracketContainer"]');
     await expect(bracketContainer).toBeVisible({ timeout: 15000 });
   });

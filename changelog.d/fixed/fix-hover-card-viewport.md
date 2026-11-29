@@ -1,0 +1,1 @@
+- Player and team hover cards now fit on narrow phone screens instead of running off the left edge.

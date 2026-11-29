@@ -27,7 +27,7 @@ export function SubscriberList({ repeaterId }: SubscriberListProps) {
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 w-full text-left py-1.5 hover:opacity-80 transition-opacity"
+        className="flex items-center gap-2 w-full text-left rounded-md px-5 py-1.5 hover:opacity-80 transition-opacity"
       >
         <Bell className="h-4 w-4 text-muted-foreground" />
         <h4 className="text-sm font-semibold text-foreground">
