@@ -1,0 +1,1 @@
+- The close button on side panels (mobile menu, signup history, chat) now has the same red background as the close button on dialogs, so it is easy to spot.

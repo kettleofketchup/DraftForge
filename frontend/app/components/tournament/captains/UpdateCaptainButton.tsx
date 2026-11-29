@@ -4,6 +4,7 @@ import { AdminOnlyButton } from '~/components/reusable/adminButton';
 import { DestructiveButton, PrimaryButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { TeamType, UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
@@ -44,6 +45,7 @@ export const UpdateCaptainButton: React.FC<UpdateCaptainButtonProps> = ({
   };
   const [isCaptain, setIsCaptain] = useState<boolean>(determineIsCaptain());
   const [showConfirm, setShowConfirm] = useState(false);
+  const confirmOpener = useDialogOpener(showConfirm);
   const setTournament = useUserStore((state) => state.setTournament);
 
   const getDraftOrder = () => {
@@ -122,6 +124,7 @@ export const UpdateCaptainButton: React.FC<UpdateCaptainButtonProps> = ({
         <DestructiveButton
           className={triggerClass}
           size={triggerSize}
+          {...confirmOpener()}
           onClick={() => setShowConfirm(true)}
           aria-label={
             compact
@@ -136,6 +139,7 @@ export const UpdateCaptainButton: React.FC<UpdateCaptainButtonProps> = ({
         <PrimaryButton
           className={triggerClass}
           size={triggerSize}
+          {...confirmOpener()}
           onClick={() => setShowConfirm(true)}
           aria-label={
             compact

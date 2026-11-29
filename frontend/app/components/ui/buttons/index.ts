@@ -27,10 +27,6 @@ export {
 } from './styles';
 export type { BrandButtonVariant } from './styles';
 
-// Shared affordances
-export { HotkeyBadge } from './HotkeyBadge';
-export type { HotkeyBadgeProps } from './HotkeyBadge';
-
 // Base Buttons
 export { AddDiscordBotButton } from './AddDiscordBotButton';
 export type { AddDiscordBotButtonProps } from './AddDiscordBotButton';
