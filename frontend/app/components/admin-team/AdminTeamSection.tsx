@@ -478,7 +478,7 @@ export function AdminTeamSection({
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center justify-between p-4 bg-base-200 hover:bg-base-300 transition-colors"
+        className="w-full flex items-center justify-between rounded-md p-4 bg-base-200 hover:bg-base-300 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="font-semibold">Admin Team</span>
         {isExpanded ? (
