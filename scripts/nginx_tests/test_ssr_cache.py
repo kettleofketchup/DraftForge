@@ -184,6 +184,14 @@ class Stack:
                 pytest.fail(f"timed out; nginx logs:\n{logs}")
             time.sleep(0.2)
 
+    def ip(self, name: str) -> str:
+        return _docker(
+            "inspect",
+            "-f",
+            "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+            name,
+        )
+
     def remove(self, name: str) -> None:
         _discard(name)
         self.containers.remove(name)
@@ -266,12 +274,20 @@ def test_new_frontend_container_does_not_get_old_html(image: str) -> None:
         old = s.get("/swap?q=1", EN)
         assert (old.body["instance"], s.get("/swap?q=1", EN).cache) == ("A", "HIT")
 
-        s.remove(next(c for c in s.containers if c.endswith("-frontend-A")))
-        s.stub("frontend", 3000, "B")
+        a = next(c for c in s.containers if c.endswith("-frontend-A"))
+        a_ip = s.ip(a)
+        s.remove(a)
+        b_ip = s.ip(s.stub("frontend", 3000, "B"))
         s.wait_for(lambda: s.get("/__probe", EN).body.get("instance") == "B")
 
         r = s.get("/swap?q=1", EN)
-        assert (r.cache, r.body["instance"]) == ("MISS", "B")
+        key = _docker(
+            "exec", s.nginx, "cat", "/etc/nginx/df/frontend.conf", check=False
+        )
+        assert (r.cache, r.body["instance"]) == (
+            "MISS",
+            "B",
+        ), f"frontend A {a_ip} -> B {b_ip}; nginx {key}"
         assert s.get("/swap?q=1", EN).cache == "HIT"
 
 
