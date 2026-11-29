@@ -409,3 +409,55 @@ class SeriesHorizonPreviewTest(_SideEffectGuards, _HorizonTestCase):
                     self.assertEqual(spy.call_count, 0)
                     self.assertEqual(self._writes(ctx), [])
         self.assertEqual(self._snapshot(), before)
+
+
+class SeriesHorizonRealignTest(_HorizonTestCase):
+    def start(self, response: Any) -> datetime:
+        return datetime.fromisoformat(response.scheduled_event.scheduled_start_time)
+
+    def test_realign_time_change_previews_next_match(self) -> None:
+        r = self.weekly()
+        response = self.pv(
+            "scheduled_event", self.series_ctx(r), {"time_of_day": "21:00"}
+        )
+        self.assertEqual(response.status, "ok")
+        self.assertEqual(response.missing, [])
+        self.assertIn(NOTE, response.notes)
+        self.assertEqual(
+            self.start(response), datetime.combine(DEC2, time(21, 0), tzinfo=self.ET)
+        )
+
+    def test_window_slot_open_previews_following_week(self) -> None:
+        self.freeze(date(2026, 12, 1))
+        r = self.weekly()
+        self.row(r, DEC2, state=EventState.SIGNUPS_OPEN)
+        response = self.pv("scheduled_event", self.series_ctx(r))
+        self.assertEqual(response.status, "ok")
+        self.assertEqual(self.start(response), self.at(DEC9))
+        self.assertIn(NOTE, response.notes)
+        self.assertIn("next_event_already_open_not_updated", response.notes)
+        args = response.note_args
+        self.assertEqual(args["generates_on"], "2026-12-08")
+        self.assertEqual(datetime.fromisoformat(args["scheduled_at"]), self.at(DEC2))
+        self.assertEqual(
+            datetime.fromisoformat(args["next_occurrence_at"]), self.at(DEC9)
+        )
+
+    def test_realign_tears_down_row_at_next_slot(self) -> None:
+        r = self.weekly(is_active=False)
+        self.row(r, DEC2)
+        response = self.pv("scheduled_event", self.series_ctx(r), {"is_active": True})
+        self.assertEqual(response.status, "ok")
+        self.assertFalse(response.saved)
+        self.assertIn(NOTE, response.notes)
+        self.assertEqual(self.start(response), self.at(DEC2))
+        self.assertEqual(response.note_args["generates_on"], "2026-12-01")
+
+    def test_realign_keeps_ledger_row(self) -> None:
+        r = self.weekly(is_active=False)
+        self.ledger(self.row(r, DEC2))
+        response = self.pv("scheduled_event", self.series_ctx(r), {"is_active": True})
+        self.assertEqual(response.status, "ok")
+        self.assertTrue(response.saved)
+        self.assertNotIn(NOTE, response.notes)
+        self.assertEqual(self.start(response), self.at(DEC2))

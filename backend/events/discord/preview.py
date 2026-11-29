@@ -852,16 +852,30 @@ def _series_source(
                     repeater_id=repeater.pk,
                 )
             return _Early(status="ok", gate=GateResult(False, ["series_ended"]))
-        source = _unsaved_source(
-            _synthesized_event(repeater, ahead.occurrence),
-            series_pending=repeater.pk is None,
+        survivor = (
+            with_signup_counts(
+                Event.objects.nocache()
+                .select_related("organization")
+                .filter(pk=ahead.survivor_pk)
+            ).first()
+            if ahead.survivor_pk is not None
+            else None
         )
-        source.notes = ["next_event_not_generated_yet"]
-        source.note_args.update(
-            next_occurrence_at=ahead.occurrence.isoformat(),
-            generates_on=ahead.generates_on.isoformat(),
-            generate_days_ahead=str(repeater.generate_days_ahead),
-        )
+        if survivor is not None:
+            source = _existing_series_source(
+                repeater, survivor, policy_changed, realign
+            )
+        else:
+            source = _unsaved_source(
+                _synthesized_event(repeater, ahead.occurrence),
+                series_pending=repeater.pk is None,
+            )
+            source.notes = ["next_event_not_generated_yet"]
+            source.note_args.update(
+                next_occurrence_at=ahead.occurrence.isoformat(),
+                generates_on=ahead.generates_on.isoformat(),
+                generate_days_ahead=str(repeater.generate_days_ahead),
+            )
     if not generates.would_send:
         source.notes.append("existing_event_still_posts")
         source.note_args["series_gate"] = generates.reasons[0]
