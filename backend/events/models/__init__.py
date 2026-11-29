@@ -17,27 +17,24 @@ from events.constants import (  # noqa: F401 — re-exported for backward compat
     StartMentionScope,
     VoicePresenceSource,
 )
-from events.models.event import (
-    LEDGER_MUTABLE_FIELDS,
+from events.models.config import (
     DiscordEventConfigMixin,
     DiscordTournamentConfigMixin,
     DotaLobbyConfigMixin,
-    Event,
     EventConfigMixin,
-    EventRepeater,
-    EventSignup,
-    EventTeam,
-    EventVoicePresence,
     OrgEventDefaults,
-    ReadyCheck,
-    ReadyCheckEntry,
-    RepeaterSubscription,
     RollCallMode,
-    SignupLedgerEntry,
-    SignupLedgerEntryQuerySet,
     TournamentTemplateMixin,
     discord_id_validator,
     normalize_event_fields,
+)
+from events.models.event import Event, EventRepeater, EventTeam, RepeaterSubscription
+from events.models.ready_check import EventVoicePresence, ReadyCheck, ReadyCheckEntry
+from events.models.signups import (
+    LEDGER_MUTABLE_FIELDS,
+    EventSignup,
+    SignupLedgerEntry,
+    SignupLedgerEntryQuerySet,
 )
 
 __all__ = [

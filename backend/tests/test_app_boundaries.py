@@ -1976,6 +1976,10 @@ class AppBoundaryTests(SimpleTestCase):
         self.assertIn("tournament/views/team.py", rels)
         self.assertIn("tournament/consumers.py", rels)
         self.assertIn("tournament/models/team.py", rels)
+        self.assertIn("events/models/config.py", rels)
+        self.assertIn("events/models/event.py", rels)
+        self.assertIn("events/models/signups.py", rels)
+        self.assertIn("events/models/ready_check.py", rels)
         self.assertNotIn(GUARD_FILE, rels)
         self.assertFalse(any("/migrations/" in rel for rel in rels))
 
