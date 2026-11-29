@@ -1,0 +1,1 @@
+- The "Open Discord profile" link in the promotion message dialog no longer loses the top of its focus ring.

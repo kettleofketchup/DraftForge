@@ -334,7 +334,10 @@ export default function RollCallPage() {
   );
 
   return (
-    <div className="container mx-auto py-6 px-4 space-y-6">
+    <div
+      className="container mx-auto py-6 px-4 space-y-6"
+      data-testid="rollcall-page"
+    >
       <EntityBreadcrumb
         segments={[
           ...(eventOrg
