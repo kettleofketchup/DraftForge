@@ -67,6 +67,15 @@ and lease age. `DF_SLOT=<n>` in the environment requests one specific slot.
 `test::upd` pull the cached test-db image and extract the DB (`db::populate::all`) when the
 file is missing or empty, so the stack never starts against an empty database.
 
+Under a rootless engine (podman, rootless Docker) the backend's uid 1000 is a subuid on
+the host (100999 for a subuid range starting at 100000), and a DB file the host creates is read-only to it ("attempt to
+write a readonly database"). Every recipe that writes the test DB (`test::up`/`upd`, even
+when the file already exists, `db::reset-test`, `db::populate::fresh`) runs
+`scripts/container-db-access.sh`, which grants that uid `rw` on the DB and its `-wal`/`-shm`
+sidecars (mask `rw`) and `rwx` on `backend/` itself. No manual `setfacl` or restart is
+needed for the backend. With rootful Docker (CI) the script does nothing; without `setfacl`
+it warns. `DF_CONTAINER_HOST_UID` overrides the detected uid (empty skips the grant).
+
 Read verbs (`ps`, `logs`, `top`, `exec`, `restart`, `down`, `stop`, Playwright tasks)
 never allocate. They fail if the worktree has no slot, or if another worktree has
 taken it since (`slot N now belongs to <owner>; run just test::slot`).
@@ -442,6 +451,7 @@ If in doubt, don't touch it.
 | No free slot | `just test::slots`; release idle slots you own, or run the [pre-checks](#before-touching-another-worktrees-slot) and `just test::slot-release --slot N` |
 | Port already in use on `up` | `just test::slots` shows which project holds it; dev and test slot 0 cannot run together |
 | Redis fails to start, permission denied on `dump.rdb` (dev stack) | Rootless podman: `backend/.redis_data-dev/dump.rdb` is owned by the container's uid 999 (a subuid on the host). Remove the directory without sudo: `podman unshare rm -rf backend/.redis_data-dev`. Test stacks use the named volume `<project>_redis_data` and do not hit this. If that fails, ask the user |
+| Backend 500 "attempt to write a readonly database" | The test DB predates the automatic grant, or was written by hand. `just test::upd` grants it again (see [Allocation](#allocation)) |
 | Frontend `EACCES` writing the worktree | Rootless podman maps the frontend user to uid 100999. Run `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <worktree>`, then `just test::compose restart frontend nginx` (restart **both**: nginx caches the frontend upstream IP) |
 | Orphan stacks (owner worktree deleted) | `just test::slots` flags them; run the [pre-checks](#before-touching-another-worktrees-slot), then `just test::slot-reap <project>` |
 | `redis-run-<hex>` left running after a killed `test::run` | `just test::slot-reap --stale`, or `just test::slot-reap df-run-<hex>` (see [Orphaned `test::run` projects](#orphaned-testrun-projects)) |

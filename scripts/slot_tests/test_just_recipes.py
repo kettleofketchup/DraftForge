@@ -153,6 +153,8 @@ def run(tmp_path: Path) -> Runner:
         "DF_BACKEND_ENV_FILE": str(tmp_path / "backend.env"),
         "DF_PW_RESULTS_DIR": str(tmp_path / "test-results"),
         "DF_TEST_LIMITS": "0",
+        # Keep container-db-access.sh off the real engine and setfacl.
+        "DF_CONTAINER_HOST_UID": "",
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
     }
     for key in (
@@ -559,6 +561,38 @@ def test_reset_test_stops_db_users_and_drops_wal_sidecars(
     ]
     assert order == sorted(order)
     assert not any(p.exists() for p in _sidecars(run))
+
+
+def _setfacl_stub(tmp_path: Path) -> Path:
+    log = tmp_path / "setfacl-calls"
+    stub = tmp_path / "bin" / "setfacl"
+    stub.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> {log}\n')
+    stub.chmod(0o755)
+    return log
+
+
+# The stubbed `docker cp` writes nothing, so reset-test only grants the directory.
+@pytest.mark.parametrize(
+    ("recipe", "stub_docker", "has_db"),
+    [
+        ("db::populate::fresh", False, True),
+        ("db::reset-test", True, False),
+        ("test::upd", False, True),
+    ],
+)
+def test_test_db_writers_grant_the_container_user(
+    run: Runner, tmp_path: Path, recipe: str, stub_docker: bool, has_db: bool
+) -> None:
+    if stub_docker:
+        _docker_stub(tmp_path)
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    db = run.env["DF_TEST_DB_FILE"]
+    expected = [f"-m u:4242:rwx -- {Path(db).parent}"]
+    if has_db:
+        expected.append(f"-m u:4242:rw-,m::rw- -- {db}")
+    assert log.read_text().splitlines() == expected
 
 
 def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:

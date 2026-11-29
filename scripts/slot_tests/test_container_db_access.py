@@ -1,0 +1,177 @@
+"""container-db-access.sh against stub docker, podman and setfacl on a minimal PATH."""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "container-db-access.sh"
+TOOLS = ("bash", "env", "awk", "dirname", "id", "grep", "cat")
+ROOTLESS = '["name=seccomp,profile=default","name=rootless"]'
+ROOTFUL = '["name=seccomp,profile=default"]'
+PODMAN_MAP = (
+    f"         0       {os.getuid()}          1\n         1     100000      65536\n"
+)
+
+
+def _stub(bin_dir: Path, name: str, body: str) -> None:
+    path = bin_dir / name
+    path.write_text(f"#!{shutil.which('bash')}\n{body}")
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def host(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    """A bin dir holding only the tools the script needs, a DB dir, and the env."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in TOOLS:
+        found = shutil.which(tool)
+        assert found, tool
+        (bin_dir / tool).symlink_to(found)
+    db_dir = tmp_path / "backend"
+    db_dir.mkdir()
+    (db_dir / "test.db.sqlite3").write_bytes(b"db")
+    env = {"PATH": str(bin_dir), "HOME": str(tmp_path)}
+    return bin_dir, db_dir, env
+
+
+def _setfacl_stub(bin_dir: Path, log: Path) -> None:
+    _stub(bin_dir, "setfacl", f'printf "%s\\n" "$*" >> {log}\n')
+
+
+def _docker_stub(bin_dir: Path, security: str) -> None:
+    _stub(bin_dir, "docker", f"[[ $1 == info ]] && echo '{security}'\n")
+
+
+def _run(env: dict[str, str], db: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(SCRIPT), str(db)], env=env, capture_output=True, text=True
+    )
+
+
+def test_rootless_podman_grants_the_mapped_uid(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    bin_dir, db_dir, env = host
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    _docker_stub(bin_dir, ROOTLESS)
+    _stub(bin_dir, "podman", f"printf '{PODMAN_MAP}'\n")
+    db = db_dir / "test.db.sqlite3"
+    (db_dir / "test.db.sqlite3-wal").write_bytes(b"")
+    result = _run(env, db)
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [
+        f"-m u:100999:rwx -- {db_dir}",
+        f"-m u:100999:rw-,m::rw- -- {db} {db}-wal",
+    ]
+
+
+def test_rootful_docker_is_a_no_op(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    bin_dir, db_dir, env = host
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    _docker_stub(bin_dir, ROOTFUL)
+    result = _run(env, db_dir / "test.db.sqlite3")
+    assert result.returncode == 0, result.stderr
+    assert not log.exists()
+
+
+def test_no_reachable_engine_is_a_no_op(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    bin_dir, db_dir, env = host
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    _stub(bin_dir, "docker", "exit 1\n")
+    result = _run(env, db_dir / "test.db.sqlite3")
+    assert result.returncode == 0, result.stderr
+    assert not log.exists()
+
+
+@pytest.mark.parametrize("override", ["", str(os.getuid())])
+def test_override_skips_the_grant(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path, override: str
+) -> None:
+    bin_dir, db_dir, env = host
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    _docker_stub(bin_dir, ROOTLESS)
+    _stub(bin_dir, "podman", f"printf '{PODMAN_MAP}'\n")
+    result = _run(
+        {**env, "DF_CONTAINER_HOST_UID": override}, db_dir / "test.db.sqlite3"
+    )
+    assert result.returncode == 0, result.stderr
+    assert not log.exists()
+
+
+def test_override_sets_the_uid(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    bin_dir, db_dir, env = host
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    db = db_dir / "test.db.sqlite3"
+    result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, db)
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [
+        f"-m u:4242:rwx -- {db_dir}",
+        f"-m u:4242:rw-,m::rw- -- {db}",
+    ]
+
+
+def test_missing_setfacl_warns_and_succeeds(
+    host: tuple[Path, Path, dict[str, str]],
+) -> None:
+    _, db_dir, env = host
+    result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, db_dir / "test.db.sqlite3")
+    assert result.returncode == 0, result.stderr
+    assert "setfacl not found" in result.stderr
+
+
+def test_setfacl_failure_warns_and_succeeds(
+    host: tuple[Path, Path, dict[str, str]],
+) -> None:
+    bin_dir, db_dir, env = host
+    _stub(bin_dir, "setfacl", "exit 1\n")
+    result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, db_dir / "test.db.sqlite3")
+    assert result.returncode == 0, result.stderr
+    assert "could not grant" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("setfacl") is None, reason="setfacl not installed")
+def test_real_acl_gives_the_uid_write_and_a_rw_mask(tmp_path: Path) -> None:
+    # An inherited default ACL leaves the entry rwx and the mask r-- after a 0644
+    # chmod: the original bug, and a stray x the grant must not widen to group.
+    getfacl = shutil.which("getfacl")
+    assert getfacl
+    db_dir = tmp_path / "backend"
+    db_dir.mkdir()
+    uid = "4242"
+    if subprocess.run(["setfacl", "-m", f"d:u:{uid}:rwX", str(db_dir)]).returncode:
+        pytest.skip("filesystem without ACL support")
+    db = db_dir / "test.db.sqlite3"
+    db.write_bytes(b"db")
+    db.chmod(0o644)
+    env = {**os.environ, "DF_CONTAINER_HOST_UID": uid}
+    for _ in range(2):
+        result = _run(env, db)
+        assert result.returncode == 0, result.stderr
+    acl = subprocess.run(
+        [getfacl, "-cp", str(db)], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    assert f"user:{uid}:rw-" in acl
+    assert "mask::rw-" in acl
+    assert "other::r--" in acl
+    [group] = [line for line in acl if line.startswith("group::")]
+    assert "x" not in group.split("effective:")[-1]
+    dir_acl = subprocess.run(
+        [getfacl, "-cp", str(db_dir)], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    assert f"user:{uid}:rwx" in dir_acl

@@ -7,6 +7,7 @@ root := clean(source_directory() / "../..")
 python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
 in_env := quote(root / "scripts/in-env.sh")
+db_access := quote(root / "scripts/container-db-access.sh")
 image := env("DF_TEST_DB_IMAGE", "draftforge/test-db")
 # Where touch-dbs creates the sqlite files; the slot guard tests point it at a temp dir
 db_dir := env("DF_DB_DIR", root / "backend")
@@ -74,6 +75,7 @@ reset-test:
     docker create --name "$CONTAINER_NAME" "$IMAGE"
     docker cp "$CONTAINER_NAME:/data/test.db.sqlite3" {{quote(test_db)}}
     docker rm "$CONTAINER_NAME"
+    {{db_access}} {{quote(test_db)}}
     echo "Restored {{test_db}}"
     read -ra stopped_services <<< "$stopped"
     {{just}} db::start-test-db-users "${stopped_services[@]}"
