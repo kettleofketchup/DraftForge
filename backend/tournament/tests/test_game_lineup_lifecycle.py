@@ -364,6 +364,109 @@ class GameLifecycleTransitionTests(TestCase):
 
 
 @override_settings(CACHEOPS_ENABLED=False)
+class DownstreamLineupUnwindTests(TestCase):
+    def setUp(self) -> None:
+        self.fx = LineupFixture("gdu")
+        self.later = self.fx.game(
+            radiant_team=None,
+            dire_team=self.fx.teams[2],
+            bracket_type="winners",
+            round=2,
+            position=0,
+        )
+        self.upstream = self.fx.game(
+            bracket_type="winners",
+            round=1,
+            position=0,
+            next_game=self.later,
+            next_game_slot="radiant",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.fx.staff)
+        self.url = f"/api/bracket/games/{self.upstream.pk}/advance-winner/"
+
+    def advance(self, winner: str | None) -> object:
+        return self.client.post(self.url, {"winner": winner}, format="json")
+
+    def lock_later(self) -> GameLineupRevision:
+        response = self.advance("radiant")
+        self.assertEqual(response.status_code, 200, response.content)
+        return lock_game_lineup(
+            self.later.pk,
+            expected_version=_fresh(self.later).lineup_version,
+            actor_id=self.fx.staff.pk,
+        )
+
+    def test_unset_releases_downstream_explicit_lock(self) -> None:
+        first = self.lock_later()
+        response = self.advance(None)
+        self.assertEqual(response.status_code, 200, response.content)
+        later = _fresh(self.later)
+        self.assertIsNone(later.radiant_team_id)
+        self.assertIsNone(later.active_lineup_id)
+        self.assertEqual(later.historical_lineup_status, LineupStatus.LIVE_PREVIEW)
+        self.assertEqual(later.lineup_version, 1)
+        self.assertTrue(GameLineupRevision.objects.filter(pk=first.pk).exists())
+        self.assertEqual(_fresh(self.upstream).status, "pending")
+
+        second = self.lock_later()
+        self.assertEqual(second.version, 2)
+        self.assertEqual(second.previous_id, first.pk)
+
+    def test_changed_winner_releases_downstream_lock(self) -> None:
+        self.lock_later()
+        response = self.advance("dire")
+        self.assertEqual(response.status_code, 200, response.content)
+        later = _fresh(self.later)
+        self.assertEqual(later.radiant_team_id, self.fx.teams[1].pk)
+        self.assertIsNone(later.active_lineup_id)
+
+    def test_unset_blocked_while_downstream_live(self) -> None:
+        pinned = self.lock_later()
+        later = _fresh(self.later)
+        later.status = "live"
+        later.save()
+        response = self.advance(None)
+        self.assertEqual(response.status_code, 409, response.content)
+        body = response.json()
+        self.assertEqual(body["code"], "downstream_match_live")
+        self.assertEqual(body["details"]["downstream_game_id"], self.later.pk)
+        later = _fresh(self.later)
+        self.assertEqual(later.radiant_team_id, self.fx.teams[0].pk)
+        self.assertEqual(later.active_lineup_id, pinned.pk)
+        self.assertEqual(_fresh(self.upstream).status, "completed")
+
+    def test_changed_winner_blocked_while_downstream_live(self) -> None:
+        self.lock_later()
+        later = _fresh(self.later)
+        later.status = "live"
+        later.save()
+        response = self.advance("dire")
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(response.json()["code"], "downstream_match_live")
+        upstream = _fresh(self.upstream)
+        self.assertEqual(upstream.winning_team_id, self.fx.teams[0].pk)
+        self.assertEqual(_fresh(self.later).radiant_team_id, self.fx.teams[0].pk)
+
+    def test_unset_after_downstream_returns_to_pending_releases_start_pin(
+        self,
+    ) -> None:
+        self.advance("radiant")
+        later = _fresh(self.later)
+        later.status = "live"
+        later.save()
+        later = _fresh(later)
+        self.assertEqual(later.active_lineup.kind, LineupKind.AUTOMATIC_START)
+        later.status = "pending"
+        later.save()
+        response = self.advance(None)
+        self.assertEqual(response.status_code, 200, response.content)
+        later = _fresh(self.later)
+        self.assertIsNone(later.radiant_team_id)
+        self.assertIsNone(later.active_lineup_id)
+
+
+@override_settings(CACHEOPS_ENABLED=False)
 class GameLineupCorrectionTests(TestCase):
     def setUp(self) -> None:
         self.fx = LineupFixture("glc")

@@ -658,6 +658,8 @@ _TOURNAMENT_RETIRED_DEFS = {
         "generate_bracket",
         "save_bracket",
         "calculate_placement",
+        "_downstream_started",
+        "_move_downstream_team",
         "_unset_winner",
         "advance_winner",
         "set_team_placement",
