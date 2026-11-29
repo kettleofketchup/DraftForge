@@ -2,7 +2,7 @@
 
 import { expect, getTournamentByKey, test } from '../../fixtures';
 
-test.describe('Tournament detail on mobile', () => {
+test.describe('Tournament detail on mobile (@cicd)', () => {
   let tournamentPk: number;
 
   test.beforeAll(async ({ browser }) => {

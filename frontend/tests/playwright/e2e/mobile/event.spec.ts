@@ -2,7 +2,7 @@
 
 import { expect, getEventsTestData, test } from '../../fixtures';
 
-test.describe('Event detail on mobile', () => {
+test.describe('Event detail on mobile (@cicd)', () => {
   let eventPk: number;
 
   test.beforeAll(async ({ browser }) => {
