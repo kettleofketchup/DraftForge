@@ -66,7 +66,7 @@ export default function TournamentTabs() {
       {/* Desktop: Full tabs */}
       <ScrollArea className="hidden md:block w-full whitespace-nowrap pb-2">
         <TabsList
-          className="inline-flex w-full min-w-max gap-1 sm:gap-2 p-1"
+          className="inline-flex w-full min-w-max gap-1 sm:gap-2"
           data-testid="tournamentTabsList"
         >
           <TabsTrigger
