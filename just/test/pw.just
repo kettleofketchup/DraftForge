@@ -162,7 +162,7 @@ all *args:
 cicd *args:
     {{cicd}} --project=chromium --project=mobile-pixel5 --project=mobile-iphone13 --project=mobile-iphone-se --project=herodraft --project=events-sequential --project=layout --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@"
 
-# Fail when an e2e test is in no CI run above and not in tests/playwright/cicd-exclusions.json
+# Fail when an e2e test runs in no recipe a CI workflow calls and is not in tests/playwright/cicd-exclusions.json
 [group('test::pw')]
 cicd-coverage:
     node {{quote(root / "frontend/scripts/check-cicd-coverage.mjs")}}
