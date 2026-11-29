@@ -84,7 +84,7 @@
     "fallback_drops_role_mentions": "Si falla la publicación en el canal de inscripción, se publica en el canal de anuncios sin mencionar roles.",
     "fallback_replaces_notice": "Sin publicación de inscripción, esta va al canal de anuncios y este anuncio no se envía.",
     "next_event_already_open_not_updated": "El próximo evento ya tiene inscripciones abiertas, así que no cambia.",
-    "next_event_not_generated_yet": "El próximo evento aún no se ha creado. La serie lo crea el {{date}} (Días de generación anticipada: {{days}}); el enlace del evento funciona desde entonces. Se muestra como se verá entonces.",
+    "next_event_not_generated_yet": "El próximo evento aún no se ha creado. La serie lo crea el {{date}} (Generate Days Ahead: {{days}}); el enlace del evento funciona desde entonces. Se muestra como se verá entonces.",
     "notice_falls_back_if_signup_post_fails": "Si falla la publicación de inscripción, se publica aquí en lugar de este anuncio.",
     "sample_event": "Evento de ejemplo: las publicaciones reales usan el nombre, la hora y el enlace de cada evento.",
     "shown_as_posted_when_signups_open": "Se muestra como se publicará al abrir las inscripciones.",

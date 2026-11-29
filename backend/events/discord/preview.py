@@ -122,6 +122,7 @@ log = get_logger(__name__)
 BUILDER_ERRORS: tuple[type[Exception], ...] = (
     ValueError,
     TypeError,
+    OverflowError,
     ZoneInfoNotFoundError,
 )
 
@@ -763,7 +764,7 @@ def _next_occurrence_past_horizon(
     last_day = max(today + ahead, repeater.starts_at) + timedelta(
         days=SERIES_LOOKAHEAD_DAYS
     )
-    day = today + timedelta(days=1)
+    day = max(today + timedelta(days=1), repeater.starts_at - ahead)
     while day <= last_day:
         if repeater.ends_at and day > repeater.ends_at:
             return "ended"

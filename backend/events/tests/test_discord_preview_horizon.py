@@ -11,7 +11,9 @@ from django.test.utils import CaptureQueriesContext
 from structlog.testing import capture_logs
 
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
+from events.discord import preview as preview_module
 from events.discord.preview import (
+    PreviewInputError,
     _Ahead,
     _existing_series_source,
     _first_new_occurrence,
@@ -240,6 +242,18 @@ class LookaheadTest(_HorizonTestCase):
             ahead, _Ahead(self.at(wednesday), wednesday - timedelta(days=1), None)
         )
 
+    def test_far_future_start_skips_empty_days(self) -> None:
+        starts_at = date(3000, 1, 1)
+        r = self.weekly(starts_at=starts_at, ends_at=None)
+        with patch(
+            "events.discord.preview._get_next_occurrences",
+            wraps=preview_module._get_next_occurrences,
+        ) as scan:
+            ahead = _next_occurrence_past_horizon(r, self.SUNDAY, None)
+        assert isinstance(ahead, _Ahead)
+        self.assertGreaterEqual(ahead.occurrence.date(), starts_at)
+        self.assertLessEqual(scan.call_count, 8)
+
     def test_monthly_next_month(self) -> None:
         r = self.weekly(
             frequency=RepeatFrequency.MONTHLY,
@@ -374,6 +388,12 @@ class SeriesHorizonPreviewTest(_SideEffectGuards, _HorizonTestCase):
         del values["day_of_week"]
         new = self.pv("scheduled_event", self.new_repeater(), values)
         self.assertEqual(new.missing, ["schedule"])
+
+    def test_new_series_starting_near_date_max_is_input_error(self) -> None:
+        values = self.new_series_values()
+        values["starts_at"] = "9999-06-01"
+        with self.assertRaises(PreviewInputError):
+            self.pv("scheduled_event", self.new_repeater(), values)
 
     def test_new_series_previews_beyond_horizon(self) -> None:
         counts = (EventRepeater.objects.count(), Event.objects.count())

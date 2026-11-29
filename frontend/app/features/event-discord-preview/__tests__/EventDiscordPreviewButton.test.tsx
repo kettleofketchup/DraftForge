@@ -375,7 +375,7 @@ describe('EventDiscordPreviewButton', () => {
       await within(dialog).findByTestId('discord-preview-notes');
       const text = dialog.querySelector(noteSelector)?.textContent ?? '';
       expect(text).toMatch(/1 dic\.? 2026/);
-      expect(text).toContain('Días de generación anticipada: 1');
+      expect(text).toContain('Generate Days Ahead: 1');
     });
 
     it('renders the not-generated note without a valid date', async () => {

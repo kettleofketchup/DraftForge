@@ -239,7 +239,7 @@ export function EventPreviewBody({
   }
 
   const gates = gateText(t);
-  const notes = noteText(t, i18n.language);
+  const notes = noteText(t, i18n.resolvedLanguage ?? 'en');
   const seriesGate = data.note_args.series_gate;
   const seriesGateText =
     seriesGate && seriesGate in gates ? gates[seriesGate as GateCode]() : null;
