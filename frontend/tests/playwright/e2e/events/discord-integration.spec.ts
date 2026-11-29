@@ -23,12 +23,16 @@ import {
 import { API_URL } from '../../fixtures/base-url';
 
 import {
+  CreatedEvents,
   discordBotConfigured,
+  patchWithCsrf,
   postWithCsrf,
   syncDiscordEvents,
+  tempEventName,
 } from '../../fixtures/events';
 
 let eventInfo: EventInfo;
+const created = new CreatedEvents();
 
 test.describe('Events - Discord Integration (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
@@ -40,6 +44,10 @@ test.describe('Events - Discord Integration (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await resetEventsData(context);
     await loginEventAdmin(context);
+  });
+
+  test.afterEach(async ({ browser }) => {
+    await created.flush(browser);
   });
 
   test('creating event with Discord config generates Discord posts', async ({
@@ -57,7 +65,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Discord E2E Test Event',
+        name: tempEventName('Discord E2E Test Event'),
         description: 'Testing Discord integration end-to-end',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(), // Tomorrow
         tournament_name: 'Discord E2E Tournament',
@@ -80,6 +88,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
     const eventId = event.id;
 
     // 2. Wait for Celery worker to process send_event_announcement
@@ -146,7 +155,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Signup Notification Test',
+        name: tempEventName('Signup Notification Test'),
         description: 'Testing signup updates on Discord',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Signup Notif Tournament',
@@ -168,6 +177,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
     const eventId = event.id;
 
     // 2. Wait for Discord posts
@@ -230,7 +240,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Screenshot Config Test',
+        name: tempEventName('Screenshot Config Test'),
         description: 'Testing screenshot config fields',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Screenshot Config Tournament',
@@ -255,6 +265,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
 
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     // Verify fields persisted
     expect(event.discord_require_rank_screenshot).toBe(true);
@@ -271,7 +282,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'MMR Approval Test',
+        name: tempEventName('MMR Approval Test'),
         description: 'Testing MMR approval',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'MMR Test Tournament',
@@ -288,6 +299,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     // Login as player and RSVP
     await loginEventPlayer(context);
@@ -321,7 +333,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'MMR Approval E2E Test',
+        name: tempEventName('MMR Approval E2E Test'),
         description: 'Testing admin MMR approval workflow',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'MMR Approval Tournament',
@@ -338,6 +350,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     // 2. Login as player and RSVP
     await loginEventPlayer(context);
@@ -411,9 +424,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     await expect(positionsRow).not.toContainText(/^1\s*1\s*1$/);
 
     // 8c. The MMR input should pre-fill with self-report (3200) since
-    // event_player_1 has no prior approved MMR. Use the new data-testid
-    // (mmr-input) instead of the [type=number] CSS locator the prior version
-    // of this test used.
+    // event_player_1 has no prior approved MMR.
     await expect(dialog.getByTestId('mmr-input')).toHaveValue('3200');
 
     // 9. Check the MMR input exists and has a default value
@@ -455,7 +466,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Self-Report Precedence Event',
+        name: tempEventName('Self-Report Precedence Event'),
         description: 'Tests self-reported MMR pre-fills over prior',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Self-Report MMR Tournament',
@@ -466,6 +477,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer(context);
     const rsvpResp = await postWithCsrf(
@@ -518,7 +530,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Battle Cup Path Event',
+        name: tempEventName('Battle Cup Path Event'),
         description: 'Tests battle-cup MMR range surface',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'BC Path Tournament',
@@ -529,6 +541,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer4(context);
     const rsvpResp = await postWithCsrf(
@@ -589,7 +602,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Large Change Confirm Event',
+        name: tempEventName('Large Change Confirm Event'),
         description: 'Tests 20% large-change confirm dialog',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Large Change Tournament',
@@ -600,6 +613,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer(context);
     const rsvpResp = await postWithCsrf(
@@ -671,19 +685,16 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     context,
     page,
   }) => {
-    // Ensures the fix at PlayerModal.tsx for the bug
-    // "Org scope requires user.orgUserPk" — admin opens a signup user's
-    // PlayerModal, clicks Edit, saves, and the PATCH must succeed.
-    //
-    // Uses the site superuser (pk=1001) for this test because PlayerModal's
-    // edit button is only rendered when currentUser.is_staff or is_superuser.
-    // EventAdmin (pk=5000) is an org admin without site-level staff status.
+    // Saving an org-scoped edit from PlayerModal must not fail with
+    // "Org scope requires user.orgUserPk". Logs in as the site superuser
+    // (pk=1001): the edit button needs currentUser.is_staff or is_superuser,
+    // and EventAdmin (pk=5000) is only an org admin.
     const createResp = await postWithCsrf(
       context,
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Player Modal Edit Event',
+        name: tempEventName('Player Modal Edit Event'),
         description: 'Tests org-scoped edit from PlayerModal',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'PM Edit Tournament',
@@ -694,6 +705,7 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await loginEventPlayer(context);
     const rsvpResp = await postWithCsrf(
@@ -704,16 +716,14 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     expect(rsvpResp.ok()).toBeTruthy();
     const signup = await rsvpResp.json();
 
-    // Login as the site superuser (is_superuser=True) so PlayerModal shows
-    // the edit button (canEdit = is_staff || is_superuser).
     const loginResp = await context.request.post(`${API_URL}/tests/login-as/`, {
       data: { user_pk: 1001 },
       headers: { 'Content-Type': 'application/json' },
     });
     expect(loginResp.ok()).toBeTruthy();
 
-    // Wait for org users to load — this populates UserCacheStore.entities[5001].orgData[7]
-    // which our PlayerModal fix uses to look up orgUserPk for the org-scoped PATCH.
+    // Fills UserCacheStore.entities[5001].orgData[7], where PlayerModal looks
+    // up orgUserPk for the org-scoped PATCH.
     const orgUsersLoaded = page.waitForResponse(
       (resp) =>
         resp.request().method() === 'GET' &&
@@ -727,44 +737,55 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     const signupRow = page.getByTestId(`event-signup-row-${signup.id}`);
     await expect(signupRow).toBeVisible({ timeout: 10000 });
 
-    // Open the PlayerModal by clicking the user name in the signup row.
     await signupRow.getByText('EventPlayer1').click();
 
-    // Click the edit-user pencil button inside PlayerModal.
     await page.getByTestId('edit-user-btn').click();
 
-    // The edit modal opens — change the nickname and save.
     const editDialog = page.getByTestId('edit-user-modal');
     await expect(editDialog).toBeVisible({ timeout: 5000 });
     const nicknameInput = editDialog.getByTestId('edit-user-nickname');
+    const originalNickname = (await nicknameInput.inputValue()) || null;
+    let patchUrl: string | undefined;
+    page.on('request', (req) => {
+      if (
+        req.method() === 'PATCH' &&
+        /\/organizations\/\d+\/users\//.test(req.url())
+      )
+        patchUrl = req.url();
+    });
     await nicknameInput.fill('EventPlayer1-edited');
 
-    // Click Save Changes — with the orgUserPk fix, dispatchPatch receives a
-    // User instance that has orgUserPk populated from the cache, so the org-
-    // scoped PATCH succeeds. Without the fix, dispatchPatch throws
-    // "Org scope requires user.orgUserPk" and a toast.error is shown.
-    await editDialog.getByRole('button', { name: 'Save Changes' }).click();
+    try {
+      await editDialog.getByRole('button', { name: 'Save Changes' }).click();
 
-    // The dialog should close on success.
-    await expect(editDialog).not.toBeVisible({ timeout: 10000 });
+      await expect(editDialog).not.toBeVisible({ timeout: 10000 });
 
-    // No error toast about orgUserPk — the save succeeded.
-    await expect(
-      page.getByText('Org scope requires user.orgUserPk'),
-    ).not.toBeVisible();
+      // Without orgUserPk, dispatchPatch throws and toasts this message.
+      await expect(
+        page.getByText('Org scope requires user.orgUserPk'),
+      ).not.toBeVisible();
+    } finally {
+      // The nickname is the seeded player's; later specs look it up.
+      if (patchUrl) {
+        const resp = await patchWithCsrf(context, patchUrl, {
+          nickname: originalNickname,
+        });
+        expect(resp.ok(), `Nickname restore: ${resp.status()}`).toBeTruthy();
+      }
+    }
   });
 
   test('Discord tab shows empty state for fresh event', async ({
     context,
     page,
   }) => {
-    // Create a fresh event — DiscordEvent auto-created since org has discord_server_id
+    // The org has discord_server_id, so a DiscordEvent is auto-created.
     const createResp = await postWithCsrf(
       context,
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'No Discord Config Event',
+        name: tempEventName('No Discord Config Event'),
         description: 'Event without Discord integration',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'No Discord Tournament',
@@ -779,10 +800,10 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
 
     await visitAndWaitForHydration(page, `/events/${event.id}`);
     await page.getByTestId('event-tab-discord').click();
-    // Discord tab should load with task schedule (DiscordEvent auto-created since org has discord_server_id)
     await expect(page.getByTestId('discord-subtab-schedule')).toBeVisible({
       timeout: 5000,
     });

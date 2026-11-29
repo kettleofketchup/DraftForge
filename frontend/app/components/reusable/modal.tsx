@@ -23,13 +23,6 @@ export const DIALOG_SCREEN_SCROLL_ROOT_CSS =
 /** Its viewport: the dialog's `px-6` plus a 4px focus-ring gutter. */
 export const DIALOG_SCREEN_SCROLL_VIEWPORT_CSS = 'px-7 py-1';
 
-/**
- * @deprecated Pads the root, so the viewport clips flush controls' rings. Use
- * DIALOG_SCREEN_SCROLL_ROOT_CSS with DIALOG_SCREEN_SCROLL_VIEWPORT_CSS.
- */
-export const DIALOG_SCREEN_SCROLL_CSS =
-  'flex-1 min-h-0 overflow-hidden -mx-6 px-6';
-
 export const SCROLLAREA_CSS =
   'overflow-y-auto overflow-x-auto h-screen max-h-[75vh] py-5em pr-2';
 

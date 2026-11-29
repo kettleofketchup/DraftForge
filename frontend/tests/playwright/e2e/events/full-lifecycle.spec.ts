@@ -48,6 +48,10 @@ test.describe('Full Event Lifecycle (@cicd)', () => {
     await loginEventAdmin(context);
   });
 
+  test.afterEach(async ({ context }) => {
+    await resetEventsData(context);
+  });
+
   test('repeater -> generation -> Discord -> signups -> approval -> rollcall -> tournament', async ({
     context,
     page,

@@ -34,7 +34,9 @@ export function DataTableColumnHeader<TData extends RowData, TValue>({
       variant="ghost"
       size="sm"
       className={cn(
-        '-ml-2 h-8 gap-1 pl-2 text-muted-foreground data-[active=true]:text-foreground',
+        // max-w-full + truncate: a narrow fixed column truncates its title instead of
+        // painting it over the next column's header.
+        '-ml-2 h-8 max-w-full min-w-0 gap-1 pl-2 text-muted-foreground data-[active=true]:text-foreground',
         className,
       )}
       data-active={sorted ? 'true' : 'false'}
@@ -52,7 +54,7 @@ export function DataTableColumnHeader<TData extends RowData, TValue>({
             : 'clear sort'
       }`}
     >
-      {title}
+      <span className="truncate">{title}</span>
       <Icon
         className={cn(
           'size-3.5',

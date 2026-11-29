@@ -392,18 +392,17 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
           </div>
         )}
 
-        {/* Full-width buttons: a hover scale would grow past the scroll viewport's edge. */}
         <div className="pt-2 flex gap-2">
           <DotabuffButton
             steamAccountId={displayPlayer.steam_account_id}
             responsive={false}
-            className="flex-1 hover:scale-100!"
+            className="flex-1"
           />
 
           {canClaimProfile && (
             <PrimaryButton
               size="sm"
-              className="flex-1 hover:scale-100!"
+              className="flex-1"
               onClick={handleClaimProfile}
               disabled={isClaiming}
               data-testid={`claim-profile-modal-btn-${displayPlayer.pk}`}

@@ -12,6 +12,7 @@ import {
   type BreadcrumbSegment,
 } from '~/components/ui/entity-breadcrumb';
 import { useMmrPendingCount, withPendingCount } from '~/features/mmr-requests';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { useProvideGameType } from '~/hooks/useGameType';
 import { useMemberAccess } from '~/hooks/useMemberAccess';
 import { usePageNav } from '~/hooks/usePageNav';
@@ -75,6 +76,7 @@ export default function LeaguePage() {
 
   const [activeTab, setActiveTab] = useState(tab || 'info');
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const editOpener = useDialogOpener(editModalOpen);
 
   useEffect(() => {
     getTournaments();
@@ -236,7 +238,10 @@ export default function LeaguePage() {
   }
 
   return (
-    <div className="container mx-auto py-6 px-4 space-y-6">
+    <div
+      className="container mx-auto py-6 px-4 space-y-6"
+      data-testid="league-page"
+    >
       <div className="flex flex-col gap-6 rounded-lg border border-border bg-base-200/50 p-4 md:p-6">
         {breadcrumbSegments.length > 1 && (
           <EntityBreadcrumb segments={breadcrumbSegments} />
@@ -268,6 +273,7 @@ export default function LeaguePage() {
           {canEdit && (
             <PrimaryButton
               size="sm"
+              {...editOpener()}
               onClick={() => setEditModalOpen(true)}
               data-testid="edit-league-button"
               className="shrink-0 w-full sm:w-auto"

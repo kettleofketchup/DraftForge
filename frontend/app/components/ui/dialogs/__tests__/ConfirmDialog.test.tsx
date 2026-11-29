@@ -15,8 +15,6 @@ import { DeleteDialog } from '../DeleteDialog';
 // dialogs can follow this pattern; pure helper tests should continue to
 // use renderToStaticMarkup or no DOM at all.
 
-// CancelButton/ConfirmButton render HotkeyBadge with LazyTooltip which
-// requires a TooltipProvider ancestor.
 function Wrapper({ children }: { children: React.ReactNode }) {
   return <TooltipProvider>{children}</TooltipProvider>;
 }

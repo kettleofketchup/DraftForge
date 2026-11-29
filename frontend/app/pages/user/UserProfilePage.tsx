@@ -24,6 +24,7 @@ import type { UserClassType, UserType } from '~/components/user/types';
 import { User } from '~/components/user/user';
 import UserEditModal from '~/components/user/userCard/editModal';
 import { OrgsMmrTab } from '~/features/mmr-requests';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
 import { EditProfileModal } from './EditProfileModal';
@@ -38,6 +39,7 @@ export function UserProfilePage() {
 
   const [activeTab, setActiveTab] = useUrlTabs('overview', 'tab');
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const editOpener = useDialogOpener(editModalOpen);
 
   // Check if edit modal should open (from /edit-profile redirect)
   useEffect(() => {
@@ -124,6 +126,7 @@ export function UserProfilePage() {
                   {isOwnProfile && (
                     <EditIconButton
                       data-testid="edit-user-btn"
+                      {...editOpener()}
                       onClick={() => setEditModalOpen(true)}
                       tooltip="Edit Profile"
                       className="self-center sm:self-auto"
