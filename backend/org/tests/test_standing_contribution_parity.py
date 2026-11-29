@@ -72,14 +72,19 @@ PATCH_UNRELATED_QUERIES = 15
 STAFF_PUT_QUERIES = 41
 STAFF_PUT_NOOP_QUERIES = 26
 STAFF_PUT_OPEN_QUERIES = 22
-MERGE_DISCORD_QUERIES = 247
-MERGE_CLAIM_QUERIES = 223
-DELETE_API_QUERIES = 132
-DELETE_ADMIN_QUERIES = 186
-DELETE_ADMIN_CONFIRM_QUERIES = 56
+# Connection ledgers add 10 queries to merge/delete: seven SET_NULL updates
+# (connection creator/updater/credential owner/authorizer, run requester,
+# adoption actor, token issuer) and three membership cascades (delivery SELECT,
+# pull-target DELETE, sync-state DELETE). Admin confirmation adds three ledger
+# SELECTs; admin deletion includes that confirmation cost.
+MERGE_DISCORD_QUERIES = 257
+MERGE_CLAIM_QUERIES = 233
+DELETE_API_QUERIES = 142
+DELETE_ADMIN_QUERIES = 199
+DELETE_ADMIN_CONFIRM_QUERIES = 59
 PROMO_SEND_QUERIES = 30
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 149
+PROMO_RELEASE_QUERIES = 159
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
