@@ -1,2 +1,3 @@
 - League match cards no longer outline a side as the winner before the match has a result, such as an unplayed TBD vs TBD match.
 - On phones, long captain names on league match cards are shortened instead of pushing the card and the page wider than the screen.
+- A league link with an invalid id now shows "League not found" instead of a spinner that never stops.
