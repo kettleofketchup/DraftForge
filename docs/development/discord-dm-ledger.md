@@ -166,8 +166,8 @@ second can leave a stale render; the scores themselves are still right.
 
 ## Backfill
 
-Migration `discordbot/0018_backfill_discord_dm_ledger` copied the old tables. Source
-rows were not changed.
+Migration `discordbot/0018_backfill_discord_dm_ledger` (squashed away in 0.24.0) copied
+the old tables. Source rows were not changed.
 
 - Each `DiscordEventDM` became a `signup_reminder` row with key
   `legacy:discordeventdm:{pk}`, linked through `DiscordEventDM.ledger_entry`.

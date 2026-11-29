@@ -6,7 +6,7 @@ name: preview-images
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -15,9 +15,11 @@ jobs:
   build:
     # jobs.<id>.if cannot read `env`, so the allowlist is read from `vars` here and in preview-queue.
     # Exact substring match: PREVIEW_AUTHORS must have no whitespace (preview-queue fails loudly if it does).
-    # A no-preview PR is never queued (preview_queue.OPT_OUT), so its images would go unused.
+    # A no-preview or draft PR is never queued (preview_queue.OPT_OUT, PR.draft), so its images
+    # would go unused. ready_for_review builds the head when a draft is marked ready.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
       contains(format(',{0},', vars.PREVIEW_AUTHORS || 'kettleofketchup'), format(',{0},', github.event.pull_request.user.login)) &&
       !contains(github.event.pull_request.labels.*.name, 'no-preview')
     concurrency:
