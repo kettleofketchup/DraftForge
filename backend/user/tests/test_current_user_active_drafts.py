@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.models import Draft, DraftRound
+from draft.services.team_history import draft_action
 from tournament.models import Team, Tournament
 
 CURRENT_USER_URL = "/api/current_user"
@@ -53,6 +54,7 @@ class ActiveTeamDraftTests(TestCase):
         self.assertEqual(self.active_drafts(self.other_captain), [])
 
     def test_made_pick_clears_it(self) -> None:
-        self.round.choice = self.member
-        self.round.save()
+        with draft_action():
+            self.round.choice = self.member
+            self.round.save()
         self.assertEqual(self.active_drafts(self.captain), [])
