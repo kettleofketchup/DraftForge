@@ -136,7 +136,7 @@ test.describe('Spot transfer (@cicd)', () => {
       const csrf = await getCsrfToken(context);
       for (const id of createdEventIds) {
         const response = await context.request.delete(
-          `${API_URL}/events/${id}/`,
+          `${API_URL}/events/${id}/?confirm=true`,
           { headers: { 'X-CSRFToken': csrf } },
         );
         expect(response.status(), `Delete event ${id}`).toBe(204);
