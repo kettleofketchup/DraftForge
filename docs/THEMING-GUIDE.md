@@ -502,7 +502,7 @@ import { Label } from '~/components/ui/label';
 </RadioGroup>
 ```
 
-The item stays 16px; the `<Label>` is the touch target. It also resets the leftover base-layer `button` rules in `app.css` (padding, hover border, focus outline), so don't re-add `p-0` or colour overrides per call site. For a prominent choice where each option needs a title and description, use option cards that hide the item with `sr-only` and show a check icon, as `RankStatusRadioGroup` does.
+The item stays 16px; the `<Label>` is the touch target. It sets its own padding, border and focus ring, so don't re-add `p-0` or colour overrides per call site. For a prominent choice where each option needs a title and description, use option cards that hide the item with `sr-only` and show a check icon, as `RankStatusRadioGroup` does.
 
 ### Links & Tabs
 
@@ -688,6 +688,10 @@ All shadcn components automatically use the theme:
 - `<Button>` uses `--primary`
 - `<Card>` uses `--card`
 - Focus rings use `--ring` (violet)
+
+### Default Button Focus
+
+`app.css` gives every `<button>` and `[role=button]` a keyboard focus outline: `2px solid var(--color-ring)`, drawn inside the box (`outline-offset: -2px`) so a scroll container or `overflow-hidden` card cannot cut it. A button with no padding or radius utilities gets none: give a raw `<button>` its own `px-*`/`py-*`/`rounded-*`. `outline-none` and `focus-visible:*` utilities replace the default. A positioned child that fills the button (an avatar with `relative`) paints over an inset outline; pad the button (`p-1`) so the outline sits around the child, as the navbar avatar menu does.
 
 ---
 
