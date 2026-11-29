@@ -13,6 +13,7 @@ app = Celery("dtx")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 app.autodiscover_tasks(["events"], related_name="tournament_tasks")
+app.autodiscover_tasks(["org.leadership"], related_name="tasks")
 
 
 @worker_process_init.connect
@@ -51,9 +52,14 @@ _beat_schedule = {
         "task": "events.tournament_tasks.sweep_auto_herodrafts",
         "schedule": 10.0,
     },
+    "refresh-live-discord-messages": {
+        "task": "discordbot.tasks.refresh_live_messages",
+        "schedule": 15.0,
+        "options": {"expires": 15},
+    },
     "sweep-stale-discord-leases": {
         "task": "discordbot.tasks.sweep_stale_discord_leases",
-        "schedule": 60.0,  # 60s cadence: keeps worker-crash recovery <1.5 min
+        "schedule": 60.0,  # Reap pending leases after the 5-minute threshold.
     },
     "refresh-discord-avatars": {
         "task": "user.tasks.avatar_refresh.refresh_discord_avatars",
