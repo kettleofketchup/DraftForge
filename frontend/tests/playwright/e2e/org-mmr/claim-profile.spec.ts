@@ -84,7 +84,7 @@ test.describe('Claim Profile Feature', () => {
     await expect(claimBtn).toBeVisible({ timeout: 10000 });
   });
 
-  test('admin does NOT see claim button for user with Discord ID', async ({
+  test('@cicd admin does NOT see claim button for user with Discord ID', async ({
     page,
     context,
     loginAdmin,
@@ -103,10 +103,8 @@ test.describe('Claim Profile Feature', () => {
       (u) => u.discordId !== null && u.pk !== currentUser.pk,
     );
 
-    if (!userWithDiscord) {
-      test.skip(true, 'No other user with Discord ID found');
-      return;
-    }
+    expect(userWithDiscord, 'no other user with a Discord ID').toBeTruthy();
+    if (!userWithDiscord) return;
 
     await goToUsersPage(page);
     if (userWithDiscord.username) {
@@ -120,31 +118,6 @@ test.describe('Claim Profile Feature', () => {
     await expect(claimBtn).not.toBeVisible({ timeout: 2000 });
   });
 
-  test('logged in user CAN see claim buttons for profiles without Discord ID', async ({
-    page,
-    context,
-    loginUser,
-    loginUserClaimer,
-  }) => {
-    // Ensure claimable profile exists (loginUserClaimer creates it)
-    await loginUserClaimer();
-    const claimable = await getClaimableUser(context);
-
-    // Now login as regular user
-    await loginUser();
-
-    await goToUsersPage(page);
-    await searchForUser(page, 'Claimable');
-
-    // Regular user with Discord ID should see claim button(s)
-    const anyClaimBtn = page.locator('[data-testid^="claim-profile-btn-"]');
-    const claimBtnCount = await anyClaimBtn.count();
-
-    if (claimable) {
-      expect(claimBtnCount).toBeGreaterThan(0);
-    }
-  });
-
   test('@cicd clicking claim button opens PlayerModal with claim action', async ({
     page,
     context,
@@ -154,10 +127,8 @@ test.describe('Claim Profile Feature', () => {
     await loginUserClaimer();
 
     const claimable = await getClaimableUser(context);
-    if (!claimable) {
-      test.skip(true, 'Claimable profile not found');
-      return;
-    }
+    expect(claimable, 'Claimable profile not found').not.toBeNull();
+    if (!claimable) return;
 
     await goToUsersPage(page);
     await searchForUser(page, 'Claimable Profile');

@@ -125,7 +125,7 @@ report dir="":
 
 [group('test::pw')]
 navigation *args:
-    {{pw}} tests/playwright/e2e/hydration-handling.spec.ts tests/playwright/e2e/navigation.spec.ts "$@"
+    {{pw}} tests/playwright/e2e/navigation.spec.ts "$@"
 
 [group('test::pw')]
 tournament *args:

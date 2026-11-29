@@ -29,7 +29,6 @@ just test::pw::ui
 ```
 frontend/tests/playwright/
 ├── e2e/                    # Test specs organized by feature
-│   ├── hydration-handling.spec.ts
 │   ├── navigation.spec.ts
 │   ├── tournaments/     # Tournament list: page, form, card layout, discovery (tabs, tiers, search)
 │   ├── tournament/      # Single tournament tests
