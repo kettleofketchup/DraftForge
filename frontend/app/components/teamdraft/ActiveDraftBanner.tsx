@@ -11,14 +11,7 @@ import {
 } from '~/components/ui/dropdown-menu';
 import { cn } from '~/lib/utils';
 import { useUserStore } from '~/store/userStore';
-import { getDraftLabel, getDraftUrl } from './utils';
-
-/**
- * Check if user is currently on a draft page.
- */
-function isOnDraftPage(pathname: string): boolean {
-  return pathname.includes('/draft');
-}
+import { getDraftLabel, getDraftUrl, isOnDraftPage } from './utils';
 
 /**
  * Banner displayed below navbar when user has active drafts.

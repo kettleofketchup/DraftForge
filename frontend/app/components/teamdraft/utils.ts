@@ -12,6 +12,11 @@ export function getDraftUrl(draft: ActiveDraftType): string {
   return `/herodraft/${draft.herodraft_pk}`;
 }
 
+/** True on the team draft page, where the draft prompts are redundant. */
+export function isOnDraftPage(pathname: string): boolean {
+  return pathname.includes('/draft');
+}
+
 /**
  * Get a display label for the draft type.
  */

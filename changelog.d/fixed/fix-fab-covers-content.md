@@ -1,0 +1,1 @@
+- On phones and narrow windows, the floating "Active Team Draft" button no longer covers buttons and links at the bottom of a page: scrolling to the end now leaves room for it. It is also hidden on the draft page itself, as the banner already was.

@@ -1,24 +1,43 @@
 import { motion } from 'framer-motion';
 import { ClipboardPen } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import type { ActiveDraftType } from '~/components/user';
 import { useUserStore } from '~/store/userStore';
-import { getDraftUrl } from './utils';
+import { getDraftUrl, isOnDraftPage } from './utils';
 
 const MotionLink = motion.create(Link);
+
+function useFloatingDrafts(): ActiveDraftType[] | null {
+  const { pathname } = useLocation();
+  const activeDrafts = useUserStore(
+    (state) => state.currentUser?.active_drafts,
+  );
+  if (!activeDrafts?.length || isOnDraftPage(pathname)) return null;
+  return activeDrafts;
+}
+
+/**
+ * Ends the main scroll area with room for the fixed indicator (bottom-6 plus its height),
+ * so scrolling to the end lifts every control clear of it.
+ */
+export const FloatingDraftSpacer: React.FC = () =>
+  useFloatingDrafts() ? (
+    <div
+      aria-hidden
+      data-testid="floating-draft-spacer"
+      className="h-24 md:hidden"
+    />
+  ) : null;
 
 /**
  * Floating indicator shown at bottom-right of screen when user has active drafts.
  * For mobile usage - provides a prominent, always-visible notification.
- * Hidden on desktop (md breakpoint and above) where ActiveDraftBanner is shown instead.
+ * Hidden on desktop (md breakpoint and above) where ActiveDraftBanner is shown instead,
+ * and on the team draft page. FloatingDraftSpacer reserves its room in the main scroll area.
  */
 export const FloatingDraftIndicator: React.FC = () => {
-  const activeDrafts = useUserStore(
-    (state) => state.currentUser?.active_drafts,
-  );
-
-  if (!activeDrafts || activeDrafts.length === 0) {
-    return null;
-  }
+  const activeDrafts = useFloatingDrafts();
+  if (!activeDrafts) return null;
 
   // Show first draft for mobile floating indicator
   const firstDraft = activeDrafts[0];
