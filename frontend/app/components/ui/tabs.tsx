@@ -69,8 +69,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        // Base styles. The explicit border and outline-none override the
-        // app.css base `button` rule (#646cff hover border, webkit focus outline).
+        // Base styles. outline-none drops the app.css base focus outline for the ring below.
         'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2.5',
         'text-sm font-medium whitespace-nowrap cursor-pointer',
         'border border-transparent outline-none',

@@ -300,7 +300,7 @@ export function OrgsMmrTab({ userPk, isOwnProfile }: OrgsMmrTabProps) {
           <Card key={org.pk} data-testid={`mmr-org-block-${org.pk}`}>
             <CardHeader className="flex flex-row items-center gap-3">
               <OrgLogo org={org} />
-              <CardTitle className="min-w-0 truncate text-lg">
+              <CardTitle className="-mx-1 min-w-0 truncate px-1 text-lg">
                 <Link
                   to={`/organizations/${org.pk}`}
                   className="hover:underline"

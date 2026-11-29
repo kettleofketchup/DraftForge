@@ -38,7 +38,7 @@ export function DotaMatchStatsModal({
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className={DIALOG_CSS}>
-        <ScrollArea className={SCROLLAREA_CSS}>
+        <ScrollArea className={cn(SCROLLAREA_CSS, 'scroll-gutter')}>
           <DialogHeader>
             <DialogTitle className="sr-only">Match Statistics</DialogTitle>
             <DialogDescription className="sr-only">
@@ -82,7 +82,6 @@ function MatchStatsContent({
 
   return (
     <div className="space-y-4">
-      {/* Match header with external links */}
       <div className="flex items-start justify-between">
         <div className="flex gap-2">
           <Button variant="outline" size="sm" asChild>
@@ -132,7 +131,6 @@ function MatchStatsContent({
         <div className="w-[140px]" /> {/* Spacer for balance */}
       </div>
 
-      {/* Match result */}
       <div
         className={cn(
           'text-center py-2 rounded-md font-semibold',
@@ -144,7 +142,6 @@ function MatchStatsContent({
         {match.radiant_win ? 'Radiant Victory' : 'Dire Victory'}
       </div>
 
-      {/* Radiant team */}
       <PlayerStatsTable
         players={radiant}
         team="radiant"
@@ -152,7 +149,6 @@ function MatchStatsContent({
         teamTotals={radiantTotals}
       />
 
-      {/* Dire team */}
       <PlayerStatsTable
         players={dire}
         team="dire"

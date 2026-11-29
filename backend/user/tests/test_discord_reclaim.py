@@ -13,7 +13,7 @@ from django.test import TestCase
 from django.utils import timezone as tz
 from social_django.models import UserSocialAuth
 
-from app.models import CustomUser, Joke
+from app.models import CustomUser
 from common.game import GameType
 from discordbot.models import DiscordEvent, DiscordEventDM, DMType
 from events.constants import EventState, SignupAction, SignupStatus
@@ -121,32 +121,38 @@ class MergeDiscordAccountsTest(TestCase):
         keep.refresh_from_db()
         self.assertEqual(keep.avatar, "newavatar")
 
-    def test_merge_handles_reverse_one_to_one(self):
-        """Reverse O2O relations (e.g. Joke) move across without crashing."""
+    def test_merge_handles_reverse_one_to_one(self) -> None:
+        """A reverse O2O row moves across when keep has none."""
         keep = CustomUser.objects.create(username="ph", discordId=DISCORD_ID)
         drop = CustomUser.objects.create(username="loginrow")
         _social(drop)
-        Joke.objects.create(user=drop, tangoes_purchased=7)
+        BaseUserProfile.objects.filter(user=keep).delete()
+        drop_profile_pk = BaseUserProfile.objects.get(user=drop).pk
+        keep = CustomUser.objects.nocache().get(pk=keep.pk)
+        drop = CustomUser.objects.nocache().get(pk=drop.pk)
 
         merge_discord_accounts(keep=keep, drop=drop)
 
-        self.assertFalse(CustomUser.objects.filter(pk=drop.pk).exists())
-        keep.refresh_from_db()
-        self.assertEqual(keep.joke.tangoes_purchased, 7)
+        self.assertFalse(CustomUser.objects.nocache().filter(pk=drop.pk).exists())
+        moved = BaseUserProfile.objects.nocache().get(pk=drop_profile_pk)
+        self.assertEqual(moved.user_id, keep.pk)
 
-    def test_merge_reverse_one_to_one_conflict_keeps_existing(self):
+    def test_merge_reverse_one_to_one_conflict_keeps_existing(self) -> None:
         """When both rows have the O2O, keep's wins and drop's is discarded."""
         keep = CustomUser.objects.create(username="ph", discordId=DISCORD_ID)
-        Joke.objects.create(user=keep, tangoes_purchased=3)
         drop = CustomUser.objects.create(username="loginrow")
-        Joke.objects.create(user=drop, tangoes_purchased=9)
         _social(drop)
+        keep_profile_pk = BaseUserProfile.objects.get(user=keep).pk
+        drop_profile_pk = BaseUserProfile.objects.get(user=drop).pk
 
         merge_discord_accounts(keep=keep, drop=drop)
 
-        keep.refresh_from_db()
-        self.assertEqual(keep.joke.tangoes_purchased, 3)
-        self.assertEqual(Joke.objects.count(), 1)
+        self.assertEqual(
+            BaseUserProfile.objects.nocache().get(user=keep).pk, keep_profile_pk
+        )
+        self.assertFalse(
+            BaseUserProfile.objects.nocache().filter(pk=drop_profile_pk).exists()
+        )
 
     def test_merge_with_points_in_both_accounts_keeps_total(self) -> None:
         keep = CustomUser.objects.create(username="ph", discordId=DISCORD_ID)
@@ -325,35 +331,36 @@ class MergeDiscardedRowsTest(TestCase):
 
     def test_conflicting_row_is_logged(self) -> None:
         keep = CustomUser.objects.create(username="ph", discordId=DISCORD_ID)
-        Joke.objects.create(user=keep, tangoes_purchased=3)
         drop = CustomUser.objects.create(username="loginrow")
-        dropped_joke_pk = Joke.objects.create(user=drop, tangoes_purchased=9).pk
+        dropped_profile_pk = BaseUserProfile.objects.get(user=drop).pk
         _social(drop)
         drop_pk = drop.pk
 
         with mock.patch("user.discord_accounts.logger") as spy:
             merge_discord_accounts(keep=keep, drop=drop)
 
-        rows = _discarded(spy)
-        joke = [r for r in rows if r["model"] == "app.Joke"]
-        self.assertEqual(len(joke), 1)
-        self.assertEqual(joke[0]["pk"], dropped_joke_pk)
-        self.assertEqual(joke[0]["kept_user_id"], keep.pk)
-        self.assertEqual(joke[0]["dropped_user_id"], drop_pk)
-        self.assertEqual(joke[0]["system"], "auth")
-        self.assertEqual(joke[0]["subsystem"], "merge")
-        self.assertIn("user.BaseUserProfile", {r["model"] for r in rows})
+        label = BaseUserProfile._meta.label
+        [row] = [r for r in _discarded(spy) if r["model"] == label]
+        self.assertEqual(row["pk"], dropped_profile_pk)
+        self.assertEqual(row["kept_user_id"], keep.pk)
+        self.assertEqual(row["dropped_user_id"], drop_pk)
+        self.assertEqual(row["system"], "auth")
+        self.assertEqual(row["subsystem"], "merge")
 
     def test_moved_rows_are_not_logged_as_discarded(self) -> None:
         keep = CustomUser.objects.create(username="ph", discordId=DISCORD_ID)
         drop = CustomUser.objects.create(username="loginrow")
-        Joke.objects.create(user=drop, tangoes_purchased=9)
         _social(drop)
+        BaseUserProfile.objects.filter(user=keep).delete()
+        keep = CustomUser.objects.nocache().get(pk=keep.pk)
+        drop = CustomUser.objects.nocache().get(pk=drop.pk)
 
         with mock.patch("user.discord_accounts.logger") as spy:
             merge_discord_accounts(keep=keep, drop=drop)
 
-        self.assertNotIn("app.Joke", {r["model"] for r in _discarded(spy)})
+        self.assertNotIn(
+            BaseUserProfile._meta.label, {r["model"] for r in _discarded(spy)}
+        )
 
     def test_nickname_carried_when_kept_account_has_none(self) -> None:
         keep = CustomUser.objects.create(username="ph", discordId=DISCORD_ID)

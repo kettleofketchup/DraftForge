@@ -15,6 +15,9 @@ test_db := env("DF_TEST_DB_FILE", root / "backend/test.db.sqlite3")
 # Where setup copies the main checkout's backend/.env; the slot guard tests point it at a temp file
 backend_env := env("DF_BACKEND_ENV_FILE", root / "backend/.env")
 limits := quote(root / "scripts/test-limits.sh")
+container_access := quote(root / "scripts/container-access.sh")
+# The slot guard tests point this at a temp dir
+media_dir := env("DF_MEDIA_DIR", root / "backend/media")
 
 mod pw 'pw.just'
 mod backend 'backend.just'
@@ -22,12 +25,13 @@ mod cicd 'cicd.just'
 mod demo 'demo.just'
 mod populate 'populate.just'
 
-# Make sure backend/test.db.sqlite3 exists and is non-empty (gitignored, so absent in a fresh worktree): pull the cached test-db image if needed, then extract it
+# Make sure backend/test.db.sqlite3 exists and is non-empty (gitignored, so absent in a fresh worktree): pull the cached test-db image if needed, then extract it. Either way the container user can write it
 [private]
 ensure-db:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -s {{quote(test_db)}} ]]; then
+        {{container_access}} db {{quote(test_db)}}
         exit 0
     fi
     echo "backend/test.db.sqlite3 is missing or empty; providing it from the cached test-db image..."
@@ -37,12 +41,14 @@ ensure-db:
 # Start this worktree's test stack in the foreground
 [group('test')]
 up: ensure-db
+    {{container_access}} dir {{quote(media_dir)}}
     {{limits}} apply
     {{compose}} up --remove-orphans
 
 # Start this worktree's test stack detached
 [group('test')]
 upd: ensure-db
+    {{container_access}} dir {{quote(media_dir)}}
     {{limits}} apply
     {{compose}} up -d --remove-orphans
 
@@ -142,6 +148,7 @@ setup:
         {{in_env}} test . {{slots}} compose down --remove-orphans || echo "warning: stopping the test stack failed; continuing" >&2
     }
     start_stack() {
+        {{container_access}} dir {{quote(media_dir)}}
         {{in_env}} test . {{slots}} compose down
         {{in_env}} test . {{slots}} compose --ansi always up -d
     }

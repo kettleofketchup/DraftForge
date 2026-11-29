@@ -9,24 +9,18 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-// Wrap in describe.serial — Tests 1 and 5 both mutate League pk=7's
-// steam_league_id. Under parallel workers (CI sharding, --workers=N), they
-// would race on the same row. Serial ordering eliminates that risk and is
-// also necessary because afterEach revert assumes the test that ran just
-// before knew which value to put back.
+// Serial: several tests mutate League pk=7's steam_league_id and the event's
+// tournament_league; under parallel workers (CI sharding, --workers=N) they
+// would race on the same rows.
 //
-// Login choice:
-// - UI tests (1, 2, 3) use loginAdmin (site superuser). The events admin
-//   user (pk=5000) is on org.admins but the embedded league.organization
-//   sub-serializer omits admin info, so useIsLeagueAdmin can't see it and
-//   the Edit button stays hidden. Org-admin API authorization is already
-//   covered by backend tests; here we only validate the UI flow.
-// - API-only tests (4, 5) keep loginEventAdmin so they exercise the real
-//   org-admin authorization path the feature targets.
+// UI tests use loginAdmin (site superuser). The events admin user (pk=5000)
+// is on org.admins, but the embedded league.organization sub-serializer omits
+// admin info, so useIsLeagueAdmin can't see it and the Edit button stays
+// hidden. Backend tests cover org-admin API authorization; the API-only tests
+// here use loginEventAdmin to exercise it end to end.
 test.describe.serial('Edit league + event fields @cicd', () => {
-  // Track League.steam_league_id mutations so we can revert them after each test.
-  // resetEventsData does NOT restore League fields; we must do it ourselves to
-  // keep the events league at its canonical 17935 value for subsequent runs.
+  // resetEventsData restores neither League.steam_league_id nor
+  // Event.tournament_league; afterEach puts both back, also on failure.
   const ORIGINAL_EVENTS_LEAGUE_STEAM_ID = 17935;
 
   test.beforeEach(async ({ context }) => {
@@ -34,7 +28,6 @@ test.describe.serial('Edit league + event fields @cicd', () => {
   });
 
   test.afterEach(async ({ context }) => {
-    // Revert any steam_league_id mutation on the events league.
     // Playwright resets cookies per-test, so re-login is required.
     const eventInfo = await getEventsTestData(context);
     await loginAdmin(context);
@@ -48,6 +41,16 @@ test.describe.serial('Edit league + event fields @cicd', () => {
       // genuine errors so they don't silently break later runs.
       if (!resp.ok() && resp.status() !== 400) {
         console.warn(`[afterEach] revert PATCH returned ${resp.status()}`);
+      }
+      const eventResp = await patchWithCsrf(
+        context,
+        `/api/events/${eventInfo.pk}/`,
+        { tournament_league: eventInfo.eventsLeaguePk },
+      );
+      if (!eventResp.ok()) {
+        console.warn(
+          `[afterEach] event league revert returned ${eventResp.status()}`,
+        );
       }
     } catch (err) {
       console.warn('[afterEach] revert PATCH failed:', err);
@@ -219,11 +222,6 @@ test.describe.serial('Edit league + event fields @cicd', () => {
     expect(eventResp.status()).toBe(200);
     const body = await eventResp.json();
     expect(body.tournament_league).toBe(eventInfo.altLeaguePk);
-
-    // Revert: PATCH back to the events league so other tests in the suite see the canonical state.
-    await patchWithCsrf(context, `/api/events/${eventInfo.pk}/`, {
-      tournament_league: eventInfo.eventsLeaguePk,
-    });
   });
 
   test('edit event tournament_league: clear via combobox', async ({
@@ -265,11 +263,6 @@ test.describe.serial('Edit league + event fields @cicd', () => {
     expect(apiResp.status()).toBe(200);
     const body = await apiResp.json();
     expect(body.tournament_league).toBeNull();
-
-    // Revert so subsequent tests in the suite see the canonical league
-    await patchWithCsrf(context, `/api/events/${eventInfo.pk}/`, {
-      tournament_league: eventInfo.eventsLeaguePk,
-    });
   });
 
   test('edit event tournament_league org-scope guard (API-level)', async ({
