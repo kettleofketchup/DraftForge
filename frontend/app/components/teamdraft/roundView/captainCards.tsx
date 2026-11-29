@@ -1,5 +1,10 @@
 import { useMemo } from 'react';
 import type { TeamType, TournamentType } from '~/components/tournament/types';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import {
+  HistoricalFallback,
+  PinnedCurrentTeam,
+} from '~/features/draft-history/PinnedDraftViews';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
 import type { DraftRoundType } from '../types';
@@ -9,6 +14,23 @@ const log = getLogger('CaptainCards');
 interface CaptainCardsProps {}
 
 export const CaptainCards: React.FC<CaptainCardsProps> = () => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned')
+    return (
+      <div data-testid="legacy-pinned-round" className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium">
+          {context.checkpoint.pick_number != null
+            ? `Pick ${context.checkpoint.pick_number} · recorded`
+            : 'Recorded checkpoint'}
+        </h3>
+        <PinnedCurrentTeam context={context} />
+      </div>
+    );
+  if (context.mode !== 'live') return <HistoricalFallback context={context} />;
+  return <LiveCaptainCards />;
+};
+
+const LiveCaptainCards: React.FC = () => {
   const draft = useUserStore((state) => state.draft);
   const curDraftRound = useUserStore((state) => state.curDraftRound);
   const draftIndex = deriveDraftIndex(draft?.draft_rounds, curDraftRound?.pk);

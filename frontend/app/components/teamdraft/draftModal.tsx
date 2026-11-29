@@ -46,6 +46,10 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { DisplayName } from '~/components/user/avatar';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import { DraftHistoryNavigation } from '~/features/draft-history/DraftHistoryNavigation';
+import { LiveOnlyNotice } from '~/features/draft-history/PinnedDraftViews';
+import { selectionForRound } from '~/features/draft-history/selection';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
 import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
@@ -127,6 +131,42 @@ export const DraftModal: React.FC<DraftModalParams> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { pk } = useParams<{ pk: string }>();
+  const historyContext = useDraftDisplayContext();
+  const historyActive = historyContext.mode !== 'live';
+  const selectDraftHistory = useTournamentStore((s) => s.selectDraftHistory);
+  const clearDraftHistory = useTournamentStore((s) => s.clearDraftHistory);
+
+  // Footer round navigation pins a past round to its committed checkpoint at the moment of navigation;
+  // later live pointer changes (undo, re-pick) never rewrite that selection.
+  const viewRound = useCallback(
+    (round: DraftRoundType) => {
+      setCurDraftRound(round);
+      if (tournament?.pk == null || draft?.pk == null) return;
+      const selection = selectionForRound(round, draft.latest_round);
+      if (selection.mode === 'live') {
+        clearDraftHistory();
+        return;
+      }
+      setAutoAdvance(false);
+      selectDraftHistory({
+        tournamentId: tournament.pk,
+        draftId: draft.pk,
+        runId: draft.history?.active_run_id ?? null,
+        pickNumber: round.pick_number ?? null,
+        selection,
+      });
+    },
+    [
+      setCurDraftRound,
+      tournament?.pk,
+      draft?.pk,
+      draft?.latest_round,
+      draft?.history?.active_run_id,
+      clearDraftHistory,
+      selectDraftHistory,
+      setAutoAdvance,
+    ],
+  );
 
   const handleStartDraft = async () => {
     if (!tournament?.pk) return;
@@ -154,6 +194,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
       // Activity credential and lands on website routes that need a cookie login.
       if (embedded) return;
       if (isOpen) setAutoAdvance(true);
+      else clearDraftHistory();
       setLive(isOpen);
       setOpen(isOpen);
       if (pk) {
@@ -166,7 +207,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
         }
       }
     },
-    [embedded, pk, navigate, setAutoAdvance, setLive],
+    [embedded, pk, navigate, setAutoAdvance, setLive, clearDraftHistory],
   );
 
   // Auto-open modal when ?draft=open is in URL (from share URL)
@@ -404,6 +445,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
         (round: DraftRoundType) => round.pk === draft?.latest_round,
       ) || ({} as DraftRoundType);
 
+    clearDraftHistory();
     setCurDraftRound(newDraft);
     log.debug('Set draft round to latest:', { newDraft });
   };
@@ -417,7 +459,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
 
     if (i > 0) {
       log.debug('Setting new round', draftIndex, draft.draft_rounds.length);
-      setCurDraftRound(draft.draft_rounds[i - 1]);
+      viewRound(draft.draft_rounds[i - 1]);
     }
   };
 
@@ -429,7 +471,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
     log.debug('Current Index', draftIndex, draft.draft_rounds.length);
     if (i < draft.draft_rounds.length - 1) {
       log.debug('Setting new round', i + 1, draft.draft_rounds.length);
-      setCurDraftRound(draft?.draft_rounds?.[i + 1] || ({} as DraftRoundType));
+      viewRound(draft?.draft_rounds?.[i + 1] || ({} as DraftRoundType));
     } else {
       log.debug('Already at the last round');
     }
@@ -593,7 +635,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
     }
 
     // Show completed team draft view when draft is complete and not viewing full draft
-    if (isDraftCompleted && !showFullDraft) {
+    if (isDraftCompleted && !showFullDraft && !historyActive) {
       return (
         <CompletedTeamDraftView
           teams={tournament?.teams || []}
@@ -606,12 +648,23 @@ export const DraftModal: React.FC<DraftModalParams> = ({
 
     return (
       <div className="flex flex-col draft-split:h-full">
-        <div className="shrink-0 draft-stacked:sticky draft-stacked:z-30 draft-stacked:rounded-lg draft-stacked:bg-background draft-stacked:shadow-lg max-md:-top-2 md:-top-4">
-          <LiveDraftClockBar {...timer.clockBarProps} />
-        </div>
-        <div className="shrink-0">
-          <DraftBalanceDisplay />
-        </div>
+        {historyActive ? (
+          <div className="shrink-0 px-2 pt-2 md:px-4">
+            <LiveOnlyNotice>
+              The clock, connection status and draft balance are live-only and
+              are not shown for recorded checkpoints.
+            </LiveOnlyNotice>
+          </div>
+        ) : (
+          <>
+            <div className="shrink-0 draft-stacked:sticky draft-stacked:z-30 draft-stacked:rounded-lg draft-stacked:bg-background draft-stacked:shadow-lg max-md:-top-2 md:-top-4">
+              <LiveDraftClockBar {...timer.clockBarProps} />
+            </div>
+            <div className="shrink-0">
+              <DraftBalanceDisplay />
+            </div>
+          </>
+        )}
         <div className="flex flex-col draft-split:flex-1 draft-split:min-h-0">
           <DraftRoundView />
         </div>
@@ -717,8 +770,13 @@ export const DraftModal: React.FC<DraftModalParams> = ({
 
           {/* Main content area; the pause overlay covers only this, leaving the footer usable */}
           <div className="relative flex-1 min-h-0 flex flex-col">
-            <LiveDraftPauseOverlay {...timer.pauseOverlayProps} />
-            <div className="flex-1 overflow-auto p-2 md:p-4">{mainView()}</div>
+            {!historyActive && (
+              <LiveDraftPauseOverlay {...timer.pauseOverlayProps} />
+            )}
+            <div className="flex-1 overflow-auto p-2 md:p-4">
+              {draft?.pk && !timer.showLobby && <DraftHistoryNavigation />}
+              {mainView()}
+            </div>
           </div>
 
           {/* Footer - fixed at bottom, hidden when no draft */}
