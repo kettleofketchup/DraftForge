@@ -323,7 +323,7 @@ test.describe('Discord message preview @cicd', () => {
       'aria-selected',
       'true',
     );
-    await expect(frequency).toBeFocused();
+    await expect(daySelect).toBeFocused();
     await expect(frequency).toContainText('Weekly');
     await expect(nameInput).toHaveValue(unsavedName);
     await expect(daySelect).toContainText('Select day');
@@ -336,6 +336,92 @@ test.describe('Discord message preview @cicd', () => {
     await expect(modal).toHaveCount(0);
 
     expect(await persistedSeries(context, series.id)).toEqual(before);
+    expect(writes).toEqual([]);
+  });
+
+  test('one-off create prerequisites reveal Name and Date and time without writes', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    const eventInfo = await getEventsTestData(context);
+    await loginAdmin(context);
+    const writes: string[] = [];
+    page.on('request', (req: Request) => {
+      const { pathname } = new URL(req.url());
+      if (
+        req.method() !== 'GET' &&
+        pathname.startsWith('/api/') &&
+        pathname !== PREVIEW_PATH &&
+        !pathname.endsWith('/permission-checks/')
+      ) {
+        writes.push(`${req.method()} ${pathname}`);
+      }
+    });
+
+    await visitAndWaitForHydration(page, `/organizations/${eventInfo.orgPk}`);
+    await page.getByTestId('org-tab-events').click();
+    await page.getByTestId('create-event-btn').click();
+    const modal = page.getByTestId('create-event-modal');
+    await expect(modal).toBeVisible();
+    const nameInput = page.getByTestId('event-name-input');
+    const scheduledInput = page.getByTestId('event-scheduled-input');
+    await expect(nameInput).toHaveValue('');
+    await expect(scheduledInput).toHaveValue('');
+    await expect(
+      page.getByTestId('event-recurring-checkbox'),
+    ).not.toBeChecked();
+    const unsavedDescription = `Unsaved description ${Date.now()}`;
+    const description = page.getByTestId('event-description-input');
+    await description.fill(unsavedDescription);
+
+    const eventTab = page.getByTestId('event-modal-tab-event');
+    const discordTab = page.getByTestId('event-modal-tab-discord');
+    await discordTab.click();
+    const unsavedTitle = `One-off preview ${Date.now()}`;
+    const titleInput = page.getByPlaceholder('Leave blank to use event name');
+    const createToggle = page.getByTestId('discord-discord_create_event');
+    if (!(await createToggle.isChecked())) await createToggle.check();
+    await titleInput.fill(unsavedTitle);
+
+    for (const [code, input] of [
+      ['name', nameInput],
+      ['scheduled_at', scheduledInput],
+    ] as const) {
+      const { dialog, request, response } = await openNeedsInputPreview(
+        page,
+        'signup_post',
+      );
+      expect(request.context).toEqual({
+        type: 'new_event',
+        organization_id: eventInfo.orgPk,
+      });
+      const body = await response.json();
+      expect(body.status).toBe('needs_input');
+      expect(body.missing).toEqual(['name', 'scheduled_at']);
+      await expect(
+        dialog.getByTestId('discord-preview-missing-name'),
+      ).toBeVisible();
+      await expect(
+        dialog.getByTestId('discord-preview-missing-scheduled_at'),
+      ).toBeVisible();
+
+      await dialog.getByTestId(`discord-preview-missing-${code}`).click();
+      await expect(page.getByTestId('discord-preview-dialog')).toHaveCount(0);
+      await expect(modal).toBeVisible();
+      await expect(eventTab).toHaveAttribute('aria-selected', 'true');
+      await expect(input).toBeFocused();
+      await expect(nameInput).toHaveValue('');
+      await expect(scheduledInput).toHaveValue('');
+      await expect(description).toHaveValue(unsavedDescription);
+
+      await discordTab.click();
+      await expect(titleInput).toHaveValue(unsavedTitle);
+      await expect(createToggle).toBeChecked();
+    }
+
+    await page.getByTestId('modal-cancel-button').click();
+    await expect(modal).toHaveCount(0);
     expect(writes).toEqual([]);
   });
 
@@ -382,9 +468,7 @@ test.describe('Discord message preview @cicd', () => {
       'aria-selected',
       'true',
     );
-    await expect(
-      page.getByTestId('edit-series-frequency-select'),
-    ).toBeFocused();
+    await expect(page.getByTestId('edit-series-day-select')).toBeFocused();
 
     await discordTab.click();
     const previewTrigger = page.getByTestId('discord-preview-scheduled_event');
