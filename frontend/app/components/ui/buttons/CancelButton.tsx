@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { HotkeyBadge } from './HotkeyBadge';
+import { withHotkeyBadge } from './HotkeyBadge';
 import {
   brandButtonVariants,
   brandNeutralOpaque,
@@ -64,8 +64,6 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
         : 'bg-destructive text-white hover:bg-destructive/90',
     };
 
-    // When hotkey is unset, pass children as the single child so `asChild`
-    // callers stay valid (Slot's React.Children.only rejects arrays).
     return (
       <Button
         ref={ref}
@@ -79,14 +77,7 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
         )}
         {...props}
       >
-        {hotkey ? (
-          <>
-            <HotkeyBadge hotkey={hotkey} />
-            {children}
-          </>
-        ) : (
-          children
-        )}
+        {withHotkeyBadge(hotkey, children)}
       </Button>
     );
   },

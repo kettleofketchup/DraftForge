@@ -1,3 +1,4 @@
+import { Slottable } from '@radix-ui/react-slot';
 import * as React from 'react';
 import { Kbd } from '~/components/ui/kbd';
 import { LazyTooltip } from '~/components/ui/tooltip';
@@ -68,4 +69,27 @@ export function HotkeyBadge({ hotkey, tooltip, className }: HotkeyBadgeProps) {
 
   if (tooltipContent === null) return badge;
   return <LazyTooltip content={tooltipContent}>{badge}</LazyTooltip>;
+}
+
+/**
+ * Children for a brand button with an optional `hotkey`. The badge slot and the
+ * label keep their positions whether or not `hotkey` is set, so toggling it
+ * never remounts the label; a remount between pointerdown and pointerup drops
+ * the click. `Slottable` keeps `asChild` working: Slot renders the label's
+ * element and puts the badge inside it.
+ */
+export function withHotkeyBadge(
+  hotkey: string | undefined,
+  children: React.ReactNode,
+): React.ReactNode[] {
+  return [
+    // An empty fragment, not null: Slot's Children.toArray drops null, which
+    // would shift the label's index when the badge appears.
+    hotkey ? (
+      <HotkeyBadge key="hotkey" hotkey={hotkey} />
+    ) : (
+      <React.Fragment key="hotkey" />
+    ),
+    <Slottable key="label">{children}</Slottable>,
+  ];
 }

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { HotkeyBadge } from './HotkeyBadge';
+import { withHotkeyBadge } from './HotkeyBadge';
 import {
   brandSecondary,
   brandSecondaryLift,
@@ -70,10 +70,6 @@ const SecondaryButton = React.forwardRef<
       ? brandSecondaryLift
       : brandSecondary;
 
-  // When hotkey is unset we must pass `children` as the single child so this
-  // button stays compatible with `asChild` callers (e.g. <DotabuffButton>).
-  // JSX `{a}{b}` always produces a children array even when one branch is
-  // falsy, which trips Radix Slot's React.Children.only check.
   return (
     <Button
       ref={ref}
@@ -87,14 +83,7 @@ const SecondaryButton = React.forwardRef<
       )}
       {...props}
     >
-      {hotkey ? (
-        <>
-          <HotkeyBadge hotkey={hotkey} />
-          {children}
-        </>
-      ) : (
-        children
-      )}
+      {withHotkeyBadge(hotkey, children)}
     </Button>
   );
 });

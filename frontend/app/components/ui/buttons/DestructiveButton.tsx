@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { HotkeyBadge } from './HotkeyBadge';
+import { withHotkeyBadge } from './HotkeyBadge';
 import { brandErrorPrimary, buttonDisabled, buttonLift } from './styles';
 
 export interface DestructiveButtonProps extends Omit<
@@ -50,8 +50,6 @@ const DestructiveButton = React.forwardRef<
     // Primary/Secondary siblings it sits beside in compact action rows.
     const touchTarget =
       size === 'sm' || size === 'icon' ? undefined : 'min-h-11';
-    // When hotkey is unset, pass a single child so `asChild` callers stay valid
-    // (Slot's React.Children.only rejects arrays — see SecondaryButton note).
     const inner = loading ? (
       <>
         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -77,14 +75,7 @@ const DestructiveButton = React.forwardRef<
         )}
         {...props}
       >
-        {hotkey ? (
-          <>
-            <HotkeyBadge hotkey={hotkey} />
-            {inner}
-          </>
-        ) : (
-          inner
-        )}
+        {withHotkeyBadge(hotkey, inner)}
       </Button>
     );
   },
