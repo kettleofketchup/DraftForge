@@ -9,23 +9,20 @@ from django.utils import timezone
 from pydantic import JsonValue
 from rest_framework.exceptions import PermissionDenied
 
+from common.safe_http.client import SafeHttpError, request_json
+from common.safe_http.origin import InvalidOriginError, canonical_origin
+from common.safe_http.types import SafeHttpRequest, SafeHttpResponse
 from org.api_connections.authority import (
     ConnectionAuthorityLost,
     assert_connection_authority,
     denial_code,
 )
-from org.api_connections.crypto import (
-    CredentialError,
-    canonical_origin,
-    open_credential,
-)
+from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import OUTBOUND_REQUESTS_PER_ORG, REQUEST_SECONDS
 from org.api_connections.pull import connection_config
 from org.api_connections.runs import lock_organization, outbound_busy
-from org.api_connections.safe_http import request_json
 from org.api_connections.schemas import ConnectionConfigError
-from org.api_connections.tls_adapter import SafeHttpError
-from org.api_connections.types import SafeHttpRequest, SafeHttpResponse, StepResult
+from org.api_connections.types import StepResult
 from org.models import OrgApiConnection, OrgApiMmrDelivery
 from telemetry.logging import get_logger
 
@@ -180,7 +177,7 @@ def _prepare(
         raise _Hold(State.CANCELED, "membership_removed")
     try:
         origin = canonical_origin(connection.outbound_base_url)
-    except CredentialError:
+    except InvalidOriginError:
         origin = ""
     if origin != delivery.destination_origin:
         raise _Hold(State.PAUSED, "origin_changed")
@@ -267,7 +264,7 @@ def _recheck(
     if state == State.RETRY:
         try:
             origin = canonical_origin(connection.outbound_base_url)
-        except CredentialError:
+        except InvalidOriginError:
             origin = ""
         if origin != locked.destination_origin:
             return State.PAUSED, "origin_changed", None

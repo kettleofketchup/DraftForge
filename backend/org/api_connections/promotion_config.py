@@ -17,12 +17,14 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from common.safe_http.client import SafeHttpError, public_origin
+from common.safe_http.origin import InvalidOriginError, canonical_origin
 from common.strict_json import parse_canonical_id
 from config.promotion_sync import DRAFTFORGE_TOKEN_PREFIX, OrgPromotionBinding
 from events.models import Event
 from org.api_connections.audit import audit_connection
 from org.api_connections.config import apply_config_patch
-from org.api_connections.crypto import CredentialError, canonical_origin
+from org.api_connections.crypto import CredentialError
 from org.api_connections.limits import CREDENTIAL_BYTES
 from org.api_connections.promotion_stream import (
     PromotionStreamError,
@@ -30,9 +32,7 @@ from org.api_connections.promotion_stream import (
     lock_org,
     promotion_stream_holder,
 )
-from org.api_connections.safe_http import public_origin
 from org.api_connections.schemas import ConnectionConfigError
-from org.api_connections.tls_adapter import SafeHttpError
 from org.models import (
     OrgApiConnection,
     OrgApiPromotionAdoption,
@@ -341,7 +341,7 @@ def stream_destination_locked(connection: OrgApiConnection, new_base_url: str) -
     def origin(url: str) -> str | None:
         try:
             return canonical_origin(url) if url else None
-        except CredentialError:
+        except InvalidOriginError:
             return url
 
     current = origin(connection.outbound_base_url)
@@ -389,7 +389,7 @@ def _stream_connection(
             same = candidate.outbound_base_url and canonical_origin(
                 candidate.outbound_base_url
             ) == canonical_origin(origin)
-        except CredentialError:
+        except InvalidOriginError:
             same = False
         if not same:
             raise PromotionStreamError("destination_conflict")
@@ -428,7 +428,7 @@ def adopt_legacy_promotion(
     _check_credential(credential)
     try:
         origin = public_origin(base_url)
-    except (SafeHttpError, CredentialError):
+    except (SafeHttpError, InvalidOriginError):
         raise PromotionStreamError("unsafe_destination", 400) from None
     _check_events(org_id, env.events)
     try:
@@ -484,7 +484,7 @@ def adopt_legacy_promotion(
         return preview.connection
     except ConnectionConfigError as exc:
         raise PromotionStreamError(exc.code, 400) from None
-    except CredentialError as exc:
+    except (CredentialError, InvalidOriginError) as exc:
         raise PromotionStreamError(exc.code, 400) from None
     except IntegrityError:
         raise PromotionStreamError("promotion_stream_exists") from None

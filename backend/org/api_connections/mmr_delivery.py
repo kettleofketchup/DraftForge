@@ -5,8 +5,8 @@ from django.db import connection as db_connection
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
+from common.safe_http.origin import canonical_origin
 from org.api_connections.authority import assert_connection_authority
-from org.api_connections.schemas import canonical_origin
 from org.models import OrgApiConnection, OrgApiMmrDelivery, OrgMmrSyncState
 
 LOOP_WINDOW = timedelta(minutes=10)
