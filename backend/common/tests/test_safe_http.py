@@ -3,6 +3,7 @@ import http.client
 import json
 import logging
 import os
+import re
 import socket
 import ssl
 import tempfile
@@ -90,6 +91,14 @@ class TlsFixture:
                     chunk = sock.recv(4096)
                     if not chunk:
                         return
+                    self.request += chunk
+                head, _, body = self.request.partition(b"\r\n\r\n")
+                length = re.search(rb"(?im)^content-length:\s*(\d+)\s*$", head)
+                while length and len(body) < int(length.group(1)):
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        return
+                    body += chunk
                     self.request += chunk
                 sock.sendall(self.response)
                 if self.observe_eof and not sock.recv(1):
