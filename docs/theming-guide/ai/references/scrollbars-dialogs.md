@@ -48,7 +48,7 @@ The Radix Viewport IS the scrolling element (per [radix-ui/primitives scroll-are
 </ScrollArea>
 ```
 
-This sits the scrollbar flush against the dialog's inner edge without chopping content horizontally.
+This sits the scrollbar flush against the dialog's inner edge without chopping content horizontally. `<ScrollArea>` applies padding utilities in `className` to its viewport, not its root, so the `px-6` pads the scrolled content: controls flush with the content edge keep their focus rings. (On the root, padding only shrank the viewport and it clipped those rings.)
 
 ## Edge clipping: borders, rings and shadows
 
@@ -56,6 +56,8 @@ A scroll container (`<ScrollArea>` viewport, `overflow-y-auto`, `overflow-hidden
 
 - **Control outlines use `inset-ring`, never `ring-1`.** `brandSecondary`, `BrandSelectTrigger` and `brandDialogPanel` draw their hairline with `inset-ring inset-ring-<color>`, which paints inside the box and can't be clipped. Outer `ring-*` is for transient states (focus, selected, open).
 - **Scroll bodies holding controls use `scroll-gutter`** (`app.css`): `-m-1 p-1`, so outer focus rings fit inside the clip and the content doesn't move.
+- **A full-bleed control in an `overflow-hidden` card** (a disclosure header that fills a rounded card) uses an inset focus ring: `outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`.
+- **The `layout` Playwright project enforces this**: `sweepRings` reports any ring, outline or hover/focus growth a clip container cuts, on every audit route and in every dialog in `e2e/layout/dialogs.spec.ts`.
 
 ```tsx
 // ✗ border lost on the side touching the scroller

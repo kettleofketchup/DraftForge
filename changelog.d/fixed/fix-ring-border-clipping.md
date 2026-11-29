@@ -1,1 +1,2 @@
 - Secondary buttons, brand selects and dialog panels no longer lose part of their outline when they sit against the edge of a scrolling sheet, dialog or list. The sign-up history sheet also keeps its focus rings fully visible.
+- Focus rings are no longer cut off on tab bars (profile, tournament, tournament form and organization settings tabs), the position selects in the event sign-up dialog, and the Admin Team header in league and organization settings.
