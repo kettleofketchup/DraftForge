@@ -10,6 +10,24 @@ import pytest
 from scripts.slots import ContainerOwner, PrLookup, SlotError, WorktreeHead
 
 ROOT = Path(__file__).resolve().parents[2]
+SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
+
+
+def unexpected_backend_entries(before: set[str], after: set[str]) -> set[str]:
+    """Names added to backend/, minus sidecars of a DB that was already there.
+
+    A running stack opens backend/*.sqlite3 and writes their sidecars at any time.
+    """
+
+    def sidecar(name: str) -> bool:
+        db = name.rsplit("-", 1)[0]
+        return (
+            name.endswith(SQLITE_SIDECARS) and db.endswith(".sqlite3") and db in before
+        )
+
+    return {name for name in after - before if not sidecar(name)}
+
+
 ROOTX = Path("/x/wt")
 REG = Path("/x/git-common/df-slots")
 

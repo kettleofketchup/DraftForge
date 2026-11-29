@@ -99,6 +99,10 @@ on with matching test-only values (API key, webhook secret, `INTERNAL_SERVICE_TO
   main into a worktree before using its test stack. A vanished container may be
   another session's old-code `test::down`: check `docker events --since <time>`
   before calling it a defect.
-- Rootless podman: frontend `EACCES` → `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <wt>`
+- Rootless podman: the DB recipes (`test::upd`, `db::reset-test`, `db::populate::fresh`,
+  `db::migrate::*`, `dev::debug`/`up`) grant the backend write access to
+  `backend/test.db.sqlite3` and `dev.db.sqlite3`, and stack starts grant `backend/media`
+  (`scripts/container-access.sh`);
+  a backend "readonly database" 500 → `just test::upd`. Frontend `EACCES` → `setfacl -R -m u:100999:rwX -m d:u:100999:rwX <wt>`
   then `just test::compose restart frontend nginx`. Redis `dump.rdb` owned by uid 999
   needs sudo: report it to the user.

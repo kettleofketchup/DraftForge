@@ -58,7 +58,8 @@ just test::pw::report                # Newest run's HTML report
 # Full setup (down, update, build, populate, up)
 just test::setup
 
-# test::up/upd pull + extract the cached test DB first if backend/test.db.sqlite3 is missing or empty
+# test::up/upd pull + extract the cached test DB first if backend/test.db.sqlite3 is missing or empty,
+# and grant the container user write access to it under rootless podman
 
 # Repopulate test data only
 just db::populate::all
