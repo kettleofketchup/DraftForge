@@ -5,13 +5,19 @@
  * a league admin/staff nor site staff. Each test creates its own event (and
  * so its own tournament); afterAll deletes those events, which tears down
  * their tournaments.
+ *
+ * A league-less event tournament belongs to the event's org, so its org
+ * admins edit it and league roles do not (can_edit_tournament).
  */
 
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 import {
   expect,
+  loginAuthMatrixLeagueAdmin,
   loginAuthMatrixOrgAdmin,
+  loginAuthMatrixOrgMember,
+  patchWithCsrf,
   postWithCsrf,
   test,
   visitAndWaitForHydration,
@@ -47,7 +53,22 @@ async function createEventTournament(
   return body.tournament;
 }
 
-test.describe('Tournament game config editing (e2e)', () => {
+async function pickTurbo(page: Page): Promise<void> {
+  await page.getByTestId('tournament-edit-btn').click();
+  await page.getByTestId('tournament-form-tab-config').click();
+  const gameMode = page.getByTestId('lobby-config-game-mode');
+  await expect(gameMode).toBeVisible();
+  await gameMode.click();
+  await expect(
+    page.getByRole('option', { name: 'Turbo', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('option', { name: "Captain's Mode", exact: true }),
+  ).toBeVisible();
+  await page.getByRole('option', { name: 'Turbo', exact: true }).click();
+}
+
+test.describe('Tournament game config editing (@cicd)', () => {
   test.describe.configure({ mode: 'serial' });
 
   let tournamentPk: number;
@@ -82,19 +103,7 @@ test.describe('Tournament game config editing (e2e)', () => {
     tournamentPk = await createEventTournament(context, AUTH_MATRIX_LEAGUE_PK);
 
     await visitAndWaitForHydration(page, `/tournament/${tournamentPk}`);
-    await page.getByTestId('tournament-edit-btn').click();
-    await page.getByTestId('tournament-form-tab-config').click();
-
-    const gameMode = page.getByTestId('lobby-config-game-mode');
-    await expect(gameMode).toBeVisible();
-    await gameMode.click();
-    await expect(
-      page.getByRole('option', { name: 'Turbo', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('option', { name: "Captain's Mode", exact: true }),
-    ).toBeVisible();
-    await page.getByRole('option', { name: 'Turbo', exact: true }).click();
+    await pickTurbo(page);
 
     await expect(page.getByTestId('config-dota-lobby-mode')).toBeEnabled();
     await expect(
@@ -125,15 +134,45 @@ test.describe('Tournament game config editing (e2e)', () => {
     await expect(page.getByTestId('tournament-delete-btn')).toBeHidden();
   });
 
-  test('org admin sees no Edit on a leagueless event tournament', async ({
+  test('org admin edits a leagueless event tournament', async ({
     context,
     page,
   }) => {
     const leaguelessPk = await createEventTournament(context, null);
     await visitAndWaitForHydration(page, `/tournament/${leaguelessPk}`);
-    await expect(page.getByTestId('tournamentDetailPage')).toBeVisible();
-    await expect(page.getByTestId('tournament-edit-btn')).toBeHidden({
-      timeout: 5000,
-    });
+    await pickTurbo(page);
+    await page.getByTestId('tournament-submit-button').click();
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 10000 });
+
+    const resp = await context.request.get(
+      `${API_URL}/tournaments/${leaguelessPk}/`,
+    );
+    expect(resp.ok()).toBeTruthy();
+    expect((await resp.json()).game_mode).toBe('turbo');
+  });
+
+  test('org member and league admin cannot edit a leagueless event tournament', async ({
+    context,
+    page,
+  }) => {
+    const leaguelessPk = await createEventTournament(context, null);
+    for (const login of [
+      loginAuthMatrixOrgMember,
+      loginAuthMatrixLeagueAdmin,
+    ]) {
+      await context.clearCookies();
+      await login(context);
+      await visitAndWaitForHydration(page, `/tournament/${leaguelessPk}`);
+      await expect(page.getByTestId('tournamentDetailPage')).toBeVisible();
+      await expect(page.getByTestId('tournament-edit-btn')).toBeHidden({
+        timeout: 5000,
+      });
+      const resp = await patchWithCsrf(
+        context,
+        `${API_URL}/tournaments/${leaguelessPk}/`,
+        { game_mode: 'turbo' },
+      );
+      expect(resp.status(), login.name).toBe(403);
+    }
   });
 });

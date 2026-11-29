@@ -125,7 +125,7 @@ report dir="":
 
 [group('test::pw')]
 navigation *args:
-    {{pw}} tests/playwright/e2e/hydration-handling.spec.ts tests/playwright/e2e/navigation.spec.ts "$@"
+    {{pw}} tests/playwright/e2e/navigation.spec.ts "$@"
 
 [group('test::pw')]
 tournament *args:
@@ -161,6 +161,11 @@ all *args:
 [group('test::pw')]
 cicd *args:
     {{cicd}} --project=chromium --project=mobile-pixel5 --project=mobile-iphone13 --project=mobile-iphone-se --project=herodraft --project=events-sequential --project=layout --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@"
+
+# Fail when an e2e test runs in no recipe a CI workflow calls and is not in tests/playwright/cicd-exclusions.json
+[group('test::pw')]
+cicd-coverage:
+    node {{quote(root / "frontend/scripts/check-cicd-coverage.mjs")}}
 
 # CI/CD per-project runners — used by the matrix shards in
 # .github/workflows/playwright.yml. Local devs typically just use `cicd`.

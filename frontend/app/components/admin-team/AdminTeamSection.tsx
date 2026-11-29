@@ -54,6 +54,10 @@ import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { promotionKeys, useOrgFeatureAccess } from '~/features/org-features';
 import {
+  type DialogOpenerProps,
+  useDialogOpener,
+} from '~/hooks/useDialogOpener';
+import {
   useIsLeagueAdmin,
   useIsOrganizationAdmin,
   useIsOrganizationOwner,
@@ -92,6 +96,7 @@ interface UserRowProps {
   canTransfer?: boolean;
   onRemove?: () => void;
   onTransfer?: () => void;
+  transferOpener?: DialogOpenerProps;
   isRemoving?: boolean;
 }
 
@@ -102,6 +107,7 @@ function UserRow({
   canTransfer,
   onRemove,
   onTransfer,
+  transferOpener,
   isRemoving,
 }: UserRowProps) {
   const roleIcon = {
@@ -127,6 +133,7 @@ function UserRow({
             type="button"
             variant="ghost"
             size="sm"
+            {...transferOpener}
             onClick={onTransfer}
             className="text-role-owner"
             title="Transfer ownership"
@@ -168,6 +175,10 @@ export function AdminTeamSection({
   const [showAddAdmin, setShowAddAdmin] = useState(false);
   const [showAddStaff, setShowAddStaff] = useState(false);
   const [showAddPromoter, setShowAddPromoter] = useState(false);
+  const transferOpener = useDialogOpener(showTransferConfirm);
+  const addAdminOpener = useDialogOpener(showAddAdmin);
+  const addStaffOpener = useDialogOpener(showAddStaff);
+  const addPromoterOpener = useDialogOpener(showAddPromoter);
 
   const queryClient = useQueryClient();
   const isSuperuser = useIsSuperuser();
@@ -478,7 +489,7 @@ export function AdminTeamSection({
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center justify-between p-4 bg-base-200 hover:bg-base-300 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="w-full flex items-center justify-between rounded-md p-4 bg-base-200 hover:bg-base-300 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="font-semibold">Admin Team</span>
         {isExpanded ? (
@@ -535,6 +546,7 @@ export function AdminTeamSection({
                   type="button"
                   variant="outline"
                   size="sm"
+                  {...addAdminOpener()}
                   onClick={() => setShowAddAdmin(true)}
                   data-testid="add-admin-btn"
                 >
@@ -556,6 +568,9 @@ export function AdminTeamSection({
                       admin.pk && removeAdminMutation.mutate(admin.pk)
                     }
                     onTransfer={() => handleTransferClick(admin)}
+                    transferOpener={transferOpener(
+                      showTransferConfirm && transferTarget?.pk === admin.pk,
+                    )}
                     isRemoving={removeAdminMutation.isPending}
                   />
                 ))
@@ -579,6 +594,7 @@ export function AdminTeamSection({
                   type="button"
                   variant="outline"
                   size="sm"
+                  {...addStaffOpener()}
                   onClick={() => setShowAddStaff(true)}
                   data-testid="add-staff-btn"
                 >
@@ -617,6 +633,7 @@ export function AdminTeamSection({
                 <SecondaryButton
                   type="button"
                   size="sm"
+                  {...addPromoterOpener()}
                   onClick={() => setShowAddPromoter(true)}
                   data-testid="add-promoter-btn"
                 >

@@ -29,7 +29,6 @@ APPS = [
     "league",
     "draft",
     "tournament",
-    "joke",
 ]
 
 pytestmark = pytest.mark.skipif(JUST is None, reason="just is not on PATH")
@@ -154,6 +153,9 @@ def run(tmp_path: Path) -> Runner:
         "DF_BACKEND_ENV_FILE": str(tmp_path / "backend.env"),
         "DF_PW_RESULTS_DIR": str(tmp_path / "test-results"),
         "DF_TEST_LIMITS": "0",
+        # Keep container-access.sh off the real engine and setfacl.
+        "DF_CONTAINER_HOST_UID": "",
+        "DF_MEDIA_DIR": str(tmp_path / "media"),
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
     }
     for key in (
@@ -562,6 +564,131 @@ def test_reset_test_stops_db_users_and_drops_wal_sidecars(
     assert not any(p.exists() for p in _sidecars(run))
 
 
+def _setfacl_stub(tmp_path: Path) -> Path:
+    log = tmp_path / "setfacl-calls"
+    stub = tmp_path / "bin" / "setfacl"
+    stub.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> {log}\n')
+    stub.chmod(0o755)
+    return log
+
+
+# The stubbed `docker cp` writes nothing, so reset-test only grants the directory.
+@pytest.mark.parametrize(
+    ("recipe", "stub_docker", "has_db"),
+    [
+        ("db::populate::fresh", False, True),
+        ("db::reset-test", True, False),
+        ("db::populate::all", True, False),
+        ("test::upd", False, True),
+    ],
+)
+def test_test_db_writers_grant_the_container_user(
+    run: Runner, tmp_path: Path, recipe: str, stub_docker: bool, has_db: bool
+) -> None:
+    if stub_docker:
+        _docker_stub(tmp_path)
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    db = run.env["DF_TEST_DB_FILE"]
+    expected = [
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {Path(db).parent}"
+    ]
+    if has_db:
+        expected.append(f"-m u:4242:rw-,m::rw- -- {db}")
+    # populate::fresh also migrates, whose touch-dbs grants first.
+    assert log.read_text().splitlines()[-len(expected) :] == expected
+
+
+@pytest.mark.parametrize(
+    "recipe", ["db::touch-dbs", "db::migrate::dev", "dev::debug", "dev::mac"]
+)
+def test_dev_db_writers_grant_the_container_user(
+    run: Runner, tmp_path: Path, recipe: str
+) -> None:
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    db_dir = Path(run.env["DF_DB_DIR"])
+    assert log.read_text().splitlines() == [
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
+        f"-m u:4242:rw-,m::rw- -- {db_dir / 'test.db.sqlite3'} {db_dir / 'dev.db.sqlite3'}",
+    ]
+
+
+def test_dev_up_grants_the_dev_db_before_starting(run: Runner, tmp_path: Path) -> None:
+    log = _setfacl_stub(tmp_path)
+    db_dir = Path(run.env["DF_DB_DIR"])
+    (db_dir / "dev.db.sqlite3").write_bytes(b"")
+    result = run("dev::up", "--no-sync", DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [
+        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
+        f"-m u:4242:rw-,m::rw- -- {db_dir / 'dev.db.sqlite3'}",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("recipe", "args"),
+    [
+        ("test::upd", ()),
+        ("test::up", ()),
+        ("dev::debug", ()),
+        ("dev::mac", ()),
+        ("dev::up", ("--no-sync",)),
+    ],
+)
+def test_stack_starts_grant_the_media_dir(
+    run: Runner, tmp_path: Path, recipe: str, args: tuple[str, ...]
+) -> None:
+    media = Path(run.env["DF_MEDIA_DIR"])
+    (media / "mmr_requests").mkdir(parents=True)
+    (media / "mmr_requests" / "a.png").write_bytes(b"")
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, *args, DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text().splitlines()
+    assert f"-m u:4242:rwx -- {media} {media / 'mmr_requests'}" in calls
+    assert f"-m u:4242:rw-,m::rw- -- {media / 'mmr_requests' / 'a.png'}" in calls
+
+
+def _stat_stub(tmp_path: Path, owner: str) -> None:
+    stub = tmp_path / "bin" / "stat"
+    stub.write_text(f"#!/usr/bin/env bash\necho {owner}\n")
+    stub.chmod(0o755)
+
+
+CHOWN_ADVICE = "run sudo chown 1000:1000"
+
+
+# dev::release stops at its (failing) image pull, after the media check.
+@pytest.mark.parametrize(
+    ("recipe", "exit_code"), [("prod::up", 0), ("dev::release", 1)]
+)
+def test_media_chown_advice_only_on_a_rootful_engine(
+    run: Runner, tmp_path: Path, recipe: str, exit_code: int
+) -> None:
+    _stat_stub(tmp_path, "4321")
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, exit_code=exit_code)
+    assert CHOWN_ADVICE in result.stderr
+    assert not log.exists()
+    assert Path(run.env["DF_MEDIA_DIR"]).is_dir()
+
+
+@pytest.mark.parametrize(
+    ("recipe", "exit_code"), [("prod::up", 0), ("dev::release", 1)]
+)
+def test_media_on_a_rootless_engine_gets_the_grant_not_the_advice(
+    run: Runner, tmp_path: Path, recipe: str, exit_code: int
+) -> None:
+    _stat_stub(tmp_path, "4321")
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, exit_code=exit_code, DF_CONTAINER_HOST_UID="4242")
+    assert CHOWN_ADVICE not in result.stderr
+    assert f"-m u:4242:rwx -- {run.env['DF_MEDIA_DIR']}" in log.read_text().splitlines()
+
+
 def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:
     text = run.dry_run("test::populate::all")
     assert "db::populate::fresh" in text
@@ -584,6 +711,10 @@ def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:
             ("test::demo::trim", "--no-auto"),
             ["-m", "scripts.demo", "trim", "--no-auto"],
         ),
+        *[
+            (("test::reaper", v), ["-m", "scripts.slot_reaper", "--root", str(ROOT), v])
+            for v in ("install", "uninstall", "status", "render")
+        ],
     ],
 )
 def test_python_cli_recipes(
@@ -592,6 +723,12 @@ def test_python_cli_recipes(
     assert run(*args).returncode == 0
     [call] = run.calls()
     assert call.cwd == ROOT and call.argv == tail
+
+
+def test_reaper_recipe_dry_run(run: Runner) -> None:
+    text = run.dry_run("test::reaper", "status").strip()
+    assert text.startswith("cd ")
+    assert "-m scripts.slot_reaper --root" in text
 
 
 def test_playwright_runs_in_frontend_with_the_slot_url(run: Runner) -> None:

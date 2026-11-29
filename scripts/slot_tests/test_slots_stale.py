@@ -9,12 +9,17 @@ import pytest
 import scripts.slots as slots
 from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
+    REAPER_SERVICE,
+    REAPER_TIMER,
     SLOT_FILE_REL,
     SlotError,
+    done_stale_after_s,
     ensure_slot,
     parse_ts,
     reap_stale,
     stale_after_s,
+    status_report,
+    systemd_user_dir,
 )
 
 MakeWt = Callable[[str], Path]
@@ -31,10 +36,10 @@ def _sweep(h: FakeHost, root: Path) -> list[int]:
     return [a.slot for a in reap_stale(root, h)]
 
 
-def test_threshold_defaults_to_12h_and_reads_env(
+def test_threshold_defaults_to_4h_and_reads_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert stale_after_s() == 12 * H
+    assert stale_after_s() == 4 * H
     monkeypatch.setenv("DF_SLOT_STALE_HOURS", "1.5")
     assert stale_after_s() == 1.5 * H
     for bad in ["x", "0", "-2"]:
@@ -43,20 +48,45 @@ def test_threshold_defaults_to_12h_and_reads_env(
             stale_after_s()
 
 
-def test_reservation_exactly_12h_old_is_kept(
+def test_done_threshold_defaults_to_1h_and_reads_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert done_stale_after_s() == 1 * H
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "0.25")
+    assert done_stale_after_s() == 0.25 * H
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "")
+    assert done_stale_after_s() == 1 * H
+    for bad in ["x", "0", "-1"]:
+        monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", bad)
+        with pytest.raises(SlotError, match="DF_SLOT_DONE_STALE_HOURS"):
+            done_stale_after_s()
+
+
+def test_done_threshold_is_clamped_to_stale(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DF_SLOT_STALE_HOURS", "0.5")
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "2")
+    assert done_stale_after_s() == 0.5 * H
+
+
+def test_empty_stale_env_is_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DF_SLOT_STALE_HOURS", "")
+    assert stale_after_s() == 4 * H
+
+
+def test_reservation_exactly_4h_old_is_kept(
     fake_host: FakeHost, make_worktree: MakeWt
 ) -> None:
     me, other = make_worktree("me"), make_worktree("other")
-    reserve(_reg(fake_host), 3, other, "t", int(NOW - 12 * H))
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4 * H))
     assert _sweep(fake_host, me) == []
     assert (_reg(fake_host) / "slot-3").exists()
 
 
-def test_reservation_just_over_12h_is_reaped(
+def test_reservation_just_over_4h_is_reaped(
     fake_host: FakeHost, make_worktree: MakeWt
 ) -> None:
     me, other = make_worktree("me"), make_worktree("other")
-    reserve(_reg(fake_host), 3, other, "t", int(NOW - 12 * H - 1))
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4 * H - 1))
     assert _sweep(fake_host, me) == [3]
     assert not (_reg(fake_host) / "slot-3").exists()
     assert fake_host.compose_calls == []
@@ -88,7 +118,7 @@ def test_recently_started_container_protects_slot(
     me, other = make_worktree("me"), make_worktree("other")
     reserve(_reg(fake_host), 3, other, "t", int(NOW - 48 * H))
     fake_host.projects["df-s3"] = [owner(project="df-s3", wd=other)]
-    fake_host.container_active["df-s3"] = NOW - 11 * H
+    fake_host.container_active["df-s3"] = NOW - 3 * H
     assert _sweep(fake_host, me) == []
     assert fake_host.compose_calls == []
     assert (_reg(fake_host) / "slot-3").exists()
@@ -147,7 +177,7 @@ def test_slot0_active_stack_is_never_reaped(
     me, other = make_worktree("me"), make_worktree("other")
     reserve(_reg(fake_host), 0, other, "t", int(NOW - 48 * H))
     fake_host.projects["df"] = [owner(wd=other)]
-    fake_host.container_active["df"] = NOW - 5 * H
+    fake_host.container_active["df"] = NOW - 3 * H
     assert _sweep(fake_host, me) == []
     assert fake_host.compose_calls == []
 
@@ -207,7 +237,7 @@ def test_notice_names_slot_owner_idle_time_and_source(
     err = capsys.readouterr().err
     assert "auto-reaped slot 3 (df-s3)" in err
     assert f"owner {other}" in err
-    assert "idle 20.0h > 12h" in err
+    assert "idle 20.0h > 4h (last activity:" in err
     assert "last activity: containers" in err
     assert "1 container(s) and volumes removed" in err
 
@@ -230,8 +260,11 @@ def test_ensure_with_kept_slot_does_not_sweep(
     me, other = make_worktree("me"), make_worktree("other")
     ensure_slot(me, fake_host)
     reserve(_reg(fake_host), 7, other, "t", 1)
+    fake_host.calls.clear()
     ensure_slot(me, fake_host)
     assert (_reg(fake_host) / "slot-7").exists()
+    assert "live_worktrees" not in fake_host.calls
+    assert "worktree_heads" not in fake_host.calls
 
 
 def test_ensure_in_ci_does_not_sweep(
@@ -261,7 +294,10 @@ def test_cli_reap_stale(
     err = capsys.readouterr().err
     assert "auto-reaped slot 3" in err and "slot 4" not in err
     assert slots.main(["--root", str(root), "reap", "--stale"]) == 0
-    assert "no slot idle longer than 12h" in capsys.readouterr().err
+    assert (
+        "no slot idle longer than 4h (1h for merged/closed or removed worktrees)"
+        in capsys.readouterr().err
+    )
 
 
 def test_cli_reap_needs_exactly_one_target(
@@ -328,6 +364,28 @@ def test_worktree_activity_reads_git_and_changed_files(tmp_path: Path) -> None:
     assert slots._worktree_activity(tmp_path / "missing") is None
 
 
+def test_worktree_activity_ignores_index_refresh_but_counts_staged(
+    tmp_path: Path,
+) -> None:
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    git = ["git", "-C", str(wt), "-c", "user.email=a@b", "-c", "user.name=a"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (wt / "kept.py").write_text("x")
+    subprocess.run([*git, "add", "kept.py"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    gitdir = wt / ".git"
+    for p in [wt / "kept.py", gitdir / "HEAD", gitdir / "logs" / "HEAD"]:
+        os.utime(p, (100, 100))
+    os.utime(gitdir / "index", (9000, 9000))
+    assert slots._worktree_activity(wt) == 100
+    (wt / "staged.py").write_text("y")
+    subprocess.run([*git, "add", "staged.py"], check=True)
+    os.utime(wt / "staged.py", (7000, 7000))
+    os.utime(gitdir / "index", (9000, 9000))
+    assert slots._worktree_activity(wt) == 7000
+
+
 def test_container_activity_uses_inspect_and_last_log_line(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -338,20 +396,25 @@ def test_container_activity_uses_inspect_and_last_log_line(
             "\tbackend\n"
             "bbb\tfalse\t2026-11-01T00:00:00Z\t2026-11-02T00:00:00Z\tnginx\n"
         ),
-        "logs": "2026-11-07T00:00:00.5Z GET /api/healthz/\n",
+    }
+    logs = {
+        "aaa": "2026-11-07T00:00:00.5Z GET /api/healthz/\n",
+        "bbb": "2026-11-08T00:00:00.5Z GET /\n",
     }
     seen: list[list[str]] = []
 
     def fake_docker(args: list[str]) -> subprocess.CompletedProcess[str]:
         seen.append(args)
-        return subprocess.CompletedProcess(args, 0, outputs[args[0]], "")
+        out = logs[args[-1]] if args[0] == "logs" else outputs[args[0]]
+        return subprocess.CompletedProcess(args, 0, out, "")
 
     monkeypatch.setattr(slots, "_docker", fake_docker)
     assert slots._container_activity("df-s3") == pytest.approx(
-        parse_ts("2026-11-07T00:00:00.5Z")
+        parse_ts("2026-11-08T00:00:00.5Z")
     )
     assert [a for a in seen if a[0] == "logs"] == [
-        ["logs", "--timestamps", "--tail", "1", "aaa"]
+        ["logs", "--timestamps", "--tail", "1", "aaa"],
+        ["logs", "--timestamps", "--tail", "1", "bbb"],
     ]
     assert "label=com.docker.compose.project=df-s3" in seen[0]
 
@@ -438,3 +501,154 @@ def test_recent_container_restart_keeps_stack_alive(
     _fake_stack(monkeypatch, started=NOW - 2 * H, last_log={})
     assert slots._container_activity("df-s3") == pytest.approx(NOW - 2 * H)
     assert _real_activity_sweep(fake_host, make_worktree, monkeypatch) == []
+
+
+def test_exited_backend_log_counts_as_activity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    last = NOW - 600
+    outputs = {
+        "ps": "aaa\n",
+        "inspect": (
+            f"aaa\tfalse\t{_iso(NOW - 50 * H)}\t0001-01-01T00:00:00Z\tbackend\n"
+        ),
+        "logs": f"{_iso(last)} GET /api/healthz/\n",
+    }
+
+    def fake_docker(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, outputs[args[0]], "")
+
+    monkeypatch.setattr(slots, "_docker", fake_docker)
+    assert slots._container_activity("df-s3") == pytest.approx(last)
+
+
+def test_running_oneoff_keeps_slot(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    fake_host.projects["df-s3"] = [
+        owner(project="df-s3", wd=other),
+        owner(project="df-s3", oneoff=True, running=True, name="df-s3-backend-run-1"),
+    ]
+    fake_host.container_active["df-s3"] = NOW - 4.5 * H
+    assert _sweep(fake_host, me) == []
+    assert fake_host.compose_calls == []
+    assert "one-off container df-s3-backend-run-1 is running" in capsys.readouterr().err
+
+
+def test_containerless_reservation_with_busy_port_is_kept(
+    fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    port = slots._ports(3)[0]
+    fake_host.ports_busy = {port}
+    assert _sweep(fake_host, me) == []
+    assert (_reg(fake_host) / "slot-3").exists()
+    assert (
+        f"port {port} is in use but docker shows no containers for df-s3"
+        in capsys.readouterr().err
+    )
+
+
+def test_containerless_reservation_with_free_ports_is_reaped(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    assert _sweep(fake_host, me) == [3]
+    assert set(fake_host.probed_ports) == set(slots._ports(3))
+    assert not (_reg(fake_host) / "slot-3").exists()
+
+
+def test_slot_with_containers_is_not_port_checked(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    fake_host.projects["df-s3"] = [owner(project="df-s3", wd=other)]
+    fake_host.container_active["df-s3"] = NOW - 4.5 * H
+    fake_host.ports_busy = set(slots._ports(3))
+    assert _sweep(fake_host, me) == [3]
+    assert fake_host.compose_calls == [DOWN_S3]
+    assert fake_host.probed_ports == []
+
+
+def test_engine_mismatch_refuses_before_listing(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", "a")
+    fake_host.engine = "b"
+    me = make_worktree("me")
+    with pytest.raises(SlotError, match="installed against a"):
+        reap_stale(me, fake_host)
+    assert "containers" not in fake_host.calls
+    assert "all_df_containers" not in fake_host.calls
+
+
+def test_engine_error_refuses(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", "engine-a")
+    fake_host.engine = None
+    me = make_worktree("me")
+    with pytest.raises(SlotError, match=r"engine unknown \(fake engine down\)"):
+        reap_stale(me, fake_host)
+    assert "containers" not in fake_host.calls
+
+
+def test_engine_match_sweeps(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", "engine-a")
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4.5 * H))
+    assert _sweep(fake_host, me) == [3]
+    assert "engine_id" in fake_host.calls
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_engine_unset_or_empty_skips_check(
+    value: str | None,
+    fake_host: FakeHost,
+    make_worktree: MakeWt,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if value is not None:
+        monkeypatch.setenv("DF_SLOT_REAPER_ENGINE_ID", value)
+    fake_host.engine = None
+    me = make_worktree("me")
+    assert _sweep(fake_host, me) == []
+    assert "engine_id" not in fake_host.calls
+
+
+def test_status_report_shows_reaper_line(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me = make_worktree("me")
+    out = status_report(me, fake_host)
+    assert out.endswith("reaper timer: not installed (just test::reaper install)\n")
+    d = systemd_user_dir()
+    d.mkdir(parents=True)
+    (d / REAPER_SERVICE).write_text("x")
+    (d / REAPER_TIMER).write_text("x")
+    assert status_report(me, fake_host).endswith("reaper timer: installed\n")
+    (d / REAPER_TIMER).unlink()
+    assert "reaper timer: not installed" in status_report(me, fake_host)
+    assert fake_host.compose_calls == [] and fake_host.pr_calls == []
+    assert "engine_id" not in fake_host.calls
+
+
+def test_status_report_idle_hint_names_both_thresholds(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, idle = make_worktree("me"), make_worktree("idle")
+    fake_host.clock_value[0] = NOW
+    reserve(_reg(fake_host), 3, idle, "t", NOW - 5 * H)
+    out = status_report(me, fake_host)
+    assert (
+        "reservations idle over 4h (1h for merged/closed or removed worktrees) are "
+        "reaped on the next allocation or timer sweep" in out
+    )
+    assert fake_host.compose_calls == [] and fake_host.pr_calls == []

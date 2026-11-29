@@ -96,7 +96,7 @@ export const ProfileButton: React.FC = () => {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger>
+        <DropdownMenuTrigger className="flex rounded-full p-1">
           <div
             className="m-0 p-0 rounded-full inline-flex relative"
             popoverTarget="popover-3"
@@ -222,7 +222,7 @@ export const LoginWithDiscordButton: React.FC<props> = () => {
   // Before mount: static placeholder to avoid Radix hydration mismatch
   if (!mounted) {
     return (
-      <button type="button" className="bg-transparent border-0 p-0">
+      <button type="button" className="flex rounded-full bg-transparent p-1">
         <div className="m-0 p-0 rounded-full inline-flex relative">
           <AvatarContainer>
             <Skeleton className="size-full rounded-full bg-base-300" />
@@ -243,7 +243,7 @@ export const LoginWithDiscordButton: React.FC<props> = () => {
   if (!knownAnonymous && (!hasHydrated || isCheckingAuth)) {
     return (
       <DropdownMenu>
-        <DropdownMenuTrigger>
+        <DropdownMenuTrigger className="flex rounded-full p-1">
           <div
             className="m-0 p-0 rounded-full inline-flex relative"
             style={{ anchorName: '--anchor-3' } as React.CSSProperties}

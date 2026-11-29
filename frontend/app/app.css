@@ -123,22 +123,18 @@ body {
 }
 
 @layer base {
+  /* The 1px transparent border sizes shadcn <Button> and carries its
+     focus-visible:border-ring; the weight keeps unstyled button text medium. */
   button {
-    border-radius: 8px;
     border: 1px solid transparent;
-    padding: 0.6em 1.2em;
-    font-size: 1em;
     font-weight: 500;
-    font-family: inherit;
     cursor: pointer;
-    transition: border-color 0.25s;
   }
-  button:hover {
-    border-color: #646cff;
-  }
-  button:focus,
-  button:focus-visible {
-    outline: 4px auto -webkit-focus-ring-color;
+  /* Inset, so a clipping ancestor cannot cut it. */
+  button:focus-visible,
+  [role='button']:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
   }
 }
 
@@ -649,6 +645,66 @@ body {
 @utility scroll-gutter {
   margin: -0.25rem;
   padding: 0.25rem;
+}
+
+/* <Button> hover growth. ::after clones the button's surface (background,
+   border, shadow) and grows by --btn-g{t,r,b,l} while the label stays put;
+   lib/buttonSurface.ts clamps those to the room inside the nearest clip host.
+   The element's own background is text-clipped while hovered so a
+   translucent fill isn't painted twice. --btn-b{t,r,b,l} are its border
+   widths: ::after is positioned from the padding box. */
+@utility btn-surface {
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--btn-bt, 0px));
+    right: calc(-1 * var(--btn-br, 0px));
+    bottom: calc(-1 * var(--btn-bb, 0px));
+    left: calc(-1 * var(--btn-bl, 0px));
+    border-radius: inherit;
+    border-style: inherit;
+    border-width: inherit;
+    border-color: inherit;
+    background-color: inherit;
+    background-image: inherit;
+    box-shadow: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      top 150ms ease-out,
+      right 150ms ease-out,
+      bottom 150ms ease-out,
+      left 150ms ease-out,
+      border-radius 150ms ease-out,
+      opacity 0s linear 150ms;
+  }
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+      background-clip: text;
+      &::after {
+        opacity: 1;
+        top: calc(-1 * (var(--btn-bt, 0px) + var(--btn-gt, 2px)));
+        right: calc(-1 * (var(--btn-br, 0px) + var(--btn-gr, 2px)));
+        bottom: calc(-1 * (var(--btn-bb, 0px) + var(--btn-gb, 2px)));
+        left: calc(-1 * (var(--btn-bl, 0px) + var(--btn-gl, 2px)));
+        border-radius: calc(var(--btn-radius, 6px) + var(--btn-gt, 2px));
+        transition:
+          top 150ms ease-out,
+          right 150ms ease-out,
+          bottom 150ms ease-out,
+          left 150ms ease-out,
+          border-radius 150ms ease-out,
+          opacity 0s;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after,
+    &:hover::after {
+      transition: none;
+    }
+  }
 }
 
 /* Fades a horizontal scroller's edge while more content sits past it.

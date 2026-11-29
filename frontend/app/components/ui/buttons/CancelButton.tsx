@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
-import { HotkeyBadge } from './HotkeyBadge';
 import {
   brandButtonVariants,
   brandNeutralOpaque,
@@ -18,8 +17,6 @@ export interface CancelButtonProps extends Omit<
   depth?: boolean;
   /** Color variant - 'success' for green cancel (e.g., in warning dialogs) */
   variant?: CancelButtonVariant;
-  /** Optional keyboard shortcut label rendered as a badge in the top-left corner. */
-  hotkey?: string;
 }
 
 /**
@@ -49,7 +46,6 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
       className,
       depth = true,
       variant = 'default',
-      hotkey,
       ...props
     },
     ref,
@@ -64,29 +60,15 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
         : 'bg-destructive text-white hover:bg-destructive/90',
     };
 
-    // When hotkey is unset, pass children as the single child so `asChild`
-    // callers stay valid (Slot's React.Children.only rejects arrays).
     return (
       <Button
         ref={ref}
         // No variant prop — brand styles fully control appearance via className.
         // Passing variant="outline" introduces dark: prefixed classes that override brand bg.
-        className={cn(
-          'min-h-11',
-          variantStyles[variant],
-          hotkey && 'relative',
-          className,
-        )}
+        className={cn('min-h-11', variantStyles[variant], className)}
         {...props}
       >
-        {hotkey ? (
-          <>
-            <HotkeyBadge hotkey={hotkey} />
-            {children}
-          </>
-        ) : (
-          children
-        )}
+        {children}
       </Button>
     );
   },

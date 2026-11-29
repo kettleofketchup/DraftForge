@@ -45,6 +45,7 @@ function noteText(t: T): Record<NoteCode, () => string> {
     fallback_drops_role_mentions: () => t('note.fallback_drops_role_mentions'),
     signup_link_points_to_post: () => t('note.signup_link_points_to_post'),
     unsaved_links: () => t('note.unsaved_links'),
+    sample_event: () => t('note.sample_event'),
     sync_overwrites_description: () => t('note.sync_overwrites_description'),
     sync_keeps_created_name_and_time: () =>
       t('note.sync_keeps_created_name_and_time'),

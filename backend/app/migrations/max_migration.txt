@@ -1,1 +1,1 @@
-0118_move_joke_to_joke
+0118_delete_joke
