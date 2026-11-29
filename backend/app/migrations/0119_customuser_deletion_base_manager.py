@@ -7,7 +7,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0118_move_joke_to_joke"),
+        ("app", "0118_delete_joke"),
     ]
 
     operations = [

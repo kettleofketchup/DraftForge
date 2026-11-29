@@ -1100,27 +1100,6 @@ USER = MovedSlice(
     cached_labels=frozenset(),
 )
 
-JOKE = MovedSlice(
-    name="joke",
-    source_app="app",
-    new_app="joke",
-    moved=frozenset(
-        {
-            ("app.models", "Joke"),
-            ("app.serializers", "JokeSerializer"),
-            ("app.views_joke", "get_tangoes"),
-            ("app.views_joke", "buy_tango"),
-            ("app.tests.test_joke", "JokeAPITest"),
-        }
-    ),
-    retired_modules=frozenset(
-        {"app.views_joke", "app.serializers", "app.tests.test_joke"}
-    ),
-    model_labels=frozenset({"joke"}),
-    move_migration=("app", "0118_move_joke_to_joke"),
-    cached_labels=frozenset(),
-)
-
 MOVED_SLICES: tuple[MovedSlice, ...] = (
     HERO_DRAFT,
     TEAM_DRAFT,
@@ -1128,11 +1107,10 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     LEAGUE,
     TOURNAMENT,
     USER,
-    JOKE,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
-WEB_ONLY_APPS: frozenset[str] = frozenset({"joke"})
+WEB_ONLY_APPS: frozenset[str] = frozenset()
 
 # `moved` omits retired-module definitions for these renamed or split modules.
 RETIRED_DEFS_GRANDFATHERED: frozenset[str] = frozenset(
@@ -1183,7 +1161,6 @@ RETIRED_MODULE_HOMES: dict[str, str | None] = {
     "app.internal_client.tournaments": "tournament.internal_client",
     "app.views.admin_team": "tournament.views.members",
     "app.tests.test_tournament_migration": "tournament.tests.test_tournament_fields",
-    "app.views_joke": "joke.views",
 }
 
 # target app -> production file (relative to backend/) -> what it may import from that app
@@ -1231,7 +1208,6 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             "home_stats cross-domain aggregate",
         ),
     },
-    "joke": {},
 }
 
 # (file relative to backend/, name) -> why a source-app module may define a moved name

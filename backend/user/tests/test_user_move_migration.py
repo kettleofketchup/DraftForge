@@ -246,6 +246,9 @@ class UserMoveMigrationTests(TransactionTestCase):
                 for query in back_queries.captured_queries
                 + forward_queries.captured_queries
                 if DDL_STATEMENT.search(query["sql"])
+                and any(
+                    table in query["sql"] for table in MOVED_TABLES + REFERRING_TABLES
+                )
             ]
             self.assertEqual(ddl, [])
 

@@ -233,7 +233,6 @@ urlpatterns = [
     ),
     path("api/avatars/refresh/", refresh_all_avatars, name="refresh-avatars"),
     path("api/profile_update", profile_update, name="profile_update"),
-    path("api/jokes/", include("joke.urls")),
     path("api/steam/", include("steam.urls")),
     path("api/bracket/", include("bracket.urls")),
     path("api/discord/", include("discordbot.urls")),

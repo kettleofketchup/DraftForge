@@ -139,6 +139,32 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
     return e;
   };
 
+  /** An absolutely positioned ::before/::after painting past the border box (a hover surface, a corner badge). */
+  const addPseudoExtent = (
+    el: Element,
+    cs: CSSStyleDeclaration,
+    e: { l: number; r: number; t: number; b: number },
+  ): void => {
+    for (const which of ['::before', '::after']) {
+      const ps = getComputedStyle(el, which);
+      if (
+        ps.content === 'none' ||
+        ps.content === 'normal' ||
+        ps.position !== 'absolute' ||
+        ps.display === 'none' ||
+        ps.visibility === 'hidden' ||
+        parseFloat(ps.opacity) === 0
+      )
+        continue;
+      const off = (inset: string, border: string): number =>
+        -((parseFloat(inset) || 0) + (parseFloat(border) || 0));
+      e.t = Math.max(e.t, off(ps.top, cs.borderTopWidth));
+      e.r = Math.max(e.r, off(ps.right, cs.borderRightWidth));
+      e.b = Math.max(e.b, off(ps.bottom, cs.borderBottomWidth));
+      e.l = Math.max(e.l, off(ps.left, cs.borderLeftWidth));
+    }
+  };
+
   const moved = (cs: CSSStyleDeclaration): boolean =>
     cs.transform !== 'none' ||
     cs.scale !== 'none' ||
@@ -242,6 +268,7 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.opacity === '0') return null;
     const e = extentOf(cs);
+    addPseudoExtent(el, cs, e);
     const box = state === 'rest' ? r : restRect(el, cs);
     const grown = Math.max(
       box.left - r.left,
@@ -356,10 +383,13 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
 
   // Elements a :hover rule gives outer paint or a transform.
   const selectors = new Set<string>();
-  const touches = (style: CSSStyleDeclaration): boolean => {
+  const PSEUDO = /::?(before|after)\b/g;
+  const touches = (style: CSSStyleDeclaration, selector: string): boolean => {
+    const onPseudo = /::?(before|after)\b/.test(selector);
     for (let i = 0; i < style.length; i += 1) {
       const name = style[i];
       if (name.endsWith('-color')) continue;
+      if (onPseudo && /^(top|right|bottom|left|inset)/.test(name)) return true;
       if (
         /^(box-shadow|outline|transform|scale|translate|rotate|--tw-(inset-)?ring|--tw-shadow|--tw-scale|--tw-translate|--tw-rotate)/.test(
           name,
@@ -379,8 +409,8 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
             ? own.split('&').join(`:is(${parent})`)
             : `:is(${parent}) ${own}`
           : own;
-        if (full.includes(':hover') && touches(rule.style))
-          selectors.add(full.split(':hover').join(''));
+        if (full.includes(':hover') && touches(rule.style, full))
+          selectors.add(full.split(':hover').join('').replace(PSEUDO, ''));
         if (rule.cssRules?.length) visit(rule.cssRules, full);
       } else if (
         parent &&
@@ -390,8 +420,11 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       ) {
         // CSSNestedDeclarations: bare declarations nested in a group inside a style rule, which
         // is how Tailwind v4 emits `.hover\:x { &:hover { @media (hover: hover) { ... } } }`.
-        if (parent.includes(':hover') && touches((rule as CSSStyleRule).style))
-          selectors.add(parent.split(':hover').join(''));
+        if (
+          parent.includes(':hover') &&
+          touches((rule as CSSStyleRule).style, parent)
+        )
+          selectors.add(parent.split(':hover').join('').replace(PSEUDO, ''));
       } else if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) {
         visit((rule as CSSGroupingRule).cssRules, parent);
       }
@@ -419,6 +452,8 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       if (excluded(el) || !visible(el) || !take(el)) continue;
       el.setAttribute('data-ring-hover', '');
       el.setAttribute(REST_TF, JSON.stringify(tfOf(getComputedStyle(el))));
+      // Forced :hover sends no pointerover; let the app size the button's hover surface.
+      el.dispatchEvent(new CustomEvent('btn-surface:size', { bubbles: true }));
       hoverN += 1;
     }
   }
