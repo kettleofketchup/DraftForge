@@ -40,15 +40,20 @@ The Radix Viewport IS the scrolling element (per [radix-ui/primitives scroll-are
 
 ## The `-mx-6 px-6` cancel trick
 
-`<DialogContent>` carries `p-6` (24px padding). A naive `<ScrollArea>` inside that padding renders its scrollbar 24px in from the dialog edge — visible whitespace on the right of the scrollbar that looks unfinished. Cancel the padding on the ScrollArea and re-add it on the inner content wrapper:
+`<DialogContent>` carries `p-6` (24px padding). A naive `<ScrollArea>` inside that padding renders its scrollbar 24px in from the dialog edge — visible whitespace on the right of the scrollbar that looks unfinished. Cancel the padding on the ScrollArea and re-add it inside the viewport:
 
 ```tsx
-<ScrollArea className="flex-1 min-h-0 -mx-6 px-6">  {/* cancel-then-readd */}
+<ScrollArea
+  className="flex-1 min-h-0 -mx-6"            {/* cancel on the root */}
+  viewportProps={{ className: 'px-6' }}        {/* re-add inside the scroll viewport */}
+>
   <div className="flex flex-col gap-4 pb-4">{/* content lives here */}</div>
 </ScrollArea>
 ```
 
-This sits the scrollbar flush against the dialog's inner edge without chopping content horizontally. `<ScrollArea>` applies padding utilities in `className` to its viewport, not its root, so the `px-6` pads the scrolled content: controls flush with the content edge keep their focus rings. (On the root, padding only shrank the viewport and it clipped those rings.)
+Not `className="-mx-6 px-6"`: `className` styles the ScrollArea root, so `px-6` there only shrinks the viewport, and content flush with the viewport's edge loses its focus rings to the viewport's clip. Root padding is right only when the viewport itself should sit inset (a focusable scroll region inside a bordered panel).
+
+This sits the scrollbar flush against the dialog's inner edge without chopping content horizontally, and keeps the focus rings of controls at the content's edge inside the viewport.
 
 ## Edge clipping: borders, rings and shadows
 

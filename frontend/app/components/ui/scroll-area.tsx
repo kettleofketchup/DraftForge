@@ -13,13 +13,10 @@ interface ScrollAreaProps extends React.ComponentProps<
   };
 }
 
-// Padding utilities, with any variant prefix (`sm:px-4`, `-mx-6` is margin and stays).
-const PADDING = /^(?:[\w-]+:)*!?p[xytrblse]?-/;
-
 /**
- * Padding in `className` pads the scrolling content: it is applied to the viewport, not the
- * root. On the root it only shrinks the viewport, which then clips focus rings and outlines of
- * controls flush with its edge (the `-mx-6 px-6` dialog pattern did exactly that).
+ * Padding in `className` pads the root and shrinks the viewport, which then clips the focus
+ * rings of controls flush with its edge. To pad the scrolled content, pass it in
+ * `viewportProps.className` (e.g. the `-mx-6` + `px-6` dialog body).
  */
 function ScrollArea({
   className,
@@ -28,13 +25,10 @@ function ScrollArea({
   viewportProps,
   ...props
 }: ScrollAreaProps) {
-  const tokens = (className ?? '').split(/\s+/).filter(Boolean);
-  const rootClass = tokens.filter((t) => !PADDING.test(t)).join(' ');
-  const contentPadding = tokens.filter((t) => PADDING.test(t)).join(' ');
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
-      className={cn('relative flex flex-col', rootClass)}
+      className={cn('relative flex flex-col', className)}
       type={type}
       {...props}
     >
@@ -43,7 +37,6 @@ function ScrollArea({
         {...viewportProps}
         className={cn(
           'focus-visible:ring-ring/50 size-full min-h-0 flex-1 rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:outline-1',
-          contentPadding,
           viewportProps?.className,
         )}
       >

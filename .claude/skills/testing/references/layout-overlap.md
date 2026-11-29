@@ -51,7 +51,7 @@ same document to 1440x900.
   and sheets, one test per dialog and listed viewport.
 
   Fix a ring finding at the clip, not the control: `inset-ring` for a control's outline,
-  `scroll-gutter` on a scroll body, padding on a `<ScrollArea>` (it pads the viewport),
+  `scroll-gutter` on a scroll body, `<ScrollArea>` content padding in `viewportProps.className` (root padding shrinks the viewport),
   or an inset focus ring on a full-bleed control in an `overflow-hidden` card.
 
 Each finding names a **state**: `base`, or `scroll:<container>@<fraction>`. A container
