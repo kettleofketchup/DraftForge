@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 
 class DiscordRateLimiterTest(TestCase):
     @override_settings(DISCORD_RATE_LIMIT=40, DISCORD_RATE_LIMIT_BURST=40)
-    @patch("discordbot.utils.redis_client")
+    @patch("discordbot.rate_limit.redis_client")
     def test_acquire_token_succeeds(self, mock_redis):
         mock_redis.eval.return_value = 1
         from discordbot.utils import _acquire_rate_limit_token
@@ -14,7 +14,7 @@ class DiscordRateLimiterTest(TestCase):
         self.assertTrue(_acquire_rate_limit_token())
 
     @override_settings(DISCORD_RATE_LIMIT=40, DISCORD_RATE_LIMIT_BURST=40)
-    @patch("discordbot.utils.redis_client")
+    @patch("discordbot.rate_limit.redis_client")
     def test_acquire_token_blocks_when_empty(self, mock_redis):
         mock_redis.eval.side_effect = [0, 1]
         from discordbot.utils import _acquire_rate_limit_token
@@ -23,7 +23,7 @@ class DiscordRateLimiterTest(TestCase):
         self.assertEqual(mock_redis.eval.call_count, 2)
 
     @override_settings(DISCORD_RATE_LIMIT=40, DISCORD_RATE_LIMIT_BURST=40)
-    @patch("discordbot.utils.redis_client")
+    @patch("discordbot.rate_limit.redis_client")
     def test_acquire_token_timeout(self, mock_redis):
         mock_redis.eval.return_value = 0
         from discordbot.utils import _acquire_rate_limit_token

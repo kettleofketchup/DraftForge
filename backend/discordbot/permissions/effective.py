@@ -11,6 +11,7 @@ from discordbot.permissions.flags import (
 from discordbot.permissions.schemas import ChannelSnap, GuildSnap, MemberSnap
 
 THREAD_TYPES: frozenset[int] = frozenset({10, 11, 12})
+VOICE_TYPES: frozenset[int] = frozenset({2, 13})
 
 _VIEW = BIT[PermissionFlag.VIEW_CHANNEL]
 _SEND = BIT[PermissionFlag.SEND_MESSAGES]
@@ -21,6 +22,18 @@ _SEND_DEPENDENTS = (
     | BIT[PermissionFlag.EMBED_LINKS]
     | BIT[PermissionFlag.ATTACH_FILES]
     | BIT[PermissionFlag.MENTION_EVERYONE]
+)
+_CONNECT = BIT[PermissionFlag.CONNECT]
+_CONNECT_DEPENDENTS = (
+    BIT[PermissionFlag.SPEAK]
+    | BIT[PermissionFlag.STREAM]
+    | BIT[PermissionFlag.MOVE_MEMBERS]
+    | BIT[PermissionFlag.MUTE_MEMBERS]
+    | BIT[PermissionFlag.DEAFEN_MEMBERS]
+    | BIT[PermissionFlag.USE_VAD]
+    | BIT[PermissionFlag.PRIORITY_SPEAKER]
+    | BIT[PermissionFlag.MANAGE_CHANNELS]
+    | BIT[PermissionFlag.MANAGE_ROLES]
 )
 _TIMEOUT_KEEP = _VIEW | BIT[PermissionFlag.READ_MESSAGE_HISTORY]
 _MALFORMED = "malformed_snapshot"
@@ -162,4 +175,6 @@ def channel_permissions(
         channel_bits = 0
     elif not channel_bits & (_SEND_IN_THREADS if is_thread else _SEND):
         channel_bits &= ~_SEND_DEPENDENTS
+    if channel.type in VOICE_TYPES and not channel_bits & _CONNECT:
+        channel_bits &= ~_CONNECT_DEPENDENTS
     return _finish(base, channel_bits | (combined & ~CHANNEL_SCOPED_MASK))
