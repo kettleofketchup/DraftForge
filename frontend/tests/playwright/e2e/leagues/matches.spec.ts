@@ -26,7 +26,7 @@ test.beforeAll(async ({ browser }) => {
   await context.close();
 });
 
-test.describe('League Page - Matches Tab (e2e)', () => {
+test.describe('League Page - Matches Tab (e2e) (@cicd)', () => {
   test.beforeEach(async ({ loginAdmin }) => {
     await loginAdmin();
   });
@@ -109,7 +109,7 @@ test.describe('League Page - Matches Tab (e2e)', () => {
   });
 });
 
-test.describe('League Match Card (e2e)', () => {
+test.describe('League Match Card (e2e) (@cicd)', () => {
   test.beforeEach(async ({ page, loginAdmin }) => {
     await loginAdmin();
     const leaguePage = new LeaguePage(page);
