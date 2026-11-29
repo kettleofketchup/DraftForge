@@ -165,3 +165,59 @@ test.describe('league ring audit (@cicd)', () => {
     });
   }
 });
+
+interface Overflow {
+  testid: string;
+  pastEdgePx: number;
+}
+
+test.describe('league matches fit the viewport (@cicd)', () => {
+  test.beforeEach(async ({ context }) => {
+    await loginAdmin(context);
+  });
+
+  for (const vp of VIEWPORTS) {
+    test(`match cards at ${vp} stay inside the card and the viewport`, async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(SIZES[vp]);
+      await visitAndWaitForHydration(page, `/leagues/${matchesPk}/matches`);
+      await waitForTab(page, 'matches');
+
+      const overflows = await page.evaluate((): Overflow[] => {
+        const limit = document.documentElement.clientWidth;
+        const cards = document.querySelectorAll<HTMLElement>(
+          '[data-testid^="league-match-card-"]',
+        );
+        return [...cards].flatMap((card) => {
+          const edge = Math.min(card.getBoundingClientRect().right, limit);
+          let right = card.getBoundingClientRect().right;
+          card.querySelectorAll('*').forEach((el) => {
+            right = Math.max(right, el.getBoundingClientRect().right);
+          });
+          const past = right - edge;
+          return past > 0.5
+            ? [
+                {
+                  testid: card.dataset.testid ?? '',
+                  pastEdgePx: Math.round(past),
+                },
+              ]
+            : [];
+        });
+      });
+      expect(overflows, 'match card content past the card or viewport').toEqual(
+        [],
+      );
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        'document scrolls sideways',
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+});
