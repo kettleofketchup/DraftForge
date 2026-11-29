@@ -32,10 +32,22 @@ export interface RingProbeConfig {
   state?: RingState;
   minCutPx: number;
   maxControls: number;
+  /** Spill threshold for forced states; 0 skips the spill check. */
+  minSpillPx: number;
+}
+
+/** Forced focus or hover paint past the nearest visual container (see paintGeometry.ts). */
+export interface RingSpill {
+  el: string;
+  elKey: string;
+  container: string;
+  state: RingState;
+  sides: string;
 }
 
 export interface RingProbeResult {
   clips: RingClip[];
+  spills: RingSpill[];
   checked: number;
   tagged?: { focus: number; hover: number };
 }
@@ -44,7 +56,7 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
   const root: Element | null = cfg.root
     ? document.querySelector(cfg.root)
     : document.body;
-  if (!root) return { clips: [], checked: 0 };
+  if (!root) return { clips: [], spills: [], checked: 0 };
 
   const anchorName = (el: Element): string | null => {
     const testid = el.getAttribute('data-testid');
@@ -84,60 +96,35 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
     return `<${el.tagName.toLowerCase()}${testid ? ` data-testid="${testid}"` : ''}>${text}`;
   };
 
-  const alphaOf = (shadow: string): number => {
-    if (/\btransparent\b/.test(shadow)) return 0;
-    const fn = shadow.match(/[a-z]+\(([^)]*)\)/);
-    if (!fn) return 1;
-    const slash = fn[1].match(/\/\s*([\d.]+)(%?)/);
-    if (slash) return parseFloat(slash[1]) / (slash[2] ? 100 : 1);
-    const parts = fn[1].split(/[\s,]+/).filter(Boolean);
-    return /^rgba?$/.test(shadow.match(/([a-z]+)\(/)?.[1] ?? '') &&
-      parts.length >= 4
-      ? parseFloat(parts[3])
-      : 1;
-  };
-
-  /** Hard-edged paint outside the border box, per side. Blurred shadows fade out and are skipped. */
-  const extentOf = (
-    cs: CSSStyleDeclaration,
-  ): { l: number; r: number; t: number; b: number } => {
-    const e = { l: 0, r: 0, t: 0, b: 0 };
-    if (cs.boxShadow && cs.boxShadow !== 'none') {
-      let depth = 0;
-      let cur = '';
-      const layers: string[] = [];
-      for (const ch of cs.boxShadow) {
-        if (ch === '(') depth += 1;
-        if (ch === ')') depth -= 1;
-        if (ch === ',' && depth === 0) {
-          layers.push(cur);
-          cur = '';
-        } else cur += ch;
-      }
-      layers.push(cur);
-      for (const layer of layers) {
-        if (/\binset\b/.test(layer) || alphaOf(layer) < 0.15) continue;
-        const nums = (
-          layer.replace(/[a-z]+\([^)]*\)/g, '').match(/-?[\d.]+px/g) ?? []
-        ).map(parseFloat);
-        const [x = 0, y = 0, blur = 0, spread = 0] = nums;
-        if (blur > 0 || spread <= 0) continue;
-        e.l = Math.max(e.l, spread - x);
-        e.r = Math.max(e.r, spread + x);
-        e.t = Math.max(e.t, spread - y);
-        e.b = Math.max(e.b, spread + y);
-      }
+  const paint = (
+    window as unknown as {
+      __layoutPaint?: {
+        extentOf: (cs: CSSStyleDeclaration) => {
+          l: number;
+          r: number;
+          t: number;
+          b: number;
+        };
+        addPseudoExtent: (
+          el: Element,
+          cs: CSSStyleDeclaration,
+          e: { l: number; r: number; t: number; b: number },
+        ) => void;
+        spillOf: (
+          el: Element,
+          opts: {
+            minPx: number;
+            styleOf: (el: Element) => CSSStyleDeclaration;
+            rest?: { left: number; top: number; right: number; bottom: number };
+          },
+        ) => { container: Element; sides: string } | null;
+        reset: () => void;
+      };
     }
-    const ow = parseFloat(cs.outlineWidth) || 0;
-    if (cs.outlineStyle !== 'none' && ow > 0) {
-      const o = ow + (parseFloat(cs.outlineOffset) || 0);
-      e.l = Math.max(e.l, o);
-      e.r = Math.max(e.r, o);
-      e.t = Math.max(e.t, o);
-      e.b = Math.max(e.b, o);
-    }
-    return e;
-  };
+  ).__layoutPaint;
+  if (!paint) throw new Error('paint geometry is not installed');
+  const extentOf = paint.extentOf;
+  const addPseudoExtent = paint.addPseudoExtent;
 
   const moved = (cs: CSSStyleDeclaration): boolean =>
     cs.transform !== 'none' ||
@@ -242,6 +229,7 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.opacity === '0') return null;
     const e = extentOf(cs);
+    addPseudoExtent(el, cs, e);
     const box = state === 'rest' ? r : restRect(el, cs);
     const grown = Math.max(
       box.left - r.left,
@@ -250,13 +238,19 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       r.bottom - box.bottom,
     );
     if (Math.max(e.l, e.r, e.t, e.b, grown) < cfg.minCutPx) return null;
+    // Once a scroller has judged an axis against its content, hosts further out cannot cut
+    // on that axis: their edge only bounds the scroller's visible window, which scrolling moves.
+    let scrolledX = false;
+    let scrolledY = false;
     for (const h of hostsOf(el)) {
       // Scrolling axes are judged against the scrolled content, so nothing needs scrolling into
       // view and a cut that scrolling would reveal is not reported.
-      const L = h.sx ? h.cl : h.l;
-      const R = h.sx ? h.cr : h.r;
-      const T = h.sy ? h.ct : h.t;
-      const B = h.sy ? h.cb : h.b;
+      const L = scrolledX ? -Infinity : h.sx ? h.cl : h.l;
+      const R = scrolledX ? Infinity : h.sx ? h.cr : h.r;
+      const T = scrolledY ? -Infinity : h.sy ? h.ct : h.t;
+      const B = scrolledY ? Infinity : h.sy ? h.cb : h.b;
+      scrolledX = scrolledX || h.sx;
+      scrolledY = scrolledY || h.sy;
       const inside =
         box.left >= L - 0.5 &&
         box.right <= R + 0.5 &&
@@ -285,8 +279,12 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
     return null;
   };
 
-  const excluded = (el: Element): boolean =>
-    !!cfg.exclude && !!el.closest(cfg.exclude);
+  // An exclusion that matches the root or an ancestor of it (a dialog root) does not apply.
+  const excluded = (el: Element): boolean => {
+    if (!cfg.exclude) return false;
+    const m = el.closest(cfg.exclude);
+    return !!m && m !== root && root.contains(m);
+  };
 
   const MARKS = ['data-ring-focus', 'data-ring-hover', REST_TF];
   if (cfg.mode === 'untag') {
@@ -294,7 +292,7 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       document
         .querySelectorAll(`[${m}]`)
         .forEach((el) => el.removeAttribute(m));
-    return { clips: [], checked: 0 };
+    return { clips: [], spills: [], checked: 0 };
   }
 
   const sweep = (els: ArrayLike<Element>, state: RingState): RingClip[] => {
@@ -309,12 +307,52 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
 
   if (cfg.mode === 'rest') {
     const all = root.querySelectorAll('*');
-    return { clips: sweep(all, 'rest'), checked: all.length };
+    return { clips: sweep(all, 'rest'), spills: [], checked: all.length };
   }
 
   if (cfg.mode === 'tagged') {
     const els = cfg.target ? root.querySelectorAll(cfg.target) : [];
-    return { clips: sweep(els, cfg.state ?? 'rest'), checked: els.length };
+    const state = cfg.state ?? 'rest';
+    const spills: RingSpill[] = [];
+    if (cfg.minSpillPx > 0) {
+      paint.reset();
+      const styles = new Map<Element, CSSStyleDeclaration>();
+      const styleOf = (el: Element): CSSStyleDeclaration => {
+        let cs = styles.get(el);
+        if (!cs) {
+          cs = getComputedStyle(el);
+          styles.set(el, cs);
+        }
+        return cs;
+      };
+      for (let i = 0; i < els.length; i += 1) {
+        const el = els[i];
+        if (excluded(el)) continue;
+        const cs = styleOf(el);
+        if (cs.visibility === 'hidden' || cs.opacity === '0') continue;
+        // Growth only: an unmoved element was already measured at rest.
+        const rest = restRect(el, cs);
+        const now = el.getBoundingClientRect();
+        if (
+          Math.abs(rest.left - now.left) < 0.5 &&
+          Math.abs(rest.right - now.right) < 0.5 &&
+          Math.abs(rest.top - now.top) < 0.5 &&
+          Math.abs(rest.bottom - now.bottom) < 0.5
+        )
+          continue;
+        const hit = paint.spillOf(el, { minPx: cfg.minSpillPx, styleOf, rest });
+        if (hit) {
+          spills.push({
+            el: label(el),
+            elKey: key(el),
+            container: label(hit.container),
+            state,
+            sides: hit.sides,
+          });
+        }
+      }
+    }
+    return { clips: sweep(els, state), spills, checked: els.length };
   }
 
   // tag
@@ -351,10 +389,13 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
 
   // Elements a :hover rule gives outer paint or a transform.
   const selectors = new Set<string>();
-  const touches = (style: CSSStyleDeclaration): boolean => {
+  const PSEUDO = /::?(before|after)\b/g;
+  const touches = (style: CSSStyleDeclaration, selector: string): boolean => {
+    const onPseudo = /::?(before|after)\b/.test(selector);
     for (let i = 0; i < style.length; i += 1) {
       const name = style[i];
       if (name.endsWith('-color')) continue;
+      if (onPseudo && /^(top|right|bottom|left|inset)/.test(name)) return true;
       if (
         /^(box-shadow|outline|transform|scale|translate|rotate|--tw-(inset-)?ring|--tw-shadow|--tw-scale|--tw-translate|--tw-rotate)/.test(
           name,
@@ -374,8 +415,8 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
             ? own.split('&').join(`:is(${parent})`)
             : `:is(${parent}) ${own}`
           : own;
-        if (full.includes(':hover') && touches(rule.style))
-          selectors.add(full.split(':hover').join(''));
+        if (full.includes(':hover') && touches(rule.style, full))
+          selectors.add(full.split(':hover').join('').replace(PSEUDO, ''));
         if (rule.cssRules?.length) visit(rule.cssRules, full);
       } else if (
         parent &&
@@ -385,8 +426,11 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       ) {
         // CSSNestedDeclarations: bare declarations nested in a group inside a style rule, which
         // is how Tailwind v4 emits `.hover\:x { &:hover { @media (hover: hover) { ... } } }`.
-        if (parent.includes(':hover') && touches((rule as CSSStyleRule).style))
-          selectors.add(parent.split(':hover').join(''));
+        if (
+          parent.includes(':hover') &&
+          touches((rule as CSSStyleRule).style, parent)
+        )
+          selectors.add(parent.split(':hover').join('').replace(PSEUDO, ''));
       } else if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) {
         visit((rule as CSSGroupingRule).cssRules, parent);
       }
@@ -414,8 +458,15 @@ export function ringProbeMain(cfg: RingProbeConfig): RingProbeResult {
       if (excluded(el) || !visible(el) || !take(el)) continue;
       el.setAttribute('data-ring-hover', '');
       el.setAttribute(REST_TF, JSON.stringify(tfOf(getComputedStyle(el))));
+      // Forced :hover sends no pointerover; let the app size the button's hover surface.
+      el.dispatchEvent(new CustomEvent('btn-surface:size', { bubbles: true }));
       hoverN += 1;
     }
   }
-  return { clips: [], checked: 0, tagged: { focus: focusN, hover: hoverN } };
+  return {
+    clips: [],
+    spills: [],
+    checked: 0,
+    tagged: { focus: focusN, hover: hoverN },
+  };
 }

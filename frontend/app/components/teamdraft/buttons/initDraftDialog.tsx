@@ -13,6 +13,7 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
 
@@ -28,6 +29,7 @@ const focusAnimation = { scale: 1.05 };
 
 export const InitDraftButton: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const confirmOpener = useDialogOpener(open);
   const tournament = useUserStore((state) => state.tournament);
   const setTournament = useUserStore((state) => state.setTournament);
   const draft = useUserStore((state) => state.draft);
@@ -86,6 +88,7 @@ export const InitDraftButton: React.FC = () => {
             <Button
               className="w-40"
               variant="destructive"
+              {...confirmOpener()}
               onClick={() => setOpen(true)}
             >
               <OctagonAlert className="mr-2" />

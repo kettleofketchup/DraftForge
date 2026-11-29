@@ -14,7 +14,7 @@ from app.internal_client import (
     InternalAPIUnavailable,
     auto_close_event,
     check_message_log_exists,
-    claim_discord_message_log,
+    claim_discord_message_log_result,
     clear_event_signup_state,
     create_event_dm,
     create_event_log,
@@ -37,6 +37,7 @@ from app.internal_client import (
     update_discord_event,
     update_event_dm,
 )
+from discordbot.delivery_types import SendOutcome, SendResult
 from discordbot.dm import DMOutcome, DMRequest, send_dm
 from discordbot.dm_keys import signup_reminder_key
 from discordbot.models import DMKind, DMStatus, DMSubject, DMType
@@ -45,8 +46,8 @@ from discordbot.utils import (
     DISCORD_API_BASE,
     MessageDeletedError,
     _get_headers,
+    send_to_configured_channel,
     sync_edit_message,
-    sync_send_configured_channel,
     sync_send_embed_with_components_no_log,
 )
 from events.discord import (
@@ -91,7 +92,7 @@ from telemetry.logging import get_logger
 
 if TYPE_CHECKING:
     from discordbot.schemas import DiscordEventStateSchema
-    from events.schemas import RepeaterSubscriberSchema
+    from events.schemas import EventTaskSchema, RepeaterSubscriberSchema
 
 logger = get_logger(__name__)
 log = get_logger(__name__)
@@ -153,6 +154,85 @@ def _skip_signup_list_unavailable(
         **extra,
     )
     return f"Skipped: signup list unavailable for event {event_id}"
+
+
+_SEND_NOT_DELIVERED: dict[SendOutcome, tuple[str, str]] = {
+    SendOutcome.IN_FLIGHT: (
+        "lease_held_by_another_worker",
+        "lease held by another worker",
+    ),
+    SendOutcome.ALREADY_SENT: ("already_sent", "already sent"),
+    SendOutcome.UNAVAILABLE: ("lease_unavailable", "message log unavailable"),
+    SendOutcome.FAILED: ("send_failed", "send failed"),
+    SendOutcome.UNCERTAIN: ("send_uncertain", "send outcome uncertain"),
+}
+
+
+def _configured_send_not_delivered(
+    task_name: str, source: str, event_id: int, sent: SendResult
+) -> str:
+    """Log why a configured-channel send did not deliver; return a summary."""
+    reason, summary = _SEND_NOT_DELIVERED[sent.outcome]
+    if sent.outcome in (SendOutcome.IN_FLIGHT, SendOutcome.ALREADY_SENT):
+        log.info(
+            "configured_send_lease_held",
+            system="events",
+            subsystem="tasks",
+            task=task_name,
+            source=source,
+            event_id=event_id,
+            reason=reason,
+        )
+        return summary
+    failure = sent.failure.log_fields() if sent.failure is not None else {}
+    fields: dict[str, Any] = {
+        "task": task_name,
+        "source": source,
+        "event_id": event_id,
+        "outcome": sent.outcome.value,
+        "reason": reason,
+        **failure,
+    }
+    if sent.outcome == SendOutcome.FAILED:
+        log.error(
+            "configured_send_not_delivered",
+            system="events",
+            subsystem="tasks",
+            **fields,
+        )
+    else:
+        log.warning(
+            "configured_send_not_delivered",
+            system="events",
+            subsystem="tasks",
+            **fields,
+        )
+    if sent.outcome in (SendOutcome.FAILED, SendOutcome.UNCERTAIN) and sent.failure:
+        detail = sent.failure.category.value
+        if sent.failure.status is not None:
+            detail = f"{detail}, status {sent.failure.status}"
+        summary = f"{summary} ({detail})"
+    return summary
+
+
+def _record_reminder_activity(
+    event: "EventTaskSchema", action: str, sent: SendResult
+) -> None:
+    """Link the send's DiscordMessageLog row to the event's Activity Log."""
+    guild_id = getattr(event.organization, "discord_server_id", None)
+    if not guild_id:
+        return
+    de_resp = get_or_create_discord_event(event_id=event.pk, guild_id=guild_id)
+    if not de_resp or not de_resp.ok:
+        return
+    create_event_log(
+        discord_event_id=de_resp.json().get("id"),
+        action=action,
+        target_type="DiscordMessageLog",
+        message_id=sent.receipt.message_id if sent.receipt else None,
+        message_log_id=sent.message_log_id,
+        success=sent.outcome == SendOutcome.DELIVERED,
+    )
 
 
 def _run_with_bookends(
@@ -560,7 +640,7 @@ def send_attendance_reminder(event_id: int) -> str:
 
     A blank channel falls back to the announcement channel.
 
-    Idempotency via sync_send_configured_channel's claim/finalize lease:
+    Idempotency via send_to_configured_channel's claim/finalize lease:
     one HTTP send per (source, source_id).
     """
 
@@ -578,7 +658,7 @@ def send_attendance_reminder(event_id: int) -> str:
         result = build_attendance_reminder_embed(event)
     except InternalAPIUnavailable as exc:
         return _skip_signup_list_unavailable("send_attendance_reminder", event_id, exc)
-    response = sync_send_configured_channel(
+    sent = send_to_configured_channel(
         channel_id=channel,
         expected_guild_id=event.organization.discord_server_id,
         title=event.discord_event_title or event.name,
@@ -587,22 +667,13 @@ def send_attendance_reminder(event_id: int) -> str:
         source="attendance_reminder",
         source_id=event.pk,
     )
-    if response is None:
-        return f"Attendance reminder for event {event_id}: lease held by another worker"
+    if sent.outcome != SendOutcome.DELIVERED:
+        summary = _configured_send_not_delivered(
+            "send_attendance_reminder", "attendance_reminder", event_id, sent
+        )
+        return f"Attendance reminder for event {event_id}: {summary}"
 
-    # Activity Log entry — links the DiscordMessageLog row to the DiscordEvent
-    guild_id = getattr(event.organization, "discord_server_id", None)
-    if guild_id:
-        de_resp = get_or_create_discord_event(event_id=event.pk, guild_id=guild_id)
-        if de_resp and de_resp.ok:
-            create_event_log(
-                discord_event_id=de_resp.json().get("id"),
-                action="attendance_reminder",
-                target_type="DiscordMessageLog",
-                message_id=response.get("message", response).get("id"),
-                message_log_id=response.get("_message_log_id"),
-                success=True,
-            )
+    _record_reminder_activity(event, "attendance_reminder", sent)
 
     return f"Sent attendance reminder for event {event_id}"
 
@@ -613,7 +684,7 @@ def send_profile_reminder(event_id: int) -> str:
 
     A blank channel falls back to the announcement channel.
 
-    Idempotency via sync_send_configured_channel's lease pattern.
+    Idempotency via send_to_configured_channel's lease pattern.
     """
 
     event = get_event_for_task(event_id)
@@ -630,7 +701,7 @@ def send_profile_reminder(event_id: int) -> str:
         result = build_profile_reminder_embed(event)
     except InternalAPIUnavailable as exc:
         return _skip_signup_list_unavailable("send_profile_reminder", event_id, exc)
-    response = sync_send_configured_channel(
+    sent = send_to_configured_channel(
         channel_id=channel,
         expected_guild_id=event.organization.discord_server_id,
         title=event.discord_event_title or event.name,
@@ -639,21 +710,13 @@ def send_profile_reminder(event_id: int) -> str:
         source="profile_reminder",
         source_id=event.pk,
     )
-    if response is None:
-        return f"Profile reminder for event {event_id}: lease held by another worker"
+    if sent.outcome != SendOutcome.DELIVERED:
+        summary = _configured_send_not_delivered(
+            "send_profile_reminder", "profile_reminder", event_id, sent
+        )
+        return f"Profile reminder for event {event_id}: {summary}"
 
-    guild_id = getattr(event.organization, "discord_server_id", None)
-    if guild_id:
-        de_resp = get_or_create_discord_event(event_id=event.pk, guild_id=guild_id)
-        if de_resp and de_resp.ok:
-            create_event_log(
-                discord_event_id=de_resp.json().get("id"),
-                action="profile_reminder",
-                target_type="DiscordMessageLog",
-                message_id=response.get("message", response).get("id"),
-                message_log_id=response.get("_message_log_id"),
-                success=True,
-            )
+    _record_reminder_activity(event, "profile_reminder", sent)
 
     return f"Sent profile reminder for event {event_id}"
 
@@ -679,7 +742,7 @@ def send_start_mention(event_id: int, fired_by_user_id: int | None = None) -> st
 def _send_start_mention_impl(event_id: int, fired_by_user_id: int | None) -> str:
     fields = _celery_bookend_fields("send_start_mention", event_id, None)
     if check_message_log_exists(START_MENTION_SOURCE, event_id):
-        return f"Already fired: start mention for event {event_id}"
+        return f"Already fired or in progress: start mention for event {event_id}"
 
     event = get_event_for_task(event_id)
     if not event:
@@ -711,16 +774,22 @@ def _send_start_mention_impl(event_id: int, fired_by_user_id: int | None) -> str
         "chunks": len(chunks),
     }
 
-    log_pk = claim_discord_message_log(
+    claim = claim_discord_message_log_result(
         source=START_MENTION_SOURCE,
         source_id=event_id,
         channel_id=str(channel_id),
         embed_data={"type": "start_mention", **counts},
         fired_by_user_id=fired_by_user_id,
     )
-    if log_pk is None:
+    if claim.kind == "held":
         log.info("start_mention_lease_held", reason="lease_held", **fields)
         return f"Start mention for event {event_id}: lease held by another worker"
+    if claim.log_id is None:
+        log.warning(
+            "start_mention_lease_unavailable", reason="lease_unavailable", **fields
+        )
+        return f"Start mention for event {event_id}: message log unavailable"
+    log_pk = claim.log_id
 
     message_ids: list[str] = []
     failed = 0
@@ -1061,7 +1130,7 @@ def _send_new_event_notification_impl(event_id: int) -> str:
     embed = build_new_event_embed(event)
     # Lease-wrapped send: claims (new_event, event_id) before the HTTP POST, so a
     # retry or double dispatch can't double-post the embed.
-    response = sync_send_configured_channel(
+    sent = send_to_configured_channel(
         channel_id=channel,
         expected_guild_id=event.organization.discord_server_id,
         title=event.discord_event_title or event.name,
@@ -1069,17 +1138,11 @@ def _send_new_event_notification_impl(event_id: int) -> str:
         source="new_event",
         source_id=event.pk,
     )
-    if response is None:
-        logger.info(
-            "new_event_notification_not_sent",
-            system="events",
-            subsystem="tasks",
-            event_id=event_id,
-            reason="lease_held_by_another_worker",
+    if sent.outcome != SendOutcome.DELIVERED:
+        summary = _configured_send_not_delivered(
+            "send_new_event_notification", "new_event", event_id, sent
         )
-        return (
-            f"New event notification for event {event_id}: lease held by another worker"
-        )
+        return f"New event notification for event {event_id}: {summary}"
     return f"Notified new event {event.pk}"
 
 
@@ -1394,7 +1457,7 @@ def fire_event_reminder(
     source, builder = REMINDER_MAP[reminder_type]
 
     if check_message_log_exists(source, event_id):
-        return f"Already fired: {reminder_type} for event {event_id}"
+        return f"Already fired or in progress: {reminder_type} for event {event_id}"
 
     event = get_event_for_task(event_id)
     if not event:
@@ -1408,7 +1471,7 @@ def fire_event_reminder(
         result = builder(event)
     except InternalAPIUnavailable as exc:
         return _skip_signup_list_unavailable("fire_event_reminder", event_id, exc)
-    response = sync_send_configured_channel(
+    sent = send_to_configured_channel(
         channel_id=channel,
         expected_guild_id=event.organization.discord_server_id,
         title=event.discord_event_title or event.name,
@@ -1418,24 +1481,18 @@ def fire_event_reminder(
         source_id=event.pk,
         fired_by_user_id=fired_by_user_id,
     )
+    if sent.outcome in (SendOutcome.IN_FLIGHT, SendOutcome.ALREADY_SENT):
+        summary = _configured_send_not_delivered(
+            "fire_event_reminder", source, event_id, sent
+        )
+        return f"{reminder_type} for event {event_id}: {summary}"
 
-    # Log to DiscordEventLog so it shows in the Activity Log tab
-    guild_id = event.organization.discord_server_id
-    if guild_id:
-        de_resp = get_or_create_discord_event(event_id=event.pk, guild_id=guild_id)
-        if de_resp and de_resp.ok:
-            discord_event_pk = de_resp.json().get("id")
-            msg_id = response.get("message", response).get("id") if response else None
-            msg_log_id = response.get("_message_log_id") if response else None
-            create_event_log(
-                discord_event_id=discord_event_pk,
-                action=source,
-                target_type="DiscordMessageLog",
-                message_id=msg_id,
-                message_log_id=msg_log_id,
-                success=bool(response),
-            )
-
+    _record_reminder_activity(event, source, sent)
+    if sent.outcome != SendOutcome.DELIVERED:
+        summary = _configured_send_not_delivered(
+            "fire_event_reminder", source, event_id, sent
+        )
+        return f"Failed to fire {reminder_type} for event {event_id}: {summary}"
     return f"Fired {reminder_type} for event {event_id}"
 
 
@@ -1565,15 +1622,15 @@ def send_subscriber_notifications(event_id: int) -> str:
     digest = live_component_digest(payload["components"])
 
     # Claim the lease BEFORE iterating subscribers. Concurrent dispatches
-    # of this task hit the partial unique constraint and return None — exit
-    # cleanly so we don't double-DM the entire subscriber set.
-    log_pk = claim_discord_message_log(
+    # hit the partial unique constraint and come back "held" — exit cleanly
+    # so we don't double-DM the entire subscriber set.
+    claim = claim_discord_message_log_result(
         source="signup_reminder",
         source_id=event_id,
         channel_id="dm",
         embed_data=payload,
     )
-    if log_pk is None:
+    if claim.kind == "held":
         logger.info(
             "signup_reminder_lease_held",
             system="events",
@@ -1582,6 +1639,16 @@ def send_subscriber_notifications(event_id: int) -> str:
             reason="lease_held_by_another_worker",
         )
         return f"Signup reminder for event {event_id}: lease held by another worker"
+    if claim.log_id is None:
+        logger.warning(
+            "signup_reminder_lease_unavailable",
+            system="events",
+            subsystem="tasks",
+            event_id=event_id,
+            reason="lease_unavailable",
+        )
+        return f"Signup reminder for event {event_id}: message log unavailable"
+    log_pk = claim.log_id
 
     signed_up_user_pks = {s.user for s in all_signups if s.status != "cancelled"}
 

@@ -5,7 +5,8 @@ export type DiscordPreviewContext =
   | { type: 'new_event'; organizationId: number }
   | { type: 'series_one_off'; repeaterId: number }
   | { type: 'repeater'; repeaterId: number }
-  | { type: 'new_repeater'; organizationId: number };
+  | { type: 'new_repeater'; organizationId: number }
+  | { type: 'org_defaults'; organizationId: number };
 
 export type PreviewValuesMode = 'event' | 'repeater';
 
@@ -21,6 +22,8 @@ export function toApiContext(context: DiscordPreviewContext): PreviewContext {
       return { type: 'repeater', repeater_id: context.repeaterId };
     case 'new_repeater':
       return { type: 'new_repeater', organization_id: context.organizationId };
+    case 'org_defaults':
+      return { type: 'org_defaults', organization_id: context.organizationId };
   }
 }
 

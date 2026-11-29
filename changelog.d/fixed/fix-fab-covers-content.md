@@ -1,0 +1,2 @@
+- On phones and narrow windows, the floating "Active Team Draft" button no longer covers buttons and links at the bottom of a page: scrolling to the end now leaves room for it.
+- The active draft banner and floating button no longer prompt for the draft you are already looking at, on both team draft and hero draft pages, and still point to any other active draft. The floating button stops pulsing when the system asks for reduced motion.

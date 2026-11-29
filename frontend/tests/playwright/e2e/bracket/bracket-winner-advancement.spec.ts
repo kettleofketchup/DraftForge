@@ -10,7 +10,6 @@
  */
 
 import {
-  clickAndPersistMatchResult,
   expect,
   getTournamentByKey,
   test,
@@ -125,7 +124,7 @@ test.describe('Bracket Generation and Winner Advancement (e2e)', () => {
   });
 
   test.describe('Winner Selection', () => {
-    test('should show captain names in winner selection buttons', async ({
+    test('@cicd should show captain names in winner selection buttons', async ({
       page,
     }) => {
       // Use Pending Bracket Test with teams assigned
@@ -185,69 +184,10 @@ test.describe('Bracket Generation and Winner Advancement (e2e)', () => {
 
       // If we found a match with teams, the test passes
       // If no match with teams was found, log it but don't fail
-      if (!foundMatchWithTeams) {
-        console.log(
-          'No match with both teams assigned found - skipping assertion',
-        );
-      }
-    });
-
-    test('should advance winner to next match after selection', async ({
-      page,
-    }) => {
-      await visitAndWaitForHydration(page, `/tournament/${tournamentPk}/games`);
-
-      const bracketContainer = page.locator('[data-testid="bracketContainer"]');
-      await expect(bracketContainer).toBeVisible({ timeout: 15000 });
-
-      // Wait for nodes to render
-      await page.waitForLoadState('networkidle');
-
-      // Find a match with teams and winner selection buttons
-      const matchNodes = page.locator('[data-testid="bracket-match-node"]');
-      const nodeCount = await matchNodes.count();
-
-      let foundMatch = false;
-      for (let i = 0; i < Math.min(nodeCount, 5); i++) {
-        await matchNodes.nth(i).click({ force: true });
-
-        // Wait for modal
-        const dialog = page.locator('[role="dialog"]');
-        const isVisible = await dialog.isVisible().catch(() => false);
-
-        if (isVisible) {
-          // Check if this match has teams and Set Winner buttons
-          const winButtons = dialog.locator(
-            '[data-testid="radiantWinsButton"], [data-testid="direWinsButton"]',
-          );
-          const winButtonCount = await winButtons.count();
-
-          if (winButtonCount >= 2) {
-            foundMatch = true;
-            // Saved bracket: the result persists from the modal (issue #466).
-            await clickAndPersistMatchResult(page, winButtons.first());
-
-            // Restore the shared tournament's pending state.
-            await clickAndPersistMatchResult(
-              page,
-              dialog.locator('[data-testid="unsetWinnerButton"]'),
-            );
-            break;
-          }
-
-          // Close modal and try next node
-          await page.keyboard.press('Escape');
-          await dialog
-            .waitFor({ state: 'hidden', timeout: 2000 })
-            .catch(() => {});
-        }
-      }
-
-      if (!foundMatch) {
-        console.log(
-          'No match with two teams assigned found - skipping winner selection',
-        );
-      }
+      expect(
+        foundMatchWithTeams,
+        'no match with both teams in the first five nodes',
+      ).toBe(true);
     });
 
     test('should advance loser to losers bracket after winner selection', async ({

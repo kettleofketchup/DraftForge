@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { TrashIconButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
 import { User } from '../user';
@@ -22,6 +23,7 @@ export const UserRemoveButton: React.FC<PropsRemoveButton> = ({
   disabled,
 }) => {
   const [open, setOpen] = useState(false);
+  const opener = useDialogOpener(open);
   const delUser = useUserStore(useShallow((state) => state.delUser));
   const setAddUserQuery = useUserStore(
     useShallow((state) => state.setAddUserQuery),
@@ -53,6 +55,7 @@ export const UserRemoveButton: React.FC<PropsRemoveButton> = ({
   return (
     <>
       <TrashIconButton
+        {...opener()}
         onClick={() => setOpen(true)}
         disabled={disabled}
         tooltip="Delete user"
