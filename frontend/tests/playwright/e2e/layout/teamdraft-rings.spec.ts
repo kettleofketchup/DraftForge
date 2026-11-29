@@ -7,12 +7,14 @@ import {
   loginAdmin,
   loginAsUser,
   openDraftModal,
+  patchWithCsrf,
   readyUp,
   resetTimerTournament,
   startDraftAsStaff,
   test,
   type TimerTournament,
 } from '../../fixtures';
+import { API_URL } from '../../fixtures/base-url';
 import {
   formatReports,
   loadKnownFindings,
@@ -25,8 +27,8 @@ import {
 /**
  * Team draft states swept for rings, outlines and hover/focus growth a clip host cuts: the
  * current pick (snake and shuffle), a draining reserve, the tie roll winner, the completed
- * view and the draft style dialog. Serial: the reserve and tie cases reset and mutate their
- * tournaments, which no other layout spec touches.
+ * view, the draft style dialog and the draft reset summary. Serial: the reserve, tie and
+ * reset cases reset and mutate their tournaments, which no other layout spec touches.
  */
 test.describe.configure({ mode: 'serial', retries: 0 });
 
@@ -47,6 +49,7 @@ const OVERLAYS =
 const TIMER_KEY = 'draft_timer_skip';
 const TIMER_GRACE_MS = 20_000;
 const TIE_KEY = 'shuffle_tie_resolution';
+const RESET_KEY = 'bracket_complete';
 
 async function markTopDialog(page: Page): Promise<void> {
   const dialog = page.locator('[role=dialog]:visible').last();
@@ -211,6 +214,33 @@ test.describe('team draft ring audit (@cicd)', () => {
       await prepareLayoutProbe(page);
       await markTopDialog(page);
       await expectNoClippedRings(page, vp, 'completed-full-draft');
+    });
+
+    test(`draft reset summary at ${vp}`, async ({ page }) => {
+      test.setTimeout(90_000);
+      const ctx = page.context();
+      const t = await resetTimerTournament(ctx, RESET_KEY);
+      // A played team with no captain is kept out of the redraft.
+      const cleared = await patchWithCsrf(
+        ctx,
+        `${API_URL}/teams/${t.teams[0].pk}/`,
+        { captain_id: null },
+      );
+      expect(cleared.ok(), await cleared.text()).toBe(true);
+      await page.setViewportSize(SIZES[vp]);
+      await openDraftModal(page, t.pk);
+      await page
+        .locator('[role=dialog] button:has(svg.lucide-shield-alert):visible')
+        .first()
+        .click();
+      await page.getByTestId('restart-draft-option').click();
+      await page.getByTestId('restart-draft-confirm').click();
+      await page.getByTestId('draft-force-reset-confirm').click();
+      const summary = page.getByTestId('draft-reset-summary');
+      await expect(summary.getByTestId('draft-reset-team')).not.toHaveCount(0);
+      await prepareLayoutProbe(page);
+      await markTopDialog(page);
+      await expectNoClippedRings(page, vp, 'draft-reset-summary');
     });
 
     test(`reserve draining at ${vp}`, async ({ page, browser }) => {
