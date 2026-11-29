@@ -107,14 +107,15 @@ const exclusions = JSON.parse(
   fs.readFileSync(path.join(frontend, EXCLUSIONS_REL), 'utf8'),
 );
 const errors = [];
-const used = new Set();
+// An entry covers a whole file, or only the tests in `titles` ("Describe › test").
+const usedTitles = exclusions.map(() => new Set());
 const missing = new Map();
 for (const t of uncovered) {
   const i = exclusions.findIndex(
-    (e) => e.file === t.file && (e.title === undefined || e.title === t.title),
+    (e) => e.file === t.file && (!e.titles || e.titles.includes(t.title)),
   );
   if (i >= 0) {
-    used.add(i);
+    usedTitles[i].add(t.title);
     continue;
   }
   const titles = missing.get(t.file) ?? new Set();
@@ -127,11 +128,18 @@ for (const [file, titles] of [...missing].sort()) {
 exclusions.forEach((e, i) => {
   if (!e.reason?.trim()) {
     errors.push(`${EXCLUSIONS_REL}: entry for ${e.file} has no reason`);
-  } else if (!used.has(i)) {
-    // A warning, so a PR that tags an excluded spec does not break another branch.
+    return;
+  }
+  // Warnings, so a PR that tags an excluded spec does not break another branch.
+  const stale = e.titles
+    ? e.titles.filter((title) => !usedTitles[i].has(title))
+    : usedTitles[i].size
+      ? []
+      : [null];
+  for (const title of stale) {
     console.warn(
       `warning: ${EXCLUSIONS_REL}: ${e.file}${
-        e.title ? ` › ${e.title}` : ''
+        title ? ` › ${title}` : ''
       } excludes nothing CI skips; remove it`,
     );
   }
