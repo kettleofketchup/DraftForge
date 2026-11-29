@@ -73,6 +73,12 @@ export default defineConfig({
         '**/test-results/**',
         '**/.playwright/**',
       ],
+      // Chokidar drops a second `change` for a file within 50ms of the first
+      // (no trailing emit), so an edit and a quick revert or `git checkout`
+      // leaves the first edit's transform cached until the next change.
+      // Waiting for the file to settle bypasses that throttle, at ~100ms of
+      // extra HMR latency.
+      awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 20 },
     },
     // HMR goes through nginx on the stack's published HTTPS port, not Vite's 3000.
     hmr: {
