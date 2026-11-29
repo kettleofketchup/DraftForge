@@ -6,6 +6,7 @@ set positional-arguments
 
 root := clean(source_directory() / "..")
 python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
+container_access := quote(root / "scripts/container-access.sh")
 compose := quote(root / "scripts/in-env.sh") + " - . " + quote(python) + " -m scripts.slots --root " + quote(root) + " compose --stack prod"
 
 [group('prod')]
@@ -14,6 +15,7 @@ up:
     set -euo pipefail
     media_dir={{quote(root / "backend/media")}}
     mkdir -p "$media_dir"
+    {{container_access}} dir "$media_dir"
     if [[ "$(stat -c %u "$media_dir")" != 1000 ]]; then
         echo "WARNING: run sudo chown 1000:1000 ${media_dir} (backend runs as uid 1000)" >&2
     fi

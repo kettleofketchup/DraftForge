@@ -3,6 +3,7 @@
 # the backend.
 #
 #   scripts/container-access.sh db <db-file>...  a SQLite DB, its WAL/SHM sidecars and their directory
+#   scripts/container-access.sh dir <dir>        a directory tree such as backend/media; skipped when missing
 #
 # Under a rootless engine (podman, rootless Docker) container uid 1000 is a
 # subuid on the host, so a file the host user creates or copies in is read-only
@@ -14,11 +15,15 @@
 # DF_CONTAINER_HOST_UID overrides the detected host uid; empty skips the grant.
 set -euo pipefail
 
-usage="usage: container-access.sh db <db-file>..."
+usage="usage: container-access.sh db <db-file>... | dir <dir>"
 mode=${1:?$usage}
 shift
-(( $# )) || { echo "$usage" >&2; exit 2; }
-[[ $mode == db ]] || { echo "$usage" >&2; exit 2; }
+case "$mode:$#" in
+    db:0 | dir:0) echo "$usage" >&2; exit 2 ;;
+    db:*) ;;
+    dir:1) [[ -d $1 ]] || exit 0 ;;
+    *) echo "$usage" >&2; exit 2 ;;
+esac
 container_uid=${DF_CONTAINER_UID:-1000}
 
 # Print the host uid that container_uid maps to, or nothing when it is not remapped.
@@ -50,6 +55,12 @@ fi
 
 dirs=()
 files=()
+if [[ $mode == dir ]]; then
+    me=$(id -u)
+    while IFS= read -r -d '' p; do dirs+=("$p"); done < <(find "$1" -user "$me" -type d -print0 2>/dev/null)
+    while IFS= read -r -d '' p; do files+=("$p"); done < <(find "$1" -user "$me" -type f -print0 2>/dev/null)
+    set --
+fi
 for db in "$@"; do
     dir=$(dirname -- "$db")
     [[ -O $dir && " ${dirs[*]} " != *" $dir "* ]] && dirs+=("$dir")

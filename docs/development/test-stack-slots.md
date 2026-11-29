@@ -78,7 +78,11 @@ the DB and its `-wal`/`-shm` sidecars (mask `rw`) and `rwx` on `backend/` itself
 - test and dev DBs: `db::touch-dbs`, so every `db::migrate::*`, `dev::debug` and `dev::mac`
 - dev DB: `dev::up`
 
-No manual `setfacl` or restart is needed for the backend. With rootful Docker (CI) the script does nothing; without `setfacl`
+The same recipes that start a stack (`test::up`/`upd`/`setup`, `dev::debug`/`mac`/`up`,
+`dev::release`, `prod::up`) run `scripts/container-access.sh dir backend/media`, which
+grants `rwx`/`rw` on the host-owned entries under `backend/media` (skipped when it does
+not exist; the backend then creates it). No manual `setfacl` or restart is needed for the
+backend. With rootful Docker (CI) the script does nothing; without `setfacl`
 it warns. `DF_CONTAINER_HOST_UID` overrides the detected uid (empty skips the grant).
 
 Read verbs (`ps`, `logs`, `top`, `exec`, `restart`, `down`, `stop`, Playwright tasks)

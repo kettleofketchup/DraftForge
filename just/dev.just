@@ -11,17 +11,21 @@ slots := quote(python) + " -m scripts.slots --root " + quote(root)
 db_dir := env("DF_DB_DIR", root / "backend")
 compose := in_env + " - . " + slots + " compose --stack dev"
 container_access := quote(root / "scripts/container-access.sh")
+# The slot guard tests point this at a temp dir
+media_dir := env("DF_MEDIA_DIR", root / "backend/media")
 
 # Migrate the dev DB, then start the dev stack in the foreground (hot reload)
 [group('dev')]
 debug:
     {{just}} db::migrate::dev
+    {{container_access}} dir {{quote(media_dir)}}
     {{in_env}} dev . {{slots}} compose --stack dev --ansi always up --no-attach nginx --remove-orphans
 
 # Same as debug with the Apple Silicon compose file
 [group('dev')]
 mac:
     {{just}} db::migrate::dev
+    {{container_access}} dir {{quote(media_dir)}}
     {{in_env}} dev . {{slots}} compose --stack dev-m1 --ansi always up --no-attach nginx --remove-orphans
 
 # Start the dev stack, sync users, tournaments and Steam stats from production, then follow logs (--no-sync: just start it)
@@ -38,6 +42,7 @@ up *args:
         esac
     done
     {{container_access}} db {{quote(db_dir / "dev.db.sqlite3")}}
+    {{container_access}} dir {{quote(media_dir)}}
     if [[ "$sync" != true ]]; then
         exec {{compose}} up --remove-orphans
     fi
@@ -186,6 +191,7 @@ release:
     fi
     media_dir={{quote(root / "backend/media")}}
     mkdir -p "$media_dir"
+    {{container_access}} dir "$media_dir"
     if [[ "$(stat -c %u "$media_dir")" != 1000 ]]; then
         echo "WARNING: run sudo chown 1000:1000 ${media_dir} (backend runs as uid 1000)" >&2
     fi

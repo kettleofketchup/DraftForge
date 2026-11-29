@@ -47,9 +47,11 @@ def _docker_stub(bin_dir: Path, security: str) -> None:
     _stub(bin_dir, "docker", f"[[ $1 == info ]] && echo '{security}'\n")
 
 
-def _run(env: dict[str, str], db: Path) -> subprocess.CompletedProcess[str]:
+def _run(
+    env: dict[str, str], db: Path, mode: str = "db"
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(SCRIPT), "db", str(db)], env=env, capture_output=True, text=True
+        [str(SCRIPT), mode, str(db)], env=env, capture_output=True, text=True
     )
 
 
@@ -175,3 +177,62 @@ def test_real_acl_gives_the_uid_write_and_a_rw_mask(tmp_path: Path) -> None:
         [getfacl, "-cp", str(db_dir)], capture_output=True, text=True, check=True
     ).stdout.splitlines()
     assert f"user:{uid}:rwx" in dir_acl
+
+
+def test_dir_mode_grants_owned_entries_below_the_dir_only(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    bin_dir, db_dir, env = host
+    for tool in ("find",):
+        found = shutil.which(tool)
+        assert found
+        (bin_dir / tool).symlink_to(found)
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    media = db_dir / "media"
+    (media / "mmr_requests").mkdir(parents=True)
+    (media / "mmr_requests" / "a.png").write_bytes(b"")
+    result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, media, "dir")
+    assert result.returncode == 0, result.stderr
+    assert log.read_text().splitlines() == [
+        f"-m u:4242:rwx -- {media} {media / 'mmr_requests'}",
+        f"-m u:4242:rw-,m::rw- -- {media / 'mmr_requests' / 'a.png'}",
+    ]
+
+
+def test_dir_mode_skips_a_missing_dir(
+    host: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    bin_dir, db_dir, env = host
+    log = tmp_path / "setfacl"
+    _setfacl_stub(bin_dir, log)
+    result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, db_dir / "media", "dir")
+    assert result.returncode == 0, result.stderr
+    assert not log.exists()
+
+
+@pytest.mark.parametrize("argv", [[], ["db"], ["dir"], ["dir", "a", "b"], ["x", "a"]])
+def test_bad_usage_exits_2(argv: list[str]) -> None:
+    result = subprocess.run([str(SCRIPT), *argv], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "usage" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("setfacl") is None, reason="setfacl not installed")
+def test_real_dir_mode_gives_the_uid_write_on_the_tree(tmp_path: Path) -> None:
+    getfacl = shutil.which("getfacl")
+    assert getfacl
+    media = tmp_path / "backend" / "media"
+    (media / "sub").mkdir(parents=True)
+    (media / "sub" / "a.png").write_bytes(b"")
+    result = _run({**os.environ, "DF_CONTAINER_HOST_UID": "4242"}, media, "dir")
+    assert result.returncode == 0, result.stderr
+
+    def acl(p: Path) -> list[str]:
+        return subprocess.run(
+            [getfacl, "-cp", str(p)], capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+
+    assert "user:4242:rwx" in acl(media) and "user:4242:rwx" in acl(media / "sub")
+    assert "user:4242:rw-" in acl(media / "sub" / "a.png")
+    assert not any(line.startswith("user:4242") for line in acl(media.parent))

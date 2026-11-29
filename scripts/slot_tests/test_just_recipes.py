@@ -155,6 +155,7 @@ def run(tmp_path: Path) -> Runner:
         "DF_TEST_LIMITS": "0",
         # Keep container-access.sh off the real engine and setfacl.
         "DF_CONTAINER_HOST_UID": "",
+        "DF_MEDIA_DIR": str(tmp_path / "media"),
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
     }
     for key in (
@@ -622,6 +623,30 @@ def test_dev_up_grants_the_dev_db_before_starting(run: Runner, tmp_path: Path) -
         f"-m u:4242:rwx -- {db_dir}",
         f"-m u:4242:rw-,m::rw- -- {db_dir / 'dev.db.sqlite3'}",
     ]
+
+
+@pytest.mark.parametrize(
+    ("recipe", "args"),
+    [
+        ("test::upd", ()),
+        ("test::up", ()),
+        ("dev::debug", ()),
+        ("dev::mac", ()),
+        ("dev::up", ("--no-sync",)),
+    ],
+)
+def test_stack_starts_grant_the_media_dir(
+    run: Runner, tmp_path: Path, recipe: str, args: tuple[str, ...]
+) -> None:
+    media = Path(run.env["DF_MEDIA_DIR"])
+    (media / "mmr_requests").mkdir(parents=True)
+    (media / "mmr_requests" / "a.png").write_bytes(b"")
+    log = _setfacl_stub(tmp_path)
+    result = run(recipe, *args, DF_CONTAINER_HOST_UID="4242")
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text().splitlines()
+    assert f"-m u:4242:rwx -- {media} {media / 'mmr_requests'}" in calls
+    assert f"-m u:4242:rw-,m::rw- -- {media / 'mmr_requests' / 'a.png'}" in calls
 
 
 def test_test_populate_all_is_a_fresh_populate(run: Runner) -> None:

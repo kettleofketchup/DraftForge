@@ -16,6 +16,8 @@ test_db := env("DF_TEST_DB_FILE", root / "backend/test.db.sqlite3")
 backend_env := env("DF_BACKEND_ENV_FILE", root / "backend/.env")
 limits := quote(root / "scripts/test-limits.sh")
 container_access := quote(root / "scripts/container-access.sh")
+# The slot guard tests point this at a temp dir
+media_dir := env("DF_MEDIA_DIR", root / "backend/media")
 
 mod pw 'pw.just'
 mod backend 'backend.just'
@@ -39,12 +41,14 @@ ensure-db:
 # Start this worktree's test stack in the foreground
 [group('test')]
 up: ensure-db
+    {{container_access}} dir {{quote(media_dir)}}
     {{limits}} apply
     {{compose}} up --remove-orphans
 
 # Start this worktree's test stack detached
 [group('test')]
 upd: ensure-db
+    {{container_access}} dir {{quote(media_dir)}}
     {{limits}} apply
     {{compose}} up -d --remove-orphans
 
@@ -144,6 +148,7 @@ setup:
         {{in_env}} test . {{slots}} compose down --remove-orphans || echo "warning: stopping the test stack failed; continuing" >&2
     }
     start_stack() {
+        {{container_access}} dir {{quote(media_dir)}}
         {{in_env}} test . {{slots}} compose down
         {{in_env}} test . {{slots}} compose --ansi always up -d
     }
