@@ -10,9 +10,11 @@ export const brandGradient =
 export const brandLabelOnGradient =
   '[text-shadow:_0_1px_0_rgba(0,0,0,0.85),_0_2px_3px_rgba(0,0,0,0.5),_0_0_10px_var(--glow-cyan)] [&_svg]:text-white [&_svg]:drop-shadow-[0_1px_0_rgba(0,0,0,0.65)]';
 
-// Brand secondary - supporting/contextual actions (subtle gradient + visible ring)
+// Brand secondary - supporting/contextual actions (subtle gradient + visible ring).
+// Control outlines use inset-ring: an outer ring-1 paints outside the box and any
+// overflow/scroll container clips it where the control touches the edge.
 export const brandSecondary =
-  'bg-gradient-to-r from-selection/30 to-accent/25 ring-1 ring-primary/70 text-foreground hover:from-selection/40 hover:to-accent/40';
+  'bg-gradient-to-r from-selection/30 to-accent/25 inset-ring inset-ring-primary/70 text-foreground hover:from-selection/40 hover:to-accent/40';
 
 // Brand surface background - subtle purple gradient overlay matching homepage.
 // Defined as --brand-bg in :root (app.css). Uses arbitrary property [background-image:...]
@@ -47,7 +49,7 @@ export const brandWarningBg = '[background-image:var(--brand-warning-bg)]';
 // the parent dialog's gradient — works on both lighter (success/emerald)
 // and darker (destructive/red) surfaces. Compose via the caller's className
 // so the inner component (e.g. <UserStrip>) merges via cn() / tailwind-merge.
-export const brandDialogPanel = 'bg-black/40 ring-1 ring-white/10';
+export const brandDialogPanel = 'bg-black/40 inset-ring inset-ring-white/10';
 
 // Brand body text on colored surfaces — tonal harmony per variant. Each
 // constant is a near-white tinted toward its surface's hue family, with a
@@ -111,7 +113,7 @@ export const buttonDisabled =
 // Disabled brand-gradient buttons: drop the gradient for a muted surface so the
 // label stays legible instead of dark text on violet.
 export const brandGradientDisabled =
-  'disabled:bg-none disabled:bg-base-200 disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-border disabled:[text-shadow:none] disabled:[&_svg]:text-muted-foreground disabled:[&_svg]:drop-shadow-none';
+  'disabled:bg-none disabled:bg-base-200 disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none disabled:inset-ring disabled:inset-ring-border disabled:[text-shadow:none] disabled:[&_svg]:text-muted-foreground disabled:[&_svg]:drop-shadow-none';
 
 // Icon styling to ensure icons inherit text color
 const iconWhite =
