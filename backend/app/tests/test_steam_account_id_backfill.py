@@ -15,8 +15,12 @@ except ImportError as _import_error:  # pragma: no cover
 STEAM_ID_64_BASE = 76561197960265728
 
 
-class SteamAccountIdBackfillMigrationTest(MigratorTestCase):
-    """app 0114: profile Friend IDs move onto empty CustomUser.steam_account_id."""
+class SteamAccountIdBackfillMigrationBase(MigratorTestCase):
+    """app 0114: profile Friend IDs move onto empty CustomUser.steam_account_id.
+
+    One test per subclass: --parallel runs a class on one worker, and each test
+    migrates the whole schema (~40s).
+    """
 
     migrate_from = [
         ("app", "0113_widen_steam_account_id"),
@@ -89,6 +93,8 @@ class SteamAccountIdBackfillMigrationTest(MigratorTestCase):
         )
         return {name: stored[pk] for name, pk in self.ids.items()}
 
+
+class SteamAccountIdBackfillMigrationTest(SteamAccountIdBackfillMigrationBase):
     def test_backfill(self) -> None:
         self.assertEqual(
             self._account_ids(),
@@ -109,6 +115,8 @@ class SteamAccountIdBackfillMigrationTest(MigratorTestCase):
             4242 + STEAM_ID_64_BASE,
         )
 
+
+class SteamAccountIdBackfillRerunTest(SteamAccountIdBackfillMigrationBase):
     def test_rerun_is_idempotent_and_logs_skips(self) -> None:
         before = self._account_ids()
         migration = importlib.import_module(
