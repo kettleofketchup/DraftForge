@@ -1059,7 +1059,8 @@ def reap_project(
             (registry / f"slot-{n}").unlink(missing_ok=True)
 
 
-STALE_HOURS_DEFAULT: Final = 12.0
+STALE_HOURS_DEFAULT: Final = 4.0
+DONE_STALE_HOURS_DEFAULT: Final = 1.0
 TEST_STACK_FILES: Final = frozenset(
     {
         "docker-compose.test.yaml",
@@ -1070,17 +1071,28 @@ TEST_STACK_FILES: Final = frozenset(
 )
 
 
-def stale_after_s() -> float:
-    raw = os.environ.get("DF_SLOT_STALE_HOURS", "")
+def _hours_env(name: str, default_hours: float) -> float:
+    raw = os.environ.get(name, "")
     if not raw:
-        return STALE_HOURS_DEFAULT * 3600
+        return default_hours * 3600
     try:
         hours = float(raw)
     except ValueError as exc:
-        raise SlotError(f"DF_SLOT_STALE_HOURS={raw!r} is not a number") from exc
+        raise SlotError(f"{name}={raw!r} is not a number") from exc
     if hours <= 0:
-        raise SlotError(f"DF_SLOT_STALE_HOURS={raw!r} must be positive")
+        raise SlotError(f"{name}={raw!r} must be positive")
     return hours * 3600
+
+
+def stale_after_s() -> float:
+    return _hours_env("DF_SLOT_STALE_HOURS", STALE_HOURS_DEFAULT)
+
+
+def done_stale_after_s() -> float:
+    return min(
+        _hours_env("DF_SLOT_DONE_STALE_HOURS", DONE_STALE_HOURS_DEFAULT),
+        stale_after_s(),
+    )
 
 
 @dataclass(frozen=True)

@@ -11,6 +11,7 @@ from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
     SLOT_FILE_REL,
     SlotError,
+    done_stale_after_s,
     ensure_slot,
     parse_ts,
     reap_stale,
@@ -31,10 +32,10 @@ def _sweep(h: FakeHost, root: Path) -> list[int]:
     return [a.slot for a in reap_stale(root, h)]
 
 
-def test_threshold_defaults_to_12h_and_reads_env(
+def test_threshold_defaults_to_4h_and_reads_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert stale_after_s() == 12 * H
+    assert stale_after_s() == 4 * H
     monkeypatch.setenv("DF_SLOT_STALE_HOURS", "1.5")
     assert stale_after_s() == 1.5 * H
     for bad in ["x", "0", "-2"]:
@@ -43,20 +44,45 @@ def test_threshold_defaults_to_12h_and_reads_env(
             stale_after_s()
 
 
-def test_reservation_exactly_12h_old_is_kept(
+def test_done_threshold_defaults_to_1h_and_reads_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert done_stale_after_s() == 1 * H
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "0.25")
+    assert done_stale_after_s() == 0.25 * H
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "")
+    assert done_stale_after_s() == 1 * H
+    for bad in ["x", "0", "-1"]:
+        monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", bad)
+        with pytest.raises(SlotError, match="DF_SLOT_DONE_STALE_HOURS"):
+            done_stale_after_s()
+
+
+def test_done_threshold_is_clamped_to_stale(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DF_SLOT_STALE_HOURS", "0.5")
+    monkeypatch.setenv("DF_SLOT_DONE_STALE_HOURS", "2")
+    assert done_stale_after_s() == 0.5 * H
+
+
+def test_empty_stale_env_is_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DF_SLOT_STALE_HOURS", "")
+    assert stale_after_s() == 4 * H
+
+
+def test_reservation_exactly_4h_old_is_kept(
     fake_host: FakeHost, make_worktree: MakeWt
 ) -> None:
     me, other = make_worktree("me"), make_worktree("other")
-    reserve(_reg(fake_host), 3, other, "t", int(NOW - 12 * H))
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4 * H))
     assert _sweep(fake_host, me) == []
     assert (_reg(fake_host) / "slot-3").exists()
 
 
-def test_reservation_just_over_12h_is_reaped(
+def test_reservation_just_over_4h_is_reaped(
     fake_host: FakeHost, make_worktree: MakeWt
 ) -> None:
     me, other = make_worktree("me"), make_worktree("other")
-    reserve(_reg(fake_host), 3, other, "t", int(NOW - 12 * H - 1))
+    reserve(_reg(fake_host), 3, other, "t", int(NOW - 4 * H - 1))
     assert _sweep(fake_host, me) == [3]
     assert not (_reg(fake_host) / "slot-3").exists()
     assert fake_host.compose_calls == []
@@ -88,7 +114,7 @@ def test_recently_started_container_protects_slot(
     me, other = make_worktree("me"), make_worktree("other")
     reserve(_reg(fake_host), 3, other, "t", int(NOW - 48 * H))
     fake_host.projects["df-s3"] = [owner(project="df-s3", wd=other)]
-    fake_host.container_active["df-s3"] = NOW - 11 * H
+    fake_host.container_active["df-s3"] = NOW - 3 * H
     assert _sweep(fake_host, me) == []
     assert fake_host.compose_calls == []
     assert (_reg(fake_host) / "slot-3").exists()
@@ -147,7 +173,7 @@ def test_slot0_active_stack_is_never_reaped(
     me, other = make_worktree("me"), make_worktree("other")
     reserve(_reg(fake_host), 0, other, "t", int(NOW - 48 * H))
     fake_host.projects["df"] = [owner(wd=other)]
-    fake_host.container_active["df"] = NOW - 5 * H
+    fake_host.container_active["df"] = NOW - 3 * H
     assert _sweep(fake_host, me) == []
     assert fake_host.compose_calls == []
 
@@ -207,7 +233,7 @@ def test_notice_names_slot_owner_idle_time_and_source(
     err = capsys.readouterr().err
     assert "auto-reaped slot 3 (df-s3)" in err
     assert f"owner {other}" in err
-    assert "idle 20.0h > 12h" in err
+    assert "idle 20.0h > 4h (last activity:" in err
     assert "last activity: containers" in err
     assert "1 container(s) and volumes removed" in err
 
@@ -261,7 +287,7 @@ def test_cli_reap_stale(
     err = capsys.readouterr().err
     assert "auto-reaped slot 3" in err and "slot 4" not in err
     assert slots.main(["--root", str(root), "reap", "--stale"]) == 0
-    assert "no slot idle longer than 12h" in capsys.readouterr().err
+    assert "no slot idle longer than 4h" in capsys.readouterr().err
 
 
 def test_cli_reap_needs_exactly_one_target(
