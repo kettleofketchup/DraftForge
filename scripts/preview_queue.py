@@ -61,6 +61,7 @@ OUTSIDE_COMMITS = (
     "success",
     "No preview: a commit on this head is not by a preview author",
 )
+INELIGIBLE: frozenset[tuple[str, str]] = frozenset({DRAFT, NOT_ELIGIBLE, OUTSIDE_COMMITS})
 # GitHub's committer for commits made in the web UI (merges, suggestions).
 WEB_FLOW = "web-flow"
 # GET /pulls/{n}/commits returns at most this many; a longer PR cannot be checked.
@@ -155,8 +156,10 @@ def commits_outside(commits: list[tuple[str, str, bool]], authors: frozenset[str
 
 
 def _first_seen(pr: PR) -> datetime | None:
-    """Earliest preview-queue status on the head: roughly when it was pushed."""
-    return min((t for t, _s, _d in pr.queue_statuses), default=None)
+    """Earliest preview-queue status on the head since it was last ineligible."""
+    reset = max((t for t, s, d in pr.queue_statuses if (s, d) in INELIGIBLE), default=None)
+    return min((t for t, _s, _d in pr.queue_statuses if reset is None or t > reset),
+               default=None)
 
 
 def _current_status(pr: PR) -> tuple[str, str] | None:

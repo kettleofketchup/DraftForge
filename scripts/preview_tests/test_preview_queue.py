@@ -110,6 +110,10 @@ def fresh_queue(hours=1):
     return ((NOW - timedelta(hours=hours), "success", "Queued for a preview slot (position 9 of 9)"),)
 
 
+def queue_at(hours: float, status: tuple[str, str]) -> tuple[datetime, str, str]:
+    return (NOW - timedelta(hours=hours), *status)
+
+
 class TagFor(unittest.TestCase):
     def test_tag_for(self):
         self.assertEqual(tag_for(42, "abcdef0123456789"), "pr-42-abcdef0")
@@ -232,9 +236,69 @@ class Drafts(unittest.TestCase):
         self.assertEqual(status_of(p, 1), DRAFT)
         self.assertIsNone(status_of(p, 2))
 
-    def test_ready_draft_is_queued_again(self):
-        p = run([mk(1, draft=False)], cap=1)
+    def test_ready_ex_draft_built_head_is_granted(self):
+        ex = mk(3, queue=(queue_at(24 * 10, HELD), queue_at(24 * 9, DRAFT)))
+        holder = mk(1, labelled=True, queue=fresh_queue())
+        later = mk(4, created=ex.created_at + timedelta(hours=1))
+        p = run([ex, holder, later], cap=1)
+        self.assertEqual(status_of(p, 3), queued(1, 2))
+        self.assertEqual(status_of(p, 4), queued(2, 2))
+        p = run([ex], cap=1)
+        self.assertEqual(p.add, [3])
+        self.assertEqual(status_of(p, 3), HELD)
+        ex2 = mk(1, queue=(queue_at(24 * 10, DRAFT),))
+        later2 = mk(2, created=ex2.created_at + timedelta(hours=1))
+        p = run([ex2, later2], cap=1)
         self.assertEqual(p.add, [1])
+        self.assertEqual(status_of(p, 2), queued(1, 1))
+
+    def test_ready_ex_draft_unbuilt_head_waits_not_no_build(self):
+        p = run([mk(1, built=False, queue=(queue_at(3, DRAFT),))])
+        self.assertEqual(status_of(p, 1), WAITING_IMAGES)
+
+    def test_ex_draft_no_build_after_grace_since_ready(self):
+        pr = mk(1, built=False, queue=(queue_at(5, DRAFT), queue_at(3, WAITING_IMAGES)))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), NO_BUILD)
+
+    def test_idle_holder_after_ready_counts_from_ready(self):
+        holder = mk(1, labelled=True, queue=(queue_at(24 * 10, DRAFT), queue_at(1, HELD)))
+        p = run([holder, mk(2, queue=fresh_queue())], cap=1)
+        self.assertEqual(p.remove, [])
+        self.assertEqual(status_of(p, 2), queued(1, 1))
+
+    def test_ready_after_not_eligible_during_draft_waits_not_no_build(self):
+        pr = mk(1, built=False,
+                queue=(queue_at(24 * 10, DRAFT), queue_at(3, NOT_ELIGIBLE)))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), WAITING_IMAGES)
+        self.assertIsNone(preview_queue._first_seen(pr))
+
+    def test_ready_ex_draft_failed_head_shows_images_failed(self):
+        pr = mk(1, built=False, images=("failure", tag_for(1, sha(1))),
+                queue=(queue_at(1, DRAFT),))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), IMAGES_FAILED)
+
+    def test_leaving_not_eligible_restarts_timers(self):
+        pr = mk(1, built=False,
+                queue=(queue_at(24 * 10, HELD), queue_at(3, NOT_ELIGIBLE)))
+        p = run([pr])
+        self.assertEqual(status_of(p, 1), WAITING_IMAGES)
+
+    def test_outside_commits_status_resets_first_seen(self):
+        pr = mk(1, queue=(queue_at(24 * 10, HELD), queue_at(5, OUTSIDE), queue_at(2, HELD)))
+        self.assertEqual(preview_queue._first_seen(pr), NOW - timedelta(hours=2))
+        plain = mk(1, queue=(queue_at(5, HELD), queue_at(2, HELD)))
+        self.assertEqual(preview_queue._first_seen(plain), NOW - timedelta(hours=5))
+
+    def test_failed_holder_eviction_uses_reset_age(self):
+        a = mk(1, labelled=True, mergeable=False,
+               queue=(queue_at(240, HELD), queue_at(200, DRAFT), queue_at(1, HELD)))
+        b = mk(2, labelled=True, mergeable=False, queue=(queue_at(48, HELD),))
+        p = run([a, b, mk(3)], cap=2)
+        self.assertEqual(p.remove, [2])
+        self.assertEqual(p.add, [3])
 
 
 class OutsideCommits(unittest.TestCase):
