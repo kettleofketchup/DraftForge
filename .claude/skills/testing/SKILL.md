@@ -14,6 +14,7 @@ To verify current state, read the source files referenced in each section.
 
 1. **Always use `data-testid` selectors** in Playwright tests and demos. Never use `getByLabel`, `getByText`, or `getByRole('combobox')` for element interaction. See [playwright-fixtures.md](references/playwright-fixtures.md) for the full policy and exceptions.
 2. **Use `postWithCsrf`/`patchWithCsrf`** for all POST/PATCH calls to DRF ViewSet endpoints (not test endpoints). See [playwright-fixtures.md](references/playwright-fixtures.md) for CSRF handling.
+3. **Every e2e test is either in CI or excluded with a reason.** CI runs Playwright with `--grep @cicd` (`just test::pw::cicd-*`). Tag a test `@cicd` (in its title or its `describe` title, e.g. `test.describe('League tabs (@cicd)', ...)`) when it covers a feature no other CI-run spec, Vitest or backend test covers. Otherwise (slow and largely redundant, visual-only, manual) add it to `frontend/tests/playwright/cicd-exclusions.json` with a `reason` naming what covers it instead; an entry with `titles` ("Describe › test") excludes only those tests. `just test::pw::cicd-coverage` (Unit tests CI job) fails on any e2e test that is in neither; statically skipped tests (`test.skip`, `describe.skip`) are ignored.
 
 ## Architecture Overview
 
@@ -74,7 +75,7 @@ Every worktree runs its own test stack in a slot: slot 0 is project `df` on
 - Use `just test::compose <args>` for any compose command, never raw `docker compose` or `docker exec <name>`.
 - Slots N ≥ 1 run without the Discord bot, celery beat and real Discord/Steam tokens unless `just test::background on`.
 - `just test::slot-reap`, `just test::slot-claim` and `just test::slot-release --slot N` need no user approval. Before using one on another worktree's slot, verify no agent is working in or testing against it (owner worktree activity, the project's containers and logs, test processes with that cwd, peer Claude sessions). If in doubt, don't touch it.
-- Slots idle more than 12h are reaped automatically on the next allocation; `just test::slot-reap --stale` does it now.
+- Slots idle more than 4h (1h when the owner's PR is merged/closed or its worktree is gone) are reaped automatically on the next allocation; `just test::slot-reap --stale` does it now, and the opt-in `just test::reaper install` timer does it every 30 min.
 - The dota-lobby specs drive a simulated dota_lobby, the profile-gated `dota-lobby` service: `just test::dota-lobby up` (image and pinned release tag in [test-stack-slots.md](references/test-stack-slots.md)). Without it, the specs that need it skip (03 uses a seeded lobby row instead); with it running, `just test::pw::dota-lobby` fails rather than skips if it never becomes available.
 
 Commands, externals policy and troubleshooting: [test-stack-slots.md](references/test-stack-slots.md).

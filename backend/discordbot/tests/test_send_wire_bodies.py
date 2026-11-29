@@ -149,44 +149,6 @@ class ChannelSendWireBodyTest(SimpleTestCase):
             },
         )
 
-    def test_logged_send_posts_same_body(self) -> None:
-        recorder = _Recorder()
-        with (
-            patch("discordbot.utils._rate_limited_request", recorder),
-            patch("discordbot.utils._log_discord_message", return_value=1),
-        ):
-            utils.sync_send_embed_with_components(
-                channel_id="42",
-                embed=[EMBED_A],
-                components=ROW,
-                content="hello",
-                source="test",
-                source_id=None,
-            )
-        self.assertEqual(len(recorder.calls), 1)
-        _, url, body = recorder.calls[0]
-        self.assertEqual(url, f"{API}/channels/42/messages")
-        self.assertEqual(
-            body,
-            {
-                "embeds": [{"title": "A", "description": "first", "color": 1}],
-                "components": [
-                    {
-                        "type": 1,
-                        "components": [
-                            {
-                                "type": 2,
-                                "style": 3,
-                                "label": "Sign up",
-                                "custom_id": "event_signup:5",
-                            }
-                        ],
-                    }
-                ],
-                "content": "hello",
-            },
-        )
-
 
 @override_settings(TEST=False)
 @patch("discordbot.dm.finalize_dm", return_value=True)

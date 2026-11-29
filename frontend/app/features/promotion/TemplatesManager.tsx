@@ -23,6 +23,7 @@ import { Textarea } from '~/components/ui/textarea';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { getLogger } from '~/lib/logger';
 import { reportPromoError } from './feedback';
 import {
@@ -78,6 +79,7 @@ export function TemplatesManager({
   const remove = useDeletePromoTemplate(orgId, access);
   const [editing, setEditing] = useState<PromoTemplate | 'new' | null>(null);
   const [deleting, setDeleting] = useState<PromoTemplate | null>(null);
+  const deleteOpener = useDialogOpener(deleting != null);
   const placeholderEvent = useMemo(fallbackEvent, []);
 
   if (!access.settled || !access.canManageTemplates) return null;
@@ -169,6 +171,7 @@ export function TemplatesManager({
               <DestructiveButton
                 type="button"
                 size="sm"
+                {...deleteOpener(deleting?.id === template.id)}
                 onClick={() => setDeleting(template)}
                 data-testid={`promo-template-delete-${template.id}`}
               >

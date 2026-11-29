@@ -1,1 +1,0 @@
-- In Match Details, the two Set Winner buttons wrap long captain names instead of running past the edge of the dialog on phones, so the second button and its focus ring stay visible. The Dotabuff and OpenDota buttons in the Dota match stats keep their full focus ring.

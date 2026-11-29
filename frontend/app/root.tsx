@@ -30,7 +30,10 @@ import type { Route } from './+types/root';
 import './app.css';
 import ResponsiveAppBar from './components/navbar/navbar';
 import { ActiveDraftBanner } from './components/teamdraft/ActiveDraftBanner';
-import { FloatingDraftIndicator } from './components/teamdraft/FloatingDraftIndicator';
+import {
+  FloatingDraftIndicator,
+  FloatingDraftSpacer,
+} from './components/teamdraft/FloatingDraftIndicator';
 import './i18n/types';
 
 const log = getLogger('root');
@@ -136,6 +139,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 ) : (
                   <ScrollArea id="outlet_root" className="flex-grow h-0">
                     {children}
+                    <FloatingDraftSpacer />
                   </ScrollArea>
                 )}
               </div>
