@@ -32,7 +32,7 @@ class AppConfig(AppConfig):
 
         Schema-change migrations that need to wipe a specific model's
         cache should call `invalidate_model(Model)` from inside the
-        migration (see e.g. `discordbot/migrations/0009_*`).
+        migration (`discordbot/migrations/0009_*` at tag 0.24.0 is an example).
         """
         if os.environ.get("DISABLE_CACHE", "false").lower() == "true":
             return

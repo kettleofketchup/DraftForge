@@ -35,6 +35,11 @@ The cluster side (ARC runners, BuildKit, Zot) lives in the home GitOps repo:
 | `record-demos`, docs, helm-chart | GitHub | Write permissions, or not on the PR path |
 | `issue-labeler` | GitHub | `issues` events; the runner's hook refuses anything but `pull_request` |
 
+`preview-images/build` is skipped for draft PRs and runs again when the PR is marked
+ready for review. A `pull_request` run uses the workflow file from the PR's merge ref,
+so a PR stops building as a draft only once that ref (base included) contains the
+skip. Stacked PRs on an older feature base keep building until their base merges `main`.
+
 ## Two lanes
 
 The home cluster runs two ARC scale sets, one per label:
