@@ -56,7 +56,8 @@ or `just test::slot`) picks a slot, in this order:
 3. the lowest free slot: no live reservation, no foreign containers, ports free.
 
 Before steps 2 and 3, allocation reaps every other worktree's slot (0 included) whose
-**last activity is older than 12 hours** (see [Auto-reap](#auto-reap)).
+**last activity is older than 4 hours**, or 1 hour when its owner's work is done
+(see [Auto-reap](#auto-reap)).
 
 If no slot is free after that, an N ≥ 1 reservation with **zero containers** and a
 lease older than **7 days** is reclaimed (oldest first).
@@ -91,6 +92,7 @@ container); see [Orphaned `test::run` projects](#orphaned-testrun-projects).
 | `just test::slot-claim N` | Move slot N to this worktree (releases this worktree's current slot first). Needs the current owner to have zero containers and the ports free. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-reap <project>` | `down -v --remove-orphans` an orphaned `df`, `df-sN` or `df-dev` project whose owner worktree no longer exists, and drop its reservation. Refuses while the owner is a live worktree. A `df-run-<hex>` project follows the [orphaned `test::run` rule](#orphaned-testrun-projects) instead, live worktree or not. Run the [pre-checks](#before-touching-another-worktrees-slot) first |
 | `just test::slot-reap --stale` | Run the [auto-reap](#auto-reap) sweep and the [orphaned `test::run`](#orphaned-testrun-projects) sweep now, and print what they removed |
+| `just test::reaper install\|uninstall\|status\|render` | Manage the opt-in [periodic sweep timer](#periodic-sweep-timer): install or remove the systemd user units, show their state and recent runs, or print the units without installing them |
 | `just test::background on\|off` | Enable or disable the Discord bot and celery beat (and real tokens) for this slot. `on` refuses if a bot or beat already runs in another project. Takes effect on the next `test::upd` |
 | `just test::compose <args>` | Run `docker compose` against this worktree's slot with the right `-p` and `-f` files. `--stack dev` targets `df-dev`; `--as-slot 0 config` renders slot 0's config without allocating |
 | `just test::slots-unit` | Slot helper unit tests (pytest, no containers) |
@@ -321,24 +323,124 @@ A slot's **last activity** is the latest of:
 
 When an allocating verb (`test::up`, `upd`, `setup`, `build`, `pull`, `just test::slot`)
 needs a new slot, it reaps every other worktree's slot whose last activity is older
-than 12 hours: `docker compose -p <project> down -v --remove-orphans` when the project
-has containers, then the reservation is removed. Each reap prints a notice:
+than 4 hours: `docker compose -p <project> down -v --remove-orphans` when the project
+has containers, then the reservation is removed. The last log line counts for exited
+`backend`, `frontend` and `nginx` containers too, not only running ones. Each reap
+prints a notice:
 
 ```text
-auto-reaped slot 3 (df-s3), owner /path/to/wt: idle 20.1h > 12h (last activity: containers); 4 container(s) and volumes removed
+auto-reaped slot 3 (df-s3), owner /path/to/wt: idle 20.1h > 4h (last activity: containers); 4 container(s) and volumes removed
 ```
+
+### Fast path for finished work
+
+A slot whose owner's work is done is reaped after 1 hour instead of 4. The owner paths
+are the reservation's owner plus each container's working dir, and **every** one of
+them must be done. A path is done when:
+
+- **PR merged** or **PR closed**: the worktree is on a branch other than `main` or
+  `master` (not detached), the branch has no open PR in this repository, and a merged
+  or closed PR's head (`headRefOid`) equals the worktree's `HEAD` or has it as an
+  ancestor. A branch name reused after an old PR merged does not count, because the new
+  `HEAD` is not in the old PR. PRs from forks are ignored.
+- **worktree removed**: the path is no longer a git worktree and has no readable
+  activity left.
+
+The notice names the reason after the threshold:
+
+```text
+auto-reaped slot 4 (df-s4), owner /path/to/wt: idle 1.6h > 1h (PR merged) (last activity: worktree /path/to/wt); 4 container(s) and volumes removed
+```
+
+PR state comes from `gh pr list --head=<branch> --state all`, once per branch per
+sweep, with a 10 s timeout per call and a 20 s budget per sweep. It is asked only for
+slots that pass every keep rule below and have been idle longer than the done window,
+and never while the slot registry is locked. Allocation runs the lookup only when no
+slot is free after the normal sweep, then retries once. When a lookup fails (no `gh`,
+offline, not authenticated, rate limited) the slot falls back to the 4-hour rule; the
+fast path never makes a reap happen sooner than that. The sweep reports these on
+stderr:
+
+```text
+fast path: PR lookup failed for feat/x: exit 4: To get started with GitHub CLI, please run:  gh auth login
+fast path: PR lookup budget (20s) spent; 2 branch(es) not checked
+fast path disabled: <why git worktree list failed>
+```
+
+`DF_SLOT_DONE_STALE_HOURS` overrides the 1-hour window. It is clamped to the normal
+threshold, so it can never be longer than `DF_SLOT_STALE_HOURS`.
+
+### Keep rules
 
 A slot is never auto-reaped when:
 
-- any signal above is within 12 hours (this protects slot 0's live stack too);
+- any signal above is within the threshold that applies (this protects slot 0's live
+  stack too);
 - the project has containers but their activity cannot be read;
 - any container in it comes from a non-test compose file (a legacy dev or prod stack
   in `df`);
+- one of its containers is a running `test::run` one-off, so a run is in progress
+  (`slot N: not reaping, one-off container <name> is running, ...`);
+- the reservation has no containers but one of the slot's ports is in use
+  (`slot N: not reaping, port P is in use but docker shows no containers for df-sN`),
+  which usually means docker is pointed at a different engine;
 - it belongs to this worktree.
 
-`DF_SLOT_STALE_HOURS` overrides the 12-hour threshold. `just test::slot-reap --stale`
+`DF_SLOT_STALE_HOURS` overrides the 4-hour threshold. `just test::slot-reap --stale`
 runs the sweep on demand. `just test::slots` stays read-only and only notes when a
-reservation's lease is past the threshold. CI never reaps.
+reservation's lease is past the threshold, plus whether the timer is installed. CI
+never reaps.
+
+### Periodic sweep (timer)
+
+Allocation only reaps when a worktree needs a slot. To free idle slots without waiting
+for that, install the opt-in systemd user timer:
+
+```bash
+just test::reaper install    # write and enable the units, run the smoke test
+just test::reaper status     # timer schedule, unit drift, last run, last 20 log lines
+just test::reaper render     # print the units without installing anything
+just test::reaper uninstall  # disable and remove the units
+```
+
+Nothing installs it for you: a human (or an agent asked to) runs `install`. It is
+idempotent, and a second `install` with nothing changed reports
+`already installed (unchanged)`. There is no cron fallback: without `systemctl --user`
+the install fails. `install` refuses in CI.
+
+The units are `draftforge-slot-reaper.service` and `draftforge-slot-reaper.timer` in
+`${XDG_CONFIG_HOME:-~/.config}/systemd/user`. Every 30 minutes (first run 1 hour after
+boot) the service runs `python -m scripts.slots reap --stale` from the **main
+checkout**, the same sweep as `just test::slot-reap --stale`. So:
+
+- it runs the code checked out in the main checkout, not in your worktree;
+- the main checkout is its own worktree, so the timer never reaps the main
+  checkout's slot;
+- rerun `just test::reaper install` after moving the checkout, changing the podman
+  socket or `DOCKER_HOST`, or changing `DF_SLOT_STALE_HOURS` /
+  `DF_SLOT_DONE_STALE_HOURS`. `status` prints `units: stale` when the installed units
+  no longer match a fresh render.
+
+The service gets only `PATH`, `DOCKER_HOST`, `DF_SLOT_STALE_HOURS` and
+`DF_SLOT_DONE_STALE_HOURS` from the installing shell (each only if set), plus
+`DF_SLOT_REAPER_ENGINE_ID`, the docker engine ID that shell reached. No tokens are
+copied. Each sweep compares the engine it reaches with that ID and refuses to run on a
+mismatch, so a timer pointed at the wrong engine never treats every slot as empty.
+Before writing the units, `install` refuses if `DOCKER_HOST` is unset while a
+non-default docker context is active, and runs a smoke test under `systemd-run`: docker
+must reach the same engine and `git rev-parse` must work in the main checkout.
+
+`gh` usually reads its token from the desktop keyring, which may be locked or absent
+for a lingering user session. The smoke test then warns that `gh` is not authenticated
+under systemd. Only the PR fast path is lost: the 4-hour rule and removed worktrees
+still apply.
+
+The timer runs only while you are logged in unless lingering is on; `install` warns
+when it is off:
+
+```bash
+loginctl enable-linger
+```
 
 ## Orphaned `test::run` projects
 

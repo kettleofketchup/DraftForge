@@ -36,7 +36,8 @@ not be your worktree. Never hardcode `https://localhost`: Playwright code import
 | `just test::slot-release --slot N` | Release someone else's idle slot. Pre-checks first (Rules) |
 | `just test::slot-claim N` | Take slot N (owner must have no containers). Pre-checks first (Rules) |
 | `just test::slot-reap <project>` | Remove an orphaned `df*` stack whose worktree is gone. A `df-run-<hex>` left by a killed `test::run` is reapable once no one-off container runs in it and its creator's lock is free (or, with no lock file, it is over 10 min old). Pre-checks first (Rules) |
-| `just test::slot-reap --stale` | Reap every other slot whose last activity is older than 12h (`DF_SLOT_STALE_HOURS`), plus every orphaned `df-run-<hex>` project |
+| `just test::slot-reap --stale` | Reap every other slot whose last activity is older than 4h (`DF_SLOT_STALE_HOURS`), or 1h when every owner's PR is merged/closed or its worktree is gone (`DF_SLOT_DONE_STALE_HOURS`), plus every orphaned `df-run-<hex>` project |
+| `just test::reaper install\|uninstall\|status\|render` | Opt-in systemd user timer that runs `slot-reap --stale` from the main checkout every 30 min. Install only when the user asks |
 | `just test::slots-unit` | pytest for `scripts/slots.py` |
 
 From another directory: `just -f <wt>/justfile -d <wt> <recipe>`.
@@ -87,8 +88,11 @@ on with matching test-only values (API key, webhook secret, `INTERNAL_SERVICE_TO
 
   If in doubt, don't touch it. Full commands: `docs/development/test-stack-slots.md`.
 - Slots whose last activity (lease, container start/log times, owner-worktree git and
-  file mtimes) is older than 12h are reaped automatically when a worktree needs a new
-  slot, with a notice on stderr.
+  file mtimes) is older than 4h (1h when the owner's PR is merged/closed or its worktree
+  is gone; a failed PR lookup falls back to 4h) are reaped automatically when a worktree
+  needs a new slot, or by the opt-in `just test::reaper` timer, with a notice on stderr.
+  A running `test::run` one-off, or a busy port on a container-less reservation, keeps
+  the slot.
 - No host-wide docker commands (`docker stop $(docker ps -aq)`, `docker system prune`).
 - Tear down only what you started, with `just test::down` in that worktree.
 - Old-code worktrees (branches without slots) can kill or hijack slot stacks; merge
