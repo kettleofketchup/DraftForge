@@ -13,6 +13,7 @@ from structlog.testing import capture_logs
 from events.constants import EventState, RepeatFrequency, SignupAction, SignupStatus
 from events.discord.preview import (
     _Ahead,
+    _existing_series_source,
     _first_new_occurrence,
     _next_occurrence_past_horizon,
     _taken_occurrences,
@@ -20,6 +21,7 @@ from events.discord.preview import (
 from events.discord.preview_schema import NewRepeaterContext, PreviewKind
 from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventRepeater, EventSignup
+from events.services import generate_events_for_repeater, sync_future_events
 from events.tests.test_discord_preview import ALL_KINDS
 from events.tests.test_discord_preview_contexts import (
     _ContextTestCase,
@@ -461,3 +463,87 @@ class SeriesHorizonRealignTest(_HorizonTestCase):
         self.assertTrue(response.saved)
         self.assertNotIn(NOTE, response.notes)
         self.assertEqual(self.start(response), self.at(DEC2))
+
+
+class GeneratorParityTest(_HorizonTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for target in (
+            "events.services.notify_create_discord_event",
+            "events.services.notify_new_event",
+            "events.services.delete_discord_scheduled_event",
+        ):
+            self.enterContext(patch(target))
+
+    def generate_on(self, repeater: EventRepeater, day: date) -> list[Event]:
+        with patch("events.services._today", return_value=day):
+            return generate_events_for_repeater(repeater)
+
+    def assert_generator_parity(
+        self, repeater: EventRepeater, args: dict[str, str]
+    ) -> None:
+        occurrence = datetime.fromisoformat(args["next_occurrence_at"])
+        generates_on = date.fromisoformat(args["generates_on"])
+        self.generate_on(repeater, generates_on - timedelta(days=1))
+        self.assertFalse(
+            Event.objects.nocache()
+            .filter(event_repeater=repeater, scheduled_at=occurrence)
+            .exists()
+        )
+        created = self.generate_on(repeater, generates_on)
+        self.assertEqual([e.scheduled_at for e in created], [occurrence])
+
+    def preview_args(self, repeater: EventRepeater) -> dict[str, str]:
+        response = self.pv("scheduled_event", self.series_ctx(repeater))
+        self.assertIn(NOTE, response.notes)
+        self.assertEqual(
+            datetime.fromisoformat(response.scheduled_event.scheduled_start_time),
+            datetime.fromisoformat(response.note_args["next_occurrence_at"]),
+        )
+        return response.note_args
+
+    def test_weekly_preview_matches_generator(self) -> None:
+        r = self.weekly()
+        args = self.preview_args(r)
+        self.assertEqual(args["generates_on"], "2026-12-01")
+        self.assert_generator_parity(r, args)
+
+    def test_biweekly_preview_matches_generator(self) -> None:
+        self.freeze(date(2026, 12, 1))
+        r = self.weekly(frequency=RepeatFrequency.EVERY_TWO_WEEKS)
+        self.row(r, DEC2, state=EventState.SIGNUPS_OPEN)
+        self.assert_generator_parity(r, self.preview_args(r))
+
+    def test_realign_preview_matches_sync(self) -> None:
+        for with_ledger in (False, True):
+            with self.subTest(with_ledger=with_ledger):
+                r = self.weekly(is_active=False, name=f"Realign {with_ledger}")
+                row = self.row(r, DEC2)
+                if with_ledger:
+                    self.ledger(row)
+                with patch(
+                    "events.discord.preview._existing_series_source",
+                    wraps=_existing_series_source,
+                ) as spy:
+                    response = self.pv(
+                        "scheduled_event", self.series_ctx(r), {"is_active": True}
+                    )
+                self.assertEqual(response.status, "ok")
+                r.is_active = True
+                r.save()
+                with patch("events.services._today", return_value=self.SUNDAY):
+                    sync_future_events(r, realign_schedule=True)
+                survivors = list(
+                    Event.objects.nocache()
+                    .filter(event_repeater=r)
+                    .values_list("pk", flat=True)
+                )
+                if with_ledger:
+                    self.assertTrue(response.saved)
+                    self.assertEqual(spy.call_args.args[1].pk, row.pk)
+                    self.assertEqual(survivors, [row.pk])
+                else:
+                    self.assertFalse(response.saved)
+                    spy.assert_not_called()
+                    self.assertEqual(survivors, [])
+                    self.assert_generator_parity(r, response.note_args)
