@@ -15,7 +15,7 @@ import {
   visitAndWaitForHydration,
 } from '../../fixtures';
 
-test.describe('Shuffle Draft - Roll Results Display', () => {
+test.describe('Shuffle Draft - Roll Results Display (@cicd)', () => {
   let tournamentPk: number;
 
   test.beforeAll(async ({ browser }) => {

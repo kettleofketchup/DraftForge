@@ -22,7 +22,7 @@ interface TournamentWithDraft {
   draft?: { pk: number };
 }
 
-test.describe('WebSocket Toast Notifications', () => {
+test.describe('WebSocket Toast Notifications (@cicd)', () => {
   let tournamentPk: number;
 
   test.beforeAll(async ({ browser }) => {

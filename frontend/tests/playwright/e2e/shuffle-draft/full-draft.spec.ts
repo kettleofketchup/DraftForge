@@ -19,7 +19,7 @@ import {
   type TournamentData,
 } from '../../fixtures';
 
-test.describe('Shuffle Draft - Full Flow', () => {
+test.describe('Shuffle Draft - Full Flow (@cicd)', () => {
   let tournamentPk: number;
   let tournamentName: string;
 
@@ -264,7 +264,7 @@ test.describe('Shuffle Draft - Full Flow', () => {
   });
 });
 
-test.describe('Shuffle Draft - Captain Login Scenarios', () => {
+test.describe('Shuffle Draft - Captain Login Scenarios (@cicd)', () => {
   // Use the shuffle_draft_captain_turn tournament config
   // This has the test user (bucketoffish55) as the first captain
   let tournamentData: TournamentData;

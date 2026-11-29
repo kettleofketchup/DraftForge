@@ -22,7 +22,7 @@ import { API_URL } from '../../fixtures/base-url';
 let tournamentPk: number;
 let captainPk: number;
 
-test.describe('Captain Draft Pick', () => {
+test.describe('Captain Draft Pick (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
     // Get tournament info from test config
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
