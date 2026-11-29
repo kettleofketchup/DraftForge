@@ -98,5 +98,9 @@ on with matching test-only values (API key, webhook secret, `INTERNAL_SERVICE_TO
 - Rootless podman: the frontend writes `.react-router/` and `node_modules/.vite*` into
   per-project volumes, so `frontend/` needs no `setfacl`. Host `EACCES` on those dirs
   means files left by an older stack: `podman unshare rm -rf <wt>/frontend/.react-router
-  <wt>/frontend/node_modules/.vite <wt>/frontend/node_modules/.vite-temp`. Redis
-  `dump.rdb` owned by uid 999 needs sudo: report it to the user.
+  <wt>/frontend/node_modules/.vite <wt>/frontend/node_modules/.vite-temp`. The DB recipes
+  (`test::upd`, `db::reset-test`, `db::populate::fresh`, `db::migrate::*`, `dev::debug`/`up`)
+  grant the backend write access to `backend/test.db.sqlite3` and `dev.db.sqlite3`, and
+  stack starts grant `backend/media` (`scripts/container-access.sh`); a backend
+  "readonly database" 500 → `just test::upd`. Redis `dump.rdb` owned by uid 999 needs
+  sudo: report it to the user.
