@@ -691,8 +691,8 @@ export function CSVImportModal({
                                       actionSlot={
                                         <Button
                                           variant="ghost"
-                                          size="sm"
-                                          className="h-7 text-xs gap-1"
+                                          size="xs"
+                                          className="gap-1"
                                           disabled={resolvingRows.has(r.row)}
                                           onClick={() =>
                                             handleResolveConflict(r.row, u)

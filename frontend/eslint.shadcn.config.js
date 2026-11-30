@@ -68,6 +68,8 @@ export default defineConfig([
       'draftforge/no-raw-color-strings': 'error',
       // Colour literals inside arbitrary values: shadow-[..rgba(..)], bg-[#..].
       'draftforge/no-arbitrary-color-literals': 'error',
+      // Button height and vertical padding come from the size variants.
+      'draftforge/no-button-size-override': 'error',
 
       // Off: conflicts with the brand guide or is a design decision, not a lint one.
       'shadcn/no-restyle': 'off',

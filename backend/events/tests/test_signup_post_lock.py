@@ -6,8 +6,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, override_settings
 from structlog.testing import capture_logs
 
-from app.redis_client import get_redis_client, set_client_for_tests
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client, set_client_for_tests
+from common.redis_keys import namespaced_key
 from config.signup_post import SignupPostConfig
 from events import signup_post_lock as lock
 

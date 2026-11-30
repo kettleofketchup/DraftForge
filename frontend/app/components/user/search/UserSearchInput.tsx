@@ -37,10 +37,10 @@ export function UserSearchInput({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label="Clear search"
           onClick={() => onChange('')}
-          className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground"
+          className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
         >
           <X className="h-4 w-4" />
         </Button>

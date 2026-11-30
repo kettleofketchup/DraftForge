@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
@@ -15,6 +16,7 @@ from org.promotion.recipients import (
     MAX_DAYS,
     MAX_POOL_N,
     CandidateRow,
+    CandidateSource,
     candidate_pool,
     candidates,
     clamp_pool_n,
@@ -222,6 +224,7 @@ class CandidatePoolTest(_PoolFixture):
             players = [seventh] if i == 6 else [self._user(f"filler_{i}")]
             self._tournament(players, days_ago=i + 1, league=self.league)
 
+        OrgUser.objects.filter(user=seventh, organization=self.org).delete()
         self.assertNotIn("seventh", self._pool_usernames(3))
         self.assertTrue(in_pool(self.org, self.event, seventh))
 
@@ -231,18 +234,27 @@ class CandidatePoolTest(_PoolFixture):
             players = [eleventh] if i == 10 else [self._user(f"filler_{i}")]
             self._tournament(players, days_ago=MAX_DAYS + i + 1, league=self.league)
 
+        OrgUser.objects.filter(user=eleventh, organization=self.org).delete()
         self.assertFalse(in_pool(self.org, self.event, eleventh))
 
     def test_org_without_past_tournaments_has_empty_pool(self) -> None:
         player = self._user("future_only")
         self._tournament([player], days_ago=-2, league=self.league)
+        OrgUser.objects.filter(user=player, organization=self.org).delete()
 
         self.assertEqual(
             recent_org_tournaments(self.org, exclude_event=self.event, n=3), []
         )
         self.assertEqual(self._pool_usernames(3), set())
         self.assertEqual(
-            candidates(self.org, self.event, n=3, sender=self.sender, q="future"),
+            candidates(
+                self.org,
+                self.event,
+                n=3,
+                sender=self.sender,
+                source=CandidateSource.RECENT,
+                q="future",
+            ),
             [],
         )
         self.assertFalse(in_pool(self.org, self.event, player))
@@ -251,6 +263,85 @@ class CandidatePoolTest(_PoolFixture):
         self._tournament([self._user("played")], days_ago=1, league=self.league)
 
         self.assertFalse(in_pool(self.org, self.event, self._user("stranger")))
+
+
+class MemberEligibilityTest(_PoolFixture):
+    def test_inactive_member_in_pool_without_guild_lookup(self) -> None:
+        member = self._user("inactive_member")
+        OrgUser.objects.create(user=member, organization=self.org)
+
+        with patch("org.promotion.recipients.guild_members") as lookup:
+            self.assertTrue(in_pool(self.org, self.event, member))
+        lookup.assert_not_called()
+
+    def test_other_org_membership_does_not_authorize_inactive_outsider(self) -> None:
+        outsider = self._user("other_org_member")
+        OrgUser.objects.create(user=outsider, organization=self.other_org)
+
+        self.assertFalse(in_pool(self.org, self.event, outsider))
+
+    def test_membership_removal_revokes_eligibility_without_fallback(self) -> None:
+        member = self._user("removed_member")
+        membership = OrgUser.objects.create(user=member, organization=self.org)
+        self.assertTrue(in_pool(self.org, self.event, member))
+
+        membership.delete()
+
+        self.assertFalse(in_pool(self.org, self.event, member))
+
+    def test_member_without_discord_is_not_in_pool(self) -> None:
+        member = self._user("unlinked_member", discord=False)
+        OrgUser.objects.create(user=member, organization=self.org)
+
+        self.assertFalse(in_pool(self.org, self.event, member))
+
+
+class DefaultCandidatesTest(_PoolFixture):
+    def test_defaults_include_inactive_signed_up_and_messaged_members(self) -> None:
+        inactive = self._user("default_inactive")
+        signed = self._user("default_signed")
+        contacted = self._user("default_contacted")
+        for user in (inactive, signed, contacted):
+            OrgUser.objects.create(user=user, organization=self.org)
+        EventSignup.objects.create(
+            event=self.event, user=signed, status=SignupStatus.RSVP
+        )
+        PromoSend.objects.create(
+            organization=self.org,
+            event=self.event,
+            recipient=contacted,
+            sender=self.sender,
+            text="Hi",
+        )
+        outsider = self._user("default_recent_outsider")
+        self._tournament([outsider], days_ago=1, league=self.league)
+        OrgUser.objects.filter(user=outsider, organization=self.org).delete()
+        foreign = self._user("default_foreign")
+        OrgUser.objects.create(user=foreign, organization=self.other_org)
+
+        rows = candidates(self.org, self.event, n=3, sender=self.sender)
+
+        self.assertEqual(
+            {row["user_pk"] for row in rows}, {inactive.pk, signed.pk, contacted.pk}
+        )
+        by_pk = {row["user_pk"]: row for row in rows}
+        self.assertTrue(by_pk[signed.pk]["signed_up"])
+        self.assertTrue(by_pk[contacted.pk]["contact_recorded"])
+        self.assertIsNone(by_pk[inactive.pk]["mmr"])
+        self.assertTrue(all(row["recent_count"] is None for row in rows))
+        for filters, expected in (
+            ({"hide_signed_up": True}, {inactive.pk, contacted.pk}),
+            ({"hide_messaged": True}, {inactive.pk, signed.pk}),
+            (
+                {"hide_signed_up": True, "hide_messaged": True},
+                {inactive.pk},
+            ),
+        ):
+            with self.subTest(filters=filters):
+                narrowed = candidates(
+                    self.org, self.event, n=3, sender=self.sender, **filters
+                )
+                self.assertEqual({row["user_pk"] for row in narrowed}, expected)
 
 
 class CandidatesTest(_PoolFixture):
@@ -272,6 +363,7 @@ class CandidatesTest(_PoolFixture):
             self.event,
             n=3,
             sender=self.sender,
+            source=CandidateSource.RECENT,
             hide_signed_up=hide_signed_up,
             hide_messaged=hide_messaged,
             q=q,
@@ -344,7 +436,7 @@ class CandidatesTest(_PoolFixture):
         self.assertEqual(rows["ann"]["guildNickname"], "AnnDTX")
         self.assertIsNone(rows["bob"]["guildNickname"])
 
-    def test_active_signups_hidden_by_default(self) -> None:
+    def test_active_signups_hidden_when_requested(self) -> None:
         rsvp = self._user("rsvp_player")
         pending = self._user("pending_player")
         waitlisted = self._user("waitlisted_player")
@@ -389,7 +481,7 @@ class CandidatesTest(_PoolFixture):
         self.assertTrue(rows["ann"]["signed_up"])
         self.assertFalse(rows["bob"]["signed_up"])
 
-    def test_messaged_hidden_by_default(self) -> None:
+    def test_messaged_hidden_when_requested(self) -> None:
         self._send(self.ann, sent_at_offset=0)
 
         self.assertEqual(set(self._rows_by_username()), {"bob"})
@@ -493,6 +585,8 @@ class CandidatesTest(_PoolFixture):
     def test_ordered_by_recent_count(self) -> None:
         self._tournament([self.bob], days_ago=2, league=self.league)
 
-        rows = candidates(self.org, self.event, n=3, sender=self.sender)
+        rows = candidates(
+            self.org, self.event, n=3, sender=self.sender, source=CandidateSource.RECENT
+        )
 
         self.assertEqual([r["username"] for r in rows], ["bob", "ann"])

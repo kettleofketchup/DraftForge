@@ -256,7 +256,6 @@ export function makeApiTokenColumns({
               <SecondaryButton
                 size="sm"
                 color="red"
-                className="min-h-11 sm:min-h-8"
                 data-testid={`${testIdPrefix}-revoke-${t.id}`}
                 disabled={revoking}
                 onClick={(e) => {
