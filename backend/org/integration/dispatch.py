@@ -58,7 +58,7 @@ from typing import Any, Final, Protocol
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from common.safe_http.origin import InvalidOriginError, canonical_origin
@@ -80,7 +80,7 @@ from org.integration.adaptor_client import (
 )
 from org.integration.event_lock import with_event_mutations
 from org.integration.receipts import canonical_receipt_hash
-from org.models import Organization, OrgApiConnection
+from org.models import Organization, OrgApiConnection, OrgApiPromotionEventBinding
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     OutboxState,
@@ -199,12 +199,26 @@ def _bound() -> Q:
     return q
 
 
-def _candidates(config: PromotionAdaptorConfig) -> Q:
+def _adopted_bound() -> Q:
+    """Rows of adopted orgs whose event is bound to the adopted stream."""
+    return Q(
+        Exists(
+            OrgApiPromotionEventBinding.objects.filter(
+                event_id=OuterRef("event_id"),
+                binding__organization_id=OuterRef("organization_id"),
+                binding__connection__promotion_adoption__organization_id=OuterRef(
+                    "organization_id"
+                ),
+            )
+        )
+    )
+
+
+def candidates(config: PromotionAdaptorConfig) -> Q:
     """Rows a run looks at; ``claim`` decides each one again under lock."""
     q = _bound() if config.enabled else Q(pk__in=[])
-    adopted = adopted_org_ids()
-    if adopted:
-        q |= Q(organization_id__in=adopted)
+    if adopted_org_ids():
+        q |= _adopted_bound()
     return q
 
 
@@ -518,7 +532,7 @@ def preview_due(
     if resume_paused:
         due |= Q(state=OutboxState.PAUSED)
     rows = PromotionContactOutbox.objects.filter(due)
-    bound = _candidates(_config())
+    bound = candidates(_config())
     report = DispatchReport(enabled=_config().enabled, dry_run=True)
     report.due = min(limit, rows.filter(bound).count())
     report.skipped_unbound = rows.exclude(bound).count()
@@ -556,7 +570,7 @@ def dispatch_due(
     if connection_client is None:
         connection_client = ConnectionReceiptClient()
     report = DispatchReport(enabled=True)
-    bound = _candidates(config)
+    bound = candidates(config)
     if organization_ids is not None:
         bound &= Q(organization_id__in=list(organization_ids))
     if resume_paused:

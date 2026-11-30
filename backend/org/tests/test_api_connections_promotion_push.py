@@ -14,16 +14,27 @@ from common.game import GameType
 from common.safe_http import tls
 from common.safe_http.client import SafeHttpError
 from common.safe_http.types import SafeHttpRawResponse, SafeHttpRequest
+from events.constants import EventState
+from events.models import Event
+from org.api_connections.orchestration import promotion_due, step_promotion
 from org.api_connections.promotion_config import adopt_legacy_promotion
 from org.api_connections.push import acquire_delivery_lease
 from org.contributions.queries import member_totals
 from org.integration import points
-from org.integration.dispatch import DispatchReport, dispatch_due
-from org.integration.receipts import canonical_receipt_hash, canonical_receipt_json
+from org.integration.adaptor_client import OutcomeKind, ReceiptOutcome
+from org.integration.dispatch import DispatchReport, dispatch_due, preview_due
+from org.integration.receipts import (
+    canonical_receipt_hash,
+    canonical_receipt_json,
+    format_timestamp,
+)
 from org.models import (
     ContributionEntry,
+    Organization,
     OrgApiConnection,
     OrgApiMmrDelivery,
+    OrgApiPromotionAdoption,
+    OrgApiPromotionBinding,
     OrgApiPromotionEventBinding,
     OrgUser,
     PromoSend,
@@ -598,3 +609,156 @@ class PromotionPushEnableTests(_PushBase):
         )
         self.dispatch()
         self.assertEqual(self.row(send).state, OutboxState.PAUSED)
+
+
+class FakeConnectionClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[int, str]] = []
+
+    def record(
+        self,
+        payload: dict[str, Any],
+        *,
+        connection_id: int,
+        origin: str,
+        config_version: int,
+    ) -> ReceiptOutcome:
+        self.calls.append((connection_id, payload["delivery_id"]))
+        return ReceiptOutcome(
+            kind=OutcomeKind.APPLIED,
+            reason="",
+            http_status=200,
+            contact_log_id=9000 + len(self.calls),
+        )
+
+
+class ScheduledPromotionFairnessTests(_PushBase):
+    def queued(
+        self, org: Organization, event: Event, *, age: timedelta
+    ) -> PromotionContactOutbox:
+        at = timezone.now() - age
+        local_send_id = PromotionContactOutbox.objects.count() + 7000
+        row = PromotionContactOutbox(
+            organization=org,
+            local_send_id=local_send_id,
+            event_id=event.pk,
+            sent_at=at,
+            state=OutboxState.PENDING,
+            due_at=at,
+        )
+        row.payload = {
+            "schema_version": 1,
+            "delivery_id": str(row.delivery_id),
+            "org_id": str(org.pk),
+            "event_id": str(event.pk),
+            "local_send_id": str(local_send_id),
+            "sender": {"user_id": str(self.promoter.pk), "discord_id": "1"},
+            "recipient": {
+                "user_id": str(self.member.pk),
+                "org_user_id": None,
+                "discord_id": "2",
+            },
+            "sent_at": format_timestamp(at),
+        }
+        row.payload_hash = canonical_receipt_hash(row.payload)
+        row.save()
+        return row
+
+    def adopt_other(self) -> OrgApiConnection:
+        connection = OrgApiConnection.objects.create(
+            organization=self.other_org,
+            name="Other promotion stream",
+            enabled=True,
+            promotion_push_enabled=True,
+            outbound_base_url=BASE_URL,
+            outbound_auth="bearer",
+        )
+        OrgApiPromotionAdoption.objects.create(
+            organization=self.other_org, connection=connection
+        )
+        binding = OrgApiPromotionBinding.objects.create(
+            organization=self.other_org,
+            connection=connection,
+            guild_id="770000000000000002",
+        )
+        OrgApiPromotionEventBinding.objects.create(
+            binding=binding,
+            event=self.other_event,
+            occasion_id=91,
+            effective_at=timezone.now() - timedelta(days=1),
+        )
+        return connection
+
+    def test_unbound_row_does_not_starve_scheduled_promotion(self) -> None:
+        connection = self.adopt()
+        other = self.adopt_other()
+        unbound = Event.objects.create(
+            organization=self.org,
+            name="Unbound Night",
+            scheduled_at=timezone.now() + timedelta(days=5),
+            created_by=self.admin,
+            state=EventState.UPCOMING,
+        )
+        held = self.queued(self.org, unbound, age=timedelta(hours=3))
+        bound = self.queued(self.org, self.event, age=timedelta(hours=2))
+        elsewhere = self.queued(
+            self.other_org, self.other_event, age=timedelta(hours=1)
+        )
+        client = FakeConnectionClient()
+        with patch(
+            "org.integration.dispatch.ConnectionReceiptClient", return_value=client
+        ):
+            results = [step_promotion() for _ in range(3)]
+        self.assertEqual(
+            client.calls,
+            [
+                (connection.pk, str(bound.delivery_id)),
+                (other.pk, str(elsewhere.delivery_id)),
+            ],
+        )
+        self.assertEqual(
+            [(r.state, r.continuation) for r in results],
+            [("dispatched", True), ("dispatched", False), ("idle", False)],
+        )
+        self.assertFalse(promotion_due(now=timezone.now()))
+        for row in (bound, elsewhere):
+            row.refresh_from_db()
+            self.assertEqual(row.state, OutboxState.APPLIED)
+        held.refresh_from_db()
+        self.assertEqual((held.state, held.attempts), (OutboxState.PENDING, 0))
+        self.assertIsNone(held.connection_id)
+        preview = preview_due()
+        self.assertEqual((preview.due, preview.skipped_unbound), (0, 1))
+
+        OrgApiPromotionEventBinding.objects.create(
+            binding=connection.promotion_binding,
+            event=unbound,
+            occasion_id=777,
+            effective_at=timezone.now(),
+        )
+        self.assertEqual(preview_due().due, 1)
+        with patch(
+            "org.integration.dispatch.ConnectionReceiptClient", return_value=client
+        ):
+            step_promotion()
+        held.refresh_from_db()
+        self.assertEqual(held.state, OutboxState.BACKLOG_HELD)
+        self.assertEqual(len(client.calls), 2)
+
+    def test_disabled_adopted_stream_rows_stay_held_for_manual_dispatch(self) -> None:
+        connection = self.adopt(enable=False)
+        row = self.queued(self.org, self.event, age=timedelta(hours=1))
+        self.assertEqual(preview_due().due, 1)
+        report = self.dispatch()
+        self.assertEqual((report.due, report.held, report.leased), (1, 1, 0))
+        row.refresh_from_db()
+        self.assertEqual((row.state, row.attempts), (OutboxState.PENDING, 0))
+        OrgApiConnection.objects.filter(pk=connection.pk).update(
+            enabled=True, promotion_push_enabled=True
+        )
+        client = FakeConnectionClient()
+        with patch(
+            "org.integration.dispatch.ConnectionReceiptClient", return_value=client
+        ):
+            self.assertEqual(step_promotion().state, "dispatched")
+        self.assertEqual(client.calls, [(connection.pk, str(row.delivery_id))])
