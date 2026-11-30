@@ -20,7 +20,7 @@ Planned slices, in order:
 | User, 6a (done: account, display-name, Steam/Discord identity and social-auth pipeline modules, serializers, payload cache, views, SSR, search, avatar and internal endpoints, tasks, internal client, management commands, `is_site_admin`) | `app`, `org` | `user` |
 | User, 6b (done: `PositionsModel`, `ProfileClaimRequest`) | `app` | `user` |
 | Jokes (done: removed, not moved; the tangoes counter had no reachable UI) | `app` | — |
-| Raw Redis primitives, slice 8 (implemented, final verification pending: `redis_client`, `redis_keys`) | `app` | `common` (utility package) |
+| Raw Redis primitives, slice 8 (complete: `redis_client`, `redis_keys`) | `app` | `common` (utility package) |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
@@ -468,6 +468,8 @@ Slice 8 moved `app/redis_client.py` and `app/redis_keys.py` to `backend/common/`
 - `common.redis_keys.namespaced_key(key: str) -> str` returns `REDIS_KEY_SCOPE + REDIS_KEY_NAMESPACE + key`, read from settings on every call. Both default to empty, so production keys keep their names.
 
 `common/tests/test_redis_ownership.py` also checks that every consumer module binds the same factory and key function objects, so tests that install a client through `set_client_for_tests` reach all consumers.
+
+**Final verification (2026-11-30).** After merging main at `43a4743a0`, the integrated code at `a40e25323` passed Django checks, migration drift detection and 100 focused Celery/import-order, architecture and Redis tests. The two CI backend groups passed separately: 419 app tests and 8,897 rest tests (24 skipped), including common. A SQLite backup of the populated test database (308 users, 127 tables) had an empty migration plan; migration left every schema definition and table-content digest unchanged, including migration history, ContentTypes, permissions and grants. Integrity passed and foreign-key checks reported zero violations before and after. The source database was opened read-only, and the temporary copy and verification script were removed.
 
 ### Guard fields for utility targets
 
