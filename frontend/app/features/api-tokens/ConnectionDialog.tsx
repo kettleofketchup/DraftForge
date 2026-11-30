@@ -349,7 +349,7 @@ function ConnectionEditor({
         <DialogContent
           className={cn(
             DIALOG_MOBILE_FULL_CSS,
-            'flex flex-col sm:h-auto sm:max-w-2xl',
+            'flex flex-col overflow-hidden sm:h-auto sm:max-w-2xl',
           )}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
@@ -470,7 +470,7 @@ function ConnectionEditor({
                         ]),
                   ]}
                 />
-                <ScrollArea className="max-h-[calc(100svh-14rem)] sm:max-h-[60vh] pr-4">
+                <ScrollArea className="min-h-0 flex-1 pr-4 sm:max-h-[60vh] sm:flex-none">
                   <div className="px-1 py-3">
                     <TabsContent value="general">
                       <ConnectionGeneralTab

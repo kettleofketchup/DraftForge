@@ -850,6 +850,37 @@ test.describe('Org features: API connections @cicd', () => {
     }
   });
 
+  test('on a phone the connection form ends above its footer actions @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Phone footer' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+
+    const cancel = page.getByTestId('api-connection-cancel');
+    for (const name of ['general', 'inbound', 'pull']) {
+      await tab(page, name);
+      await expect
+        .poll(() =>
+          cancel.evaluate((button) => {
+            const dialog = button.closest(
+              '[data-testid="api-connection-dialog"]',
+            );
+            const body = dialog?.querySelector('[data-slot="scroll-area"]');
+            if (!body) throw new Error('Missing connection form body');
+            return (
+              body.getBoundingClientRect().bottom -
+              button.getBoundingClientRect().top
+            );
+          }),
+        )
+        .toBeLessThanOrEqual(1);
+    }
+  });
+
   test('on a phone the flow works and a shown key never survives an org or viewer switch @cicd', async ({
     page,
     context,
