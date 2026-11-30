@@ -10,6 +10,15 @@ Usage:
     from tests.data.teams import REAL_TOURNAMENT_38_TEAMS
 """
 
+# Discord server management E2E (org/league 80, tournament 280, users 7400-7419)
+from tests.data.discord_server_management import (
+    DSM_GUILD_ID,
+    DSM_LEAGUE,
+    DSM_ORG,
+    DSM_TOURNAMENT,
+    DSM_USERS,
+)
+
 # dota_lobby E2E (org, league, series, events, tournaments, users)
 from tests.data.dota_lobby import (
     LOBBY_FIXED_PASSWORD,
@@ -321,4 +330,10 @@ __all__ = [
     "ORG_FEATURES_ROLE_USERS",
     "ORG_FEATURES_PLAYERS",
     "ORG_FEATURES_USERS",
+    # Discord server management E2E
+    "DSM_GUILD_ID",
+    "DSM_ORG",
+    "DSM_LEAGUE",
+    "DSM_TOURNAMENT",
+    "DSM_USERS",
 ]

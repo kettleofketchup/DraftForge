@@ -43,6 +43,12 @@ from .test_discord_permissions import (
     reset_discord_permissions,
     set_discord_permission_scenario,
 )
+from .test_discord_server_management import (
+    dsm_data,
+    dsm_reset,
+    dsm_run_pending,
+    dsm_set_scenario,
+)
 from .test_dota_lobby import (
     dota_lobby_data,
     dota_lobby_game_lobby,
@@ -421,6 +427,18 @@ urlpatterns = [
         "discord-permissions/scenario/",
         set_discord_permission_scenario,
         name="test-discord-permissions-scenario",
+    ),
+    path("discord-server-management/data/", dsm_data, name="test-dsm-data"),
+    path("discord-server-management/reset/", dsm_reset, name="test-dsm-reset"),
+    path(
+        "discord-server-management/scenario/",
+        dsm_set_scenario,
+        name="test-dsm-scenario",
+    ),
+    path(
+        "discord-server-management/run-pending/",
+        dsm_run_pending,
+        name="test-dsm-run-pending",
     ),
     path("healthz/", healthz, name="test-healthz"),
     # Bracket scenario helpers (gated on TEST=true)

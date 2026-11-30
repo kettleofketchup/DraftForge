@@ -140,6 +140,10 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Org | 60 | Signup history ("Signup History Org", no league). Created by the second-to-last step of `populate_all`; its "Signup History Event" (pk auto-assigned) gets real ledger entries through the events services |
 | Users | 9000-9006 | Signup history: 9000 org admin, 9001-9005 members, 9006 non-member outsider (Steam account IDs 309000000 + pk, Discord IDs 900000000000000000 + pk) |
 | Tournament | 950 | Discord Activity bracket ("Activity Bracket Test", DTX League, match ids 9000000601+). Created by the last `populate_all` step; `create_dyn_tournaments` skips it (`OWN_STEP_CONFIG_PKS`) |
+| Org / League | 80 (steam=17980) | Discord server management ("Server Management Org" / "Server Management League", synthetic server 900000000000000080, fake writes via `/api/tests/discord-server-management/`) |
+| Tournament | 280 | Discord server management (two teams of five) |
+| Event | 980 | Discord server management (no tournament, two EventTeams) |
+| Users | 7400-7419 | Discord server management: 7400 org owner/admin, 7401 org staff, 7402 member, 7403 league staff, 7404 site admin, 7410-7419 players (Discord IDs 900000000000000000 + pk, each with a discord `UserSocialAuth`) |
 | Org / League | by name | dota_lobby: "Lobby Test Org" / "Lobby Test League" (steam=17940, the simulator's bots administer it). Created after every fixed-pk step in `populate_all` except tournament discovery, which runs last; pks auto-assigned |
 
 When adding new features, pick the next available 1000-increment PK range.

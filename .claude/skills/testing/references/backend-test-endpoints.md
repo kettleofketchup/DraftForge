@@ -94,6 +94,19 @@ answers `activity_session`'s Discord calls itself: OAuth code `e2e-<discordId>`,
 `/api/discord/activity/config/` serves `FAKE_CLIENT_ID` when no
 `SOCIAL_AUTH_DISCORD_KEY` is set. `docker/.env.test` sets `DISCORD_ACTIVITY_ENABLED=true`.
 
+## Discord Server Management Endpoints
+
+Source: `backend/tests/test_discord_server_management.py` (views), `backend/tests/dsm_fixture.py`
+(fake guild, jobs, lookup), `backend/tests/dsm_inprocess_client.py` (the Daphne-side
+`ServerManagementClient` run in process). They touch only org 80 and guild `900000000000000080`.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/tests/discord-server-management/data/` | GET | Ids, user pks and the fake guild's recorded writes (`fake_writes`) |
+| `/api/tests/discord-server-management/reset/` | POST | Rebuild the org, clear its job locks and arm `all_granted`; `{"enabled": false}` leaves management off |
+| `/api/tests/discord-server-management/scenario/` | POST | Arm `all_granted`, `missing_manage_roles`, `role_above_bot` or `adoptable_role_with_permissions` in both the permission fixture and the write fake |
+| `/api/tests/discord-server-management/run-pending/` | POST | Celery tasks short-circuit under TEST, so this runs the work: `{"job_id"}` runs that queued channel/move job of org 80 and returns its job status; `{"org_sync": true}` runs the org's role sync. Occupancy is reported from the fake's voice states first |
+
 ## dota_lobby Endpoints
 
 Source: `backend/tests/test_dota_lobby.py` (views), `backend/tests/dota_lobby_sim.py`
