@@ -35,7 +35,6 @@ from events.constants import (  # noqa: F401 — re-exported for backward compat
 )
 from events.exceptions import ImmutableFieldError, LedgerAppendOnlyError
 from events.live_signals import event_data_changed
-from events.models_discord import DiscordEventConfigMixin, discord_id_validator
 from events.ready_check_constants import (
     READY_CHECK_FIELD_RANGES,
     PostCullFillMode,
@@ -54,6 +53,13 @@ from tournament.choices import (
     DotaLobbyMode,
     DraftStyles,
     GameMode,
+)
+
+from .discord import (
+    DiscordEventConfigMixin as DiscordEventConfigMixin,
+)
+from .discord import (
+    discord_id_validator as discord_id_validator,
 )
 
 log = get_logger(__name__)
