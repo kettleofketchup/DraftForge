@@ -14,8 +14,8 @@ const api = vi.hoisted(() => ({
   updateEventRepeater: vi.fn(),
 }));
 
-vi.mock('~/components/api/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('~/components/api/api')>()),
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
   ...api,
 }));
 
