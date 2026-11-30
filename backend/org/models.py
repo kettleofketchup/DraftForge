@@ -63,6 +63,21 @@ from org.models_promotion_sync import (
 )
 from org.models_settings import OrgSettings  # noqa: F401
 
+GUILD_FIELD = "discord_server_id"
+
+
+class OrganizationQuerySet(models.QuerySet["Organization"]):
+    def update(self, **kwargs: Any) -> int:
+        if GUILD_FIELD not in kwargs:
+            return super().update(**kwargs)
+        with transaction.atomic(using=self.db):
+            orgs = list(self.nocache().order_by("pk"))
+            for org in orgs:
+                for field, value in kwargs.items():
+                    setattr(org, field, value)
+                org.save(update_fields=list(kwargs))
+            return len(orgs)
+
 
 class Organization(models.Model):
     """Organization that owns leagues and tournaments."""
@@ -124,12 +139,38 @@ class Organization(models.Model):
             models.Index(fields=["created_at"]),
         ]
 
+    objects = OrganizationQuerySet.as_manager()
+
     def __str__(self) -> str:
         return self.name
 
-    @transaction.atomic(savepoint=False)
-    def save(self, *args: object, **kwargs: object) -> None:
-        super().save(*args, **kwargs)
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        fields = kwargs.get("update_fields")
+        writes_guild = fields is None or GUILD_FIELD in fields
+        saved = (
+            None
+            if self._state.adding or not writes_guild
+            else type(self)
+            .objects.nocache()
+            .filter(pk=self.pk)
+            .values_list(GUILD_FIELD)
+            .first()
+        )
+        if saved is None:
+            with transaction.atomic(savepoint=False):
+                super().save(*args, **kwargs)
+        elif (saved[0] or None) == (self.discord_server_id or None):
+            names = fields or [
+                f.name
+                for f in self._meta.concrete_fields
+                if not f.primary_key and f.name != GUILD_FIELD
+            ]
+            kwargs["update_fields"] = [n for n in names if n != GUILD_FIELD]
+            with transaction.atomic(savepoint=False):
+                super().save(*args, **kwargs)
+        else:
+            persist = import_string("org.discord_sync.config.persist_linked_guild")
+            persist(self, save=lambda: super(Organization, self).save(*args, **kwargs))
         # cacheops' post_save handles invalidation.
 
     @transaction.atomic

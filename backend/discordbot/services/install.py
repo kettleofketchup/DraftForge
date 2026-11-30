@@ -26,6 +26,7 @@ from discordbot.services.users import (
     bot_access_cache_key,
     check_bot_guild_access,
 )
+from org.discord_sync.config import set_linked_guild
 from org.models import Organization
 from org.permissions import has_org_admin_access, has_org_staff_access
 from telemetry.logging import get_logger
@@ -235,8 +236,7 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
         return _redirect(org_pk, DiscordConnectError.BOT_MISSING)
 
     previous = org.discord_server_id
-    org.discord_server_id = guild_id
-    org.save(update_fields=["discord_server_id"])
+    set_linked_guild(org, guild_id=guild_id)
     cache.delete(bot_access_cache_key(guild_id))
     log.info(
         "install_connected",

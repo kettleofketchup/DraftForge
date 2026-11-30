@@ -59,6 +59,7 @@ from org.api_tokens.views import (
     org_mmr_sync,
     revoke_org_api_token,
 )
+from org.discord_sync.views import MembershipSyncReconcileView, MembershipSyncView
 from org.mmr_requests.urls import league_urlpatterns as mmr_league_urlpatterns
 from org.mmr_requests.urls import org_urlpatterns as mmr_org_urlpatterns
 from org.mmr_requests.views import UserMmrSummaryView
@@ -239,6 +240,16 @@ urlpatterns = [
         "api/organizations/<int:org_id>/transfer-ownership/",
         transfer_org_ownership,
         name="transfer_org_ownership",
+    ),
+    path(
+        "api/organizations/<int:org_id>/discord-membership-sync/",
+        MembershipSyncView.as_view(),
+        name="org-discord-membership-sync",
+    ),
+    path(
+        "api/organizations/<int:org_id>/discord-membership-sync/reconcile/",
+        MembershipSyncReconcileView.as_view(),
+        name="org-discord-membership-sync-reconcile",
     ),
     path(
         "api/organizations/<int:org_id>/features/",

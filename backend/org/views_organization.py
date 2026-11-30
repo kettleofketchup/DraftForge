@@ -14,6 +14,7 @@ from rest_framework.serializers import BaseSerializer
 
 from app.models import CustomUser
 from league.models import League
+from org.discord_sync.fence import membership_fence
 from org.features import FeatureKey, active_features
 from org.membership import member_access
 from org.mmr import game_mmrs_prefetch
@@ -126,6 +127,13 @@ class OrganizationView(viewsets.ModelViewSet):
         org = serializer.save(owner=self.request.user)
         org.admins.add(self.request.user)
         OrgUser.objects.get_or_create(user=self.request.user, organization=org)
+
+    def perform_update(self, serializer: OrganizationSerializer) -> None:
+        if "discord_server_id" in serializer.validated_data:
+            with membership_fence(serializer.instance.pk):
+                serializer.save()
+        else:
+            serializer.save()
 
     def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         response = super().update(request, *args, **kwargs)

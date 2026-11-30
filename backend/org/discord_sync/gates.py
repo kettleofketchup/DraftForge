@@ -31,15 +31,22 @@ def sync_enabled_for(org_id: int) -> bool:
 
 
 def request_member_check(
-    org: Organization, user: CustomUser, *, origin: Literal["grant", "hint"]
+    org: Organization,
+    user: CustomUser | None,
+    *,
+    origin: Literal["grant", "hint"],
+    discord_id: str | None = None,
 ) -> OrgDiscordMembershipCheck:
     with membership_fence(org.pk) as sync:
-        current = CustomUser.objects.nocache().get(pk=user.pk)
-        if not current.discordId:
+        current = (
+            CustomUser.objects.nocache().get(pk=user.pk) if user is not None else None
+        )
+        identity = current.discordId if current is not None else discord_id
+        if not identity or (current is None and origin != "hint"):
             raise ValueError("Membership checks require a Discord identity")
         check, _ = OrgDiscordMembershipCheck.objects.update_or_create(
             organization=org,
-            discord_id=current.discordId,
+            discord_id=identity,
             origin=origin,
             state="pending",
             defaults={"user": current, "generation": sync.generation},
