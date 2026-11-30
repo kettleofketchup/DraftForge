@@ -2,7 +2,7 @@
 
 Staff actions sometimes break a rule on purpose: placing a player on a full roster,
 admitting someone below an MMR gate, going over a team's stand-in cap. Every endpoint
-that lets staff do this uses one contract, in `backend/events/overrides.py`: one policy
+that lets staff do this uses one contract, in `backend/events/signups/overrides.py`: one policy
 check, one `409` body, one request shape and one frontend dialog. Endpoints never invent
 their own confirm flag or error body.
 
@@ -95,7 +95,7 @@ so a view or service only has to raise them:
 ## Backend usage
 
 ```python
-from events.overrides import parse_override_request, resolve_overrides
+from events.signups.overrides import parse_override_request, resolve_overrides
 
 parsed = parse_override_request(request.data)
 result = resolve_overrides(

@@ -1,0 +1,124 @@
+# Where RSVP code lives
+
+New signup code goes in `events/signups/`; add a module rather than growing a
+catch-all. This is a package inside the existing `events` Django app, not a new
+app: table names, app labels, cacheops keys and migration state are unchanged.
+Paths below are relative to `backend/`.
+
+## Signup domain
+
+This table repeats the module map in `events/signups/__init__.py`. Keep both in
+step when adding or changing a module. The package initializer contains only that
+docstring; import each service from its defining module, not through a facade.
+
+| Module in `events/signups/` | Responsibility |
+|---|---|
+| `admission.py` | self-serve signup admission and refusal messages. |
+| `capacity.py` | seat counts and the event row lock. |
+| `history.py` | signup history reduction and cursors. |
+| `input.py` | the profile fields a signup form writes (web and Discord). |
+| `ledger.py` | the signup ledger (actors, means, record_signup_change). |
+| `lifecycle.py` | sign up, tentative, decline, staff add, approve, reject, confirm, unconfirm and withdraw. |
+| `line.py` | the signup line (order, waitlist rank, place restore). |
+| `line_backfill.py` | line backfill and waitlist realignment for migrations and commands. |
+| `merge.py` | merging one user's signups into another's. |
+| `overrides.py` | staff overrides and staff reasons. |
+| `recording.py` | how a signup step is written to the ledger. |
+| `registration.py` | whether a user plays in an event (lobby access). |
+| `reinstate.py` | reinstating a removed signup (delegates to void when history allows). |
+| `reread.py` | cache-bypassing reads before a locked signup step. |
+| `requirements.py` | requirement checks and a new signup's starting status. |
+| `serializers.py` | the signup and signup history API serializers. |
+| `views.py` | the signup viewset and the signup actions on events. |
+| `void.py` | staff void of a withdrawal, restoring the recorded place. |
+| `waitlist.py` | waitlist positions, promotion into free seats, and demotion. |
+| `window.py` | which tournaments have user signups open. |
+| `__init__.py` | Package map (this table), with no imports. |
+
+## Signup-adjacent code
+
+| Concern | Home and reason |
+|---|---|
+| Signup and ledger models | `events/models/signups.py`; Django still loads `events.models`. |
+| Other event models | `events/models/config.py` (mixins/defaults), `event.py` (events/repeaters/teams/subscriptions), `ready_check.py` (ready checks/voice presence). |
+| Eligibility engine | `events/eligibility/`; also used by org, user and tournament code. |
+| Tournament roster rules | `events/roster.py`; bridges signups and tournaments without importing signup services. |
+| Reopening a closed event | `events/reopen.py`; changes event state. |
+| When signups open | `events/signup_schedule.py`; event configuration. |
+| Discord signup post lock/send | `events/signup_post_lock.py`, `events/signup_post_send.py`; transport coordination. |
+| Ready check | `events/ready_check.py`, `events/ready_check_core.py`; a separate domain above signups. |
+| Voice presence | `events/voice_presence.py`; a separate domain above signups. |
+
+## Other event services
+
+| Concern | Home |
+|---|---|
+| Tournament sync and draft options | `events/tournament_sync.py` |
+| Event cancellation and teardown | `events/event_lifecycle.py` |
+| Lobby passwords | `events/lobby_password.py` |
+| Repeaters and occurrences | `events/repeater.py` |
+
+## Dependency direction
+
+Arrows mean “imports or calls into”. Grouped leaf boxes keep the diagrams compact;
+these show the layering, not every import. Layout and retirement guards live in
+`events/tests/test_signups_layout.py` and `tests/test_app_boundaries.py`.
+
+```mermaid
+flowchart TD
+    API["signups.views / signups.serializers"] --> Mutations["Signup mutations"]
+    Orchestration["Event orchestration"] --> Leaves["Signup recording and reads"]
+    Mutations --> Leaves
+    Leaves --> Data["Ledger, line, capacity and models"]
+    Mutations --> Roster["events.roster"]
+```
+
+### Signup mutations and leaf modules
+
+```mermaid
+flowchart TD
+    Lifecycle["lifecycle"] --> Waitlist["waitlist"]
+    Lifecycle --> Reinstate["reinstate"]
+    Lifecycle --> Requirements["requirements / eligibility"]
+    Reinstate --> Void["void"]
+    Void --> Waitlist
+    Waitlist --> Recording["recording / reread"]
+    Recording --> Leaves["ledger / line / capacity"]
+    Waitlist --> Roster["events.roster"]
+    Lifecycle --> Roster
+    Merge["merge"] --> Waitlist
+    Merge --> Leaves
+```
+
+`reinstate` delegates to `void` when recorded history allows it. `void` also uses
+`recording`, `reread`, `roster`, `overrides`, `ledger` and `line`. `merge` depends on
+`waitlist`, `ledger`, `line` and `capacity`. `input` uses the eligibility engine and
+must not import `events.discord`; `registration` reads constants and models.
+
+### Event orchestration
+
+```mermaid
+flowchart TD
+    Repeater["repeater"] --> Sync["tournament_sync"]
+    Repeater --> Lifecycle["event_lifecycle"]
+    Repeater --> Password["lobby_password"]
+    Sync --> Password
+    Sync --> Recording["signups.recording"]
+    Lifecycle --> Recording
+    Lifecycle --> Reread["signups.reread"]
+```
+
+`event_lifecycle` also uses `ready_check_core` and `events.tasks`;
+`tournament_sync` also uses `roster`, `lobby_password`, `reopen` and
+`ready_check_core`. `repeater` also uses `signup_schedule` and `events.discord`.
+`lobby_password` uses `lobby.passwords` and models.
+
+No signup service imports `events.views`, `events.serializers`,
+`events.tournament_sync`, `events.event_lifecycle`, `events.repeater` or
+`events.lobby_password`. The signup view and serializer modules may import the
+services they call, but never the parent event views or serializers.
+`events/roster.py` imports no `events.signups` module. Ready check and voice
+presence sit above the signup package and import from it.
+
+For actor threading, ledger writes and staff reasons, see the
+[signup ledger developer guide](../features/events/signup-ledger.md#for-developers).

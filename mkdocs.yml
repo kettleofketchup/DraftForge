@@ -121,6 +121,7 @@ nav:
       - Overview: architecture/overview.md
       - Docker Setup: architecture/docker.md
       - Backend: architecture/backend.md
+      - Where RSVP Code Lives: architecture/events-signups.md
       - Frontend: architecture/frontend.md
       - User Entity Cache: architecture/user-entity-cache.md
       - Event Reminder Scheduling: architecture/event-reminder-scheduling.md

@@ -460,7 +460,7 @@ def signup_pipeline_panel() -> v2.Panel:
         description=(
             "Live tail of all logs tagged with signup, regardless of system. "
             "Useful when tracing a single user click across discord/interaction → "
-            "events/services → discord/dispatch → discord/celery. Filter by "
+            "events/signups → discord/dispatch → discord/celery. Filter by "
             "`interaction_id` to follow one click."
         ),
         show_labels=True,
