@@ -305,7 +305,6 @@ export default function OrganizationDetailPage() {
     useMmrPendingCount({ org: pk ?? 0 }, canReviewMmr).data?.count ?? 0;
   const pendingClaimsCount = usePendingClaimsCount(pk, !!canViewClaims);
 
-  // AddUserModal callbacks
   const handleAddMember = useCallback(
     async (payload: AddMemberPayload) => {
       if (!pk) throw new Error('No organization');
@@ -340,7 +339,6 @@ export default function OrganizationDetailPage() {
   const hasBotAccess = botStatus?.has_bot ?? null;
   useDiscordConnectResult(pk);
 
-  // Page nav options for mobile navbar dropdown
   const userCountDisplay = memberCountDisplay({
     entityId: pk,
     loadedForId: orgUsersEnabled && orgUsersLoaded ? pk : null,
@@ -402,11 +400,9 @@ export default function OrganizationDetailPage() {
   return (
     <div className="container mx-auto p-4">
       <EntityBreadcrumb segments={breadcrumbSegments} />
-      {/* Organization Header */}
       <div className="bg-base-200 shadow-lg mb-8 p-8">
         <div className="flex flex-col gap-2 p-6">
           <div className="flex flex-col md:flex-row gap-6">
-            {/* Organization Logo */}
             <div className="flex-shrink-0">
               {organization.logo ? (
                 <img
@@ -421,7 +417,6 @@ export default function OrganizationDetailPage() {
               )}
             </div>
 
-            {/* Organization Info */}
             <div className="flex-1">
               <OrganizationHeaderTitle
                 name={organization.name}
@@ -445,7 +440,6 @@ export default function OrganizationDetailPage() {
                 }
               />
 
-              {/* Discord Link + Bot Status */}
               <div className="flex flex-wrap items-center gap-3 mb-4">
                 {organization.discord_link && (
                   <a
@@ -471,7 +465,6 @@ export default function OrganizationDetailPage() {
                 )}
               </div>
 
-              {/* Description */}
               {organization.description && (
                 <div className="max-w-none">
                   <p className="text-base-content/80 whitespace-pre-wrap">
@@ -484,7 +477,6 @@ export default function OrganizationDetailPage() {
         </div>
       </div>
 
-      {/* Tabs Section */}
       <div className="rounded-lg border border-border bg-base-200/50 p-4 md:p-6">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="hidden md:flex mb-4">
@@ -547,7 +539,6 @@ export default function OrganizationDetailPage() {
             )}
           </TabsList>
 
-          {/* Leagues Tab */}
           <TabsContent value="leagues">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Leagues</h2>
@@ -579,7 +570,6 @@ export default function OrganizationDetailPage() {
             )}
           </TabsContent>
 
-          {/* Events Tab */}
           <TabsContent value="events">
             <div className="flex items-center justify-between mb-4">
               <h2
@@ -601,7 +591,6 @@ export default function OrganizationDetailPage() {
               </div>
             </div>
 
-            {/* Desktop: side-by-side columns */}
             <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6">
               <EventsList
                 events={events}
@@ -618,7 +607,6 @@ export default function OrganizationDetailPage() {
               />
             </div>
 
-            {/* Mobile: sub-tabs */}
             <div className="lg:hidden">
               <Tabs defaultValue="upcoming">
                 <TabsList className="w-full mb-4">
@@ -728,7 +716,6 @@ export default function OrganizationDetailPage() {
             </TabsContent>
           )}
 
-          {/* Claims Tab (Staff+) */}
           {canViewClaims && pk && (
             <TabsContent value="claims">
               <ClaimsTab organizationId={pk} />

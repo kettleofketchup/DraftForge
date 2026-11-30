@@ -233,7 +233,6 @@ export default function EventPage() {
 
   useProvideGameType(event ? toGameType(event.game_type) : null);
 
-  // Mutations
   const queryClient = useQueryClient();
 
   // Populate the org users cache so signup rows read per-org MMR via
@@ -313,7 +312,6 @@ export default function EventPage() {
     ],
   );
 
-  // Repeater subscription state
   const repeaterId = event?.event_repeater;
   const { data: repeaterData } = useEventRepeater(
     repeaterId && currentUser ? repeaterId : null,
@@ -468,12 +466,10 @@ export default function EventPage() {
 
   return (
     <div className="max-w-7xl mx-auto py-4 md:py-8 px-4 md:px-6 space-y-5 md:space-y-8">
-      {/* Breadcrumb */}
       {breadcrumbSegments.length > 1 && (
         <EntityBreadcrumb segments={breadcrumbSegments} />
       )}
 
-      {/* Page Header — compact on mobile, lg+ adds an Org/Series side rail */}
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
         <PageHeader
           title={event.name}
@@ -541,13 +537,11 @@ export default function EventPage() {
         </div>
       </div>
       <div className="space-y-2 sm:space-y-4">
-        {/* Row 3: Admin button group (left) + Subscribe/RSVP (right) */}
         {(isAdmin ||
           canPromoteEvent(event, eventOrgAccess) ||
           (currentUser && event.state === EventState.SIGNUPS_OPEN && signups) ||
           (currentUser && event.event_repeater)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-            {/* Admin actions — left side */}
             {isAdmin ? (
               <EventAdminActions
                 event={event}
@@ -592,7 +586,6 @@ export default function EventPage() {
               <div />
             )}
 
-            {/* Right side: Subscribe + RSVP */}
             <div className="flex flex-wrap items-center gap-2">
               <PromoteEventButton event={event} access={eventOrgAccess} />
               {event.event_repeater &&
@@ -882,7 +875,6 @@ export default function EventPage() {
   );
 }
 
-/** Stat row inside a card: tiny uppercase label above bold value. */
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 py-1.5 border-b border-border/40 last:border-b-0">
@@ -894,7 +886,6 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/** Details tab — Tournament Info + Signup Rules + optional Description cards. */
 function DetailsTab({
   event,
   signedIn,
@@ -994,7 +985,6 @@ function DetailsTab({
   );
 }
 
-/** Signups tab showing participants and admin actions */
 function SignupsTab({
   signups,
   isAdmin,

@@ -252,7 +252,6 @@ export function managementError(err: unknown): ServerManagementError | null {
   return safeError(err);
 }
 
-/** User-facing text for a failed server-management request. */
 export function errorText(
   err: unknown,
   fallback = 'Something went wrong',
