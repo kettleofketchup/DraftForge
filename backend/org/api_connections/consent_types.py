@@ -1,7 +1,8 @@
 from datetime import datetime
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic_core import PydanticCustomError
 
 Capability = Literal["mmr_pull", "mmr_push", "promotion_push"]
 CAPABILITIES: Final[tuple[Capability, ...]] = ("mmr_pull", "mmr_push", "promotion_push")
@@ -68,3 +69,17 @@ class ConsentState(_Wire):
     challenge: ConsentChallengeState | None = None
     callback_path: str
     challenge_path: str = CHALLENGE_PATH
+
+
+class ConsentChallengeRequest(_Wire):
+    config_version: Annotated[StrictInt, Field(ge=1)]
+    capabilities: Annotated[list[Capability], Field(min_length=1, max_length=3)]
+
+    @field_validator("capabilities")
+    @classmethod
+    def _unique(cls, value: list[Capability]) -> list[Capability]:
+        if len(set(value)) != len(value):
+            raise PydanticCustomError(
+                "duplicate_capability", "capabilities must be unique"
+            )
+        return value

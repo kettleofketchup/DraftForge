@@ -2,10 +2,11 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from common.safe_http.origin import InvalidOriginError, canonical_origin
+from org.api_connections.consent_limits import next_admission_at, operator_blocked
 from org.api_connections.consent_types import (
     CAPABILITIES,
     Capability,
@@ -19,7 +20,6 @@ from org.models import (
     OrgApiConnection,
     OrgApiConsentChallenge,
     OrgApiDestinationConsent,
-    OrgApiOriginSuppression,
     OrgApiPromotionAdoption,
     OrgApiToken,
     OrgLog,
@@ -55,20 +55,9 @@ def _deployment_origin() -> str | None:
 def origin_blocked(
     origin: str, *, organization_id: int, now: datetime | None = None
 ) -> bool:
-    now = now or timezone.now()
-    for entry in settings.ORG_API_CONSENT_BLOCKED_ORIGINS:
-        try:
-            if canonical_origin(entry) == origin:
-                return True
-        except InvalidOriginError:
-            continue
-    return OrgApiOriginSuppression.objects.filter(
-        Q(until__isnull=True) | Q(until__gt=now),
-        Q(org__isnull=True) | Q(org_id=organization_id),
-        kind="origin",
-        key=origin,
-        reason=OrgApiOriginSuppression.Reason.OPERATOR,
-    ).exists()
+    return operator_blocked(
+        origin, organization_id=organization_id, now=now or timezone.now()
+    )
 
 
 def _revoke(
@@ -272,6 +261,7 @@ def consent_state(
                 sent_at=challenge.sent_at,
                 expires_at=expires_at,
                 delivery_reason=challenge.delivery_reason or None,
+                next_allowed_at=next_admission_at(connection, now=now),
             )
         ),
         callback_path=(
