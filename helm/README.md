@@ -141,6 +141,7 @@ repo-server's bundled Helm changes, update the pins in `just/helm.just` and
 just helm::plugins            # install the pinned helm-unittest into Helm v3.19.4
 just helm::lint               # lint --strict, default and preview profiles
 just helm::template preview   # render a profile to stdout
+just helm::validate           # kubeconform both renders (K8s + pinned CRD schemas); pre-commit hook
 just helm::test               # unittest, budget, render-safety, kubeconform, script tests
 ```
 
