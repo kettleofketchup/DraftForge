@@ -1041,7 +1041,7 @@ export function HeroDraftModal({
 
               {/* Bottom toolbar with chat and controls */}
               <div
-                className="h-12 sm:h-14 md:h-16 shrink-0 border-t border-border flex items-center px-2 sm:px-4 gap-2 sm:gap-4"
+                className="h-14 md:h-16 shrink-0 border-t border-border flex items-center px-2 sm:px-4 gap-2 sm:gap-4"
                 data-testid="herodraft-bottom-toolbar"
               >
                 <HeroDraftChat
