@@ -30,10 +30,12 @@ from events.constants import (
     SignupAction,
     SignupMeans,
     SignupStatus,
+    StaffReasonPolicy,
 )
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import cancel_signup, process_rsvp, reject_signup
+from events.signups.overrides import StaffReasonRequired
 from events.signups.reinstate import reinstate_signup
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
@@ -287,3 +289,72 @@ class RestoreAdmissionTests(EventTestCase):
         restored = reinstate_signup(signup, actor=SYSTEM)
 
         self.assertEqual(restored.status, SignupStatus.RSVP)
+
+
+@patch("events.discord.notify_signup_changed")
+class RestoreReasonPolicyTests(EventTestCase):
+    def _withdrawn(self, *, state: str, policy: str) -> EventSignup:
+        event = self.make_event(staff_reason_policy=policy)
+        signup = process_rsvp(event, self.make_user(), actor=SYSTEM)
+        cancel_signup(signup, actor=SYSTEM)
+        Event.objects.filter(pk=event.pk).update(state=state)
+        return signup
+
+    def test_history_restore_obeys_each_supported_policy(self, _notify: object) -> None:
+        actor = SignupActor(
+            user=self.admin, role=ActorRole.STAFF, means=SignupMeans.WEB
+        )
+        for state in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):
+            for policy in StaffReasonPolicy:
+                with self.subTest(state=state, policy=policy):
+                    signup = self._withdrawn(state=state, policy=policy)
+                    count = SignupLedgerEntry.objects.filter(signup=signup).count()
+                    if policy != StaffReasonPolicy.OPTIONAL:
+                        with self.assertRaises(StaffReasonRequired):
+                            reinstate_signup(signup, actor=actor, reason="  ")
+                        signup.refresh_from_db()
+                        self.assertEqual(signup.status, SignupStatus.CANCELLED)
+                        self.assertEqual(
+                            SignupLedgerEntry.objects.filter(signup=signup).count(),
+                            count,
+                        )
+                    reinstate_signup(
+                        signup, actor=actor, reason="  mistaken withdrawal  "
+                    )
+                    entry = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+                    self.assertEqual(entry.reason, "mistaken withdrawal")
+                    self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
+                    self.assertEqual(
+                        SignupLedgerEntry.objects.filter(signup=signup).count(),
+                        count + 1,
+                    )
+
+    def test_history_restore_staff_self_is_reason_exempt(self, _notify: object) -> None:
+        for state in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):
+            for policy in StaffReasonPolicy:
+                with self.subTest(state=state, policy=policy):
+                    signup = self._withdrawn(state=state, policy=policy)
+                    actor = SignupActor(
+                        user=signup.user, role=ActorRole.STAFF, means=SignupMeans.WEB
+                    )
+
+                    restored = reinstate_signup(signup, actor=actor, reason="  ")
+
+                    self.assertEqual(restored.status, SignupStatus.APPROVED)
+                    entry = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+                    self.assertEqual(entry.reason, "")
+                    self.assertFalse(entry.on_behalf)
+
+    def test_optional_history_restore_accepts_no_reason(self, _notify: object) -> None:
+        actor = SignupActor(
+            user=self.admin, role=ActorRole.STAFF, means=SignupMeans.WEB
+        )
+        for state in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):
+            with self.subTest(state=state):
+                signup = self._withdrawn(state=state, policy=StaffReasonPolicy.OPTIONAL)
+
+                restored = reinstate_signup(signup, actor=actor)
+
+                self.assertEqual(restored.status, SignupStatus.APPROVED)
+                entry = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+                self.assertEqual(entry.reason, "")
