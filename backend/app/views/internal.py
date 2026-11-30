@@ -71,7 +71,7 @@ def _validate_required(data: Mapping[str, Any], fields: list[str]) -> Response |
 
 
 # ---------------------------------------------------------------------------
-# DiscordMessageLog (NOT cached — no invalidation needed)
+# DiscordMessageLog (CACHED — .update() bypasses cacheops; write via save/create)
 # ---------------------------------------------------------------------------
 
 
@@ -191,12 +191,21 @@ def finalize_discord_message_log(request: Request, log_id: int) -> Response:
         if k in request.data:
             update_fields[k] = request.data[k]
 
-    updated = DiscordMessageLog.objects.filter(pk=log_id).update(**update_fields)
-    if updated == 0:
-        return Response(
-            {"detail": "log row not found (likely swept)"},
-            status=status.HTTP_410_GONE,
+    with transaction.atomic():
+        row = (
+            DiscordMessageLog.objects.select_for_update()
+            .nocache()
+            .filter(pk=log_id)
+            .first()
         )
+        if row is None:
+            return Response(
+                {"detail": "log row not found (likely swept)"},
+                status=status.HTTP_410_GONE,
+            )
+        for field, value in update_fields.items():
+            setattr(row, field, value)
+        row.save(update_fields=list(update_fields))
     return Response({}, status=status.HTTP_200_OK)
 
 
@@ -443,7 +452,7 @@ def get_event_for_task(request: Request, event_id: int) -> Response:
 
 
 # ---------------------------------------------------------------------------
-# DiscordEventLog (NOT cached — no invalidation needed)
+# DiscordEventLog (CACHED — create-only, ORM writes self-invalidate)
 # ---------------------------------------------------------------------------
 
 
@@ -710,7 +719,7 @@ def create_or_update_announcement(request: Request) -> Response:
 
 
 # ---------------------------------------------------------------------------
-# DiscordEventDM (NOT cached — no invalidation needed)
+# DiscordEventDM (CACHED — ORM writes self-invalidate)
 # ---------------------------------------------------------------------------
 
 

@@ -25,6 +25,7 @@ const PERSISTED_SERIES_FIELDS = [
 async function createPreviewSeries(
   context: BrowserContext,
   info: EventInfo,
+  overrides: Record<string, unknown> = {},
 ): Promise<{ id: number }> {
   const name = `Preview Series ${Date.now()}`;
   const resp = await postWithCsrf(context, `${API_URL}/events/repeaters/`, {
@@ -46,6 +47,7 @@ async function createPreviewSeries(
     timezone: 'UTC',
     auto_approve: true,
     max_players: null,
+    ...overrides,
   });
   if (!resp.ok()) {
     throw new Error(
@@ -337,6 +339,72 @@ test.describe('Discord message preview @cicd', () => {
 
     expect(await persistedSeries(context, series.id)).toEqual(before);
     expect(writes).toEqual([]);
+  });
+
+  test('series preview shows the next occurrence past the generation window', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    const eventInfo = await getEventsTestData(context);
+    await loginAdmin(context);
+    // day_of_week is Sunday=0, like getUTCDay(); the backend's today is UTC.
+    const series = await createPreviewSeries(context, eventInfo, {
+      frequency: 'weekly',
+      day_of_week: (new Date().getUTCDay() + 3) % 7,
+      generate_days_ahead: 1,
+      discord_create_event: true,
+    });
+    const before = await persistedSeries(context, series.id);
+
+    await visitAndWaitForHydration(page, `/event-series/${series.id}`);
+    await page.getByTestId('edit-series-btn').click();
+    await expect(page.getByTestId('edit-series-modal')).toBeVisible();
+    await page.getByTestId('edit-series-tab-discord').click();
+    await expect(
+      page.getByTestId('discord-discord_create_event'),
+    ).toBeChecked();
+
+    const responsePromise = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'POST' &&
+        new URL(resp.url()).pathname === PREVIEW_PATH &&
+        resp.request().postDataJSON()?.kind === 'scheduled_event',
+    );
+    await page.getByTestId('discord-preview-scheduled_event').click();
+    const body = await (await responsePromise).json();
+    expect(body.status).toBe('ok');
+    expect(body.notes).toContain('next_event_not_generated_yet');
+
+    const dialog = page.getByTestId('discord-preview-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('discord-preview-loading')).toHaveCount(0, {
+      timeout: 15000,
+    });
+    await expect(dialog.getByTestId('discord-scheduled-event')).toBeVisible();
+    // The not-created banner is the dialog's only alert.
+    await expect(dialog.getByRole('alert')).toHaveCount(1);
+    await expect(dialog.getByRole('alert')).toHaveAttribute(
+      'data-testid',
+      'discord-preview-unsaved',
+    );
+    await expect(dialog.getByTestId('discord-preview-needs-input')).toHaveCount(
+      0,
+    );
+    await expect(
+      dialog.getByTestId('discord-preview-missing-schedule'),
+    ).toHaveCount(0);
+    await expect(dialog.getByTestId('discord-preview-unsaved')).toContainText(
+      'Not created yet',
+    );
+    await expect(
+      dialog.locator('[data-note="next_event_not_generated_yet"]'),
+    ).toContainText('The next event is not created yet.');
+
+    await closePreview(page);
+    await page.getByTestId('modal-cancel-button').click();
+    await expect(page.getByTestId('edit-series-modal')).toHaveCount(0);
+    expect(await persistedSeries(context, series.id)).toEqual(before);
   });
 
   test('later preview dismissal does not repeat prerequisite navigation', async ({

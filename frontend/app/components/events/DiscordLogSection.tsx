@@ -404,11 +404,6 @@ export function DiscordLogSection({
                               No Discord
                             </Badge>
                           )}
-                          {dm.responded && (
-                            <Badge className="bg-info/20 text-info border-info/30 text-[10px] px-1.5 py-0">
-                              Responded
-                            </Badge>
-                          )}
                         </div>
                       }
                       actionSlot={

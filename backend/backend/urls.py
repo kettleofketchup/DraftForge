@@ -597,6 +597,7 @@ urlpatterns += [
 ]
 
 urlpatterns += [
+    path("api/internal/org-api-sync/", include("org.api_connections.internal_urls")),
     path("api/internal/mmr-requests/", include("org.mmr_requests.internal_urls")),
 ]
 
