@@ -23,6 +23,7 @@ EXPECTED_TASKS = frozenset(
         "fire_event_reminder",
         "check_event_reminders",
         "send_subscriber_notifications",
+        "purge_expired_signup_records",
     }
 )
 
