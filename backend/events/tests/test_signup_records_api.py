@@ -26,7 +26,7 @@ from events.records import (
     guard_csv_cell,
 )
 from events.tests.base import EventTestCase
-from events.views_records import SignupRecordsThrottle
+from events.views.records import SignupRecordsThrottle
 from league.models import League
 from org.api_tokens.tokens import issue_token
 from org.models import Organization

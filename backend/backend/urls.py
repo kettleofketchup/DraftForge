@@ -44,7 +44,7 @@ from discordbot.internal_signup_delivery_views import (
 )
 from draft.views.team_api import DraftRoundView, DraftView
 from events.views import fire_event_task, get_event_task_schedule
-from events.views_records import (
+from events.views.records import (
     InternalSignupLedgerView,
     InternalSignupRecordsView,
     OrgSignupLedgerView,
