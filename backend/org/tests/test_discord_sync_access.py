@@ -9,6 +9,7 @@ from app.auth import InternalServiceUser
 from app.models import CustomUser
 from events.models import Event
 from events.permissions import has_event_operator_access, has_event_staff_access
+from events.views import _attach_user_can_manage
 from league.models import League, LeagueUser
 from league.permissions import (
     _is_league_member,
@@ -17,10 +18,12 @@ from league.permissions import (
     has_league_admin_access,
     has_league_staff_access,
 )
-from org.discord_sync.access import departed_org_ids, is_departed_org_member
+from org.discord_sync.access import is_departed_org_member
 from org.features import FeatureKey, set_org_feature
 from org.membership import member_organization_ids
-from org.models import Organization, OrgUser
+from org.mmr_requests.permissions import can_review_mmr_request, review_flags
+from org.mmr_requests.summary import _resolve_access
+from org.models import MmrChangeRequest, Organization, OrgUser
 from org.permissions import (
     can_view_org_members,
     can_view_org_members_from_payload,
@@ -31,6 +34,7 @@ from org.permissions import (
     org_members_visible_q,
     org_staff_q,
 )
+from user.serializers import UserSerializer
 
 
 class DepartedAccessTests(TestCase):
@@ -115,6 +119,9 @@ class DepartedAccessTests(TestCase):
             "can_view_league_members_from_payload": lambda: can_view_league_members_from_payload(
                 user, league_data
             ),
+            "event_operator_payload": lambda: _attach_user_can_manage(
+                {"id": self.event.pk}, user
+            )["user_is_event_operator"],
             "has_event_staff_access": lambda: has_event_staff_access(user, self.event),
             "has_event_operator_access": lambda: has_event_operator_access(
                 user, self.event
@@ -220,9 +227,19 @@ class DepartedAccessTests(TestCase):
         self.league.admins.clear()
         self.league.staff.clear()
         self.assertFalse(has_event_operator_access(self.user, self.event))
+        self.assertFalse(
+            _attach_user_can_manage({"id": self.event.pk}, self.user)[
+                "user_is_event_operator"
+            ]
+        )
         self.event.host = None
         self.event.save(update_fields=["host"])
         self.assertFalse(has_event_operator_access(self.user, self.event))
+        self.assertFalse(
+            _attach_user_can_manage({"id": self.event.pk}, self.user)[
+                "user_is_event_operator"
+            ]
+        )
 
     def test_anonymous_access_unchanged(self) -> None:
         user = AnonymousUser()
@@ -233,11 +250,79 @@ class DepartedAccessTests(TestCase):
 
     def test_departure_lookup_is_scoped_and_refreshes(self) -> None:
         self.assertTrue(is_departed_org_member(self.user, self.org.pk))
-        self.assertEqual(departed_org_ids(self.user.pk), {self.org.pk})
-        self.assertEqual(departed_org_ids(self.owner.pk), set())
+        self.assertFalse(is_departed_org_member(self.owner, self.org.pk))
         self.assertFalse(is_departed_org_member(AnonymousUser(), self.org.pk))
         self.assertFalse(is_departed_org_member(self.user, None))
         self.assertFalse(is_departed_org_member(InternalServiceUser(), self.org.pk))
         OrgUser.objects.filter(pk=self.membership.pk).update(is_active=True)
         self.assertFalse(is_departed_org_member(self.user, self.org.pk))
-        self.assertEqual(departed_org_ids(self.user.pk), set())
+
+    def test_mmr_summary_league_access_tracks_departure(self) -> None:
+        self.org.staff.clear()
+        for active in (False, True):
+            OrgUser.objects.filter(pk=self.membership.pk).update(is_active=active)
+            access = _resolve_access(self.user, {self.org.pk}, [self.league])
+            with self.subTest(active=active):
+                self.assertEqual(access.league_reviewable(self.league.pk), active)
+                self.assertEqual(access.league_visible(self.league.pk), active)
+        OrgUser.objects.filter(pk=self.membership.pk).update(is_active=False)
+        for role in ("owner", "admin"):
+            if role == "owner":
+                self.org.owner = self.user
+                self.org.save(update_fields=["owner"])
+            else:
+                self.org.owner = self.owner
+                self.org.save(update_fields=["owner"])
+                self.org.admins.add(self.user)
+            access = _resolve_access(self.user, {self.org.pk}, [self.league])
+            self.assertTrue(access.league_reviewable(self.league.pk))
+            self.assertTrue(access.league_visible(self.league.pk))
+
+    def test_snapshot_league_roles_track_departure(self) -> None:
+        other = Organization.objects.create(name="Snapshot other", owner=self.owner)
+        other_league = League.objects.create(name="Snapshot other", organization=other)
+        other_league.admins.add(self.user)
+        other_league.staff.add(self.user)
+        for active in (False, True):
+            OrgUser.objects.filter(pk=self.membership.pk).update(is_active=active)
+            data = UserSerializer(self.user).data
+            for key in ("admin_league_ids", "staff_league_ids"):
+                with self.subTest(active=active, key=key):
+                    self.assertEqual(self.league.pk in data[key], active)
+                    self.assertIn(other_league.pk, data[key])
+        OrgUser.objects.filter(pk=self.membership.pk).update(is_active=False)
+        for role in ("owner", "admin", "is_staff", "is_superuser"):
+            self.org.owner = self.user if role == "owner" else self.owner
+            self.org.save(update_fields=["owner"])
+            self.org.admins.clear()
+            if role == "admin":
+                self.org.admins.add(self.user)
+            self.user.is_staff = role == "is_staff"
+            self.user.is_superuser = role == "is_superuser"
+            data = UserSerializer(self.user).data
+            for key in ("admin_league_ids", "staff_league_ids"):
+                with self.subTest(role=role, key=key):
+                    self.assertIn(self.league.pk, data[key])
+
+    def test_mmr_review_flags_match_guarded_permissions(self) -> None:
+        subject = CustomUser.objects.create(username="review_subject")
+        for target in (MmrChangeRequest.Target.ORG, MmrChangeRequest.Target.LEAGUE):
+            row = MmrChangeRequest(
+                pk=123,
+                organization=self.org,
+                league=self.league,
+                target=target,
+                subject_user=subject,
+            )
+            for active in (False, True):
+                OrgUser.objects.filter(pk=self.membership.pk).update(is_active=active)
+                with self.subTest(target=target, active=active):
+                    self.assertEqual(review_flags(self.user, [row])[row.pk], active)
+                    self.assertEqual(
+                        review_flags(self.user, [row])[row.pk],
+                        can_review_mmr_request(self.user, row),
+                    )
+            OrgUser.objects.filter(pk=self.membership.pk).update(is_active=False)
+            self.org.admins.add(self.user)
+            self.assertTrue(review_flags(self.user, [row])[row.pk])
+            self.org.admins.clear()

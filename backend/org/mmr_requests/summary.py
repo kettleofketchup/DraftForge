@@ -8,6 +8,7 @@ from django.db.models.functions import RowNumber
 
 from app.models import CustomUser, GameType
 from league.models import League, LeagueUser
+from org.discord_sync.access import not_departed_q
 from org.mmr import game_mmrs_prefetch
 from org.mmr_requests.schemas import (
     GameMmrEntry,
@@ -89,20 +90,27 @@ def _resolve_access(
             .filter(pk__in=[lg.pk for lg in leagues])
             .annotate(
                 viewer_is_staff=ExpressionWrapper(
-                    Exists(
-                        League.admins.through.objects.filter(
-                            league_id=OuterRef("pk"), customuser_id=uid
+                    not_departed_q(uid, "organization_id")
+                    & (
+                        Exists(
+                            League.admins.through.objects.filter(
+                                league_id=OuterRef("pk"), customuser_id=uid
+                            )
                         )
-                    )
-                    | Exists(
-                        League.staff.through.objects.filter(
-                            league_id=OuterRef("pk"), customuser_id=uid
+                        | Exists(
+                            League.staff.through.objects.filter(
+                                league_id=OuterRef("pk"), customuser_id=uid
+                            )
                         )
                     ),
                     output_field=BooleanField(),
                 ),
-                viewer_is_member=Exists(
-                    LeagueUser.objects.filter(league_id=OuterRef("pk"), user_id=uid)
+                viewer_is_member=ExpressionWrapper(
+                    not_departed_q(uid, "organization_id")
+                    & Exists(
+                        LeagueUser.objects.filter(league_id=OuterRef("pk"), user_id=uid)
+                    ),
+                    output_field=BooleanField(),
                 ),
             )
             .values_list("pk", "organization_id", "viewer_is_staff", "viewer_is_member")

@@ -17,14 +17,6 @@ def is_departed_org_member(
     )
 
 
-def departed_org_ids(user_id: int) -> set[int]:
-    return set(
-        OrgUser.objects.nocache()
-        .filter(user_id=user_id, is_active=False)
-        .values_list("organization_id", flat=True)
-    )
-
-
 def not_departed_q(uid: int, org_field: str = "pk") -> Q:
     return Q(
         ~Exists(
