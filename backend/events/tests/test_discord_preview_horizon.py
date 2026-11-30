@@ -21,9 +21,9 @@ from events.discord.preview import (
     _taken_occurrences,
 )
 from events.discord.preview_schema import NewRepeaterContext, PreviewKind
-from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventRepeater, EventSignup
-from events.services import generate_events_for_repeater, sync_future_events
+from events.repeater import generate_events_for_repeater, sync_future_events
+from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.test_discord_preview import ALL_KINDS
 from events.tests.test_discord_preview_contexts import (
     _ContextTestCase,
@@ -489,14 +489,14 @@ class GeneratorParityTest(_HorizonTestCase):
     def setUp(self) -> None:
         super().setUp()
         for target in (
-            "events.services.notify_create_discord_event",
-            "events.services.notify_new_event",
-            "events.services.delete_discord_scheduled_event",
+            "events.repeater.notify_create_discord_event",
+            "events.repeater.notify_new_event",
+            "events.event_lifecycle.delete_discord_scheduled_event",
         ):
             self.enterContext(patch(target))
 
     def generate_on(self, repeater: EventRepeater, day: date) -> list[Event]:
-        with patch("events.services._today", return_value=day):
+        with patch("events.repeater._today", return_value=day):
             return generate_events_for_repeater(repeater)
 
     def assert_generator_parity(
@@ -551,7 +551,7 @@ class GeneratorParityTest(_HorizonTestCase):
                 self.assertEqual(response.status, "ok")
                 r.is_active = True
                 r.save()
-                with patch("events.services._today", return_value=self.SUNDAY):
+                with patch("events.repeater._today", return_value=self.SUNDAY):
                     sync_future_events(r, realign_schedule=True)
                 survivors = list(
                     Event.objects.nocache()
