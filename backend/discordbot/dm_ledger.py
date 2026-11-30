@@ -20,6 +20,8 @@ from telemetry.logging import get_logger
 log = get_logger(__name__)
 
 DM_STALE_CLAIM_S: int = 600
+DM_SEND_ABANDONED_S: int = 1800
+SEND_UNCONFIRMED = "send_unconfirmed"
 PERMANENT_DM_ERROR_CODES: frozenset[int] = frozenset({50007, 10013, 50278})
 ERROR_MAX_LEN = 300
 
@@ -416,6 +418,44 @@ def mark_sending(dm_id: int, *, claim_token: str, now: datetime) -> bool:
     return mine.exists()
 
 
+def expire_stuck_sending(*, now: datetime, limit: int = 200) -> int:
+    if limit <= 0:
+        return 0
+    with transaction.atomic():
+        rows = list(
+            DiscordDM.objects.select_for_update()
+            .filter(
+                status=DMStatus.PENDING,
+                send_started_at__lt=now - timedelta(seconds=DM_SEND_ABANDONED_S),
+            )
+            .order_by("pk")[:limit]
+        )
+        for row in rows:
+            row.status = DMStatus.UNKNOWN
+            row.error = SEND_UNCONFIRMED
+            row.retryable = False
+            row.finished_at = now
+            row.save()
+            _record_outcome(row, now=now)
+    if rows:
+        log.info(
+            "dm_send_expired",
+            system="discord",
+            subsystem="dm",
+            count=len(rows),
+            ledger_ids=[row.pk for row in rows],
+        )
+    return len(rows)
+
+
+def _expired_send(row: DiscordDM) -> bool:
+    return (
+        row.status == DMStatus.UNKNOWN
+        and row.error == SEND_UNCONFIRMED
+        and row.send_started_at is not None
+    )
+
+
 def _retryable(outcome: DMFinal) -> bool:
     return (
         outcome.status == DMStatus.FAILED
@@ -436,7 +476,8 @@ def finalize(
             raise LedgerNotFound(dm_id)
         if row.claim_token != claim_token:
             raise LedgerConflict(dm_id)
-        if row.status != DMStatus.PENDING:
+        late = _expired_send(row)
+        if row.status != DMStatus.PENDING and (row.status == status or not late):
             if row.status == status:
                 return row
             raise LedgerConflict(dm_id)
@@ -446,7 +487,7 @@ def finalize(
         row.http_status = outcome.http_status
         row.error_code = outcome.error_code
         row.error = outcome.error[:ERROR_MAX_LEN]
-        row.retryable = _retryable(outcome)
+        row.retryable = not late and _retryable(outcome)
         row.sent_at = now if status == DMStatus.SENT else None
         row.finished_at = now
         row.save()
@@ -505,7 +546,7 @@ def attach_on_click(
             return row
         row.discord_channel_id = discord_channel_id
         row.discord_message_id = discord_message_id
-        confirmed = row.status == DMStatus.PENDING
+        confirmed = row.status == DMStatus.PENDING or _expired_send(row)
         if confirmed:
             row.status = DMStatus.SENT
             row.sent_at = now

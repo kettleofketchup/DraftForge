@@ -39,6 +39,161 @@ class DMOutcomeTests(TestCase):
             context={"discord_event_id": 55, "repeater_id": 99},
         )
 
+    def _started_send(self, key: str = "expired") -> int:
+        result = dm_ledger.claim(replace(self.req, idempotency_key=key), now=self.now)
+        self.assertTrue(
+            dm_ledger.mark_sending(
+                result.id, claim_token=self.req.claim_token, now=self.now
+            )
+        )
+        return result.id
+
+    def test_expire_only_old_send_started_pending(self) -> None:
+        old_id = self._started_send("old")
+        boundary = self.now + timedelta(seconds=1800)
+        self.assertEqual(dm_ledger.DM_SEND_ABANDONED_S, 1800)
+        self.assertEqual(dm_ledger.expire_stuck_sending(now=boundary), 0)
+        young_id = dm_ledger.claim(
+            replace(self.req, idempotency_key="young"), now=boundary
+        ).id
+        dm_ledger.mark_sending(young_id, claim_token=self.req.claim_token, now=boundary)
+        pending_id = dm_ledger.claim(
+            replace(self.req, idempotency_key="not-started"), now=self.now
+        ).id
+        sent_id = self._started_send("already-sent")
+        dm_ledger.finalize(
+            sent_id,
+            DMFinal(status=DMStatus.SENT),
+            claim_token=self.req.claim_token,
+            now=self.now,
+        )
+        expired_at = boundary + timedelta(microseconds=1)
+        self.assertEqual(dm_ledger.expire_stuck_sending(now=expired_at), 1)
+        row = DiscordDM.objects.get(pk=old_id)
+        self.assertEqual(
+            (row.status, row.error, row.finished_at),
+            (DMStatus.UNKNOWN, "send_unconfirmed", expired_at),
+        )
+        self.assertIsNone(row.sent_at)
+        self.assertFalse(row.retryable)
+        self.assertEqual(row.send_started_at, self.now)
+        self.assertEqual(row.claim_token, self.req.claim_token)
+        self.assertEqual(DiscordDM.objects.get(pk=young_id).status, DMStatus.PENDING)
+        self.assertEqual(DiscordDM.objects.get(pk=pending_id).status, DMStatus.PENDING)
+        self.assertEqual(DiscordDM.objects.get(pk=sent_id).status, DMStatus.SENT)
+        outcome = DiscordDMOutcome.objects.get(dm_id=old_id)
+        self.assertEqual((outcome.status, outcome.sequence), (DMStatus.UNKNOWN, 4))
+        self.assertFalse(
+            dm_ledger.claim(
+                replace(self.req, idempotency_key="old", claim_token="new"),
+                now=expired_at,
+            ).granted
+        )
+        self.assertFalse(
+            dm_ledger.mark_sending(
+                old_id, claim_token=self.req.claim_token, now=expired_at
+            )
+        )
+
+    def test_expired_late_click_orders_after_unknown(self) -> None:
+        dm_id = self._started_send()
+        later = self.now + timedelta(seconds=1801)
+        dm_ledger.expire_stuck_sending(now=later)
+        for _ in range(2):
+            row = dm_ledger.attach_on_click(
+                dm_id,
+                discord_user_id="12345",
+                discord_channel_id="channel",
+                discord_message_id="message",
+                now=later,
+            )
+            self.assertEqual(row.status, DMStatus.SENT)
+            self.assertEqual(row.sent_at, later)
+        self.assertEqual(
+            list(
+                DiscordDMOutcome.objects.filter(dm_id=dm_id)
+                .order_by("sequence")
+                .values_list("sequence", "status")
+            ),
+            [(4, "unknown"), (5, "sent")],
+        )
+        with self.assertRaises(dm_ledger.LedgerConflict):
+            dm_ledger.finalize(
+                dm_id,
+                DMFinal(status=DMStatus.FAILED),
+                claim_token=self.req.claim_token,
+                now=later,
+            )
+
+    def test_expired_late_finalize_accepted_once(self) -> None:
+        for status in (DMStatus.SENT, DMStatus.FAILED):
+            with self.subTest(status=status):
+                dm_id = self._started_send(status)
+                later = self.now + timedelta(seconds=1801)
+                dm_ledger.expire_stuck_sending(now=later)
+                final = DMFinal(status=status, error_class="pre_send")
+                with self.assertRaises(dm_ledger.LedgerConflict):
+                    dm_ledger.finalize(dm_id, final, claim_token="wrong", now=later)
+                for _ in range(2):
+                    row = dm_ledger.finalize(
+                        dm_id, final, claim_token=self.req.claim_token, now=later
+                    )
+                    self.assertEqual(row.status, status)
+                    self.assertFalse(row.retryable)
+                conflict = DMStatus.FAILED if status == DMStatus.SENT else DMStatus.SENT
+                with self.assertRaises(dm_ledger.LedgerConflict):
+                    dm_ledger.finalize(
+                        dm_id,
+                        DMFinal(status=conflict),
+                        claim_token=self.req.claim_token,
+                        now=later,
+                    )
+                self.assertEqual(
+                    list(
+                        DiscordDMOutcome.objects.filter(dm_id=dm_id)
+                        .order_by("sequence")
+                        .values_list("sequence", flat=True)
+                    ),
+                    [4, 5],
+                )
+                self.assertFalse(
+                    dm_ledger.claim(
+                        replace(self.req, idempotency_key=status, claim_token="new"),
+                        now=later,
+                    ).granted
+                )
+
+    def test_expiry_is_bounded_and_idempotent(self) -> None:
+        ids = [self._started_send(str(i)) for i in range(3)]
+        later = self.now + timedelta(seconds=1801)
+        for limit in (0, -1):
+            self.assertEqual(dm_ledger.expire_stuck_sending(now=later, limit=limit), 0)
+        self.assertEqual(dm_ledger.expire_stuck_sending(now=later, limit=2), 2)
+        self.assertEqual(DiscordDM.objects.get(pk=ids[-1]).status, DMStatus.PENDING)
+        self.assertEqual(dm_ledger.expire_stuck_sending(now=later, limit=2), 1)
+        self.assertEqual(dm_ledger.expire_stuck_sending(now=later, limit=2), 0)
+        self.assertEqual(DiscordDMOutcome.objects.count(), 3)
+
+    def test_expiry_and_late_confirmation_rollback(self) -> None:
+        dm_id = self._started_send()
+        later = self.now + timedelta(seconds=1801)
+        with self.assertRaises(RuntimeError), transaction.atomic():
+            dm_ledger.expire_stuck_sending(now=later)
+            raise RuntimeError("rollback")
+        self.assertEqual(DiscordDM.objects.get(pk=dm_id).status, DMStatus.PENDING)
+        self.assertFalse(DiscordDMOutcome.objects.exists())
+        dm_ledger.expire_stuck_sending(now=later)
+        with self.assertRaises(RuntimeError), transaction.atomic():
+            dm_ledger.finalize(
+                dm_id,
+                DMFinal(status=DMStatus.SENT),
+                claim_token=self.req.claim_token,
+                now=later,
+            )
+            raise RuntimeError("rollback")
+        self.assertEqual(DiscordDM.objects.get(pk=dm_id).status, DMStatus.UNKNOWN)
+        self.assertEqual(DiscordDMOutcome.objects.count(), 1)
+
     def test_outcome_once_per_status_transition(self) -> None:
         result = dm_ledger.claim(self.req, now=self.now)
         self.assertFalse(DiscordDMOutcome.objects.exists())

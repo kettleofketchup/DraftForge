@@ -7,6 +7,7 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from discordbot import dm_ledger
 from discordbot.dm_ledger import (
+    DM_SEND_ABANDONED_S,
     DM_STALE_CLAIM_S,
     PERMANENT_DM_ERROR_CODES,
     ClaimResult,
@@ -94,6 +95,7 @@ class DMLedgerTestCase(TestCase):
 class ClaimTests(DMLedgerTestCase):
     def test_constants(self) -> None:
         self.assertEqual(DM_STALE_CLAIM_S, 600)
+        self.assertEqual(DM_SEND_ABANDONED_S, 1800)
         self.assertEqual(PERMANENT_DM_ERROR_CODES, frozenset({50007, 10013, 50278}))
 
     def test_claim_creates_pending(self) -> None:
@@ -471,6 +473,30 @@ class FinalizeTests(DMLedgerTestCase):
                 now=self.now,
             )
         self.assertEqual(DiscordDM.objects.get(pk=result.id).status, DMStatus.UNKNOWN)
+
+    def test_bot_unknown_is_not_reopened_by_expiry(self) -> None:
+        result = self.claim(_req())
+        dm_ledger.mark_sending(result.id, claim_token="tok-a", now=self.now)
+        dm_ledger.finalize(
+            result.id,
+            DMFinal(status=DMStatus.UNKNOWN, error="interrupted_after_send_start"),
+            claim_token="tok-a",
+            now=self.now,
+        )
+        later = self.now + timedelta(seconds=DM_SEND_ABANDONED_S + 1)
+        self.assertEqual(dm_ledger.expire_stuck_sending(now=later), 0)
+        with self.assertRaises(LedgerConflict):
+            dm_ledger.finalize(
+                result.id,
+                DMFinal(status=DMStatus.SENT),
+                claim_token="tok-a",
+                now=later,
+            )
+        row = DiscordDM.objects.get(pk=result.id)
+        self.assertEqual(
+            (row.status, row.error),
+            (DMStatus.UNKNOWN, "interrupted_after_send_start"),
+        )
 
     def test_finalize_token_mismatch_conflict(self) -> None:
         result = self.claim(_req())
