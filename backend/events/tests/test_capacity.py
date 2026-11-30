@@ -29,7 +29,7 @@ from events.services import (
 from events.tasks import _sync_discord_event_signups_impl
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
-from events.views_signups import EventSignupViewSet
+from events.views.signups import EventSignupViewSet
 from org.models import Organization
 
 INTERNAL_TOKEN = "test-internal-token"

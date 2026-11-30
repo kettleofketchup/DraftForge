@@ -6,16 +6,12 @@ from rest_framework import routers
 from app import views_main as app_views
 from app.views.internal import (
     auto_close_event,
-    check_message_log_exists,
-    claim_discord_message_log,
     clear_event_signup_state,
     create_discord_event_log,
-    create_discord_message_log,
     create_event_dm,
     create_or_update_announcement,
     create_or_update_signup_message,
     create_tournament_log,
-    finalize_discord_message_log,
     generate_repeater_events,
     get_active_repeaters,
     get_discord_event_state,
@@ -24,7 +20,6 @@ from app.views.internal import (
     get_or_create_discord_event,
     get_repeater_subscribers,
     get_sync_discord_state,
-    search_message_logs,
     sweep_stale_discord_leases,
     transition_event_state,
     update_discord_event,
@@ -34,6 +29,13 @@ from app.views.internal import (
 )
 from app.views.ssr import EventSSRView
 from common.utils import isTestEnvironment
+from discordbot.internal_message_log_views import (
+    check_message_log_exists,
+    claim_discord_message_log,
+    create_discord_message_log,
+    finalize_discord_message_log,
+    search_message_logs,
+)
 from discordbot.internal_signup_delivery_views import (
     begin_signup_delivery,
     complete_signup_delivery,
@@ -42,7 +44,7 @@ from discordbot.internal_signup_delivery_views import (
 )
 from draft.views.team_api import DraftRoundView, DraftView
 from events.views import fire_event_task, get_event_task_schedule
-from events.views_records import (
+from events.views.records import (
     InternalSignupLedgerView,
     InternalSignupRecordsView,
     OrgSignupLedgerView,

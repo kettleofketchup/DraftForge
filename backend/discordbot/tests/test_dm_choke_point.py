@@ -84,7 +84,7 @@ R5_DM_MODULES: frozenset[str] = frozenset(
 R5_NON_DM_FILES: dict[str, str] = {
     "events/tasks.py": "DiscordMessageLog ids of event announcement posts and scheduled events, not DMs",
     "discordbot/internal_signup_views.py": "reaction payload ids of guild signup posts, not DMs",
-    "app/views/internal.py": "DiscordMessageLog listing of channel posts, not DMs",
+    "discordbot/internal_message_log_views.py": "DiscordMessageLog listing of channel posts, not DMs",
     "scripts/cleanup_discord_spam.py": "DiscordMessageLog channel posts being deleted, not DMs",
     "discordbot/test_utils.py": "DiscordMessageLog channel posts on the test stack, not DMs",
     "scripts/test_forum_thread.py": "DiscordMessageLog forum-thread post, not a DM",
