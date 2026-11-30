@@ -80,7 +80,11 @@ export function pullBlockedReason(
 
 export interface DirectionSwitchProps {
   form: Form;
-  name: 'mmr_push_enabled' | 'mmr_pull_enabled' | 'promotion_push_enabled';
+  name:
+    | 'mmr_push_enabled'
+    | 'mmr_pull_enabled'
+    | 'promotion_push_enabled'
+    | 'dm_delivery_enabled';
   label: string;
   help: string;
   readOnly: boolean;
@@ -109,7 +113,7 @@ export function DirectionSwitch({
               checked={field.value}
               onCheckedChange={field.onChange}
               disabled={readOnly || (Boolean(lockedReason) && !field.value)}
-              aria-describedby={`${id}-help`}
+              aria-describedby={`${id}-help${lockedReason ? ` ${id}-locked` : ''}`}
               data-testid={id}
             />
             <div className="flex flex-col">
@@ -120,6 +124,7 @@ export function DirectionSwitch({
               {lockedReason && (
                 <span
                   className="text-xs text-warning"
+                  id={`${id}-locked`}
                   data-testid={`${id}-locked`}
                 >
                   {lockedReason}
@@ -139,11 +144,15 @@ export function DirectionSwitch({
 }
 
 export function featureLockReason(
-  access: Pick<OrgFeatureAccess, 'mmrSyncEnabled' | 'promotionEnabled'>,
-  feature: 'mmr_sync' | 'promotion',
+  access: Pick<OrgFeatureAccess, 'mmrSyncEnabled' | 'promotionEnabled'> &
+    Partial<Pick<OrgFeatureAccess, 'dmDeliveryEnabled'>>,
+  feature: 'mmr_sync' | 'promotion' | 'dm_delivery',
 ): string | null {
   if (feature === 'mmr_sync' && !access.mmrSyncEnabled) {
     return 'The MMR sync API is locked for this organization. Existing settings can still be turned off.';
+  }
+  if (feature === 'dm_delivery' && !access.dmDeliveryEnabled) {
+    return 'DM delivery is locked for this organization. Existing settings can still be turned off.';
   }
   if (feature === 'promotion' && !access.promotionEnabled) {
     return 'Promotion is locked for this organization. Existing settings can still be turned off.';

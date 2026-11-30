@@ -182,6 +182,7 @@ export function useConnectionDmDeliveries(
     ),
     queryFn: ({ signal }) =>
       getDmDeliveries(orgId, connectionId, state ? { state } : {}, signal),
+    refetchInterval: 5000,
     enabled: enabled && canManageConnections(access),
   });
 }

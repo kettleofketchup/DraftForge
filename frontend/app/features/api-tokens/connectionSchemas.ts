@@ -1026,6 +1026,7 @@ export const TEST_DIRECTIONS = [
   'mmr_pull',
   'mmr_push',
   'promotion_push',
+  'dm_delivery',
 ] as const;
 export type TestDirection = (typeof TEST_DIRECTIONS)[number];
 

@@ -28,6 +28,7 @@ import type { OrgFeatureAccess } from '~/features/org-features';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
+import { ConnectionDmDeliveryTab } from './ConnectionDmDeliveryTab';
 import { ConnectionGeneralTab } from './ConnectionGeneralTab';
 import { ConnectionInboundTab } from './ConnectionInboundTab';
 import { ConnectionMmrPullTab } from './ConnectionMmrPullTab';
@@ -462,6 +463,11 @@ function ConnectionEditor({
                       label: 'Promotion',
                       invalid: Boolean(errors.promotion_push_enabled),
                     },
+                    {
+                      value: 'dm_delivery',
+                      label: 'DM delivery',
+                      invalid: Boolean(errors.dm || errors.dm_delivery_enabled),
+                    },
                     ...(creating
                       ? []
                       : [
@@ -538,6 +544,17 @@ function ConnectionEditor({
                         access={access}
                         onRunStarted={onRunStarted}
                         onBindingsDirtyChange={setBindingsDirty}
+                      />
+                    </TabsContent>
+                    <TabsContent value="dm_delivery">
+                      <ConnectionDmDeliveryTab
+                        form={form}
+                        saved={latest}
+                        dirty={formDirty || creating}
+                        readOnly={readOnly}
+                        orgId={orgId}
+                        access={access}
+                        onRunStarted={onRunStarted}
                       />
                     </TabsContent>
                     {latest && (

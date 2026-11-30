@@ -31,7 +31,7 @@ import {
 } from './connectionSyncSchemas';
 
 type Form = UseFormReturn<ConnectionForm>;
-type RowsName = 'push.query' | 'pull.query' | 'pull.body';
+type RowsName = 'push.query' | 'pull.query' | 'pull.body' | 'dm.query';
 
 export interface TemplateFieldsEditorProps {
   form: Form;
