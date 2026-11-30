@@ -1,4 +1,5 @@
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -21,7 +22,7 @@ from org.api_connections.pull import connection_config
 from org.api_connections.push import retry_delay
 from org.api_connections.runs import lock_organization, outbound_busy
 from org.api_connections.schemas import ConnectionConfigError
-from org.api_connections.types import ConnectionConfig, StepResult
+from org.api_connections.types import ConnectionConfig, StepResult, WorkClaim
 from org.models import OrgApiConnection, OrgApiDmDelivery, OrgUser
 from telemetry.logging import get_logger
 
@@ -196,9 +197,9 @@ def _prepare(
         body=dict(delivery.payload),
         auth=config.outbound_auth,
         credential=credential,
-        credential_origin=delivery.destination_origin
-        if credential is not None
-        else None,
+        credential_origin=(
+            delivery.destination_origin if credential is not None else None
+        ),
         credential_field=field,
         idempotency_key=str(delivery.delivery_id),
     )
@@ -245,7 +246,7 @@ def _finish(delivery: OrgApiDmDelivery, state: str, reason: str) -> StepResult:
     return StepResult(state, False, None if state == State.APPLIED else reason)
 
 
-def step_dm_delivery(delivery_id: UUID, *, fence: UUID) -> StepResult:
+def _step_dm_delivery(delivery_id: UUID, *, fence: UUID) -> StepResult:
     delivery = OrgApiDmDelivery.objects.filter(delivery_id=delivery_id).first()
     if delivery is None:
         return StepResult("missing", False, "not_found")
@@ -298,4 +299,41 @@ def step_dm_delivery(delivery_id: UUID, *, fence: UUID) -> StepResult:
         result = _finish(locked, state, reason)
     if hold is not None and hold.lost is not None:
         hold.lost.cleanup()
+    return result
+
+
+def step_dm_delivery(
+    delivery_id: UUID, *, fence: UUID, refill_remaining: int = 0
+) -> StepResult:
+    result = _step_dm_delivery(delivery_id, fence=fence)
+    if (
+        refill_remaining <= 0
+        or result.continuation
+        or result.error_code in ("stale_fence", "not_found")
+    ):
+        return result
+    organization_id = (
+        OrgApiDmDelivery.objects.filter(delivery_id=delivery_id)
+        .values_list("connection__organization_id", flat=True)
+        .first()
+    )
+    if organization_id is None:
+        return result
+    now = timezone.now()
+    candidates = list(
+        OrgApiDmDelivery.objects.filter(
+            connection__organization_id=organization_id,
+            state__in=(State.PENDING, State.RETRY),
+            due_at__lte=now,
+        )
+        .order_by("due_at", "pk")
+        .values_list("delivery_id", flat=True)[:200]
+    )
+    for candidate in candidates:
+        following = acquire_dm_delivery_lease(candidate, now=now)
+        if following is not None:
+            return replace(
+                result,
+                next_claim=WorkClaim(candidate, following, kind="dm_delivery"),
+            )
     return result

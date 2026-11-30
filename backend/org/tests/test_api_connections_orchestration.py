@@ -813,7 +813,13 @@ class InternalRouteTests(OrchestrationBase):
     def test_internal_auth_and_timeout_contract(self) -> None:
         session = APIClient()
         session.force_authenticate(self.admin)
-        for path in ("claim/", f"runs/{uuid4()}/step/", "cleanup/", "promotion/step/"):
+        for path in (
+            "claim/",
+            f"runs/{uuid4()}/step/",
+            "cleanup/",
+            "promotion/step/",
+            f"dm-deliveries/{uuid4()}/step/",
+        ):
             with self.subTest(path=path):
                 self.assertEqual(self.internal(path, {}).status_code, 403)
                 self.assertEqual(

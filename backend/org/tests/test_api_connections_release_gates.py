@@ -35,6 +35,10 @@ KEY_RING_SETTING = "ORG_API_CREDENTIAL_KEYS"
 
 # Release-gate tests defined in other modules; each name must resolve to one test.
 EVIDENCE_TESTS: tuple[str, ...] = (
+    "org.tests.test_api_connections_dm_integration.DmIntegrationTests."
+    "test_bot_send_reaches_adapter_once",
+    "org.tests.test_api_connections_dm_integration.DmIntegrationTests."
+    "test_bot_failed_send_respects_include_unsent",
     "common.tests.test_safe_http.SafeHttpTests."
     "test_rebinding_never_redials_hostname",
     "common.tests.test_safe_http.SafeHttpTests."

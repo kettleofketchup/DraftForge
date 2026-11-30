@@ -518,16 +518,24 @@ class MappedPage:
     next_cursor: str | int | None = None
 
 
+class DmDeliveryStepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fence: UUID
+    refill_remaining: Annotated[int, Field(strict=True, ge=0, le=49)] = 0
+
+
 @dataclass(frozen=True, slots=True)
 class StepResult:
     state: str
     continuation: bool
     error_code: str | None = None
     fence: UUID | None = None
+    next_claim: "WorkClaim | None" = None
 
 
 @dataclass(frozen=True, slots=True)
 class WorkClaim:
     run_id: UUID
     fence: UUID
-    kind: Literal["run", "mmr_delivery"] = "run"
+    kind: Literal["run", "mmr_delivery", "dm_delivery"] = "run"

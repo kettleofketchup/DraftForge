@@ -6,7 +6,11 @@ from app.internal_client import transport
 
 BASE_PATH = "/org-api-sync"
 CLIENT_TIMEOUT_SECONDS = 30
-STEP_PATHS = {"run": "runs", "mmr_delivery": "deliveries"}
+STEP_PATHS = {
+    "run": "runs",
+    "mmr_delivery": "deliveries",
+    "dm_delivery": "dm-deliveries",
+}
 
 
 def _post(path: str, body: dict[str, Any]) -> dict[str, Any] | None:
@@ -28,8 +32,13 @@ def claim(*, limit: int = 20) -> dict[str, Any] | None:
     return _post("/claim/", {"limit": limit})
 
 
-def step(kind: str, work_id: str, fence: str) -> dict[str, Any] | None:
-    return _post(f"/{STEP_PATHS[kind]}/{work_id}/step/", {"fence": fence})
+def step(
+    kind: str, work_id: str, fence: str, *, refill_remaining: int = 0
+) -> dict[str, Any] | None:
+    body: dict[str, Any] = {"fence": fence}
+    if kind == "dm_delivery":
+        body["refill_remaining"] = refill_remaining
+    return _post(f"/{STEP_PATHS[kind]}/{work_id}/step/", body)
 
 
 def promotion_step() -> dict[str, Any] | None:

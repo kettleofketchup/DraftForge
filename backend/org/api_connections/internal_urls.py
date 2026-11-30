@@ -11,6 +11,11 @@ urlpatterns: list[URLPattern] = [
         name="internal_org_api_sync_delivery",
     ),
     path(
+        "dm-deliveries/<uuid:delivery_id>/step/",
+        views.dm_delivery_step,
+        name="internal_org_api_sync_dm_delivery",
+    ),
+    path(
         "promotion/step/",
         views.promotion_step,
         name="internal_org_api_sync_promotion",
