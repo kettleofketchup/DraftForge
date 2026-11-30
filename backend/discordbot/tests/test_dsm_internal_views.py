@@ -283,6 +283,10 @@ class InternalViewTests(TestCase):
         lease_id = self._lease()
         self._post_result(lease_id, holders_remaining={"admin": 1, "staff": 0})
         self.assertEqual(self._row().state, "revoking")
+        self.assertEqual(
+            self._row().last_sync_summary["holders_remaining"],
+            {"admin": 1, "staff": 0},
+        )
         self._post_result(lease_id, holders_remaining=None)
         self.assertEqual(self._row().state, "revoking")
         self._post_result(lease_id, generation=3)

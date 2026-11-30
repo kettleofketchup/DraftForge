@@ -192,6 +192,11 @@ def sync_result(request: Request, org_id: int) -> Response:
             **body.summary,
             "state": body.state,
             "generation": body.generation,
+            "holders_remaining": (
+                body.holders_remaining.model_dump()
+                if body.holders_remaining is not None
+                else None
+            ),
         }
         row.last_sync_started_at = body.started_at
         row.last_sync_finished_at = body.finished_at

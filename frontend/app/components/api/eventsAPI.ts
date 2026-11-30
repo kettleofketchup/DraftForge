@@ -573,6 +573,7 @@ export const discordChannelSchema = z.object({
   name: z.string(),
   type: z.number().int(),
   type_label: z.string(),
+  parent_id: z.string().nullish(),
 });
 export type DiscordChannel = z.infer<typeof discordChannelSchema>;
 const discordChannelsResponseSchema = z.object({
@@ -586,6 +587,8 @@ export const discordRoleSchema = z.object({
   color: z.number().int(),
   mentionable: z.boolean(),
   position: z.number().int(),
+  permissions: z.string().optional(),
+  above_bot: z.boolean().optional(),
 });
 export type DiscordRole = z.infer<typeof discordRoleSchema>;
 const discordRolesResponseSchema = z.object({
@@ -684,11 +687,11 @@ export async function getEventDiscordState(
 export async function getDiscordChannels(
   orgId: number,
   refresh = false,
-  kind: 'text' | 'voice' = 'text',
+  kind: 'text' | 'voice' | 'category' = 'text',
 ): Promise<DiscordChannel[]> {
   const params = new URLSearchParams();
   if (refresh) params.set('refresh', 'true');
-  if (kind === 'voice') params.set('kind', kind);
+  if (kind !== 'text') params.set('kind', kind);
   const query = params.toString();
   const { data } = await axios.get(
     `/discord/organizations/${orgId}/channels/${query ? `?${query}` : ''}`,

@@ -6,4 +6,4 @@ export * from './api';
 export * from './queries';
 export * from './queryKeys';
 export * from './schemas';
-export { useServerManagementSection } from './ServerManagementSummary';
+export { useServerManagementSection } from './ServerManagementSection';

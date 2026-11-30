@@ -99,6 +99,17 @@ vi.mock('~/features/discord-server-management/api', async (importOriginal) => ({
     }),
   ),
 }));
+vi.mock('~/features/discord-permissions/api', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('~/features/discord-permissions/api')
+  >()),
+  getOrgManagementChecks: vi.fn(async () => ({ guild_id: null, checks: [] })),
+}));
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getDiscordChannels: vi.fn(async () => []),
+  getDiscordRoles: vi.fn(async () => []),
+}));
 vi.mock('~/hooks/useEvent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/hooks/useEvent')>()),
   useUpdateOrgDefaultsMutation: () => ({ mutateAsync, isPending: false }),
@@ -508,7 +519,7 @@ describe('OrgSettingsDialog', () => {
       expect(tabIds()).toEqual(['org-settings-tab-discord-server-management']);
       expect(isActive('discord-server-management')).toBe(true);
       expect(screen.queryByTestId('org-settings-tab-admins')).toBeNull();
-      expect(await screen.findByTestId('org-dsm-summary')).toBeInTheDocument();
+      expect(await screen.findByTestId('org-dsm-setup')).toBeInTheDocument();
       expect(dsmApi.getServerManagement).toHaveBeenCalledWith(7);
       expect(screen.queryByTestId('org-settings-save-bar')).toBeNull();
       expect(api.getOrgEventDefaults).not.toHaveBeenCalled();
@@ -519,7 +530,7 @@ describe('OrgSettingsDialog', () => {
       renderDialog('general', STAFF_ORG);
       expect(isActive('discord-server-management')).toBe(true);
       expect(screen.queryByTestId('org-name-input')).toBeNull();
-      await screen.findByTestId('org-dsm-summary');
+      await screen.findByTestId('org-dsm-setup');
     });
   });
 
