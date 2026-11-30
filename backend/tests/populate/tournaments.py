@@ -15,6 +15,7 @@ from tests.data import tournaments as tournament_data
 from tests.data.models import DynamicTournamentConfig, TestUser
 from tests.data.teams import REAL_TOURNAMENT_38_TEAMS
 from tests.data.tournaments import REAL_TOURNAMENT_38
+from tests.helpers.dates import aware_midnight
 from tournament.models import Game, Team, Tournament
 from user.models import PositionsModel
 
@@ -94,7 +95,7 @@ def create_dynamic_tournament(
         tournament = Tournament.objects.create(
             pk=config.pk,
             name=config.name,
-            date_played=tournament_date,
+            date_played=aware_midnight(tournament_date),
             state=state,
             tournament_type=config.tournament_type,
             league=league,

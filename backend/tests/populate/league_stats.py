@@ -42,6 +42,7 @@ from tests.data.leagues import SHOWCASE_LEAGUE, STRIP_STATS_LEAGUE
 from tests.data.models import TestLeague, TestOrganization, TestUser
 from tests.data.organizations import SHOWCASE_ORG, STRIP_STATS_ORG
 from tests.data.users import ADMIN_USER
+from tests.helpers.dates import aware_midnight
 from tournament.models import Team, Tournament
 from user.models import PositionsModel
 
@@ -179,7 +180,7 @@ def populate_league_stats_data(force: bool = False) -> None:
     tournament = Tournament.objects.create(
         pk=STRIP_STATS_TOURNAMENT_PK,
         name=STRIP_STATS_TOURNAMENT_NAME,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,
@@ -319,7 +320,7 @@ def populate_league_stats_showcase(force: bool = False) -> None:
     tournament = Tournament.objects.create(
         pk=SHOWCASE_TOURNAMENT_PK,
         name=SHOWCASE_TOURNAMENT_NAME,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,

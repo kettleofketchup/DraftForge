@@ -16,7 +16,11 @@ import {
   useSendPromo,
   useUndoPromoSend,
 } from '../queries';
-import { DEFAULT_CANDIDATE_FILTERS } from '../schemas';
+import {
+  DEFAULT_CANDIDATE_FILTERS,
+  type CandidateFilters,
+  type CandidatesResponse,
+} from '../schemas';
 import { SYNC_CONFIGURED, candidateRow, candidatesResponse } from './fixtures';
 
 vi.mock('../api', () => ({
@@ -136,6 +140,119 @@ describe('candidate refresh', () => {
       vi.advanceTimersByTime(CANDIDATE_POLL_MS * 3);
     });
     expect(getCandidates).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('candidate scope', () => {
+  interface Scope {
+    orgId: number;
+    viewerPk: number;
+    eventId: number;
+    filters: CandidateFilters;
+  }
+
+  const ALL_MEMBERS: CandidateFilters = {
+    ...DEFAULT_CANDIDATE_FILTERS,
+    source: 'all',
+  };
+  const START: Scope = {
+    orgId: 1,
+    viewerPk: 5,
+    eventId: 9,
+    filters: ALL_MEMBERS,
+  };
+  const member = candidateRow({ user_pk: 42, username: 'ana' });
+
+  function deferred<T>(): {
+    promise: Promise<T>;
+    resolve: (value: T) => void;
+  } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  async function renderScoped() {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    vi.mocked(getCandidates).mockResolvedValueOnce(
+      candidatesResponse([member]),
+    );
+    const hook = renderHook(
+      ({ orgId, viewerPk, eventId, filters }: Scope) =>
+        useCandidates(
+          orgId,
+          makeOrgFeatureAccess({ viewerPk, canUsePromotion: true }),
+          eventId,
+          filters,
+        ),
+      { wrapper, initialProps: START },
+    );
+    unmountCandidates = hook.unmount;
+    await waitFor(() =>
+      expect(hook.result.current.data?.rows).toEqual([member]),
+    );
+    return hook;
+  }
+
+  it.each<[string, Partial<Scope>, [number, number]]>([
+    ['org', { orgId: 2 }, [2, 9]],
+    ['viewer', { viewerPk: 6 }, [1, 9]],
+    ['event', { eventId: 10 }, [1, 10]],
+  ])(
+    'does not show cached All members after the %s changes',
+    async (_label, change, [orgId, eventId]) => {
+      const hook = await renderScoped();
+      const next = deferred<CandidatesResponse>();
+      vi.mocked(getCandidates).mockReturnValueOnce(next.promise);
+
+      hook.rerender({ ...START, ...change });
+
+      await waitFor(() => expect(getCandidates).toHaveBeenCalledTimes(2));
+      expect(getCandidates).toHaveBeenLastCalledWith(
+        orgId,
+        eventId,
+        ALL_MEMBERS,
+      );
+      expect(hook.result.current.data).toBeUndefined();
+      expect(hook.result.current.isPlaceholderData).toBe(false);
+
+      const other = candidateRow({ user_pk: 77, username: 'bo' });
+      await act(async () => {
+        next.resolve(candidatesResponse([other]));
+      });
+      await waitFor(() =>
+        expect(hook.result.current.data?.rows).toEqual([other]),
+      );
+    },
+  );
+
+  it('keeps the previous rows only as a placeholder while a filter changes in the same scope', async () => {
+    const hook = await renderScoped();
+    const next = deferred<CandidatesResponse>();
+    vi.mocked(getCandidates).mockReturnValueOnce(next.promise);
+
+    hook.rerender({ ...START, filters: { ...ALL_MEMBERS, q: 'an' } });
+
+    await waitFor(() => expect(getCandidates).toHaveBeenCalledTimes(2));
+    expect(getCandidates).toHaveBeenLastCalledWith(1, 9, {
+      ...ALL_MEMBERS,
+      q: 'an',
+    });
+    expect(hook.result.current.isPlaceholderData).toBe(true);
+    expect(hook.result.current.data?.rows).toEqual([member]);
+
+    await act(async () => {
+      next.resolve(candidatesResponse([]));
+    });
+    await waitFor(() => expect(hook.result.current.data?.rows).toEqual([]));
+    expect(hook.result.current.isPlaceholderData).toBe(false);
   });
 });
 

@@ -219,7 +219,6 @@ export function ConnectionGeneralTab({
             <SecondaryButton
               type="button"
               color="red"
-              className="min-h-11 sm:min-h-8"
               onClick={onArchive}
               disabled={archiving}
               data-testid="api-connection-archive"
@@ -296,7 +295,6 @@ function CredentialControls({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 onClick={() => setAction('replace')}
                 data-testid="api-connection-credential-replace"
               >
@@ -307,7 +305,6 @@ function CredentialControls({
                   type="button"
                   size="sm"
                   color="red"
-                  className="min-h-11 sm:min-h-8"
                   onClick={() => setAction('clear')}
                   data-testid="api-connection-credential-clear"
                 >
@@ -319,7 +316,6 @@ function CredentialControls({
             <SecondaryButton
               type="button"
               size="sm"
-              className="min-h-11 sm:min-h-8"
               onClick={() => setAction('keep')}
               data-testid="api-connection-credential-keep"
             >
@@ -410,7 +406,6 @@ function OutboundAuthority({
                   key={d.name}
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   onClick={() => reenable(d.name)}
                   data-testid={`api-connection-reenable-${d.name}`}
                 >

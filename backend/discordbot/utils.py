@@ -13,7 +13,7 @@ import requests
 from django.conf import settings
 
 from app import internal_client
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from telemetry.logging import get_logger
 
 from . import channel_routing
@@ -245,7 +245,7 @@ def _log_discord_message(
         if resp and resp.ok:
             return resp.json().get("id")
         if attempt == 0:
-            _time.sleep(1)  # Brief retry delay
+            _time.sleep(1)
 
     log.error(
         "message_log_failed",

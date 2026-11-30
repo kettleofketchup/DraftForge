@@ -30,15 +30,37 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        xs: 'h-6 rounded-md gap-1 px-2 text-xs has-[>svg]:px-1.5',
         sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
+        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
+        // Wrapped labels grow from the matching fixed height.
+        content: 'h-auto min-h-9 px-4 py-2 whitespace-normal has-[>svg]:px-3',
+        'content-sm':
+          'h-auto min-h-8 gap-1.5 px-3 py-1 whitespace-normal has-[>svg]:px-2.5',
+        'icon-2xs': 'size-5',
+        'icon-xs': 'size-6',
+        'icon-sm': 'size-8',
         icon: 'size-9',
       },
+      // 44px touch target below sm; brand wrappers turn it on.
+      touch: { true: '', false: '' },
     },
+    compoundVariants: [
+      {
+        size: ['xs', 'sm', 'default', 'lg'],
+        touch: true,
+        className: 'min-h-11 sm:min-h-0',
+      },
+      { size: 'content', touch: true, className: 'min-h-11 sm:min-h-9' },
+      { size: 'content-sm', touch: true, className: 'min-h-11 sm:min-h-8' },
+      { size: 'icon-sm', touch: true, className: 'size-11 sm:size-8' },
+      { size: 'icon', touch: true, className: 'size-11 sm:size-9' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      touch: false,
     },
   },
 );
@@ -86,6 +108,7 @@ function Button({
   className,
   variant,
   size,
+  touch,
   asChild = false,
   hotkey,
   hotkeyTooltip,
@@ -106,7 +129,7 @@ function Button({
       aria-keyshortcuts={hotkey ? ariaKeyShortcut(hotkey) : undefined}
       title={hint}
       className={cn(
-        buttonVariants({ variant, size }),
+        buttonVariants({ variant, size, touch }),
         buttonInteractive,
         hotkeyBadge,
         className,

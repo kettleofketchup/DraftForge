@@ -178,7 +178,7 @@ def _create_auth_matrix_tournaments(league, force=False):
             continue
         if config is AUTH_MATRIX_NO_BRACKET_CONFIG:
             continue
-        # Pending/completed get bracket Game rows + Match data.
+        # Pending gets bracket Game rows only; completed also gets Match data.
         populate_bracket_games_for_tournament(
             tournament,
             config,

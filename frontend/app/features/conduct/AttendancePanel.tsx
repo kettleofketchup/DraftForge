@@ -269,7 +269,7 @@ export function AttendancePanel({
                 data-testid="attendance-add-walkin"
                 {...walkInOpener()}
                 onClick={() => setWalkInOpen(true)}
-                className="col-span-2 min-h-11 sm:col-auto sm:min-h-9"
+                className="col-span-2 sm:col-auto"
               >
                 Add walk-in
               </SecondaryButton>
@@ -294,7 +294,6 @@ export function AttendancePanel({
               data-testid="attendance-discard"
               disabled={changes.length === 0 || put.isPending}
               onClick={reset}
-              className="min-h-11 sm:min-h-9"
             >
               Discard
             </SecondaryButton>
@@ -303,7 +302,6 @@ export function AttendancePanel({
               {...reasonOpener()}
               disabled={changes.length === 0 || put.isPending}
               onClick={() => setReasonOpen(true)}
-              className="min-h-11 sm:min-h-9"
             >
               Save{changes.length > 0 ? ` (${changes.length})` : ''}
             </PrimaryButton>
