@@ -14,11 +14,13 @@ def member_organization_ids(
     admin_org_ids: Iterable[int],
     staff_org_ids: Iterable[int],
 ) -> list[int]:
-    member_ids = (
+    memberships = list(
         OrgUser.objects.filter(user=user)
         .nocache()
-        .values_list("organization_id", flat=True)
+        .values_list("organization_id", "is_active")
     )
+    member_ids = {org_id for org_id, active in memberships if active}
+    departed = {org_id for org_id, active in memberships if not active}
     league_org_ids = (
         League.objects.filter(
             Q(admins=user) | Q(staff=user), organization__isnull=False
@@ -26,7 +28,8 @@ def member_organization_ids(
         .nocache()
         .values_list("organization_id", flat=True)
     )
-    return sorted({*member_ids, *admin_org_ids, *staff_org_ids, *league_org_ids})
+    scoped = {*member_ids, *staff_org_ids, *league_org_ids} - departed
+    return sorted({*admin_org_ids, *scoped})
 
 
 def viewer_member_organization_ids(user: CustomUser | AnonymousUser) -> list[int]:

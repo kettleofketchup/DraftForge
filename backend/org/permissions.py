@@ -10,6 +10,7 @@ from rest_framework.request import Request
 
 from app.models import CustomUser
 from league.models import League
+from org.discord_sync.access import is_departed_org_member, not_departed_q
 from org.features import FeatureKey, org_has_feature
 from org.models import Organization, OrgUser
 from user.permissions import is_site_admin
@@ -68,9 +69,16 @@ def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
+    if has_org_admin_access(user, obj):
+        return True
+    departed = OrgUser.objects.nocache().filter(
+        organization_id=organization.pk, user_id=OuterRef("pk"), is_active=False
+    )
     return (
-        has_org_admin_access(user, obj)
-        or organization.staff.filter(pk=user.pk).exists()
+        organization.staff.nocache()
+        .filter(pk=user.pk)
+        .filter(~Exists(departed))
+        .exists()
     )
 
 
@@ -86,20 +94,20 @@ def is_org_role_holder(
         Organization.objects.nocache()
         .filter(pk=org_pk)
         .filter(
-            Q(owner_id=uid)
-            | Exists(
-                Organization.admins.through.objects.filter(
-                    organization_id=OuterRef("pk"), customuser_id=uid
-                )
-            )
-            | Exists(
-                Organization.staff.through.objects.filter(
-                    organization_id=OuterRef("pk"), customuser_id=uid
-                )
-            )
-            | Exists(
-                Organization.promoters.through.objects.filter(
-                    organization_id=OuterRef("pk"), customuser_id=uid
+            _org_owner_admin_q(uid)
+            | (
+                not_departed_q(uid)
+                & (
+                    Exists(
+                        Organization.staff.through.objects.filter(
+                            organization_id=OuterRef("pk"), customuser_id=uid
+                        )
+                    )
+                    | Exists(
+                        Organization.promoters.through.objects.filter(
+                            organization_id=OuterRef("pk"), customuser_id=uid
+                        )
+                    )
                 )
             )
         )
@@ -118,7 +126,7 @@ def has_org_promoter_access(
 def can_view_org_members(
     user: CustomUser | AnonymousUser, organization: Organization | int
 ) -> bool:
-    """Org staff and staff of any of the org's leagues always; plain members
+    """Active org staff and staff of the org's leagues; plain members
     only while the member list isn't private. One uncached query."""
     if not user.is_authenticated:
         return False
@@ -133,16 +141,19 @@ def can_view_org_members(
     )
 
 
+def _org_owner_admin_q(uid: int) -> Q:
+    return Q(owner_id=uid) | Exists(
+        Organization.admins.through.objects.filter(
+            organization_id=OuterRef("pk"), customuser_id=uid
+        )
+    )
+
+
 def org_staff_q(uid: int) -> Q:
     """Organization rows where `uid` is owner, admin or staff (no site-admin shortcut)."""
-    return (
-        Q(owner_id=uid)
-        | Exists(
-            Organization.admins.through.objects.filter(
-                organization_id=OuterRef("pk"), customuser_id=uid
-            )
-        )
-        | Exists(
+    return _org_owner_admin_q(uid) | (
+        not_departed_q(uid)
+        & Exists(
             Organization.staff.through.objects.filter(
                 organization_id=OuterRef("pk"), customuser_id=uid
             )
@@ -157,10 +168,17 @@ def org_members_visible_q(uid: int) -> Q:
         Q(admins__pk=uid) | Q(staff__pk=uid)
     )
     member = OrgUser.objects.filter(organization_id=OuterRef("pk"), user_id=uid)
-    return (
-        org_staff_q(uid)
-        | Exists(league_staff)
-        | (Q(members_private=False) & Exists(member))
+    return _org_owner_admin_q(uid) | (
+        not_departed_q(uid)
+        & (
+            Exists(
+                Organization.staff.through.objects.filter(
+                    organization_id=OuterRef("pk"), customuser_id=uid
+                )
+            )
+            | Exists(league_staff)
+            | (Q(members_private=False) & Exists(member))
+        )
     )
 
 
@@ -192,17 +210,21 @@ def org_admin_staff_from_payload(
         or (isinstance(owner, Mapping) and owner.get("pk") == user.pk)
         or _payload_has_user(user, data.get("admins"))
     )
-    return is_admin, is_admin or _payload_has_user(user, data.get("staff"))
+    is_staff = is_admin or (
+        _payload_has_user(user, data.get("staff"))
+        and not is_departed_org_member(user, data.get("pk"))
+    )
+    return is_admin, is_staff
 
 
 def can_view_org_members_from_payload(
     user: CustomUser | AnonymousUser, data: Mapping[str, Any]
 ) -> bool:
     """can_view_org_members for a serialized OrganizationSerializer payload,
-    skipping the query when the payload already names the user as staff."""
+    skipping the query only for site admins and listed org owners/admins."""
     if not user.is_authenticated:
         return False
-    if user.is_staff or user.is_superuser or _payload_lists_user(user, data):
+    if org_admin_staff_from_payload(user, data)[1]:
         return True
     return can_view_org_members(user, data["pk"])
 
