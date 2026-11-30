@@ -154,7 +154,6 @@ export interface MakeBotAccessColumnsOptions {
   stacked?: boolean;
 }
 
-/** Column defs for the bot access table. */
 export function makeBotAccessColumns({
   onCopy,
   identityLabel,
