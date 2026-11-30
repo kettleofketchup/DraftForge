@@ -3,11 +3,11 @@ from rest_framework.routers import DefaultRouter
 
 from events.views import (
     EventRepeaterViewSet,
-    EventSignupViewSet,
     EventTeamViewSet,
     EventViewSet,
     OrgEventDefaultsViewSet,
 )
+from events.views_signups import EventSignupViewSet
 
 router = DefaultRouter()
 router.register(r"defaults", OrgEventDefaultsViewSet, basename="event-defaults")
