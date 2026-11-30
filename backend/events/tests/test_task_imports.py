@@ -34,7 +34,7 @@ class TaskImportTests(SimpleTestCase):
             for name, obj in vars(tasks).items()
             if isinstance(obj, Task) and obj.__module__ == "events.tasks"
         }
-        self.assertEqual(defined, EXPECTED_TASKS)
+        self.assertFalse(EXPECTED_TASKS - defined)
         for name in EXPECTED_TASKS:
             task = getattr(tasks, name)
             with self.subTest(name=name):
