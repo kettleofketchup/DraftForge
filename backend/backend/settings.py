@@ -59,6 +59,12 @@ _raw_ips = os.environ.get("INTERNAL_SERVICE_ALLOWED_IPS", "")
 INTERNAL_SERVICE_ALLOWED_IPS = [
     ip.strip() for ip in _raw_ips.split(",") if ip.strip()
 ] or None
+# Comma-separated IP/CIDR list of reverse proxies whose X-Forwarded-For is read
+# (empty = use defaults: localhost + Docker/pod networks)
+_raw_proxies = os.environ.get("INTERNAL_SERVICE_TRUSTED_PROXIES", "")
+INTERNAL_SERVICE_TRUSTED_PROXIES = [
+    ip.strip() for ip in _raw_proxies.split(",") if ip.strip()
+] or None
 
 # dota_lobby integration (lobby app). Off unless DOTA_LOBBY_ENABLED is set.
 # Parsed in config/dota_lobby.py, shared with config/settings_celery.py.
@@ -106,6 +112,10 @@ SECRET_KEY_FALLBACKS = env_list("DJANGO_SECRET_KEY_FALLBACKS")
 NODE_ENV = "dev"
 TEST = env_bool("TEST")
 RELEASE = env_bool("RELEASE")
+# Scheduled org API connection pulls; test stacks skip them unless enabled.
+ORG_API_SCHEDULED_PULLS = env_bool(
+    "ORG_API_SCHEDULED_PULLS", default=not TEST or RELEASE
+)
 DEBUG = env_bool("DEBUG")
 
 # Concurrent test runs share one Redis and number their drafts from 1, so each

@@ -1,0 +1,1 @@
+- The Discord preview for a repeating series no longer asks you to fill in the schedule when the next event is further out than Generate Days Ahead. It previews that event and says when the series will create it, and a series that ends first shows that it has ended.

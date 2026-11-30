@@ -50,6 +50,18 @@ template profile="default":
         *) echo "unknown profile '{{profile}}' (use default or preview)" >&2; exit 2 ;;
     esac
 
+# Render both profiles and validate them against Kubernetes and CRD schemas (pre-commit hook)
+[group('helm')]
+validate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{root}}
+    render=$(mktemp -d)
+    trap 'rm -rf "$render"' EXIT
+    just helm::template default > "$render/default.yaml"
+    just helm::template preview > "$render/preview.yaml"
+    scripts/helm_kubeconform.sh "$render/default.yaml" "$render/preview.yaml"
+
 # Chart unit tests, budget, render-safety, kubeconform and the preview script tests
 [group('helm')]
 test:
@@ -68,9 +80,5 @@ test:
     just helm::template preview > "$render/preview.yaml"
     yq -o=json ea '[.]' "$render/preview.yaml" | python3 -I scripts/helm_budget_check.py
     scripts/helm_render_safety.sh {{chart}}
-    cache="${KUBECONFORM_CACHE:-$HOME/.cache/kubeconform}"
-    mkdir -p "$cache"
-    for profile in default preview; do
-        kubeconform -strict -ignore-missing-schemas -summary -cache "$cache" "$render/$profile.yaml"
-    done
+    scripts/helm_kubeconform.sh "$render/default.yaml" "$render/preview.yaml"
     PYTHONDONTWRITEBYTECODE=1 python3 -I -m unittest discover -s scripts/preview_tests -t . -v

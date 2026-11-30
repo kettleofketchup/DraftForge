@@ -423,8 +423,12 @@ class RepeaterContextTest(_ContextTestCase):
             "day_of_week": sunday_zero,
             "generate_days_ahead": 1,
         }
+        beyond = self.pv("scheduled_event", self.series_ctx(), weekly)
+        self.assertEqual(beyond.status, "ok")
+        self.assertIn("next_event_not_generated_yet", beyond.notes)
         self.assertEqual(
-            self.pv("scheduled_event", self.series_ctx(), weekly).missing, ["schedule"]
+            datetime.fromisoformat(beyond.scheduled_event.scheduled_start_time).date(),
+            self.today + timedelta(days=3),
         )
         widened = self.pv(
             "scheduled_event", self.series_ctx(), {**weekly, "generate_days_ahead": 3}
@@ -433,6 +437,7 @@ class RepeaterContextTest(_ContextTestCase):
             datetime.fromisoformat(widened.scheduled_event.scheduled_start_time).date(),
             self.today + timedelta(days=3),
         )
+        self.assertNotIn("next_event_not_generated_yet", widened.notes)
 
     def test_repeater_synthesis_skips_taken_occurrence(self) -> None:
         self.make_event(
@@ -565,7 +570,7 @@ class ContextAccessTest(_ContextTestCase):
         self.assertNotIn(other.name, repeater_response.model_dump_json())
 
 
-class ContextNoSideEffectTest(_ContextTestCase):
+class _SideEffectGuards:
     @contextmanager
     def _guards(self) -> Iterator[MagicMock]:
         boom = AssertionError("network call during preview")
@@ -592,6 +597,15 @@ class ContextNoSideEffectTest(_ContextTestCase):
             list(EventRepeater.objects.order_by("pk").values()),
         )
 
+    def _writes(self, ctx: CaptureQueriesContext) -> list[str]:
+        return [
+            q["sql"]
+            for q in ctx.captured_queries
+            if q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+        ]
+
+
+class ContextNoSideEffectTest(_SideEffectGuards, _ContextTestCase):
     def test_no_side_effects_every_context(self) -> None:
         upcoming = self.series_event(3)
         self._signup(upcoming, "guarded", "300000000000000001", SignupStatus.RSVP)
@@ -619,13 +633,5 @@ class ContextNoSideEffectTest(_ContextTestCase):
                         response = self.pv(kind, context, values, open_signups=True)
                     self.assertEqual(response.status, "ok")
                     self.assertEqual(spy.call_count, 0)
-                    writes = [
-                        q["sql"]
-                        for q in ctx.captured_queries
-                        if q["sql"]
-                        .lstrip()
-                        .upper()
-                        .startswith(("INSERT", "UPDATE", "DELETE"))
-                    ]
-                    self.assertEqual(writes, [])
+                    self.assertEqual(self._writes(ctx), [])
         self.assertEqual(self._snapshot(), before)
