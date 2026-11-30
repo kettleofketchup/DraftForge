@@ -140,7 +140,6 @@ class DiscordEventDMTest(TestCase):
             dm_type=DMType.SIGNUP_REMINDER,
         )
         self.assertFalse(dm.delivered)
-        self.assertFalse(dm.responded)
         self.assertEqual(dm.dm_type, DMType.SIGNUP_REMINDER)
         self.assertIsNotNone(dm.created_at)
 
@@ -155,7 +154,7 @@ class DiscordEventDMTest(TestCase):
         dm = DiscordEventDM.objects.create(
             discord_event=de,
             org_user=org_user,
-            dm_type=DMType.TEAM_DRAFT_STARTED,
+            dm_type=DMType.SIGNUP_REMINDER,
         )
         self.assertEqual(dm.discord_user_id, "123456789")
 
@@ -170,7 +169,7 @@ class DiscordEventDMTest(TestCase):
         dm = DiscordEventDM.objects.create(
             discord_event=de,
             org_user=org_user,
-            dm_type=DMType.ATTENDANCE_CONFIRM,
+            dm_type=DMType.SIGNUP_REMINDER,
         )
         self.assertTrue(dm.can_send)
 
@@ -184,7 +183,7 @@ class DiscordEventDMTest(TestCase):
         dm = DiscordEventDM.objects.create(
             discord_event=de,
             org_user=org_user,
-            dm_type=DMType.PROFILE_UPDATE,
+            dm_type=DMType.SIGNUP_REMINDER,
         )
         self.assertFalse(dm.can_send)
 
