@@ -33,6 +33,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/discord_sync/access.py": "A",
     "org/discord_sync/downstream.py": "H",  # Invalidate and refresh deactivated rows too.
     "org/discord_sync/lifecycle.py": "G",
+    "org/discord_sync/gates.py": "G",
     "org/display_names.py": "H",  # Display identities on retained records.
     "org/integration/contacts.py": "H",  # Receipt identity; dispatch pauses inactive recipients.
     "org/integration/dispatch.py": "A",

@@ -182,6 +182,7 @@ from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
 from events.utils import starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode
+from org.discord_sync.gates import check_scoped_grant, grant_fence
 from org.display_names import guild_nicknames
 from org.feature_errors import not_permitted
 from org.mmr import OrgMmrError, game_for_event, validate_org_mmr
@@ -1706,17 +1707,22 @@ class EventViewSet(viewsets.ModelViewSet):
         host_id: int | None = body.validated_data["host_id"]
         helper_ids: list[int] = body.validated_data["helper_ids"]
         org = event.organization
-        with transaction.atomic():
+        with grant_fence(org):
             event = Event.objects.nocache().select_for_update().get(pk=event.pk)
             users = CustomUser.objects.nocache().in_bulk(
                 [*helper_ids, *([host_id] if host_id is not None else [])]
             )
-            for user in users.values():
-                resolve_or_create_org_user(user, org)
             previous_host_id = event.host_id
             previous_helper_ids = sorted(
                 event.helpers.nocache().values_list("pk", flat=True)
             )
+            new_staff = set(helper_ids) - set(previous_helper_ids)
+            if host_id != previous_host_id and host_id is not None:
+                new_staff.add(host_id)
+            for user_id in sorted(new_staff):
+                check_scoped_grant(org, users[user_id])
+            for user in users.values():
+                resolve_or_create_org_user(user, org)
             event.host_id = host_id
             event.save(update_fields=["host", "updated_at"])
             event.helpers.set(helper_ids)

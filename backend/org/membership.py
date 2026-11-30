@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q
 
+from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from league.models import League
 from org.models import Organization, OrgUser
@@ -63,3 +64,12 @@ def member_access(
         "can_view_members": can_view,
         "members_viewer_pk": user.pk if user.is_authenticated else None,
     }
+
+
+def preserve_merged_membership(drop: OrgUser, keep: OrgUser) -> None:
+    if drop.is_active and not keep.is_active:
+        keep.is_active = True
+        keep.deactivated_at = None
+        keep.deactivation_reason = ""
+        keep.save(update_fields=["is_active", "deactivated_at", "deactivation_reason"])
+        invalidate_after_commit(keep)

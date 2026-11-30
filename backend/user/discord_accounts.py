@@ -41,6 +41,7 @@ from org.api_connections.identity import batch_identity_changes
 from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
+from org.membership import preserve_merged_membership
 from org.mmr import merge_org_mmrs
 from org.mmr_requests.services import repoint_mmr_requests
 from org.models import OrgUser
@@ -199,6 +200,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                     keep_ou.guild_nickname = drop_ou.guild_nickname
                     keep_ou.save(update_fields=["guild_nickname"])
                     invalidate_after_commit(keep)
+                preserve_merged_membership(drop_ou, keep_ou)
                 merge_org_mmrs(drop_ou, keep_ou)
                 pairs.append((drop_ou, keep_ou))
         standing.merge_users(drop, keep, member_pairs=pairs)

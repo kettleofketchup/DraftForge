@@ -38,6 +38,7 @@ from org.api_connections.identity import batch_identity_changes
 from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
+from org.membership import preserve_merged_membership
 from org.mmr import merge_org_mmrs
 from org.mmr_requests.services import repoint_mmr_requests
 from org.models import OrgLog, OrgUser, PromoSend
@@ -284,6 +285,7 @@ class ClaimRequestViewSet(
                 user=claimer, organization=org_user.organization
             ).first()
             if existing:
+                preserve_merged_membership(org_user, existing)
                 merge_org_mmrs(org_user, existing)
                 pairs.append((org_user, existing))
             else:
