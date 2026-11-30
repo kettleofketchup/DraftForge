@@ -9,11 +9,21 @@ from app.models import CustomUser
 from steam.mocks.mock_match_generator import generate_mock_matches_for_tournament
 from steam.models import Match, PlayerMatchStats
 from tests.data.models import DynamicTournamentConfig
-from tests.data.tournaments import BRACKET_TEST_CONFIGS
+from tests.data.tournaments import (
+    BRACKET_TEST_CONFIGS,
+    COMPLETED_BRACKET_CONFIG,
+    PARTIAL_BRACKET_CONFIG,
+)
 from tournament.models import Game, Tournament
 
 from .constants import DTX_STEAM_LEAGUE_ID
 from .utils import flush_redis_cache
+
+# DTX League match cards must show both radiant and dire winners.
+DTX_RADIANT_WIN_PATTERNS: dict[int, tuple[bool, ...]] = {
+    COMPLETED_BRACKET_CONFIG.pk: (True, False, True, False, True, True),
+    PARTIAL_BRACKET_CONFIG.pk: (True, False),
+}
 
 
 def populate_steam_matches(force: bool = False) -> None:
@@ -90,6 +100,7 @@ def populate_steam_matches(force: bool = False) -> None:
             tournament_config,
             bracket_structure,
             steam_league_id=DTX_STEAM_LEAGUE_ID,
+            radiant_win_pattern=DTX_RADIANT_WIN_PATTERNS.get(tournament_config.pk),
         )
 
     # Flush Redis cache to ensure bracket data is fresh
