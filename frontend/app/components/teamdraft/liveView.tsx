@@ -25,9 +25,8 @@ export const LiveAutoButtons: React.FC<{ isPolling: boolean }> = ({
       <Button
         onClick={() => toggleLivePolling()}
         variant={'outline'}
-        size="sm"
+        size="xs"
         className={cn(
-          'h-7 px-2 text-xs',
           isPolling ? 'border-success text-success' : 'bg-muted/50',
         )}
       >
@@ -37,9 +36,8 @@ export const LiveAutoButtons: React.FC<{ isPolling: boolean }> = ({
       <Button
         onClick={() => toggleAutoAdvance()}
         variant={'outline'}
-        size="sm"
+        size="xs"
         className={cn(
-          'h-7 px-2 text-xs',
           autoAdvance ? 'bg-info/15 border-info text-info' : 'bg-muted/50',
         )}
       >

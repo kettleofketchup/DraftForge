@@ -8,6 +8,7 @@ from datetime import date
 
 from app.models import CustomUser
 from league.models import League
+from tests.helpers.dates import aware_midnight
 from tests.populate.constants import DTX_STEAM_LEAGUE_ID
 from tournament.models import Team, Tournament
 
@@ -39,7 +40,7 @@ def populate_knocked_out_roster_tournament(force: bool = False) -> Tournament:
     live = _roster("live")
     tournament = Tournament.objects.create(
         name=KNOCKED_OUT_ROSTER_TOURNAMENT_NAME,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,

@@ -37,15 +37,11 @@ const DestructiveButton = React.forwardRef<
       className,
       depth = true,
       size,
+      touch = true,
       ...props
     },
     ref,
   ) => {
-    // min-h-11 is the 44px touch target for dialog footers, but it would override
-    // an explicit size="sm"/"icon" and leave this button taller than the
-    // Primary/Secondary siblings it sits beside in compact action rows.
-    const touchTarget =
-      size === 'sm' || size === 'icon' ? undefined : 'min-h-11';
     const inner = loading ? (
       <>
         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -60,9 +56,8 @@ const DestructiveButton = React.forwardRef<
         ref={ref}
         disabled={disabled || loading}
         size={size}
+        touch={touch}
         className={cn(
-          // min-h-11 matches ConfirmButton/CancelButton so footer rows align.
-          touchTarget,
           depth
             ? `${buttonLift} ${buttonDisabled} ${brandErrorPrimary} shadow-destructive/10`
             : brandErrorPrimary,

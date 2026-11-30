@@ -57,15 +57,10 @@ export function ReasonDialog({
           />
         </div>
         <DialogFooter>
-          <CancelButton
-            className="min-h-11 sm:min-h-9"
-            onClick={() => onOpenChange(false)}
-            disabled={pending}
-          >
+          <CancelButton onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
           </CancelButton>
           <ConfirmButton
-            className="min-h-11 sm:min-h-9"
             data-testid="conduct-reason-confirm"
             disabled={!parsed.success}
             loading={pending}

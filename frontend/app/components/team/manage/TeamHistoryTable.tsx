@@ -272,7 +272,6 @@ export function TeamHistoryTable({
         <div className="flex items-center gap-2">
           <SecondaryButton
             size="sm"
-            className="min-h-11 sm:min-h-8"
             onClick={onPrevious}
             disabled={loading || page.previous == null}
             data-testid="team-history-prev"
@@ -282,7 +281,6 @@ export function TeamHistoryTable({
           </SecondaryButton>
           <SecondaryButton
             size="sm"
-            className="min-h-11 sm:min-h-8"
             onClick={onNext}
             disabled={loading || page.next == null}
             data-testid="team-history-next"

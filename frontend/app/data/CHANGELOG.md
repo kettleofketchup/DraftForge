@@ -14,6 +14,30 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.26.0] - 2026-11-30
+
+### Upgrading
+
+The new team history tables are protected by SQLite triggers, and
+`manage.py check --deploy` fails (`tournament.E001`) on other databases. Rolling back to
+an earlier release leaves a gap in recorded history.
+
+### Added
+
+- Every team change now saves a read-only recorded state of the team: name, captain,
+  deputy, roster, draft order, points, placement and draft MMR. Deleting a user, league
+  or organization member, league, organization, team or tournament also records the
+  final state of every surviving team it changes.
+
+### Changed
+
+- Shared raw Redis client and key-prefix helpers now live in `common`, with unchanged client settings, Redis keys and runtime behavior. No database migration or Redis reset is needed.
+- Event promotion now starts with all eligible organization members, with search and audience filters optional; Reset filters restores that full member audience.
+- A tournament CSV import that fails with a server error part way through now saves
+  none of its rows; previously the rows before the failure stayed saved. Rows rejected
+  with a per-row error are still skipped and reported as before. The import holds the
+  database write lock until it finishes (at most 500 rows).
+
 ## [0.25.0] - 2026-11-30
 
 ### Upgrading

@@ -10,8 +10,8 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from discordbot.internal_client.live_messages import claim_edit, finish_edit
 from discordbot.live_messages import CLAIM_SCAN_LIMIT, track_message
 from discordbot.live_renderers import render_live_message

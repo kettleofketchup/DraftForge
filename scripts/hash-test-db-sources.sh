@@ -48,6 +48,7 @@ populate_imports=(
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
     backend/tests/dota_lobby_sim.py
+    backend/tests/helpers/dates.py
     backend/tests/helpers/steam_match.py
     backend/tests/test_auth.py
     backend/tournament/choices.py
