@@ -165,10 +165,6 @@ def void_withdrawal(
     eligibility = _restored_eligibility(signup, locked)
     signup.save(update_fields=["waitlist_position", *eligibility, "updated_at"])
     _roster_add_if_joins(signup)
-    if check is not None and signup.status in seat_holding_statuses(locked):
-        check.entries.filter(
-            signup_id=signup.pk, state=ReadyCheckEntryState.DROPPED
-        ).update(state=ReadyCheckEntryState.EXCUSED)
 
     void_entry = _record_leaf(
         signup,
@@ -190,6 +186,10 @@ def void_withdrawal(
     promoted = _promote_from_waitlist(locked, cause=void_entry)
     if any(p.pk == signup.pk for p in promoted):
         _reread_signup(signup)
+    if check is not None and signup.status in seat_holding_statuses(locked):
+        check.entries.filter(
+            signup_id=signup.pk, state=ReadyCheckEntryState.DROPPED
+        ).update(state=ReadyCheckEntryState.EXCUSED)
     invalidate_after_commit(signup, locked)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(locked))
     signup_id, event_id, voided_id = signup.pk, locked.pk, voided.pk

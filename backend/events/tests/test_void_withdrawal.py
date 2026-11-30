@@ -23,7 +23,11 @@ from events.models import (
     ReadyCheckEntry,
     SignupLedgerEntry,
 )
-from events.ready_check_constants import ReadyCheckEntryState
+from events.ready_check_constants import (
+    ReadyCheckEntryState,
+    ReadyCheckPhase,
+    ReadyCheckScope,
+)
 from events.schemas import SignupSnapshot
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.ledger import (
@@ -867,6 +871,106 @@ class VoidEligibilityRosterTests(_VoidFixtures):
 
         entry = check.entries.get(user_id=signup.user_id)
         self.assertEqual(entry.state, ReadyCheckEntryState.EXCUSED)
+
+    def test_waitlisted_void_promoted_in_same_call_excuses_dropped_entry(
+        self, *_mocks: Any
+    ) -> None:
+        event = self.make_event(max_players=1)
+        seated = self._join(event)
+        signup = self._join(event, self.subject)
+        bystander = self._join(event)
+        self.assertEqual(self._row(signup).status, SignupStatus.WAITLISTED)
+        Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
+        check = ReadyCheck.objects.create(
+            event=event,
+            phase=ReadyCheckPhase.OPEN,
+            settings_snapshot={
+                "ready_check_scope": ReadyCheckScope.MAIN_AND_FILL,
+                "effective_mode": "manual",
+            },
+        )
+        ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=signup,
+            user_id=signup.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        bystander_entry = ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=bystander,
+            user_id=bystander.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        self._withdraw(signup)
+        self._withdraw(bystander)
+        self._withdraw(seated)
+
+        void_withdrawal(self._row(signup), actor=self.staff_actor)
+
+        self.assertEqual(self._row(signup).status, SignupStatus.APPROVED)
+        entry = check.entries.get(user_id=signup.user_id)
+        self.assertEqual(entry.state, ReadyCheckEntryState.EXCUSED)
+        bystander_entry.refresh_from_db()
+        self.assertEqual(bystander_entry.state, ReadyCheckEntryState.DROPPED)
+
+    def test_promoted_void_in_held_check_excuses_unlinked_dropped_entry(
+        self, *_mocks: Any
+    ) -> None:
+        event = self.make_event(max_players=1)
+        seated = self._join(event)
+        signup = self._join(event, self.subject)
+        Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
+        check = ReadyCheck.objects.create(
+            event=event,
+            phase=ReadyCheckPhase.HELD,
+            settings_snapshot={
+                "ready_check_scope": ReadyCheckScope.MAIN_AND_FILL,
+                "effective_mode": "manual",
+            },
+        )
+        ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=None,
+            user_id=signup.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        self._withdraw(signup)
+        self._withdraw(seated)
+
+        void_withdrawal(self._row(signup), actor=self.staff_actor)
+
+        self.assertEqual(self._row(signup).status, SignupStatus.APPROVED)
+        entry = check.entries.get(user_id=signup.user_id)
+        self.assertEqual(entry.signup_id, signup.pk)
+        self.assertEqual(entry.state, ReadyCheckEntryState.EXCUSED)
+
+    def test_waitlisted_void_left_waitlisted_keeps_dropped_entry(
+        self, *_mocks: Any
+    ) -> None:
+        event = self.make_event(max_players=1)
+        self._join(event)
+        signup = self._join(event, self.subject)
+        Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
+        check = ReadyCheck.objects.create(
+            event=event,
+            settings_snapshot={
+                "ready_check_scope": ReadyCheckScope.MAIN_AND_FILL,
+                "effective_mode": "manual",
+            },
+        )
+        ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=signup,
+            user_id=signup.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        self._withdraw(signup)
+
+        void_withdrawal(self._row(signup), actor=self.staff_actor)
+
+        self.assertEqual(self._row(signup).status, SignupStatus.WAITLISTED)
+        entry = check.entries.get(user_id=signup.user_id)
+        self.assertEqual(entry.state, ReadyCheckEntryState.DROPPED)
 
     def test_no_ready_check_leaves_correlation_empty(self, *_mocks: Any) -> None:
         signup = self._join(self.make_event(), self.subject)
