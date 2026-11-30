@@ -783,6 +783,73 @@ test.describe('Org features: API connections @cicd', () => {
     ).toEqual([]);
   });
 
+  test('on a phone inbound grants fit without horizontal clipping @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Phone permissions' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+    await tab(page, 'inbound');
+
+    const permissions = page.getByTestId('api-connection-operations');
+    await expect(permissions).toBeVisible();
+    await expect
+      .poll(() =>
+        permissions.evaluate((el) => {
+          const viewport = el.closest('[data-slot="scroll-area-viewport"]');
+          if (!(viewport instanceof HTMLElement)) {
+            throw new Error('Missing connection scroll viewport');
+          }
+          return viewport.scrollWidth - viewport.clientWidth;
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+  });
+
+  test('on a phone every connection tab stays within the visible tab strip @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Phone tabs' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+
+    for (const name of [
+      'general',
+      'inbound',
+      'push',
+      'pull',
+      'promotion',
+      'runs',
+      'recovery',
+    ]) {
+      const trigger = page.getByTestId(`api-connection-tab-${name}`);
+      await expect
+        .poll(() =>
+          trigger.evaluate((el) => {
+            const strip = el.closest('[role="tablist"]');
+            if (!strip) throw new Error('Missing connection tab strip');
+            const item = el.getBoundingClientRect();
+            const list = strip.getBoundingClientRect();
+            return Math.max(
+              list.top - item.top,
+              item.bottom - list.bottom,
+              list.left - item.left,
+              item.right - list.right,
+            );
+          }),
+        )
+        .toBeLessThanOrEqual(1);
+      await trigger.click();
+      await expect(trigger).toHaveAttribute('data-state', 'active');
+    }
+  });
+
   test('on a phone the flow works and a shown key never survives an org or viewer switch @cicd', async ({
     page,
     context,

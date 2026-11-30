@@ -426,6 +426,7 @@ function ConnectionEditor({
                 className="flex min-h-0 flex-1 flex-col"
               >
                 <FormTabsList
+                  className="shrink-0"
                   testIdPrefix="api-connection"
                   tabs={[
                     {

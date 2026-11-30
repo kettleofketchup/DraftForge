@@ -114,7 +114,7 @@ export function ConnectionInboundTab({
         name="operations"
         render={({ field }) => (
           <fieldset
-            className="flex flex-col gap-4"
+            className="flex min-w-0 flex-col gap-4"
             aria-describedby={
               operationsError ? 'api-connection-operations-error' : undefined
             }
@@ -154,7 +154,7 @@ export function ConnectionInboundTab({
                     <Label htmlFor={id} className="text-sm">
                       {op.label}
                     </Label>
-                    <code className="font-mono text-xs break-words text-muted-foreground">
+                    <code className="font-mono text-xs break-all text-muted-foreground">
                       {op.route}
                     </code>
                     <span className="text-xs text-muted-foreground">
