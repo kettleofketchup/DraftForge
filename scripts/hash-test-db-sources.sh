@@ -6,8 +6,9 @@
 # Inputs: the populate code, every models file and migration, and each backend
 # module the populate code imports directly (it creates or shapes the rows),
 # plus the event lifecycle, tournament sync and signup write-path modules
-# (events/signups/*, roster, tournament_sync, event_lifecycle, lobby_password,
-# repeater), because populate drives the signup write path through them.
+# (the listed events/signups modules, roster, tournament_sync, event_lifecycle,
+# lobby_password, repeater), because populate drives the signup write path
+# through them.
 # Not the transitive closure: that is most of the backend, so every PR would
 # repopulate. Modules that never change rows (app/cache_utils.py) are left out.
 # scripts/slot_tests/test_hash_test_db_sources.py fails when populate gains a
