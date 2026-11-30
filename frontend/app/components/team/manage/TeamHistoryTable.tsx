@@ -1,12 +1,18 @@
 import { format, formatDistanceToNow } from 'date-fns';
-import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
-import { useMemo } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  History,
+  TriangleAlert,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 
 import type {
   TeamHistoryPage,
   TeamLog,
 } from '~/components/api/teamManagementAPI';
+import { TeamStateDialog } from '~/components/team/TeamPinnedDetail';
 import { ordinal } from '~/components/team/teamStatus';
 import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
@@ -151,87 +157,110 @@ function OverrideBadges({ row }: { row: TeamLog }) {
 function Person({ user }: { user: TeamLog['actor'] }) {
   if (!user) return <span className="text-muted-foreground">System</span>;
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       <UserAvatar user={user} size="sm" />
-      <span>{DisplayName(user)}</span>
+      <span className="min-w-0 wrap-anywhere">{DisplayName(user)}</span>
     </span>
   );
 }
 
-function makeColumns(resolveUser: ResolveHistoryUser): AppColumnDef<TeamLog>[] {
-  return [
-    {
-      id: 'when',
-      header: 'When',
-      enableSorting: false,
-      cell: ({ row }) => {
-        const at = new Date(row.original.created_at);
-        return (
-          <time
-            dateTime={row.original.created_at}
-            title={format(at, 'PPpp')}
-            className="text-muted-foreground"
-            data-testid="team-history-when"
+function StateLinks({
+  row,
+  onOpen,
+}: {
+  row: TeamLog;
+  onOpen: (stateId: string) => void;
+}) {
+  if (row.before_state_id == null && row.after_state_id == null) {
+    return (
+      <span
+        className="text-xs text-muted-foreground"
+        data-testid="team-history-state-unavailable"
+      >
+        No addressable state recorded
+      </span>
+    );
+  }
+  const links = [
+    ['before', row.before_state_id, 'Before'],
+    ['after', row.after_state_id, 'After'],
+  ] as const;
+  return (
+    <span className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      {links.map(([side, stateId, label]) =>
+        stateId == null ? null : (
+          <SecondaryButton
+            key={side}
+            size="sm"
+            className="min-h-11 sm:min-h-8"
+            aria-label={`View team state ${side} this change`}
+            onClick={() => onOpen(stateId)}
+            data-testid={`team-history-state-${side}`}
           >
-            {formatDistanceToNow(at, { addSuffix: true })}
-          </time>
-        );
-      },
-    },
-    {
-      id: 'who',
-      header: 'Who',
-      enableSorting: false,
-      cell: ({ row }) => <Person user={row.original.actor} />,
-    },
-    {
-      id: 'via',
-      header: 'Via',
-      enableSorting: false,
-      cell: ({ row }) => (
-        <Badge variant="outline">{teamLogViaLabel(row.original.via)}</Badge>
-      ),
-    },
-    {
-      id: 'action',
-      header: 'Action',
-      enableSorting: false,
-      cell: ({ row }) => teamLogActionLabel(row.original.action),
-    },
-    {
-      id: 'player',
-      header: 'Player',
-      enableSorting: false,
-      cell: ({ row }) =>
-        row.original.target ? <Person user={row.original.target} /> : null,
-    },
-    {
-      id: 'reason',
-      header: 'Reason',
-      enableSorting: false,
-      meta: {
-        cellClassName: 'min-w-48 max-w-xs whitespace-normal break-words',
-      },
-      cell: ({ row }) => row.original.reason,
-    },
-    {
-      id: 'overrides',
-      header: 'Overrides',
-      enableSorting: false,
-      cell: ({ row }) => <OverrideBadges row={row.original} />,
-    },
+            <History className="hidden size-4 sm:block" aria-hidden />
+            {label}
+          </SecondaryButton>
+        ),
+      )}
+    </span>
+  );
+}
+
+function makeColumns(
+  resolveUser: ResolveHistoryUser,
+  onOpenState: (stateId: string) => void,
+): AppColumnDef<TeamLog>[] {
+  return [
     {
       id: 'change',
       header: 'Change',
       enableSorting: false,
-      meta: { cellClassName: 'min-w-40 whitespace-normal break-words' },
-      cell: ({ row }) => (
-        <ul className="flex flex-col gap-0.5 text-sm">
-          {teamLogChanges(row.original.details, resolveUser).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ),
+      cell: ({ row }) => {
+        const entry = row.original;
+        const at = new Date(entry.created_at);
+        return (
+          <div className="flex min-w-0 flex-col gap-2">
+            <span className="font-medium">
+              {teamLogActionLabel(entry.action)}
+            </span>
+            <time
+              dateTime={entry.created_at}
+              title={format(at, 'PPpp')}
+              className="text-xs text-muted-foreground"
+              data-testid="team-history-when"
+            >
+              {formatDistanceToNow(at, { addSuffix: true })}
+            </time>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Person user={entry.actor} />
+              <Badge variant="outline">{teamLogViaLabel(entry.via)}</Badge>
+            </div>
+            {entry.target && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Player:</span>
+                <Person user={entry.target} />
+              </div>
+            )}
+            {entry.reason && <p className="text-sm">{entry.reason}</p>}
+            <OverrideBadges row={entry} />
+            <ul className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+              {teamLogChanges(entry.details, resolveUser).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'state',
+      header: 'Recorded state',
+      enableSorting: false,
+      meta: {
+        headClassName: 'w-28 sm:w-48',
+        cellClassName: 'w-28 sm:w-48 align-top',
+      },
+      cell: ({ row }) => <StateLinks row={row.original} onOpen={onOpenState} />,
     },
   ];
 }
@@ -246,7 +275,11 @@ export function TeamHistoryTable({
   onNext,
   loading = false,
 }: TeamHistoryTableProps) {
-  const columns = useMemo(() => makeColumns(resolveUser), [resolveUser]);
+  const [openStateId, setOpenStateId] = useState<string | null>(null);
+  const columns = useMemo(
+    () => makeColumns(resolveUser, setOpenStateId),
+    [resolveUser],
+  );
   if (!page) {
     return <p className="text-sm text-muted-foreground">Loading history…</p>;
   }
@@ -260,11 +293,18 @@ export function TeamHistoryTable({
         pageSize={TEAM_HISTORY_PAGE_SIZE}
         emptyMessage="No changes recorded yet."
         density="compact"
-        scrollX
-        scrollTestId="team-history-scroll"
-        scrollLabel="Team history"
         data-testid="team-history-table"
       />
+      {openStateId && (
+        <TeamStateDialog
+          key={openStateId}
+          stateId={openStateId}
+          open
+          onOpenChange={(open) => {
+            if (!open) setOpenStateId(null);
+          }}
+        />
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {page.count} {page.count === 1 ? 'change' : 'changes'}

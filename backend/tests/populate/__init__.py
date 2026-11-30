@@ -66,6 +66,7 @@ from tests.populate.shuffle_tie import populate_shuffle_tie_data
 from tests.populate.signup_delivery import populate_signup_delivery
 from tests.populate.signup_history import populate_signup_history_data
 from tests.populate.steam import populate_steam_matches
+from tests.populate.team_history import populate_team_history_data
 from tests.populate.tournament_discovery import populate_tournament_discovery
 from tests.populate.tournaments import populate_real_tournament_38, populate_tournaments
 from tests.populate.user_edit import populate_user_edit_data
@@ -135,6 +136,8 @@ def populate_all(force: bool = False) -> None:
         # Explicit pks (orgs 55-56, users 8100-8104), after Game Org MMR.
         ("MMR Sync API Data", populate_mmr_sync_data),
         ("Signup Delivery Data", populate_signup_delivery),
+        # Auto pks only, after every pk-sensitive step.
+        ("Team History Data", populate_team_history_data),
     ]
 
     console = Console()
@@ -188,6 +191,7 @@ __all__ = [
     "populate_mmr_requests_data",
     "populate_mmr_sync_data",
     "populate_signup_history_data",
+    "populate_team_history_data",
     "populate_signup_delivery",
     "populate_discord_permissions_data",
     "populate_auth_matrix_data",

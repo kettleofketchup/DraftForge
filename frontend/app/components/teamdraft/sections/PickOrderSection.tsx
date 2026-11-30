@@ -4,6 +4,11 @@ import type { TeamType } from '~/components/tournament/types';
 import { Badge } from '~/components/ui/badge';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import {
+  HistoricalFallback,
+  PinnedPickOrder,
+} from '~/features/draft-history/PinnedDraftViews';
 import type { UserType } from '~/index';
 import { cn } from '~/lib/utils';
 import { useUserStore } from '~/store/userStore';
@@ -63,6 +68,18 @@ const isTeamMaxed = (team: TeamType): boolean => {
 };
 
 export const PickOrderSection = memo(() => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned') return <PinnedPickOrder context={context} />;
+  if (context.mode !== 'live')
+    return (
+      <div className="shrink-0">
+        <HistoricalFallback context={context} />
+      </div>
+    );
+  return <LivePickOrderSection />;
+});
+
+const LivePickOrderSection = memo(() => {
   const teams = useUserStore(selectTeams);
   const draftStyle = useUserStore(selectDraftStyle);
   const draftRounds = useUserStore(selectDraftRounds);
@@ -321,3 +338,4 @@ export const PickOrderSection = memo(() => {
 });
 
 PickOrderSection.displayName = 'PickOrderSection';
+LivePickOrderSection.displayName = 'LivePickOrderSection';

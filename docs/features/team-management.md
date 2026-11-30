@@ -118,6 +118,42 @@ team that is still in the tournament. Otherwise that player would be on two live
 Undoing a bracket result that would reopen such a team is refused for the same reason.
 Move the player back first, then clear the placement.
 
+## Recorded team states
+
+Every change to a team also saves a **recorded state**: a numbered, read-only copy of
+the team at that moment. Renames, captain and deputy changes, stand-ins, dropouts,
+substitutions, draft picks, placement and points changes, and removing a player or
+deleting their account all add one. Draft history shows these states and game lineups
+point at them, so a later change never rewrites what a past pick or a played game
+looked like.
+
+A recorded state keeps:
+
+- the team name, captain and deputy;
+- the members, stand-ins, dropouts and league members;
+- draft order, points and placement;
+- each player's draft MMR and the team total, using the organization MMR the draft used.
+
+People's names and avatars are **not** copied. A recorded state shows each player's
+current name and avatar, and a player whose account was deleted shows as `Player #ID`
+in the same slot with the same recorded MMR.
+
+On the **History** tab each row has a **Recorded state** column with **Before** and
+**After** buttons. Each opens the recorded team read-only, labelled with its revision
+and recording time, with a **View current team** button to open today's team. Rows
+written before recorded states existed show **No addressable state recorded**. A team's
+deletion row has a Before state only.
+
+A recorded state is what the team looked like when it was recorded. States are not made
+up for earlier times: teams that existed before this feature have a first state dated
+when the operator ran the rollout baseline (see
+[Recorded team states: rollout](../development/team-state-rollout.md)).
+
+Who can open a recorded state depends on where it was recorded, not where the team is
+now. Moving a tournament or league to another organization does not give the new
+organization's staff, or the public, access to states recorded under the old one. The
+old organization's staff keep access. Anything a viewer may not read returns not found.
+
 ## Known limitations
 
 - **Leadership.** At the end of an event, a captain's leadership record (captain points,
