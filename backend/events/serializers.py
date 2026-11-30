@@ -266,6 +266,7 @@ class EventRepeaterSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
             "discord_sync_signups",
@@ -580,6 +581,10 @@ class ReadyCheckConfirmInputSerializer(serializers.Serializer):
     user_id = serializers.IntegerField()
 
 
+class SpotTransferRequestSerializer(serializers.Serializer):
+    recipient_user_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+
+
 class EventSlimSerializer(serializers.ModelSerializer):
     """Lightweight serializer for event list views — only fields needed for cards."""
 
@@ -744,6 +749,7 @@ class EventSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
             "discord_sync_signups",
@@ -1495,6 +1501,7 @@ class OrgEventDefaultsSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "allow_spot_transfer",
             # DiscordEventConfigMixin
             "discord_create_event",
             "discord_sync_signups",

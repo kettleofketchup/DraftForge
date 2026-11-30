@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.db import transaction
 from django.db.models import QuerySet
 from rest_framework import permissions, status, viewsets
@@ -5,21 +7,25 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from app.models import CustomUser
 from events.admission import ensure_self_serve
 from events.discord.state import signup_list_queryset
 from events.eligibility import recheck_signup
+from events.exceptions import SpotTransferRefused
 from events.ledger import SignupActor
 from events.models import EventSignup
 from events.overrides import parse_override_request, parse_staff_reason
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
-from events.serializers import EventSignupSerializer
+from events.serializers import EventSignupSerializer, SpotTransferRequestSerializer
 from events.services import (
+    TRANSFER_REFUSAL_MESSAGES,
     approve_signup,
     cancel_signup,
     demote_to_waitlist,
     reinstate_signup,
     reject_signup,
+    transfer_spot,
     unconfirm_signup,
 )
 from events.services import void_withdrawal as void_withdrawal_service
@@ -246,3 +252,65 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(
             EventSignupSerializer(restored, context={"request": request}).data
         )
+
+    @action(detail=True, methods=["post"], url_path="transfer")
+    def transfer(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not request.user.is_authenticated:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        is_owner = signup.user_id == request.user.pk
+        if not is_owner and not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        acknowledged = (
+            [] if is_owner else parse_override_request(request.data).acknowledged_codes
+        )
+        recipient = _transfer_recipient(request.data)
+        if recipient is None:
+            return _transfer_refusal_response(
+                SpotTransferRefused(
+                    "recipient_not_found",
+                    TRANSFER_REFUSAL_MESSAGES["recipient_not_found"],
+                )
+            )
+        try:
+            result = transfer_spot(
+                signup,
+                recipient,
+                actor=SignupActor.for_request_on(
+                    request, signup.user, signup.event, staff_only=not is_owner
+                ),
+                reason=reason,
+                acknowledged=acknowledged,
+            )
+        except SpotTransferRefused as e:
+            return _transfer_refusal_response(e)
+        context = {"request": request}
+        return Response(
+            {
+                "mode": result.mode,
+                "correlation_id": result.correlation_id,
+                "giver": EventSignupSerializer(result.giver, context=context).data,
+                "recipient": EventSignupSerializer(
+                    result.recipient, context=context
+                ).data,
+            }
+        )
+
+
+def _transfer_recipient(data: Any) -> CustomUser | None:
+    serializer = SpotTransferRequestSerializer(data=data)
+    if not serializer.is_valid():
+        return None
+    return (
+        CustomUser.objects.nocache()
+        .filter(pk=serializer.validated_data["recipient_user_id"])
+        .first()
+    )
+
+
+def _transfer_refusal_response(exc: SpotTransferRefused) -> Response:
+    body: dict[str, object] = {"code": exc.code, "error": exc.message}
+    if exc.reasons:
+        body["reasons"] = list(exc.reasons)
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)

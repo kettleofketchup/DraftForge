@@ -26,6 +26,7 @@ from events.services import (
     VOID_NO_HISTORY_MESSAGE,
     cancel_signup,
     process_rsvp,
+    transfer_spot,
 )
 from events.tests.base import EventTestCase
 from org.models import Organization
@@ -406,6 +407,33 @@ class CanVoidWithdrawalFieldTests(_VoidApiFixtures):
             with self.subTest(signup=signup.pk):
                 response = self._post(signup, {"reason": "x"}, as_user=self.admin)
                 self.assertEqual(response.status_code == 200, flags[signup.pk])
+
+    def test_transferred_out_giver_matches_void_refusal(self, _notify: Any) -> None:
+        event = self.make_event(
+            allow_spot_transfer=True, auto_approve=True, auto_confirm=True
+        )
+        withdrawn = self._join(event)
+        self._withdraw(withdrawn)
+        giver = self._join(event, self.user)
+        self._withdraw(giver)
+        EventSignup.objects.filter(pk=giver.pk).update(status=SignupStatus.CONFIRMED)
+        transfer_spot(
+            self._row(giver),
+            self.make_user(),
+            actor=SignupActor(
+                user=self.user, role=ActorRole.MEMBER, means=SignupMeans.WEB
+            ),
+        )
+        self.assertEqual(self._row(giver).status, SignupStatus.CANCELLED)
+
+        flags = self._list(event, as_user=self.admin)
+
+        self.assertTrue(flags[withdrawn.pk])
+        self.assertFalse(flags[giver.pk])
+        response = self._post(giver, {"reason": "x"}, as_user=self.admin)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.data, {"error": VOID_NO_HISTORY_MESSAGE})
+        self.assertEqual(self._void_entries(giver), [])
 
     def test_list_query_count_does_not_grow_with_removed_rows(
         self, _notify: Any
