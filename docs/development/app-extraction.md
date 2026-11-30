@@ -469,7 +469,6 @@ Slice 8 moved `app/redis_client.py` and `app/redis_keys.py` to `backend/common/`
 
 `common/tests/test_redis_ownership.py` also checks that every consumer module binds the same factory and key function objects, so tests that install a client through `set_client_for_tests` reach all consumers.
 
-**Final verification (2026-11-30).** After merging main at `43a4743a0`, the integrated code at `a40e25323` passed Django checks, migration drift detection and 100 focused Celery/import-order, architecture and Redis tests. The two CI backend groups passed separately: 419 app tests and 8,897 rest tests (24 skipped), including common. A SQLite backup of the populated test database (308 users, 127 tables) had an empty migration plan; migration left every schema definition and table-content digest unchanged, including migration history, ContentTypes, permissions and grants. Integrity passed and foreign-key checks reported zero violations before and after. The source database was opened read-only, and the temporary copy and verification script were removed.
 
 ### Guard fields for utility targets
 
