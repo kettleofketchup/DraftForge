@@ -15,7 +15,8 @@ no Celery task or schedule. Each row moves through three short steps:
 States after an answer:
 
 - ``applied`` only for a fully validated applied outcome. Terminal.
-- ``paused`` for the adaptor's disabled or dry-run answer and for 401/403.
+- ``paused`` for the adaptor's disabled or dry-run answer, for 401/403 and,
+  before any send, for a recipient whose org membership is inactive.
   No retry is scheduled; ``resume_paused=True`` (the command's
   ``--resume-paused``) is the only way back to ``pending``.
 - ``reconciliation_required`` for already_contacted, mapping or idempotency
@@ -54,6 +55,7 @@ from org.integration.adaptor_client import (
     ReceiptOutcome,
 )
 from org.integration.receipts import canonical_receipt_hash
+from org.models import OrgUser
 from org.models_promotion_sync import OutboxState, PromotionContactOutbox
 from telemetry.logging import get_logger
 
@@ -62,6 +64,7 @@ log = get_logger(__name__)
 PAYLOAD_INTEGRITY: Final[str] = "payload_integrity"
 RETRIES_EXHAUSTED: Final[str] = "retries_exhausted"
 DISPATCH_ERROR: Final[str] = "dispatch_error"
+MEMBER_INACTIVE: Final[str] = "member_inactive"
 BASE_BACKOFF_SECONDS: Final[float] = 5.0
 # Retry-After is honored even past the backoff cap, up to this ceiling.
 MAX_RETRY_AFTER_SECONDS: Final[float] = 3600.0
@@ -180,6 +183,18 @@ def claim(
                     row, row.attempts, OutboxState.RECONCILIATION_REQUIRED, stop
                 )
             return None
+        if _recipient_inactive(row):
+            moved = current.update(
+                state=OutboxState.PAUSED,
+                last_reason=MEMBER_INACTIVE,
+                due_at=None,
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+            if moved:
+                _log_finished(row, row.attempts, OutboxState.PAUSED, MEMBER_INACTIVE)
+            return None
         token = uuid.uuid4()
         moved = current.update(
             state=OutboxState.IN_FLIGHT,
@@ -199,6 +214,19 @@ def claim(
         local_send_id=row.local_send_id,
         delivery_id=str(row.delivery_id),
         payload=row.payload,
+    )
+
+
+def _recipient_inactive(row: PromotionContactOutbox) -> bool:
+    return (
+        row.recipient_user_id is not None
+        and OrgUser.objects.nocache()
+        .filter(
+            organization_id=row.organization_id,
+            user_id=row.recipient_user_id,
+            is_active=False,
+        )
+        .exists()
     )
 
 

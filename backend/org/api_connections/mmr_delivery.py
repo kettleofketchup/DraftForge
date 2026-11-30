@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from common.safe_http.origin import canonical_origin
 from org.api_connections.authority import assert_connection_authority
-from org.models import OrgApiConnection, OrgApiMmrDelivery, OrgMmrSyncState
+from org.models import OrgApiConnection, OrgApiMmrDelivery, OrgMmrSyncState, OrgUser
 
 
 def enqueue_mmr_delivery(
@@ -17,6 +17,12 @@ def enqueue_mmr_delivery(
     if not db_connection.in_atomic_block:
         raise RuntimeError("MMR delivery requires a locked transaction")
     if connection.pk == origin_connection_id:
+        return None
+    if (
+        not OrgUser.objects.nocache()
+        .filter(pk=state.org_user_id, is_active=True)
+        .exists()
+    ):
         return None
     current = OrgApiConnection.objects.get(pk=connection.pk)
     if current.organization_id != state.org_user.organization_id:
