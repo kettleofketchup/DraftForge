@@ -82,13 +82,14 @@ from events.signup_post_lock import (
 )
 from events.signup_post_send import run_signup_post
 from events.start_mention import build_start_mention_messages, start_mention_payload
-from events.task_logging import (
+from events.utils import starts_in_future
+from telemetry.logging import get_logger
+
+from .logging import (
     _celery_bookend_fields,
     _run_with_bookends,
     _skip_signup_list_unavailable,
 )
-from events.utils import starts_in_future
-from telemetry.logging import get_logger
 
 if TYPE_CHECKING:
     from discordbot.schemas import DiscordEventStateSchema
