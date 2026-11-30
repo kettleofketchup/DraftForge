@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -24,7 +24,7 @@ from tournament.models.game_lineup import (
 from tournament.services.team_state_recording import ensure_current_team_states
 
 if TYPE_CHECKING:
-    from tournament.models import Game
+    from tournament.models import Game, Team
 
 log = get_logger(__name__)
 
@@ -185,6 +185,33 @@ def _game_scope(game_id: int, using: str) -> tuple[int | None, int | None, int |
     return row["league__organization_id"], row["league_id"], None
 
 
+def check_lineup_teams(
+    teams: Sequence[Team], *, tournament_id: int | None, league_id: int | None
+) -> None:
+    """Refuse teams outside the game's tournament, or, for a game without a
+    tournament, outside the tournaments of its league."""
+    if tournament_id is not None:
+        code, message = (
+            "team_not_in_tournament",
+            "Lineup teams must belong to this game's tournament.",
+        )
+        foreign = [t.pk for t in teams if t.tournament_id != tournament_id]
+    elif league_id is not None:
+        code, message = (
+            "team_not_in_league",
+            "Lineup teams must belong to a tournament of this game's league.",
+        )
+        foreign = [
+            t.pk
+            for t in teams
+            if t.tournament is None or t.tournament.league_id != league_id
+        ]
+    else:
+        return
+    if foreign:
+        raise LineupError(code, message, details={"team_ids": sorted(foreign)})
+
+
 def append_lineup_revision(
     game_id: int,
     *,
@@ -210,19 +237,15 @@ def append_lineup_revision(
     teams = list(
         Team.objects.using(using)
         .nocache()
+        .select_related("tournament")
         .filter(pk__in=[radiant_team_id, dire_team_id])
     )
     if len(teams) != 2:
         raise LineupError(
             "lineup_requires_both_teams", "Both sides need an existing team."
         )
-    foreign = sorted(t.pk for t in teams if t.tournament_id != tournament_id)
-    if tournament_id is not None and foreign:
-        raise LineupError(
-            "team_not_in_tournament",
-            "Lineup teams must belong to this game's tournament.",
-            details={"team_ids": foreign},
-        )
+    organization_id, league_id, scope_tournament_id = _game_scope(game_id, using)
+    check_lineup_teams(teams, tournament_id=tournament_id, league_id=league_id)
     if previous_id is None and version > 1:
         # A released pin still precedes the next revision in the chain.
         previous_id = (
@@ -232,7 +255,6 @@ def append_lineup_revision(
             .get()
         )
     states = ensure_current_team_states(teams, using=using, action="lineup_capture")
-    organization_id, league_id, scope_tournament_id = _game_scope(game_id, using)
     revision = GameLineupRevision.objects.using(using).create(
         game_identity_id=game_id,
         tournament_id=scope_tournament_id,

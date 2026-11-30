@@ -641,6 +641,8 @@ need tournament staff (`403` otherwise) and return `{"lineup": <revision>, "game
 | 400 | `lineup_reason_required` | Missing reason, or longer than 500 characters |
 | 400 | `lineup_result_must_be_unset` | A correction changes a team while the game has a result |
 | 400 | `team_not_in_tournament` | A correction names a team from another tournament |
+| 400 | `team_not_in_league` | On a game without a tournament, a team is not in a tournament of the game's league |
+| 400 | `lineup_scope_required` | A correction changes a team on a game with no tournament or league |
 | 400 | `lineup_active_lobby` | An open lobby past pregame uses the current lineup |
 | 409 | `lineup_herodraft_in_progress` | The game's hero draft is under way |
 

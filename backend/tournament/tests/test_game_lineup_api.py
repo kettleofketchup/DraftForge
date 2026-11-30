@@ -4,7 +4,7 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from tournament.models import Game, GameLineupRevision
+from tournament.models import Game, GameLineupRevision, Team
 from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.models.team_log import TeamLogVia
 from tournament.services.game_lineup import correct_game_lineup, lock_game_lineup
@@ -139,6 +139,86 @@ class GameLineupWriteApiTests(TestCase):
         public = self.client.get(f"/api/game/{self.game.pk}/lineup/history/").json()
         self.assertEqual([r["version"] for r in public["revisions"]], [2, 1])
         self.assertFalse(_keys(public) & PRIVATE_KEYS)
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class TournamentlessGameLineupTests(TestCase):
+    def setUp(self) -> None:
+        self.fx = LineupFixture("glt")
+        self.other = LineupFixture("glt-other")
+        self.game = Game.objects.create(
+            league=self.fx.league,
+            radiant_team=self.fx.teams[0],
+            dire_team=self.fx.teams[1],
+        )
+        self.league_staff = CustomUser.objects.create_user(username="glt-league-staff")
+        self.fx.org.staff.add(self.league_staff)
+        self.client = APIClient()
+        self.client.force_authenticate(self.league_staff)
+
+    def correct(self, game: Game, version: int, **teams: int) -> object:
+        return self.client.post(
+            f"/api/game/{game.pk}/lineup/correct/",
+            {"expected_version": version, "reason": "Wrong opponent", **teams},
+            format="json",
+        )
+
+    def test_league_staff_correct_with_a_team_from_the_league(self) -> None:
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        response = self.correct(self.game, 1, dire_team_id=self.fx.teams[2].pk)
+        self.assertEqual(response.status_code, 200, response.content)
+        lineup = response.json()["lineup"]
+        self.assertEqual(lineup["dire_team_identity_id"], self.fx.teams[2].pk)
+        self.assertEqual(
+            lineup["scope"],
+            {
+                "organization_id": self.fx.org.pk,
+                "league_id": self.fx.league.pk,
+                "tournament_id": None,
+            },
+        )
+
+    def test_correction_refuses_a_team_from_another_organization(self) -> None:
+        lock_game_lineup(self.game.pk, expected_version=0, actor_id=self.fx.staff.pk)
+        response = self.correct(self.game, 1, dire_team_id=self.other.teams[0].pk)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["code"], "team_not_in_league")
+        self.assertEqual(
+            response.json()["details"]["team_ids"], [str(self.other.teams[0].pk)]
+        )
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.dire_team_id, self.fx.teams[1].pk)
+        self.assertEqual(GameLineupRevision.objects.count(), 1)
+
+    def test_correction_refuses_a_team_outside_any_tournament(self) -> None:
+        loose = Team.objects.create(name="glt loose")
+        response = self.correct(self.game, 0, radiant_team_id=loose.pk)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["code"], "team_not_in_league")
+        self.assertFalse(GameLineupRevision.objects.exists())
+
+    def test_lock_refuses_a_pair_from_another_organization(self) -> None:
+        game = Game.objects.create(
+            league=self.fx.league,
+            radiant_team=self.fx.teams[0],
+            dire_team=self.other.teams[0],
+        )
+        response = self.client.post(
+            f"/api/game/{game.pk}/lineup/lock/", {"expected_version": 0}, format="json"
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["code"], "team_not_in_league")
+        self.assertFalse(GameLineupRevision.objects.exists())
+
+    def test_game_without_tournament_or_league_refuses_team_changes(self) -> None:
+        game = Game.objects.create(
+            radiant_team=self.fx.teams[0], dire_team=self.fx.teams[1]
+        )
+        self.client.force_authenticate(self.fx.staff)
+        response = self.correct(game, 0, dire_team_id=self.fx.teams[2].pk)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["code"], "lineup_scope_required")
+        self.assertFalse(GameLineupRevision.objects.exists())
 
 
 @override_settings(CACHEOPS_ENABLED=False)

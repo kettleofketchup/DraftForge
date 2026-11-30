@@ -8,6 +8,7 @@ from tournament.models.game_lineup import LineupKind, LineupStatus
 from tournament.services.game_lifecycle import (
     LineupError,
     append_lineup_revision,
+    check_lineup_teams,
     lineup_correcting,
     set_game_lineup,
 )
@@ -99,15 +100,27 @@ def lock_game_lineup(
 
 
 def _correction_team(team_id: int, game: Game, using: str) -> Team:
-    team = Team.objects.using(using).nocache().filter(pk=team_id).first()
-    if team is None or (
-        game.tournament_id is not None and team.tournament_id != game.tournament_id
-    ):
+    if game.tournament_id is None and game.league_id is None:
+        raise LineupError(
+            "lineup_scope_required",
+            "This game has no tournament or league to check a new team against.",
+        )
+    team = (
+        Team.objects.using(using)
+        .nocache()
+        .select_related("tournament")
+        .filter(pk=team_id)
+        .first()
+    )
+    if team is None:
         raise LineupError(
             "team_not_in_tournament",
             "Lineup teams must belong to this game's tournament.",
             details={"team_ids": [team_id]},
         )
+    check_lineup_teams(
+        [team], tournament_id=game.tournament_id, league_id=game.league_id
+    )
     return team
 
 
