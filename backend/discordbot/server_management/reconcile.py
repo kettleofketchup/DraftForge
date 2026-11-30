@@ -318,6 +318,25 @@ def plan_stray_overwrites(
     return strays
 
 
+def authorized_voice_channel(
+    channel: Channel | None,
+    guild_id: str,
+    managed: set[str],
+    excluded: set[str],
+    expected_parent: str | None = None,
+) -> bool:
+    if channel is None:
+        return False
+    parent = str(channel.get("parent_id") or "")
+    return (
+        _int(channel.get("type")) in VOICE_TYPES
+        and str(channel.get("guild_id") or guild_id) == guild_id
+        and str(channel["id"]) not in excluded
+        and parent in managed
+        and (expected_parent is None or parent == expected_parent)
+    )
+
+
 def inherit_ok(bot_ctx: BotCtx, category: Channel) -> list[tuple[str, int]]:
     if bot_ctx.is_owner or bot_ctx.is_admin:
         return []
@@ -325,7 +344,7 @@ def inherit_ok(bot_ctx: BotCtx, category: Channel) -> list[tuple[str, int]]:
     for overwrite in _overwrites(category):
         bits = _int(overwrite.get("allow")) | _int(overwrite.get("deny"))
         bad = bits & ~bot_ctx.guild_bits
-        if bits & _MANAGE_ROLES:
+        if bits & _MANAGE_ROLES and not _explicit_manage_roles(bot_ctx, category):
             bad |= _MANAGE_ROLES
         if bad:
             found.append((str(overwrite.get("id")), bad))

@@ -113,13 +113,12 @@ explicit Manage Permissions allow for the bot's own role on the category **and e
 included child**. The diagnostic `manage_permissions_requires_overwrite` lists the
 places needing it; a guild-level Manage Roles grant alone does not satisfy this check.
 
-!!! warning "Current limitation for team-channel creation"
-    The current channel-creation safety check rejects a category containing a Manage
-    Permissions override for a non-Administrator bot (`category_overwrites_exceed_bot`).
-    This conflicts with the explicit bot override required by the default DF Admin toggle.
-    To use team-channel creation with a non-Administrator bot, turn off Manage Permissions
-    for the DF roles and remove the now-unneeded explicit bot Manage Permissions overrides.
-    Recheck before creating channels. Do not grant Administrator merely to silence diagnostics.
+Team channels are created with a parent category and no explicit overwrite payload,
+so Discord inherits the category's existing overwrites, including the default DF Admin
+Manage Permissions allow. The creation check accepts that bit when the bot has an
+explicit category allow and the corresponding guild permission. It still blocks other
+inherited bits the bot does not hold; unrelated overwrites are never stripped to bypass
+this check. Administrator is not required.
 
 !!! warning "Do not blindly use Discord's Sync Permissions"
     Sync Permissions replaces a child's own overrides with its category's. That can
@@ -142,6 +141,12 @@ missing, and is clamped to **1–99** (including zero or negative values). A cre
 Only DF-recorded channels are renamed or deleted by team-channel jobs; pre-existing
 team voice channels and an existing lobby are not taken over or deleted.
 
+If a worker stops before persisting a new channel's ID, DraftForge reports
+`ownership_unverified` instead of adopting a same-name channel. Cleanup marks the
+unresolved claim abandoned without binding or deleting any candidate. A server
+administrator must inspect Discord and the operation report to resolve the orphan
+manually; names and creation timestamps are not proof of ownership.
+
 ### Move players and return to lobby
 
 **Move to teams** moves each linked team member who is already in voice **inside one
@@ -149,6 +154,10 @@ of the organization's active managed categories** to their team channel. A membe
 unmanaged category or a voice channel outside any category is **outside category**
 and is skipped. Members not in voice or not in the server are also skipped and reported.
 The action never pulls people in from unrelated channels or connects disconnected users.
+Excluded private children are also outside this boundary, even when the bot can see them.
+Both source and destination must currently be voice channels in the authorized categories;
+a team channel or lobby relocated from its configured category is skipped. The same
+exclusion boundary applies when cleanup clears server mute/deafen.
 
 **Return to lobby** moves eligible players back to the configured lobby. It is disabled
 until a lobby is configured. Jobs report per-member outcomes; queued or running jobs
@@ -164,7 +173,7 @@ keep action buttons disabled, including when another staff member started the jo
 ### Removal and automatic cleanup
 
 **Remove team channels** requests cleanup of DF-created channels. A channel with anyone
-in it is **never deleted**. Occupancy must be fresh; missing gateway information delays
+in it, including another bot, is **never deleted**. Occupancy must be fresh; missing gateway information delays
 removal rather than assuming the channel is empty.
 
 Automatic cleanup runs hourly after the recorded deadline:

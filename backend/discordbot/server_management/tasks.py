@@ -548,8 +548,11 @@ def _revoke_under_lease(
     if isinstance(fresh, Err):
         return finish("pending", None, {"code": "members_unavailable"})
     remaining = len(_holders(fresh.value, r)) if role_present else 0
-    if remaining == 0 and not (
-        plan.delete_role and plan.origin == "created" and role_present
+    if (
+        remaining == 0
+        and not blocked
+        and not errors
+        and not (plan.delete_role and plan.origin == "created" and role_present)
     ):
         return finish("done", 0)
     if blocked:

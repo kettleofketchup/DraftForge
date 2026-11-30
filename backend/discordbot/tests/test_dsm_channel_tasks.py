@@ -358,7 +358,7 @@ class CreateTests(_Base):
         self.assertNotIn(PREEXISTING, {u.channel_id for u in client.updates})
         self.assertEqual(result.report[0]["unclaimed_same_name"], PREEXISTING)
 
-    def test_stale_claim_recovered_only_for_newer_same_name_channel(self) -> None:
+    def test_stale_claim_requires_positive_ownership(self) -> None:
         claimed = datetime.now(UTC) - timedelta(minutes=30)
         newer = snowflake_at(claimed + timedelta(seconds=2))
         self.api.channels.append(_channel(newer, "Team A"))
@@ -368,9 +368,9 @@ class CreateTests(_Base):
         )
         self.assertEqual(self.api.names("create_channel"), [])
         self.assertEqual(
-            [(u.state, u.channel_id) for u in client.updates], [("active", newer)]
+            [(u.state, u.channel_id) for u in client.updates], [("creating", None)]
         )
-        self.assertEqual(result.report[0]["outcome"], "recovered")
+        self.assertEqual(result.report[0]["outcome"], "ownership_unverified")
 
     def test_preexisting_same_name_plus_stale_claim_not_bound(self) -> None:
         claimed = datetime.now(UTC) - timedelta(minutes=30)
@@ -378,8 +378,7 @@ class CreateTests(_Base):
         self.api.channels.append(_channel(older, "Team A"))
         stale = _claim(11, 1, "Team A").model_copy(update={"claimed_at": claimed})
         client, _ = self.create(_plan(teams=[_team(1, "Team A")], records=[stale]), [])
-        ((_, kwargs),) = self.api.names("create_channel")
-        self.assertEqual(kwargs["name"], "Team A (2)")
+        self.assertEqual(self.api.names("create_channel"), [])
         self.assertNotIn(older, {u.channel_id for u in client.updates})
 
     def test_unclaimed_same_name_channel_reported_not_touched(self) -> None:
@@ -412,7 +411,7 @@ class CreateTests(_Base):
         self.assertEqual(result.state, "done")
         self.assertEqual(client.updates[-1].id, 20)
 
-    def test_stale_lobby_claim_recovered_when_lobby_not_requested(self) -> None:
+    def test_stale_lobby_claim_kept_unresolved_when_lobby_not_requested(self) -> None:
         claimed = datetime.now(UTC) - timedelta(minutes=30)
         lobby = snowflake_at(claimed + timedelta(seconds=2))
         self.api.channels.append(_channel(lobby, "Cup Lobby"))
@@ -425,13 +424,13 @@ class CreateTests(_Base):
             [11],
         )
         by_id = {u.id: u for u in client.updates}
-        self.assertEqual((by_id[20].state, by_id[20].channel_id), ("active", lobby))
-        self.assertEqual(by_id[21].state, "deleted")
-        self.assertEqual(by_id[21].last_error, {"code": "lobby_not_requested"})
+        self.assertEqual((by_id[20].state, by_id[20].channel_id), ("creating", None))
+        self.assertEqual(by_id[21].state, "creating")
+        self.assertEqual(by_id[21].last_error, {"code": "ownership_unverified"})
         ((_, kwargs),) = self.api.names("create_channel")
         self.assertEqual(kwargs["name"], "A")
-        self.assertEqual(result.state, "done")
-        self.assertEqual(result.total, 2)
+        self.assertEqual(result.state, "partial")
+        self.assertEqual(result.total, 3)
 
     def test_record_failure_retried_then_record_failed(self) -> None:
         plan = _plan(teams=[_team(1, "A")], records=[_claim(11, 1, "A")])
@@ -663,7 +662,7 @@ class CleanupTests(_Base):
         self.assertEqual([u.state for u in client.updates], ["deleted"])
         self.assertEqual(client.jobs, [])
 
-    def test_cleanup_marks_unrecoverable_stale_claim_deleted(self) -> None:
+    def test_cleanup_marks_unverifiable_stale_claim_abandoned(self) -> None:
         client = FakeClient(ChannelPlan(available=False))
         client.due = [
             _claim(6, 1, "Ghost").model_copy(
@@ -671,10 +670,10 @@ class CleanupTests(_Base):
             )
         ]
         channel_tasks.run_cleanup(client=client, api=self.api)
-        self.assertEqual([u.state for u in client.updates], ["deleted"])
+        self.assertEqual([u.state for u in client.updates], ["abandoned"])
         self.assertEqual(self.api.names("delete_channel"), [])
 
-    def test_cleanup_recovers_stale_claim_as_active_without_delete(self) -> None:
+    def test_cleanup_leaves_same_name_channel_unowned(self) -> None:
         claimed = datetime.now(UTC) - timedelta(hours=1)
         cid = snowflake_at(claimed + timedelta(seconds=2))
         self.api.channels.append(_channel(cid, "Team A"))
@@ -683,11 +682,11 @@ class CleanupTests(_Base):
         channel_tasks.run_cleanup(client=client, api=self.api)
         self.assertEqual(self.api.names("delete_channel"), [])
         (update,) = client.updates
-        self.assertEqual((update.state, update.channel_id), ("active", cid))
+        self.assertEqual((update.state, update.channel_id), ("abandoned", None))
         self.assertIsNone(update.delete_after)
         self.assertIsNone(update.delete_attempts)
 
-    def test_cleanup_reschedules_recovered_ownerless_claim(self) -> None:
+    def test_cleanup_abandons_unverifiable_ownerless_claim(self) -> None:
         claimed = datetime.now(UTC) - timedelta(hours=1)
         cid = snowflake_at(claimed + timedelta(seconds=2))
         self.api.channels.append(_channel(cid, "Team A"))
@@ -700,7 +699,7 @@ class CleanupTests(_Base):
         channel_tasks.run_cleanup(client=client, api=self.api)
         self.assertEqual(
             [(u.state, u.channel_id) for u in client.updates],
-            [("pending_delete", cid), ("pending_delete", None)],
+            [("abandoned", None)],
         )
         self.assertEqual(self.api.names("delete_channel"), [])
 

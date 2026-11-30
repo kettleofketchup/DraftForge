@@ -235,6 +235,15 @@ class DueAndRecordTests(ChannelServiceFixture, TestCase):
         )
         self.assertEqual(listing.managed_category_ids, {GUILD: [CATEGORY]})
 
+    def test_plans_export_private_channel_exclusions(self) -> None:
+        self.category.excluded_channel_ids = [LOBBY]
+        self.category.save(update_fields=["excluded_channel_ids"])
+        self.record(team=self.team_a, channel_id="300000000000000073")
+        plan = channels_service.channel_plan(self.scope, CATEGORY)
+        self.assertEqual(plan.excluded_channel_ids, [LOBBY])
+        listing = channels_service.due_cleanup(timezone.now())
+        self.assertEqual(listing.excluded_channel_ids, {GUILD: [LOBBY]})
+
     def test_lobby_record_delete_clears_category_lobby(self) -> None:
         lobby = self.record(kind=Kind.LOBBY_VOICE, state=State.CREATING)
         channels_service.record_update(

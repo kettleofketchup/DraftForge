@@ -175,6 +175,7 @@ class ChannelPlan(_Response):
     records: list[ChannelPlanRecord] = Field(default_factory=list)
     scope_name: str = ""
     managed_category_ids: list[str] = Field(default_factory=list)
+    excluded_channel_ids: list[str] = Field(default_factory=list)
     recorded_channel_ids: list[str] = Field(default_factory=list)
     role_overwrites: list[RoleOverwrite] = Field(default_factory=list)
 
@@ -202,6 +203,7 @@ class DueCleanup(_Response):
     records: list[ChannelPlanRecord] = Field(default_factory=list)
     members: dict[int, list[ChannelPlanMember]] = Field(default_factory=dict)
     managed_category_ids: dict[str, list[str]] = Field(default_factory=dict)
+    excluded_channel_ids: dict[str, list[str]] = Field(default_factory=dict)
     lease_id: str | None = None
 
 

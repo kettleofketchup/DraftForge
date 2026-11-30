@@ -143,8 +143,6 @@ class VoiceFeed:
         before: discord.VoiceState,
         after: discord.VoiceState,
     ) -> None:
-        if member.bot:
-            return
         before_id = _channel_id(before)
         after_id = _channel_id(after)
         if before_id == after_id:
@@ -156,6 +154,8 @@ class VoiceFeed:
         )
         if dsm_ids:
             self._enqueue_occupancy(member.guild.id, dsm_ids)
+        if member.bot:
+            return
         if before_id not in self.watched and after_id not in self.watched:
             return
         job: dict[str, Any] = {
@@ -239,7 +239,7 @@ class VoiceFeed:
                 self.queue.task_done()
 
     def _guild_channels(
-        self, guild_id: int, channel_ids: list[int]
+        self, guild_id: int, channel_ids: list[int], *, include_bots: bool = False
     ) -> tuple[list[dict[str, Any]], list[str]]:
         guild = self.client.get_guild(guild_id)
         if guild is None or guild.unavailable:
@@ -257,7 +257,7 @@ class VoiceFeed:
             member_ids: list[str] = []
             for uid in sorted(ch.voice_states):
                 member = guild.get_member(uid)
-                if member is not None and member.bot:
+                if not include_bots and member is not None and member.bot:
                     continue
                 member_ids.append(str(uid))
             channels.append({"channel_id": str(cid), "member_ids": member_ids})
@@ -311,7 +311,9 @@ class VoiceFeed:
         await self.post_all_occupancy()
 
     async def post_occupancy(self, guild_id: int, channel_ids: list[int]) -> None:
-        channels, _missing = self._guild_channels(guild_id, channel_ids)
+        channels, _missing = self._guild_channels(
+            guild_id, channel_ids, include_bots=True
+        )
         if not channels:
             return
         report = OccupancyReport(

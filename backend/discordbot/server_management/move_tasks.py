@@ -84,6 +84,8 @@ def _move_one(
     bot: BotRead,
     channels: dict[str, Channel],
     managed: set[str],
+    excluded: set[str],
+    expected_parent: str | None,
 ) -> tuple[MoveOutcomeValue, str | None]:
     state = api.get_voice_state(g, discord_id)
     if isinstance(state, Err):
@@ -99,14 +101,18 @@ def _move_one(
         return "not_in_voice", None
     if target_id is None:
         return ("no_team_channel" if direction == "to_teams" else "no_lobby"), None
-    if current == target_id:
-        return "moved", None
     source = channels.get(current)
-    if source is None or str(source.get("parent_id") or "") not in managed:
+    if not reconcile.authorized_voice_channel(source, g, managed, excluded):
         return "outside_category", None
     target = channels.get(target_id)
     if target is None:
         return ("no_team_channel" if direction == "to_teams" else "no_lobby"), None
+    if not reconcile.authorized_voice_channel(
+        target, g, managed, excluded, expected_parent
+    ):
+        return "outside_category", None
+    if current == target_id:
+        return "moved", None
     for channel, needed in ((source, SOURCE_BITS), (target, TARGET_BITS)):
         missing = _missing_bits(bot, channel, needed)
         if missing:
@@ -206,6 +212,8 @@ def _run_move(
         return _finish(client, job_id, [], bot)
     channels = {str(c["id"]): c for c in bot.channels}
     managed = set(plan.managed_category_ids)
+    excluded = set(plan.excluded_channel_ids)
+    parents = {r.channel_id: r.parent_id for r in plan.records if r.channel_id}
     team_targets = _team_targets(plan)
     seen: set[int] = set()
     try:
@@ -229,6 +237,8 @@ def _run_move(
                     bot,
                     channels,
                     managed,
+                    excluded,
+                    parents.get(target_id) if direction == "to_teams" else category_id,
                 )
                 outcomes.append(
                     MoveOutcome(user_pk=member.user_pk, outcome=outcome, detail=detail)

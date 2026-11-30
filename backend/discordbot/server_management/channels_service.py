@@ -420,6 +420,9 @@ def channel_plan(scope: Scope, category_channel_id: str | None = None) -> Channe
         records=[_plan_record(r) for r in records],
         scope_name=owner.name,
         managed_category_ids=[c.channel_id for c in active],
+        excluded_channel_ids=sorted(
+            {str(cid) for c in active for cid in c.excluded_channel_ids}
+        ),
         recorded_channel_ids=sorted(set(recorded.values_list("channel_id", flat=True))),
         role_overwrites=_role_overwrites(row, category),
     )
@@ -566,6 +569,17 @@ def _managed_by_guild(guild_ids: set[str]) -> dict[str, list[str]]:
     return dict(managed)
 
 
+def _excluded_by_guild(guild_ids: set[str]) -> dict[str, list[str]]:
+    excluded: dict[str, list[str]] = defaultdict(list)
+    for category in DiscordManagedCategory.objects.filter(
+        guild_id__in=guild_ids, state=DiscordManagedCategory.State.ACTIVE
+    ):
+        excluded[category.guild_id].extend(
+            str(cid) for cid in category.excluded_channel_ids
+        )
+    return dict(excluded)
+
+
 def due_cleanup(now: datetime) -> DueCleanup:
     lease_id = uuid4().hex
     records = _lock_cleanup_scopes(due_cleanup_records(now), lease_id)
@@ -573,6 +587,7 @@ def due_cleanup(now: datetime) -> DueCleanup:
         records=[_plan_record(r) for r in records],
         members=_cleanup_members(records),
         managed_category_ids=_managed_by_guild({r.guild_id for r in records}),
+        excluded_channel_ids=_excluded_by_guild({r.guild_id for r in records}),
         lease_id=lease_id,
     )
 
