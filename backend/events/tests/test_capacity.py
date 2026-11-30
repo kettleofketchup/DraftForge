@@ -25,11 +25,11 @@ from events.signups.lifecycle import (
     process_rsvp,
 )
 from events.signups.serializers import EventSignupSerializer
+from events.signups.views import EventSignupViewSet
 from events.signups.waitlist import _promote_from_waitlist
 from events.tasks import _sync_discord_event_signups_impl
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
-from events.views import EventSignupViewSet
 from org.models import Organization
 
 INTERNAL_TOKEN = "test-internal-token"

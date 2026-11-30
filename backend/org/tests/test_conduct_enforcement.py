@@ -242,7 +242,9 @@ class EnforcementHooksTest(ConductTestCase):
             patch(
                 "events.signups.admission.evaluate_signup", wraps=evaluate_signup
             ) as admitted,
-            patch("events.views.evaluate_signup", wraps=evaluate_signup) as reevaluated,
+            patch(
+                "events.signups.views.evaluate_signup", wraps=evaluate_signup
+            ) as reevaluated,
         ):
             resp = client.post(
                 f"/api/events/{event.pk}/signup/", {"intent": "rsvp"}, format="json"

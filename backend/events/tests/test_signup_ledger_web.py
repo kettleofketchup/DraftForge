@@ -205,7 +205,7 @@ class SignupLedgerWebTests(EventTestCase):
         self.client.force_authenticate(self.admin)
         url = reverse("event-signup-approve", args=[signup.pk])
         with (
-            patch("events.views.OrgLog.objects.create", side_effect=RuntimeError),
+            patch("org.mmr_official.OrgLog.objects.create", side_effect=RuntimeError),
             self.assertRaises(RuntimeError),
         ):
             self.client.post(url, {"mmr": 4200}, format="json")

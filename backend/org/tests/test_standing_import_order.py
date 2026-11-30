@@ -28,6 +28,7 @@ ENTRY_POINTS = (
     "events.event_lifecycle",
     "events.lobby_password",
     "events.repeater",
+    "events.signups.views",
     "events.completion",
     "events.reopen",
     "user.discord_accounts",

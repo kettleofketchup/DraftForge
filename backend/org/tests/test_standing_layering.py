@@ -67,6 +67,7 @@ EVENT_FLOWS = (
     "events.event_lifecycle",
     "events.lobby_password",
     "events.repeater",
+    "events.signups.views",
     "events.views",
     "events.completion",
     "events.reopen",
