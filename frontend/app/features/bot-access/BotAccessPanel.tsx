@@ -157,7 +157,6 @@ export function BotAccessPanel({ leagueId, enabled }: BotAccessPanelProps) {
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             data-testid="bot-access-retry"
             onClick={() => void query.refetch()}
           >
@@ -231,7 +230,6 @@ export function BotAccessPanel({ leagueId, enabled }: BotAccessPanelProps) {
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             data-testid="bot-access-refresh"
             disabled={refresh.isPending}
             onClick={onRefresh}

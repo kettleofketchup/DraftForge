@@ -28,7 +28,7 @@ from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from events.tournament_sync import ensure_tournament_with_signups
 from org.models import OrgUser
-from org.promotion.recipients import candidates
+from org.promotion.recipients import CandidateSource, candidates
 from org.tests.test_promotion_recipients import _PoolFixture
 from user.models import PositionsModel
 
@@ -227,7 +227,12 @@ class DroppedPromotionRecipientsTests(_PoolFixture):
             EventSignup.objects.create(event=self.event, user=user, status=status)
 
         rows = candidates(
-            self.org, self.event, n=3, sender=self.sender, hide_signed_up=False
+            self.org,
+            self.event,
+            n=3,
+            sender=self.sender,
+            source=CandidateSource.RECENT,
+            hide_signed_up=False,
         )
 
         self.assertEqual({r["username"] for r in rows}, {"kept_recipient"})

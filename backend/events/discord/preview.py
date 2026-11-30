@@ -13,7 +13,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.utils import timezone
 
@@ -827,7 +827,9 @@ def _first_upcoming_event(
         .exclude(is_off_schedule=True)
     )
     if kept is not None:
-        events = events.filter(scheduled_at__in=kept)
+        events = events.alias(
+            has_ledger=Exists(SignupLedgerEntry.objects.filter(event_id=OuterRef("pk")))
+        ).filter(Q(scheduled_at__in=kept) | Q(has_ledger=True))
     return with_signup_counts(events.order_by("scheduled_at")).first()
 
 

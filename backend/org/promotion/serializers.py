@@ -35,12 +35,12 @@ class PromoEventSerializer(serializers.ModelSerializer):
 
 class CandidatesQuerySerializer(serializers.Serializer):
     source = serializers.ChoiceField(
-        choices=[s.value for s in CandidateSource], default=CandidateSource.RECENT
+        choices=[s.value for s in CandidateSource], default=CandidateSource.ALL
     )
     n = serializers.CharField(required=False, allow_blank=True)
     days = serializers.CharField(required=False, allow_blank=True)
-    hide_signed_up = serializers.BooleanField(default=True)
-    hide_messaged = serializers.BooleanField(default=True)
+    hide_signed_up = serializers.BooleanField(default=False)
+    hide_messaged = serializers.BooleanField(default=False)
     q = serializers.CharField(required=False, allow_blank=True, default="")
     min_mmr = serializers.IntegerField(
         required=False, allow_null=True, min_value=0, max_value=MAX_MMR_FILTER

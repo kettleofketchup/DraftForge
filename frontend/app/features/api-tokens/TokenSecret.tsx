@@ -37,8 +37,8 @@ export function TokenSecret({
         </code>
         <SecondaryButton
           type="button"
-          size="sm"
-          className="h-auto min-h-11 self-stretch sm:min-h-8"
+          size="content-sm"
+          className="self-stretch"
           onClick={copy}
           aria-label="Copy token"
           data-testid={`${testIdPrefix}-copy`}

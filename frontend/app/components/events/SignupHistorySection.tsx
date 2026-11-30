@@ -190,7 +190,6 @@ export function SignupHistorySection({
         </BrandSelect>
         {filtered && (
           <SecondaryButton
-            className="min-h-11"
             onClick={clearFilters}
             data-testid="signup-history-clear-filters"
           >
@@ -240,7 +239,6 @@ export function SignupHistorySection({
             </p>
           )}
           <SecondaryButton
-            className="min-h-11"
             onClick={() => void fetchNextPage()}
             disabled={isPlaceholderData || isFetchingNextPage}
             data-testid="signup-history-load-more"

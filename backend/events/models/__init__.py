@@ -32,7 +32,10 @@ from events.models.event import Event, EventRepeater, EventTeam, RepeaterSubscri
 from events.models.ready_check import EventVoicePresence, ReadyCheck, ReadyCheckEntry
 from events.models.signups import (
     LEDGER_MUTABLE_FIELDS,
+    PURGE_BATCH_SIZE,
+    PURGE_CHUNK_SIZE,
     EventSignup,
+    LedgerPurgeOutcome,
     SignupLedgerEntry,
     SignupLedgerEntryQuerySet,
 )
@@ -41,6 +44,9 @@ __all__ = [
     "EVENT_STATE_TRANSITIONS",
     "LEDGER_MUTABLE_FIELDS",
     "LINE_EXCLUDED_STATUSES",
+    "PURGE_BATCH_SIZE",
+    "PURGE_CHUNK_SIZE",
+    "LedgerPurgeOutcome",
     "ActorRole",
     "Commitment",
     "DiscordEventConfigMixin",

@@ -14,7 +14,7 @@ from events.models import EventSignup, SignupLedgerEntry
 from events.permissions import has_event_staff_access
 from events.signups.capacity import seat_holding_statuses
 from events.signups.history import reduce_history_rules, reduce_history_snapshot
-from events.signups.ledger import restorable_withdrawals
+from events.signups.ledger import LedgerEvent, restorable_withdrawals
 from events.signups.line import waitlist_ranks
 from events.signups.void import VOIDABLE_EVENT_STATES, VOIDABLE_STATUSES
 from org.mmr import game_for_event, game_mmrs_prefetch, get_org_mmr, get_org_mmrs
@@ -490,3 +490,34 @@ class EventSignupSerializer(serializers.ModelSerializer):
             }
         obj._mmr_suggestion_cache = suggestion
         return suggestion
+
+
+class OrgSignupLedgerEntrySerializer(SignupLedgerEntrySerializer):
+    """Org-wide raw ledger row; needs ``context["ledger_events"]``."""
+
+    event_id = serializers.IntegerField(read_only=True)
+    organization_id = serializers.IntegerField(read_only=True)
+    event = serializers.SerializerMethodField()
+
+    def get_subject(self, obj: SignupLedgerEntry) -> dict[str, Any] | None:
+        snap = obj.subject_snapshot
+        if obj.subject_user is None and not (
+            isinstance(snap, dict) and snap.get("user_id") is not None
+        ):
+            return None
+        return super().get_subject(obj)
+
+    def get_event(self, obj: SignupLedgerEntry) -> dict[str, Any] | None:
+        events: dict[int, LedgerEvent] = self.context.get("ledger_events") or {}
+        event = events.get(obj.event_id)
+        if event is None:
+            return None
+        return {
+            "name": event.name,
+            "state": event.state,
+            "scheduled_at": (
+                serializers.DateTimeField().to_representation(event.scheduled_at)
+                if event.scheduled_at is not None
+                else None
+            ),
+        }

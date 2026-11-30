@@ -134,8 +134,8 @@ export function MemberLeadershipPanel({
   const closeButton = (
     <SecondaryButton
       type="button"
-      size="icon"
-      className="size-8 shrink-0"
+      size="icon-sm"
+      className="shrink-0"
       aria-label="Close leadership details"
       onClick={onClose}
       data-testid="leadership-member-close"

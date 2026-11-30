@@ -17,13 +17,15 @@ docstring; import each service from its defining module, not through a facade.
 | `capacity.py` | seat counts and the event row lock. |
 | `history.py` | signup history reduction and cursors. |
 | `input.py` | the profile fields a signup form writes (web and Discord). |
-| `ledger.py` | the signup ledger (actors, means, record_signup_change). |
+| `ledger.py` | signup actors and writes, live/snapshot event resolution, and retention orchestration. |
 | `lifecycle.py` | sign up, tentative, decline, staff add, approve, reject, confirm, unconfirm and withdraw. |
 | `line.py` | the signup line (order, waitlist rank, place restore). |
 | `line_backfill.py` | line backfill and waitlist realignment for migrations and commands. |
 | `merge.py` | merging one user's signups into another's. |
 | `overrides.py` | staff overrides and staff reasons. |
 | `recording.py` | how a signup step is written to the ledger. |
+| `records.py` | organization-wide signup record reduction and CSV rows. |
+| `views_records.py` | organization-wide ledger, records, and export endpoints. |
 | `registration.py` | whether a user plays in an event (lobby access). |
 | `reinstate.py` | restoring removed signups: rechecks admission while signups are open; delegates history-backed roll-call restores to void. |
 | `reread.py` | cache-bypassing reads before a locked signup step. |

@@ -132,7 +132,7 @@ function IdentityCell({
       <SecondaryButton
         type="button"
         size="sm"
-        className="min-h-11 shrink-0 sm:min-h-8"
+        className="shrink-0"
         aria-label={`Copy link for Bot ${r.position}`}
         data-testid={`bot-access-copy-${r.position}`}
         onClick={(e) => {
@@ -154,7 +154,6 @@ export interface MakeBotAccessColumnsOptions {
   stacked?: boolean;
 }
 
-/** Column defs for the bot access table. */
 export function makeBotAccessColumns({
   onCopy,
   identityLabel,

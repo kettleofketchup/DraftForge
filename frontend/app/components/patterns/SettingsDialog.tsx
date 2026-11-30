@@ -586,10 +586,9 @@ function useSettingsLayout<V extends string>({
             onMouseMove={() => setCursor(i)}
             data-testid={`${testIdPrefix}-search-hit`}
             data-active={i === cursor || undefined}
-            className={cn(
-              'group h-auto w-full flex-col items-start justify-center gap-0.5 px-2 py-1.5 text-left font-normal whitespace-normal data-[active]:bg-accent data-[active]:text-accent-foreground',
-              isMobile ? 'min-h-11' : 'min-h-8',
-            )}
+            size="content-sm"
+            touch
+            className="group w-full flex-col items-start justify-center gap-0.5 px-2 text-left font-normal data-[active]:bg-accent data-[active]:text-accent-foreground"
           >
             <span className="min-w-0 break-words">{hit.label}</span>
             <span className="text-xs text-muted-foreground group-data-[active]:text-accent-foreground/85">

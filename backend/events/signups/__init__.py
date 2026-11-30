@@ -4,7 +4,7 @@
 - capacity: seat counts and the event row lock.
 - history: signup history reduction and cursors.
 - input: the profile fields a signup form writes (web and Discord).
-- ledger: the signup ledger (actors, means, record_signup_change).
+- ledger: signup actors and writes, event resolution, and retention orchestration.
 - lifecycle: sign up, tentative, decline, staff add, approve, reject, confirm,
   unconfirm and withdraw.
 - line: the signup line (order, waitlist rank, place restore).
@@ -12,6 +12,8 @@
 - merge: merging one user's signups into another's.
 - overrides: staff overrides and staff reasons.
 - recording: how a signup step is written to the ledger.
+- records: organization-wide signup record reduction and CSV rows.
+- views_records: organization-wide ledger, records, and export endpoints.
 - registration: whether a user plays in an event (lobby access).
 - reinstate: admission-aware Restore; historical roll-call restores delegate to void.
 - reread: cache-bypassing reads before a locked signup step.
