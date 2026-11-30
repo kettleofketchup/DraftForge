@@ -572,6 +572,7 @@ _TOURNAMENT_RETIRED_DEFS = {
     ),
     "app.tournament_state": (
         "draft_round_prefetch",
+        "game_prefetches",
         "qs",
         "team_prefetches",
         "tournament_prefetches",
@@ -664,6 +665,7 @@ _TOURNAMENT_RETIRED_DEFS = {
         "advance_winner",
         "set_team_placement",
         "_foreign_team_ids",
+        "_bracket_game_data",
     ),
     "app.views.csv_import": (
         "_parse_int",
