@@ -19,6 +19,7 @@ from org.api_connections.authority import (
 )
 from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import OUTBOUND_REQUESTS_PER_ORG, REQUEST_SECONDS
+from org.api_connections.mmr_delivery import SUPERSEDED_IN_FLIGHT
 from org.api_connections.pull import connection_config
 from org.api_connections.runs import lock_organization, outbound_busy
 from org.api_connections.schemas import ConnectionConfigError
@@ -109,7 +110,10 @@ def acquire_delivery_lease(
             _settle(delivery, State.CANCELED, "membership_removed")
             return None
         siblings = _siblings(delivery)
-        if siblings.filter(revision__gt=delivery.revision).exists():
+        if (
+            delivery.last_reason == SUPERSEDED_IN_FLIGHT
+            or siblings.filter(revision__gt=delivery.revision).exists()
+        ):
             _settle(delivery, State.SUPERSEDED, "superseded")
             return None
         if siblings.filter(
@@ -308,7 +312,9 @@ def _finalize(
         if locked is None:
             delivery.refresh_from_db()
             return StepResult(delivery.state, False, "stale_fence")
-        if recheck and state in (State.RETRY, State.PAUSED):
+        if locked.last_reason == SUPERSEDED_IN_FLIGHT and state != State.APPLIED:
+            state, reason = State.SUPERSEDED, "superseded"
+        elif recheck and state in (State.RETRY, State.PAUSED):
             state, reason, lost = _recheck(locked, state, reason)
         if state == State.RETRY:
             locked.due_at = now + retry_delay(locked.attempts)
@@ -335,6 +341,8 @@ def step_mmr_delivery(delivery_id: UUID, *, fence: UUID) -> StepResult:
         return StepResult("missing", False, "not_found")
     if not _holds(delivery, fence):
         return StepResult(delivery.state, False, "stale_fence")
+    if delivery.last_reason == SUPERSEDED_IN_FLIGHT:
+        return _finalize(delivery, fence, State.SUPERSEDED, "superseded")
     connection = OrgApiConnection.objects.get(pk=delivery.connection_id)
     try:
         request = _prepare(delivery, connection)

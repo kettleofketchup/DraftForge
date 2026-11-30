@@ -63,6 +63,7 @@ from org.api_connections.types import (
     WorkClaim,
 )
 from org.api_tokens.sync import match_member, to_account_id
+from org.integration.dispatch import candidates as promotion_candidates
 from org.integration.dispatch import dispatch_due
 from org.models import (
     OrgApiConnection,
@@ -378,7 +379,10 @@ def _promotion_orgs(now: datetime, skip_org_ids: Collection[int] = ()) -> list[i
 
 def _promotion_due_rows(now: datetime, org_ids: list[int]) -> bool:
     return (
-        PromotionContactOutbox.objects.filter(organization_id__in=org_ids)
+        PromotionContactOutbox.objects.filter(
+            promotion_candidates(settings.PROMOTION_ADAPTOR),
+            organization_id__in=org_ids,
+        )
         .filter(
             Q(state__in=(OutboxState.PENDING, OutboxState.RETRY), due_at__lte=now)
             | Q(state=OutboxState.IN_FLIGHT, lease_expires_at__lte=now)

@@ -31,7 +31,7 @@ from org.api_connections.schemas import ConnectionConfigError
 from org.api_connections.types import StepResult
 from org.api_tokens.tokens import issue_token
 from org.features import FeatureKey, set_org_feature
-from org.mmr import set_org_mmr
+from org.mmr import mark_org_mmr_verified, set_org_mmr
 from org.models import (
     OrgApiConnection,
     OrgApiMmrDelivery,
@@ -410,6 +410,137 @@ class PushDeliveryTests(PushBase):
         self.assertTrue(
             any(entry.get("event") == "api_connection_delivery" for entry in logs)
         )
+
+
+class PushOriginImportTests(PushBase):
+    def import_mmr(self) -> None:
+        self.write(
+            4800,
+            sync_context=MmrMutationContext(origin_connection_id=self.connection.pk),
+        )
+
+    def assert_obsolete(self, delivery: OrgApiMmrDelivery) -> None:
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.state, "superseded")
+        self.assertEqual(delivery.last_reason, "superseded")
+        self.assertIsNone(delivery.lease_token)
+        self.assertIsNone(delivery.lease_expires_at)
+        self.assertEqual(OrgApiMmrDelivery.objects.count(), 1)
+        self.make_due(delivery)
+        self.assertIsNone(acquire_delivery_lease(delivery.delivery_id))
+
+    def test_origin_import_supersedes_queued_delivery_without_echo(self) -> None:
+        self.write(4500)
+        delivery = self.latest()
+        self.import_mmr()
+        self.assert_obsolete(delivery)
+
+    def test_origin_import_supersedes_existing_retry_without_echo(self) -> None:
+        self.write(4500)
+        remote = FakeRemote([SafeHttpError("deadline_exceeded")])
+        _, delivery = self.step(self.latest(), remote)
+        self.assertEqual(delivery.state, "retry")
+        self.import_mmr()
+        self.assert_obsolete(delivery)
+        self.assertEqual(len(remote.requests), 1)
+
+    def test_origin_import_fences_in_flight_timeout_finalization(self) -> None:
+        self.write(4500)
+        delivery = self.latest()
+        fence = acquire_delivery_lease(delivery.delivery_id)
+        assert fence is not None
+        remote = FakeRemote([SafeHttpError("deadline_exceeded")])
+
+        def import_during_request(
+            request: SafeHttpRequest, *, deadline: float, max_bytes: int
+        ) -> SafeHttpResponse:
+            self.import_mmr()
+            return remote(request, deadline=deadline, max_bytes=max_bytes)
+
+        with patch(
+            "org.api_connections.push.request_json", side_effect=import_during_request
+        ):
+            result = step_mmr_delivery(delivery.delivery_id, fence=fence)
+        self.assertEqual(result.state, "superseded")
+        self.assert_obsolete(delivery)
+        with patch("org.api_connections.push.request_json") as send:
+            step_mmr_delivery(delivery.delivery_id, fence=fence)
+        send.assert_not_called()
+        self.assertEqual(len(remote.requests), 1)
+
+    def test_origin_import_after_lease_before_send_skips_obsolete_request(self) -> None:
+        self.write(4500)
+        delivery = self.latest()
+        fence = acquire_delivery_lease(delivery.delivery_id)
+        assert fence is not None
+        self.import_mmr()
+        with patch(
+            "org.api_connections.push.request_json",
+            return_value=SafeHttpResponse(
+                status=200, data=ack(delivery), bytes_received=100
+            ),
+        ) as send:
+            result = step_mmr_delivery(delivery.delivery_id, fence=fence)
+        send.assert_not_called()
+        self.assertEqual(result.state, "superseded")
+        self.assert_obsolete(delivery)
+
+    def test_origin_import_keeps_live_lease_until_attempt_finishes(self) -> None:
+        self.write(4500)
+        older = self.latest()
+        fence = acquire_delivery_lease(older.delivery_id)
+        assert fence is not None
+        self.import_mmr()
+        older.refresh_from_db()
+        self.assertEqual(older.state, "in_flight")
+        self.assertEqual(older.lease_token, fence)
+        self.write(4900)
+        newer = self.latest()
+        self.assertIsNone(acquire_delivery_lease(newer.delivery_id))
+        with patch(
+            "org.api_connections.push.request_json",
+            return_value=SafeHttpResponse(
+                status=200, data=ack(older), bytes_received=100
+            ),
+        ) as send:
+            step_mmr_delivery(older.delivery_id, fence=fence)
+        send.assert_not_called()
+        self.assertIsNotNone(acquire_delivery_lease(newer.delivery_id))
+
+    def test_origin_import_prevents_reclaim_of_abandoned_attempt(self) -> None:
+        self.write(4500)
+        delivery = self.latest()
+        self.assertIsNotNone(acquire_delivery_lease(delivery.delivery_id))
+        self.import_mmr()
+        OrgApiMmrDelivery.objects.filter(pk=delivery.pk).update(
+            lease_expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        self.assertIsNone(acquire_delivery_lease(delivery.delivery_id))
+        self.assert_obsolete(delivery)
+
+    def test_origin_import_supersedes_even_with_push_disabled(self) -> None:
+        self.write(4500)
+        delivery = self.latest()
+        OrgApiConnection.objects.filter(pk=self.connection.pk).update(
+            mmr_push_enabled=False
+        )
+        self.import_mmr()
+        self.assert_obsolete(delivery)
+
+    def test_verification_revision_keeps_legitimate_retry(self) -> None:
+        self.write(4500)
+        _, delivery = self.step(
+            self.latest(), FakeRemote([SafeHttpError("deadline_exceeded")])
+        )
+        mark_org_mmr_verified(self.ou_alice, GAME, self.admin)
+        state = OrgMmrSyncState.objects.get(org_user=self.ou_alice, game_type=GAME)
+        self.assertGreater(state.revision, delivery.revision)
+        self.assertEqual(OrgApiMmrDelivery.objects.count(), 1)
+        self.make_due(delivery)
+        remote = FakeRemote([(200, echo_ack())])
+        _, delivery = self.step(delivery, remote)
+        self.assertEqual(delivery.state, "applied")
+        self.assertEqual(remote.requests[0].body["entries"][0]["mmr"], 4500)
 
 
 class PushOrderingTests(PushBase):
