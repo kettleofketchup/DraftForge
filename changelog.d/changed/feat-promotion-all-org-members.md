@@ -1,0 +1,1 @@
+- Event promotion now starts with all eligible organization members, with search and audience filters optional; Reset filters restores that full member audience.
