@@ -56,7 +56,7 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -87,13 +87,14 @@ import {
   eventTabOptions,
   resolveEventTab,
 } from '~/components/events/eventTabs';
+import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import type {
   EventSignupType,
   EventType,
   HistorySubject,
   StaffReasonPolicy,
 } from '~/components/events/schemas';
-import { EventState, rollCallLabel } from '~/components/events/schemas';
+import { EventState } from '~/components/events/schemas';
 import {
   canRestoreSignup,
   canVoidWithdrawal,
@@ -101,7 +102,6 @@ import {
   partitionSignups,
 } from '~/components/events/signupPartitions';
 import { signupRowMmr } from '~/components/events/signupRowMmr';
-import { rollCallSummary } from '~/components/events/signupRules';
 import { staffReasonMode } from '~/components/events/staffReasonPolicy';
 import {
   signupHoldReason,
@@ -109,12 +109,7 @@ import {
 } from '~/components/events/unmetRequirements';
 import { useSignupOverride } from '~/components/events/useSignupOverride';
 import { useStaffAction } from '~/components/events/useStaffAction';
-import {
-  GAME_LABEL,
-  isGameType,
-  toGameType,
-} from '~/components/game/constants';
-import { EventLobbyPassword } from '~/components/lobby/EventLobbyPassword';
+import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
   orgUsersQueryKey,
@@ -128,7 +123,6 @@ import {
   PrimaryButton,
   SecondaryButton,
 } from '~/components/ui/buttons';
-import { Card, CardContent, CardHeader } from '~/components/ui/card';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import {
   EntityBreadcrumb,
@@ -683,7 +677,7 @@ export default function EventPage() {
               access={eventOrgAccess}
             />
             <EventLeadershipSection event={event} access={eventOrgAccess} />
-            <DetailsTab
+            <EventDetailsTab
               event={event}
               signedIn={!!currentUser?.pk}
               staff={
@@ -870,118 +864,6 @@ export default function EventPage() {
           open={signupModal.open}
           onOpenChange={(open) => setSignupModal((s) => ({ ...s, open }))}
         />
-      )}
-    </div>
-  );
-}
-
-/** Stat row inside a card: tiny uppercase label above bold value. */
-function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5 py-1.5 border-b border-border/40 last:border-b-0">
-      <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">
-        {label}
-      </span>
-      <span className="text-sm font-semibold text-foreground">{value}</span>
-    </div>
-  );
-}
-
-/** Details tab — Tournament Info + Signup Rules + optional Description cards. */
-function DetailsTab({
-  event,
-  signedIn,
-  staff,
-}: {
-  event: NonNullable<ReturnType<typeof useEvent>['data']>;
-  signedIn: boolean;
-  staff: ReactNode;
-}) {
-  return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      <EventLobbyPassword
-        eventId={event.id}
-        lobbiesEnabled={
-          event.game_type === 1 && event.dota_lobby_mode !== 'off'
-        }
-        signedIn={signedIn}
-      />
-      <Card>
-        <CardHeader>
-          <h3 className="font-semibold">Tournament Info</h3>
-        </CardHeader>
-        <CardContent className="space-y-0">
-          {event.tournament_name && (
-            <Stat label="Tournament" value={event.tournament_name} />
-          )}
-          <Stat
-            label="Type"
-            value={
-              <span className="capitalize">
-                {event.tournament_type.replace(/_/g, ' ')}
-              </span>
-            }
-          />
-          <Stat
-            label="Draft"
-            value={<span className="capitalize">{event.draft_type}</span>}
-          />
-          <Stat
-            label="Teams"
-            value={`${event.number_of_teams ?? 'No limit'} × ${event.people_per_team}`}
-          />
-          <Stat
-            label="Game"
-            value={
-              isGameType(event.game_type)
-                ? GAME_LABEL[event.game_type]
-                : 'Unknown'
-            }
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <h3 className="font-semibold">Signup Rules</h3>
-        </CardHeader>
-        <CardContent className="space-y-0">
-          <Stat
-            label="Players"
-            value={`${event.min_players ?? '?'} – ${event.max_players ?? '?'}`}
-          />
-          <Stat
-            label="Auto Approve"
-            value={event.auto_approve ? 'Yes' : 'No'}
-          />
-          <Stat
-            label="Auto Confirm"
-            value={event.auto_confirm ? 'Yes' : 'No'}
-          />
-          <Stat
-            label="Roll call"
-            value={
-              event.roll_call_enabled && event.state !== EventState.ROLL_CALL
-                ? `${rollCallSummary(event)} (${rollCallLabel(true, event.roll_call_mode)})`
-                : rollCallSummary(event)
-            }
-          />
-        </CardContent>
-      </Card>
-
-      {staff}
-
-      {event.description && (
-        <Card className="md:col-span-2 lg:col-span-1">
-          <CardHeader>
-            <h3 className="font-semibold">Description</h3>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-              {event.description}
-            </p>
-          </CardContent>
-        </Card>
       )}
     </div>
   );
