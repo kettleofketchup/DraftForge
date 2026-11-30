@@ -163,7 +163,7 @@ class AddOrgMemberTest(TestCase):
             [
                 {
                     "user": {
-                        "id": "12345",
+                        "id": "555000111222333444",
                         "username": "discorduser",
                         "global_name": "Discord User",
                         "avatar": "abc123",
@@ -175,9 +175,11 @@ class AddOrgMemberTest(TestCase):
         )
 
         self.client.force_authenticate(user=self.orgadmin)
-        resp = self.client.post(self._url(), {"discord_id": "12345"}, format="json")
+        resp = self.client.post(
+            self._url(), {"discord_id": "555000111222333444"}, format="json"
+        )
         self.assertEqual(resp.status_code, 200)
-        new_user = CustomUser.objects.get(discordId="12345")
+        new_user = CustomUser.objects.get(discordId="555000111222333444")
         self.assertTrue(
             OrgUser.objects.filter(user=new_user, organization=self.org).exists()
         )
@@ -204,7 +206,7 @@ NICK_CACHE = {
     }
 }
 GUILD = "999888777"
-DISCORD_ID = "424242"
+DISCORD_ID = "424242424242424242"
 
 
 def _member(discord_id: str = DISCORD_ID, nick: str | None = "DragonClaw") -> dict:

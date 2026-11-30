@@ -300,7 +300,7 @@ NICK_CACHE = {
     }
 }
 GUILD = "999888777"
-DISCORD_ID = "424242"
+DISCORD_ID = "424242424242424242"
 
 
 def _discord_member(
