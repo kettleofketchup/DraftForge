@@ -16,13 +16,13 @@ from events.constants import (
 )
 from events.live_signals import event_data_changed
 from events.models.config import (
-    DiscordEventConfigMixin,
     DiscordTournamentConfigMixin,
     DotaLobbyConfigMixin,
     EventConfigMixin,
     TournamentTemplateMixin,
     normalize_event_fields,
 )
+from events.models.discord import DiscordEventConfigMixin
 from lobby import passwords as lobby_passwords
 
 

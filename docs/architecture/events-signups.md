@@ -42,7 +42,7 @@ docstring; import each service from its defining module, not through a facade.
 | Concern | Home and reason |
 |---|---|
 | Signup and ledger models | `events/models/signups.py`; Django still loads `events.models`. |
-| Other event models | `events/models/config.py` (mixins/defaults), `event.py` (events/repeaters/teams/subscriptions), `ready_check.py` (ready checks/voice presence). |
+| Other event models | `events/models/config.py` (mixins/defaults), `discord.py` (Discord fields/validator), `event.py` (events/repeaters/teams/subscriptions), `ready_check.py` (ready checks/voice presence). |
 | Eligibility engine | `events/eligibility/`; also used by org, user and tournament code. |
 | Tournament roster rules | `events/roster.py`; bridges signups and tournaments without importing signup services. |
 | Reopening a closed event | `events/reopen.py`; changes event state. |
@@ -50,6 +50,12 @@ docstring; import each service from its defining module, not through a facade.
 | Discord signup post lock/send | `events/signup_post_lock.py`, `events/signup_post_send.py`; transport coordination. |
 | Ready check | `events/ready_check.py`, `events/ready_check_core.py`; a separate domain above signups. |
 | Voice presence | `events/voice_presence.py`; a separate domain above signups. |
+
+General event endpoints remain in `events/views/__init__.py`; signup and records
+views stay in `events/signups/views.py` and `events/signups/views_records.py`,
+not duplicate submodules of `events/views/`. Celery tasks keep their public
+`events.tasks` names in `events/tasks/__init__.py`, with logging helpers in
+`events/tasks/logging.py`.
 
 ## Other event services
 

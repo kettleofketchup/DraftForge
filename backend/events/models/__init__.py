@@ -18,16 +18,15 @@ from events.constants import (  # noqa: F401 — re-exported for backward compat
     VoicePresenceSource,
 )
 from events.models.config import (
-    DiscordEventConfigMixin,
     DiscordTournamentConfigMixin,
     DotaLobbyConfigMixin,
     EventConfigMixin,
     OrgEventDefaults,
     RollCallMode,
     TournamentTemplateMixin,
-    discord_id_validator,
     normalize_event_fields,
 )
+from events.models.discord import DiscordEventConfigMixin, discord_id_validator
 from events.models.event import Event, EventRepeater, EventTeam, RepeaterSubscription
 from events.models.ready_check import EventVoicePresence, ReadyCheck, ReadyCheckEntry
 from events.models.signups import (

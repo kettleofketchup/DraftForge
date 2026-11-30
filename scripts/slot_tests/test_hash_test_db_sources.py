@@ -134,6 +134,14 @@ def _list(cwd: Path) -> list[str]:
     return _hash(cwd, "--list").splitlines()
 
 
+def test_hashes_the_event_model_package() -> None:
+    listed = set(_list(ROOT))
+    assert {
+        "backend/events/models/__init__.py",
+        "backend/events/models/discord.py",
+    } <= listed
+
+
 def _workflow_paths() -> list[str]:
     text = (ROOT / ".github" / "workflows" / "build-test-db.yml").read_text()
     block = text.split("paths:", 1)[1].split("workflow_dispatch:", 1)[0]

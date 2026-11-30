@@ -39,7 +39,7 @@ SIGNUP_MODULES = frozenset(
     }
 )
 SIBLING_MODULES = ("tournament_sync", "event_lifecycle", "lobby_password", "repeater")
-MODEL_MODULES = ("config", "event", "signups", "ready_check")
+MODEL_MODULES = ("config", "discord", "event", "signups", "ready_check")
 
 
 # Load services before ready() wiring can pre-load them; load model targets

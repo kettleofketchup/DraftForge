@@ -54,6 +54,8 @@ EVENTS_SIGNUPS = RetiredPaths(
             "events.records",
             "events.views_records",
             "events.views_signups",
+            "events.views.records",
+            "events.views.signups",
         }
     ),
     homes={
@@ -85,6 +87,8 @@ EVENTS_SIGNUPS = RetiredPaths(
         "events.records": ("events.signups.records",),
         "events.views_records": ("events.signups.views_records",),
         "events.views_signups": ("events.signups.views",),
+        "events.views.records": ("events.signups.views_records",),
+        "events.views.signups": ("events.signups.views",),
     },
 )
 

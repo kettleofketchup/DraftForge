@@ -5,7 +5,7 @@ from django.db import models
 from django.utils import timezone as tz
 
 from events.constants import VoicePresenceSource
-from events.models.config import discord_id_validator
+from events.models.discord import discord_id_validator
 from events.models.event import Event
 from events.models.signups import EventSignup
 from events.ready_check_constants import (
