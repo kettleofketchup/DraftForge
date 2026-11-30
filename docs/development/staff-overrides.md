@@ -153,5 +153,7 @@ const retry = useOverrideRetry((ack) =>
   (`/api/events/signups/{id}/void-withdrawal/`): raises `over_capacity` when the restored
   status holds a seat on a full event, and records the overridden codes in the signup
   ledger's `rules_overridden`. Staff `reinstate/` takes no `acknowledged_codes` and never
-  answers `409`: it delegates to the void only when the restore fits under capacity. Otherwise
-  it falls back to the plain reinstate while signups are open and answers `400` in roll call.
+  answers `409`. While signups are open it rechecks current admission, preserves the
+  recorded line where capacity permits, and records `reinstated`; a historical seat
+  that no longer fits goes to the waitlist. During roll call, history-backed Restore
+  delegates to the exact void only when it fits, otherwise returning `400`.

@@ -39,7 +39,8 @@ Two event settings, both on by default, decide whether a signup that comes back 
 | Cancelled, after a real sign-up | Member reinstate | `line_withdraw_forfeits` | the setting is on | `reinstated` |
 | Dropped | Member reinstate | none | refused: "You were dropped from this event" | none |
 | Cancelled or rejected, with the withdrawal on record | Void withdrawal | none | never: the old place is restored | `voided_withdrawal` |
-| Cancelled or rejected during roll call, or cancelled with signups open, with the withdrawal on record when restoring would not seat the member over capacity (in roll call a Restore that would is refused) | Staff reinstate | none | never: the old place is restored | `voided_withdrawal` |
+| Cancelled with signups open, recorded withdrawal and room to restore | Staff reinstate | current requirements and approval settings | never: the old place is restored, but admission is rechecked | `reinstated`, caused by the withdrawal |
+| Cancelled or rejected during roll call, recorded withdrawal and room to restore (a Restore over capacity is refused) | Staff reinstate | none | never: exact historical restore | `voided_withdrawal` |
 | Cancelled or dropped, signups open, event full, and no restorable withdrawal or the restored status would hold a seat | Staff reinstate | none | always | `reinstated` |
 | Cancelled or dropped with signups open and a free seat, no restorable withdrawal; or cancelled, rejected or dropped during roll call with no restorable withdrawal | Staff reinstate | none | never | `reinstated` |
 | Declined without ever signing up | Any reinstate | none | always | `reinstated` |
@@ -115,8 +116,8 @@ Each signup change writes one entry (moving a signup to another event writes one
 | `rejected` | Staff reject a signup |
 | `confirmed` / `unconfirmed` | Staff confirm a signup or undo the confirmation |
 | `demoted` | Staff move a signup to the waitlist |
-| `reinstated` | A cancelled or rejected signup is reinstated |
-| `voided_withdrawal` | Staff void a cancel, decline or rejection, or a staff Restore restores the signup's exact place. `caused_by` points at the voided entry |
+| `reinstated` | A removed signup is reinstated. History-backed staff Restore while signups are open rechecks admission; `caused_by` links to the original withdrawal |
+| `voided_withdrawal` | Staff explicitly void a cancel, decline or rejection, or a history-backed staff Restore during roll call delegates to the exact void. `caused_by` points at the voided entry |
 | `promoted` | A waitlisted signup takes a freed seat |
 | `account_merged` | A signup moves to another account in an account merge |
 | `moved_event` | The stale repeater cleanup moves a signup to another event |

@@ -25,7 +25,7 @@ docstring; import each service from its defining module, not through a facade.
 | `overrides.py` | staff overrides and staff reasons. |
 | `recording.py` | how a signup step is written to the ledger. |
 | `registration.py` | whether a user plays in an event (lobby access). |
-| `reinstate.py` | reinstating a removed signup (delegates to void when history allows). |
+| `reinstate.py` | restoring removed signups: rechecks admission while signups are open; delegates history-backed roll-call restores to void. |
 | `reread.py` | cache-bypassing reads before a locked signup step. |
 | `requirements.py` | requirement checks and a new signup's starting status. |
 | `serializers.py` | the signup and signup history API serializers. |
@@ -90,7 +90,9 @@ flowchart TD
     Merge --> Leaves
 ```
 
-`reinstate` delegates to `void` when recorded history allows it. `void` also uses
+While signups are open, `reinstate` rechecks current admission and preserves a
+recorded line place where capacity permits. During roll call it delegates to
+`void` when recorded history and capacity allow it. `void` also uses
 `recording`, `reread`, `roster`, `overrides`, `ledger` and `line`. `merge` depends on
 `waitlist`, `ledger`, `line` and `capacity`. `input` uses the eligibility engine and
 must not import `events.discord`; `registration` reads constants and models.

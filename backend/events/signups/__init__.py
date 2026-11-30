@@ -13,7 +13,7 @@
 - overrides: staff overrides and staff reasons.
 - recording: how a signup step is written to the ledger.
 - registration: whether a user plays in an event (lobby access).
-- reinstate: reinstating a removed signup (delegates to void when history allows).
+- reinstate: admission-aware Restore; historical roll-call restores delegate to void.
 - reread: cache-bypassing reads before a locked signup step.
 - requirements: requirement checks and a new signup's starting status.
 - serializers: the signup and signup history API serializers.

@@ -235,13 +235,13 @@ Voiding never moves anyone else. Members promoted into the freed seat keep it. A
 
 When several warnings arrive at once, for example after voiding two rows quickly, they wait in turn and each names its member.
 
-**Restore** uses the same exact restore when the signup's withdrawal is on record, with these exceptions:
+**Restore** treats a recorded withdrawal differently by event state:
 
-- no recorded withdrawal: Restore works as before;
-- while signups are open and the event is full, a member whose restored status holds a seat goes to the back of the waitlist, whatever the Staff placement policy;
-- during roll call, when the restored status would hold a seat on a full event, Restore is refused: "Event is at capacity; use Void withdrawal to restore this member over capacity."
+- while signups are open, it restores the recorded line place, RSVP class and commitment where capacity permits, but checks current requirements and approval settings again. A member who no longer qualifies becomes pending instead of inheriting their old approval. History records `reinstated`, linked to the original withdrawal;
+- while signups are open and the event is full, a member whose restored status would hold a seat goes to the back of the waitlist, whatever the Staff placement policy;
+- during roll call, it delegates to the exact historical void when there is room. If the restored status would hold a seat on a full event, Restore is refused: "Event is at capacity; use Void withdrawal to restore this member over capacity."
 
-Restore never seats anyone over capacity and never asks to override; Void withdrawal is the only way to do that.
+Rows with no recorded withdrawal keep their existing reinstate behavior. The capacity guard above applies to history-backed restores; Restore never asks to override it. Explicit Void withdrawal is the over-capacity action and keeps its exact historical undo behavior.
 
 The **Void withdrawal** button shows only on rows the void would accept: staff see it when the event is open for signups or in roll call and the row's latest withdrawal is on record with nothing changed since. The signup list carries this as `can_void_withdrawal`, which is always `false` for anyone who is not event staff.
 
