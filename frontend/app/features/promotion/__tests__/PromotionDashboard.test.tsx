@@ -197,6 +197,89 @@ function deferred<T>() {
 }
 
 describe('PromotionDashboard', () => {
+  it('requests All org members without narrowing on initial load', async () => {
+    renderDashboard();
+    await ready();
+
+    expect(getCandidates).toHaveBeenCalledWith(1, 9, {
+      source: 'all',
+      n: 3,
+      days: 30,
+      q: '',
+      minMmr: null,
+      maxMmr: null,
+      hideSignedUp: false,
+      hideMessaged: false,
+    });
+    expect(screen.getByTestId('promo-source-all')).toHaveAttribute(
+      'data-state',
+      'on',
+    );
+    expect(screen.getByTestId('promo-candidate-search')).toHaveValue('');
+    expect(screen.getByTestId('promo-min-mmr')).toHaveValue(null);
+    expect(screen.getByTestId('promo-max-mmr')).toHaveValue(null);
+    expect(screen.getByTestId('promo-hide-signed-up')).not.toBeChecked();
+    expect(screen.getByTestId('promo-hide-messaged')).not.toBeChecked();
+  });
+
+  it('retains committed shortcut filters when switching events but closes the composer', async () => {
+    renderDashboard();
+    await ready();
+    fireEvent.click(screen.getByTestId('promo-source-active'));
+    fireEvent.change(screen.getByTestId('promo-candidate-search'), {
+      target: { value: 'ana' },
+    });
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2].q).toBe('ana'),
+    );
+    fireEvent.change(screen.getByTestId('promo-min-mmr'), {
+      target: { value: '3000' },
+    });
+    fireEvent.change(screen.getByTestId('promo-max-mmr'), {
+      target: { value: '5000' },
+    });
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
+        minMmr: 3000,
+        maxMmr: 5000,
+      }),
+    );
+    fireEvent.click(screen.getByTestId('promo-hide-signed-up'));
+    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
+    const retained: CandidateFilters = {
+      source: 'active',
+      n: 3,
+      days: 30,
+      q: 'ana',
+      minMmr: 3000,
+      maxMmr: 5000,
+      hideSignedUp: true,
+      hideMessaged: true,
+    };
+    await waitFor(() =>
+      expect(getCandidates).toHaveBeenLastCalledWith(1, 9, retained),
+    );
+    fireEvent.click(screen.getByTestId('promo-candidate-message-42'));
+    await screen.findByTestId('promo-message-dialog');
+
+    fireEvent.click(screen.getByTestId('promo-event-10'));
+
+    await waitFor(() =>
+      expect(getCandidates).toHaveBeenLastCalledWith(1, 10, retained),
+    );
+    expect(screen.queryByTestId('promo-message-dialog')).toBeNull();
+    expect(screen.getByTestId('promo-source-active')).toHaveAttribute(
+      'data-state',
+      'on',
+    );
+    expect(screen.getByTestId('promo-candidate-search')).toHaveValue('ana');
+    expect(screen.getByTestId('promo-min-mmr')).toHaveValue(3000);
+    expect(screen.getByTestId('promo-max-mmr')).toHaveValue(5000);
+    expect(screen.getByTestId('promo-hide-signed-up')).toBeChecked();
+    expect(screen.getByTestId('promo-hide-messaged')).toBeChecked();
+    expect(sendPromo).not.toHaveBeenCalled();
+  });
+
   it('Message opens the branded dialog with identity, template and MMR', async () => {
     renderDashboard();
     await ready();
@@ -532,6 +615,50 @@ describe('PromotionDashboard recorded contacts', () => {
     await waitFor(() =>
       expect(screen.getByTestId('promo-candidate-message-42')).toBeDisabled(),
     );
+    expect(screen.getByTestId('promo-candidate-record-42')).toBeDisabled();
+    expect(screen.getByTestId('promo-candidate-row-42')).toBeInTheDocument();
+    expect(screen.getByTestId('promo-candidate-count')).toHaveTextContent(
+      /^1 player$/,
+    );
+    expect(sendPromo).not.toHaveBeenCalled();
+  });
+
+  it('keeps a locally messaged member open and actionable on the default filters', async () => {
+    vi.mocked(getCandidates).mockResolvedValue(
+      candidatesResponse([candidate], { contact_sync: SYNC_CONFIGURED }),
+    );
+    const qc = renderDashboard();
+    await ready();
+    fireEvent.click(screen.getByTestId('promo-candidate-message-42'));
+    expect(await screen.findByTestId('promo-message-text')).toBeInTheDocument();
+
+    vi.mocked(getCandidates).mockResolvedValue(
+      candidatesResponse(
+        [
+          {
+            ...candidate,
+            contact_recorded: true,
+            earning_send_exists: true,
+            last_messaged: {
+              send_id: 77,
+              sent_at: '2026-11-24T10:00:00Z',
+              by: 'promoter',
+              can_undo: true,
+            },
+          },
+        ],
+        { contact_sync: SYNC_CONFIGURED },
+      ),
+    );
+    await act(async () => {
+      await qc.invalidateQueries();
+    });
+    expect(await screen.findByTestId('promo-candidate-undo-42')).toBeEnabled();
+
+    expect(screen.getByTestId('promo-message-text')).toBeInTheDocument();
+    expect(screen.getByTestId('promo-candidate-row-42')).toBeInTheDocument();
+    expect(screen.getByTestId('promo-candidate-message-42')).toBeEnabled();
+    expect(screen.getByTestId('promo-candidate-record-42')).toBeEnabled();
   });
 
   it('still drops a stale recipient after a failed send', async () => {
