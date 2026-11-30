@@ -20,6 +20,12 @@ from org.models_api_connections import (
     OrgMmrRevisionCounter,  # noqa: F401
     OrgMmrSyncState,  # noqa: F401
 )
+from org.models_api_consent import (
+    OrgApiConsentChallenge,  # noqa: F401
+    OrgApiConsentOriginBudget,  # noqa: F401
+    OrgApiDestinationConsent,  # noqa: F401
+    OrgApiOriginSuppression,  # noqa: F401
+)
 from org.models_api_tokens import (
     OrgApiLimits,  # noqa: F401
     OrgApiToken,  # noqa: F401
@@ -294,6 +300,10 @@ class OrgLog(models.Model):
         ("void_promo_point", "Void Promotion Point"),
         ("restore_promo_point", "Restore Promotion Point"),
         ("update_external_contact", "Update External Contact"),
+        ("api_connection_consent_requested", "API Connection Consent Requested"),
+        ("api_connection_consent_granted", "API Connection Consent Granted"),
+        ("api_connection_consent_revoked", "API Connection Consent Revoked"),
+        ("api_connection_consent_attested", "API Connection Consent Attested"),
     ]
 
     organization = models.ForeignKey(
