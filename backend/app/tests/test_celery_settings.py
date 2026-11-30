@@ -163,6 +163,8 @@ class CelerySettingsBootTest(SimpleTestCase):
         scheduled = set(beat_task_names("celery_light.py").values())
         self.assertIn("discordbot.tasks.sweep_stale_discord_leases", registered)
         self.assertIn("org.tasks.purge_expired_mmr_screenshots", registered)
+        self.assertIn("events.tasks.purge_expired_signup_records", registered)
+        self.assertIn("opsnotices.tasks.purge_expired_ops_notices", registered)
         self.assertEqual(scheduled - registered, set())
 
     def test_worker_registers_org_api_sync_tasks(self) -> None:
@@ -281,6 +283,7 @@ class SharedSettingsParityTest(SimpleTestCase):
                 sys.executable,
                 "-c",
                 "from django.conf import settings as s; "
+                "print(repr(s.SIGNUP_RECORDS_PURGE_MAX_CALLS)); "
                 "print(repr(s.SIGNUP_POST)); print(repr(s.REDIS_KEY_SCOPE)); "
                 "print(repr(s.REDIS_HOST))",
             ],
@@ -291,7 +294,7 @@ class SharedSettingsParityTest(SimpleTestCase):
             timeout=120,
         )
         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
-        return result.stdout.strip().splitlines()[-3:]
+        return result.stdout.strip().splitlines()[-4:]
 
     def test_signup_post_and_scope_parity(self) -> None:
         web = self._read("backend.settings")
@@ -300,6 +303,7 @@ class SharedSettingsParityTest(SimpleTestCase):
         self.assertEqual(
             web,
             [
+                "12",
                 "SignupPostConfig(debounce_seconds=4, lock_seconds=60, disabled=False,"
                 " read_retries=5, retry_seconds=3, busy_warn_passes=4)",
                 "'df-s3:'",
@@ -314,6 +318,73 @@ class SharedSettingsParityTest(SimpleTestCase):
                 worker = self._read("config.settings_celery", redis_host)
                 self.assertEqual(web[-1], worker[-1])
                 self.assertNotEqual(web[-1], "''")
+
+
+class WorkerTaskSettingsTest(SimpleTestCase):
+    """Beat tasks must run under config.settings_celery, not only backend.settings."""
+
+    SCRIPT = (
+        "import django; django.setup()\n"
+        "from unittest import mock\n"
+        "from events import tasks\n"
+        "with mock.patch.object(tasks, 'purge_signup_records',"
+        " return_value={'more': True}) as purge:\n"
+        "    tasks.purge_expired_signup_records()\n"
+        "print(purge.call_count)\n"
+    )
+
+    def test_purge_expired_signup_records_runs_under_worker_settings(self) -> None:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("RUNNING_TESTS", "DF_RUNNING_TESTS")
+        }
+        env["DJANGO_SETTINGS_MODULE"] = "config.settings_celery"
+        result = subprocess.run(
+            [sys.executable, "-c", self.SCRIPT],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertEqual(
+            result.stdout.strip().splitlines()[-1],
+            str(settings.SIGNUP_RECORDS_PURGE_MAX_CALLS),
+        )
+
+
+class OpsNoticePurgeWorkerTest(SimpleTestCase):
+    SCRIPT = (
+        "import django; django.setup()\n"
+        "import sys\n"
+        "from unittest import mock\n"
+        "from opsnotices import tasks\n"
+        "with mock.patch.object(tasks, 'purge_ops_notices',"
+        " return_value={'deleted': 0}) as purge:\n"
+        "    tasks.purge_expired_ops_notices()\n"
+        "print(purge.call_count, 'opsnotices.models' in sys.modules,"
+        " 'opsnotices.services' in sys.modules)\n"
+    )
+
+    def test_runs_under_worker_settings_without_services(self) -> None:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("RUNNING_TESTS", "DF_RUNNING_TESTS")
+        }
+        env["DJANGO_SETTINGS_MODULE"] = "config.settings_celery"
+        result = subprocess.run(
+            [sys.executable, "-c", self.SCRIPT],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "1 True False")
 
 
 class ResolveRedisHostTest(SimpleTestCase):
