@@ -13,8 +13,8 @@ Covers two distinct behaviors gated on event state:
   3. anything else — raise ValueError; reinstate is not allowed outside
                      the two states above.
 
-Staff reinstate of a row with withdrawal history delegates to
-`void_withdrawal` after these gates (see test_void_withdrawal).
+Staff reinstate preserves the recorded line place without bypassing current
+signup-open admission requirements; roll call still delegates to void.
 """
 
 from datetime import timedelta
@@ -36,6 +36,7 @@ from events.signups.ledger import SignupActor
 from events.signups.lifecycle import cancel_signup, process_rsvp, reject_signup
 from events.signups.reinstate import reinstate_signup
 from events.tests.actors import SYSTEM
+from events.tests.base import EventTestCase
 from org.models import Organization
 from user.models import PositionsModel
 
@@ -179,7 +180,7 @@ class ReinstateSignupTest(TestCase):
         with self.assertRaisesRegex(ValueError, "not accepting signups"):
             reinstate_signup(signup, actor=SYSTEM)
 
-    # ---- delegation to void_withdrawal ------------------------------------
+    # ---- withdrawal history ----------------------------------------------
 
     def _actions(self, signup: EventSignup) -> list[str]:
         return list(
@@ -207,7 +208,9 @@ class ReinstateSignupTest(TestCase):
         self.assertEqual(signup.status, SignupStatus.REJECTED)
 
     @patch("events.discord.notify_signup_changed")
-    def test_cancelled_with_history_delegates(self, _notify: object) -> None:
+    def test_cancelled_with_history_records_reinstatement(
+        self, _notify: object
+    ) -> None:
         event = self._make_event(state=EventState.SIGNUPS_OPEN, max_players=10)
         signup = process_rsvp(event, self.user, actor=SYSTEM)
         status, seq = signup.status, signup.line_seq
@@ -218,7 +221,13 @@ class ReinstateSignupTest(TestCase):
 
         self.assertEqual(result.status, status)
         self.assertEqual(result.line_seq, seq)
-        self.assertEqual(self._actions(signup)[-1], SignupAction.VOIDED_WITHDRAWAL)
+        withdrew = SignupLedgerEntry.objects.get(
+            signup=signup, action=SignupAction.WITHDREW
+        )
+        last = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+        self.assertEqual(last.action, SignupAction.REINSTATED)
+        self.assertEqual(last.caused_by_id, withdrew.pk)
+        self.assertNotIn(SignupAction.VOIDED_WITHDRAWAL, self._actions(signup))
 
     @patch("events.discord.notify_signup_changed")
     def test_member_reinstate_never_delegates(self, _notify: object) -> None:
@@ -234,3 +243,47 @@ class ReinstateSignupTest(TestCase):
 
         self.assertEqual(self._actions(signup)[-1], SignupAction.REINSTATED)
         self.assertNotIn(SignupAction.VOIDED_WITHDRAWAL, self._actions(signup))
+
+
+@patch("events.discord.notify_signup_changed")
+class RestoreAdmissionTests(EventTestCase):
+    def test_history_does_not_bypass_current_requirements(
+        self, _notify: object
+    ) -> None:
+        for auto_confirm in (False, True):
+            with self.subTest(auto_confirm=auto_confirm):
+                event = self.make_event(
+                    auto_confirm=auto_confirm, require_steam_id=True
+                )
+                member = self.make_user(steamid=76561198000000020)
+                signup = process_rsvp(event, member, actor=SYSTEM)
+                self.assertIn(
+                    signup.status, (SignupStatus.APPROVED, SignupStatus.CONFIRMED)
+                )
+                seq, signed_up_at = signup.line_seq, signup.signed_up_at
+                cancel_signup(signup, actor=SYSTEM)
+                member.steamid = None
+                member.save(update_fields=["steamid"])
+
+                restored = reinstate_signup(signup, actor=SYSTEM)
+
+                self.assertEqual(restored.status, SignupStatus.PENDING_APPROVAL)
+                self.assertIn("steam_id_missing", restored.unmet_requirements)
+                self.assertTrue(restored.eligibility_reasons)
+                self.assertIsNotNone(restored.eligibility_checked_at)
+                self.assertEqual(restored.line_seq, seq)
+                self.assertEqual(restored.signed_up_at, signed_up_at)
+                entry = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+                self.assertEqual(entry.action, SignupAction.REINSTATED)
+                self.assertEqual(entry.after["status"], SignupStatus.PENDING_APPROVAL)
+                self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
+
+    def test_history_uses_current_admission_policy(self, _notify: object) -> None:
+        event = self.make_event()
+        signup = process_rsvp(event, self.make_user(), actor=SYSTEM)
+        cancel_signup(signup, actor=SYSTEM)
+        Event.objects.filter(pk=event.pk).update(auto_approve=False)
+
+        restored = reinstate_signup(signup, actor=SYSTEM)
+
+        self.assertEqual(restored.status, SignupStatus.RSVP)

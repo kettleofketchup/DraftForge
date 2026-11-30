@@ -236,7 +236,7 @@ class ReinstateDelegationApiTests(_VoidApiFixtures):
             .values_list("action", flat=True)
         )
 
-    def test_staff_reinstate_with_history_voids(self, _notify: Any) -> None:
+    def test_staff_reinstate_with_history_restores_place(self, _notify: Any) -> None:
         signup, withdrew = self._withdrawn()
 
         response = self._post(
@@ -246,7 +246,9 @@ class ReinstateDelegationApiTests(_VoidApiFixtures):
         self.assertEqual(response.status_code, 200, response.content)
         snap = SignupSnapshot.model_validate(withdrew.before)
         self.assertEqual(response.data["status"], snap.status)
-        [entry] = self._void_entries(signup)
+        self.assertEqual(self._void_entries(signup), [])
+        entry = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
         self.assertEqual(entry.caused_by_id, withdrew.pk)
         self.assertEqual(self._row(signup).line_seq, snap.line_seq)
 

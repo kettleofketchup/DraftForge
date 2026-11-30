@@ -821,7 +821,10 @@ class ReinstateLineTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(row.line_seq, a.line_seq)
         self.assertEqual(row.signed_up_at, past)
         self.assertEqual(self._restamp_reasons(logs), [])
-        self.assertEqual(self._last_entry(event).action, SignupAction.VOIDED_WITHDRAWAL)
+        entry = self._last_entry(event)
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
+        self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
+        self.assertEqual(entry.caused_by.signup_id, a.pk)
 
     def test_staff_reinstate_with_history_full_event_never_over_seats(
         self, _notify: Any
@@ -843,6 +846,8 @@ class ReinstateLineTests(LedgerContractMixin, EventTestCase):
                 entry = self._last_entry(event)
                 self.assertEqual(entry.action, SignupAction.REINSTATED)
                 self.assertEqual(entry.rules_overridden, [])
+                self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
+                self.assertEqual(entry.caused_by.signup_id, a.pk)
 
     def test_staff_reinstate_with_history_waitlisted_restores_exactly(
         self, _notify: Any
@@ -861,7 +866,7 @@ class ReinstateLineTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(row.status, SignupStatus.WAITLISTED)
         self.assertEqual(row.line_seq, a.line_seq)
         entry = self._last_entry(event)
-        self.assertEqual(entry.action, SignupAction.VOIDED_WITHDRAWAL)
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
         self.assertEqual(entry.caused_by_id, withdrew.pk)
 
         cancel_signup(self._row(b), actor=self.staff_actor)
