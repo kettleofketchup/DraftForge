@@ -31,6 +31,8 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/contributions/views.py": "H",  # Member detail returns retained ledger; not member authorization.
     "org/discord_names.py": "A",  # Name sync targets active rows; nickname reset clears all.
     "org/discord_sync/access.py": "A",
+    "org/discord_sync/candidates.py": "A",  # Active members plus scoped role-only identities.
+    "org/discord_sync/runs.py": "G",  # Fenced lifecycle writes lock active and departed rows.
     "org/discord_sync/downstream.py": "H",  # Invalidate and refresh deactivated rows too.
     "org/discord_sync/lifecycle.py": "G",
     "org/discord_sync/gates.py": "G",

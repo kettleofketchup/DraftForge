@@ -1,0 +1,1 @@
+- Add resumable, fenced Discord membership reconciliation with validated roster staging, fresh departure checks, protected owner/admin memberships, and retry health reporting.
