@@ -1,0 +1,1 @@
+- Align brand button heights across primary, cancel, confirm, warning and destructive actions. Centralize compact sizes and mobile touch targets, and reject per-button height overrides in the design-system lint gate.

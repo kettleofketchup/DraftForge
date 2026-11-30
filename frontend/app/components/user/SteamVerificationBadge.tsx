@@ -84,8 +84,7 @@ function SteamVerificationActions({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className="size-6"
+            size="icon-xs"
             aria-label="Friend ID verification actions"
             data-testid="steam-verification-menu"
           >
@@ -110,12 +109,7 @@ function SteamVerificationActions({
 
   return (
     <>
-      <SecondaryButton
-        asChild
-        size="sm"
-        className="h-6 px-2 text-xs"
-        data-testid="steam-profile-link"
-      >
+      <SecondaryButton asChild size="xs" data-testid="steam-profile-link">
         <a
           href={steamProfileUrl(steamAccountId)}
           target="_blank"
@@ -130,13 +124,11 @@ function SteamVerificationActions({
         <DotabuffButton
           steamAccountId={steamAccountId}
           responsive={false}
-          size="sm"
-          className="h-6 px-2 text-xs"
+          size="xs"
         />
       )}
       <SecondaryButton
-        size="sm"
-        className="h-6 px-2 text-xs"
+        size="xs"
         disabled={mutation.isPending}
         onClick={() => mutation.mutate({ verified: true, steamAccountId })}
         data-testid="steam-verify-button"

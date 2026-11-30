@@ -6,6 +6,13 @@ from tournament.models.team_log import (
     TeamLog,
     with_captain_acquired_at,
 )
+from tournament.models.team_roster import (
+    TeamDropinMember,
+    TeamLeagueUser,
+    TeamLeftMember,
+    TeamMember,
+)
+from tournament.models.team_state import TeamState
 from tournament.models.tournament import Tournament
 
 __all__ = [
@@ -13,7 +20,12 @@ __all__ = [
     "ORIGINAL_CAPTAINCY_FIRST",
     "Game",
     "Team",
+    "TeamDropinMember",
+    "TeamLeagueUser",
+    "TeamLeftMember",
     "TeamLog",
+    "TeamMember",
+    "TeamState",
     "Tournament",
     "with_captain_acquired_at",
 ]

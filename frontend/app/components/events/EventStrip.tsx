@@ -90,8 +90,7 @@ export function EventStrip({
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
+                  size="icon-sm"
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();

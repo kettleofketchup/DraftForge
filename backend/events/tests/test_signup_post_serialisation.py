@@ -10,7 +10,7 @@ from django.test import override_settings
 from structlog.testing import capture_logs
 
 from app.internal_client import InternalAPIUnavailable
-from app.redis_client import set_client_for_tests
+from common.redis_client import set_client_for_tests
 from config.signup_post import SignupPostConfig
 from discordbot.models import (
     DiscordEvent,

@@ -25,7 +25,7 @@ from draft.models import (
 )
 from draft.tasks import hero_tick
 from draft.tasks.hero_tick import HERO_TICK_DRIVER
-from draft.tests.ws_helpers import read_until_type
+from draft.tests.ws_helpers import disconnect_and_wait, read_until_type
 from tournament.models import Game, Team, Tournament
 
 User = get_user_model()
@@ -121,7 +121,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertEqual(set(response), {"type", "draft_state", "server_time"})
         datetime.fromisoformat(response["server_time"])
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
     async def test_connect_invalid_draft(self):
         """Test connection to non-existent draft is rejected."""
@@ -156,7 +156,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         is_connected = await check_connected()
         self.assertTrue(is_connected)
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
     async def test_captain_marked_disconnected_on_disconnect(self):
         """Test captain is marked disconnected when they leave."""
@@ -171,7 +171,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
 
         await communicator.receive_json_from()
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
         @database_sync_to_async
         def check_disconnected():
@@ -207,7 +207,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
 
         await communicator.receive_json_from()
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
         @database_sync_to_async
         def check_paused():
@@ -237,7 +237,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         await spectator_communicator.connect()
         await spectator_communicator.receive_json_from()
 
-        await spectator_communicator.disconnect()
+        await disconnect_and_wait(spectator_communicator)
 
         @database_sync_to_async
         def check_captain_connected():
@@ -247,7 +247,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         is_connected = await check_captain_connected()
         self.assertTrue(is_connected)
 
-        await captain_communicator.disconnect()
+        await disconnect_and_wait(captain_communicator)
 
     async def test_herodraft_event_message_forwarded(self):
         """Test herodraft_event messages are forwarded to clients."""
@@ -280,7 +280,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertEqual(response["event_type"], "hero_selected")
         self.assertEqual(response["draft_team"], self.draft_team1.id)
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
     async def test_herodraft_tick_message_forwarded(self):
         """Test herodraft_tick messages are forwarded to clients."""
@@ -318,7 +318,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertEqual(response["team_a_id"], self.draft_team1.id)
         self.assertEqual(response["team_b_id"], self.draft_team2.id)
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
     @patch("draft.tasks.draft_tick.start_tick_broadcaster")
     @patch("django.utils.timezone.now")
@@ -372,7 +372,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         await self._await_captain_connected(captain2_communicator)
 
         # Disconnect captain1 - this should trigger pause
-        await captain1_communicator.disconnect()
+        await disconnect_and_wait(captain1_communicator)
 
         @database_sync_to_async
         def check_paused():
@@ -504,8 +504,8 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         )
         self.assertEqual(new_started_at, expected_started_at)
 
-        await captain1_reconnect.disconnect()
-        await captain2_communicator.disconnect()
+        await disconnect_and_wait(captain1_reconnect)
+        await disconnect_and_wait(captain2_communicator)
 
     @patch("draft.tasks.draft_tick.start_tick_broadcaster")
     async def test_disconnect_during_resuming_does_not_pause(self, mock_start_tick):
@@ -539,7 +539,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertTrue(connected)
         await communicator.receive_json_from()  # initial state
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
         @database_sync_to_async
         def check_still_resuming():
@@ -578,7 +578,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertTrue(connected)
         await communicator.receive_json_from()
 
-        await communicator.disconnect()
+        await disconnect_and_wait(communicator)
 
         @database_sync_to_async
         def check_state():
@@ -617,6 +617,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         captain1_comm.scope["user"] = self.captain1
         await captain1_comm.connect()
         await captain1_comm.receive_json_from()
+        await self._await_captain_connected(captain1_comm)
 
         captain2_comm = WebsocketCommunicator(
             self.get_application(),
@@ -625,9 +626,10 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         captain2_comm.scope["user"] = self.captain2
         await captain2_comm.connect()
         await captain2_comm.receive_json_from()
+        await self._await_captain_connected(captain2_comm)
 
         # Captain1 disconnects - should pause
-        await captain1_comm.disconnect()
+        await disconnect_and_wait(captain1_comm)
 
         @database_sync_to_async
         def check_paused_state():
@@ -643,7 +645,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertEqual(pause_count, 1)
 
         # Captain2 disconnects while already paused - should NOT create another pause event
-        await captain2_comm.disconnect()
+        await disconnect_and_wait(captain2_comm)
 
         state, pause_count = await check_paused_state()
         self.assertEqual(state, HeroDraftState.PAUSED, "State should remain PAUSED")
@@ -709,7 +711,7 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
             "Captain should remain connected after kick (new connection took over)",
         )
 
-        await second_comm.disconnect()
+        await disconnect_and_wait(second_comm)
 
     async def _await_captain_connected(self, comm: WebsocketCommunicator) -> None:
         """The captain's presence write has committed once this broadcast arrives."""
@@ -758,4 +760,4 @@ class HeroDraftConsumerTestCase(TransactionTestCase):
         self.assertEqual(closed["type"], "websocket.close")
         self.assertEqual(closed.get("code"), 4000)
 
-        await second_comm.disconnect()
+        await disconnect_and_wait(second_comm)
