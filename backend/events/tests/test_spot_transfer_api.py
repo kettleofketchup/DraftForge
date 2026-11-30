@@ -215,7 +215,7 @@ class SpotTransferApiTests(EventTestCase):
         EventSignup.objects.filter(pk=giver.pk).delete()
 
         with patch(
-            "events.views_signups.EventSignupViewSet.get_object", return_value=stale
+            "events.views.signups.EventSignupViewSet.get_object", return_value=stale
         ):
             response = self.post(
                 giver, {"recipient_user_id": self.make_user().pk}, as_user=self.user
