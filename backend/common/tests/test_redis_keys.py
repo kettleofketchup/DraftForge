@@ -3,11 +3,14 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from app import redis_keys
-from app.redis_keys import namespaced_key
+from common import redis_keys
+from common.redis_keys import namespaced_key
 
 
 class RedisKeyTests(SimpleTestCase):
+    def test_canonical_home(self) -> None:
+        self.assertEqual(namespaced_key.__module__, "common.redis_keys")
+
     def test_prefix_matrix(self) -> None:
         cases: list[tuple[str, str, str]] = [
             ("", "", "draft:7:lock"),

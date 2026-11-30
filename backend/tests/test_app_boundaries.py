@@ -1102,6 +1102,28 @@ USER = MovedSlice(
     cached_labels=frozenset(),
 )
 
+RAW_REDIS = MovedSlice(
+    name="raw-redis",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.redis_client", "get_redis_client"),
+            ("app.redis_client", "set_client_for_tests"),
+            ("app.redis_keys", "namespaced_key"),
+            ("app.tests.test_redis_client", "RedisClientTimeoutTests"),
+            ("app.tests.test_redis_client", "RedisClientRegistryTests"),
+        }
+    ),
+    retired_modules=frozenset(
+        {"app.redis_client", "app.redis_keys", "app.tests.test_redis_client"}
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset({"common.redis_client", "common.redis_keys"}),
+)
+
 MOVED_SLICES: tuple[MovedSlice, ...] = (
     HERO_DRAFT,
     TEAM_DRAFT,
@@ -1109,6 +1131,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     LEAGUE,
     TOURNAMENT,
     USER,
+    RAW_REDIS,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.

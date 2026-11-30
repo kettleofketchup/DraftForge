@@ -21,7 +21,7 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 
 import backend.settings
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from config.celery import app as celery_app
 from discordbot.activity_intent import intent_key
 from discordbot.utils import _acquire_rate_limit_token, rate_limit_key

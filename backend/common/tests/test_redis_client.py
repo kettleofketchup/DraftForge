@@ -3,8 +3,8 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from app import redis_client
-from app.redis_client import get_redis_client, set_client_for_tests
+from common import redis_client
+from common.redis_client import get_redis_client, set_client_for_tests
 
 UNUSED_DB = 15
 
@@ -17,6 +17,10 @@ class RedisClientRegistryTests(SimpleTestCase):
         self.constructor = self.enterContext(
             mock.patch.object(redis_client.redis, "Redis")
         )
+
+    def test_canonical_home(self) -> None:
+        self.assertEqual(get_redis_client.__module__, "common.redis_client")
+        self.assertEqual(set_client_for_tests.__module__, "common.redis_client")
 
     def test_same_database_reuses_client(self) -> None:
         first = get_redis_client(15)

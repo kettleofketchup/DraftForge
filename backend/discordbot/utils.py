@@ -13,7 +13,7 @@ import requests
 from django.conf import settings
 
 from app import internal_client
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from telemetry.logging import get_logger
 
 from . import channel_routing

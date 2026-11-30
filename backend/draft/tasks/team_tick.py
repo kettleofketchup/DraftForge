@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from draft.models import Draft, DraftRound, TeamDraftState
 from draft.services.team import emit_event, team_for_round, team_payload
 from draft.services.team_timeout import TIMEOUT_ACTIONS

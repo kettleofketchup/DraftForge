@@ -17,7 +17,7 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from common.utils import isTestEnvironment
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent
 from draft.serializers.hero import HeroDraftSerializer
