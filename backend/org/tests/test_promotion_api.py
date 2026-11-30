@@ -509,6 +509,110 @@ class PromotionRenderAndSendTest(PromotionApiBase):
         self.assertFalse(PromoSend.objects.exists())
 
 
+class PromotionMemberRecipientTest(PromotionApiBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.inactive = self._user("papi_inactive_member")
+        OrgUser.objects.create(user=self.inactive, organization=self.org)
+        self.stranger = self._user("papi_inactive_outsider")
+        OrgUser.objects.create(user=self.stranger, organization=self.other_org)
+
+    def _render(self, recipient: CustomUser, event: Event | None = None) -> Response:
+        return self.request(
+            "promoter",
+            "post",
+            self.render_url(event),
+            {"template_id": self.template.pk, "recipient_id": recipient.pk},
+        )
+
+    def _send(
+        self,
+        recipient: CustomUser,
+        *,
+        event: Event | None = None,
+        template_id: int | None = None,
+    ) -> Response:
+        return self.request(
+            "promoter",
+            "post",
+            self.sends_url(event),
+            {"template_id": template_id, "recipient_id": recipient.pk, "text": "Hi"},
+        )
+
+    def test_inactive_member_render_and_send(self) -> None:
+        render = self._render(self.inactive)
+        self.assertEqual(render.status_code, 200, render.content)
+        self.assertTrue(render.json()["will_earn"])
+
+        sent = self._send(self.inactive, template_id=self.template.pk)
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertEqual(
+            set(sent.json()),
+            {"id", "earns_points", "points_awarded", "sent_at", "writeback"},
+        )
+        self.assertTrue(sent.json()["earns_points"])
+        sends = PromoSend.objects.filter(event=self.event, recipient=self.inactive)
+        self.assertEqual(sends.count(), 1)
+        self.assertEqual(sends.get().sender_id, self.users["promoter"].pk)
+
+    def test_inactive_outsider_rejected(self) -> None:
+        render = self._render(self.stranger)
+        self.assertEqual(render.status_code, 400, render.content)
+        self.assertIn("recipient_id", render.json())
+
+        sent = self._send(self.stranger)
+        self.assertEqual(sent.status_code, 400, sent.content)
+        self.assertIn("recipient_id", sent.json())
+        self.assertFalse(PromoSend.objects.filter(recipient=self.stranger).exists())
+
+    def test_member_self_rejected(self) -> None:
+        promoter = self.users["promoter"]
+        assert promoter is not None
+        OrgUser.objects.create(user=promoter, organization=self.org)
+
+        for response in (self._render(promoter), self._send(promoter)):
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn("recipient_id", response.json())
+
+    def test_member_without_discord_rejected(self) -> None:
+        self.inactive.discordId = None
+        self.inactive.save()
+
+        for response in (self._render(self.inactive), self._send(self.inactive)):
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn("recipient_id", response.json())
+        self.assertFalse(PromoSend.objects.filter(recipient=self.inactive).exists())
+
+    def test_wrong_org_template_or_event_not_found(self) -> None:
+        wrong_template = self.request(
+            "promoter",
+            "post",
+            self.render_url(),
+            {"template_id": self.other_template.pk, "recipient_id": self.inactive.pk},
+        )
+        self.assertEqual(wrong_template.status_code, 404, wrong_template.content)
+        self.assertEqual(
+            self._send(self.inactive, template_id=self.other_template.pk).status_code,
+            404,
+        )
+        self.assertEqual(self._render(self.inactive, self.other_event).status_code, 404)
+        self.assertEqual(
+            self._send(self.inactive, event=self.other_event).status_code, 404
+        )
+        self.assertFalse(PromoSend.objects.filter(recipient=self.inactive).exists())
+
+    def test_removed_membership_rejects_later_actions(self) -> None:
+        self.assertEqual(self._render(self.inactive).status_code, 200)
+
+        OrgUser.objects.filter(user=self.inactive, organization=self.org).delete()
+
+        render = self._render(self.inactive)
+        self.assertEqual(render.status_code, 400, render.content)
+        self.assertIn("recipient_id", render.json())
+        self.assertEqual(self._send(self.inactive).status_code, 400)
+        self.assertFalse(PromoSend.objects.filter(recipient=self.inactive).exists())
+
+
 class PromotionUndoTest(PromotionApiBase):
     def _row(self, viewer: str | CustomUser) -> dict[str, Any]:
         response = self.request(

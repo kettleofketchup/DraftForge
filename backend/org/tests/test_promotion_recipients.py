@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
@@ -222,6 +223,7 @@ class CandidatePoolTest(_PoolFixture):
             players = [seventh] if i == 6 else [self._user(f"filler_{i}")]
             self._tournament(players, days_ago=i + 1, league=self.league)
 
+        OrgUser.objects.filter(user=seventh, organization=self.org).delete()
         self.assertNotIn("seventh", self._pool_usernames(3))
         self.assertTrue(in_pool(self.org, self.event, seventh))
 
@@ -231,11 +233,13 @@ class CandidatePoolTest(_PoolFixture):
             players = [eleventh] if i == 10 else [self._user(f"filler_{i}")]
             self._tournament(players, days_ago=MAX_DAYS + i + 1, league=self.league)
 
+        OrgUser.objects.filter(user=eleventh, organization=self.org).delete()
         self.assertFalse(in_pool(self.org, self.event, eleventh))
 
     def test_org_without_past_tournaments_has_empty_pool(self) -> None:
         player = self._user("future_only")
         self._tournament([player], days_ago=-2, league=self.league)
+        OrgUser.objects.filter(user=player, organization=self.org).delete()
 
         self.assertEqual(
             recent_org_tournaments(self.org, exclude_event=self.event, n=3), []
@@ -251,6 +255,37 @@ class CandidatePoolTest(_PoolFixture):
         self._tournament([self._user("played")], days_ago=1, league=self.league)
 
         self.assertFalse(in_pool(self.org, self.event, self._user("stranger")))
+
+
+class MemberEligibilityTest(_PoolFixture):
+    def test_inactive_member_in_pool_without_guild_lookup(self) -> None:
+        member = self._user("inactive_member")
+        OrgUser.objects.create(user=member, organization=self.org)
+
+        with patch("org.promotion.recipients.guild_members") as lookup:
+            self.assertTrue(in_pool(self.org, self.event, member))
+        lookup.assert_not_called()
+
+    def test_other_org_membership_does_not_authorize_inactive_outsider(self) -> None:
+        outsider = self._user("other_org_member")
+        OrgUser.objects.create(user=outsider, organization=self.other_org)
+
+        self.assertFalse(in_pool(self.org, self.event, outsider))
+
+    def test_membership_removal_revokes_eligibility_without_fallback(self) -> None:
+        member = self._user("removed_member")
+        membership = OrgUser.objects.create(user=member, organization=self.org)
+        self.assertTrue(in_pool(self.org, self.event, member))
+
+        membership.delete()
+
+        self.assertFalse(in_pool(self.org, self.event, member))
+
+    def test_member_without_discord_is_not_in_pool(self) -> None:
+        member = self._user("unlinked_member", discord=False)
+        OrgUser.objects.create(user=member, organization=self.org)
+
+        self.assertFalse(in_pool(self.org, self.event, member))
 
 
 class CandidatesTest(_PoolFixture):

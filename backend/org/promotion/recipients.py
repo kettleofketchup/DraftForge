@@ -519,6 +519,8 @@ def _attach_external_contacts(event: Event, rows: list[CandidateRow]) -> None:
 def in_pool(org: Organization, event: Event, recipient: CustomUser) -> bool:
     if not recipient.discordId:
         return False
+    if OrgUser.objects.filter(organization=org, user=recipient).exists():
+        return True
     tournament_ids = recent_org_tournaments(org, exclude_event=event, n=MAX_POOL_N)
     recent = CustomUser.objects.nocache().filter(
         pk=recipient.pk, tournaments__pk__in=tournament_ids
