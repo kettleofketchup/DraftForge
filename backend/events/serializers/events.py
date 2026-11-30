@@ -32,7 +32,7 @@ from events.ready_check_settings import (
     READY_CHECK_SETTINGS_FIELDS,
     validate_ready_check_settings,
 )
-from events.serializers_ready_check import EventStaffUserSerializer
+from events.serializers.ready_check import EventStaffUserSerializer
 from events.services import (
     DISCORD_CONFIG_FIELDS,
     DISCORD_TOURNAMENT_TEMPLATE_FIELDS,

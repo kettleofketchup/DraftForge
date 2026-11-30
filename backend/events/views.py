@@ -134,7 +134,7 @@ from events.serializers import (
     RepeaterSubscriptionSerializer,
     SignupLedgerEntrySerializer,
 )
-from events.serializers_ready_check import (
+from events.serializers.ready_check import (
     EventStaffUserSerializer,
     ReadyCheckConfirmInputSerializer,
     ReadyCheckEntrySerializer,
