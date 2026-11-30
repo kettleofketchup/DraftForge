@@ -28,10 +28,7 @@ const colorClasses: Record<PrimaryButtonColor, string> = {
   yellow: 'bg-warning/80 hover:bg-warning/95 text-black shadow-warning/20',
 };
 
-// Two-layer dark text-shadow under every PrimaryButton label: a hard 1px
-// stroke that gives the glyph edges definition, plus a soft 3px blurred
-// halo that lifts the text off the colored fill so it reads as "set into"
-// the button rather than printed on top. Applied to every variant.
+// Colored variants use a hard 1px stroke and soft 3px halo for contrast.
 const primaryTextStroke =
   '[text-shadow:_0_1px_0_rgba(0,0,0,0.85),_0_2px_3px_rgba(0,0,0,0.5)]';
 
