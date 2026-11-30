@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBracketStore } from '~/store/bracketStore';
+import { useUserStore } from '~/store/userStore';
 import { GameLineupHistory, GameLineupPanel } from '../GameLineupHistory';
 import { useLineupRevisionSelection, useLineupView } from '../queries';
 import {
@@ -122,6 +123,46 @@ describe('GameLineupHistory', () => {
       'aria-current',
       'true',
     );
+  });
+
+  it('does not reuse a staff history after the viewer changes', async () => {
+    const originalUser = useUserStore.getState().currentUser;
+    try {
+      act(() => {
+        useUserStore.setState({ currentUser: person(4, 'staff') as never });
+      });
+      axiosMock.get.mockResolvedValueOnce({
+        data: historyPage([revision(2, { actor_id: 4, reason: 'Staff note' })]),
+      });
+      const { Wrapper } = wrapper();
+      const view = render(
+        <GameLineupHistory
+          gameId={GAME}
+          selectedRevisionId={null}
+          onSelect={vi.fn()}
+        />,
+        { wrapper: Wrapper },
+      );
+      expect(await screen.findByText(/Staff note/)).toBeInTheDocument();
+
+      axiosMock.get.mockResolvedValueOnce({
+        data: historyPage([revision(2)]),
+      });
+      act(() => {
+        useUserStore.setState({ currentUser: {} as never });
+      });
+      view.rerender(
+        <GameLineupHistory
+          gameId={GAME}
+          selectedRevisionId={null}
+          onSelect={vi.fn()}
+        />,
+      );
+      await waitFor(() => expect(axiosMock.get).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(/Staff note/)).toBeNull());
+    } finally {
+      useUserStore.setState({ currentUser: originalUser });
+    }
   });
 
   it('explains a history the viewer cannot read', async () => {

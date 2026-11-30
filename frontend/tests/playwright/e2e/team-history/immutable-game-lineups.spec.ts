@@ -206,7 +206,7 @@ test.describe('Immutable team history: game lineups (@cicd)', () => {
     ).not.toHaveAttribute('data-team-view', 'pinned');
   });
 
-  test('league matches keep the locked captain on desktop and phone', async ({
+  test('league matches keep the locked side on desktop and phone', async ({
     context,
     page,
   }) => {
@@ -223,9 +223,10 @@ test.describe('Immutable team history: game lineups (@cicd)', () => {
       `league-match-card-${lineups().locked_game_pk}`,
     );
     await expect(card).toBeVisible();
-    await expect(card.getByTestId('league-match-radiant')).toContainText(
-      'TH Lineup Captain 1',
-    );
+    const radiant = card.getByTestId('league-match-radiant');
+    await expect(radiant).toContainText(lineups().original_names.alpha);
+    await expect(radiant).not.toContainText(lineups().renamed_alpha);
+    await expect(radiant).not.toContainText('TH Lineup Player 1');
     for (const viewport of [
       { width: 1440, height: 900 },
       { width: 390, height: 844 },
@@ -240,6 +241,29 @@ test.describe('Immutable team history: game lineups (@cicd)', () => {
           .getByTestId('league-match-current-teams'),
       ).toBeVisible();
     }
+  });
+
+  test('the HeroDraft top bar uses the locked captain', async ({
+    context,
+    page,
+  }) => {
+    await loginAsUser(context, data.staff_pk);
+    const created = await postWithCsrf(
+      context,
+      `${API_URL}/games/${lineups().locked_game_pk}/create-herodraft/`,
+      {},
+    );
+    expect([200, 201]).toContain(created.status());
+    const draft = (await created.json()) as { id: number };
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await visitAndWaitForHydration(page, `/herodraft/${draft.id}`);
+    await expect(page.getByTestId('herodraft-topbar')).toBeVisible();
+    await expect(page.getByTestId('herodraft-team-a-captain-name')).toHaveText(
+      'TH Lineup Captain 1',
+    );
+    await expect(page.getByTestId('herodraft-team-a-member-0-name')).toHaveText(
+      'TH Lineup Player 1',
+    );
   });
 
   test('viewers and captains cannot correct a lineup', async ({ browser }) => {

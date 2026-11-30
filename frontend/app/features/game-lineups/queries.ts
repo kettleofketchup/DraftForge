@@ -13,6 +13,7 @@ import {
   type LineupWriteResponse,
 } from '~/components/api/gameAPI';
 import type { BracketMatch } from '~/components/bracket/types';
+import { useUserStore } from '~/store/userStore';
 import { getLineupHistory, getLineupRevision } from './api';
 import type {
   CorrectLineupBody,
@@ -28,11 +29,21 @@ import {
 
 export const gameLineupKeys = {
   game: (gameId: number | null | undefined) => ['game-lineup', gameId] as const,
-  history: (gameId: number | null | undefined, cursor: string | null) =>
-    ['game-lineup', gameId, 'history', cursor] as const,
-  revision: (gameId: number | null | undefined, revisionId: string | null) =>
-    ['game-lineup', gameId, 'revision', revisionId] as const,
+  history: (
+    gameId: number | null | undefined,
+    cursor: string | null,
+    viewerPk: number | null = null,
+  ) => ['game-lineup', gameId, 'history', viewerPk, cursor] as const,
+  revision: (
+    gameId: number | null | undefined,
+    revisionId: string | null,
+    viewerPk: number | null = null,
+  ) => ['game-lineup', gameId, 'revision', viewerPk, revisionId] as const,
 };
+
+function useViewerPk(): number | null {
+  return useUserStore((state) => state.currentUser?.pk ?? null);
+}
 
 export function useGameLineupHistory(
   gameId: number,
@@ -40,8 +51,9 @@ export function useGameLineupHistory(
   enabled = true,
   fresh = false,
 ): UseQueryResult<LineupHistoryPage | null> {
+  const viewerPk = useViewerPk();
   return useQuery({
-    queryKey: gameLineupKeys.history(gameId, cursor),
+    queryKey: gameLineupKeys.history(gameId, cursor, viewerPk),
     queryFn: () => getLineupHistory(gameId, cursor),
     enabled,
     ...(fresh && { staleTime: 0, refetchOnMount: 'always' as const }),
@@ -53,8 +65,9 @@ export function useGameLineupRevision(
   gameId: number | null | undefined,
   revisionId: string | null,
 ): UseQueryResult<LineupRevisionDetail | null> {
+  const viewerPk = useViewerPk();
   return useQuery({
-    queryKey: gameLineupKeys.revision(gameId, revisionId),
+    queryKey: gameLineupKeys.revision(gameId, revisionId, viewerPk),
     queryFn: () => getLineupRevision(gameId!, revisionId!),
     enabled: gameId != null && revisionId != null,
   });
