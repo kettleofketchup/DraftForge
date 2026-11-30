@@ -33,6 +33,12 @@ from org.models_contributions import (
     ContributionEntry,  # noqa: F401
     ContributionPointValue,  # noqa: F401
 )
+from org.models_discord_sync import (
+    OrgDiscordMembershipCheck,  # noqa: F401
+    OrgDiscordMembershipRun,  # noqa: F401
+    OrgDiscordMembershipRunPage,  # noqa: F401
+    OrgDiscordMembershipSync,  # noqa: F401
+)
 from org.models_features import OrgFeature  # noqa: F401
 from org.models_leadership import (
     CaptainReview,  # noqa: F401
@@ -142,6 +148,12 @@ class OrgUserQuerySet(models.QuerySet["OrgUser"]):
             list(self.select_for_update().order_by("pk").values_list("pk", flat=True))
             return super().delete()
 
+    def active(self) -> Self:
+        return self.filter(is_active=True)
+
+
+OrgUserManager = models.Manager.from_queryset(OrgUserQuerySet)
+
 
 class OrgUser(models.Model):
     """User's membership and MMR within an organization."""
@@ -165,7 +177,16 @@ class OrgUser(models.Model):
     has_active_dota_mmr = models.BooleanField(default=False)
     dota_mmr_last_verified = models.DateTimeField(null=True, blank=True)
 
-    objects: models.Manager["OrgUser"] = models.Manager.from_queryset(OrgUserQuerySet)()
+    is_active = models.BooleanField(default=True)
+    deactivated_at = models.DateTimeField(null=True, blank=True)
+    deactivation_reason = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        choices=[("", "None"), ("discord_departure", "Discord departure")],
+    )
+
+    objects = OrgUserManager()
     _membership_user_id: int | None
 
     @classmethod
@@ -230,6 +251,12 @@ class OrgUser(models.Model):
 
     class Meta:
         unique_together = ["user", "organization"]
+        indexes = [
+            models.Index(
+                fields=["organization", "is_active", "user"],
+                name="org_orguser_active_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.user.username} @ {self.organization.name}"
@@ -288,6 +315,12 @@ class OrgLog(models.Model):
         ("void_promo_point", "Void Promotion Point"),
         ("restore_promo_point", "Restore Promotion Point"),
         ("update_external_contact", "Update External Contact"),
+        ("discord_sync_enabled", "Enable Discord Membership Sync"),
+        ("discord_sync_disabled", "Disable Discord Membership Sync"),
+        ("discord_sync_added", "Discord Sync Added Member"),
+        ("discord_sync_reactivated", "Discord Sync Reactivated Member"),
+        ("discord_sync_deactivated", "Discord Sync Deactivated Member"),
+        ("discord_sync_failed", "Discord Sync Failed"),
     ]
 
     organization = models.ForeignKey(
