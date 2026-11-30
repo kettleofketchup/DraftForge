@@ -7,7 +7,7 @@ from events.views import (
     EventViewSet,
     OrgEventDefaultsViewSet,
 )
-from events.views_signups import EventSignupViewSet
+from events.views.signups import EventSignupViewSet
 
 router = DefaultRouter()
 router.register(r"defaults", OrgEventDefaultsViewSet, basename="event-defaults")

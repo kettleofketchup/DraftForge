@@ -89,7 +89,7 @@ class InternalPurgeEndpointTest(EventTestCase):
 
     def test_resume_org_id_passed_through(self) -> None:
         with mock.patch(
-            "events.views_records.purge_expired", wraps=purge_expired
+            "events.views.records.purge_expired", wraps=purge_expired
         ) as spy:
             resp = self.client.post(
                 self.url,
