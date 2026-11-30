@@ -87,7 +87,8 @@ export const UpdateCaptainButton: React.FC<UpdateCaptainButtonProps> = ({
         </span>
         <AdminOnlyButton
           buttonTxt=""
-          className="h-9 w-9 p-0 [&_svg]:size-4 [&_svg]:mr-0"
+          size="icon"
+          className="[&_svg]:size-4 [&_svg]:mr-0"
           iconClassName=""
           data-testid={`captain-action-locked-${user.pk}`}
         />
@@ -97,9 +98,7 @@ export const UpdateCaptainButton: React.FC<UpdateCaptainButtonProps> = ({
     );
   }
 
-  const triggerClass = cn(
-    compact ? 'h-9 w-9 p-0 [&_svg]:size-4' : 'w-40 min-h-11',
-  );
+  const triggerClass = cn(compact ? '[&_svg]:size-4' : 'w-40');
   const triggerSize = compact ? 'icon' : undefined;
 
   const compactLabel = isCaptain ? 'Remove' : 'Pick';

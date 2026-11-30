@@ -36,7 +36,7 @@ function describe(code: string): { before: string; after: string } | null {
   }
 }
 
-const fixButton = 'w-full min-h-11 sm:w-auto sm:min-h-8';
+const fixButton = 'w-full sm:w-auto';
 
 /**
  * The manage dialog's leadership problems: an error panel (the team cards

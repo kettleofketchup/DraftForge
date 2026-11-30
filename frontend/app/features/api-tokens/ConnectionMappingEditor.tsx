@@ -141,7 +141,7 @@ export function TemplateFieldsEditor({
                 type="button"
                 size="sm"
                 color="red"
-                className="min-h-11 self-end sm:min-h-8"
+                className="self-end"
                 onClick={() => rows.remove(index)}
                 aria-label={`Remove field ${index + 1}`}
                 data-testid={`${testId}-remove-${index}`}
@@ -167,7 +167,6 @@ export function TemplateFieldsEditor({
                 key={p.value}
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 onClick={() =>
                   rows.append({
                     key: p.field,
@@ -183,7 +182,6 @@ export function TemplateFieldsEditor({
             <SecondaryButton
               type="button"
               size="sm"
-              className="min-h-11 sm:min-h-8"
               onClick={() => rows.append({ key: '', kind: 'text', value: '' })}
               data-testid={`${testId}-add`}
             >

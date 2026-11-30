@@ -237,7 +237,6 @@ export function ConnectionInboundTab({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={blocked !== null || pending}
                 onClick={onIssue}
                 data-testid="api-connection-key-issue"
@@ -249,7 +248,6 @@ export function ConnectionInboundTab({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={blocked !== null || pending}
                   onClick={onRotate}
                   data-testid="api-connection-key-rotate"
@@ -260,7 +258,6 @@ export function ConnectionInboundTab({
                   type="button"
                   size="sm"
                   color="red"
-                  className="min-h-11 sm:min-h-8"
                   disabled={pending}
                   onClick={onRevoke}
                   data-testid="api-connection-key-revoke"

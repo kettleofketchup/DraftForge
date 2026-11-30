@@ -186,7 +186,7 @@ export function BracketToolbar({
         <SecondaryButton
           {...autoAssignOpener()}
           onClick={() => setShowAutoAssign(true)}
-          className="hidden sm:inline-flex min-h-11"
+          className="hidden sm:inline-flex"
           data-testid="auto-assign-btn"
         >
           <Wand2 className="h-4 w-4 mr-1" />

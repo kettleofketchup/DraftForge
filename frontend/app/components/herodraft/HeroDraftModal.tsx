@@ -1239,9 +1239,9 @@ export function HeroDraftModal({
                   <span>{connectionError || 'Reconnecting...'}</span>
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="xs"
                     onClick={reconnect}
-                    className="h-6 px-2 text-xs hover:bg-destructive"
+                    className="hover:bg-destructive"
                     data-testid="herodraft-reconnect-inline-btn"
                   >
                     Retry

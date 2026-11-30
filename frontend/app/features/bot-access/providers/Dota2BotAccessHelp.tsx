@@ -27,11 +27,7 @@ export function Dota2BotAccessHelp({
         league list afterwards. Valve can take a while to report a new admin.
       </p>
       {adminsUrl && isAllowedExternalLink(adminsUrl) ? (
-        <PrimaryButton
-          asChild
-          size="sm"
-          className="min-h-11 self-start sm:min-h-8"
-        >
+        <PrimaryButton asChild size="sm" className="self-start">
           <a
             href={adminsUrl}
             target="_blank"

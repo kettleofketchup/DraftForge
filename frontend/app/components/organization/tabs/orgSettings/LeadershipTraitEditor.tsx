@@ -34,8 +34,6 @@ const log = getLogger('LeadershipTraitEditor');
 
 type TraitRow = TraitForm['traits'][number];
 
-const ICON_BUTTON = 'size-11 sm:size-9';
-
 /** Replaces the baseline and the current rows in one step, so `isDirty` compares the two. */
 function rebase(
   form: UseFormReturn<TraitForm>,
@@ -230,7 +228,6 @@ export function LeadershipTraitEditor({
                   <SecondaryButton
                     type="button"
                     size="icon"
-                    className={ICON_BUTTON}
                     aria-label={`Move ${name} up`}
                     data-testid={`${testId}-up`}
                     disabled={index === 0}
@@ -241,7 +238,6 @@ export function LeadershipTraitEditor({
                   <SecondaryButton
                     type="button"
                     size="icon"
-                    className={ICON_BUTTON}
                     aria-label={`Move ${name} down`}
                     data-testid={`${testId}-down`}
                     disabled={index === fields.length - 1}
@@ -252,7 +248,6 @@ export function LeadershipTraitEditor({
                   <SecondaryButton
                     type="button"
                     size="icon"
-                    className={ICON_BUTTON}
                     aria-label={`Delete ${name}`}
                     data-testid={`${testId}-delete`}
                     disabled={deleteTrait.isPending}
@@ -296,7 +291,6 @@ export function LeadershipTraitEditor({
           </div>
           <SecondaryButton
             type="button"
-            className="min-h-11 sm:min-h-9"
             data-testid="leadership-trait-add"
             disabled={newLabel.trim() === ''}
             onClick={addTrait}

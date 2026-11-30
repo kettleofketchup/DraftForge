@@ -38,11 +38,15 @@ const primaryTextStroke =
 const brandExtras = `${brandGlowLift} ${brandLabelOnGradient} ${brandGradientDisabled}`;
 
 const PrimaryButton = React.forwardRef<HTMLButtonElement, PrimaryButtonProps>(
-  ({ color, className, children, depth = true, ...props }, ref) => {
+  (
+    { color, className, children, depth = true, touch = true, ...props },
+    ref,
+  ) => {
     const isBrand = !color;
     return (
       <Button
         ref={ref}
+        touch={touch}
         className={cn(
           depth && buttonLift,
           depth && buttonDisabled,
