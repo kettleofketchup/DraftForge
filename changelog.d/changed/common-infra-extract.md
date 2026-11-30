@@ -1,0 +1,1 @@
+- Shared raw Redis client and key-prefix helpers now live in `common`, with unchanged client settings, Redis keys and runtime behavior. No database migration or Redis reset is needed.
