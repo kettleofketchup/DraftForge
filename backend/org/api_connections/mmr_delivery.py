@@ -12,6 +12,7 @@ from org.models import OrgApiConnection, OrgApiMmrDelivery, OrgMmrSyncState
 LOOP_WINDOW = timedelta(minutes=10)
 LOOP_LIMIT = 10
 UNSENT_STATES = ("pending", "retry", "paused")
+SUPERSEDED_IN_FLIGHT = "superseded"
 
 
 def _loop_suspected(connection: OrgApiConnection, state: OrgMmrSyncState) -> bool:
@@ -86,6 +87,28 @@ def supersede_unsent(
         lease_token=None,
         lease_expires_at=None,
         updated_at=now,
+    )
+
+
+def supersede_origin_deliveries(state: OrgMmrSyncState, origin_id: int) -> None:
+    now = timezone.now()
+    older = OrgApiMmrDelivery.objects.filter(
+        connection_id=origin_id,
+        org_user_id=state.org_user_id,
+        game_type=state.game_type,
+        revision__lt=state.revision,
+    )
+    older.filter(state__in=UNSENT_STATES).update(
+        state="superseded",
+        last_reason="superseded",
+        lease_token=None,
+        lease_expires_at=None,
+        updated_at=now,
+    )
+    # The request is already out; keep its lease so ordering holds, and let
+    # finalization settle it as superseded instead of retrying or pausing.
+    older.filter(state="in_flight").update(
+        last_reason=SUPERSEDED_IN_FLIGHT, updated_at=now
     )
 
 

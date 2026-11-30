@@ -2,7 +2,10 @@ from datetime import datetime
 
 from django.db import connection
 
-from org.api_connections.mmr_delivery import enqueue_mmr_delivery
+from org.api_connections.mmr_delivery import (
+    enqueue_mmr_delivery,
+    supersede_origin_deliveries,
+)
 from org.api_connections.mutations import MmrMutationContext, deferred_identity_members
 from org.models import (
     OrgApiConnection,
@@ -100,6 +103,8 @@ def record_mmr_change(
         },
     )
     if value != previous_value or identity_changed:
+        if origin_id is not None:
+            supersede_origin_deliveries(state, origin_id)
         if deferred is not None:
             deferred.add(org_user.pk)
             return state.revision
