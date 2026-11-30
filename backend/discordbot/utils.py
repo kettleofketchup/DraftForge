@@ -245,7 +245,7 @@ def _log_discord_message(
         if resp and resp.ok:
             return resp.json().get("id")
         if attempt == 0:
-            _time.sleep(1)  # Brief retry delay
+            _time.sleep(1)
 
     log.error(
         "message_log_failed",

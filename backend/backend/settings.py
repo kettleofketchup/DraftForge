@@ -308,7 +308,7 @@ SOCIAL_AUTH_PIPELINE = (
 # Database
 # https://docs.djangoproject.com/en/1.10/ref/settings/#databases
 
-db_name = "prod.db.sqlite3"  # Default to prod
+db_name = "prod.db.sqlite3"
 match os.environ.get("NODE_ENV", "").lower():
     case "dev":
         db_name = "dev.db.sqlite3"
