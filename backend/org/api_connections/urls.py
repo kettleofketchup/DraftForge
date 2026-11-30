@@ -1,6 +1,6 @@
 from django.urls import path
 
-from org.api_connections import views
+from org.api_connections import dm_views, views
 
 urlpatterns = [
     path("", views.connections, name="org-api-connections"),
@@ -32,6 +32,16 @@ urlpatterns = [
         views.connection_key,
         {"action": "revoke"},
         name="org-api-connection-revoke",
+    ),
+    path(
+        "<int:connection_id>/dm-deliveries/",
+        dm_views.connection_dm_deliveries,
+        name="org-api-connection-dm-deliveries",
+    ),
+    path(
+        "<int:connection_id>/dm-deliveries/resume/",
+        dm_views.connection_dm_delivery_resume,
+        name="org-api-connection-dm-deliveries-resume",
     ),
     path(
         "<int:connection_id>/deliveries/",
