@@ -159,7 +159,7 @@ class LeagueUser(models.Model):
 class LeagueLog(models.Model):
     """Audit log for league admin team changes."""
 
-    ACTION_CHOICES = LEAGUE_LOG_ACTION_CHOICES
+    ACTION_CHOICES: list[tuple[str, str]] = LEAGUE_LOG_ACTION_CHOICES
 
     league = models.ForeignKey(
         "league.League",
