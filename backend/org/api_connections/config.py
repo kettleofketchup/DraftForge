@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from common.safe_http.origin import canonical_origin
+from org.api_connections.consent import revoke_consents
 from org.api_connections.crypto import seal_credential
 from org.api_connections.schemas import (
     ConnectionConfigError,
@@ -151,9 +152,25 @@ def apply_config_patch(
             )
         ):
             updates["outbound_authorizer"] = actor
+        origin_changed = old_origin != new_origin
+        credential_changed = (
+            config.outbound_auth != current.outbound_auth
+            or replacement is not None
+            or bool(
+                current.outbound_credential_ciphertext
+                and updates.get("outbound_credential_ciphertext") == ""
+            )
+        )
+        if origin_changed or credential_changed:
+            updates["outbound_generation"] = current.outbound_generation + 1
         if not OrgApiConnection.objects.filter(
             pk=current.pk, config_version=expected_version
         ).update(**updates):
             raise ConnectionConfigError("configuration_changed")
         current.refresh_from_db()
+        if origin_changed or credential_changed:
+            revoke_consents(
+                current,
+                reason="origin_changed" if origin_changed else "credential_changed",
+            )
         return current

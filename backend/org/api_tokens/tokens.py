@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from app.models import CustomUser
+from org.api_connections.consent import revoke_consents
 from org.api_connections.promotion_stream import (
     PromotionStreamError,
     holds_promotion_grants,
@@ -168,6 +169,13 @@ def revoke_token(token: OrgApiToken, actor: CustomUser) -> OrgApiToken:
         token.revoked_at = timezone.now()
         token.revoked_by = actor
         token.save(update_fields=["revoked_at", "revoked_by"])
+        if token.connection_id is not None:
+            revoke_consents(
+                token.connection,
+                reason="key_revoked",
+                destination_only=True,
+                token=token,
+            )
         OrgLog.objects.create(
             organization_id=token.organization_id,
             actor=actor,

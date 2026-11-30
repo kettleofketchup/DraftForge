@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from app.models import CustomUser
+from org.api_connections.consent import consent_is_valid, consent_state
 from org.api_tokens.tokens import issue_token
 from org.models import (
     Organization,
@@ -81,6 +82,20 @@ class ConsentDeletionTests(TestCase):
         self.assertIsNone(
             OrgApiConsentChallenge.objects.get(connection=connection).requested_by
         )
+
+    def test_deleted_token_cannot_keep_consent_alive(self) -> None:
+        connection, token = self.make_history(self.owner)
+        connection.outbound_base_url = "https://example.com"
+        connection.save(update_fields=["outbound_base_url"])
+        OrgApiDestinationConsent.objects.filter(connection=connection).update(
+            origin="https://example.com:443"
+        )
+        self.assertTrue(consent_is_valid(connection, "mmr_pull"))
+        token.delete()
+        self.assertFalse(consent_is_valid(connection, "mmr_pull"))
+        state = consent_state(connection)
+        self.assertEqual(state.capabilities.mmr_pull.reason, "key_revoked")
+        self.assertEqual(state.capabilities.mmr_pull.state, "revoked")
 
     def test_org_deletion_removes_consent_history(self) -> None:
         connection, _token = self.make_history(self.owner)

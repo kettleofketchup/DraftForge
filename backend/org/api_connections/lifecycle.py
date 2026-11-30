@@ -7,6 +7,8 @@ from rest_framework.exceptions import APIException
 
 from app.models import CustomUser
 from org.api_connections.audit import audit_connection
+from org.api_connections.consent import revoke_consents
+from org.api_connections.consent_types import RevocationReason
 from org.api_tokens.operations import entitlements_for, parse_operations
 from org.api_tokens.tokens import (
     PREFIX_BYTES,
@@ -43,10 +45,23 @@ def invalidate_work(connection: OrgApiConnection) -> None:
     )
 
 
-def revoke_connection_keys(connection: OrgApiConnection, *, actor: CustomUser) -> None:
+def revoke_connection_keys(
+    connection: OrgApiConnection,
+    *,
+    actor: CustomUser,
+    reason: RevocationReason = "key_revoked",
+) -> None:
     OrgApiToken.objects.filter(connection=connection, revoked_at__isnull=True).update(
         revoked_at=timezone.now(), revoked_by=actor
     )
+    revoke_consents(connection, reason=reason, destination_only=True)
+
+
+def clear_outbound_binding(
+    connection: OrgApiConnection, *, reason: RevocationReason = "credential_changed"
+) -> None:
+    connection.outbound_generation += 1
+    revoke_consents(connection, reason=reason)
 
 
 def issue_connection_key(
@@ -90,7 +105,7 @@ def issue_connection_key(
                 raise ConnectionConflict(
                     "grant_confirmation_required", operations=operations
                 )
-        revoke_connection_keys(current, actor=actor)
+        revoke_connection_keys(current, actor=actor, reason="key_rotated")
         while True:
             prefix = secrets.token_hex(PREFIX_BYTES)
             if not OrgApiToken.objects.filter(prefix=prefix).exists():
@@ -176,9 +191,11 @@ def handle_credential_owner_loss(
                 connection.next_due_at = None
                 connection.last_error_code = "authority_lost"
                 connection.config_version += 1
+                clear_outbound_binding(connection)
                 invalidate_work(connection)
             connection.key_version += 1
             connection.save()
+            revoke_consents(connection, reason="key_revoked", destination_only=True)
             audit_connection(
                 connection,
                 actor=user,
@@ -216,6 +233,7 @@ def disable_orphaned_outbound(connection_id: int) -> None:
         connection.next_due_at = None
         connection.last_error_code = "authority_lost"
         connection.config_version += 1
+        clear_outbound_binding(connection)
         connection.save()
         invalidate_work(connection)
         audit_connection(

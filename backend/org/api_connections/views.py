@@ -28,6 +28,7 @@ from org.api_connections.config import (
 )
 from org.api_connections.crypto import CredentialError
 from org.api_connections.lifecycle import (
+    clear_outbound_binding,
     invalidate_work,
     issue_connection_key,
     revoke_connection_keys,
@@ -292,6 +293,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
                     )
                     current.outbound_credential_set_at = current.next_due_at = None
                     current.config_version += 1
+                    clear_outbound_binding(current)
                     current.updated_by = request.user
                     current.save()
                     revoke_connection_keys(current, actor=request.user)
