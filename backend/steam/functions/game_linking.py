@@ -165,7 +165,7 @@ def _pinned_side_steam_ids(game: Game) -> dict[int, set[int]] | None:
 
 
 def _get_game_player_steam_ids(game: Game) -> set[int]:
-    """Get set of steam_ids for players in both teams of a game."""
+    """Steam IDs of both sides: the pinned lineup's when locked, else live rosters."""
     pinned = _pinned_side_steam_ids(game)
     if pinned is not None:
         return set().union(*pinned.values())
@@ -286,7 +286,7 @@ def _link_game_to_match(game: Game, match: Match) -> None:
     Updates:
     - game.gameid = match.match_id
     - game.winning_team = determined from match.radiant_win and player positions
-    - game.status = "completed"
+    - game.status = "completed" (with winning_team, only when a winner is determined)
 
     A pending game without a lineup lock is pinned first, so the winner is
     mapped against the recorded lineup rather than a later roster.

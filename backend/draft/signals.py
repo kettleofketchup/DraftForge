@@ -225,7 +225,7 @@ def reset_herodraft_on_team_change(
         # Clear roll-aftermath choices — leaving these set would make
         # do_submit_choice reject the new captains with "already chosen"
         # even though the draft is back at WAITING_FOR_CAPTAINS. Matches
-        # what reset_draft does in draft/views/hero.py.
+        # reset_herodraft in draft/services/hero_reset.py.
         dt.is_first_pick = None
         dt.is_radiant = None
         dt.reserve_time_remaining = reserve_ms
