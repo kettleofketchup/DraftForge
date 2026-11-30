@@ -1,10 +1,17 @@
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from uuid import UUID
 
+from django.test import SimpleTestCase
+from pydantic import ValidationError
+
+from org.api_connections.dm_delivery import build_dm_payload
 from org.api_connections.serializers import ConnectionSerializer
-from org.api_connections.types import MmrPullConfig, MmrPushConfig
+from org.api_connections.types import DmDeliveryPayload, MmrPullConfig, MmrPushConfig
 from org.models import OrgApiConnection, OrgApiMmrDelivery
 from org.tests.test_api_tokens import ApiTokenBase
 
@@ -104,3 +111,120 @@ class ConnectionWireFixtureTests(ApiTokenBase):
         if os.environ.get("DF_UPDATE_WIRE_FIXTURE"):
             WIRE_FIXTURE.write_text(text, encoding="utf-8")
         self.assertEqual(json.loads(WIRE_FIXTURE.read_text(encoding="utf-8")), wire)
+
+
+class DmDeliveryWireTests(SimpleTestCase):
+    def test_each_deliverable_kind_wire_contract(self) -> None:
+        delivery_id = UUID("6f1c3ac2-5e38-4d4f-b2b4-c826fc6e2c31")
+        connection = SimpleNamespace(organization_id=12)
+        org_user = SimpleNamespace(pk=4411)
+        common = {
+            "type": None,
+            "id": None,
+            "event_id": None,
+            "tournament_id": None,
+            "lobby_id": None,
+            "game_id": None,
+            "draft_id": None,
+            "herodraft_id": None,
+            "discord_event_id": None,
+            "activity": None,
+            "side": None,
+            "signup_result": None,
+        }
+        cases = {
+            "tournament_draft_link": {
+                "type": "tournament",
+                "id": 77,
+                "tournament_id": 77,
+                "draft_id": 8001,
+                "activity": True,
+            },
+            "tournament_herodraft_link": {
+                "type": "tournament",
+                "id": 77,
+                "tournament_id": 77,
+                "game_id": 501,
+                "herodraft_id": 9001,
+                "activity": False,
+            },
+            "lobby_info": {
+                "type": "game_lobby",
+                "id": 33,
+                "lobby_id": 33,
+                "side": "dire",
+            },
+            "signup_reminder": {
+                "type": "event",
+                "id": 44,
+                "event_id": 44,
+                "discord_event_id": 55,
+            },
+            "signup_confirmation": {
+                "type": "event",
+                "id": 44,
+                "event_id": 44,
+                "signup_result": "tentative",
+            },
+        }
+        for kind, subject_values in cases.items():
+            with self.subTest(kind=kind):
+                subject = {**common, **subject_values}
+                outcome = SimpleNamespace(
+                    pk=1,
+                    dm_id=98123,
+                    sequence=2,
+                    status="sent",
+                    attempt=0,
+                    recorded_at=datetime(2026, 11, 30, 18, 2, 12, tzinfo=timezone.utc),
+                    verified_organization_id=12,
+                    verified_recipient_id=7,
+                    snapshot={
+                        "kind": kind,
+                        "status": "sent",
+                        "attempt": 0,
+                        "created_at": "2026-11-30T12:02:11-06:00",
+                        "sent_at": "2026-11-30T18:02:12+00:00",
+                        "finished_at": "2026-11-30T18:02:12.500000+00:00",
+                        "error_code": None,
+                        "has_components": True,
+                        "discord_user_id": "123456789012345678",
+                        "subject": subject,
+                    },
+                )
+                payload = build_dm_payload(
+                    outcome,
+                    connection=connection,
+                    org_user=org_user,
+                    delivery_id=delivery_id,
+                ).model_dump(mode="json")
+                self.assertEqual(
+                    payload,
+                    {
+                        "type": "discord_dm",
+                        "schema_version": 1,
+                        "delivery_id": "6f1c3ac2-5e38-4d4f-b2b4-c826fc6e2c31",
+                        "organization_id": 12,
+                        "dm": {
+                            "ledger_id": 98123,
+                            "sequence": 2,
+                            "attempt": 0,
+                            "kind": kind,
+                            "status": "sent",
+                            "created_at": "2026-11-30T18:02:11Z",
+                            "sent_at": "2026-11-30T18:02:12Z",
+                            "finished_at": "2026-11-30T18:02:12.500000Z",
+                            "error_code": None,
+                            "has_components": True,
+                        },
+                        "recipient": {
+                            "org_user_id": 4411,
+                            "discord_id": "123456789012345678",
+                        },
+                        "subject": subject,
+                    },
+                )
+
+    def test_payload_rejects_extra_and_free_text_error_code(self) -> None:
+        with self.assertRaises(ValidationError):
+            DmDeliveryPayload.model_validate({"type": "discord_dm", "extra": True})

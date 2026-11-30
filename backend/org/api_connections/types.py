@@ -1,11 +1,13 @@
 import re
 from dataclasses import dataclass
-from typing import Annotated, Literal, NoReturn, Self
+from datetime import datetime, timezone
+from typing import Annotated, Literal, NoReturn, Protocol, Self
 from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -259,6 +261,111 @@ ALL_DELIVERABLE: tuple[DeliverableKind, ...] = (
     "tournament_herodraft_link",
     "lobby_info",
 )
+
+
+class DmOutcomeRecord(Protocol):
+    pk: int
+    dm_id: int
+    sequence: int
+    status: str
+    attempt: int
+    recorded_at: datetime
+    verified_organization_id: int | None
+    verified_recipient_id: int | None
+    snapshot: dict[str, JsonValue]
+
+
+DmTerminalStatus = Literal[
+    "sent",
+    "unknown",
+    "failed",
+    "skipped_test_mode",
+    "skipped_no_discord",
+    "skipped_disabled",
+]
+UtcTimestamp = Annotated[
+    AwareDatetime, AfterValidator(lambda value: value.astimezone(timezone.utc))
+]
+
+
+class DmWireRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+
+class DmDeliveryDm(DmWireRecord):
+    ledger_id: Annotated[int, Field(strict=True, gt=0)]
+    sequence: Annotated[int, Field(strict=True, ge=0)]
+    attempt: Annotated[int, Field(strict=True, ge=0)]
+    kind: DeliverableKind
+    status: DmTerminalStatus
+    created_at: UtcTimestamp
+    sent_at: UtcTimestamp | None
+    finished_at: UtcTimestamp | None
+    error_code: Annotated[int, Field(strict=True)] | None
+    has_components: Annotated[bool, Field(strict=True)]
+
+
+class DmDeliveryRecipient(DmWireRecord):
+    org_user_id: Annotated[int, Field(strict=True, gt=0)]
+    discord_id: Annotated[str, StringConstraints(min_length=1)]
+
+
+class DmDeliverySubject(DmWireRecord):
+    type: Literal["event", "tournament", "game_lobby"]
+    id: Annotated[int, Field(strict=True, gt=0)]
+    event_id: Annotated[int, Field(strict=True, gt=0)] | None
+    tournament_id: Annotated[int, Field(strict=True, gt=0)] | None
+    game_id: Annotated[int, Field(strict=True, gt=0)] | None
+    lobby_id: Annotated[int, Field(strict=True, gt=0)] | None
+    draft_id: Annotated[int, Field(strict=True, gt=0)] | None
+    herodraft_id: Annotated[int, Field(strict=True, gt=0)] | None
+    discord_event_id: Annotated[int, Field(strict=True, gt=0)] | None
+    activity: Annotated[bool, Field(strict=True)] | None
+    side: Literal["radiant", "dire"] | None
+    signup_result: (
+        Literal["signed_up", "tentative", "declined", "screenshot_saved"] | None
+    )
+
+
+class DmDeliveryPayload(DmWireRecord):
+    type: Literal["discord_dm"] = "discord_dm"
+    schema_version: Literal[1] = 1
+    delivery_id: UUID
+    organization_id: Annotated[int, Field(strict=True, gt=0)]
+    dm: DmDeliveryDm
+    recipient: DmDeliveryRecipient
+    subject: DmDeliverySubject
+
+    @model_validator(mode="after")
+    def _subject_matches_kind(self) -> Self:
+        subject_type, fields = DM_SUBJECT_FIELDS[self.dm.kind]
+        subject = self.subject
+        id_field = {"event": "event_id", "tournament": "tournament_id"}.get(
+            subject_type, "lobby_id"
+        )
+        unused = set(DmDeliverySubject.model_fields) - {"type", "id", *fields}
+        if (
+            subject.type != subject_type
+            or getattr(subject, id_field) != subject.id
+            or any(getattr(subject, name) is not None for name in unused)
+        ):
+            raise ValueError("DM subject does not match kind")
+        return self
+
+
+DM_SUBJECT_FIELDS: dict[str, tuple[str, frozenset[str]]] = {
+    "tournament_draft_link": (
+        "tournament",
+        frozenset({"tournament_id", "game_id", "draft_id", "activity"}),
+    ),
+    "tournament_herodraft_link": (
+        "tournament",
+        frozenset({"tournament_id", "game_id", "herodraft_id", "activity"}),
+    ),
+    "lobby_info": ("game_lobby", frozenset({"lobby_id", "side"})),
+    "signup_reminder": ("event", frozenset({"event_id", "discord_event_id"})),
+    "signup_confirmation": ("event", frozenset({"event_id", "signup_result"})),
+}
 
 
 def _org_only_path(path: str) -> str:
