@@ -65,7 +65,7 @@ def _roster_guard(request: Request, org: Organization) -> Response | None:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def add_org_admin(request: Request, org_id: int) -> Response:
-    """Add an admin to an organization. Requires owner or admin access."""
+    """Add an org admin; requires admin access, subject to the roster guard."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -97,7 +97,6 @@ def add_org_admin(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Don't add owner as admin
     if org.owner_id == user.pk:
         return Response(
             {"error": "Owner cannot be added as admin"},
@@ -122,7 +121,7 @@ def add_org_admin(request: Request, org_id: int) -> Response:
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
-    """Remove an admin from an organization. Requires owner access."""
+    """Remove an org admin; requires owner or superuser, subject to the roster guard."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -131,7 +130,6 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Only owner or superuser can remove admins
     if not (is_org_owner(request.user, org) or request.user.is_superuser):
         return Response(
             {"error": "Only owner can remove admins"},
@@ -165,7 +163,7 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def add_org_staff(request: Request, org_id: int) -> Response:
-    """Add staff to an organization. Requires owner or admin access."""
+    """Add org staff; requires admin access, subject to the roster guard."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -215,7 +213,7 @@ def add_org_staff(request: Request, org_id: int) -> Response:
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def remove_org_staff(request: Request, org_id: int, user_id: int) -> Response:
-    """Remove staff from an organization. Requires owner or admin access."""
+    """Remove org staff; requires admin access, subject to the roster guard."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -257,7 +255,7 @@ def remove_org_staff(request: Request, org_id: int, user_id: int) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def transfer_org_ownership(request: Request, org_id: int) -> Response:
-    """Transfer organization ownership. Requires owner or superuser access."""
+    """Transfer org ownership; requires owner or superuser, subject to the roster guard."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -266,7 +264,6 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Only owner or superuser can transfer ownership
     if not (is_org_owner(request.user, org) or request.user.is_superuser):
         return Response(
             {"error": "Only owner or site admin can transfer ownership"},
@@ -290,7 +287,7 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # New owner must be an admin (or current owner can transfer to anyone)
+    # Only superusers may transfer ownership to a non-admin.
     if (
         not org.admins.filter(pk=new_owner.pk).exists()
         and not request.user.is_superuser
@@ -309,7 +306,6 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
     org.admins.remove(new_owner)
     enqueue_on_commit([org.pk], "ownership_transferred")
 
-    # Add old owner as admin (if they existed)
     if old_owner:
         org.admins.add(old_owner)
         enqueue_on_commit([org.pk], "ownership_transferred")

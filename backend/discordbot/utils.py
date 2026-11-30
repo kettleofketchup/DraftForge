@@ -137,7 +137,6 @@ def _rate_limited_request(
 
 
 def _get_headers() -> dict[str, str]:
-    """Get authorization headers for Discord API."""
     return {
         "Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}",
         "Content-Type": "application/json",
@@ -284,15 +283,7 @@ def sync_send_embed(
 
 
 def sync_send_templated_embed(template: EventTemplate) -> JSONDict | None:
-    """
-    Send an embed using an EventTemplate.
-
-    Args:
-        template: EventTemplate instance
-
-    Returns:
-        dict: API response or None on error
-    """
+    """Send an EventTemplate embed; return the API response dict or None on error."""
     embed = event_announcement_embed(template)
     return sync_send_embed(
         channel_id=template.channel_id,

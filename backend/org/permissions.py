@@ -25,7 +25,6 @@ def is_org_owner(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
     return organization.owner_id == user.pk
@@ -44,7 +43,6 @@ def has_org_admin_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute (e.g., ProfileClaimRequest)
     organization = getattr(obj, "organization", obj)
 
     return (
@@ -56,7 +54,7 @@ def has_org_admin_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
 
 
 def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
-    """Check if user has staff access to org (owner, admin, or staff).
+    """Check for site-admin, org owner, org admin or org staff access.
 
     Args:
         user: The user to check
@@ -65,7 +63,6 @@ def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
     return (
@@ -246,7 +243,7 @@ def can_view_org_members_from_payload(
 
 
 class IsOrgOwner(permissions.BasePermission):
-    """Permission check for organization owner access."""
+    """Org owner or superuser access."""
 
     def has_permission(self, request: Request, view: object) -> bool:
         """Allow authenticated users to proceed to object-level check."""
@@ -257,7 +254,7 @@ class IsOrgOwner(permissions.BasePermission):
 
 
 class IsOrgAdmin(permissions.BasePermission):
-    """Permission check for organization admin access."""
+    """Site admin, org owner or org admin access."""
 
     def has_permission(self, request: Request, view: object) -> bool:
         """Allow authenticated users to proceed to object-level check."""
@@ -268,7 +265,7 @@ class IsOrgAdmin(permissions.BasePermission):
 
 
 class IsOrgStaff(permissions.BasePermission):
-    """Permission check for organization staff access (includes admins)."""
+    """Site admin, org owner, org admin or org staff access."""
 
     def has_permission(self, request: Request, view: object) -> bool:
         """Allow authenticated users to proceed to object-level check."""
