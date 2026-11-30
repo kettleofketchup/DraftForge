@@ -9,6 +9,7 @@ from django.utils import timezone
 from org.models import (
     Organization,
     OrgApiConnection,
+    OrgApiDmDelivery,
     OrgApiMmrDelivery,
     OrgApiMmrPullTarget,
     OrgApiSyncRun,
@@ -97,6 +98,7 @@ def outbound_busy(
     *,
     exclude_run: UUID | None = None,
     exclude_delivery: int | None = None,
+    exclude_dm_delivery: int | None = None,
 ) -> int:
     runs = OrgApiSyncRun.objects.filter(
         organization_id=organization_id,
@@ -115,7 +117,14 @@ def outbound_busy(
         connection__isnull=False,
         lease_expires_at__gt=now,
     )
-    return runs.count() + deliveries.count() + promotions.count()
+    dm_deliveries = OrgApiDmDelivery.objects.filter(
+        connection__organization_id=organization_id,
+        state=OrgApiDmDelivery.State.IN_FLIGHT,
+        lease_expires_at__gt=now,
+    ).exclude(pk=exclude_dm_delivery)
+    return (
+        runs.count() + deliveries.count() + promotions.count() + dm_deliveries.count()
+    )
 
 
 def run_summary(run: OrgApiSyncRun) -> dict[str, Any]:
