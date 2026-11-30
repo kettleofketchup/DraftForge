@@ -25,6 +25,59 @@ class MovedSlice:
 
 
 @dataclass(frozen=True)
+class RetiredPaths:
+    name: str
+    retired_modules: frozenset[str]
+    homes: dict[str, tuple[str, ...]]
+
+
+EVENTS_SIGNUPS = RetiredPaths(
+    name="events-signups",
+    retired_modules=frozenset(
+        {
+            "events.services",
+            "events.ledger",
+            "events.line",
+            "events.line_backfill",
+            "events.overrides",
+            "events.admission",
+            "events.capacity",
+            "events.history",
+            "events.merge",
+            "events.signup_window",
+        }
+    ),
+    homes={
+        "events.services": (
+            "events.signups.requirements",
+            "events.signups.input",
+            "events.signups.recording",
+            "events.signups.reread",
+            "events.signups.lifecycle",
+            "events.signups.waitlist",
+            "events.signups.reinstate",
+            "events.signups.void",
+            "events.signups.registration",
+            "events.roster",
+            "events.tournament_sync",
+            "events.event_lifecycle",
+            "events.lobby_password",
+            "events.repeater",
+        ),
+        "events.ledger": ("events.signups.ledger",),
+        "events.line": ("events.signups.line",),
+        "events.line_backfill": ("events.signups.line_backfill",),
+        "events.overrides": ("events.signups.overrides",),
+        "events.admission": ("events.signups.admission",),
+        "events.capacity": ("events.signups.capacity",),
+        "events.history": ("events.signups.history",),
+        "events.merge": ("events.signups.merge",),
+        "events.signup_window": ("events.signups.window",),
+    },
+)
+
+
+@dataclass(frozen=True)
 class BackEdge:
     names: frozenset[str]
     reason: str
@@ -1576,6 +1629,79 @@ def _retired_module_present(base: Path, module: str) -> bool:
     return rel.with_suffix(".py").exists() or (rel.is_dir() and any(rel.rglob("*.py")))
 
 
+RETIRED_PATHS: tuple[RetiredPaths, ...] = (EVENTS_SIGNUPS,)
+
+FIXTURE_RETIRED = RetiredPaths(
+    name="fixture-retired",
+    retired_modules=frozenset({"fixture_old"}),
+    homes={"fixture_old": ("fixture_new",)},
+)
+
+
+def find_retired_path_violations(
+    source: str, path: str, records: tuple[RetiredPaths, ...] = RETIRED_PATHS
+) -> list[str]:
+    tree = ast.parse(source, filename=path)
+    found: list[str] = []
+    for r in records:
+        for module, name, line, _type_checking in _imported(tree, path):
+            full = f"{module}.{name}" if name else module
+            hit = next(
+                (
+                    m
+                    for m in sorted(r.retired_modules)
+                    if _within(module, m) or _within(full, m)
+                ),
+                None,
+            )
+            if hit:
+                found.append(f"{path}:{line}: [{r.name}] imports retired module {hit}")
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                continue
+            hit = next(
+                (m for m in sorted(r.retired_modules) if _within(node.value, m)), None
+            )
+            if hit:
+                found.append(
+                    f"{path}:{node.lineno}: [{r.name}] string names retired module "
+                    f"{hit}: {node.value!r}"
+                )
+    return found
+
+
+def find_present_retired_paths(
+    records: tuple[RetiredPaths, ...], base: Path
+) -> list[str]:
+    return [
+        f"[{r.name}] retired module {module} still exists"
+        for r in records
+        for module in sorted(r.retired_modules)
+        if _retired_module_present(base, module)
+    ]
+
+
+def _module_file_exists(base: Path, module: str) -> bool:
+    rel = base / Path(*module.split("."))
+    return rel.with_suffix(".py").is_file() or (rel / "__init__.py").is_file()
+
+
+def find_missing_retired_homes(
+    records: tuple[RetiredPaths, ...], base: Path
+) -> list[str]:
+    found: list[str] = []
+    for r in records:
+        for module in sorted(r.retired_modules - r.homes.keys()):
+            found.append(f"[{r.name}] retired module {module} has no homes entry")
+        for module, homes in sorted(r.homes.items()):
+            if not homes:
+                found.append(f"[{r.name}] retired module {module} lists no home")
+            for home in homes:
+                if not _module_file_exists(base, home):
+                    found.append(f"[{r.name}] home {home} of {module} does not exist")
+    return found
+
+
 class GuardSelfTests(SimpleTestCase):
     def test_retired_package_with_leftover_py_present(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1936,6 +2062,58 @@ class GuardSelfTests(SimpleTestCase):
             violations("def to_third_app() -> None: ...\n", "src/renamed.py"), []
         )
 
+    def retired_path_violations(self, source: str, path: str) -> list[str]:
+        return find_retired_path_violations(source, path, records=(FIXTURE_RETIRED,))
+
+    def test_retired_paths_flags_import(self) -> None:
+        for source in (
+            "from fixture_old import x\n",
+            "import fixture_old\n",
+            "from fixture_old.sub import x\n",
+        ):
+            with self.subTest(source=source):
+                found = self.retired_path_violations(source, "x.py")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("fixture_old", found[0])
+        self.assertEqual(
+            self.retired_path_violations("from fixture_new import x\n", "x.py"), []
+        )
+        self.assertEqual(
+            self.retired_path_violations("from fixture_older import x\n", "x.py"), []
+        )
+
+    def test_retired_paths_flags_patch_string(self) -> None:
+        found = self.retired_path_violations('patch("fixture_old.x")\n', "x.py")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("fixture_old", found[0])
+        self.assertEqual(
+            self.retired_path_violations('patch("fixture_new.x")\n', "x.py"), []
+        )
+        self.assertEqual(
+            self.retired_path_violations('log("fixture_old_event")\n', "x.py"), []
+        )
+
+    def test_retired_paths_flags_present_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "fixture_new.py").write_text("")
+            self.assertEqual(find_present_retired_paths((FIXTURE_RETIRED,), base), [])
+            (base / "fixture_old.py").write_text("")
+            found = find_present_retired_paths((FIXTURE_RETIRED,), base)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("fixture_old", found[0])
+
+    def test_retired_paths_flags_missing_home(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            found = find_missing_retired_homes((FIXTURE_RETIRED,), base)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("fixture_new", found[0])
+            package = base / "fixture_new"
+            package.mkdir()
+            (package / "__init__.py").write_text("")
+            self.assertEqual(find_missing_retired_homes((FIXTURE_RETIRED,), base), [])
+
 
 class AppBoundaryTests(SimpleTestCase):
     base: Path = settings.BASE_DIR_PATH
@@ -1988,6 +2166,18 @@ class AppBoundaryTests(SimpleTestCase):
             for module in s.retired_modules:
                 with self.subTest(module=module):
                     self.assertFalse(_retired_module_present(self.base, module))
+
+    def test_no_import_or_string_reaches_retired_events_path(self) -> None:
+        violations: list[str] = []
+        for file, rel in _python_files(self.base):
+            violations.extend(find_retired_path_violations(file.read_text(), rel))
+        self.assertEqual(violations, [])
+
+    def test_retired_events_modules_are_gone(self) -> None:
+        self.assertEqual(find_present_retired_paths(RETIRED_PATHS, self.base), [])
+
+    def test_events_signups_homes_exist(self) -> None:
+        self.assertEqual(find_missing_retired_homes(RETIRED_PATHS, self.base), [])
 
     def test_retired_module_defs_listed_in_moved(self) -> None:
         self.assertEqual(find_unlisted_retired_defs(MOVED_SLICES, self.base), [])

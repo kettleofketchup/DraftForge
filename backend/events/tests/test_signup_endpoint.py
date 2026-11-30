@@ -253,7 +253,7 @@ class SignupEndpointRollbackTests(TransactionTestCase):
         client = APIClient()
         client.force_authenticate(user)
 
-        # Patch where services.py imports it, so on_commit-registered callback hits the spy.
+        # The on_commit callback looks up the notifier on events.discord.
         with mock_patch("events.discord.notify_signup_changed") as spy:
             resp = client.post(
                 f"/api/events/{event.pk}/signup/",

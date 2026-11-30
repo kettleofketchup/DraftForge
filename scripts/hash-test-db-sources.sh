@@ -5,7 +5,7 @@
 #
 # Inputs: the populate code, every models file and migration, and each backend
 # module the populate code imports directly (it creates or shapes the rows),
-# plus the successors of the old events/services.py and events/ledger.py
+# plus the event lifecycle, tournament sync and signup write-path modules
 # (events/signups/*, roster, tournament_sync, event_lifecycle, lobby_password,
 # repeater), because populate drives the signup write path through them.
 # Not the transitive closure: that is most of the backend, so every PR would

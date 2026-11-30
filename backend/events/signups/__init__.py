@@ -12,6 +12,7 @@
 - merge: merging one user's signups into another's.
 - overrides: staff overrides and staff reasons.
 - recording: how a signup step is written to the ledger.
+- registration: whether a user plays in an event (lobby access).
 - reinstate: reinstating a removed signup (delegates to void when history allows).
 - reread: cache-bypassing reads before a locked signup step.
 - requirements: requirement checks and a new signup's starting status.
