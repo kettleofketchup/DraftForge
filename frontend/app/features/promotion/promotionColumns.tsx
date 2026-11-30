@@ -29,6 +29,10 @@ export const DEFAULT_PROMOTION_COLUMNS: readonly PromotionColumnId[] = [
   'actions',
 ];
 
+/** All org members has no activity window, so its table drops that column. */
+export const ALL_MEMBERS_PROMOTION_COLUMNS: readonly PromotionColumnId[] =
+  DEFAULT_PROMOTION_COLUMNS.filter((id) => id !== 'activity');
+
 export type ComposeMode = 'message' | 'record';
 
 /** Stable id for a row: the account pk, or the Discord id of a member without one. */
@@ -129,6 +133,7 @@ function activitySortValue(
   row: CandidateRow,
   source: CandidateSource,
 ): number | undefined {
+  if (source === 'all') return undefined;
   if (source === 'recent') return row.recent_count ?? undefined;
   const iso = source === 'active' ? row.last_active_at : row.discord_joined_at;
   const ms = iso ? new Date(iso).getTime() : NaN;
@@ -136,6 +141,7 @@ function activitySortValue(
 }
 
 const ACTIVITY_TITLE: Record<CandidateSource, string> = {
+  all: 'Activity',
   recent: 'Recent play',
   active: 'Last active',
   discord: 'Joined Discord',

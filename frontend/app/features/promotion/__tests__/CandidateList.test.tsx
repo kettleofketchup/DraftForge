@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -128,10 +134,62 @@ const lastFilters = (): CandidateFilters | undefined =>
   vi.mocked(getCandidates).mock.lastCall?.[2];
 
 describe('CandidateList', () => {
+  it('starts with All first and selected, with optional narrowing and no activity', async () => {
+    respond(() => [{ ...ranked, last_active_at: '2026-11-22T10:00:00Z' }]);
+    render(<Harness />, { wrapper: Wrapper });
+    await screen.findByTestId('promo-candidate-row-31');
+
+    const controls = within(screen.getByTestId('promo-source')).getAllByRole(
+      'radio',
+    );
+    expect(controls.map((control) => control.dataset.testid)).toEqual([
+      'promo-source-all',
+      'promo-source-recent',
+      'promo-source-active',
+      'promo-source-discord',
+    ]);
+    expect(controls[0]).toHaveAttribute('data-state', 'on');
+    expect(controls[0]).toHaveTextContent('All org members');
+    expect(controls[0]).toHaveTextContent('no activity cutoff');
+    expect(screen.getByTestId('promo-candidate-search')).toHaveValue('');
+    expect(screen.getByTestId('promo-candidate-search')).toHaveAttribute(
+      'placeholder',
+      expect.stringMatching(/optional/i),
+    );
+    expect(screen.getByTestId('promo-min-mmr')).toHaveValue(null);
+    expect(screen.getByTestId('promo-max-mmr')).toHaveValue(null);
+    for (const id of ['promo-hide-signed-up', 'promo-hide-messaged']) {
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'false');
+    }
+    for (const id of [
+      'promo-pool-n',
+      'promo-days',
+      'promo-active-filter-window',
+      'data-table-sort-activity',
+    ]) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId('promo-candidate-row-31')).not.toHaveTextContent(
+      /Played|Active|Joined Discord/,
+    );
+    expect(lastFilters()).toEqual(DEFAULT_CANDIDATE_FILTERS);
+  });
+
+  it('explains that All excludes members without linked Discord', async () => {
+    respond(() => []);
+    render(<Harness />, { wrapper: Wrapper });
+    expect(
+      await screen.findByTestId('promo-candidates-empty'),
+    ).toHaveTextContent(
+      'No organization members match. Members without a linked Discord account are not listed.',
+    );
+  });
+
   it('switches audience and shows the window for that audience', async () => {
     respond((f) => (f.source === 'discord' ? [newcomer] : []));
     render(<Harness />, { wrapper: Wrapper });
 
+    fireEvent.click(screen.getByTestId('promo-source-recent'));
     expect(await screen.findByTestId('promo-pool-n')).toBeInTheDocument();
     expect(screen.getByTestId('promo-source-recent')).toHaveAttribute(
       'data-state',
@@ -270,11 +328,11 @@ const localSend: LastMessaged = {
 };
 
 describe('CandidateList recorded contacts', () => {
-  it('asks the server to hide messaged players by default', async () => {
+  it('asks the server to include messaged players by default', async () => {
     vi.mocked(getCandidates).mockResolvedValue(candidatesResponse([]));
     render(<Harness />, { wrapper: Wrapper });
     await screen.findByTestId('promo-candidates-empty');
-    expect(lastFilters()).toMatchObject({ hideMessaged: true });
+    expect(lastFilters()).toMatchObject({ source: 'all', hideMessaged: false });
   });
 
   it('shows an imported contact as a read-only tick with messaging disabled and no undo', async () => {

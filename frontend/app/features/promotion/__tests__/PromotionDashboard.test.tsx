@@ -442,7 +442,7 @@ describe('PromotionDashboard recorded contacts', () => {
     expect(screen.queryByTestId('promo-message-dialog')).toBeNull();
   });
 
-  it('drops an open recipient who disappears from the hidden-messaged list after a refetch', async () => {
+  it('drops an open recipient who disappears from the candidate list after a refetch', async () => {
     vi.mocked(getCandidates).mockResolvedValue(
       candidatesResponse([candidate], { contact_sync: SYNC_CONFIGURED }),
     );
@@ -470,13 +470,10 @@ describe('PromotionDashboard recorded contacts', () => {
     );
     const qc = renderDashboard();
     await ready();
-    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
-    await waitFor(() =>
-      expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
-        hideMessaged: false,
-      }),
-    );
-    // Let the refetch settle so the click lands on the current row.
+    expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
+      source: 'all',
+      hideMessaged: false,
+    });
     await waitFor(() =>
       expect(screen.getByTestId('promo-candidate-count')).toHaveTextContent(
         /^1 player$/,
