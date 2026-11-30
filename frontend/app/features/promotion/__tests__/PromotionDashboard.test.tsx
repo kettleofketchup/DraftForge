@@ -442,12 +442,23 @@ describe('PromotionDashboard recorded contacts', () => {
     expect(screen.queryByTestId('promo-message-dialog')).toBeNull();
   });
 
-  it('drops an open recipient who disappears from the candidate list after a refetch', async () => {
+  it('drops an open recipient who disappears from the hidden-messaged list after a refetch', async () => {
     vi.mocked(getCandidates).mockResolvedValue(
       candidatesResponse([candidate], { contact_sync: SYNC_CONFIGURED }),
     );
     const qc = renderDashboard();
     await ready();
+    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
+        hideMessaged: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('promo-candidate-count')).toHaveTextContent(
+        /^1 player$/,
+      ),
+    );
     fireEvent.click(screen.getByTestId('promo-candidate-message-42'));
     expect(await screen.findByTestId('promo-message-text')).toBeInTheDocument();
 
@@ -462,6 +473,32 @@ describe('PromotionDashboard recorded contacts', () => {
       expect(screen.queryByTestId('promo-message-dialog')).toBeNull(),
     );
     expect(screen.getByTestId('promo-pick-player')).toBeInTheDocument();
+  });
+
+  it('keeps an open recipient after an unexplained disappearance when messaged players are visible', async () => {
+    vi.mocked(getCandidates).mockResolvedValue(
+      candidatesResponse([candidate], { contact_sync: SYNC_CONFIGURED }),
+    );
+    const qc = renderDashboard();
+    await ready();
+    expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
+      hideMessaged: false,
+    });
+    fireEvent.click(screen.getByTestId('promo-candidate-message-42'));
+    expect(await screen.findByTestId('promo-message-text')).toBeInTheDocument();
+
+    vi.mocked(getCandidates).mockResolvedValue(
+      candidatesResponse([], { contact_sync: SYNC_CONFIGURED }),
+    );
+    await act(async () => {
+      await qc.invalidateQueries();
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('promo-candidate-count')).toHaveTextContent(
+        /^0 players$/,
+      ),
+    );
+    expect(screen.getByTestId('promo-message-text')).toBeInTheDocument();
   });
 
   it('drops an open recipient whose refreshed row now has an external contact', async () => {
@@ -506,6 +543,17 @@ describe('PromotionDashboard recorded contacts', () => {
     });
     const qc = renderDashboard();
     await ready();
+    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
+        hideMessaged: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('promo-candidate-count')).toHaveTextContent(
+        /^1 player$/,
+      ),
+    );
     fireEvent.click(screen.getByTestId('promo-candidate-message-42'));
     await waitFor(() =>
       expect(screen.getByTestId('promo-message-text')).toHaveValue('Hey ana'),
