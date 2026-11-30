@@ -23,7 +23,11 @@ import {
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 
-import { postWithCsrf } from '../../fixtures/events';
+import {
+  CreatedEvents,
+  postWithCsrf,
+  tempEventName,
+} from '../../fixtures/events';
 import {
   closeAddUserModal,
   searchAndAddUser,
@@ -31,6 +35,7 @@ import {
 } from '../../helpers/add-user';
 
 let eventInfo: EventInfo;
+const created = new CreatedEvents();
 
 test.describe('Event Signup Management (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
@@ -42,6 +47,10 @@ test.describe('Event Signup Management (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await resetEventsData(context);
     await loginEventAdmin(context);
+  });
+
+  test.afterEach(async ({ browser }) => {
+    await created.flush(browser);
   });
 
   test('full signup lifecycle: bulk signup, deny, reinstate, promote from waitlist, approve', async ({
@@ -56,7 +65,7 @@ test.describe('Event Signup Management (@cicd)', () => {
       `${API_URL}/events/?open_signups=true`,
       {
         organization: eventInfo.orgPk,
-        name: 'Signup Lifecycle Test',
+        name: tempEventName('Signup Lifecycle Test'),
         description: 'Testing full signup management workflow',
         scheduled_at: new Date(Date.now() + 86400000).toISOString(),
         tournament_name: 'Lifecycle Tournament',
@@ -73,6 +82,7 @@ test.describe('Event Signup Management (@cicd)', () => {
     );
     expect(createResp.ok()).toBeTruthy();
     const event = await createResp.json();
+    created.add(event.id);
     const eventId = event.id;
 
     // =========================================================================

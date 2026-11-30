@@ -112,10 +112,9 @@ class DiscordEventDMAdmin(admin.ModelAdmin):
         "org_user",
         "dm_type",
         "delivered",
-        "responded",
         "created_at",
     ]
-    list_filter = ["dm_type", "delivered", "responded"]
+    list_filter = ["dm_type", "delivered"]
     readonly_fields = ["ledger_entry"]
 
 

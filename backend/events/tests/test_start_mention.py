@@ -6,8 +6,10 @@ from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 from rest_framework.test import APIClient
+from structlog.testing import capture_logs
 
 from app.models import CustomUser
+from discordbot.delivery_types import ClaimResult
 from discordbot.models import DiscordEventMsgSignup, DiscordMessageLog
 from events.constants import Commitment, SignupStatus, StartMentionScope
 from events.models import EventSignup
@@ -216,12 +218,36 @@ class SendStartMentionTaskTest(_DiscordTaskTestCase):
         self._add_signups(3)
         with (
             patch("events.tasks.check_message_log_exists", return_value=False),
-            patch("events.tasks.claim_discord_message_log", return_value=None),
+            patch(
+                "events.tasks.claim_discord_message_log_result",
+                return_value=ClaimResult("held"),
+            ),
         ):
             result = send_start_mention(self.event.pk)
 
         self.assertIn("lease held", result)
         self.assertEqual(self._posts(mock_req), [])
+
+    @patch("discordbot.utils._rate_limited_request")
+    def test_claim_unavailable_is_not_reported_as_lease_held(
+        self, mock_req: MagicMock
+    ) -> None:
+        self._add_signups(3)
+        with (
+            patch("events.tasks.check_message_log_exists", return_value=False),
+            patch(
+                "events.tasks.claim_discord_message_log_result",
+                return_value=ClaimResult("unavailable"),
+            ),
+            capture_logs() as logs,
+        ):
+            result = send_start_mention(self.event.pk)
+
+        self.assertIn("message log unavailable", result)
+        self.assertEqual(self._posts(mock_req), [])
+        entry = next(e for e in logs if e["event"] == "start_mention_lease_unavailable")
+        self.assertEqual(entry["log_level"], "warning")
+        self.assertEqual(entry["reason"], "lease_unavailable")
 
     @patch("discordbot.utils._rate_limited_request")
     def test_main_scope_skips_waitlist(self, mock_req: MagicMock) -> None:

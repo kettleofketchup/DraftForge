@@ -18,11 +18,19 @@ from scripts.slot_tests._helpers import (  # noqa: E402
 def _scrub_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for k in list(os.environ):
         if k.startswith(("DF_", "COMPOSE_")) or k in (
+            "CI",
             "GITHUB_ACTIONS",
             "RUNNER_TEMP",
             "GITHUB_WORKSPACE",
         ):
             monkeypatch.delenv(k)
+
+
+@pytest.fixture(autouse=True)
+def _systemd_user_dir(
+    _scrub_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DF_SYSTEMD_USER_DIR", str(tmp_path / "systemd-user"))
 
 
 @pytest.fixture(scope="session", autouse=True)

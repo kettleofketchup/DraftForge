@@ -16,8 +16,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from app.models import CustomUser
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from draft.models import (
     DraftTeam,
     HeroDraft,

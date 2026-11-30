@@ -56,10 +56,7 @@ from user.models import ProfileClaimRequest
 # An undo takes the event lock the import uses, then reads the event, and
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
-# (one SELECT). A close also caps the cleanup deadline of the event's DF team
-# voice channels (one UPDATE), and a reopen checks for any to reschedule (one
-# SELECT). An event write's response reads whether the org's Discord server
-# management is enabled for the viewer flags (one SELECT).
+# (one SELECT).
 CLOSE_ADMIN_COMPLETE_QUERIES = 47
 CLOSE_AUTO_CANCEL_QUERIES = 43
 CLOSE_ADMIN_CANCEL_QUERIES = 13
@@ -70,22 +67,28 @@ PATCH_UNRELATED_QUERIES = 16
 STAFF_PUT_QUERIES = 42
 STAFF_PUT_NOOP_QUERIES = 27
 STAFF_PUT_OPEN_QUERIES = 23
-# Connection ledgers add 10 queries to merge/delete: seven SET_NULL updates
-# (connection creator/updater/credential owner/authorizer, run requester,
-# adoption actor, token issuer) and three membership cascades (delivery SELECT,
-# pull-target DELETE, sync-state DELETE). Admin confirmation adds three ledger
-# SELECTs; admin deletion includes that confirmation cost. Discord server
-# management adds two SET_NULL updates (verifier, updater) to merge/delete, and
-# one SELECT per deleted user for the orgs whose DF-role sync it triggers; a
-# Discord merge also reads those orgs for both accounts (two SELECTs).
-MERGE_DISCORD_QUERIES = 250
-MERGE_CLAIM_QUERIES = 224
-DELETE_API_QUERIES = 139
-DELETE_ADMIN_QUERIES = 196
-DELETE_ADMIN_CONFIRM_QUERIES = 59
+# Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
+# seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
+# run requester, adoption actor, token issuer), and three membership cascades
+# (delivery SELECT, pull-target DELETE, sync-state DELETE). Admin confirmation
+# adds three ledger SELECTs; admin deletion includes that confirmation cost.
+# MMR locks add 10/15 to Discord/claim merges and two to account deletion.
+# Pre-locking revision counters reads tracked games (two SELECTs) when the
+# account is locked and again when deferred identity changes publish; deletion
+# also looks for MMR rows the user verified (one SELECT).
+# Team-state recording and the owned deletion collector add their owner checks and
+# team lookups: 11 to the Discord merge, 10 to the claim merge, 6 to each user
+# delete and to the promotion release.
+MERGE_DISCORD_QUERIES = 274
+MERGE_CLAIM_QUERIES = 253
+DELETE_API_QUERIES = 150
+DELETE_ADMIN_QUERIES = 206
+DELETE_ADMIN_CONFIRM_QUERIES = 58
 PROMO_SEND_QUERIES = 30
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 156
+PROMO_RELEASE_QUERIES = 167
+# Discord management adds one query to event writes; role-sync cleanup adds
+# five/three to Discord/claim merges and three to deletion and promotion release.
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

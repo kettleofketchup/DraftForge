@@ -14,7 +14,7 @@ all *args:
     #!/usr/bin/env bash
     set -euo pipefail
     {{just}} test::upd
-    # One group at a time: all four at once oversubscribes the CPU and measured slower.
+    # One group at a time: both at once oversubscribes the CPU and measured slower.
     summary=() fail=0 start=$SECONDS
     procs=()
     if [[ "${GITHUB_ACTIONS-}" != true && -z "${CI-}" ]]; then
@@ -28,7 +28,7 @@ all *args:
         summary+=("$(printf '%-17s %-4s %4ss' "$name" "$status" $((SECONDS - t)))")
     }
     run makemigrations makemigrations --check --dry-run
-    for group in app migrations-draft migrations-user rest; do
+    for group in app rest; do
         labels=$({{just}} ci::backend-test-labels "$group")
         # No labels would make `manage.py test` run everything, so skip the group as CI does
         [[ -n "$labels" ]] || { summary+=("$(printf '%-17s skip' "$group")"); continue; }

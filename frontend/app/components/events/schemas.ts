@@ -561,6 +561,7 @@ export const eventSignupSchema = z.object({
   signup_type: z.string(),
   status: z.string(),
   holds_seat: z.boolean().optional(),
+  can_void_withdrawal: z.boolean().optional(),
   unmet_requirements: z.array(z.string()).optional(),
   eligibility_reasons: z.array(eligibilityReasonSchema).optional(),
   can_verify_steam_account: z.boolean().optional(),
@@ -1175,9 +1176,6 @@ export const discordEventDMSchema = z.object({
   message_id: z.string(),
   sent_at: z.string().nullable(),
   delivered: z.boolean(),
-  responded: z.boolean(),
-  response_text: z.string(),
-  responded_at: z.string().nullable(),
   created_at: z.string(),
 });
 

@@ -17,7 +17,7 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from common.utils import isTestEnvironment
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent
 from draft.serializers.hero import HeroDraftSerializer
@@ -124,7 +124,6 @@ def force_herodraft_timeout(request, draft_pk):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Import and call the timeout handler
     try:
         auto_random_pick(draft, current_round.draft_team)
     except Exception as e:
@@ -133,7 +132,6 @@ def force_herodraft_timeout(request, draft_pk):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-    # Refresh and broadcast the state update to WebSocket clients
     draft.refresh_from_db()
     broadcast_herodraft_state(draft, "round_timeout")
 
@@ -159,14 +157,11 @@ def reset_herodraft(request, draft_pk):
     """
     draft = get_object_or_404(HeroDraft, pk=draft_pk)
 
-    # Delete all rounds
     draft.rounds.all().delete()
 
-    # Delete all events
     draft.events.all().delete()
     reset_draft_chat(draft)
 
-    # Reset draft state
     draft.state = "waiting_for_captains"
     draft.roll_winner = None
     reserve = draft.snapshot_timer_options(
@@ -174,7 +169,6 @@ def reset_herodraft(request, draft_pk):
     )
     draft.save()
 
-    # Reset draft teams
     for draft_team in draft.draft_teams.all():
         draft_team.is_ready = False
         draft_team.is_connected = False
@@ -205,7 +199,6 @@ def reset_herodraft(request, draft_pk):
             error=str(e),
         )
 
-    # Log reset event
     HeroDraftEvent.objects.create(
         draft=draft,
         event_type="draft_reset",
@@ -301,7 +294,6 @@ def get_herodraft_by_key(request, key: str):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Find the tournament
     try:
         tournament = Tournament.objects.get(name=config["tournament_name"])
     except Tournament.DoesNotExist:
@@ -312,24 +304,20 @@ def get_herodraft_by_key(request, key: str):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Find the game
     game_filter = {
         "tournament": tournament,
         "round": config["round"],
         "bracket_type": config["bracket_type"],
     }
 
-    # Add position filter if specified (for specific game lookup)
     if "position" in config:
         game_filter["position"] = config["position"]
 
-    # If specific teams are required, find game with those teams
     if "teams" in config:
         team_names = config["teams"]
         teams = Team.objects.filter(tournament=tournament, name__in=team_names)
         if teams.count() >= 2:
             team_list = list(teams)
-            # Find game where these teams are radiant/dire
             game = Game.objects.filter(
                 **game_filter,
                 radiant_team__in=team_list,
@@ -348,7 +336,6 @@ def get_herodraft_by_key(request, key: str):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Check if game has both teams with captains
     if not game.radiant_team or not game.dire_team:
         return Response(
             {"error": "Game must have both radiant and dire teams"},
@@ -361,7 +348,6 @@ def get_herodraft_by_key(request, key: str):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Get or create the HeroDraft
     if hasattr(game, "herodraft"):
         draft = game.herodraft
     else:
@@ -369,21 +355,17 @@ def get_herodraft_by_key(request, key: str):
             game=game,
             state=config["initial_state"],
         )
-        # Create draft teams
         DraftTeam.objects.create(draft=draft, tournament_team=game.radiant_team)
         DraftTeam.objects.create(draft=draft, tournament_team=game.dire_team)
 
-    # Set up the draft to the requested initial state
     _setup_draft_state(draft, config["initial_state"])
 
-    # Prefetch for serialization
     draft = HeroDraft.objects.prefetch_related(
         "draft_teams__tournament_team__captain",
         "draft_teams__tournament_team__members",
         "rounds",
     ).get(pk=draft.pk)
 
-    # Return with extra fields for test setup
     data = HeroDraftSerializer(draft).data
 
     # Add game and tournament info for URL construction
@@ -424,7 +406,6 @@ def _setup_draft_state(draft: HeroDraft, target_state: str) -> None:
 
     This resets the draft and configures it to the specified state.
     """
-    # Reset to clean state first
     draft.rounds.all().delete()
     draft.events.all().delete()
     reset_draft_chat(draft)
@@ -434,7 +415,6 @@ def _setup_draft_state(draft: HeroDraft, target_state: str) -> None:
     draft.is_manual_pause = False
     draft.save()
 
-    # Reset draft teams
     for dt in draft.draft_teams.all():
         dt.is_ready = False
         dt.is_connected = False

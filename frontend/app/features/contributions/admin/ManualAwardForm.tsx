@@ -32,6 +32,7 @@ import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import type { OrgFeatureAccess } from '~/features/org-features';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { useOrgStore } from '~/store/orgStore';
@@ -91,6 +92,7 @@ export function ManualAwardForm({
   const [member, setMember] = useState<SearchedUser | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSession, setPickerSession] = useState(0);
+  const pickerOpener = useDialogOpener(pickerOpen);
   const create = useCreateManualAward(orgId, access);
   const update = useUpdateManualAward(orgId, access);
   const isEdit = entry != null;
@@ -204,6 +206,7 @@ export function ManualAwardForm({
                 <FormControl>
                   <SecondaryButton
                     type="button"
+                    {...pickerOpener()}
                     onClick={openPicker}
                     disabled={pending}
                     className="w-full justify-between sm:w-80"

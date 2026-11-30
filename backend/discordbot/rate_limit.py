@@ -1,7 +1,7 @@
 """Global Discord REST token bucket, shared by utils and the celery-safe clients.
 
 Keep imports limited to `redis`, `requests`, `time`, `django.conf.settings`,
-`app.redis_keys` and `telemetry.logging`.
+`common.redis_keys` and `telemetry.logging`.
 """
 
 import time as _time
@@ -10,7 +10,7 @@ import redis as _redis
 import requests
 from django.conf import settings
 
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

@@ -9,10 +9,11 @@ import datetime
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
 from django.http import Http404
 from django.utils import timezone
 
@@ -67,6 +68,7 @@ from events.discord.preview_schema import (
     Mentions,
     NewEventContext,
     NewRepeaterContext,
+    OrgDefaultsContext,
     PreviewContext,
     PreviewDestination,
     PreviewKind,
@@ -91,6 +93,7 @@ from events.models import (
     Event,
     EventRepeater,
     OrgEventDefaults,
+    SignupLedgerEntry,
     normalize_event_fields,
 )
 from events.schemas import EventSignupSchema
@@ -119,6 +122,7 @@ log = get_logger(__name__)
 BUILDER_ERRORS: tuple[type[Exception], ...] = (
     ValueError,
     TypeError,
+    OverflowError,
     ZoneInfoNotFoundError,
 )
 
@@ -134,6 +138,11 @@ SCHEDULED_EVENT_KEPT_FIELDS: tuple[str, ...] = (
     "scheduled_end_time",
     "entity_metadata",
 )
+SAMPLE_EVENT_NAME = "Example event"
+SAMPLE_EVENT_LEAD = timedelta(days=7)
+SAMPLE_CONFIG_REASONS: frozenset[GateCode] = frozenset(
+    {"toggle_off", "no_channel", "no_signup_channel", "no_discord_server"}
+)
 OPEN_STATES: tuple[EventState, ...] = (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL)
 WEEKDAY_FREQUENCIES: tuple[str, ...] = (
     RepeatFrequency.WEEKLY,
@@ -148,6 +157,7 @@ class _Source:
     discord_state: DiscordEventStateSchema
     saved: bool
     series_pending: bool = False
+    sample: bool = False
     notes: list[NoteCode] = field(default_factory=list)
     note_args: dict[str, str] = field(default_factory=dict)
 
@@ -652,6 +662,29 @@ def _series_one_off_source(
     return _unsaved_source(event)
 
 
+def _org_defaults_source(
+    context: OrgDefaultsContext, values: dict[str, Any], user: CustomUser
+) -> _Source:
+    organization = _load_organization(context.organization_id)
+    _authorize(user, organization)
+    validated = _validated_values(values)
+    validated.pop("scheduled_at", None)
+    validated.pop("ends_at", None)
+    event = Event(organization=organization, created_by=user)
+    for attr, value in validated.items():
+        setattr(event, attr, value)
+    if not (event.name or "").strip():
+        event.name = SAMPLE_EVENT_NAME
+    start = timezone.now() + SAMPLE_EVENT_LEAD
+    event.scheduled_at = start.replace(minute=0, second=0, microsecond=0)
+    event.tournament_date = event.scheduled_at
+    apply_signup_open_policy(event, timezone.now())
+    event.state = initial_state_for_new_event(False)
+    source = _unsaved_source(event, sample=True)
+    source.notes = ["sample_event"]
+    return source
+
+
 def _schedule_complete(repeater: EventRepeater) -> bool:
     if not (repeater.frequency and repeater.time_of_day and repeater.starts_at):
         return False
@@ -680,6 +713,69 @@ def _first_new_occurrence(
     for occurrence in _occurrence_window(repeater, today):
         if occurrence not in taken:
             return occurrence
+    return None
+
+
+def _taken_occurrences(
+    repeater: EventRepeater, kept: set[datetime.datetime] | None
+) -> tuple[set[datetime.datetime], dict[datetime.datetime, int]]:
+    taken: set[datetime.datetime] = set()
+    survivors: dict[datetime.datetime, int] = {}
+    if repeater.pk is None:
+        return taken, survivors
+    rows = Event.objects.nocache().filter(event_repeater_id=repeater.pk)
+    if kept is None:
+        return set(rows.values_list("scheduled_at", flat=True)), survivors
+    rows = rows.annotate(
+        has_ledger=Exists(SignupLedgerEntry.objects.filter(event_id=OuterRef("pk")))
+    )
+    for pk, scheduled_at, state, off_schedule, has_ledger in rows.values_list(
+        "pk", "scheduled_at", "state", "is_off_schedule", "has_ledger"
+    ):
+        doomed = (
+            state == EventState.UPCOMING
+            and not off_schedule
+            and scheduled_at not in kept
+        )
+        if not doomed:
+            taken.add(scheduled_at)
+        elif has_ledger:
+            survivors[scheduled_at] = pk
+    return taken, survivors
+
+
+SERIES_LOOKAHEAD_DAYS: int = 400
+
+
+@dataclass
+class _Ahead:
+    occurrence: datetime.datetime
+    generates_on: datetime.date
+    survivor_pk: int | None = None
+
+
+def _next_occurrence_past_horizon(
+    repeater: EventRepeater,
+    today: datetime.date,
+    kept: set[datetime.datetime] | None,
+) -> _Ahead | Literal["ended"] | None:
+    taken, survivors = _taken_occurrences(repeater, kept)
+    ahead = timedelta(days=repeater.generate_days_ahead)
+    last_day = max(today + ahead, repeater.starts_at) + timedelta(
+        days=SERIES_LOOKAHEAD_DAYS
+    )
+    day = max(today + timedelta(days=1), repeater.starts_at - ahead)
+    while day <= last_day:
+        if repeater.ends_at and day > repeater.ends_at:
+            return "ended"
+        for occurrence in _get_next_occurrences(repeater, day, day + ahead):
+            if occurrence in survivors:
+                return _Ahead(occurrence, day, survivors[occurrence])
+            if occurrence not in taken:
+                return _Ahead(occurrence, day)
+        day += timedelta(days=1)
+    if repeater.ends_at and repeater.ends_at <= last_day:
+        return "ended"
     return None
 
 
@@ -777,7 +873,40 @@ def _series_source(
     elif not generates.would_send:
         return _Early(status="ok", gate=generates)
     else:
-        return _Early(status="needs_input", missing=["schedule"])
+        ahead = _next_occurrence_past_horizon(repeater, today, kept)
+        if not isinstance(ahead, _Ahead):
+            if ahead is None:
+                log.warning(
+                    "discord_preview_no_free_occurrence",
+                    system="events",
+                    subsystem="discord_preview",
+                    repeater_id=repeater.pk,
+                )
+            return _Early(status="ok", gate=GateResult(False, ["series_ended"]))
+        survivor = (
+            with_signup_counts(
+                Event.objects.nocache()
+                .select_related("organization")
+                .filter(pk=ahead.survivor_pk)
+            ).first()
+            if ahead.survivor_pk is not None
+            else None
+        )
+        if survivor is not None:
+            source = _existing_series_source(
+                repeater, survivor, policy_changed, realign
+            )
+        else:
+            source = _unsaved_source(
+                _synthesized_event(repeater, ahead.occurrence),
+                series_pending=repeater.pk is None,
+            )
+            source.notes = ["next_event_not_generated_yet"]
+            source.note_args.update(
+                next_occurrence_at=ahead.occurrence.isoformat(),
+                generates_on=ahead.generates_on.isoformat(),
+                generate_days_ahead=str(repeater.generate_days_ahead),
+            )
     if not generates.would_send:
         source.notes.append("existing_event_still_posts")
         source.note_args["series_gate"] = generates.reasons[0]
@@ -853,15 +982,16 @@ def _resolve(
         return _repeater_source(context, values, user)
     if isinstance(context, NewRepeaterContext):
         return _new_repeater_source(context, values, user)
-    organization = _load_organization(context.organization_id)
-    _authorize(user, organization)
-    return _Early(status="unavailable")
+    return _org_defaults_source(context, values, user)
 
 
-def _series_gate(gate: GateResult, source: _Source) -> GateResult:
-    if not source.series_pending:
+def _source_gate(gate: GateResult, source: _Source) -> GateResult:
+    if source.sample:
+        reasons = [r for r in gate.reasons if r in SAMPLE_CONFIG_REASONS]
+    elif source.series_pending:
+        reasons = [r for r in gate.reasons if r != "not_a_series"]
+    else:
         return gate
-    reasons = [r for r in gate.reasons if r != "not_a_series"]
     return GateResult(would_send=not reasons, reasons=reasons)
 
 
@@ -871,7 +1001,7 @@ def _response(
     destination = (
         PreviewDestination(**asdict(built.destination)) if built.destination else None
     )
-    gate = _series_gate(built.gate, source)
+    gate = _source_gate(built.gate, source)
     return DiscordPreviewResponse(
         kind=kind,
         status="ok",

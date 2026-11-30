@@ -41,6 +41,11 @@ def _reference_relations() -> list[models.ForeignObjectRel]:
         if isinstance(rel, models.ForeignObjectRel)
         and (rel.one_to_many or rel.one_to_one)
         and not rel.related_model._meta.auto_created
+        and rel.related_model
+        not in {
+            Team._meta.get_field(field).remote_field.through
+            for field in ("members", "dropin_members", "left_members", "league_users")
+        }
         and rel.on_delete in _COUNTED_ON_DELETE
         and _key(rel) not in _EXCLUDED_KEYS
     ]

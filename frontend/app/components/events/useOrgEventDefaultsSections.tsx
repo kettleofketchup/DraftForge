@@ -438,6 +438,7 @@ function defaultsContent({
         control={form.control}
         isRepeater={false}
         organizationId={organizationId}
+        previewContext={{ type: 'org_defaults', organizationId }}
         showSignupReminder
       />,
     ),

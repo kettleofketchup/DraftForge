@@ -51,6 +51,7 @@ import {
   updateEvent as updateEventAPI,
   updateEventRepeater as updateEventRepeaterAPI,
   updateOrgEventDefaults,
+  voidWithdrawal as voidWithdrawalAPI,
 } from '~/components/api/api';
 import type {
   EventListItem,
@@ -518,6 +519,10 @@ export interface SignupActionVars {
   reason?: string;
 }
 
+export interface VoidWithdrawalVars extends SignupActionVars {
+  acknowledged_codes?: string[];
+}
+
 export interface AdminAddVars {
   userId: number;
   reason?: string;
@@ -601,6 +606,13 @@ export function useSignupActionMutations(eventId: number) {
     reinstate: useMutation(
       options('reinstate', ({ id, reason }: SignupActionVars) =>
         reinstateSignupAPI(id, reason),
+      ),
+    ),
+    voidWithdrawal: useMutation(
+      options(
+        'void_withdrawal',
+        ({ id, reason, acknowledged_codes }: VoidWithdrawalVars) =>
+          voidWithdrawalAPI(id, { reason, acknowledged_codes }),
       ),
     ),
     adminAdd: useMutation({

@@ -49,6 +49,7 @@ DISCORD_ACTIVITY_ENABLED = env_bool("DISCORD_ACTIVITY_ENABLED")
 READY_CHECK_AUTOMATIC_LIVE = env_bool("READY_CHECK_AUTOMATIC_LIVE")
 DFLOGO_EMOJI_ID = os.environ.get("DFLOGO_EMOJI_ID")
 SITE_URL = os.environ.get("SITE_URL", "https://localhost")
+ORG_API_CREDENTIAL_KEYS = os.environ.get("ORG_API_CREDENTIAL_KEYS", "")
 
 # Internal service auth — celery workers and Discord bot call Django via HTTP
 INTERNAL_SERVICE_TOKEN = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
@@ -56,6 +57,12 @@ INTERNAL_SERVICE_TOKEN = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
 _raw_ips = os.environ.get("INTERNAL_SERVICE_ALLOWED_IPS", "")
 INTERNAL_SERVICE_ALLOWED_IPS = [
     ip.strip() for ip in _raw_ips.split(",") if ip.strip()
+] or None
+# Comma-separated IP/CIDR list of reverse proxies whose X-Forwarded-For is read
+# (empty = use defaults: localhost + Docker/pod networks)
+_raw_proxies = os.environ.get("INTERNAL_SERVICE_TRUSTED_PROXIES", "")
+INTERNAL_SERVICE_TRUSTED_PROXIES = [
+    ip.strip() for ip in _raw_proxies.split(",") if ip.strip()
 ] or None
 
 # dota_lobby integration (lobby app). Off unless DOTA_LOBBY_ENABLED is set.
@@ -104,6 +111,10 @@ SECRET_KEY_FALLBACKS = env_list("DJANGO_SECRET_KEY_FALLBACKS")
 NODE_ENV = "dev"
 TEST = env_bool("TEST")
 RELEASE = env_bool("RELEASE")
+# Scheduled org API connection pulls; test stacks skip them unless enabled.
+ORG_API_SCHEDULED_PULLS = env_bool(
+    "ORG_API_SCHEDULED_PULLS", default=not TEST or RELEASE
+)
 DEBUG = env_bool("DEBUG")
 
 # Concurrent test runs share one Redis and number their drafts from 1, so each
@@ -160,7 +171,6 @@ INSTALLED_APPS = [
     "rest_framework",
     "django_jinja",
     "corsheaders",
-    "joke.apps.JokeConfig",
     "bracket.apps.BracketConfig",
     "user.apps.UserConfig",
     "cacheops",
@@ -298,7 +308,7 @@ SOCIAL_AUTH_PIPELINE = (
 # Database
 # https://docs.djangoproject.com/en/1.10/ref/settings/#databases
 
-db_name = "prod.db.sqlite3"  # Default to prod
+db_name = "prod.db.sqlite3"
 match os.environ.get("NODE_ENV", "").lower():
     case "dev":
         db_name = "dev.db.sqlite3"
@@ -327,7 +337,7 @@ if sqlite_path := os.environ.get("SQLITE_PATH"):
 
 IN_DOCKER = is_docker()
 REDIS_HOST = resolve_redis_host(in_docker=IN_DOCKER)
-# Prefix for raw Redis keys (app.redis_keys) when deployments share one Redis.
+# Prefix for raw Redis keys (common.redis_keys) when deployments share one Redis.
 REDIS_KEY_SCOPE: str = os.environ.get("REDIS_KEY_SCOPE", "")
 # Discord signup-post debounce and lock (config/signup_post.py), shared with
 # config/settings_celery.py. Off under the test runner unless a test opts in.

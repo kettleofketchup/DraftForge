@@ -33,9 +33,12 @@ from league.mmr import merge_user_league_memberships
 from league.models import LeagueUser
 from org.accounts import (
     delete_counts,
+    lock_account_memberships,
     merge_member_dependents,
     repoint_org_attribution,
 )
+from org.api_connections.identity import batch_identity_changes
+from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.discord_management_hooks import enqueue_on_commit, managed_org_ids_for_user
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
@@ -45,6 +48,10 @@ from org.models import OrgUser
 from org.promotion.services import demote_colliding_earning_sends
 from org.standing import api as standing
 from telemetry.logging import get_logger
+from tournament.services.team_state_recording import (
+    team_ids_for_people,
+    team_state_change,
+)
 from user.models import PositionsModel
 
 logger = get_logger(__name__)
@@ -187,7 +194,15 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
     # All-or-nothing: a failure mid-loop must not leave a half-merged state
     # (some relations moved, both accounts still alive). (select_for_update is
     # a no-op on this project's SQLite, so atomicity is what guards us here.)
-    with transaction.atomic():
+    with (
+        team_state_change(
+            lambda: team_ids_for_people([keep.pk, drop.pk]),
+            reason="Discord account merge",
+        ),
+        batch_identity_changes(),
+    ):
+        lock_account_memberships([drop, keep])
+        handle_credential_owner_loss(drop)
         keep_org_users = {
             ou.organization_id: ou for ou in OrgUser.objects.filter(user=keep)
         }

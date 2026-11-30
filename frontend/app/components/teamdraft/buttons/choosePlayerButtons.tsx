@@ -7,6 +7,7 @@ import { PrimaryButton } from '~/components/ui/buttons';
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
+import { useDialogOpener } from '~/hooks/useDialogOpener';
 import type { UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
 import {
@@ -37,6 +38,7 @@ export const ChoosePlayerButton: React.FC<{
   const location = useLocation();
 
   const [showConfirm, setShowConfirm] = useState(false);
+  const confirmOpener = useDialogOpener(showConfirm);
 
   // Check if current user is logged in
   const isLoggedIn = currentUser?.pk != null;
@@ -143,6 +145,7 @@ export const ChoosePlayerButton: React.FC<{
         size="sm"
         className="text-xs px-2"
         data-testid="pickPlayerButton"
+        {...confirmOpener()}
         onClick={() => setShowConfirm(true)}
       >
         Pick

@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from events.models import Event, ReadyCheck
 from events.ready_check_constants import ReadyCheckEntryState
 from events.tests.test_voice_presence import (

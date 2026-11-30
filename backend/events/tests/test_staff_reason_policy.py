@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from app.redis_client import set_client_for_tests
+from common.redis_client import set_client_for_tests
 from events import ledger
 from events.constants import (
     ActorRole,
@@ -255,7 +255,7 @@ class StaffSignupActionsReasonTest(StaffReasonPolicyTestBase):
         self.assertEqual(reinstated.status_code, 200, reinstated.content)
         entry = self.last_entry(signup)
         assert entry is not None
-        self.assertEqual(entry.action, SignupAction.REINSTATED)
+        self.assertEqual(entry.action, SignupAction.VOIDED_WITHDRAWAL)
         self.assertEqual(entry.actor_role, ActorRole.MEMBER)
         assert entry.after is not None
         self.assertIs(entry.after["extra"]["staff_power"], True)

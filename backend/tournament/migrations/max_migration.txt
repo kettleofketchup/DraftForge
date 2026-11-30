@@ -1,1 +1,1 @@
-0003_game_scheduled_status_to_pending
+0006_tournament_deletion_base_manager
