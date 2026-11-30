@@ -974,9 +974,8 @@ def _withdraw(signup: EventSignup, *, by_member: bool) -> str:
     signup.save(update_fields=["status", "waitlist_position", "updated_at"])
     standing.on_signup_withdrawn(signup, prior_status=prior_status, by_member=by_member)
     _roster_remove_if_left(signup)
-    # Log on commit, not on entry — same reason as signup_created in process_rsvp:
-    # callers may roll back the outer transaction, in which case the cancellation
-    # never persisted.
+    # Log on commit, not entry: outer rollback would undo the cancellation,
+    # as with signup_created in process_rsvp.
     transaction.on_commit(
         lambda: log.info(
             "signup_cancelled",
@@ -2430,8 +2429,7 @@ def sync_future_events(
                     continue
                 teardown_event(locked)
 
-        # Generate any missing occurrences. The existing helper handles
-        # the "row already exists" check via its pre-insert filter.
+        # Insert missing occurrences; its pre-insert filter skips existing rows.
         generate_events_for_repeater(repeater)
     elif realign_schedule:
         logger.info(
