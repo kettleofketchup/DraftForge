@@ -18,6 +18,7 @@ import {
   getDiscordJob,
   getServerManagement,
   getTeamChannels,
+  getTournamentChannelContext,
   moveTeamMembers,
   removeCategory,
   serverManagementErrorOf,
@@ -176,4 +177,16 @@ describe('server management api', () => {
     get.mockResolvedValue({ data: { job_id: 'abc', state: 'weird' } });
     await expect(getDiscordJob('abc')).rejects.toBeInstanceOf(ZodError);
   });
+});
+
+it('reads the owning org from the tournament detail instead of the viewing event', async () => {
+  get.mockResolvedValue({ data: { organization_pk: 9, name: 'Cup' } });
+  await expect(getTournamentChannelContext(77)).resolves.toEqual({
+    organization_pk: 9,
+  });
+  expect(get).toHaveBeenCalledWith('/tournaments/77/');
+  get.mockResolvedValue({ data: { organization_pk: '9' } });
+  await expect(getTournamentChannelContext(77)).rejects.toBeInstanceOf(
+    ZodError,
+  );
 });

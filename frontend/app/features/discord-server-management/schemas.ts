@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ServerManagementConfig } from './api.generated';
 
 export * from './api.generated';
@@ -14,3 +15,11 @@ export type TeamChannelAction =
 
 export const ACTIVE_SYNC_STATES: readonly SyncState[] = ['queued', 'running'];
 export const TERMINAL_JOB_STATES = ['done', 'partial', 'failed'] as const;
+
+// backend/tournament/serializers/tournament.py TournamentSerializer (ownership projection).
+export const TournamentChannelContextSchema = z.object({
+  organization_pk: z.number().nullable(),
+});
+export type TournamentChannelContext = z.infer<
+  typeof TournamentChannelContextSchema
+>;

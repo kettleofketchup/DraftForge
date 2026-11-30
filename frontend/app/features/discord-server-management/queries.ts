@@ -20,6 +20,7 @@ import {
   getDiscordJob,
   getServerManagement,
   getTeamChannels,
+  getTournamentChannelContext,
   includeChannel,
   moveTeamMembers,
   removeCategory,
@@ -298,5 +299,13 @@ export function useDiscordJob(jobId: string | null): UseQueryResult<JobStatus> {
         ? JOB_FAST_POLL_MS
         : JOB_SLOW_POLL_MS;
     },
+  });
+}
+
+export function useTournamentChannelContext(tournamentId: number | null) {
+  return useQuery({
+    queryKey: serverManagementKeys.tournamentContext(tournamentId ?? -1),
+    queryFn: () => getTournamentChannelContext(tournamentId!),
+    enabled: tournamentId != null,
   });
 }

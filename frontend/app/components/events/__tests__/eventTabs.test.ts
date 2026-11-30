@@ -60,3 +60,14 @@ describe('resolveEventTab', () => {
     expect(resolveEventTab('discord', true)).toBe('discord');
   });
 });
+
+it('allows tournament channel managers into Discord without granting event history access', () => {
+  expect(eventTabOptions(false, COUNTS, true).map((o) => o.value)).toContain(
+    'discord',
+  );
+  expect(
+    eventTabOptions(false, COUNTS, true).map((o) => o.value),
+  ).not.toContain('history');
+  expect(resolveEventTab('discord', false, true)).toBe('discord');
+  expect(resolveEventTab('history', false, true)).toBe('details');
+});

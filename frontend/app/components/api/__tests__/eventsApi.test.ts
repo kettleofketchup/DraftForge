@@ -31,6 +31,8 @@ const staffUser = {
 };
 
 const listItem = {
+  discord_management_enabled: false,
+  can_manage_discord_channels: false,
   id: 12,
   organization: 3,
   organization_name: 'Test Org',
@@ -177,6 +179,50 @@ function httpError(status: number, data: unknown): AxiosError {
     response,
   );
 }
+
+describe('anonymous event Discord channel flags', () => {
+  it('defaults detail flags to false for a cached anonymous payload', async () => {
+    const {
+      discord_management_enabled: _enabled,
+      can_manage_discord_channels: _allowed,
+      ...cached
+    } = detail;
+    get.mockResolvedValue({
+      data: { ...cached, user_can_manage: false, manage_viewer_pk: null },
+    });
+    expect(await getEvent(12)).toMatchObject({
+      discord_management_enabled: false,
+      can_manage_discord_channels: false,
+    });
+  });
+  it('defaults list flags to false for a cached anonymous payload', async () => {
+    const {
+      discord_management_enabled: _enabled,
+      can_manage_discord_channels: _allowed,
+      ...cached
+    } = listItem;
+    get.mockResolvedValue({
+      data: [{ ...cached, user_can_manage: false, manage_viewer_pk: null }],
+    });
+    expect(await getEvents()).toEqual([
+      expect.objectContaining({
+        discord_management_enabled: false,
+        can_manage_discord_channels: false,
+      }),
+    ]);
+  });
+  it('preserves the server-derived flags in both detail and list payloads', async () => {
+    const flags = {
+      discord_management_enabled: true,
+      can_manage_discord_channels: true,
+    };
+    get
+      .mockResolvedValueOnce({ data: { ...detail, ...flags } })
+      .mockResolvedValueOnce({ data: [{ ...listItem, ...flags }] });
+    expect(await getEvent(12)).toMatchObject(flags);
+    expect(await getEvents()).toEqual([expect.objectContaining(flags)]);
+  });
+});
 
 describe('getEvents', () => {
   it('parses the slim list payload', async () => {

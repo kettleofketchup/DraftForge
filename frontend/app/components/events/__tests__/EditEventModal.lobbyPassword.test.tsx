@@ -187,6 +187,8 @@ const event: EventType = {
   contributions_awarded_at: null,
   user_can_manage_event_staff: false,
   user_is_event_operator: true,
+  discord_management_enabled: false,
+  can_manage_discord_channels: false,
 };
 
 const fixedEvent: EventType = { ...event, dota_lobby_password_mode: 'fixed' };

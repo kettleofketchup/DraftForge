@@ -7,6 +7,7 @@ import {
   ServerManagementErrorSchema,
   SyncQueuedSchema,
   TeamChannelsResponseSchema,
+  TournamentChannelContextSchema,
   type AddCategoryRequest,
   type ConfirmRequired,
   type CreateTeamChannelsRequest,
@@ -21,6 +22,7 @@ import {
   type SyncQueued,
   type TeamChannelScope,
   type TeamChannelsResponse,
+  type TournamentChannelContext,
   type UpdateCategoryRequest,
 } from './schemas';
 
@@ -213,4 +215,11 @@ export async function moveTeamMembers(
 export async function getDiscordJob(jobId: string): Promise<JobStatus> {
   const { data } = await api.get(`/discord/discord-jobs/${jobId}/`);
   return JobStatusSchema.parse(data);
+}
+
+export async function getTournamentChannelContext(
+  tournamentId: number,
+): Promise<TournamentChannelContext> {
+  const { data } = await api.get(`/tournaments/${tournamentId}/`);
+  return TournamentChannelContextSchema.parse(data);
 }

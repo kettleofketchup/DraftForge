@@ -513,6 +513,13 @@ describe('eventSchema user_is_event_operator', () => {
     roll_call_mode: 'manual',
   };
 
+  it('defaults Discord channel management flags on cached anonymous payloads', () => {
+    expect(eventSchema.parse(payload)).toMatchObject({
+      discord_management_enabled: false,
+      can_manage_discord_channels: false,
+    });
+  });
+
   it('defaults to false when the key is missing', () => {
     expect(eventSchema.parse(payload).user_is_event_operator).toBe(false);
   });

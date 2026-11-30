@@ -62,9 +62,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AddMemberPayload } from '~/components/api/api';
 import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { EventStateBadge } from '~/components/events';
-import { DiscordLogSection } from '~/components/events/DiscordLogSection';
 import { EditEventModal } from '~/components/events/EditEventModal';
 import { EventAdminActions } from '~/components/events/EventAdminActions';
+import { EventDiscordTab } from '~/components/events/EventDiscordTab';
 import { EventOpsNoticesSlot } from '~/components/events/EventOpsNoticesSlot';
 import { EventSignupModal } from '~/components/events/EventSignupModal';
 import { evaluateSignupGap } from '~/components/events/EventSignupModal/evaluateSignupGap';
@@ -212,6 +212,7 @@ export default function EventPage() {
   );
   // Permission check uses backend-derived flag (covers org staff AND league staff).
   const isAdmin = event?.user_can_manage ?? false;
+  const canManageDiscordChannels = event?.can_manage_discord_channels ?? false;
   const eventOrgAccess = useOrgFeatureAccess(eventOrg ?? undefined);
   const isEventOrgAdmin = useIsOrganizationAdmin(eventOrg);
   const isEventOrgStaff = useIsOrganizationStaff(eventOrg);
@@ -372,21 +373,28 @@ export default function EventPage() {
   // Mobile tab nav goes through usePageNav → centered navbar dropdown.
   const pageNavOptions = useMemo(
     () =>
-      eventTabOptions(isAdmin, {
-        active: activeSignups.length,
-        tentative: tentativeSignups.length,
-        waitlisted: waitlistedSignups.length,
-        removed: removedSignups.length,
-      }),
+      eventTabOptions(
+        isAdmin,
+        {
+          active: activeSignups.length,
+          tentative: tentativeSignups.length,
+          waitlisted: waitlistedSignups.length,
+          removed: removedSignups.length,
+        },
+        canManageDiscordChannels,
+      ),
     [
       isAdmin,
+      canManageDiscordChannels,
       activeSignups.length,
       tentativeSignups.length,
       waitlistedSignups.length,
       removedSignups.length,
     ],
   );
-  const shownTab = event ? resolveEventTab(activeTab, isAdmin) : activeTab;
+  const shownTab = event
+    ? resolveEventTab(activeTab, isAdmin, canManageDiscordChannels)
+    : activeTab;
   usePageNav(event ? pageNavOptions : null, shownTab, handleTabChange);
 
   const [historyFor, setHistoryFor] = useState<HistorySubject | null>(null);
@@ -658,7 +666,7 @@ export default function EventPage() {
                 Removed ({removedSignups.length})
               </TabsTrigger>
             )}
-            {isAdmin && (
+            {(isAdmin || canManageDiscordChannels) && (
               <TabsTrigger value="discord" data-testid="event-tab-discord">
                 Discord
               </TabsTrigger>
@@ -756,14 +764,13 @@ export default function EventPage() {
             />
           </TabsContent>
 
-          {isAdmin && (
+          {(isAdmin || canManageDiscordChannels) && (
             <TabsContent value="discord">
-              <DiscordLogSection
-                eventId={event.id}
+              <EventDiscordTab
+                event={event}
                 guildId={eventOrg?.discord_server_id ?? null}
                 canCheckPermissions={isAdmin && Boolean(eventOrg)}
                 isAdmin={isAdmin}
-                eventTimezone={event.timezone}
               />
             </TabsContent>
           )}

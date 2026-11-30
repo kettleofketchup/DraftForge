@@ -6,6 +6,7 @@ const ALL = ['discordServerManagement'] as const;
 
 export const serverManagementKeys = {
   all: ALL,
+  tournamentContext: (id: number) => [...ALL, 'tournamentContext', id] as const,
   configs: (orgId: number) => [...ALL, 'config', orgId] as const,
   config: (orgId: number, viewerPk: number) =>
     [...ALL, 'config', orgId, viewerPk] as const,

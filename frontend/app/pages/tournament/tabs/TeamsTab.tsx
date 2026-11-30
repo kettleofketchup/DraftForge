@@ -6,6 +6,9 @@ import { TeamCard } from '~/components/teamdraft/CompletedTeamDraftView';
 import { DraftModal } from '~/components/teamdraft/draftModal';
 import { CaptainSelectionModal } from '~/components/tournament/captains/captainSelectionModal';
 import { useSharedPopoverActions } from '~/components/ui/shared-popover-context';
+import { DiscordTeamChannelsPanel } from '~/features/discord-server-management/DiscordTeamChannelsPanel';
+import { useServerManagement } from '~/features/discord-server-management/queries';
+import { useTournamentViewer } from '~/features/tournament-viewer/queries';
 import { userMatchesQuery } from '~/lib/userSearch';
 
 import type { UserType } from '~/components/user/types';
@@ -14,11 +17,31 @@ import { hasErrors } from '~/pages/tournament/hasErrors';
 import { useUserStore } from '~/store/userStore';
 import { RandomizeTeamsModal } from './teams/randomTeamsModal';
 
+function TournamentDiscordChannels({
+  tournamentPk,
+  orgId,
+}: {
+  tournamentPk: number;
+  orgId: number;
+}) {
+  const { data: config } = useServerManagement(orgId, true);
+  const viewerIsOrgAdmin = config?.viewer.can_manage === true;
+  return (
+    <DiscordTeamChannelsPanel
+      scope={{ kind: 'tournament', id: tournamentPk }}
+      orgId={orgId}
+      viewerIsOrgAdmin={viewerIsOrgAdmin}
+    />
+  );
+}
+
 export const TeamsTab: React.FC = memo(() => {
   const tournament = useUserStore((state) => state.tournament);
   const [query, setQuery] = useState('');
   const canEdit = useCanEditCurrentTournament();
   const { openTeamModal } = useSharedPopoverActions();
+  const viewer = useTournamentViewer(tournament?.pk);
+  const channelOrgId = tournament?.organization_pk ?? null;
 
   // Memoize filtered teams to prevent recalculation on every render
   const filteredTeams = useMemo(() => {
@@ -62,6 +85,16 @@ export const TeamsTab: React.FC = memo(() => {
         onReview={openTeamModal}
       />
       {teamButtonsView()}
+      {viewer.data?.can_manage_discord_channels &&
+        tournament?.pk &&
+        channelOrgId != null && (
+          <div className="mb-4 w-full">
+            <TournamentDiscordChannels
+              tournamentPk={tournament.pk}
+              orgId={channelOrgId}
+            />
+          </div>
+        )}
       <div className="w-full">
         <SearchTeamsDropdown
           teams={tournament?.teams || []}
