@@ -239,7 +239,7 @@ class OrgUser(models.Model):
 class OrgLog(models.Model):
     """Audit log for organization admin team changes."""
 
-    ACTION_CHOICES = ORG_LOG_ACTION_CHOICES
+    ACTION_CHOICES: list[tuple[str, str]] = ORG_LOG_ACTION_CHOICES
 
     organization = models.ForeignKey(
         Organization,
