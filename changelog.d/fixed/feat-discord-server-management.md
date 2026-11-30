@@ -1,0 +1,2 @@
+- Discord permission checks on voice and stage channels no longer report Speak, Move Members, Mute Members, Deafen Members or other voice permissions as granted when the bot cannot Connect there.
+- Successful Discord installs clear the cached guild name and permission snapshots so settings recheck the newly connected or upgraded server.

@@ -72,7 +72,27 @@ These are effective permissions after the bot's roles, channel overwrites and im
 | `category_manage` | Server management only. Managed category: **View Channel**, **Manage Channels**, **Manage Roles / Permissions**, plus every permission the DF roles are given there. |
 | `voice_channel_manage` | Server management only. Lobby and each voice channel in a managed category: the `category_manage` set plus **Connect**. |
 
-The five server management actions are checked only by the organization's server management endpoint, never by event or public previews.
+The five server management actions are checked only by the organization's server management endpoint, never by event or public previews. See [Discord Server Management](../discord-server-management.md) for setup and remediation.
+
+### Server management role and channel checks
+
+The `org-management` scope checks guild permissions, role hierarchy and role shape,
+then the categories, lobbies and included child voice channels. The bot's highest role
+must be above the two DF roles even if the bot has Administrator. Integration-managed
+roles and roles carrying server-wide permission bits are not safe DF roles. Draft-role
+checks also identify overrides outside the managed categories; reconcile removes stray
+DF-role overrides for configured roles.
+
+A channel check includes the DF roles' requested permissions, limited by the category's
+authorized mask. Voice and stage channels with Connect denied lose dependent voice
+permissions (including Speak, Move Members, Mute Members and Deafen Members) in the
+effective calculation. Granting a guild permission alone does not establish child-channel
+access.
+
+Manage Permissions needs an explicit bot allow on each affected channel. The current
+non-Administrator channel-create check also rejects inherited Manage Permissions
+overrides; see the [known limitation](../discord-server-management.md#manage-permissions-and-channel-creation)
+before following that diagnostic.
 
 ### Role mentions
 
@@ -90,7 +110,7 @@ Successful snapshots are cached for at most **60 seconds**; errors for at most *
 
 **Recheck** requests fresh observations for the batch. Refresh is limited to **5 requests per minute per viewer**, with at most one upstream refresh per server per 10 seconds. Concurrent refreshes can share an observation without extending its age; throttled results disclose that state. Discord rate limits expose a retry delay rather than sleeping or testing by sending. A failed refresh replaces an earlier success with an unknown result, not stale green.
 
-Checks are bounded to 20 actions (the server management endpoint builds its own batch of up to 33: three server checks, each managed category and lobby, and the first 20 failing voice channels, with the rest counted on the category) and 25 role IDs per action, with a 15-second overall read budget and at most 5 seconds per read. Missing credentials, unavailable resources or budget exhaustion cannot verify an action.
+Checks are bounded to 20 actions (the server management endpoint builds its own batch of up to 33: three server checks, each managed category and lobby, and the first 20 failing voice channels; category summaries aggregate edit/Manage Permissions blockers, but do not count every child failing only on missing bits) and 25 role IDs per action, with a 15-second overall read budget and at most 5 seconds per read. Missing credentials, unavailable resources or budget exhaustion cannot verify an action.
 
 ## Details and troubleshooting codes
 
@@ -136,7 +156,8 @@ Organization previews require organization staff access. Saved event checks and 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | POST | `/api/discord/organizations/{id}/permission-checks/` | Organization-scoped draft checks for event creation, series and defaults. |
+| GET / POST | `/api/discord/organizations/{id}/server-management/checks/` | `org-management` scope: saved configuration (GET) or a management draft (POST). Requires org staff access; POST accepts draft role IDs, permission lists, category IDs and optional `refresh`, not client-supplied action descriptors. |
 | GET | `/api/events/{id}/permission-checks/` | Server-derived saved event checks; `?refresh=true` requests a refresh. |
 | POST | `/api/events/{id}/permission-checks/` | Draft checks for an existing event; only server-held references establish ownership. |
 
-POST requests contain `checks` and optional `refresh`; each check has a unique key, action, optional channel ID and role IDs, and optional RSVP flag. Clients cannot assert a guild, message ownership or scheduled-event ownership. Diagnostic errors never prevent a configuration save.
+Event and organization-preview POST requests contain `checks` and optional `refresh`; each check has a unique key, action, optional channel ID and role IDs, and optional RSVP flag. Clients cannot assert a guild, message ownership or scheduled-event ownership. Diagnostic errors never prevent a configuration save.

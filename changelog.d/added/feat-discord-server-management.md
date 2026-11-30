@@ -1,0 +1,3 @@
+- Organization Discord server management: configurable DF Admin and DF Staff roles sync from the organization roster, with permission toggles scoped to selected categories and setup, hierarchy and sync diagnostics.
+- A server-management install tier upgrades the existing Discord bot; org admins can verify the server and grant the additional permissions without installing a second bot.
+- Team voice channels for tournaments and events, with team-sized limits, an optional lobby, player moves, per-member results and occupancy-aware automatic cleanup of DF-created channels.

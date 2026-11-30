@@ -42,6 +42,7 @@ Every log MUST include `system` and `subsystem` kwargs. These are the primary Gr
 | `events` | `discord` | — | `events/tasks.py` (cron sync, non-interaction tasks like `sync_discord_events`) | Cron-driven event sync to Discord that isn't triggered by an interaction |
 | `events` | `voice_presence` | — | `events/voice_presence.py` | State/snapshot applied, channel missing, heartbeat unavailable, manual set, confirm skipped |
 | `discord` | `voice` | — | `discordbot/voice_feed.py`, `discordbot/bot.py` | Watched refresh, state reports, snapshots posted/skipped, queue full, worker failures |
+| `discord` | `server_management` | — | `discordbot/server_management/**`, `discordbot/internal_client/server_management.py`, `org/discord_management_hooks.py` | `dsm_*`: role created/renamed, overwrite applied/failed, sync result, revocation progress, team channel created/deleted/rescheduled, member moved, job finished. Never tokens |
 | `events` | `scheduling` | — | `events/tasks.py`, `events/management/` | Event generation, signup opening, repeaters |
 | `events` | `eligibility` | — | `events/eligibility/evaluate.py` | `eligibility_evaluated`: reason `codes` and `admissible` for every signup evaluation |
 | `tournament` | `discord` | — | `discordbot/tasks.py` | Tournament DMs, bracket notifications |

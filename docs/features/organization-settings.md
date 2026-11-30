@@ -19,7 +19,8 @@ An **Org Settings** button (cog icon) in the organization header opens the modal
 
 | Group | Sections |
 |---|---|
-| **Organization** | General, Discord, Members, Rules, Admin Team, Staff placement, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
+| **Organization** | General, Members, Rules, Admin Team, Staff placement, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
+| **Discord** | Discord (connection), Server management |
 | **New Event Defaults** | Event, Tournament, Lobby, Discord, Ready check |
 
 The **New Event Defaults** sections hold the values the create-event form pre-fills (see
@@ -37,7 +38,7 @@ field error is marked in the sidebar and opens on save.
 
 The open section is kept in the URL as `?settings=<section>`, so a link such as
 `/organizations/12?settings=staff-placement` opens the modal on that section. Section
-ids are `general`, `discord`, `members`, `rules`, `admins`, `staff-placement`, `conduct`,
+ids are `general`, `discord`, `discord-server-management`, `members`, `rules`, `admins`, `staff-placement`, `conduct`,
 `defaults-event`, `defaults-tournament`, `defaults-lobby`, `defaults-discord` and
 `defaults-ready`. The older `?tab=settings&section=<id>` links are rewritten to
 `?settings=<id>`.
@@ -46,14 +47,26 @@ ids are `general`, `discord`, `members`, `rules`, `admins`, `staff-placement`, `
 
 ## Who can see and edit settings
 
-The Org Settings button and the modal are limited to org admins, the org owner and
-site admins. Org staff and members do not see the button, so org staff can no longer edit
-event defaults in the UI. A viewer without access who opens a `?settings=` link
-has the parameter removed once their permissions load, and the modal does not open.
+Org admins, the org owner and site admins can open the full settings modal. Once
+Discord server management is **enabled or revoking**, org staff can also open it, but
+see only **Server management**, read-only. They cannot edit event defaults in the UI.
+Members without staff access do not see the button. A viewer without access who opens
+a `?settings=` link has the parameter removed once permissions load, and the modal
+does not open.
+
+[Discord Server Management](discord-server-management.md) has its own access rules:
+only roster org admins and the owner can edit it, verify the server or grant the
+management install tier. Site admins who are not on the org's admin roster can read
+but not edit it. While management is enabled or revoking, that roster-only rule also
+protects admin-team changes and ownership transfer; it does not restrict site admins'
+ordinary organization-policy settings below.
 
 The org settings API (`/api/organizations/<id>/settings/`) and the event defaults API
 (`PATCH /api/events/defaults/<id>/`) enforce the same rule. Org staff can still read the
 event defaults, because new events are pre-filled from them.
+
+The following table covers organization-policy settings, not the separate
+server-management endpoint.
 
 | Actor | View (GET) | Save (PATCH) |
 |---|---|---|
@@ -190,7 +203,7 @@ decides for itself who can see it. Register it in `ORG_SETTINGS_SECTIONS` in
   remove entries at runtime.
 
 The Org Settings button and the `?settings=` handling use `useOrgSettingsAccess`, which allows the modal
-once access has settled and the viewer is an organization admin. The section must still gate its own edit controls,
+once access has settled and the viewer is an organization admin, or is staff with a visible registered section. The section must still gate its own edit controls,
 and its endpoints must enforce the same permission.
 
 A section can store its data somewhere other than `OrgSettings`, with its own model and

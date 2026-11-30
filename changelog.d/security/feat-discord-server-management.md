@@ -1,0 +1,1 @@
+- Discord install callbacks bind only the guild returned by Discord's authorization-code exchange and reject a conflicting query guild ID, preventing forged callback parameters from binding an unverified server.

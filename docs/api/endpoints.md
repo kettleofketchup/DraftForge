@@ -823,6 +823,107 @@ authentication error; a denied request never creates the row. An unknown organiz
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
 
+## Discord Server Management
+
+Guide: [Discord Server Management](../features/discord-server-management.md).
+All public management routes below include `/api/discord/`, including the tournament,
+event and job routes (not `/api/tournaments/` or `/api/events/`). Discord IDs and bitmasks
+are decimal strings.
+
+### Install tiers and listings
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` adds management permissions and requires a roster org admin or owner. Unknown tier: 400 `invalid_tier`. |
+| GET | `/api/discord/install/callback/` | Exchanges the code with Discord, binds the returned guild and rejects a conflicting query `guild_id`. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
+| GET | `/api/discord/organizations/{id}/roles/` | Guild role listing adds `permissions` (decimal string) and `above_bot` to the role metadata. |
+| GET | `/api/discord/organizations/{id}/channels/?kind=category` | Category listing (type 4); channel metadata includes nullable `parent_id`. Existing text/voice kinds remain supported. |
+
+### Configuration
+
+Read access uses org staff access, including site-admin read access. Writes are
+**roster org admin/owner only**, require a verified guild matching the organization's
+server, and are not unlocked by site-admin status. Reset is allowed for stale setup.
+No configured guild or row is a valid GET: it returns the missing setup checklist.
+
+Paths in this table are relative to `/api/discord/organizations/{id}/server-management/`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | (base) | Configuration: state, role slots, categories, permissions, setup checklist, viewer access, roster preview and last sync status. |
+| PATCH | (base) | Partial `enabled`, `admin_role_name`, `staff_role_name`, `admin_permissions`, `staff_permissions`; null leaves a field unchanged. Enabling requires verification, both roles and a category. Disabling enters revoking. |
+| POST | `roles/` | `{which: "admin" or "staff", mode: "create" or "adopt", role_id?, clear_permissions?, confirm?}`. Adoption checks Discord authority, hierarchy and role shape. |
+| POST | `categories/` | `{mode: "create" or "adopt", name?, channel_id?, confirm?}`. Create needs a name; adopt needs a Discord category ID and confirmation. Maximum five categories. |
+| PATCH | `categories/{category_pk}/` | `{lobby_channel_id: string or null}`. The path uses the local category record PK. |
+| DELETE | `categories/{category_pk}/` | Stop managing the category. `?delete_channel=true` also deletes an empty DF-created category, never an adopted one. |
+| POST | `categories/{category_pk}/include/` | `{channel_id}`: authorize an excluded child after rechecking the actor's Discord authority. |
+| POST | `sync/` | `202 {sync_state: "queued"}`; per-org 30-second throttle, 429 with `Retry-After` when limited. |
+| POST | `reset/` | Queue old-guild role revocations and channel cleanup; clear setup and binding. |
+| GET / POST | `checks/` | Saved checks or a management draft plus optional `refresh`; uses the `org-management` permission scope. See [permission checks](../features/events/discord-permissions.md#staff-access-and-api). |
+
+Config mutations return the full configuration (201 for role/category create or adopt,
+200 otherwise), except Sync now. Errors use
+`{detail, code, discord_code, retry_after, missing, channels, confirm}`. Common conflicts
+are `unverified_guild`, `stale_config`, `setup_incomplete`, and `confirm_required` (409).
+A confirmation response describes the affected role holders, permission bits or children;
+repeat with `confirm: true` only after approval. Unsafe role/category selections and
+Discord failures remain errors, not empty successful results. Configuration changes are
+recorded in the organization audit log.
+
+### Team channels and jobs
+
+These routes require `can_manage_discord_channels`: roster staff of the owning
+organization (owner, admin or staff), plus event staff access for a standalone event.
+Website-wide staff status alone grants no channel actions. Writes require enabled
+management and a fresh verified binding. Events with a tournament delegate to that
+tournament and its owning organization.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/discord/tournaments/{id}/discord-channels/` | Team/channel records, categories, lobby and any active job. |
+| POST | `/api/discord/tournaments/{id}/discord-channels/` | `{category_id, create_lobby?: bool}` starts creation. `category_id` is the Discord snowflake, not the local category PK. |
+| DELETE | `/api/discord/tournaments/{id}/discord-channels/` | Start removal of DF-created channels; occupied channels wait. |
+| POST | `/api/discord/tournaments/{id}/discord-channels/move/` | `{direction: "to_teams" or "to_lobby"}` starts member moves. |
+| GET / POST / DELETE | `/api/discord/events/{id}/discord-channels/` | Same shapes as tournament routes for standalone event teams, or the linked tournament. |
+| POST | `/api/discord/events/{id}/discord-channels/move/` | Same move request and delegation rule. |
+| GET | `/api/discord/discord-jobs/{job_id}/` | Authorized job polling: `{job_id, kind, state, progress, total, error, moves, channels}`. Terminal states: `done`, `partial`, `failed`. |
+
+Actions return `202 {job_id}`; a concurrent action for the same scope gets
+409 `job_in_progress`. Per-member `moves` and per-channel `channels` are separate lists,
+not a single public `report` field. Polling is allowed for the requester or org staff
+of the job's organization.
+The tournament viewer endpoint and event payloads expose `discord_management_enabled`
+and `can_manage_discord_channels`; compute these per viewer, never in shared cached
+serializer output.
+
+### Internal management API
+
+All paths below are relative to `/api/internal/discord/server-management/` and require
+`X-Internal-Token` plus an allowed source IP. Plans report `available: false` when
+unavailable: workers must stop, never treat that as an empty roster. Celery reads plans
+and posts results through Daphne rather than querying application models itself.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `orgs/` | Orgs and pending revocations for periodic reconciliation. |
+| POST | `orgs/{id}/lease/` | Acquire the per-org sync lease. |
+| DELETE | `orgs/{id}/lease/{lease_id}/` | Release only the matching lease. |
+| GET | `orgs/{id}/generation/` | Current generation; stale work stops or requeues. |
+| GET | `orgs/{id}/plan/` | Verified binding, roles, authorized categories and authoritative eligible roster. |
+| POST | `orgs/{id}/sync-result/` | Apply sync summary, category outcomes and revoking progress; signal whether to requeue. |
+| DELETE | `orgs/{id}/pending/` | Clear the pending/debounce marker. |
+| GET | `revocations/{id}/` | Old-guild role revocation plan, even after org deletion. |
+| POST | `revocations/{id}/lease/` | Acquire revocation lease. |
+| DELETE | `revocations/{id}/lease/{lease_id}/` | Release matching revocation lease. |
+| POST | `revocations/{id}/result/` | Persist progress; completion requires zero holders (and deletion of a DF-created role). |
+| GET | `channels/plan/?scope=tournament&id={id}&category_id={snowflake}` | Channel plan; scope is `tournament` or `event`, category is optional. |
+| POST | `channels/record/` | Apply channel lifecycle record updates. |
+| GET | `channels/due-cleanup/` | Claim due cleanup scopes under a lease, with records, team members and managed categories. |
+| DELETE | `channels/due-cleanup/{lease_id}/` | Release cleanup's scope locks, including on errors. |
+| GET | `occupancy/?channel_ids={comma-separated-ids}` | Fresh gateway-derived channel occupancy evidence. |
+| POST | `occupancy/` | Store gateway occupancy reports for DF-recorded channels. |
+| POST | `jobs/{job_id}/` | Update job progress/results; a terminal update releases its scope lock. |
+
 ## Organization Locked Features
 
 Guide: [Organization Locked Features](../features/organization-locked-features.md).
@@ -962,7 +1063,7 @@ Voice feed routes require `X-Internal-Token` and an allowed source IP. Logical o
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/internal/discord/voice/watched-channels/` | Returns `channels` (`guild_id`, `channel_id`, `event_ids`), `ttl_seconds` (60), `available`. |
+| GET | `/api/internal/discord/voice/watched-channels/` | Returns `channels` (`guild_id`, `channel_id`, `event_ids`), `dsm_channels` (`guild_id`, `channel_id` of live DF-recorded team/lobby channels whose occupancy the bot reports), `ttl_seconds` (60), `available`. Older bots ignore `dsm_channels`. |
 | POST | `/api/internal/discord/voice/state/` | Body: `guild_id`, `discord_user_id`, nullable `before_channel_id` and `after_channel_id`. |
 | POST | `/api/internal/discord/voice/snapshot/` | Body: `guild_id`, `channels` (`channel_id`, `member_ids`), optional `missing_channel_ids`. Maximum 100 channels and 5000 member IDs per channel; duplicate member IDs are collapsed. |
 
