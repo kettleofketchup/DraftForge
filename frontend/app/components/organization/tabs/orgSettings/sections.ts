@@ -2,6 +2,7 @@ import {
   ClipboardCheck,
   Crown,
   KeyRound,
+  ServerCog,
   UserCog,
   type LucideIcon,
 } from 'lucide-react';
@@ -9,6 +10,11 @@ import type { ReactNode, RefObject } from 'react';
 import type { OrganizationType } from '~/components/organization/schemas';
 import type { SettingsDialogHandle } from '~/components/patterns/SettingsDialog';
 import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
+import {
+  SERVER_MANAGEMENT_SECTION_ID,
+  useServerManagementSection,
+  useServerManagementVisible,
+} from '~/features/discord-server-management';
 import { leadershipAccess } from '~/features/leadership/access';
 import { useOrgFeatureAccess } from '~/features/org-features';
 import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
@@ -99,5 +105,22 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     group: 'Organization',
     useSection: useApiAccessSection,
     useVisible: useCanUseApiTokens,
+  },
+  {
+    id: SERVER_MANAGEMENT_SECTION_ID,
+    label: 'Server management',
+    icon: ServerCog,
+    keywords: [
+      'roles',
+      'category',
+      'voice',
+      'move',
+      'mute',
+      'channels',
+      'permissions',
+    ],
+    group: 'Discord',
+    useSection: useServerManagementSection,
+    useVisible: useServerManagementVisible,
   },
 ];

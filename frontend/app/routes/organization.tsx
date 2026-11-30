@@ -61,6 +61,7 @@ import {
   useDiscordBotStatus,
   useDiscordConnectResult,
 } from '~/features/discord-connect';
+import { SERVER_MANAGEMENT_SECTION_ID } from '~/features/discord-server-management';
 import { MmrRequestsTab, useMmrPendingCount } from '~/features/mmr-requests';
 import {
   LockedFeaturesPanel,
@@ -429,7 +430,13 @@ export default function OrganizationDetailPage() {
                     <SecondaryButton
                       size="sm"
                       data-testid="org-settings-button"
-                      onClick={() => settingsParam.openSettings()}
+                      onClick={() =>
+                        settingsParam.openSettings(
+                          settingsAccess.isAdmin
+                            ? undefined
+                            : SERVER_MANAGEMENT_SECTION_ID,
+                        )
+                      }
                     >
                       <Settings className="h-4 w-4" />
                       Org Settings

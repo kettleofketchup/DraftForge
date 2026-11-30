@@ -3,6 +3,11 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { organizationQueryKey } from '~/components/organization/hooks/useOrganization';
 import { invalidatePermissionChecks } from '~/features/discord-permissions/lifecycle';
+import { SERVER_MANAGEMENT_SECTION_ID } from '~/features/discord-server-management/access';
+import {
+  isManagementChecksKey,
+  serverManagementKeys,
+} from '~/features/discord-server-management/queryKeys';
 import { useLatestSearchParams } from '~/hooks/useLatestSearchParams';
 import { discordConnectKeys } from './queries';
 import {
@@ -10,9 +15,6 @@ import {
   InstallTierSchema,
   type DiscordConnectError,
 } from './schemas';
-
-const SERVER_MANAGEMENT_KEY = ['discordServerManagement'] as const;
-const SERVER_MANAGEMENT_SECTION = 'discord-server-management';
 
 const ERROR_MESSAGES: Record<DiscordConnectError, string> = {
   cancelled: 'Discord connection was cancelled.',
@@ -26,17 +28,8 @@ const ERROR_MESSAGES: Record<DiscordConnectError, string> = {
 };
 
 function isOrgManagementScope(orgId: number) {
-  return (query: Query): boolean => {
-    const scope: unknown = query.queryKey[2];
-    return (
-      typeof scope === 'object' &&
-      scope !== null &&
-      'kind' in scope &&
-      scope.kind === 'org-management' &&
-      'orgId' in scope &&
-      scope.orgId === orgId
-    );
-  };
+  return (query: Query): boolean =>
+    isManagementChecksKey(query.queryKey, orgId);
 }
 
 /**
@@ -61,7 +54,9 @@ export function useDiscordConnectResult(orgId?: number): void {
           { predicate: isOrgManagementScope(orgId) },
           'reset',
         );
-        void queryClient.invalidateQueries({ queryKey: SERVER_MANAGEMENT_KEY });
+        void queryClient.invalidateQueries({
+          queryKey: serverManagementKeys.all,
+        });
         void queryClient.invalidateQueries({
           queryKey: organizationQueryKey(orgId),
         });
@@ -94,7 +89,7 @@ export function useDiscordConnectResult(orgId?: number): void {
         next.delete('discord');
         next.delete('reason');
         next.delete('tier');
-        if (upgraded) next.set('settings', SERVER_MANAGEMENT_SECTION);
+        if (upgraded) next.set('settings', SERVER_MANAGEMENT_SECTION_ID);
         return next;
       },
       { replace: true, preventScrollReset: true },

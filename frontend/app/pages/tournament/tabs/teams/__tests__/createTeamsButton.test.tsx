@@ -48,7 +48,11 @@ beforeEach(() => {
 
 describe('CreateTeamsButton', () => {
   it('shows the submit button to org or league staff of the tournament', async () => {
-    getTournamentViewer.mockResolvedValue({ can_edit_tournament: true });
+    getTournamentViewer.mockResolvedValue({
+      can_edit_tournament: true,
+      discord_management_enabled: false,
+      can_manage_discord_channels: false,
+    });
 
     renderButton();
 
@@ -57,7 +61,11 @@ describe('CreateTeamsButton', () => {
   });
 
   it('hides the submit button from a player', async () => {
-    getTournamentViewer.mockResolvedValue({ can_edit_tournament: false });
+    getTournamentViewer.mockResolvedValue({
+      can_edit_tournament: false,
+      discord_management_enabled: false,
+      can_manage_discord_channels: false,
+    });
 
     renderButton();
 

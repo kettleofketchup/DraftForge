@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserType } from '~/components/user/types';
+import { getOrgManagementChecks } from '~/features/discord-permissions/api';
+import {
+  PermissionChecksResponseSchema,
+  type PermissionChecksResponse,
+} from '~/features/discord-permissions/schemas';
+import { useUserStore } from '~/store/userStore';
 import { getDiscordBotStatus, getDiscordInstallLink } from '../api';
 import { DiscordConnectionCard } from '../DiscordConnectionCard';
 
@@ -9,6 +16,51 @@ vi.mock('../api', () => ({
   getDiscordBotStatus: vi.fn(),
   getDiscordInstallLink: vi.fn(),
 }));
+vi.mock('~/features/discord-permissions/api', () => ({
+  getOrgManagementChecks: vi.fn(),
+  postOrgManagementChecks: vi.fn(),
+  postOrgPermissionChecks: vi.fn(),
+  getEventPermissionChecks: vi.fn(),
+  postEventPermissionChecks: vi.fn(),
+}));
+
+function guildChecks(missing: string[]): PermissionChecksResponse {
+  const check = (key: string, flags: string[]) => ({
+    key,
+    action: key.replaceAll('-', '_'),
+    status: flags.length ? 'missing_permissions' : 'verified',
+    destination: {
+      kind: 'guild',
+      channel_id: null,
+      parent_id: null,
+      name: null,
+      channel_type: null,
+      source: 'guild',
+    },
+    required_all: ['MANAGE_ROLES'],
+    required_any: [],
+    missing: flags,
+    granted: null,
+    effective_permissions: null,
+    raw_permissions: null,
+    base_granted: null,
+    bypass: null,
+    blockers: [],
+    reason: null,
+    checked_at: '2026-11-29T12:00:00Z',
+    expires_at: '2099-01-01T00:00:00Z',
+    retry_after_seconds: null,
+    refresh_state: 'cached',
+  });
+  return PermissionChecksResponseSchema.parse({
+    guild_id: '123456789012345678',
+    checks: [
+      check('server-manage-roles', missing),
+      check('server-manage-channels', []),
+      check('server-move-members', []),
+    ],
+  });
+}
 
 const assign = vi.fn();
 Object.defineProperty(window, 'location', {
@@ -32,7 +84,14 @@ function renderCard(
   );
 }
 
+beforeEach(() => {
+  useUserStore.setState({
+    currentUser: { pk: 5, username: 'viewer' } as UserType,
+  });
+});
+
 afterEach(() => {
+  vi.mocked(getOrgManagementChecks).mockReset();
   vi.mocked(getDiscordBotStatus).mockReset();
   vi.mocked(getDiscordInstallLink).mockReset();
   assign.mockReset();
@@ -74,11 +133,7 @@ describe('DiscordConnectionCard', () => {
     expect(
       (await screen.findByTestId('org-discord-connected')).textContent,
     ).toContain('Kettle Server');
-    expect(
-      screen.getByText(
-        'Bot connected — action permissions are checked in event settings',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('Bot connected')).toBeTruthy();
     expect(screen.getByRole('button', { name: /switch server/i })).toBeTruthy();
   });
 
@@ -109,5 +164,69 @@ describe('DiscordConnectionCard', () => {
     expect(
       screen.getByText(/save or discard your changes first/i),
     ).toBeTruthy();
+  });
+
+  describe('Grant server management', () => {
+    beforeEach(() => {
+      vi.mocked(getDiscordBotStatus).mockResolvedValue({
+        has_bot: true,
+        reason: null,
+        guild_name: 'Kettle Server',
+      });
+      vi.mocked(getDiscordInstallLink).mockResolvedValue({
+        url: 'https://discord.com/oauth2/authorize?tier=2',
+      });
+    });
+
+    it('offers the upgrade when management is enabled and guild checks miss bits', async () => {
+      vi.mocked(getOrgManagementChecks).mockResolvedValue(
+        guildChecks(['MANAGE_ROLES']),
+      );
+      renderCard({
+        serverId: '123456789012345678',
+        managementState: 'enabled',
+      });
+
+      fireEvent.click(await screen.findByTestId('org-discord-upgrade-button'));
+      await waitFor(() =>
+        expect(getDiscordInstallLink).toHaveBeenCalledWith(
+          4,
+          'server_management',
+        ),
+      );
+      await waitFor(() =>
+        expect(assign).toHaveBeenCalledWith(
+          'https://discord.com/oauth2/authorize?tier=2',
+        ),
+      );
+      expect(getOrgManagementChecks).toHaveBeenCalledWith(
+        4,
+        false,
+        expect.anything(),
+      );
+    });
+
+    it('hides the upgrade when the guild checks pass', async () => {
+      vi.mocked(getOrgManagementChecks).mockResolvedValue(guildChecks([]));
+      renderCard({
+        serverId: '123456789012345678',
+        managementState: 'enabled',
+      });
+      await screen.findByTestId('org-discord-connected');
+      await waitFor(() => expect(getOrgManagementChecks).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.queryByTestId('org-discord-upgrade-button')).toBeNull();
+    });
+
+    it('does not check or offer the upgrade while management is off', async () => {
+      renderCard({
+        serverId: '123456789012345678',
+        managementState: 'disabled',
+      });
+      await screen.findByTestId('org-discord-connected');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(getOrgManagementChecks).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('org-discord-upgrade-button')).toBeNull();
+    });
   });
 });

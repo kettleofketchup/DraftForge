@@ -90,7 +90,9 @@ const TABS: readonly DefaultsTab[] = [
   'ready',
 ];
 
-const DEFAULTS_SECTIONS = TABS.map((t) => `defaults-${t}`);
+export const ORG_DEFAULTS_SECTION_IDS: readonly string[] = TABS.map(
+  (t) => `defaults-${t}`,
+);
 
 const orgDefaultsSchema = z
   .object({
@@ -162,6 +164,7 @@ export function useOrgEventDefaultsSections(
   organizationId: number,
   sectionsRef: RefObject<SettingsDialogHandle<string> | null>,
   enabled: boolean,
+  visible = true,
 ): { sections: SettingsSection[]; unit: SettingsFormUnit } {
   const mutation = useUpdateOrgDefaultsMutation(organizationId);
 
@@ -205,7 +208,7 @@ export function useOrgEventDefaultsSections(
   const sectionFor = (field: string): string => {
     const mapped = sectionsRef.current?.sectionOfField(
       field,
-      DEFAULTS_SECTIONS,
+      ORG_DEFAULTS_SECTION_IDS,
     );
     if (mapped) return mapped;
     const tab = eventTabForField(field);
@@ -277,7 +280,7 @@ export function useOrgEventDefaultsSections(
   const errorKeys = Object.keys(form.formState.errors).filter(
     (k) => k !== 'root',
   );
-  const sections: SettingsSection[] = TABS.map((tab) => {
+  const sections: SettingsSection[] = (visible ? TABS : []).map((tab) => {
     const value = `defaults-${tab}`;
     return {
       value,

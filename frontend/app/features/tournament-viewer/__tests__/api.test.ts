@@ -13,12 +13,21 @@ beforeEach(() => {
 
 describe('getTournamentViewer', () => {
   it('requests the viewer endpoint and parses the flag', async () => {
+    const body = {
+      can_edit_tournament: true,
+      discord_management_enabled: true,
+      can_manage_discord_channels: false,
+    };
+    get.mockResolvedValue({ data: body });
+
+    await expect(getTournamentViewer(7)).resolves.toEqual(body);
+    expect(get).toHaveBeenCalledWith('/tournaments/7/viewer/');
+  });
+
+  it('rejects a body missing the Discord channel flags', async () => {
     get.mockResolvedValue({ data: { can_edit_tournament: true } });
 
-    await expect(getTournamentViewer(7)).resolves.toEqual({
-      can_edit_tournament: true,
-    });
-    expect(get).toHaveBeenCalledWith('/tournaments/7/viewer/');
+    await expect(getTournamentViewer(7)).rejects.toBeInstanceOf(ZodError);
   });
 
   it('rejects a malformed body', async () => {

@@ -6,34 +6,59 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import type { OrganizationType } from '~/components/organization/schemas';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import { DiscordIcon } from '~/components/ui/icons';
+import { useManagementChecks } from '~/features/discord-server-management/queries';
 import { extractApiError } from '~/lib/apiError';
 import { useDiscordBotStatus, useStartDiscordConnect } from './queries';
 
 export interface DiscordConnectionCardProps {
   orgId: number;
   serverId: string | null | undefined;
+  managementState?: OrganizationType['discord_management_state'];
   /** Unsaved settings would be lost by leaving for Discord. */
   hasUnsavedChanges: boolean;
 }
 
+const GUILD_CHECK_KEYS = [
+  'server-manage-roles',
+  'server-manage-channels',
+  'server-move-members',
+];
+
 export function DiscordConnectionCard({
   orgId,
   serverId,
+  managementState,
   hasUnsavedChanges,
 }: DiscordConnectionCardProps) {
   const status = useDiscordBotStatus(orgId, true);
   const connect = useStartDiscordConnect(orgId);
+  const upgrade = useStartDiscordConnect(orgId, 'server_management');
 
-  const start = () =>
-    connect.mutate(undefined, {
-      onError: (err) =>
-        toast.error(extractApiError(err) ?? 'Could not reach Discord'),
-    });
+  const onConnectError = (err: Error) =>
+    toast.error(extractApiError(err) ?? 'Could not reach Discord');
+  const start = () => connect.mutate(undefined, { onError: onConnectError });
+  const startUpgrade = () =>
+    upgrade.mutate(undefined, { onError: onConnectError });
 
   const hasBot = status.data?.has_bot === true;
-  const busy = connect.isPending || connect.isSuccess;
+  const managementOn =
+    managementState === 'enabled' || managementState === 'revoking';
+  const checks = useManagementChecks(
+    orgId,
+    serverId ?? null,
+    hasBot && managementOn,
+  );
+  const missingGuildBits = GUILD_CHECK_KEYS.some(
+    (key) => (checks.results.get(key)?.missing.length ?? 0) > 0,
+  );
+  const busy =
+    connect.isPending ||
+    connect.isSuccess ||
+    upgrade.isPending ||
+    upgrade.isSuccess;
   const buttonIcon = busy ? (
     <Loader2 className="h-4 w-4 animate-spin" />
   ) : (
@@ -92,11 +117,7 @@ export function DiscordConnectionCard({
         Discord server
       </div>
       <div className="text-sm">{summary}</div>
-      {hasBot && (
-        <p className="text-sm text-muted-foreground">
-          Bot connected — action permissions are checked in event settings
-        </p>
-      )}
+      {hasBot && <p className="text-sm text-muted-foreground">Bot connected</p>}
       <p className="text-sm text-muted-foreground">
         {hasBot
           ? 'Member search, event posts and signups use this server. Switch to add the bot to a different one.'
@@ -113,6 +134,17 @@ export function DiscordConnectionCard({
             {buttonIcon}
             {serverId ? 'Add bot to server' : 'Connect Discord server'}
           </PrimaryButton>
+        )}
+        {hasBot && managementOn && missingGuildBits && (
+          <SecondaryButton
+            type="button"
+            onClick={startUpgrade}
+            disabled={busy || hasUnsavedChanges}
+            data-testid="org-discord-upgrade-button"
+          >
+            {buttonIcon}
+            Grant server management
+          </SecondaryButton>
         )}
         {hasUnsavedChanges && (
           <span className="text-xs text-muted-foreground">
