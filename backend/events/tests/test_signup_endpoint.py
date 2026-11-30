@@ -418,7 +418,7 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         ev = self.make_event(state=EventState.CANCELLED)
         self.api.force_authenticate(self.make_user())
         with (
-            patch("events.views.ensure_self_serve") as view_check,
+            patch("events.views_signups.ensure_self_serve") as view_check,
             patch(
                 "events.admission.self_serve_refusal",
                 wraps=admission.self_serve_refusal,
