@@ -175,6 +175,7 @@ function activeFilterLabels(
 function isDefaultFilters(filters: CandidateFilters): boolean {
   const d = DEFAULT_CANDIDATE_FILTERS;
   return (
+    filters.source === d.source &&
     filters.n === d.n &&
     filters.days === d.days &&
     filters.hideSignedUp === d.hideSignedUp &&
@@ -241,7 +242,7 @@ export function CandidateList({
     setSearch('');
     setMinText('');
     setMaxText('');
-    onFiltersChange({ ...DEFAULT_CANDIDATE_FILTERS, source: filters.source });
+    onFiltersChange({ ...DEFAULT_CANDIDATE_FILTERS });
   };
 
   const copyDiscord = useCallback(async (username: string): Promise<void> => {
