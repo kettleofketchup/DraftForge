@@ -81,9 +81,14 @@ async function hideMessaged(
   value: Source,
   hide: boolean,
 ): Promise<void> {
-  const response = candidatesResponse(page, value, hide);
+  // Showing messaged members again can use the fresh cached result.
+  const response = hide ? candidatesResponse(page, value, hide) : null;
   await page.getByTestId('promo-hide-messaged').click();
-  expect((await response).status()).toBe(200);
+  await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
+    'aria-checked',
+    String(hide),
+  );
+  if (response) expect((await response).status()).toBe(200);
 }
 
 async function expectTicked(page: Page, ref: Ref): Promise<void> {

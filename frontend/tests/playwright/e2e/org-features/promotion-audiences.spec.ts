@@ -136,12 +136,16 @@ async function toggle(
   param: 'hide_signed_up' | 'hide_messaged',
   value: boolean,
 ): Promise<void> {
-  const response = candidateResponse(
-    page,
-    (p) => p.get(param) === String(value),
-  );
+  // Unhiding revisits a cached query, which may render without a request.
+  const response = value
+    ? candidateResponse(page, (p) => p.get(param) === String(value))
+    : null;
   await page.getByTestId(testId).click();
-  expect((await response).status()).toBe(200);
+  await expect(page.getByTestId(testId)).toHaveAttribute(
+    'aria-checked',
+    String(value),
+  );
+  if (response) expect((await response).status()).toBe(200);
 }
 
 async function setMmr(
@@ -278,12 +282,10 @@ test.describe('Promotion candidate audiences @cicd', () => {
     );
     expect(listed.rows.map((r) => r.user_pk)).toEqual([refs.never_active.pk]);
 
-    const cleared = candidateResponse(
-      page,
-      (p) => p.get('source') === 'all' && !p.has('q'),
-    );
     await page.getByTestId('promo-candidate-search').fill('');
-    expect((await cleared).status()).toBe(200);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(ALL_MEMBER_KEYS));
 
     await setMmr(page, 'min', '3500', { min: '3500', max: null });
     await expect
@@ -311,9 +313,7 @@ test.describe('Promotion candidate audiences @cicd', () => {
     await search(page, 'Global never_active');
     await visibleRows(page, ids(['never_active']));
 
-    const reset = candidateResponse(page, isDefaultRequest);
     await page.getByTestId('promo-filters-reset').click();
-    expect((await reset).status()).toBe(200);
     await expectDefaultControls(page);
     await expect
       .poll(() => renderedIds(page, audienceIds))
@@ -326,9 +326,7 @@ test.describe('Promotion candidate audiences @cicd', () => {
       page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
     ).toHaveCount(0);
     await search(page, 'never_active');
-    const fromRecent = candidateResponse(page, isDefaultRequest);
     await page.getByTestId('promo-filters-reset').click();
-    expect((await fromRecent).status()).toBe(200);
     await expectDefaultControls(page);
     await expect(
       page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
@@ -508,10 +506,14 @@ test.describe('Promotion candidate audiences @cicd', () => {
       await visibleRows(page, [rowId(refs.messaged)]);
       await search(page, 'Guild declined');
       await visibleRows(page, []);
-      const reset = candidateResponse(page, isDefaultRequest);
       await page.getByTestId('promo-filters-reset').click();
-      expect((await reset).status()).toBe(200);
       await expectDefaultControls(page);
+      await expect(
+        page.getByTestId(`${ROW}${rowId(refs.fresh)}`),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+      ).toBeVisible();
     });
   }
 
@@ -587,10 +589,11 @@ test.describe('Promotion candidate audiences @cicd', () => {
     );
     await expect(page.getByTestId(`${ROW}${rowId(refs.fresh)}`)).toBeVisible();
 
-    const reset = candidateResponse(page, isDefaultRequest);
     await page.getByTestId('promo-filters-reset').click();
-    expect((await reset).status()).toBe(200);
     await expectDefaultControls(page);
+    await expect(
+      page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+    ).toBeVisible();
     await expect(page.getByTestId(`${ROW}${rowId(refs.unlinked)}`)).toHaveCount(
       0,
     );
