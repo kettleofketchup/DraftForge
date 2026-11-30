@@ -35,6 +35,7 @@ from org.api_connections.orchestration import (
 from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.runs import LEASE_SECONDS
 from org.api_connections.types import StepResult, WorkClaim
+from org.features import FeatureKey, set_org_feature
 from org.mmr import set_org_mmr
 from org.models import (
     OrgApiConnection,
@@ -226,6 +227,52 @@ class TestRunTests(OrchestrationBase):
             (run.state, run.error_code), ("failed", "run_deadline_exceeded")
         )
         self.assertIsNone(orchestration.worker_status(run, timezone.now()))
+
+    @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
+    def test_dm_health_query_credential(self) -> None:
+        envelope = seal_credential(
+            PUSH_SECRET,
+            org_id=self.org.pk,
+            connection_id=self.connection.pk,
+            origin=f"{ORIGIN}:443",
+        )
+        set_org_feature(self.org, FeatureKey.DM_DELIVERY, enabled=True, actor=None)
+        OrgApiConnection.objects.filter(pk=self.connection.pk).update(
+            enabled=False,
+            mmr_pull_enabled=False,
+            outbound_auth="api_key_field",
+            outbound_authorizer=None,
+            outbound_credential_owner=self.admin,
+            outbound_credential_ciphertext=envelope,
+            outbound_credential_key_id="old",
+            mmr_pull_config={},
+            dm_delivery_config={
+                "query": {"token": "{{credential}}"},
+                "credential_field": {"location": "query", "key": "token"},
+            },
+        )
+        response = self.post_test("dm_delivery")
+        self.assertEqual(response.status_code, 202, response.data)
+        run = OrgApiSyncRun.objects.get(pk=response.data["run_id"])
+        remote = HealthRemote()
+        self.drive(
+            self.run_claim(run),
+            remote,
+            target="org.api_connections.orchestration.request_bytes",
+        )
+        run.refresh_from_db()
+        self.assertEqual(run.state, "succeeded", run.error_code)
+        [request] = remote.requests
+        self.assertEqual(request.method, "GET")
+        self.assertEqual(request.url, f"{ORIGIN}/health")
+        self.assertIsNone(request.body)
+        self.assertEqual(request.credential, PUSH_SECRET)
+        self.assertEqual(request.credential_field.location, "query")
+        self.assertEqual(request.credential_field.key, "token")
+        detail = self.api.get(f"{self.base}runs/{run.pk}/").data
+        self.assertEqual(detail["direction"], "dm_delivery")
+        self.assertIs(detail["health_only"], True)
+        self.assertNotIn(PUSH_SECRET, json.dumps(detail, default=str))
 
     @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
     def test_push_health_test_never_sends_fake_members(self) -> None:

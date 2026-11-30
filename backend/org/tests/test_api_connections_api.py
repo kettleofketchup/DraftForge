@@ -237,6 +237,67 @@ class ConnectionApiTests(ApiTokenBase):
         )
         self.assertEqual(self.client.delete(url).status_code, 200)
 
+    @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
+    def test_dm_enable_requires_entitlement_and_credential(self) -> None:
+        row = self.create(outbound_base_url="https://adapter.example")
+        self.assertIs(row["dm_delivery_enabled"], False)
+        self.assertNotIn("dm_delivery_enabled_at", row)
+        self.assertEqual(
+            row["dm_delivery_config"],
+            {
+                "path": "/api/v1/organizations/{org_id}/discord-dms",
+                "query": {},
+                "credential_field": None,
+                "kinds": [
+                    "signup_reminder",
+                    "signup_confirmation",
+                    "tournament_draft_link",
+                    "tournament_herodraft_link",
+                    "lobby_info",
+                ],
+                "include_unsent": False,
+            },
+        )
+        url = f"{self.url}{row['id']}/"
+
+        def patch(version: int, **fields: object) -> object:
+            return self.client.patch(
+                url, {"config_version": version, **fields}, format="json"
+            )
+
+        locked = patch(1, dm_delivery_enabled=True)
+        self.assertEqual(locked.status_code, 403, locked.data)
+        OrgApiConnection.objects.filter(pk=row["id"]).update(dm_delivery_enabled=True)
+        master = patch(1, enabled=True)
+        self.assertEqual(master.status_code, 403, master.data)
+        set_org_feature(self.org, FeatureKey.DM_DELIVERY, enabled=True, actor=None)
+        enabled = patch(1, enabled=True, dm_delivery_enabled=True)
+        self.assertEqual(enabled.status_code, 200, enabled.data)
+        self.assertEqual(enabled.data["outbound_authorizer"], self.admin.pk)
+        connection = OrgApiConnection.objects.get(pk=row["id"])
+        self.assertIsNotNone(connection.dm_delivery_enabled_at)
+        missing = patch(2, outbound_auth="bearer")
+        self.assertEqual(missing.status_code, 400, missing.data)
+        self.assertEqual(missing.data["code"], "credential_required")
+        bearer = patch(2, outbound_auth="bearer", outbound_credential="dm-secret")
+        self.assertEqual(bearer.status_code, 200, bearer.data)
+        self.assertIsNone(bearer.data["outbound_authorizer"])
+        self.assertNotIn("dm-secret", json.dumps(bearer.data, default=str))
+        set_org_feature(self.org, FeatureKey.DM_DELIVERY, enabled=False, actor=None)
+        with self.assertRaises(ConnectionRateLimited):
+            for _ in range(30):
+                check_action_budget(self.org.pk, self.admin.pk)
+        disabled = patch(3, dm_delivery_enabled=False)
+        self.assertEqual(disabled.status_code, 200, disabled.data)
+        self.assertIs(disabled.data["dm_delivery_enabled"], False)
+        self.assertEqual(patch(4, dm_delivery_enabled=True).status_code, 429)
+        self.assertTrue(
+            OrgLog.objects.filter(
+                action="disable_api_connection",
+                details__fields=["dm_delivery_enabled"],
+            ).exists()
+        )
+
     def test_session_csrf_and_role_required(self) -> None:
         csrf = APIClient(enforce_csrf_checks=True)
         csrf.force_login(self.admin)

@@ -6,6 +6,20 @@
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": 2,
       "credential_present": false,
+      "dm_delivery_config": {
+        "credential_field": null,
+        "include_unsent": false,
+        "kinds": [
+          "signup_reminder",
+          "signup_confirmation",
+          "tournament_draft_link",
+          "tournament_herodraft_link",
+          "lobby_info"
+        ],
+        "path": "/api/v1/organizations/{org_id}/discord-dms",
+        "query": {}
+      },
+      "dm_delivery_enabled": false,
       "enabled": true,
       "game_type": null,
       "id": 1,
@@ -71,6 +85,20 @@
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": 2,
       "credential_present": false,
+      "dm_delivery_config": {
+        "credential_field": null,
+        "include_unsent": false,
+        "kinds": [
+          "signup_reminder",
+          "signup_confirmation",
+          "tournament_draft_link",
+          "tournament_herodraft_link",
+          "lobby_info"
+        ],
+        "path": "/api/v1/organizations/{org_id}/discord-dms",
+        "query": {}
+      },
+      "dm_delivery_enabled": false,
       "enabled": true,
       "game_type": null,
       "id": 1,
@@ -198,6 +226,20 @@
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": 2,
       "credential_present": false,
+      "dm_delivery_config": {
+        "credential_field": null,
+        "include_unsent": false,
+        "kinds": [
+          "signup_reminder",
+          "signup_confirmation",
+          "tournament_draft_link",
+          "tournament_herodraft_link",
+          "lobby_info"
+        ],
+        "path": "/api/v1/organizations/{org_id}/discord-dms",
+        "query": {}
+      },
+      "dm_delivery_enabled": false,
       "enabled": true,
       "game_type": null,
       "id": 1,

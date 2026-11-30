@@ -10,6 +10,7 @@ from app.cache_utils import invalidate_obj
 from common.game import GameType
 from org.models_api_connections import (
     OrgApiConnection,  # noqa: F401
+    OrgApiDmDelivery,  # noqa: F401
     OrgApiMmrDelivery,  # noqa: F401
     OrgApiMmrPullTarget,  # noqa: F401
     OrgApiPromotionAdoption,  # noqa: F401

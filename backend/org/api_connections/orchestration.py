@@ -87,7 +87,7 @@ PURGE_BATCHES = 20
 HEALTH_PATH = "/health"
 HEALTH_BYTES = 4096
 ABANDON_SECONDS = 6 * RUN_SECONDS
-TEST_DIRECTIONS = ("mmr_pull", "mmr_push", "promotion_push")
+TEST_DIRECTIONS = ("mmr_pull", "mmr_push", "promotion_push", "dm_delivery")
 TERMINAL_STATES = ("succeeded", "failed", "canceled")
 Kind = OrgApiSyncRun.Kind
 RunState = OrgApiSyncRun.State
@@ -576,6 +576,8 @@ def _test_request(
         if direction == "mmr_push" and config.outbound_auth == "api_key_field"
         else None
     )
+    if direction == "dm_delivery" and config.outbound_auth == "api_key_field":
+        field = config.dm_delivery_config.credential_field
     if config.outbound_auth == "api_key_field" and (
         field is None or field.location != "query"
     ):

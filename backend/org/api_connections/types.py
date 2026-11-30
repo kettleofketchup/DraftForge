@@ -203,8 +203,9 @@ def _check_credential_slot(
             reject()
 
 
-def request_leaves(request: "MmrPushConfig | MmrPullConfig") -> int:
-    values = [*request.query.values(), *(request.body or {}).values()]
+def request_leaves(request: "MmrPushConfig | MmrPullConfig | DmDeliveryConfig") -> int:
+    body = None if isinstance(request, DmDeliveryConfig) else request.body
+    values = [*request.query.values(), *(body or {}).values()]
     return sum(template_leaves(value) for value in values)
 
 
@@ -244,6 +245,48 @@ class MmrPullConfig(ConfigRecord):
         return self
 
 
+DeliverableKind = Literal[
+    "signup_reminder",
+    "signup_confirmation",
+    "tournament_draft_link",
+    "tournament_herodraft_link",
+    "lobby_info",
+]
+ALL_DELIVERABLE: tuple[DeliverableKind, ...] = (
+    "signup_reminder",
+    "signup_confirmation",
+    "tournament_draft_link",
+    "tournament_herodraft_link",
+    "lobby_info",
+)
+
+
+def _org_only_path(path: str) -> str:
+    if "{game_type}" in path:
+        reject()
+    return path
+
+
+class DmDeliveryConfig(ConfigRecord):
+    path: Annotated[RequestPath, AfterValidator(_org_only_path)] = (
+        "/api/v1/organizations/{org_id}/discord-dms"
+    )
+    query: QueryTemplate = Field(default_factory=dict)
+    credential_field: CredentialField | None = None
+    kinds: list[DeliverableKind] = Field(default_factory=lambda: list(ALL_DELIVERABLE))
+    include_unsent: bool = False
+
+    @model_validator(mode="after")
+    def _unique_kinds_and_query_credential_slot(self) -> Self:
+        if len(set(self.kinds)) != len(self.kinds):
+            reject()
+        field = self.credential_field
+        if field is not None and field.location != "query":
+            reject()
+        _check_credential_slot(self.query, None, field)
+        return self
+
+
 class ConnectionConfig(ConfigRecord):
     name: Annotated[str, Field(min_length=1, max_length=64)] = "Connection"
     enabled: bool = False
@@ -251,6 +294,7 @@ class ConnectionConfig(ConfigRecord):
     mmr_push_enabled: bool = False
     mmr_pull_enabled: bool = False
     promotion_push_enabled: bool = False
+    dm_delivery_enabled: bool = False
     operations: list[
         Literal[
             "mmr:read",
@@ -264,6 +308,7 @@ class ConnectionConfig(ConfigRecord):
     outbound_auth: Literal["none", "bearer", "api_key_header", "api_key_field"] = "none"
     mmr_push_config: MmrPushConfig = Field(default_factory=MmrPushConfig)
     mmr_pull_config: MmrPullConfig = Field(default_factory=MmrPullConfig)
+    dm_delivery_config: DmDeliveryConfig = Field(default_factory=DmDeliveryConfig)
     game_type: Annotated[int, Field(ge=0, le=32767)] | None = None
     overwrite_policy: Literal["missing_only", "unverified_only", "replace"] = (
         "missing_only"
@@ -302,17 +347,24 @@ class ConnectionConfig(ConfigRecord):
     @model_validator(mode="after")
     def _outbound_rules(self) -> Self:
         push, pull = self.mmr_push_config, self.mmr_pull_config
+        dm = self.dm_delivery_config
         if not self.outbound_base_url and (
             self.outbound_auth != "none"
             or self.mmr_push_enabled
             or self.mmr_pull_enabled
             or self.promotion_push_enabled
+            or self.dm_delivery_enabled
         ):
             reject()
         field_auth = self.outbound_auth == "api_key_field"
-        if not field_auth and (push.credential_field or pull.credential_field):
+        if not field_auth and (
+            push.credential_field or pull.credential_field or dm.credential_field
+        ):
             reject()
-        if request_leaves(push) + request_leaves(pull) > TEMPLATE_LEAVES:
+        if (
+            request_leaves(push) + request_leaves(pull) + request_leaves(dm)
+            > TEMPLATE_LEAVES
+        ):
             reject("config_too_large")
         if field_auth and (
             (
@@ -320,7 +372,10 @@ class ConnectionConfig(ConfigRecord):
                 and pull.credential_field is None
             )
             or (self.mmr_push_enabled and push.credential_field is None)
+            or (self.dm_delivery_enabled and dm.credential_field is None)
         ):
+            reject()
+        if self.dm_delivery_enabled and not dm.kinds:
             reject()
         return self
 

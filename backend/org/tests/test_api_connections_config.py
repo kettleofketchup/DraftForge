@@ -41,6 +41,85 @@ class ConfigValidationTests(SimpleTestCase):
             validate_connection_config(value)
         self.assertEqual(caught.exception.code, code)
 
+    def test_dm_config_defaults_and_strict_validation(self) -> None:
+        config = validate_connection_config({})
+        self.assertFalse(config.dm_delivery_enabled)
+        self.assertFalse(config.dm_delivery_config.include_unsent)
+        self.assertEqual(
+            config.dm_delivery_config.kinds,
+            [
+                "signup_reminder",
+                "signup_confirmation",
+                "tournament_draft_link",
+                "tournament_herodraft_link",
+                "lobby_info",
+            ],
+        )
+        self.assertEqual(
+            config.dm_delivery_config.path, "/api/v1/organizations/{org_id}/discord-dms"
+        )
+        for dm in (
+            {"path": "https://example.com/dms"},
+            {"path": "//example.com/dms"},
+            {"path": "/a/../dms"},
+            {"path": "/%2e%2e/dms"},
+            {"path": "/dms?x=1"},
+            {"path": "/dms#x"},
+            {"path": "/{game_type}"},
+            {"path": "/%7Bgame_type%7D"},
+            {"kinds": ["leadership_review"]},
+            {"kinds": ["test_notification"]},
+            {"kinds": ["lobby_info", "lobby_info"]},
+            {"include_unsent": 1},
+            {"credential_field": {"location": "body", "key": "token"}},
+            {"body": {"token": "{{credential}}"}},
+        ):
+            with self.subTest(dm=dm):
+                self.assert_invalid({"dm_delivery_config": dm})
+        self.assert_invalid({"dm_delivery_enabled": True})
+        self.assert_invalid(
+            {
+                "dm_delivery_enabled": True,
+                "outbound_base_url": "https://example.com",
+                "dm_delivery_config": {"kinds": []},
+            }
+        )
+        self.assert_invalid(
+            {
+                "dm_delivery_enabled": True,
+                "outbound_base_url": "https://example.com",
+                "outbound_auth": "api_key_field",
+            }
+        )
+        self.assert_invalid(
+            {
+                "dm_delivery_config": {"query": {str(i): i for i in range(51)}},
+                "mmr_push_config": {"query": {str(i): i for i in range(50)}},
+            },
+            "config_too_large",
+        )
+        self.assertEqual(
+            validate_connection_config(
+                {"dm_delivery_config": {"kinds": []}}
+            ).dm_delivery_config.kinds,
+            [],
+        )
+        field_config = {
+            "outbound_base_url": "https://example.com",
+            "outbound_auth": "api_key_field",
+            "dm_delivery_enabled": True,
+            "dm_delivery_config": {
+                "credential_field": {"location": "query", "key": "token"},
+                "query": {"token": "{{credential}}"},
+            },
+        }
+        self.assertEqual(
+            validate_connection_config(
+                field_config
+            ).dm_delivery_config.credential_field.location,
+            "query",
+        )
+
     def test_defaults_are_disabled_and_typed(self) -> None:
         config = validate_connection_config({})
         self.assertFalse(config.enabled)
