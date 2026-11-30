@@ -13,6 +13,7 @@ from app.models import CustomUser
 from common.game import GameType
 from common.safe_http import tls
 from common.safe_http.client import SafeHttpError
+from common.safe_http.permit import OutboundPermit, check_permit
 from common.safe_http.types import SafeHttpRawResponse, SafeHttpRequest
 from events.constants import EventState
 from events.models import Event
@@ -21,8 +22,8 @@ from org.api_connections.promotion_config import adopt_legacy_promotion
 from org.api_connections.push import acquire_delivery_lease
 from org.contributions.queries import member_totals
 from org.integration import points
-from org.integration.adaptor_client import OutcomeKind, ReceiptOutcome
 from org.integration.dispatch import DispatchReport, dispatch_due, preview_due
+from org.integration.receipt_outcome import OutcomeKind, ReceiptOutcome
 from org.integration.receipts import (
     canonical_receipt_hash,
     canonical_receipt_json,
@@ -48,6 +49,7 @@ from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_integration_contacts import age_import
 from org.tests.test_promotion_dispatch import FakeClient, _config, applied
 from org.tests.test_promotion_ledger import _LedgerBase
+from tests.helpers.destination_consent import consent_connection
 from tournament.models import Tournament
 
 PUBLIC = "93.184.216.34"
@@ -87,8 +89,14 @@ class FakeAdaptorTransport:
         self.requests: list[SafeHttpRequest] = []
 
     def __call__(
-        self, request: SafeHttpRequest, *, deadline: float, max_bytes: int
+        self,
+        request: SafeHttpRequest,
+        *,
+        permit: OutboundPermit,
+        deadline: float,
+        max_bytes: int,
     ) -> SafeHttpRawResponse:
+        check_permit(permit, request.url)
         self.requests.append(request)
         response = self.responses.pop(0)
         if isinstance(response, Exception):
@@ -129,6 +137,7 @@ class _PushBase(_LedgerBase):
                 enabled=True, promotion_push_enabled=True
             )
         connection.refresh_from_db()
+        consent_connection(connection, self.admin, ["promotion_push"])
         return connection
 
     def player(self, name: str) -> CustomUser:

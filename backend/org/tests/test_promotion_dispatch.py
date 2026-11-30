@@ -34,11 +34,7 @@ from config.promotion_sync import (
     PromotionAdaptorConfig,
     PromotionSyncConfig,
 )
-from org.integration.adaptor_client import (
-    OutcomeKind,
-    PromotionAdaptorClient,
-    ReceiptOutcome,
-)
+from org.integration.deployment_client import PromotionAdaptorClient
 from org.integration.dispatch import (
     DispatchReport,
     claim,
@@ -46,6 +42,7 @@ from org.integration.dispatch import (
     finalize,
     preview_due,
 )
+from org.integration.receipt_outcome import OutcomeKind, ReceiptOutcome
 from org.integration.receipts import canonical_receipt_json
 from org.models import PromoSend
 from org.models_promotion_sync import OutboxState, PromotionContactOutbox
@@ -641,7 +638,7 @@ class CommandTests(_DispatchFixture):
         send = self._send(self.promoter)
         out = io.StringIO()
         with patch(
-            "org.integration.adaptor_client.PromotionAdaptorClient.record",
+            "org.integration.deployment_client.PromotionAdaptorClient.record",
             side_effect=AssertionError("dry run sent a receipt"),
         ):
             call_command(

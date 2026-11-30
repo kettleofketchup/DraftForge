@@ -1,6 +1,8 @@
 from rest_framework.exceptions import PermissionDenied
 
 from app.models import CustomUser
+from org.api_connections.consent import consent_is_valid
+from org.api_connections.consent_types import Capability
 from org.api_connections.lifecycle import (
     disable_orphaned_outbound,
     handle_credential_owner_loss,
@@ -18,6 +20,21 @@ DIRECTION_FEATURES: dict[str, FeatureKey] = {
     "mmr_pull": FeatureKey.MMR_SYNC,
     "promotion_push": FeatureKey.PROMOTION,
 }
+
+
+class DestinationConsentRequired(PermissionDenied):
+    def __init__(self, capability: Capability) -> None:
+        super().__init__(
+            {"code": "destination_consent_required", "capability": capability},
+            code="destination_consent_required",
+        )
+
+
+def require_destination_consent(
+    connection: OrgApiConnection, capability: Capability
+) -> None:
+    if not consent_is_valid(connection, capability):
+        raise DestinationConsentRequired(capability)
 
 
 class ConnectionAuthorityLost(PermissionDenied):
@@ -49,9 +66,10 @@ def denial_code(denied: PermissionDenied) -> str:
 def assert_connection_authority(
     connection: OrgApiConnection,
     *,
-    direction: str,
+    direction: Capability,
     requester: CustomUser | None = None,
     testing: bool = False,
+    require_consent: bool = True,
 ) -> None:
     current = OrgApiConnection.objects.select_related("organization").get(
         pk=connection.pk
@@ -93,3 +111,5 @@ def assert_connection_authority(
     if current.outbound_auth != "none" and not current.outbound_credential_ciphertext:
         raise not_permitted()
     require_feature(org, DIRECTION_FEATURES[direction])
+    if require_consent:
+        require_destination_consent(current, direction)

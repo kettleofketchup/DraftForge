@@ -31,6 +31,7 @@ from org.api_connections.limits import (
 )
 from org.api_connections.mapping import MappingError, map_page
 from org.api_connections.pagination import first_page
+from org.api_connections.permits import permit_for
 from org.api_connections.pull import (
     MEMBER_BATCH,
     connection_config,
@@ -645,16 +646,26 @@ def _execute_test(run: OrgApiSyncRun, fence: UUID, direction: str) -> StepResult
         )
     deadline = time.monotonic() + REQUEST_SECONDS
     try:
+        requester = CustomUser.objects.filter(pk=run.requester_id).first()
+        permit = permit_for(connection, direction, requester=requester, testing=True)
         if direction == "mmr_pull":
-            response = request_json(request, deadline=deadline, max_bytes=PAGE_BYTES)
+            response = request_json(
+                request, permit=permit, deadline=deadline, max_bytes=PAGE_BYTES
+            )
             status, received, data = (
                 response.status,
                 response.bytes_received,
                 response.data,
             )
         else:
-            raw = request_bytes(request, deadline=deadline, max_bytes=HEALTH_BYTES)
+            raw = request_bytes(
+                request, permit=permit, deadline=deadline, max_bytes=HEALTH_BYTES
+            )
             status, received, data = raw.status, len(raw.body), None
+    except ConnectionAuthorityLost as lost:
+        raise _Stop("authority_lost", state=RunState.CANCELED, lost=lost) from None
+    except PermissionDenied as denied:
+        raise _Stop(denial_code(denied), state=RunState.CANCELED) from None
     except SafeHttpError as exc:
         raise _Stop(exc.code) from None
     del request

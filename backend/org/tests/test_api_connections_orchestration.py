@@ -17,6 +17,7 @@ from app.internal_client import org_api_sync as sync_client
 from app.internal_client import transport
 from app.models import CustomUser
 from common.safe_http.client import SafeHttpError
+from common.safe_http.permit import OutboundPermit, check_permit
 from common.safe_http.types import SafeHttpRawResponse, SafeHttpRequest
 from config import tasks_org_api_sync
 from org.api_connections import internal_views, orchestration
@@ -48,6 +49,7 @@ from org.models import (
 )
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_connections_pull import GAME, FakeRemote, PullBase, rows
+from tests.helpers.destination_consent import consent_connection
 
 TOKEN = "orchestration-internal-token"
 PUSH_SECRET = "push-health-secret"
@@ -60,8 +62,14 @@ class HealthRemote:
         self.requests: list[SafeHttpRequest] = []
 
     def __call__(
-        self, request: SafeHttpRequest, *, deadline: float, max_bytes: int
+        self,
+        request: SafeHttpRequest,
+        *,
+        permit: OutboundPermit,
+        deadline: float,
+        max_bytes: int,
     ) -> SafeHttpRawResponse:
+        check_permit(permit, request.url)
         self.requests.append(request)
         return SafeHttpRawResponse(status=self.status, body=b"ok")
 
@@ -244,6 +252,7 @@ class TestRunTests(OrchestrationBase):
             outbound_credential_ciphertext=envelope,
             outbound_credential_key_id="old",
         )
+        consent_connection(self.connection, self.admin, ["mmr_push"])
         set_org_mmr(self.ou_alice, GAME, 4000, mark_verified=False)
         response = self.post_test("mmr_push")
         self.assertEqual(response.status_code, 202, response.data)
@@ -500,6 +509,7 @@ class FenceTests(OrchestrationBase):
                 OrgApiSyncRun.objects.filter(
                     state__in=["queued", "running", "partial"]
                 ).update(state="canceled")
+                consent_connection(self.connection, self.admin, ["mmr_pull"])
                 run = self.api.post(f"{self.base}pull/", {}, format="json").data
                 claim = self.run_claim(OrgApiSyncRun.objects.get(pk=run["id"]))
                 fake = FakeRemote([rows((1001, 4100), (1002, 4200))])
@@ -606,6 +616,8 @@ class FenceTests(OrchestrationBase):
             )
             for index in range(2)
         ]
+        for connection in others:
+            consent_connection(connection, self.admin, ["mmr_pull"])
         runs = [
             orchestration.enqueue_manual_pull(connection, requester=self.admin)
             for connection in (self.connection, *others)
@@ -646,7 +658,14 @@ class FenceTests(OrchestrationBase):
         claim = self.run_claim(OrgApiSyncRun.objects.get(pk=run["id"]))
         deadlines: list[float] = []
 
-        def slow(request: SafeHttpRequest, *, deadline: float, max_bytes: int) -> Any:
+        def slow(
+            request: SafeHttpRequest,
+            *,
+            permit: OutboundPermit,
+            deadline: float,
+            max_bytes: int,
+        ) -> Any:
+            check_permit(permit, request.url)
             deadlines.append(deadline - time.monotonic())
             time.sleep(0.2)
             raise SafeHttpError("deadline_exceeded")
@@ -730,6 +749,7 @@ class ScheduleTests(OrchestrationBase):
                     outbound_authorizer=authorizer,
                     next_due_at=timezone.now() - timedelta(minutes=1),
                 )
+                consent_connection(self.connection, authorizer, ["mmr_pull"])
                 [claim] = self.claim()
                 run = OrgApiSyncRun.objects.get(pk=claim.run_id)
                 self.assertIsNone(run.requester)

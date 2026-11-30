@@ -11,6 +11,7 @@ from structlog.testing import capture_logs
 from app.models import CustomUser
 from common.game import GameType
 from common.safe_http.client import SafeHttpError
+from common.safe_http.permit import OutboundPermit, check_permit
 from common.safe_http.types import SafeHttpRequest, SafeHttpResponse
 from org.api_connections.crypto import seal_credential
 from org.api_connections.pull import create_pull_run, step_pull
@@ -30,6 +31,7 @@ from org.models import (
 )
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_tokens import ApiTokenBase
+from tests.helpers.destination_consent import consent_connection
 
 GAME = GameType.DOTA2
 SECRET = "sekret-xyz-123"
@@ -41,8 +43,14 @@ class FakeRemote:
         self.requests: list[SafeHttpRequest] = []
 
     def __call__(
-        self, request: SafeHttpRequest, *, deadline: float, max_bytes: int
+        self,
+        request: SafeHttpRequest,
+        *,
+        permit: OutboundPermit,
+        deadline: float,
+        max_bytes: int,
     ) -> SafeHttpResponse:
+        check_permit(permit, request.url)
         self.requests.append(request)
         page = self.pages[min(len(self.requests), len(self.pages)) - 1]
         if isinstance(page, Exception):
@@ -69,6 +77,10 @@ class PullBase(ApiTokenBase):
             outbound_authorizer=self.admin,
             game_type=int(GAME),
             mmr_pull_config={"path": "/players", "query": {"org": "{{org.id}}"}},
+        )
+
+        consent_connection(
+            self.connection, self.admin, ["mmr_pull", "mmr_push", "promotion_push"]
         )
 
     def configure(self, **updates: Any) -> None:
@@ -468,6 +480,7 @@ class PullAuthorityTests(PullBase):
             outbound_credential_ciphertext=envelope,
             outbound_credential_key_id="old",
         )
+        consent_connection(self.connection, self.admin, ["mmr_pull"])
         with capture_logs() as logs:
             run, remote, results = self.run_pull([rows((1001, 3000), (1777, 3000))])
         self.assertEqual(run.state, "succeeded", run.error_code)

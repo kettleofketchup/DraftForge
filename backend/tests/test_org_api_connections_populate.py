@@ -10,6 +10,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 from app.models import CustomUser
 from common.game import GameType
 from common.safe_http.client import SafeHttpError
+from common.safe_http.permit import OutboundPermit
 from common.safe_http.types import SafeHttpRequest
 from org.api_connections import internal_views, pull
 from org.api_connections.runs import COUNTERS
@@ -40,6 +41,7 @@ from tests.data.org_api_connections import (
     FAKE_PULL_PATH,
     SEEDED_CONNECTION_NAME,
 )
+from tests.helpers.destination_consent import consent_connection
 from tests.helpers.org_api_connections_transport import (
     _SWEEP_TARGETS,
     _TARGETS,
@@ -107,6 +109,17 @@ class OrgApiConnectionsDataTest(TestCase):
     def create(self, **fields: Any) -> dict[str, Any]:
         response = self.client.post(self.url, fields, format="json")
         self.assertEqual(response.status_code, 201, response.data)
+        capabilities = [
+            capability
+            for capability in ("mmr_pull", "mmr_push", "promotion_push")
+            if fields.get(f"{capability}_enabled")
+        ]
+        if capabilities:
+            consent_connection(
+                OrgApiConnection.objects.get(pk=response.data["id"]),
+                self.admin,
+                capabilities,
+            )
         return response.data
 
     def patch(self, row: dict[str, Any], **fields: Any) -> dict[str, Any]:
@@ -299,7 +312,11 @@ class OrgApiConnectionsDataTest(TestCase):
     def test_other_origins_still_use_the_safe_transport(self) -> None:
         request = SafeHttpRequest(url="https://127.0.0.1/mmr")
         with self.assertRaises(SafeHttpError):
-            pull.request_json(request, deadline=time.monotonic() + 1)
+            pull.request_json(
+                request,
+                permit=OutboundPermit("https://127.0.0.1:443", "org_connection", 1),
+                deadline=time.monotonic() + 1,
+            )
         self.assertEqual(fake_calls(), [])
 
     def test_every_role_logs_in(self) -> None:

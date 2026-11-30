@@ -270,7 +270,9 @@ class ConnectionApiTests(ApiTokenBase):
         test = self.client.post(
             f"{self.url}{row['id']}/test/", {"direction": "mmr_pull"}, format="json"
         )
-        self.assertEqual((test.status_code, test.data["code"]), (400, "invalid_url"))
+        self.assertEqual(
+            (test.status_code, test.data["code"]), (403, "destination_consent_required")
+        )
 
     def test_owner_destroy_org_with_migrated_keys(self) -> None:
         self.org.owner = self.admin

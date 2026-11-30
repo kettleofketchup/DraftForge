@@ -33,6 +33,7 @@ from django.utils import timezone
 from common.game import GameType
 from common.safe_http.client import _render, canonical_url
 from common.safe_http.origin import canonical_origin
+from common.safe_http.permit import OutboundPermit, check_permit
 from common.safe_http.types import (
     SafeHttpRawResponse,
     SafeHttpRequest,
@@ -139,10 +140,17 @@ def _answer(request: SafeHttpRequest, url: str) -> tuple[int, Any]:
 
 
 def _fake(original: Callable[..., Any], raw: bool) -> Callable[..., Any]:
-    def send(request: SafeHttpRequest, *, deadline: float, max_bytes: int = 0) -> Any:
+    def send(
+        request: SafeHttpRequest,
+        *,
+        permit: OutboundPermit,
+        deadline: float,
+        max_bytes: int = 0,
+    ) -> Any:
         url = canonical_url(request.url)
+        check_permit(permit, url)
         if canonical_origin(url) not in _FAKE_ORIGINS:
-            kwargs = {"deadline": deadline}
+            kwargs = {"deadline": deadline, "permit": permit}
             if max_bytes:
                 kwargs["max_bytes"] = max_bytes
             return original(request, **kwargs)

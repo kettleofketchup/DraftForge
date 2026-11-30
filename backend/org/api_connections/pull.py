@@ -14,6 +14,7 @@ from events.eligibility import refresh_members_eligibility
 from org.api_connections.authority import (
     ConnectionAuthorityLost,
     assert_connection_authority,
+    denial_code,
 )
 from org.api_connections.config import CONFIG_FIELDS
 from org.api_connections.crypto import CredentialError, open_credential
@@ -29,6 +30,7 @@ from org.api_connections.limits import (
 from org.api_connections.mapping import MappingError, map_page
 from org.api_connections.mutations import MmrMutationContext, lock_memberships
 from org.api_connections.pagination import PaginationError, first_page, next_position
+from org.api_connections.permits import permit_for
 from org.api_connections.runs import (
     ACTIVE_STATES,
     add_issues,
@@ -413,9 +415,17 @@ def _fetch(
         )
     report_page = locked.request_count
     try:
+        permit = permit_for(connection, "mmr_pull")
         response = request_json(
-            request, deadline=time.monotonic() + REQUEST_SECONDS, max_bytes=budget
+            request,
+            permit=permit,
+            deadline=time.monotonic() + REQUEST_SECONDS,
+            max_bytes=budget,
         )
+    except ConnectionAuthorityLost as lost:
+        raise _AuthorityLost(lost) from None
+    except PermissionDenied as denied:
+        raise _Stop(denial_code(denied), state=OrgApiSyncRun.State.CANCELED) from None
     except SafeHttpError as exc:
         raise _Stop(exc.code) from None
     del credential, request

@@ -72,13 +72,10 @@ from org.api_connections.promotion_config import (
 )
 from org.api_connections.runs import outbound_busy
 from org.integration import points
-from org.integration.adaptor_client import (
-    ConnectionReceiptClient,
-    OutcomeKind,
-    PromotionAdaptorClient,
-    ReceiptOutcome,
-)
+from org.integration.adaptor_client import ConnectionReceiptClient
+from org.integration.deployment_client import PromotionAdaptorClient
 from org.integration.event_lock import with_event_mutations
+from org.integration.receipt_outcome import OutcomeKind, ReceiptOutcome
 from org.integration.receipts import canonical_receipt_hash
 from org.models import Organization, OrgApiConnection, OrgApiPromotionEventBinding
 from org.models_promotion_sync import (

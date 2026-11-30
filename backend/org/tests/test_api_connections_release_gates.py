@@ -28,6 +28,7 @@ from org.tests.test_api_connections_push import (
     echo_ack,
 )
 from org.tests.test_api_connections_wire import WIRE_FIXTURE
+from tests.helpers.destination_consent import consent_connection
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TOKEN = "release-gate-internal-token"
@@ -35,16 +36,15 @@ KEY_RING_SETTING = "ORG_API_CREDENTIAL_KEYS"
 
 # Release-gate tests defined in other modules; each name must resolve to one test.
 EVIDENCE_TESTS: tuple[str, ...] = (
-    "common.tests.test_safe_http.SafeHttpTests."
-    "test_rebinding_never_redials_hostname",
+    "common.tests.test_safe_http.SafeHttpTests.test_rebinding_never_redials_hostname",
     "common.tests.test_safe_http.SafeHttpTests."
     "test_real_tcp_socket_retains_numeric_dial_and_original_tls_name",
     "common.tests.test_safe_http.SafeHttpTests."
     "test_tls_sni_host_and_certificate_use_original_hostname",
-    "common.tests.test_safe_http.SafeHttpTests." "test_any_unsafe_answer_rejects_all",
+    "common.tests.test_safe_http.SafeHttpTests.test_any_unsafe_answer_rejects_all",
     "common.tests.test_safe_http.SafeHttpTests."
     "test_redirect_proxy_cookie_netrc_forbidden",
-    "common.tests.test_safe_http.SafeHttpTests." "test_decompression_bomb_stops_at_cap",
+    "common.tests.test_safe_http.SafeHttpTests.test_decompression_bomb_stops_at_cap",
     "common.tests.test_safe_http.SafeHttpTests."
     "test_dns_resolves_both_families_within_the_deadline",
     "common.tests.test_safe_http.SafeHttpTests."
@@ -147,7 +147,9 @@ class ReleaseGateTests(PushBase):
         self.assertEqual(issued.status_code, 201, issued.data)
         self.assertEqual(issued["Cache-Control"], "no-store")
         raw = issued.json()["credential"]["token"]
-        token = OrgApiToken.objects.get(connection=self.connection)
+        token = OrgApiToken.objects.get(
+            connection=self.connection, revoked_at__isnull=True
+        )
         listed = self.session.get(self.base)
         self.assertEqual(listed.status_code, 200)
         detail = self.session.get(f"{self.base}{self.connection.pk}/")
@@ -235,6 +237,7 @@ class ReleaseGateTests(PushBase):
             next_due_at=past,
         )
         self.seal(control, "control-secret", ORIGIN)
+        consent_connection(control, self.admin, ["mmr_pull"])
         self.write(4500)
         sent = self.latest()
         self.step(sent, FakeRemote([(200, echo_ack())]))

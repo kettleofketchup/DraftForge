@@ -32,6 +32,7 @@ from org.models import (
     OrgUser,
     OrgUserGameMmr,
 )
+from tests.helpers.destination_consent import consent_connection
 from tournament.management.commands.import_prod_tournament import Command
 from tournament.models import Tournament
 from user.discord_accounts import merge_discord_accounts
@@ -59,6 +60,7 @@ class MmrMutationTests(TestCase):
             outbound_auth="none",
             outbound_authorizer=self.owner,
         )
+        consent_connection(self.connection, self.owner, ["mmr_push"])
         self.game = GameType.DOTA2
 
     def state(self, member: OrgUser | None = None) -> OrgMmrSyncState:

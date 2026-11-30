@@ -20,6 +20,7 @@ from org.api_connections.authority import (
 from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import OUTBOUND_REQUESTS_PER_ORG, REQUEST_SECONDS
 from org.api_connections.mmr_delivery import SUPERSEDED_IN_FLIGHT
+from org.api_connections.permits import permit_for
 from org.api_connections.pull import connection_config
 from org.api_connections.runs import lock_organization, outbound_busy
 from org.api_connections.schemas import ConnectionConfigError
@@ -352,11 +353,19 @@ def step_mmr_delivery(delivery_id: UUID, *, fence: UUID) -> StepResult:
             hold.lost.cleanup()
         return result
     try:
+        permit = permit_for(connection, "mmr_push")
         response = request_json(
             request,
+            permit=permit,
             deadline=time.monotonic() + REQUEST_SECONDS,
             max_bytes=ACK_BYTES,
         )
+    except ConnectionAuthorityLost as lost:
+        result = _finalize(delivery, fence, State.PAUSED, "authority_lost")
+        lost.cleanup()
+        return result
+    except PermissionDenied as denied:
+        return _finalize(delivery, fence, State.PAUSED, denial_code(denied))
     except SafeHttpError as exc:
         if exc.code in RETRYABLE_TRANSPORT:
             state, reason = State.RETRY, exc.code
