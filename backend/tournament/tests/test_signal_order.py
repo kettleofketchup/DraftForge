@@ -50,12 +50,16 @@ class SignalOrderTest(TestCase):
     def test_team_members_m2m_changed(self) -> None:
         self.assertEqual(
             _receiver_qualnames(m2m_changed, Team.members.through),
-            [
-                "herodraft_chat_roster_tenure",
-                "handle_team_member_removal",
-                "invalidate_m2m",
-            ],
+            ["dispatch_roster_change", "invalidate_roster_cache", "invalidate_m2m"],
         )
+
+    def test_owned_roster_throughs_invalidate_cache(self) -> None:
+        for field in ("dropin_members", "left_members", "league_users"):
+            with self.subTest(field=field):
+                self.assertEqual(
+                    _receiver_qualnames(m2m_changed, getattr(Team, field).through),
+                    ["invalidate_roster_cache", "invalidate_m2m"],
+                )
 
     def test_tournament_users_m2m_changed(self) -> None:
         self.assertEqual(
@@ -83,7 +87,11 @@ class SignalOrderTest(TestCase):
             (
                 m2m_changed,
                 Team.members.through,
-                ["draft.signals", "tournament.signals", "cacheops.query"],
+                [
+                    "tournament.services.team_state_relations",
+                    "tournament.services.team_state_relations",
+                    "cacheops.query",
+                ],
             ),
             (
                 m2m_changed,

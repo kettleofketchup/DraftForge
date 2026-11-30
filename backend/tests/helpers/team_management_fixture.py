@@ -89,7 +89,8 @@ def populate_team_management_tournament(
         draft_order=3,
     )
     ghost_team.members.set(ghost_roster)
-    Team.objects.filter(pk=ghost_team.pk).invalidated_update(captain=ghost)
+    ghost_team.captain = ghost
+    ghost_team.save(update_fields=["captain"])
 
     delta_team = Team.objects.create(
         tournament=tournament,

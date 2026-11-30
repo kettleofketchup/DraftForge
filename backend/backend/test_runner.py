@@ -29,6 +29,7 @@ from django.test.utils import override_settings, setup_test_environment
 from backend.settings import test_process_namespace
 from config.dota_lobby import DotaLobbyConfig
 from tests.cache import flush_run_cache
+from tests.immutable_history import register_runner_database, suspend_immutable_triggers
 
 BACKEND_DIR: str = str(Path(__file__).resolve().parent.parent)
 
@@ -128,6 +129,7 @@ def assign_isolated_db_names(keepdb: bool) -> list[str]:
         name = isolated_db_name(keepdb)
         test_settings["NAME"] = name
         names.append(name)
+        register_runner_database(connection.alias, name)
     return names
 
 
@@ -209,13 +211,17 @@ def flush_run_cache_after_transaction_tests() -> None:
         return
 
     def _fixture_teardown(self: TransactionTestCase) -> None:
-        teardown(self)
-        if not (cacheops_settings.CACHEOPS_ENABLED and settings.REDIS_KEY_NAMESPACE):
-            return
         try:
-            flush_run_cache()
-        except redis.exceptions.ConnectionError:
-            pass
+            with suspend_immutable_triggers(
+                self._databases_names(include_mirrors=False)
+            ):
+                teardown(self)
+        finally:
+            if cacheops_settings.CACHEOPS_ENABLED and settings.REDIS_KEY_NAMESPACE:
+                try:
+                    flush_run_cache()
+                except redis.exceptions.ConnectionError:
+                    pass
 
     _fixture_teardown.flushes_run_cache = True  # type: ignore[attr-defined]
     TransactionTestCase._fixture_teardown = _fixture_teardown  # type: ignore[method-assign]
@@ -253,6 +259,10 @@ def init_worker(
             connection.settings_dict.update(initial_settings[alias])
             if value := serialized_contents.get(alias):
                 connection._test_serialized_contents = value
+        if connection.vendor == "sqlite":
+            register_runner_database(
+                alias, connection.settings_dict["TEST"]["NAME"], worker_id=worker_id
+            )
         setup_worker_connection(connection, worker_id)
 
 
