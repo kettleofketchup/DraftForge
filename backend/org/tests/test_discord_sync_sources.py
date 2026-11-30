@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 from django.core.cache import cache
@@ -182,3 +183,50 @@ class SourceTests(TestCase):
             (check.user_id, check.generation, check.discord_id),
             (None, 1, "900000000000000011"),
         )
+
+    @patch("org.discord_sync.sources.log")
+    def test_source_transition_logs_have_context_without_credentials(
+        self, log: MagicMock
+    ) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            first = self.claim()
+            self.claim()
+            sources.record_hint(
+                GUILD,
+                epoch=first.epoch,
+                owner_token=first.owner_token,
+                discord_id="900000000000000011",
+                delivery_id="log-test",
+            )
+        sources.record_hint(
+            GUILD,
+            epoch=first.epoch,
+            owner_token=first.owner_token,
+            discord_id="900000000000000011",
+            delivery_id="log-test",
+        )
+        sources.heartbeat(
+            GUILD, epoch=first.epoch, owner_token=first.owner_token, available=False
+        )
+        sources.heartbeat(
+            GUILD, epoch=first.epoch, owner_token=first.owner_token, available=True
+        )
+        expected = {
+            "membership_source_claimed",
+            "membership_source_claim_rejected",
+            "membership_source_hint_duplicate",
+            "membership_source_retired",
+            "membership_source_heartbeat_rejected",
+        }
+        calls = log.info.call_args_list + log.warning.call_args_list
+        self.assertEqual({call.args[0] for call in calls}, expected)
+        source = DiscordMembershipSource.objects.get(guild_id=GUILD)
+        for call in calls:
+            self.assertEqual(call.kwargs["system"], "discord")
+            self.assertEqual(call.kwargs["subsystem"], "members")
+            self.assertEqual(call.kwargs["guild_id"], GUILD)
+            self.assertEqual(call.kwargs["epoch"], str(first.epoch))
+            self.assertIn("revision", call.kwargs)
+            self.assertTrue("outcome" in call.kwargs or "reason" in call.kwargs)
+            self.assertNotIn(first.owner_token, str(call))
+            self.assertNotIn(source.owner_token_hash, str(call))

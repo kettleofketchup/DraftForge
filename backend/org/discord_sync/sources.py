@@ -19,6 +19,9 @@ from org.models import (
     OrgDiscordMembershipRun,
     OrgDiscordMembershipSync,
 )
+from telemetry.logging import get_logger
+
+log = get_logger(__name__)
 
 TERMINAL_RUN_STATES = ("completed", "failed", "stale", "expired")
 
@@ -125,6 +128,15 @@ def claim(
     if owned and not secrets.compare_digest(
         source.owner_token_hash, _hash(current_owner_token or "")
     ):
+        log.warning(
+            "membership_source_claim_rejected",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            epoch=str(source.epoch),
+            revision=source.observation_revision,
+            reason="source_owned",
+        )
         return SourceConflict()
     token = secrets.token_urlsafe(32)
     previous = source.epoch
@@ -138,6 +150,15 @@ def claim(
     source.observation_revision += 1
     source.save()
     _refresh_orgs(guild_id, now, previous)
+    log.info(
+        "membership_source_claimed",
+        system="discord",
+        subsystem="members",
+        guild_id=guild_id,
+        epoch=str(source.epoch),
+        revision=source.observation_revision,
+        outcome="claimed",
+    )
     return SourceClaim(source.epoch, token, source.owner_lease_expires_at)
 
 
@@ -151,6 +172,15 @@ def heartbeat(guild_id: str, *, epoch: UUID, owner_token: str, available: bool) 
     )
     now = timezone.now()
     if source is None or not _owner_matches(source, epoch, owner_token, now):
+        log.warning(
+            "membership_source_heartbeat_rejected",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            epoch=str(epoch),
+            revision=source.observation_revision if source else 0,
+            reason="source_missing" if source is None else "owner_stale_or_invalid",
+        )
         return False
     source.available = available
     if available:
@@ -163,6 +193,15 @@ def heartbeat(guild_id: str, *, epoch: UUID, owner_token: str, available: bool) 
     source.save()
     if not available:
         _refresh_orgs(guild_id, now, epoch)
+        log.info(
+            "membership_source_retired",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            epoch=str(epoch),
+            revision=source.observation_revision,
+            reason="unavailable",
+        )
     return True
 
 
@@ -182,11 +221,29 @@ def record_hint(
         or not _owner_matches(source, epoch, owner_token, now)
         or not is_live(source, now)
     ):
+        log.warning(
+            "membership_source_hint_rejected",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            epoch=str(epoch),
+            revision=source.observation_revision if source else 0,
+            reason="source_stale_or_invalid",
+        )
         return HintResult(source.observation_revision if source else 0, [])
     key = f"discord_membership_hints:{guild_id}:{epoch}"
     deliveries: list[str] = cache.get(key, [])
     delivery = _hash(delivery_id)
     if delivery in deliveries:
+        log.info(
+            "membership_source_hint_duplicate",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            epoch=str(epoch),
+            revision=source.observation_revision,
+            outcome="duplicate",
+        )
         return HintResult(source.observation_revision, [])
     source.observation_revision += 1
     source.save(update_fields=["observation_revision", "updated_at"])

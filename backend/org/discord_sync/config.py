@@ -13,6 +13,7 @@ from org.models import (
     OrgDiscordMembershipSync,
     OrgLog,
 )
+from org.models_discord_sync import default_summary
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -26,6 +27,9 @@ CONFIG_FIELDS = [
     "next_reconcile_at",
     "current_run",
     "last_manual_reconcile_at",
+    "last_attempt_at",
+    "last_success_at",
+    "last_summary",
     "updated_at",
 ]
 
@@ -64,6 +68,16 @@ def stale_work(sync: OrgDiscordMembershipSync) -> None:
     sync.current_run_id = None
 
 
+def _bump_generation(sync: OrgDiscordMembershipSync) -> None:
+    stale_work(sync)
+    sync.generation += 1
+    sync.reason = None
+    sync.last_manual_reconcile_at = None
+    sync.last_attempt_at = None
+    sync.last_success_at = None
+    sync.last_summary = default_summary()
+
+
 def set_enabled(
     org: Organization, *, enabled: bool, expected_generation: int, actor: CustomUser
 ) -> OrgDiscordMembershipSync:
@@ -78,14 +92,11 @@ def set_enabled(
         )
         if enabled and not guild:
             raise GuildRequired()
-        stale_work(sync)
-        sync.generation += 1
+        _bump_generation(sync)
         sync.enabled = enabled
         sync.guild_id = guild
         sync.state = "pending" if enabled else "disabled"
-        sync.reason = None
         sync.next_reconcile_at = timezone.now() if enabled else None
-        sync.last_manual_reconcile_at = None
         sync.save(update_fields=CONFIG_FIELDS)
         OrgLog.objects.create(
             organization=org,
@@ -108,15 +119,12 @@ def set_enabled(
 def _guild_changed(sync: OrgDiscordMembershipSync, guild_id: str) -> None:
     if sync.guild_id == guild_id:
         return
-    stale_work(sync)
-    sync.generation += 1
+    _bump_generation(sync)
     sync.guild_id = guild_id
     if not guild_id:
         sync.enabled = False
     sync.state = "pending" if sync.enabled else "disabled"
-    sync.reason = None
     sync.next_reconcile_at = timezone.now() if sync.enabled else None
-    sync.last_manual_reconcile_at = None
     sync.save(update_fields=CONFIG_FIELDS)
     log.info(
         "membership_sync_guild_changed",

@@ -10,8 +10,9 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from discordbot.models import DiscordMembershipSource
 from discordbot.services.install import STATE_SALT
-from org.discord_sync import config
+from org.discord_sync import config, health
 from org.models import (
     Organization,
     OrgDiscordMembershipCheck,
@@ -20,6 +21,7 @@ from org.models import (
     OrgLog,
     OrgUser,
 )
+from org.models_discord_sync import default_summary
 
 GUILD = "900000000000000070"
 OTHER = "900000000000000071"
@@ -226,4 +228,75 @@ class ConfigTests(TestCase):
         run.refresh_from_db()
         self.assertEqual(
             (sync.guild_id, sync.generation, run.state), (OTHER, 2, "stale")
+        )
+
+
+class GenerationResultResetTests(TestCase):
+    def setUp(self) -> None:
+        self.owner = CustomUser.objects.create(username="sync_reset_owner")
+        self.org = Organization.objects.create(
+            name="Sync reset", owner=self.owner, discord_server_id=GUILD
+        )
+        self.sync = config.set_enabled(
+            self.org, enabled=True, expected_generation=0, actor=self.owner
+        )
+        self.now = timezone.now()
+        self.sync.state = "healthy"
+        self.sync.last_attempt_at = self.now - timedelta(minutes=1)
+        self.sync.last_success_at = self.now - timedelta(minutes=1)
+        self.sync.last_summary = {**default_summary(), "added": 3, "deactivated": 2}
+        self.sync.save()
+        for guild in (GUILD, OTHER):
+            DiscordMembershipSource.objects.create(
+                guild_id=guild,
+                epoch=uuid4(),
+                available=True,
+                available_until=self.now + timedelta(seconds=90),
+                owner_lease_expires_at=self.now + timedelta(seconds=90),
+            )
+
+    def derive(self) -> tuple[str, str | None]:
+        sync = OrgDiscordMembershipSync.objects.get(organization=self.org)
+        source = DiscordMembershipSource.objects.get(guild_id=sync.guild_id)
+        return health.derive(sync, source, timezone.now())
+
+    def assert_reset(self) -> None:
+        sync = OrgDiscordMembershipSync.objects.get(organization=self.org)
+        self.assertEqual(
+            (sync.last_attempt_at, sync.last_success_at, sync.last_summary),
+            (None, None, default_summary()),
+        )
+
+    def test_reenable_after_recent_success_derives_pending(self) -> None:
+        config.set_enabled(
+            self.org, enabled=False, expected_generation=1, actor=self.owner
+        )
+        config.set_enabled(
+            self.org, enabled=True, expected_generation=2, actor=self.owner
+        )
+        self.assert_reset()
+        self.assertEqual(self.derive(), ("pending", None))
+
+    def test_guild_switch_with_live_source_derives_pending(self) -> None:
+        config.set_linked_guild(self.org, guild_id=OTHER)
+        self.assert_reset()
+        self.assertEqual(self.derive(), ("pending", None))
+
+    def test_get_after_switch_returns_zeroed_summary(self) -> None:
+        config.set_linked_guild(self.org, guild_id=OTHER)
+        client = APIClient()
+        client.force_authenticate(self.owner)
+        response = client.get(
+            f"/api/organizations/{self.org.pk}/discord-membership-sync/"
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(
+            (
+                body["state"],
+                body["summary"],
+                body["last_success_at"],
+                body["last_attempt_at"],
+            ),
+            ("pending", default_summary(), None, None),
         )
