@@ -165,8 +165,11 @@ nginx:
 
 #### SSR HTML cache
 
-`location /` caches server-rendered HTML for 10 minutes in `/var/cache/nginx/ssr`, inside
-the container (no volume). The cache key is
+With `NODE_ENV=production`, `location /` caches server-rendered HTML for 10 minutes
+in `/var/cache/nginx/ssr`, inside the container (no volume). Dev/test and unset or
+unknown environments bypass both cache reads and writes (`X-Cache-Status: BYPASS`),
+so fresh navigations see live HMR changes without restarting the frontend. SSR itself
+remains enabled. The production cache key is
 `frontend build id | URI | query | locale | has-session`:
 
 - Each release ships new hashed `/assets/*` files and a new React Router manifest, and
@@ -208,7 +211,8 @@ shared volume:
 
 - A response to `?q=a` is cached and never served for `?q=b` or the bare path.
 - Locale and session each get their own entry.
-- A production build keys on its manifest hash.
+- Production-mode fixtures explicitly set `NODE_ENV=production` and key on the manifest hash.
+- Dev/test requests bypass the cache even with an unchanged build id, without a restart.
 - A replaced frontend container gets no old HTML.
 - A new build id re-keys even when the address stays the same.
 - `Set-Cookie`, `Cache-Control: no-store` and a missing build id all skip the cache.

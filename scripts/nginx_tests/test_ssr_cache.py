@@ -82,6 +82,7 @@ class Stack:
     port: int = 0
     containers: list[str] = field(default_factory=list)
     assets: Path | None = None
+    node_env: str = "production"
 
     @property
     def net(self) -> str:
@@ -149,6 +150,8 @@ class Stack:
             "127.0.0.1::443",
             "-e",
             "DOMAIN=localhost",
+            "-e",
+            f"NODE_ENV={self.node_env}",
             "-e",
             "UPSTREAM_WATCH_INTERVAL=1",
             "-v",
@@ -239,8 +242,10 @@ EN = "df-locale=en"
 
 
 @contextmanager
-def stack(image: str, assets: Path, mode: str = "manifest") -> Iterator[Stack]:
-    s = Stack(image, assets=assets)
+def stack(
+    image: str, assets: Path, mode: str = "manifest", node_env: str = "production"
+) -> Iterator[Stack]:
+    s = Stack(image, assets=assets, node_env=node_env)
     _docker("network", "create", "--label", f"{LABEL}={s.run}", s.net)
     _docker("volume", "create", "--label", f"{LABEL}={s.run}", s.volume)
     try:
@@ -357,6 +362,20 @@ def test_new_build_id_rekeys_without_an_address_change(
 
         r = s.get_build("/rebuild", "rebuilt")
         assert (r.cache, r.body["instance"]) == ("MISS", "rebuilt")
+
+
+@pytest.mark.parametrize("node_env", ["dev", "development", "test", "", "unknown"])
+def test_nonproduction_bypasses_cache_without_a_restart(
+    image: str, assets: Path, node_env: str
+) -> None:
+    with stack(image, assets, mode="per-start", node_env=node_env) as s:
+        build = s.build_id()
+        assert build
+        first = s.get_build("/live-hmr", build)
+        again = s.get("/live-hmr", EN)
+        assert (first.cache, again.cache) == ("BYPASS", "BYPASS")
+        assert first.body["n"] != again.body["n"]
+        assert first.build == again.build == s.build_id() == build
 
 
 def test_no_build_id_bypasses_the_cache(image: str, assets: Path) -> None:
