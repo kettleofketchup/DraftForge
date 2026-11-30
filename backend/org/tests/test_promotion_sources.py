@@ -7,6 +7,7 @@ from django.utils import timezone
 from app.models import CustomUser
 from events.constants import SignupStatus
 from events.models import Event, EventSignup
+from org.models import Organization, OrgUser
 from org.promotion.recipients import (
     CandidateSource,
     candidates,
@@ -170,6 +171,130 @@ class DiscordSourceTest(_SourcesBase):
         self.org.discord_server_id = None
         self.org.save()
         self.assertEqual(self._rows(CandidateSource.DISCORD), [])
+
+
+class AllMembersSourceTest(_SourcesBase):
+    def _member(self, username: str, *, org: Organization | None = None) -> CustomUser:
+        user = self._user(username)
+        OrgUser.objects.create(user=user, organization=org or self.org)
+        return user
+
+    def _names(self, **kwargs: Any) -> list[str]:
+        return [r["username"] for r in self._rows(CandidateSource.ALL, **kwargs)]
+
+    def test_includes_never_active_and_long_ago_members(self) -> None:
+        self._member("all_never_active")
+        old = self._member("all_old_member")
+        OrgUser.objects.filter(user=old, organization=self.org).update(
+            joined_at=self.now - timedelta(days=100)
+        )
+        self._signup(old, self.completed_event, days_ago=100)
+
+        rows = {r["username"]: r for r in self._rows(CandidateSource.ALL)}
+        for name in ("all_never_active", "all_old_member", "papi_member"):
+            self.assertIn(name, rows)
+        never = rows["all_never_active"]
+        self.assertIsNone(never["last_active_at"])
+        self.assertIsNone(never["recent_count"])
+        self.assertIsNone(never["discord_joined_at"])
+
+    def test_excludes_non_members(self) -> None:
+        self._user("all_outsider")
+        self._member("all_other_org_only", org=self.other_org)
+        active_outsider = self._user("all_active_outsider")
+        self._signup(active_outsider, self.completed_event, days_ago=1)
+
+        names = set(self._names())
+        self.assertNotIn("all_outsider", names)
+        self.assertNotIn("all_other_org_only", names)
+        self.assertNotIn("all_active_outsider", names)
+
+    def test_excludes_unlinked_sender_and_declined(self) -> None:
+        unlinked = self._member("all_unlinked")
+        unlinked.discordId = None
+        unlinked.save()
+        blank = self._member("all_blank_discord")
+        blank.discordId = ""
+        blank.save()
+        OrgUser.objects.get_or_create(user=self.sender, organization=self.org)
+        declined = self._member("all_declined")
+        EventSignup.objects.create(
+            event=self.event, user=declined, status=SignupStatus.REJECTED
+        )
+
+        names = set(self._names(hide_signed_up=False, hide_messaged=False))
+        self.assertNotIn("all_unlinked", names)
+        self.assertNotIn("all_blank_discord", names)
+        self.assertNotIn(self.sender.username, names)
+        self.assertNotIn("all_declined", names)
+
+    def test_multi_org_member_listed_once(self) -> None:
+        both = self._member("all_both_orgs")
+        OrgUser.objects.create(user=both, organization=self.other_org)
+        self.assertEqual(self._names().count("all_both_orgs"), 1)
+
+    def test_ordered_by_username_then_pk(self) -> None:
+        for name in ("all_zed", "all_abe", "all_mid"):
+            self._member(name)
+        rows = self._rows(CandidateSource.ALL)
+        names = [r["username"] for r in rows]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(len({r["user_pk"] for r in rows}), len(rows))
+
+    def test_pool_size_and_window_do_not_change_audience(self) -> None:
+        self._member("all_window_a")
+        old = self._member("all_window_b")
+        self._signup(old, self.completed_event, days_ago=80)
+        baseline = self._names()
+        for kwargs in ({"days": 1}, {"days": 90}):
+            self.assertEqual(self._names(**kwargs), baseline)
+        for n in (1, 10):
+            rows = candidates(
+                self.org,
+                self.event,
+                n=n,
+                sender=self.sender,
+                source=CandidateSource.ALL,
+            )
+            self.assertEqual([r["username"] for r in rows], baseline)
+
+    def test_discord_cap_does_not_truncate_members(self) -> None:
+        for name in ("all_uncapped_a", "all_uncapped_b", "all_uncapped_c"):
+            self._member(name)
+        baseline = self._names()
+        self.assertGreater(len(baseline), 1)
+        with patch("org.promotion.recipients.MAX_DISCORD_ROWS", 1):
+            self.assertEqual(self._names(), baseline)
+
+    def test_never_fetches_guild_members(self) -> None:
+        self._member("all_no_fetch")
+        with patch(FETCH, side_effect=AssertionError("guild fetched")) as fetch:
+            self.assertIn("all_no_fetch", self._names(days=90))
+        fetch.assert_not_called()
+
+    def test_search_stays_within_members(self) -> None:
+        self._member("allsearch_member")
+        self._user("allsearch_outsider")
+        self._member("allsearch_foreign", org=self.other_org)
+        self.assertEqual(self._names(q="allsearch"), ["allsearch_member"])
+        self.assertEqual(self._names(q="  allsearch  "), ["allsearch_member"])
+
+    def test_blank_search_is_unfiltered(self) -> None:
+        self._member("all_blank_q")
+        self.assertEqual(self._names(q="   "), self._names())
+
+    def test_guild_nickname_search_uses_selected_org(self) -> None:
+        member = self._member("all_nick_member")
+        OrgUser.objects.filter(user=member, organization=self.org).update(
+            guild_nickname="Zephyrine"
+        )
+        foreign = self._member("all_nick_foreign", org=self.other_org)
+        OrgUser.objects.filter(user=foreign, organization=self.other_org).update(
+            guild_nickname="Zephyrine"
+        )
+        rows = self._rows(CandidateSource.ALL, q="zephyr")
+        self.assertEqual([r["username"] for r in rows], ["all_nick_member"])
+        self.assertEqual(rows[0]["guildNickname"], "Zephyrine")
 
 
 class InPoolUnionTest(_SourcesBase):

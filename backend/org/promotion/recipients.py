@@ -45,6 +45,7 @@ DECLINED_STATUSES: Final[tuple[str, ...]] = (
 
 
 class CandidateSource(StrEnum):
+    ALL = "all"
     RECENT = "recent"
     ACTIVE = "active"
     DISCORD = "discord"
@@ -340,6 +341,15 @@ def _pool_users(
     days: int,
     sender: CustomUser,
 ) -> QuerySet[CustomUser]:
+    if source == CandidateSource.ALL:
+        qs = _with_discord(
+            CustomUser.objects.filter(org_memberships__organization=org)
+        ).exclude(pk=sender.pk)
+        return (
+            with_user_profiles(_with_guild_nickname(qs, org))
+            .distinct()
+            .order_by("username", "pk")
+        )
     if source == CandidateSource.RECENT:
         return candidate_pool(org, event, n=n, sender=sender).order_by(
             "-recent_count", "username", "pk"

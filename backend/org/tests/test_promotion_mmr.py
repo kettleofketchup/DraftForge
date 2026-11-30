@@ -107,6 +107,52 @@ class MmrFilterTest(_MmrBase):
         self.assertEqual(self._names(min_mmr=0), {"mmr_low", "mmr_edge", "mmr_high"})
 
 
+class AllMembersMmrTest(_MmrBase):
+    def setUp(self) -> None:
+        super().setUp()
+        for name, mmr in (("low", 2000), ("edge", 3000), ("high", 5000)):
+            self._mmr(self._user(f"allmmr_{name}"), mmr)
+        OrgUser.objects.create(user=self._user("allmmr_unknown"), organization=self.org)
+        self.mixed = self._user("allmmr_mixed")
+        self._mmr(self.mixed, 4200)
+        self._mmr(self.mixed, 9100, org=self.other_org)
+        self._mmr(self.mixed, 1300, game=GameType.DEADLOCK)
+
+    def _names(self, **kwargs: Any) -> set[str]:
+        return {
+            n
+            for n in self._by_name(CandidateSource.ALL, **kwargs)
+            if n.startswith("allmmr_")
+        }
+
+    def test_uses_selected_orgs_event_game_mmr(self) -> None:
+        rows = self._by_name(CandidateSource.ALL)
+        self.assertEqual(rows["allmmr_mixed"]["mmr"], 4200)
+        self.assertIsNone(rows["allmmr_unknown"]["mmr"])
+
+    def test_unknown_listed_without_bounds(self) -> None:
+        self.assertEqual(
+            self._names(),
+            {
+                "allmmr_low",
+                "allmmr_edge",
+                "allmmr_high",
+                "allmmr_unknown",
+                "allmmr_mixed",
+            },
+        )
+
+    def test_bounds_are_inclusive_and_drop_unknown(self) -> None:
+        self.assertEqual(
+            self._names(min_mmr=3000), {"allmmr_edge", "allmmr_high", "allmmr_mixed"}
+        )
+        self.assertEqual(self._names(max_mmr=3000), {"allmmr_low", "allmmr_edge"})
+        self.assertEqual(
+            self._names(min_mmr=3000, max_mmr=4200), {"allmmr_edge", "allmmr_mixed"}
+        )
+        self.assertNotIn("allmmr_unknown", self._names(min_mmr=0))
+
+
 class DiscordCapTest(_MmrBase):
     def setUp(self) -> None:
         super().setUp()
