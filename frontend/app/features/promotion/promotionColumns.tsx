@@ -212,8 +212,8 @@ export function makePromotionColumns({
                   </span>
                   <SecondaryButton
                     type="button"
-                    size="icon"
-                    className="size-6 shrink-0"
+                    size="icon-xs"
+                    className="shrink-0"
                     onClick={(e) => {
                       e.stopPropagation();
                       onCopyHandle(r.discordUsername!);

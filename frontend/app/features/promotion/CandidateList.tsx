@@ -481,7 +481,6 @@ export function CandidateList({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             onClick={resetFilters}
             data-testid="promo-filters-reset"
           >

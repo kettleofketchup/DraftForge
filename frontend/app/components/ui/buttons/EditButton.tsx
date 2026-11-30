@@ -25,10 +25,14 @@ export interface EditButtonProps extends Omit<
  * ```
  */
 const EditButton = React.forwardRef<HTMLButtonElement, EditButtonProps>(
-  ({ editMode, children, className, depth = true, ...props }, ref) => {
+  (
+    { editMode, children, className, depth = true, touch = true, ...props },
+    ref,
+  ) => {
     return (
       <Button
         ref={ref}
+        touch={touch}
         className={cn(depth ? brandButtonVariants.edit : brandToxic, className)}
         {...props}
       >

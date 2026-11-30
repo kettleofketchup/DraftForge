@@ -85,7 +85,6 @@ export function TeamLeadershipAlert({
               </div>
               <SecondaryButton
                 size="sm"
-                className="min-h-11 sm:min-h-0"
                 onClick={() => onReview(team)}
                 aria-label={`Review ${team.name}`}
               >
