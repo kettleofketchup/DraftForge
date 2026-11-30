@@ -8,6 +8,7 @@ from django.utils import timezone
 from app.models import CustomUser
 from events.tests.actors import SYSTEM
 from org.views import ClaimRequestViewSet
+from tests.helpers.team_writes import save_team_fields
 from tournament.models import Team, Tournament
 from tournament.services.team_leadership import teams_with_leadership_problems
 from user.models import PositionsModel
@@ -42,7 +43,7 @@ class ClaimMergeTeamLeadershipTests(TestCase):
         self.team.refresh_from_db()
 
     def test_claimer_inherits_captaincy(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(captain=self.target)
+        save_team_fields(self.team, captain=self.target)
 
         self._merge()
 
@@ -54,9 +55,7 @@ class ClaimMergeTeamLeadershipTests(TestCase):
         self.assertEqual(teams_with_leadership_problems(), [])
 
     def test_claimer_inherits_deputy(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(
-            captain=self.other, deputy_captain=self.target
-        )
+        save_team_fields(self.team, captain=self.other, deputy_captain=self.target)
 
         self._merge()
 
@@ -67,7 +66,7 @@ class ClaimMergeTeamLeadershipTests(TestCase):
     def test_sole_member_captain_team_survives(self) -> None:
         solo = Team.objects.create(tournament=self.tournament, name="Solo")
         solo.members.set([self.target])
-        Team.objects.filter(pk=solo.pk).update(captain=self.target)
+        save_team_fields(solo, captain=self.target)
 
         self._merge()
 
@@ -78,9 +77,7 @@ class ClaimMergeTeamLeadershipTests(TestCase):
     def test_claimer_deputy_promoted_drops_duplicate_deputy(self) -> None:
         self.team.members.add(self.claimer)
         self.tournament.users.add(self.claimer)
-        Team.objects.filter(pk=self.team.pk).update(
-            captain=self.target, deputy_captain=self.claimer
-        )
+        save_team_fields(self.team, captain=self.target, deputy_captain=self.claimer)
 
         self._merge()
 

@@ -33,6 +33,8 @@ from events.models import EventTeam
 from events.overrides import REASON_MAX_LENGTH, OverrideReasonRequired
 from league.models import League
 from org.models import Organization
+from tests.helpers.team_writes import save_team_fields
+from tests.legacy_team_data import legacy_set_captain
 from tournament.functions import serialize_tournament
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
@@ -265,7 +267,7 @@ class ResponseSerializerTests(TeamManagementFixture, TestCase):
         team_management.rename(
             self.team, "New", actor=self.actor, via=TeamLogVia.WEB, reason="typo"
         )
-        row = TeamLogSerializer(TeamLog.objects.get(team_snapshot_id=self.team.pk)).data
+        row = TeamLogSerializer(self.only_log()).data
         self.assertEqual(set(row), TEAM_LOG_KEYS)
         self.assertEqual(row["actor"]["pk"], self.actor.pk)
         self.assertIn("username", row["actor"])
@@ -292,7 +294,7 @@ class TournamentLeadershipQueryTests(TeamManagementFixture, TestCase):
             team.members.add(captain, member)
         # A ghost captain on the first team exercises the problem path too.
         first = tournament.teams.order_by("pk").first()
-        Team.objects.filter(pk=first.pk).update(captain=self.outsider)
+        legacy_set_captain(first, self.outsider)
         return tournament
 
     def test_tournament_retrieve_queries_flat(self) -> None:
@@ -418,7 +420,7 @@ class TeamApiFixture(TeamManagementFixture):
         return client.post(action_url(pk, path), body, format="json")
 
     def log_count(self) -> int:
-        return TeamLog.objects.filter(team_snapshot_id=self.team.pk).count()
+        return self.operation_logs().filter(team_snapshot_id=self.team.pk).count()
 
     def other_org_tournament(self) -> Tournament:
         org = Organization.objects.create(name="Elsewhere Org")
@@ -488,9 +490,7 @@ class TeamActionPermissionTests(TeamApiFixture, TestCase):
         self.assertNotIn("code", resp.json())
 
     def test_permission_uses_current_tournament(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(
-            tournament=self.other_org_tournament()
-        )
+        save_team_fields(self.team, tournament=self.other_org_tournament())
         before = self.log_count()
         resp = self.post(
             "rename", {"name": "Moved", "reason": "move"}, user=self.league_admin
@@ -592,7 +592,7 @@ class RosterActionTests(TeamApiFixture, TestCase):
 
     def logs(self) -> list[TeamLog]:
         return list(
-            TeamLog.objects.filter(team_snapshot_id=self.team.pk).order_by("pk")
+            self.operation_logs().filter(team_snapshot_id=self.team.pk).order_by("pk")
         )
 
     def assert_logged(self, resp: Any, reason: str) -> TeamLog:
@@ -1152,7 +1152,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         resp = self.history(query="?page_size=2")
         self.assertEqual(resp.status_code, 200, resp.content)
         data = resp.json()
-        self.assertEqual(data["count"], 3)
+        self.assertEqual(data["count"], 4)
         self.assertEqual(len(data["results"]), 2)
         self.assertIsNotNone(data["next"])
         latest = data["results"][0]
@@ -1164,7 +1164,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
     def test_default_page_size_is_25(self) -> None:
         self.bulk_logs(30)
         data = self.history().json()
-        self.assertEqual(data["count"], 30)
+        self.assertEqual(data["count"], 31)
         self.assertEqual(len(data["results"]), 25)
 
     def bulk_logs(self, n: int) -> None:
@@ -1184,7 +1184,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         self.bulk_logs(101)
         resp = self.history(query="?page_size=1000")
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()["count"], 101)
+        self.assertEqual(resp.json()["count"], 102)
         self.assertEqual(len(resp.json()["results"]), 100)
         self.assertEqual(self.history(query="?page=99").status_code, 404)
 
@@ -1214,7 +1214,7 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
             reason="event team row",
         )
         resp = self.history()
-        self.assertEqual(self.actions(resp), ["rename"])
+        self.assertEqual(self.actions(resp), ["rename", "creation"])
         self.assertEqual(resp.json()["results"][0]["reason"], "to Visible")
 
     def test_survives_deletion(self) -> None:
@@ -1222,7 +1222,10 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         Team.objects.filter(pk=self.team.pk).delete()
         for user in (self.site_staff, self.org_staff, self.league_admin):
             with self.subTest(user=user.username):
-                self.assertEqual(self.actions(self.history(user)), ["rename"])
+                self.assertEqual(
+                    self.actions(self.history(user)),
+                    ["team_deleted", "rename", "creation"],
+                )
         resp = self.history(self.outsider)
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(resp.json()["code"], "not_permitted")
@@ -1231,8 +1234,9 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
         self.rename_to("Orphan")
         Team.objects.filter(pk=self.team.pk).delete()
         Tournament.objects.filter(pk=self.tournament.pk).delete()
-        self.assertEqual(self.actions(self.history(self.org_staff)), ["rename"])
-        self.assertEqual(self.actions(self.history(self.site_staff)), ["rename"])
+        expected = ["team_deleted", "rename", "creation"]
+        self.assertEqual(self.actions(self.history(self.org_staff)), expected)
+        self.assertEqual(self.actions(self.history(self.site_staff)), expected)
         for user in (self.outsider, self.league_admin):
             with self.subTest(user=user.username):
                 resp = self.history(user)
@@ -1241,28 +1245,30 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
 
     def test_orphan_without_org_is_site_staff_only(self) -> None:
         self.bulk_logs(1)
+        Team.objects.filter(pk=self.team.pk).delete()
         TeamLog.objects.filter(team_snapshot_id=self.team.pk).update(
             tournament_id=None, organization_id=None, team=None
         )
-        Team.objects.filter(pk=self.team.pk).delete()
-        self.assertEqual(self.actions(self.history()), ["rename"])
+        self.assertEqual(
+            self.actions(self.history()), ["team_deleted", "rename", "creation"]
+        )
         self.assertEqual(self.history(self.org_staff).status_code, 403)
 
     def test_tournamentless_live_team(self) -> None:
         loose = Team.objects.create(tournament=None, name="Loose", captain=self.m1)
         resp = self.history(team_pk=loose.pk)
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()["count"], 0)
+        self.assertEqual(resp.json()["count"], 1)
         for user in (self.outsider, self.org_staff):
             with self.subTest(user=user.username):
                 resp = self.history(user, team_pk=loose.pk)
                 self.assertEqual(resp.status_code, 403)
                 self.assertEqual(resp.json()["code"], "not_permitted")
 
-    def test_live_team_without_rows_is_empty_page(self) -> None:
+    def test_live_team_has_required_creation_history(self) -> None:
         resp = self.history(self.league_admin)
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.json()["count"], 0)
+        self.assertEqual(resp.json()["count"], 1)
 
     def test_cross_org_move(self) -> None:
         self.rename_to("Before Move")
@@ -1279,15 +1285,15 @@ class TeamHistoryTests(TeamApiFixture, TestCase):
             self.actions(self.history(new_staff)), ["rename", "legacy_patch"]
         )
         old = self.history(self.org_staff)
-        self.assertEqual(self.actions(old), ["rename"])
+        self.assertEqual(self.actions(old), ["rename", "creation"])
         self.assertEqual(old.json()["results"][0]["team_name"], "Before Move")
         self.assertEqual(
-            self.actions(self.history()), ["rename", "legacy_patch", "rename"]
+            self.actions(self.history()),
+            ["rename", "legacy_patch", "rename", "creation"],
         )
 
     def test_queries_flat(self) -> None:
         def count(n: int) -> int:
-            TeamLog.objects.all().delete()
             self.bulk_logs(n)
             TeamLog.objects.filter(team_snapshot_id=self.team.pk).update(
                 target_user=self.m1
@@ -1330,7 +1336,7 @@ class LegacyDeleteTests(TeamApiFixture, TestCase):
         resp = self.delete()
         self.assertEqual(resp.status_code, 204, resp.content)
         self.assertFalse(Team.objects.nocache().filter(pk=pk).exists())
-        rows = list(TeamLog.objects.filter(team_snapshot_id=pk))
+        rows = list(self.operation_logs().filter(team_snapshot_id=pk))
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row.action, TeamLogAction.TEAM_DELETED)
@@ -1403,15 +1409,16 @@ class LegacyDeleteTests(TeamApiFixture, TestCase):
     def test_team_gone_before_lock_404(self) -> None:
         with self.stale_get_object():
             Team.objects.nocache().filter(pk=self.team.pk).delete()
+            [system_row] = self.deleted_rows()
             resp = self.delete()
         self.assertEqual(resp.status_code, 404, resp.content)
-        self.assertFalse(self.deleted_rows().exists())
+        self.assertEqual(list(self.deleted_rows()), [system_row])
+        self.assertIsNone(system_row.actor_id)
+        self.assertIsNone(system_row.after_state_id)
 
     def test_permission_rechecked_under_lock(self) -> None:
         with self.stale_get_object():
-            Team.objects.nocache().filter(pk=self.team.pk).update(
-                tournament=self.other_org_tournament()
-            )
+            save_team_fields(self.team, tournament=self.other_org_tournament())
             resp = self.delete(self.org_staff)
         self.assertEqual(resp.status_code, 403, resp.content)
         self.assertTrue(Team.objects.nocache().filter(pk=self.team.pk).exists())

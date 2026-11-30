@@ -16,6 +16,11 @@ from tournament.management.prod_payload import (
     resolve_user,
 )
 from tournament.models import Game, Team, Tournament
+from tournament.services.team_state_recording import (
+    PROD_IMPORT_REASON,
+    delete_recorded_teams,
+    team_state_change,
+)
 from user.management.prod_payload import steam_account_id
 
 log = get_logger(__name__)
@@ -80,7 +85,10 @@ class Command(BaseCommand):
             DraftRound.objects.all().delete()
             Draft.objects.all().delete()
             Game.objects.all().delete()
-            Team.objects.all().delete()
+            delete_recorded_teams(
+                Team.objects.nocache().values_list("pk", flat=True),
+                reason="Replaced by production sync",
+            )
             Tournament.objects.all().delete()
 
             created_count = 0
@@ -152,6 +160,10 @@ class Command(BaseCommand):
 
     def _create_tournament(self, tournament_data: dict[str, Any]) -> Tournament:
         """Create a tournament from production API data."""
+        with team_state_change([], reason=PROD_IMPORT_REASON):
+            return self._create_tournament_records(tournament_data)
+
+    def _create_tournament_records(self, tournament_data: dict[str, Any]) -> Tournament:
         self.prod_users = index_users(tournament_data)
         self.teams = TeamLookup()
 
