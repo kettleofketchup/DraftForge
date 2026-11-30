@@ -170,13 +170,9 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
         except IntegrityError:
             _discard(obj, field_name)
 
-    # Snapshot carryover values BEFORE the related-objects loop. The loop
-    # walks the reverse-O2O to BaseUserProfile, hits an IntegrityError
-    # (keep already has one), and deletes drop.base_profile. The
-    # `drop.avatar` getter reads drop.base_profile.avatar, so after that
-    # delete the carryover would silently read None and the kept account
-    # never inherits the avatar. Capture the values here while drop is
-    # still whole.
+    # Snapshot carryover before the reverse-O2O loop: keep already has a BaseUserProfile,
+    # so IntegrityError deletes drop.base_profile. Then drop.avatar reads
+    # drop.base_profile.avatar as None and keep would lose the inherited avatar.
     carryover_snapshot = {
         field: getattr(drop, field, None)
         for field in (*_CARRYOVER_PROPERTY_FIELDS, *_CARRYOVER_COLUMN_FIELDS)
@@ -260,7 +256,6 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                     invalidate_obj(obj)
                 continue
 
-            # Reverse FK (one-to-many): repoint each row at ``keep``.
             for obj in list(manager.all()):
                 _repoint(obj, field_name)
 

@@ -234,7 +234,6 @@ class TournamentView(viewsets.ModelViewSet):
         return Response(data)
 
     def perform_create(self, serializer: TournamentSerializer) -> None:
-        """Check that user can create tournament in the specified league."""
         check_tournament_league_change(
             self.request.user, None, serializer.validated_data.get("league")
         )

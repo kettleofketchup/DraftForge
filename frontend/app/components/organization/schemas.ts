@@ -16,7 +16,7 @@ export const OrganizationSchema = z.object({
     .default(''),
   discord_server_id: z.string().max(20).nullable().optional(),
   rules_template: z.string().optional().default(''),
-  timezone: z.string().optional().default('America/New_York'), // Default to US East
+  timezone: z.string().optional().default('America/New_York'),
   members_private: z.boolean().optional().default(false),
   can_view_members: z.boolean().optional(), // per-viewer; absent means unknown
   members_viewer_pk: z.number().nullable().optional(),
@@ -66,7 +66,6 @@ export const EditOrganizationSchema = z.object({
   members_private: z.boolean().optional().default(false),
 });
 
-// Inferred types from Zod schemas
 export type OrganizationType = z.infer<typeof OrganizationSchema> & {
   owner?: UserType | null;
   admins?: UserType[];

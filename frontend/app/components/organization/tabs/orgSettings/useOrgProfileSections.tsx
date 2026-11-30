@@ -123,7 +123,6 @@ export function useOrgProfileSections(
     defaultValues: valuesFrom(organization),
   });
 
-  // Adopt refetched values while there are no local edits.
   useEffect(() => {
     if (!form.formState.isDirty) form.reset(valuesFrom(organization));
   }, [organization, form]);

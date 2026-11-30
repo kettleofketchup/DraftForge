@@ -261,7 +261,7 @@ describe('eventSchema leadership viewer flags', () => {
   });
 });
 
-// Pre-refactor key lists: the fragment composition must keep them exact.
+// Expected key lists: fragment composition must keep them exact.
 const TEMPLATE_KEYS = [
   'name',
   'description',

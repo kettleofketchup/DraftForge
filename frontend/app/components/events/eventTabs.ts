@@ -32,7 +32,7 @@ export function eventTabOptions(
   ];
 }
 
-/** Falls back to Details when a non-staff viewer lands on a staff-only tab. */
+/** Staff-only tabs fall back to Details for non-staff, except Discord for channel managers. */
 export function resolveEventTab(
   tab: string,
   isAdmin: boolean,

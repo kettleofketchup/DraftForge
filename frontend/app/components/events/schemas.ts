@@ -631,8 +631,8 @@ export { EVENT_TIMEZONES as COMMON_TIMEZONES } from '~/lib/timezones';
  * datetime-local gives "2026-03-29T19:00" — this interprets it as 7 PM in the given tz
  * and converts to UTC for the API.
  *
- * Uses Intl.DateTimeFormat to compute the UTC offset for the target timezone at the
- * given date/time, which correctly handles DST transitions.
+ * Uses Intl.DateTimeFormat to compute the target timezone's UTC offset at the
+ * initial UTC guess, then adjusts by that offset.
  */
 export function localToUTC(datetimeLocal: string, timezone: string): string {
   if (!datetimeLocal || !timezone) return datetimeLocal;
@@ -642,10 +642,8 @@ export function localToUTC(datetimeLocal: string, timezone: string): string {
   const [year, month, day] = datePart.split('-').map(Number);
   const [hour, minute] = (timePart || '00:00').split(':').map(Number);
 
-  // Create a UTC date with these exact numbers
   const utcGuess = Date.UTC(year, month - 1, day, hour, minute);
 
-  // Find what that UTC instant looks like in the target timezone
   const fmt = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
     year: 'numeric',
