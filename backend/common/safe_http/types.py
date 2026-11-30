@@ -23,9 +23,25 @@ class SafeHttpRequest(SafeHttpRecord):
     credential: str | None = Field(default=None, repr=False)
     credential_origin: str | None = Field(default=None, repr=False)
     credential_field: CredentialField | None = None
+    body_encoding: Literal["compact", "canonical"] = "compact"
+    idempotency_key: (
+        Annotated[
+            str,
+            Field(
+                pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            ),
+        ]
+        | None
+    ) = None
 
 
 class SafeHttpResponse(SafeHttpRecord):
     status: int
     data: JsonValue = Field(repr=False)
     bytes_received: int
+
+
+class SafeHttpRawResponse(SafeHttpRecord):
+    status: int
+    body: bytes = Field(repr=False)
+    retry_after: str | None = None

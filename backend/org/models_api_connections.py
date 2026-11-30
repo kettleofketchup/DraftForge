@@ -17,7 +17,13 @@ def cancel_member_deliveries(
     sub_objs: models.QuerySet,
     using: str,
 ) -> None:
-    pending = sub_objs.filter(state__in=["pending", "in_flight", "retry", "paused"])
+    pending = field.model._default_manager.filter(
+        pk__in=list(
+            sub_objs.filter(
+                state__in=["pending", "in_flight", "retry", "paused"]
+            ).values_list("pk", flat=True)
+        )
+    )
     collector.add_field_update(
         field.model._meta.get_field("state"), "canceled", pending
     )
@@ -56,6 +62,7 @@ class OrgApiConnection(models.Model):
     promotion_push_enabled = models.BooleanField(default=False)
     operations = models.JSONField(default=list, blank=True)
     config_version = models.PositiveBigIntegerField(default=1)
+    key_version = models.PositiveBigIntegerField(default=1)
     legacy_backfilled = models.BooleanField(default=False)
     legacy_multi_credential = models.BooleanField(default=False)
     outbound_base_url = models.URLField(max_length=2048, blank=True, default="")

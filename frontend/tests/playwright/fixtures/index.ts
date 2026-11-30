@@ -150,6 +150,8 @@ export {
 
 // Events utilities
 export {
+  CreatedEvents,
+  E2E_TEMP_EVENT_PREFIX,
   EVENTS_EVENT_NAME,
   EVENTS_ORG_NAME,
   getEventsTestData,
@@ -164,6 +166,7 @@ export {
   setApprovedMmr,
   simulateDiscordSignup,
   syncDiscordEvents,
+  tempEventName,
   triggerEventGeneration,
   verifyDiscordMessages,
   type EventInfo,
@@ -242,6 +245,21 @@ export {
   type MmrSyncRole,
   type MmrSyncTestData,
 } from './mmr-sync';
+// Org API connections utilities (org-features/org-api-connections spec)
+export {
+  connectionApi,
+  driveOrgApiConnections,
+  loginOrgApiConnections,
+  machineRequest,
+  orgApiConnectionsState,
+  resetOrgApiConnections,
+  seedPromotionBacklog,
+  type ConnectionRow,
+  type FakeCall,
+  type OrgApiConnectionsRole,
+  type OrgApiConnectionsState,
+  type OrgApiConnectionsTestData,
+} from './org-api-connections';
 
 // Discord Activity harness (activity specs)
 export {

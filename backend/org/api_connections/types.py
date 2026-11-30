@@ -1,6 +1,8 @@
 import re
+from dataclasses import dataclass
 from typing import Annotated, Literal, NoReturn, Self
 from urllib.parse import unquote, urlsplit
+from uuid import UUID
 
 from pydantic import (
     AfterValidator,
@@ -249,9 +251,15 @@ class ConnectionConfig(ConfigRecord):
     mmr_push_enabled: bool = False
     mmr_pull_enabled: bool = False
     promotion_push_enabled: bool = False
-    operations: list[Literal["mmr:read", "mmr:write", "promotion:import"]] = Field(
-        default_factory=list
-    )
+    operations: list[
+        Literal[
+            "mmr:read",
+            "mmr:write",
+            "promotion:import",
+            "promotion:read",
+            "promotion:write",
+        ]
+    ] = Field(default_factory=list)
     outbound_base_url: Annotated[str, Field(max_length=2048)] = ""
     outbound_auth: Literal["none", "bearer", "api_key_header", "api_key_field"] = "none"
     mmr_push_config: MmrPushConfig = Field(default_factory=MmrPushConfig)
@@ -315,3 +323,49 @@ class ConnectionConfig(ConfigRecord):
         ):
             reject()
         return self
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotMember:
+    org_user_id: int
+    steam_account_id: int | None
+    discord_id: str | None
+    revision: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class MemberSnapshot:
+    organization_id: int
+    game_type: int
+    members: tuple[SnapshotMember, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class MappedRow:
+    page: int
+    index: int
+    player_id: str | None
+    mmr: int | None
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MappedPage:
+    rows: tuple[MappedRow, ...]
+    has_more: bool = False
+    next_cursor: str | int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StepResult:
+    state: str
+    continuation: bool
+    error_code: str | None = None
+    fence: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkClaim:
+    run_id: UUID
+    fence: UUID
+    kind: Literal["run", "mmr_delivery"] = "run"

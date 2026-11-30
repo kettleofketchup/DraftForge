@@ -384,8 +384,11 @@ dota_lobby docs: [Kubernetes](https://kettleofketchup.github.io/dota_lobby/deplo
     ```
 - **Webhooks:** the instance posts every event to production's
   `/api/internal/lobbies/events/` with `X-Internal-Token`, signed with
-  `DOTA_LOBBY_WEBHOOK_SECRET`. The internal API reads the caller's address from the first
-  `X-Forwarded-For` value, so the instance's public address must stay in
+  `DOTA_LOBBY_WEBHOOK_SECRET`. Deliveries reach the backend through Cloudflare and nginx. nginx takes
+  the caller from `CF-Connecting-IP` for Cloudflare edges and appends it to
+  `X-Forwarded-For`, and the internal API uses that entry (see
+  [Internal API](../../api/endpoints.md#internal)), so the instance's public address must
+  stay in
   `INTERNAL_SERVICE_ALLOWED_IPS`; if it changes, deliveries get `403` and the reconcile task
   catches up every minute until the allowlist is updated.
 

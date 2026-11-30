@@ -73,6 +73,41 @@ test.describe('ring-clip detector self-test (@cicd)', () => {
     expect(atEnd[0].sides).toMatch(/bottom:2\.0/);
   });
 
+  test('a clip host around a scroller does not cut what scrolling reveals', async ({
+    page,
+  }) => {
+    // A dialog body: a vertical scroller inside an overflow-hidden frame of the same size.
+    await page.setContent(`
+      <div style="overflow:hidden;height:100px;width:300px;display:flex;flex-direction:column">
+        <div id="sc" style="overflow-y:auto;overflow-x:hidden;flex:1;min-height:0">
+          <div style="height:60px"></div>
+          <button data-testid="edge" style="${BOX};${RING};margin:8px 4px">edge</button>
+          <div style="height:300px"></div>
+        </div>
+      </div>`);
+    await page.evaluate(() => {
+      const sc = document.getElementById('sc')!;
+      const el = document.querySelector('[data-testid=edge]')!;
+      sc.scrollTop +=
+        el.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom;
+    });
+    const shape = await page.evaluate(() => {
+      const sc = document.getElementById('sc')!;
+      const el = document.querySelector('[data-testid=edge]')!;
+      return (
+        sc.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+      );
+    });
+    expect(
+      Math.abs(shape),
+      'the button must sit on the visible edge',
+    ).toBeLessThan(1);
+    const rest = (await sweepRings(page, { exclude: '' })).filter(
+      (r) => r.state === 'rest',
+    );
+    expect(byId(rest, 'edge'), JSON.stringify(rest)).toEqual([]);
+  });
+
   test('a fixed element escapes a non-transformed clip host; a transformed one clips it', async ({
     page,
   }) => {

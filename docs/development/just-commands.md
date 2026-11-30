@@ -116,7 +116,7 @@ slot URL (`DF_BASE_URL`), flushes the test Redis, then runs `npx playwright test
 
 ```bash
 just test::pw::run <args>       # npx playwright test <args> against this slot
-just test::pw::headless [args]  # chromium, herodraft and events-sequential projects
+just test::pw::headless [args]  # chromium, then herodraft and the *-sequential projects (they run even when chromium fails)
 just test::pw::ui | debug | report | install
 just test::pw::spec <name>      # Spec files by name (roll-call), path (events/roll-call) or directory (events), --no-deps; else every spec whose path contains it
 just test::pw::grep '<title>'   # Tests whose title matches, --no-deps
@@ -163,9 +163,8 @@ just test::backend::pytest <args>  # Focused pytest on the host, test env loaded
 
 `test::backend::all` starts this worktree's test stack (`test::upd`), checks
 `makemigrations --check --dry-run`, then runs `python manage.py test -v 2 --parallel auto`
-in the backend container once per `just ci::backend-test-labels` group (`app`,
-`migrations-draft`, `migrations-user`, `rest`), one after another. Extra args go to every
-group's `manage.py test` (for example `--failfast`). It ends with a pass/fail line and
+in the backend container once per `just ci::backend-test-labels` group (`app`, `rest`),
+one after another. Extra args go to every group's `manage.py test` (for example `--failfast`). It ends with a pass/fail line and
 wall time per group and exits non-zero if any failed. The stack stays up; `just test::down`
 stops it. `test::backend::pytest` runs pytest on the host and needs Redis on
 `localhost:6379`, so keep it for single modules or tests.
@@ -251,6 +250,7 @@ The chart in `helm/` deploys per-PR preview environments. See `helm/README.md`.
 just helm::plugins            # Install the pinned helm-unittest plugin
 just helm::lint               # Lint the default and preview profiles
 just helm::template preview   # Render a profile (default or preview)
+just helm::validate           # kubeconform both renders (K8s + pinned CRD schemas); pre-commit hook
 just helm::test               # Unit tests, budget, render-safety, kubeconform, script tests
 ```
 

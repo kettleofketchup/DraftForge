@@ -11,6 +11,7 @@ from cacheops import invalidate_model, invalidate_obj
 from channels.layers import get_channel_layer
 from django.contrib.auth import login
 from django.db import transaction
+from django.db.models import Q
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
 from rest_framework.decorators import (
@@ -43,6 +44,7 @@ from league.models import League, LeagueUser
 from org.mmr import game_mmrs_prefetch, get_org_mmr, get_org_mmrs
 from org.models import Organization, OrgUser
 from org.serializers import ProfileClaimRequestSerializer
+from tests.data.organizations import E2E_TEMP_EVENT_PREFIX
 from tests.data.tournaments import (
     BRACKET_PLACEMENT_DOUBLE_TOURNAMENT,
     BRACKET_PLACEMENT_SINGLE_TOURNAMENT,
@@ -105,6 +107,10 @@ from user.models import ProfileClaimRequest
 from user.serializers import UserSerializer
 
 log = logging.getLogger(__name__)
+
+# Seeded Events Test Org events that reset_events_data keeps; Demo Signup
+# Event is a Weekly Inhouse occurrence, so the generated-event sweep would hit it.
+SEEDED_RESET_KEEP_EVENTS: tuple[str, ...] = ("E2E Signup Event", "Demo Signup Event")
 
 # Fixtures outside TEST_TOURNAMENTS, rebuilt by their own populate function.
 RESET_FUNCTIONS: dict[str, Callable[..., Tournament]] = {
@@ -1384,12 +1390,13 @@ def generate_events(request):
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
-def reset_events_data(request):
+def reset_events_data(request: Request) -> Response:
     """
     TEST ONLY: Reset events E2E data to clean state.
 
     Resets the E2E Signup Event to signups_open with no signups and deletes
-    test-created repeaters and repeater-generated events.
+    test-created repeaters, repeater-generated events and events named with
+    E2E_TEMP_EVENT_PREFIX.
     Used by Playwright tests to ensure consistent state between test runs.
     """
     if not isTestEnvironment(request):
@@ -1401,15 +1408,27 @@ def reset_events_data(request):
     invalidate_model(EventSignup)
     invalidate_model(Event)
 
-    # Delete repeaters created by tests (keep only the seeded "Weekly Inhouse")
-    test_repeaters = EventRepeater.objects.filter(
+    # Delete generated and temp events before the repeaters: deleting a
+    # repeater nulls event_repeater, turning its events into one-offs.
+    deleted_generated = 0
+    for event in Event.objects.filter(
+        Q(event_repeater__isnull=False) | Q(name__startswith=E2E_TEMP_EVENT_PREFIX),
         organization__name=EVENTS_ORG_NAME,
-    ).exclude(name="Weekly Inhouse")
-    test_repeaters.delete()
+    ).exclude(name__in=SEEDED_RESET_KEEP_EVENTS):
+        DiscordEventLog.objects.filter(discord_event__event=event).delete()
+        DiscordEvent.objects.filter(event=event).delete()
+        if event.tournament:
+            event.tournament.delete()
+        delete_events(Event.objects.filter(pk=event.pk))
+        deleted_generated += 1
+
+    # Delete repeaters created by tests (keep only the seeded "Weekly Inhouse")
+    EventRepeater.objects.filter(
+        organization__name=EVENTS_ORG_NAME,
+    ).exclude(name="Weekly Inhouse").delete()
 
     # Reset the seeded E2E Signup Event to signups_open; it keeps no signups
     reset_count = 0
-    deleted_generated = 0
     try:
         signup_event = Event.objects.get(
             organization__name=EVENTS_ORG_NAME, name="E2E Signup Event"
@@ -1427,18 +1446,6 @@ def reset_events_data(request):
         reset_count += 1
     except Event.DoesNotExist:
         pass
-
-    # Delete repeater-generated events (clean slate for generation tests)
-    for event in Event.objects.filter(
-        organization__name=EVENTS_ORG_NAME,
-        event_repeater__isnull=False,
-    ).exclude(name="E2E Signup Event"):
-        DiscordEventLog.objects.filter(discord_event__event=event).delete()
-        DiscordEvent.objects.filter(event=event).delete()
-        if event.tournament:
-            event.tournament.delete()
-        delete_events(Event.objects.filter(pk=event.pk))
-        deleted_generated += 1
 
     return Response(
         {
