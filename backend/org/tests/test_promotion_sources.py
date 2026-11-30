@@ -335,6 +335,7 @@ class SourcesApiTest(_SourcesBase):
             "promoter", "get", self.candidates_url(), {"source": "everyone"}
         )
         self.assertEqual(response.status_code, 400)
+        self.assertIsInstance(response.json()["source"], list)
 
     def test_resolve_creates_account_then_render_and_send_work(self) -> None:
         members = [guild_member("990777", "newbie", joined=self.now, nick="Newb")]

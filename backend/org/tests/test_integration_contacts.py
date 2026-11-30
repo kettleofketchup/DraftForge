@@ -686,12 +686,12 @@ class AssociationRescanTests(_ImportBase):
 
 @override_settings(DISCORD_BOT_TOKEN="test-bot-token")
 class CandidateSuppressionTests(_ImportBase):
-    def candidates(self, **params: Any) -> dict:
+    def candidates(self, **params: Any) -> dict[str, Any]:
         resp = self.request("promoter", "get", self.candidates_url(), params)
         self.assertEqual(resp.status_code, 200, resp.content)
         return resp.json()
 
-    def row(self, body: dict, discord_id: str) -> dict | None:
+    def row(self, body: dict[str, Any], discord_id: str) -> dict[str, Any] | None:
         return next((r for r in body["rows"] if r["discordId"] == discord_id), None)
 
     def setUp(self) -> None:
@@ -715,7 +715,7 @@ class CandidateSuppressionTests(_ImportBase):
             ]
         )
 
-    def test_hidden_by_default_across_sources(self) -> None:
+    def test_hidden_when_requested_across_sources(self) -> None:
         sources = {
             "recent": self.recipient.discordId,
             "active": self.active_player.discordId,
@@ -729,11 +729,33 @@ class CandidateSuppressionTests(_ImportBase):
         self._import_all()
         for source, discord_id in sources.items():
             with self.subTest(source=source):
-                body = self.candidates(source=source, days=90, n=10)
+                body = self.candidates(
+                    source=source, days=90, n=10, hide_messaged="true"
+                )
                 self.assertIsNone(self.row(body, discord_id))
         self.assertIsNone(
-            self.row(self.candidates(source="discord", days=90), GUILD_ONLY_ID)
+            self.row(
+                self.candidates(source="discord", days=90, hide_messaged="true"),
+                GUILD_ONLY_ID,
+            )
         )
+
+    def test_imported_member_visible_by_default_but_hide_switch_removes_it(
+        self,
+    ) -> None:
+        self._import_all()
+        body = self.candidates()
+        self.assertEqual((body["source"], body["n"], body["days"]), ("all", 3, 30))
+        self.assertEqual((body["min_mmr"], body["max_mmr"]), (None, None))
+        row = self.row(body, self.recipient.discordId)
+        assert row is not None
+        self.assertTrue(row["contact_recorded"])
+        self.assertIsNotNone(row["external_contact"])
+        self.assertIsNone(row["last_messaged"])
+        self.assertIsNone(self.row(body, self.joiner.discordId))
+        self.assertIsNone(self.row(body, GUILD_ONLY_ID))
+        narrowed = self.candidates(hide_messaged="true")
+        self.assertIsNone(self.row(narrowed, self.recipient.discordId))
 
     def test_shown_rows_report_external_contact(self) -> None:
         self._import_all()
@@ -825,6 +847,7 @@ class CandidateSuppressionTests(_ImportBase):
 
     def test_send_to_externally_contacted_is_409(self) -> None:
         self.imported([self.entry(8021, self.recipient)])
+        self.assertIsNotNone(self.row(self.candidates(), self.recipient.discordId))
         resp = self.request(
             "promoter",
             "post",
@@ -846,6 +869,10 @@ class CandidateSuppressionTests(_ImportBase):
             )
             self.assertEqual(resp.status_code, 201, resp.content)
             self.assertEqual(resp.json()["earns_points"], expected)
+            self.assertIsNotNone(self.row(self.candidates(), self.recipient.discordId))
+        self.assertEqual(
+            ContributionEntry.objects.nocache().filter(event=self.event).count(), 1
+        )
 
     def test_resolving_discord_member_row_carries_contact(self) -> None:
         self.imported([self.entry(8024, GUILD_ONLY_ID)])
@@ -863,10 +890,14 @@ class CandidateSuppressionTests(_ImportBase):
 
     def test_import_invalidates_cached_candidates(self) -> None:
         with patch("org.promotion.recipients.guild_members", return_value=[]):
-            first = self.candidates()
+            first = self.candidates(hide_messaged="true")
             self.assertIsNotNone(self.row(first, self.recipient.discordId))
             self.imported([self.entry(8021, self.recipient)])
-            self.assertIsNone(self.row(self.candidates(), self.recipient.discordId))
+            self.assertIsNone(
+                self.row(
+                    self.candidates(hide_messaged="true"), self.recipient.discordId
+                )
+            )
 
 
 class UnboundEventTests(_ImportBase):

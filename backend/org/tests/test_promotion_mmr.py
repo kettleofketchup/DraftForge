@@ -235,22 +235,38 @@ class MmrApiTest(_MmrBase):
         org_user = OrgUser.objects.get(user=self.recipient, organization=self.org)
         set_org_mmr(org_user, GameType.DOTA2, 3900, mark_verified=False)
         body = self.request("promoter", "get", self.candidates_url()).json()
-        self.assertEqual(body["rows"][0]["mmr"], 3900)
+        row = next(r for r in body["rows"] if r["user_pk"] == self.recipient.pk)
+        self.assertEqual(row["mmr"], 3900)
 
     def test_unbounded_echoes_null(self) -> None:
         body = self.request("promoter", "get", self.candidates_url()).json()
         self.assertEqual((body["min_mmr"], body["max_mmr"]), (None, None))
         self.assertIsNone(body["rows"][0]["mmr"])
 
+    def test_all_accepts_inclusive_mmr_interval(self) -> None:
+        self._mmr(self.recipient, 4200)
+        response = self.request(
+            "promoter",
+            "get",
+            self.candidates_url(),
+            {"source": "all", "min_mmr": 4200, "max_mmr": 4200},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(body["source"], "all")
+        self.assertEqual((body["min_mmr"], body["max_mmr"]), (4200, 4200))
+        self.assertEqual([r["user_pk"] for r in body["rows"]], [self.recipient.pk])
+
     def test_invalid_bounds_400(self) -> None:
-        for params in (
-            {"min_mmr": -1},
-            {"min_mmr": "lots"},
-            {"max_mmr": 20001},
-            {"min_mmr": 5000, "max_mmr": 4000},
+        for params, field in (
+            ({"min_mmr": -1}, "min_mmr"),
+            ({"min_mmr": "lots"}, "min_mmr"),
+            ({"max_mmr": 20001}, "max_mmr"),
+            ({"min_mmr": 5000, "max_mmr": 4000}, "max_mmr"),
         ):
             response = self.request("promoter", "get", self.candidates_url(), params)
             self.assertEqual(response.status_code, 400, params)
+            self.assertIsInstance(response.json()[field], list)
 
     def test_discord_filter_creates_no_accounts(self) -> None:
         members = [guild_member("991900", "ghost", joined=self.now - timedelta(days=1))]

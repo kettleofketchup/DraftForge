@@ -16,6 +16,7 @@ from org.promotion.recipients import (
     MAX_DAYS,
     MAX_POOL_N,
     CandidateRow,
+    CandidateSource,
     candidate_pool,
     candidates,
     clamp_pool_n,
@@ -246,7 +247,14 @@ class CandidatePoolTest(_PoolFixture):
         )
         self.assertEqual(self._pool_usernames(3), set())
         self.assertEqual(
-            candidates(self.org, self.event, n=3, sender=self.sender, q="future"),
+            candidates(
+                self.org,
+                self.event,
+                n=3,
+                sender=self.sender,
+                source=CandidateSource.RECENT,
+                q="future",
+            ),
             [],
         )
         self.assertFalse(in_pool(self.org, self.event, player))
@@ -288,6 +296,54 @@ class MemberEligibilityTest(_PoolFixture):
         self.assertFalse(in_pool(self.org, self.event, member))
 
 
+class DefaultCandidatesTest(_PoolFixture):
+    def test_defaults_include_inactive_signed_up_and_messaged_members(self) -> None:
+        inactive = self._user("default_inactive")
+        signed = self._user("default_signed")
+        contacted = self._user("default_contacted")
+        for user in (inactive, signed, contacted):
+            OrgUser.objects.create(user=user, organization=self.org)
+        EventSignup.objects.create(
+            event=self.event, user=signed, status=SignupStatus.RSVP
+        )
+        PromoSend.objects.create(
+            organization=self.org,
+            event=self.event,
+            recipient=contacted,
+            sender=self.sender,
+            text="Hi",
+        )
+        outsider = self._user("default_recent_outsider")
+        self._tournament([outsider], days_ago=1, league=self.league)
+        OrgUser.objects.filter(user=outsider, organization=self.org).delete()
+        foreign = self._user("default_foreign")
+        OrgUser.objects.create(user=foreign, organization=self.other_org)
+
+        rows = candidates(self.org, self.event, n=3, sender=self.sender)
+
+        self.assertEqual(
+            {row["user_pk"] for row in rows}, {inactive.pk, signed.pk, contacted.pk}
+        )
+        by_pk = {row["user_pk"]: row for row in rows}
+        self.assertTrue(by_pk[signed.pk]["signed_up"])
+        self.assertTrue(by_pk[contacted.pk]["contact_recorded"])
+        self.assertIsNone(by_pk[inactive.pk]["mmr"])
+        self.assertTrue(all(row["recent_count"] is None for row in rows))
+        for filters, expected in (
+            ({"hide_signed_up": True}, {inactive.pk, contacted.pk}),
+            ({"hide_messaged": True}, {inactive.pk, signed.pk}),
+            (
+                {"hide_signed_up": True, "hide_messaged": True},
+                {inactive.pk},
+            ),
+        ):
+            with self.subTest(filters=filters):
+                narrowed = candidates(
+                    self.org, self.event, n=3, sender=self.sender, **filters
+                )
+                self.assertEqual({row["user_pk"] for row in narrowed}, expected)
+
+
 class CandidatesTest(_PoolFixture):
     def setUp(self) -> None:
         super().setUp()
@@ -307,6 +363,7 @@ class CandidatesTest(_PoolFixture):
             self.event,
             n=3,
             sender=self.sender,
+            source=CandidateSource.RECENT,
             hide_signed_up=hide_signed_up,
             hide_messaged=hide_messaged,
             q=q,
@@ -379,7 +436,7 @@ class CandidatesTest(_PoolFixture):
         self.assertEqual(rows["ann"]["guildNickname"], "AnnDTX")
         self.assertIsNone(rows["bob"]["guildNickname"])
 
-    def test_active_signups_hidden_by_default(self) -> None:
+    def test_active_signups_hidden_when_requested(self) -> None:
         rsvp = self._user("rsvp_player")
         pending = self._user("pending_player")
         waitlisted = self._user("waitlisted_player")
@@ -424,7 +481,7 @@ class CandidatesTest(_PoolFixture):
         self.assertTrue(rows["ann"]["signed_up"])
         self.assertFalse(rows["bob"]["signed_up"])
 
-    def test_messaged_hidden_by_default(self) -> None:
+    def test_messaged_hidden_when_requested(self) -> None:
         self._send(self.ann, sent_at_offset=0)
 
         self.assertEqual(set(self._rows_by_username()), {"bob"})
@@ -528,6 +585,8 @@ class CandidatesTest(_PoolFixture):
     def test_ordered_by_recent_count(self) -> None:
         self._tournament([self.bob], days_ago=2, league=self.league)
 
-        rows = candidates(self.org, self.event, n=3, sender=self.sender)
+        rows = candidates(
+            self.org, self.event, n=3, sender=self.sender, source=CandidateSource.RECENT
+        )
 
         self.assertEqual([r["username"] for r in rows], ["bob", "ann"])

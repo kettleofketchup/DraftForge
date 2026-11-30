@@ -7,8 +7,8 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.constants import EventState
-from events.models import Event
+from events.constants import EventState, SignupStatus
+from events.models import Event, EventSignup
 from league.models import League
 from org.features import FeatureKey, set_org_feature
 from org.models import (
@@ -340,7 +340,9 @@ class PromotionReadTest(PromotionApiBase):
         )
 
     def test_candidates_expose_discord_username_only_here(self) -> None:
-        response = self.request("promoter", "get", self.candidates_url(), {"n": "50"})
+        response = self.request(
+            "promoter", "get", self.candidates_url(), {"source": "recent", "n": "50"}
+        )
         body = response.json()
         self.assertEqual(body["n"], 10)
         self.assertEqual([r["user_pk"] for r in body["rows"]], [self.recipient.pk])
@@ -353,6 +355,61 @@ class PromotionReadTest(PromotionApiBase):
         self.assertEqual(users.status_code, 200)
         self.assertIn("papi_recipient", users.content.decode())
         self.assertNotIn("discordUsername", users.content.decode())
+
+
+class PromotionCandidateDefaultsTest(PromotionApiBase):
+    def test_no_query_lists_only_members_without_optional_narrowing(self) -> None:
+        inactive = self._user("papi_default_inactive")
+        OrgUser.objects.create(user=inactive, organization=self.org)
+        EventSignup.objects.create(
+            event=self.event, user=self.recipient, status=SignupStatus.RSVP
+        )
+        self.send_as(self.users["promoter"])
+        foreign = self._user("papi_default_foreign")
+        OrgUser.objects.create(user=foreign, organization=self.other_org)
+        expected = {self.recipient.pk, self.users["member"].pk, inactive.pk}
+
+        response = self.request("promoter", "get", self.candidates_url())
+
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual((body["source"], body["n"], body["days"]), ("all", 3, 30))
+        self.assertEqual((body["min_mmr"], body["max_mmr"]), (None, None))
+        self.assertEqual({r["user_pk"] for r in body["rows"]}, expected)
+        recipient = next(r for r in body["rows"] if r["user_pk"] == self.recipient.pk)
+        self.assertTrue(recipient["signed_up"])
+        self.assertTrue(recipient["contact_recorded"])
+        self.assertIsNotNone(recipient["last_messaged"])
+        for field in ("hide_signed_up", "hide_messaged"):
+            with self.subTest(field=field):
+                narrowed = self.request(
+                    "promoter", "get", self.candidates_url(), {field: "true"}
+                )
+                self.assertEqual(narrowed.status_code, 200, narrowed.content)
+                self.assertEqual(
+                    {r["user_pk"] for r in narrowed.json()["rows"]},
+                    expected - {self.recipient.pk},
+                )
+
+    def test_all_accepts_blank_search(self) -> None:
+        default = self.request("promoter", "get", self.candidates_url()).json()
+        for q in ("", "   "):
+            with self.subTest(q=q):
+                response = self.request(
+                    "promoter", "get", self.candidates_url(), {"source": "all", "q": q}
+                )
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(response.json(), default)
+
+    def test_declined_members_remain_excluded_without_hide_flags(self) -> None:
+        EventSignup.objects.create(
+            event=self.event, user=self.recipient, status=SignupStatus.REJECTED
+        )
+        response = self.request("promoter", "get", self.candidates_url())
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn(
+            self.recipient.pk, {r["user_pk"] for r in response.json()["rows"]}
+        )
 
 
 class PromotionRenderAndSendTest(PromotionApiBase):
@@ -623,9 +680,14 @@ class PromotionUndoTest(PromotionApiBase):
         self.assertEqual(len(rows), 1)
         return rows[0]
 
-    def test_messaged_hidden_by_default(self) -> None:
+    def test_messaged_hidden_when_requested(self) -> None:
         self.send_as(self.users["promoter"])
-        response = self.request("promoter", "get", self.candidates_url())
+        response = self.request(
+            "promoter",
+            "get",
+            self.candidates_url(),
+            {"source": "recent", "hide_messaged": "true"},
+        )
         self.assertEqual(response.json()["rows"], [])
 
     def test_can_undo_per_viewer_and_staff_undo(self) -> None:
