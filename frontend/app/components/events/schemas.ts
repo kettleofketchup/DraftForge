@@ -1121,7 +1121,7 @@ export {
   discordEventStateSchema,
   LOG_CATEGORY_LABELS,
   LogCategory,
-} from './eventDiscordStateSchemas';
-export type { DiscordEventState } from './eventDiscordStateSchemas';
+} from './schemas/discordState';
+export type { DiscordEventState } from './schemas/discordState';
 
 export * from './signupHistorySchemas';
