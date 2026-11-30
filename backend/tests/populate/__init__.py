@@ -136,7 +136,7 @@ def populate_all(force: bool = False) -> None:
         # Explicit pks (orgs 55-56, users 8100-8104), after Game Org MMR.
         ("MMR Sync API Data", populate_mmr_sync_data),
         ("Signup Delivery Data", populate_signup_delivery),
-        # Auto pks only, after every pk-sensitive step.
+        # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),
     ]
 

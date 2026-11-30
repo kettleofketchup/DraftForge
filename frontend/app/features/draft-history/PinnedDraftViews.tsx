@@ -81,7 +81,7 @@ export function HistoricalUnavailableNotice({
   );
 }
 
-/** Non-live states share one place for their notice; live renders `live`. */
+/** Shared notice for loading or unavailable draft history. */
 export function HistoricalFallback({
   context,
   children,
