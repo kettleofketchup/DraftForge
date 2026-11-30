@@ -101,6 +101,8 @@ def populate_bracket_games_for_tournament(
     tournament_config: DynamicTournamentConfig,
     bracket_structure: list[dict[str, Any]],
     steam_league_id: int | None,
+    *,
+    radiant_win_pattern: tuple[bool, ...] | None = None,
 ) -> None:
     """Create bracket Game rows + Match/PlayerMatchStats for one tournament.
 
@@ -123,7 +125,9 @@ def populate_bracket_games_for_tournament(
     mock_matches = []
     if completed_count > 0:
         try:
-            mock_matches = generate_mock_matches_for_tournament(tournament)
+            mock_matches = generate_mock_matches_for_tournament(
+                tournament, radiant_win_pattern=radiant_win_pattern
+            )
         except ValueError as e:
             print(f"Failed to generate matches for {tournament.name}: {e}")
             return
