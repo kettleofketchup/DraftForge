@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass
 from typing import Annotated, Literal, NoReturn, Self
 from urllib.parse import unquote, urlsplit
+from uuid import UUID
 
 from pydantic import (
     AfterValidator,
@@ -360,3 +361,11 @@ class StepResult:
     state: str
     continuation: bool
     error_code: str | None = None
+    fence: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkClaim:
+    run_id: UUID
+    fence: UUID
+    kind: Literal["run", "mmr_delivery"] = "run"
