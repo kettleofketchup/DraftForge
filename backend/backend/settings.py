@@ -308,7 +308,7 @@ SOCIAL_AUTH_PIPELINE = (
 # Database
 # https://docs.djangoproject.com/en/1.10/ref/settings/#databases
 
-db_name = "prod.db.sqlite3"  # Default to prod
+db_name = "prod.db.sqlite3"
 match os.environ.get("NODE_ENV", "").lower():
     case "dev":
         db_name = "dev.db.sqlite3"
@@ -337,7 +337,7 @@ if sqlite_path := os.environ.get("SQLITE_PATH"):
 
 IN_DOCKER = is_docker()
 REDIS_HOST = resolve_redis_host(in_docker=IN_DOCKER)
-# Prefix for raw Redis keys (app.redis_keys) when deployments share one Redis.
+# Prefix for raw Redis keys (common.redis_keys) when deployments share one Redis.
 REDIS_KEY_SCOPE: str = os.environ.get("REDIS_KEY_SCOPE", "")
 # Discord signup-post debounce and lock (config/signup_post.py), shared with
 # config/settings_celery.py. Off under the test runner unless a test opts in.
