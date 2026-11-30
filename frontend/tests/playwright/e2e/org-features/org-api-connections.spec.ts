@@ -809,6 +809,44 @@ test.describe('Org features: API connections @cicd', () => {
       .toBeLessThanOrEqual(1);
   });
 
+  test('on a phone promotion grant routes wrap inside the form @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Phone promotion' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+    await tab(page, 'promotion');
+
+    const grants = page.getByTestId('api-connection-promotion-grant-list');
+    await expect(grants).toContainText('/integration/v1/contact-receipts/');
+    await expect
+      .poll(() =>
+        grants.evaluate((list) => {
+          const viewport = list.closest('[data-slot="scroll-area-viewport"]');
+          if (!(viewport instanceof HTMLElement)) {
+            throw new Error('Missing connection scroll viewport');
+          }
+          const edge = viewport.getBoundingClientRect().right;
+          const routes = [...list.querySelectorAll('code')];
+          if (routes.length === 0) throw new Error('Missing grant routes');
+          return Math.max(
+            viewport.scrollWidth - viewport.clientWidth,
+            ...routes.map((route) => {
+              const range = document.createRange();
+              range.selectNodeContents(route);
+              return Math.max(
+                ...[...range.getClientRects()].map((r) => r.right - edge),
+              );
+            }),
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+  });
+
   test('on a phone every connection tab stays within the visible tab strip @cicd', async ({
     page,
     context,

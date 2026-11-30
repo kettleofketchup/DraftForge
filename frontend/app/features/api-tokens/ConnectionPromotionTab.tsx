@@ -114,14 +114,14 @@ export function ConnectionPromotionTab({
           {grants
             .filter((op) => !op.legacy || savedOps.includes(op.value))
             .map((op) => (
-              <li key={op.value} className="flex flex-col">
+              <li key={op.value} className="flex min-w-0 flex-col">
                 <span>
                   {op.label}:{' '}
                   <span className="font-medium">
                     {savedOps.includes(op.value) ? 'granted' : 'not granted'}
                   </span>
                 </span>
-                <code className="font-mono text-xs text-muted-foreground">
+                <code className="font-mono text-xs break-all text-muted-foreground">
                   {op.route}
                 </code>
               </li>
