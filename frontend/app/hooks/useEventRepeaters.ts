@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   EventRepeaterListItem,
   EventRepeaterType,
-} from '~/components/api/eventsAPI';
+} from '~/components/api/api';
 import {
   createEventRepeater as createEventRepeaterAPI,
   deleteEventRepeater as deleteEventRepeaterAPI,
@@ -12,7 +12,7 @@ import {
   subscribeToRepeater,
   unsubscribeFromRepeater,
   updateEventRepeater as updateEventRepeaterAPI,
-} from '~/components/api/eventsAPI';
+} from '~/components/api/api';
 import { invalidatePermissionChecks } from '~/features/discord-permissions/lifecycle';
 import {
   invalidateConductQueries,
