@@ -319,7 +319,7 @@ test.describe('Promotion candidate audiences @cicd', () => {
       .poll(() => renderedIds(page, audienceIds))
       .toEqual(ids(ALL_MEMBER_KEYS));
 
-    // Reset also leaves a legacy shortcut for All.
+    // Reset returns to All even after selecting a legacy source.
     await source(page, 'recent');
     await expect(page.getByTestId('promo-pool-n')).toBeVisible();
     await expect(
