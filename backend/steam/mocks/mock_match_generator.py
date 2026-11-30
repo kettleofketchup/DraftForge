@@ -9,6 +9,7 @@ Reference: https://api.steampowered.com/IDOTA2Match_570/GetMatchHistoryBySequenc
 """
 
 import random
+from collections.abc import Sequence
 from datetime import datetime, time
 from typing import TYPE_CHECKING
 
@@ -405,12 +406,19 @@ def generate_mock_match(
     return {"result": match_data}
 
 
+def _planned_radiant_win(pattern: Sequence[bool] | None, index: int) -> bool | None:
+    if pattern is None or index >= len(pattern):
+        return None
+    return pattern[index]
+
+
 def generate_double_elim_bracket_matches(
     teams: list["Team"],
     base_match_id: int = 9000000001,
     base_match_seq_num: int = 7000000001,
-    base_time: int = None,
-    league_id: int = None,
+    base_time: int | None = None,
+    league_id: int | None = None,
+    radiant_win_pattern: Sequence[bool] | None = None,
 ) -> list[dict]:
     """
     Generate mock matches for a 4-team double elimination bracket.
@@ -429,6 +437,8 @@ def generate_double_elim_bracket_matches(
         base_match_seq_num: Starting match sequence number
         base_time: Starting timestamp (defaults to now)
         league_id: Optional league ID to associate with matches
+        radiant_win_pattern: radiant_win per match in bracket order; matches
+            past its end are random
 
     Returns:
         List of mock match dicts in bracket order
@@ -456,6 +466,7 @@ def generate_double_elim_bracket_matches(
         match_seq_num=match_seq_num,
         start_time=current_time,
         league_id=league_id,
+        radiant_win=_planned_radiant_win(radiant_win_pattern, 0),
     )
     matches.append(match1)
     w1_winner = teams[0] if match1["result"]["radiant_win"] else teams[1]
@@ -472,6 +483,7 @@ def generate_double_elim_bracket_matches(
         match_seq_num=match_seq_num,
         start_time=current_time,
         league_id=league_id,
+        radiant_win=_planned_radiant_win(radiant_win_pattern, 1),
     )
     matches.append(match2)
     w2_winner = teams[2] if match2["result"]["radiant_win"] else teams[3]
@@ -488,6 +500,7 @@ def generate_double_elim_bracket_matches(
         match_seq_num=match_seq_num,
         start_time=current_time,
         league_id=league_id,
+        radiant_win=_planned_radiant_win(radiant_win_pattern, 2),
     )
     matches.append(match3)
     l1_winner = w1_loser if match3["result"]["radiant_win"] else w2_loser
@@ -503,6 +516,7 @@ def generate_double_elim_bracket_matches(
         match_seq_num=match_seq_num,
         start_time=current_time,
         league_id=league_id,
+        radiant_win=_planned_radiant_win(radiant_win_pattern, 3),
     )
     matches.append(match4)
     wf_winner = w1_winner if match4["result"]["radiant_win"] else w2_winner
@@ -519,6 +533,7 @@ def generate_double_elim_bracket_matches(
         match_seq_num=match_seq_num,
         start_time=current_time,
         league_id=league_id,
+        radiant_win=_planned_radiant_win(radiant_win_pattern, 4),
     )
     matches.append(match5)
     lf_winner = l1_winner if match5["result"]["radiant_win"] else wf_loser
@@ -534,6 +549,7 @@ def generate_double_elim_bracket_matches(
         match_seq_num=match_seq_num,
         start_time=current_time,
         league_id=league_id,
+        radiant_win=_planned_radiant_win(radiant_win_pattern, 5),
     )
     matches.append(match6)
 
@@ -549,6 +565,7 @@ def generate_double_elim_bracket_matches(
             match_seq_num=match_seq_num,
             start_time=current_time,
             league_id=league_id,
+            radiant_win=_planned_radiant_win(radiant_win_pattern, 6),
         )
         matches.append(match7)
 
@@ -557,7 +574,8 @@ def generate_double_elim_bracket_matches(
 
 def generate_mock_matches_for_tournament(
     tournament: "Tournament",
-    league_id: int = None,
+    league_id: int | None = None,
+    radiant_win_pattern: Sequence[bool] | None = None,
 ) -> list[dict]:
     """
     Generate mock Steam matches for a tournament's bracket.
@@ -565,6 +583,7 @@ def generate_mock_matches_for_tournament(
     Args:
         tournament: Tournament instance with teams
         league_id: Optional league ID to associate with matches
+        radiant_win_pattern: See generate_double_elim_bracket_matches
 
     Returns:
         List of mock match dicts ready to be saved
@@ -592,6 +611,7 @@ def generate_mock_matches_for_tournament(
         base_match_seq_num=7000000001,
         base_time=base_time,
         league_id=league_id,
+        radiant_win_pattern=radiant_win_pattern,
     )
 
 
