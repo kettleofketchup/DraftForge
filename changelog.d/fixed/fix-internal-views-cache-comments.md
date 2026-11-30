@@ -1,0 +1,1 @@
+- Finalizing a Discord message send now clears the cached copy of its log row, so duplicate-send checks and log lookups no longer see a stale pending row for up to an hour (#1073).
