@@ -1207,6 +1207,11 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
         ),
     },
     "tournament": {
+        "app/models.py": BackEdge(
+            frozenset({"TeamStateDeletionModel", "TeamStateDeletionQuerySet"}),
+            "CustomUser deletes record surviving team states through the owned "
+            "collector; the module imports only Django at load time",
+        ),
         "app/exception_handler.py": BackEdge(
             frozenset({"PlacementRosterConflict", "TeamManagementError"}),
             "global DRF handler maps TeamManagementError and PlacementRosterConflict",

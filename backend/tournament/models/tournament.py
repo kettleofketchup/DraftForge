@@ -15,6 +15,11 @@ from tournament.choices import (
     DraftStyles,
     GameMode,
 )
+from tournament.fields import RecordedRosterManyToManyField
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 
 if TYPE_CHECKING:
     from draft.models import DraftOptions
@@ -23,7 +28,13 @@ if TYPE_CHECKING:
 User = settings.AUTH_USER_MODEL
 
 
-class Tournament(models.Model):
+class TournamentQuerySet(TeamStateDeletionQuerySet):
+    pass
+
+
+class Tournament(TeamStateDeletionModel, models.Model):
+    objects = TournamentQuerySet.as_manager()
+
     STATE_CHOICES = [
         ("future", "Future"),
         ("in_progress", "In Progress"),
@@ -38,7 +49,7 @@ class Tournament(models.Model):
         default="UTC",
         help_text="Tournament timezone (e.g., 'America/New_York', 'Europe/London')",
     )
-    users = models.ManyToManyField(User, related_name="tournaments")
+    users = RecordedRosterManyToManyField(User, related_name="tournaments")
     # teams: reverse accessor of Team.tournament
     winning_team = models.OneToOneField(
         "tournament.Team",
@@ -145,6 +156,7 @@ class Tournament(models.Model):
 
     class Meta:
         db_table = "app_tournament"
+        base_manager_name = "objects"
         indexes = [
             models.Index(fields=["name"]),
             models.Index(fields=["-date_played"]),

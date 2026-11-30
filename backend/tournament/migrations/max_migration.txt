@@ -1,1 +1,1 @@
-0001_squashed_0_24_0
+0006_tournament_deletion_base_manager
