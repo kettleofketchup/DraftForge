@@ -225,7 +225,8 @@ def _snapshot(run: OrgApiSyncRun, fence: UUID) -> StepResult:
     config = connection_config(run.connection)
     game_type = _game_type(config)
     members = list(
-        OrgUser.objects.nocache()
+        OrgUser.objects.active()
+        .nocache()
         .filter(organization_id=run.organization_id)
         .select_related("user")
         .order_by("pk")
@@ -663,6 +664,10 @@ def _commit(
         }
         for target in pending:
             member = members[target.org_user_id]
+            if not member.is_active:
+                target.outcome_code = "skipped_inactive"
+                locked.skipped_policy_count += 1
+                continue
             outcome = _evaluate(
                 target,
                 users[member.user_id],

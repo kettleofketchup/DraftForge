@@ -2,7 +2,7 @@ from typing import Any
 
 from cacheops import cached_as
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -103,7 +103,9 @@ class OrganizationView(viewsets.ModelViewSet):
             .annotate(
                 league_count=Count("leagues", distinct=True),
                 tournament_count=Count("leagues__tournaments", distinct=True),
-                users_count=Count("members", distinct=True),  # OrgUser memberships
+                users_count=Count(
+                    "members", filter=Q(members__is_active=True), distinct=True
+                ),
             )
             .order_by("name")
         )
@@ -178,7 +180,7 @@ class OrganizationView(viewsets.ModelViewSet):
         )
         def get_data() -> Any:
             org_users = with_user_profiles(
-                OrgUser.objects.filter(organization=org),
+                OrgUser.objects.active().filter(organization=org),
                 "user",
                 dota=True,
                 steam_verified_org=True,

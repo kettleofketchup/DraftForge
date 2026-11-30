@@ -119,14 +119,16 @@ def _members(org: Organization, entries: list[_Entry]) -> list[OrgUser]:
         user__discordId__in=discord_ids
     )
     candidates = list(
-        OrgUser.objects.nocache()
+        OrgUser.objects.active()
+        .nocache()
         .filter(organization=org)
         .filter(matching)
         .values_list("pk", flat=True)
     )
     locked = lock_memberships(candidates, required=False)
     return list(
-        OrgUser.objects.nocache()
+        OrgUser.objects.active()
+        .nocache()
         .filter(pk__in=[member.pk for member in locked], organization=org)
         .filter(matching)
         .order_by("pk")
@@ -289,7 +291,8 @@ def sync_mmrs(
 
 def member_rows(org: Organization, game_type: int) -> list[dict[str, Any]]:
     members = (
-        OrgUser.objects.filter(organization=org)
+        OrgUser.objects.active()
+        .filter(organization=org)
         .select_related("user")
         .prefetch_related(game_mmrs_prefetch(fresh=False))
         .order_by("pk")

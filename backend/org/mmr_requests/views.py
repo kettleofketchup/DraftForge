@@ -4,6 +4,7 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
@@ -67,7 +68,10 @@ def _membership_or_400(
     if pk is None:
         return None
     qs = model.objects.nocache()
+    if model is OrgUser:
+        qs = qs.filter(is_active=True)
     if model is LeagueUser:
+        qs = qs.filter(Q(org_user__isnull=True) | Q(org_user__is_active=True))
         qs = qs.select_related("league", "org_user")
     obj = qs.filter(pk=pk).first()
     if obj is None:
@@ -251,7 +255,8 @@ def _queue_rows(request: Request, qs: Any) -> Response:
 
 def _load_org_user(pk: int) -> OrgUser:
     row = (
-        OrgUser.objects.nocache()
+        OrgUser.objects.active()
+        .nocache()
         .select_related("user", "organization")
         .filter(pk=pk)
         .first()
@@ -264,6 +269,7 @@ def _load_org_user(pk: int) -> OrgUser:
 def _load_league_user(pk: int) -> LeagueUser:
     row = (
         LeagueUser.objects.nocache()
+        .filter(Q(org_user__isnull=True) | Q(org_user__is_active=True))
         .select_related(
             "league",
             "league__organization",

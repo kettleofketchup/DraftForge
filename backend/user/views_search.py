@@ -60,7 +60,7 @@ def search_users(request: Request) -> Response:
     if org:
         users_qs = users_qs.annotate(
             is_org_member=Exists(
-                OrgUser.objects.filter(user=OuterRef("pk"), organization=org)
+                OrgUser.objects.active().filter(user=OuterRef("pk"), organization=org)
             )
         ).order_by("-is_org_member", "username")
     data = TournamentUserSerializer(users_qs[:20], many=True).data
@@ -85,9 +85,9 @@ def search_users(request: Request) -> Response:
             )
 
         org_nicknames: dict[int, str | None] = dict(
-            OrgUser.objects.filter(organization=org, user_id__in=user_ids).values_list(
-                "user_id", "guild_nickname"
-            )
+            OrgUser.objects.active()
+            .filter(organization=org, user_id__in=user_ids)
+            .values_list("user_id", "guild_nickname")
         )
         org_member_ids = set(org_nicknames)
 
@@ -95,7 +95,8 @@ def search_users(request: Request) -> Response:
         remaining_ids = set(user_ids) - org_member_ids - league_member_ids
         if remaining_ids:
             other_memberships = (
-                OrgUser.objects.filter(user_id__in=remaining_ids)
+                OrgUser.objects.active()
+                .filter(user_id__in=remaining_ids)
                 .select_related("organization")
                 .values_list("user_id", "organization__name")
             )

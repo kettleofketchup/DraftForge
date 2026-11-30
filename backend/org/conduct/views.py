@@ -105,7 +105,7 @@ def conduct_leaderboard(request: Request, org_id: int) -> Response:
     if not settings.leaderboard_public and not has_org_staff_access(user, org):
         if not user.is_authenticated:
             raise NotAuthenticated()
-        if own is None:
+        if own is None or not own.is_active:
             raise not_permitted()
         rows_visible = False
 

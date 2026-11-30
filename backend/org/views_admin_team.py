@@ -385,7 +385,7 @@ def update_org_user(request: Request, org_id: int, org_user_id: int) -> Response
             )
 
     org_user = get_object_or_404(
-        with_user_profiles(OrgUser.objects.all(), "user", dota=True),
+        with_user_profiles(OrgUser.objects.active(), "user", dota=True),
         pk=org_user_id,
         organization=org,
     )

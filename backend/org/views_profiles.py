@@ -83,7 +83,7 @@ def _serialize_dota_profile(
 
 
 def _org_users() -> QuerySet[OrgUser]:
-    return with_user_profiles(OrgUser.objects.all(), "user", steam_verified_org=True)
+    return with_user_profiles(OrgUser.objects.active(), "user", steam_verified_org=True)
 
 
 def _invalid_rank_status(data: dict[str, Any]) -> Response | None:

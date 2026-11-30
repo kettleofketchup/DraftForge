@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import TypedDict
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import QuerySet, Sum
+from django.db.models import Q, QuerySet, Sum
 from django.utils import timezone
 
 from app.models import CustomUser
@@ -53,9 +53,13 @@ def leaderboard(
     limit: int = 100,
 ) -> list[LeaderboardRow]:
     sums = list(
-        ledger.sum_by_member(org.pk, track="contribution", period=period, sort=sort)[
-            :limit
-        ]
+        ledger.sum_by_member(
+            org.pk,
+            track="contribution",
+            period=period,
+            sort=sort,
+            where=Q(org_user__is_active=True),
+        )[:limit]
     )
     org_users = with_user_profiles(
         OrgUser.objects.filter(pk__in=[s["org_user"] for s in sums]), "user"

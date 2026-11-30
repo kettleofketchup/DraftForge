@@ -167,7 +167,9 @@ def org_members_visible_q(uid: int) -> Q:
     league_staff = League.objects.filter(organization_id=OuterRef("pk")).filter(
         Q(admins__pk=uid) | Q(staff__pk=uid)
     )
-    member = OrgUser.objects.filter(organization_id=OuterRef("pk"), user_id=uid)
+    member = OrgUser.objects.active().filter(
+        organization_id=OuterRef("pk"), user_id=uid
+    )
     return _org_owner_admin_q(uid) | (
         not_departed_q(uid)
         & (

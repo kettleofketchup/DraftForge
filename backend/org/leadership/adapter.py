@@ -58,7 +58,11 @@ TRAIT_METRIC_PREFIX = "rating."
 def _is_member(viewer: CustomUser | AnonymousUser | None, org_id: int) -> bool:
     if viewer is None or not viewer.is_authenticated:
         return False
-    return OrgUser.objects.filter(organization_id=org_id, user_id=viewer.pk).exists()
+    return (
+        OrgUser.objects.active()
+        .filter(organization_id=org_id, user_id=viewer.pk)
+        .exists()
+    )
 
 
 def _close_output(
@@ -302,7 +306,7 @@ class LeadershipTrack(TrackBase):
     @staticmethod
     def _unrated_row(org: Organization, user_id: int) -> LeaderboardRow | None:
         member = with_user_profiles(
-            OrgUser.objects.filter(organization=org, user_id=user_id), "user"
+            OrgUser.objects.active().filter(organization=org, user_id=user_id), "user"
         ).first()
         if member is None:
             return None
@@ -324,7 +328,7 @@ class LeadershipTrack(TrackBase):
         settings: OrgLeadershipSettings,
     ) -> LeaderboardRow | None:
         member = with_user_profiles(
-            OrgUser.objects.filter(organization=org, user_id=user_id), "user"
+            OrgUser.objects.active().filter(organization=org, user_id=user_id), "user"
         ).first()
         if member is None:
             return None
@@ -347,7 +351,7 @@ class LeadershipTrack(TrackBase):
     @staticmethod
     def _members(org: Organization, pks: list[int]) -> dict[int, OrgUser]:
         return with_user_profiles(
-            OrgUser.objects.filter(organization=org, pk__in=pks), "user"
+            OrgUser.objects.active().filter(organization=org, pk__in=pks), "user"
         ).in_bulk()
 
     def _points_rows(
