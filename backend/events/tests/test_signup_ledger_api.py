@@ -20,7 +20,7 @@ from events.ledger import event_snapshot, user_snapshot
 from events.models import Event, SignupLedgerEntry
 from events.serializers import SignupLedgerEntrySerializer
 from events.tests.base import EventTestCase
-from events.views_records import SignupRecordsThrottle
+from events.views.records import SignupRecordsThrottle
 from league.models import League
 from org.api_tokens.tokens import issue_token
 from org.models import Organization
