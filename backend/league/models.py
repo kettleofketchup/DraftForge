@@ -6,10 +6,16 @@ from league.models_rating import (
     LeagueMatchParticipant,  # noqa: F401
     LeagueRating,  # noqa: F401
 )
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 
 
-class League(models.Model):
+class League(TeamStateDeletionModel, models.Model):
     """League belonging to a single organization."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     organization = models.ForeignKey(
         "org.Organization",
@@ -92,6 +98,7 @@ class League(models.Model):
 
     class Meta:
         db_table = "app_league"
+        base_manager_name = "objects"
         ordering = ["name"]
         verbose_name = "League"
         verbose_name_plural = "Leagues"
@@ -111,14 +118,18 @@ class League(models.Model):
         if self.organization:
             invalidate_obj(self.organization)
 
-    def delete(self, *args: object, **kwargs: object) -> None:
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
         if self.organization:
             invalidate_obj(self.organization)
-        super().delete(*args, **kwargs)
+        return super().delete(using=using, keep_parents=keep_parents)
 
 
-class LeagueUser(models.Model):
+class LeagueUser(TeamStateDeletionModel, models.Model):
     """User's membership in a league with MMR snapshot from their org membership."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     user = models.ForeignKey(
         "app.CustomUser",
@@ -149,6 +160,7 @@ class LeagueUser(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        base_manager_name = "objects"
         unique_together = ["user", "league"]
 
     def __str__(self) -> str:

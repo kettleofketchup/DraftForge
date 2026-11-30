@@ -18,6 +18,8 @@ from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftRound, TeamDraftState
 from league.models import League
 from org.models import Organization
+from tests.helpers.team_writes import save_team_fields
+from tests.legacy_team_data import legacy_remove_member, legacy_set_deputy
 from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction
@@ -82,7 +84,7 @@ class TeamMemberRemovalTests(TestCase):
             discordId="discord_outsider",
             positions=PositionsModel.objects.create(),
         )
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=outsider)
+        legacy_set_deputy(self.team, outsider, require_non_member=True)
         self.team.refresh_from_db()
 
         self.team.members.remove(self.users[0])
@@ -461,6 +463,7 @@ class EmptyTeamAuditTests(TestCase):
         self.team.members.add(self.user)
         self.team.captain = self.user
         self.team.save()
+        self.log_marker = set(TeamLog.objects.values_list("pk", flat=True))
 
     def test_referenced_empty_team_kept(self) -> None:
         Game.objects.create(tournament=self.tournament, radiant_team=self.team)
@@ -468,7 +471,7 @@ class EmptyTeamAuditTests(TestCase):
         self.team.members.remove(self.user)
 
         self.assertTrue(Team.objects.filter(pk=self.team.pk).exists())
-        rows = TeamLog.objects.filter(team_snapshot_id=self.team.pk)
+        rows = self.operation_logs().filter(team_snapshot_id=self.team.pk)
         self.assertEqual([row.action for row in rows], ["empty_team_kept"])
         row = rows.get()
         self.assertEqual(row.via, "system")
@@ -482,7 +485,7 @@ class EmptyTeamAuditTests(TestCase):
         self.team.members.remove(self.user)
 
         self.assertFalse(Team.objects.filter(pk=old_pk).exists())
-        row = TeamLog.objects.get(team_snapshot_id=old_pk)
+        row = self.operation_logs().get(team_snapshot_id=old_pk)
         self.assertEqual(row.action, "team_deleted")
         self.assertEqual(row.via, "system")
         self.assertIsNone(row.team)
@@ -496,7 +499,7 @@ class EmptyTeamAuditTests(TestCase):
         self.team.members.clear()
 
         self.assertTrue(Team.objects.filter(pk=self.team.pk).exists())
-        row = TeamLog.objects.get(team_snapshot_id=self.team.pk)
+        row = self.operation_logs().get(team_snapshot_id=self.team.pk)
         self.assertEqual(row.action, "empty_team_kept")
         self.assertTrue(row.details["references"])
         self.assertEqual(row.details["before"]["member_ids"], [self.user.pk])
@@ -507,7 +510,7 @@ class EmptyTeamAuditTests(TestCase):
         self.team.members.clear()
 
         self.assertFalse(Team.objects.filter(pk=old_pk).exists())
-        row = TeamLog.objects.get(team_snapshot_id=old_pk)
+        row = self.operation_logs().get(team_snapshot_id=old_pk)
         self.assertEqual(row.action, "team_deleted")
         self.assertEqual(row.details["before"]["member_ids"], [self.user.pk])
 
@@ -525,16 +528,25 @@ class EmptyTeamAuditTests(TestCase):
             self.team.members.remove(self.user)
 
         self.assertTrue(Team.objects.filter(pk=self.team.pk).exists())
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertEqual(
+            list(self.operation_logs().values_list("action", flat=True)),
+            ["state_change"],
+        )
 
-    def test_no_rows_while_owned_unreferenced_team_deleted(self) -> None:
+    def test_owned_unreferenced_team_deletion_logs_before_state_only(self) -> None:
         old_pk = self.team.pk
 
         with owning_team_audit():
             self.team.members.remove(self.user)
 
         self.assertFalse(Team.objects.filter(pk=old_pk).exists())
-        self.assertFalse(TeamLog.objects.exists())
+        [row] = self.operation_logs()
+        self.assertEqual(row.action, "team_deleted")
+        self.assertIsNotNone(row.before_state_id)
+        self.assertIsNone(row.after_state_id)
+
+    def operation_logs(self) -> Any:
+        return TeamLog.objects.exclude(pk__in=self.log_marker)
 
 
 class SuccessionAuditTests(TestCase):
@@ -551,6 +563,7 @@ class SuccessionAuditTests(TestCase):
         self.team.captain = self.users[0]
         self.team.deputy_captain = self.users[1]
         self.team.save()
+        self.log_marker = set(TeamLog.objects.values_list("pk", flat=True))
 
     def test_tournament_user_removal_writes_system_succession(self) -> None:
         captain, deputy = self.users[0], self.users[1]
@@ -560,7 +573,7 @@ class SuccessionAuditTests(TestCase):
         self.team.refresh_from_db()
         self.assertEqual(self.team.captain, deputy)
         self.assertIsNone(self.team.deputy_captain)
-        row = TeamLog.objects.get(team=self.team)
+        row = self.operation_logs().get(team=self.team)
         self.assertEqual(row.action, "system_succession")
         self.assertEqual(row.via, "system")
         self.assertIsNone(row.actor)
@@ -591,7 +604,7 @@ class SuccessionAuditTests(TestCase):
         self.assertEqual(
             DraftRound.objects.nocache().get(pk=picked.pk).captain_id, deputy.pk
         )
-        row = TeamLog.objects.get(team=self.team)
+        row = self.operation_logs().get(team=self.team)
         self.assertEqual(row.action, "system_succession")
         self.assertEqual(row.details["draft_rounds_updated"], 2)
         self.assertEqual(row.details["draft_picked_rounds_updated"], 1)
@@ -624,41 +637,48 @@ class SuccessionAuditTests(TestCase):
 
         self.team.members.remove(self.users[1])
 
-        row = TeamLog.objects.get(team=self.team)
+        row = self.operation_logs().get(team=self.team)
         self.assertNotIn("draft_rounds_updated", row.details)
         self.assertFalse(DraftEvent.objects.filter(draft=draft).exists())
 
     def test_deputy_removal_writes_deputy_cleared_row(self) -> None:
         self.team.members.remove(self.users[1])
 
-        row = TeamLog.objects.get(team=self.team)
+        row = self.operation_logs().get(team=self.team)
         self.assertEqual(row.action, "system_succession")
         self.assertEqual(row.details["succession"], "deputy_cleared")
 
-    def test_regular_member_removal_writes_no_row(self) -> None:
+    def test_regular_member_removal_writes_state_change_only(self) -> None:
         self.team.members.remove(self.users[3])
 
-        self.assertFalse(TeamLog.objects.exists())
+        row = self.operation_logs().get()
+        self.assertEqual(row.action, "state_change")
+        self.assertEqual(row.via, "system")
+        self.assertIn(self.users[3].pk, row.before_state.payload["member_ids"])
+        self.assertNotIn(self.users[3].pk, row.after_state.payload["member_ids"])
 
     def test_reverse_remove_runs_succession(self) -> None:
         self.users[0].teams_as_member.remove(self.team)
 
         self.team.refresh_from_db()
         self.assertEqual(self.team.captain, self.users[1])
-        row = TeamLog.objects.get(team=self.team)
+        row = self.operation_logs().get(team=self.team)
         self.assertEqual(row.details["succession"], "deputy")
 
     def test_reverse_clear_keeps_referenced_empty_team(self) -> None:
         solo = Team.objects.create(tournament=self.tournament, name="Reverse Solo")
         solo.members.add(self.users[3])
         Game.objects.create(tournament=self.tournament, radiant_team=solo)
+        self.log_marker = set(TeamLog.objects.values_list("pk", flat=True))
 
         self.users[3].teams_as_member.clear()
 
         self.assertTrue(Team.objects.filter(pk=solo.pk).exists())
-        self.assertEqual(TeamLog.objects.get(team=solo).action, "empty_team_kept")
+        self.assertEqual(self.operation_logs().get(team=solo).action, "empty_team_kept")
         self.assertNotIn(self.users[3], self.team.members.all())
-        self.assertFalse(TeamLog.objects.filter(team=self.team).exists())
+        self.assertEqual(
+            self.operation_logs().get(team=self.team).action, "state_change"
+        )
 
     def test_no_system_rows_while_owned(self) -> None:
         with owning_team_audit():
@@ -666,7 +686,13 @@ class SuccessionAuditTests(TestCase):
 
         self.team.refresh_from_db()
         self.assertEqual(self.team.captain, self.users[1])
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertEqual(
+            list(self.operation_logs().values_list("action", flat=True)),
+            ["state_change"],
+        )
+
+    def operation_logs(self) -> Any:
+        return TeamLog.objects.exclude(pk__in=self.log_marker)
 
 
 class SuccessorAfterRemovalTests(TestCase):
@@ -684,16 +710,12 @@ class SuccessorAfterRemovalTests(TestCase):
         self.users = [_roster_user(f"order_{i}") for i in range(4)]
         self.team = Team.objects.create(tournament=self.tournament, name="Order Team")
         self.team.members.set(self.users)
-        Team.objects.filter(pk=self.team.pk).update(
-            captain=self.users[0], deputy_captain=self.users[1]
-        )
+        save_team_fields(self.team, captain=self.users[0], deputy_captain=self.users[1])
         self.team.refresh_from_db()
 
     def _remove_rows(self, *users: CustomUser) -> None:
-        # Bypass the m2m signal so the helper sees the post-remove state.
-        Team.members.through.objects.filter(
-            team=self.team, customuser__in=users
-        ).delete()
+        for user in users:
+            legacy_remove_member(self.team, user)
 
     def test_deputy_first(self) -> None:
         self._remove_rows(self.users[0])
@@ -741,7 +763,7 @@ class SuccessorAfterRemovalTests(TestCase):
 
     def test_ghost_deputy_not_promoted(self) -> None:
         outsider = _roster_user("order_ghost")
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=outsider)
+        legacy_set_deputy(self.team, outsider, require_non_member=True)
         self.team.refresh_from_db()
         self._remove_rows(self.users[0])
 
@@ -765,6 +787,7 @@ class SystemRowSignalTests(TestCase):
         self.team.captain = self.users[0]
         self.team.deputy_captain = self.users[1]
         self.team.save()
+        self.log_marker = set(TeamLog.objects.values_list("pk", flat=True))
         self.changes: list[TeamRosterChange] = []
 
         def receiver(sender: type, change: TeamRosterChange, **kwargs: Any) -> None:
@@ -778,7 +801,7 @@ class SystemRowSignalTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 self.tournament.users.remove(self.users[0])
 
-        row = TeamLog.objects.get(team=self.team)
+        row = self.operation_logs().get(team=self.team)
         self.assertEqual([c.log_id for c in self.changes], [row.pk])
         self.assertEqual(self.changes[0].action, "system_succession")
         invalidated = {
@@ -795,7 +818,7 @@ class SystemRowSignalTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             self.team.members.clear()
 
-        row = TeamLog.objects.get(team_snapshot_id=old_pk)
+        row = self.operation_logs().get(team_snapshot_id=old_pk)
         self.assertEqual([c.log_id for c in self.changes], [row.pk])
         self.assertEqual(self.changes[0].action, "team_deleted")
 
@@ -804,7 +827,7 @@ class SystemRowSignalTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             self.team.members.clear()
 
-        row = TeamLog.objects.get(team_snapshot_id=self.team.pk)
+        row = self.operation_logs().get(team_snapshot_id=self.team.pk)
         self.assertEqual([c.action for c in self.changes], ["empty_team_kept"])
         self.assertEqual(self.changes[0].log_id, row.pk)
 
@@ -812,4 +835,7 @@ class SystemRowSignalTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             with owning_team_audit():
                 self.team.members.remove(self.users[0])
-        self.assertEqual(self.changes, [])
+        self.assertEqual([change.action for change in self.changes], ["state_change"])
+
+    def operation_logs(self) -> Any:
+        return TeamLog.objects.exclude(pk__in=self.log_marker)
