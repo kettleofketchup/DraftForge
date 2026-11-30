@@ -1174,9 +1174,6 @@ export const discordEventDMSchema = z.object({
   message_id: z.string(),
   sent_at: z.string().nullable(),
   delivered: z.boolean(),
-  responded: z.boolean(),
-  response_text: z.string(),
-  responded_at: z.string().nullable(),
   created_at: z.string(),
 });
 

@@ -11,12 +11,13 @@ allowlist. We pin a known token via @override_settings so the test container
 APIClient request IP defaults to 127.0.0.1 which is in DEFAULT_ALLOWED_IPS.
 """
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from discordbot.models import DiscordMessageLog
 from org.models import Organization
+from user.tests.test_cacheops_integration import _redis_reachable
 
 CLAIM_PAYLOAD = dict(channel_id="ch_1", embed_data={"title": "test"})
 INTERNAL_TOKEN = "test-internal-token"
@@ -138,6 +139,44 @@ class LeaseEndpointsTest(TestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 410, resp.content)
+
+
+@override_settings(INTERNAL_SERVICE_TOKEN=INTERNAL_TOKEN, CACHEOPS_ENABLED=True)
+class FinalizeCacheInvalidationTest(TransactionTestCase):
+    def setUp(self) -> None:
+        if not _redis_reachable():
+            self.fail("Cacheops Redis not reachable: cache tests cannot run")
+
+    def test_finalize_invalidates_cached_reads(self) -> None:
+        client = _internal_client()
+        claim = client.post(
+            "/api/internal/discord/message-log/claim/",
+            data={"source": "event_announcement", "source_id": 16, **CLAIM_PAYLOAD},
+            format="json",
+        )
+        log_id = claim.json()["id"]
+        self.assertIsNone(DiscordMessageLog.objects.get(pk=log_id).success)
+        self.assertFalse(
+            DiscordMessageLog.objects.filter(
+                source="event_announcement", source_id=16, success=True
+            ).exists()
+        )
+
+        resp = client.post(
+            f"/api/internal/discord/message-log/{log_id}/finalize/",
+            data={"success": True, "discord_message_id": "msg_2"},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        row = DiscordMessageLog.objects.get(pk=log_id)
+        self.assertTrue(row.success)
+        self.assertEqual(row.discord_message_id, "msg_2")
+        self.assertTrue(
+            DiscordMessageLog.objects.filter(
+                source="event_announcement", source_id=16, success=True
+            ).exists()
+        )
 
 
 @override_settings(INTERNAL_SERVICE_TOKEN=INTERNAL_TOKEN)
