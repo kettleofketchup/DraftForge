@@ -54,8 +54,8 @@ export function LoginAsUserButton({ user }: Props) {
     <FastTooltip content={`Login as ${name} (Test Only)`}>
       <Button
         variant="ghost"
-        size="icon"
-        className="h-6 w-6 text-destructive hover:text-destructive/80 hover:bg-destructive/10"
+        size="icon-xs"
+        className="text-destructive hover:text-destructive/80 hover:bg-destructive/10"
         onClick={handleLogin}
         disabled={isLoading}
         data-testid={`login-as-user-btn-${user.pk}`}

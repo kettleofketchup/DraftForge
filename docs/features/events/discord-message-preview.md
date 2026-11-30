@@ -66,7 +66,7 @@ Each missing field in that list is a button. Choosing one closes the preview and
 
 Nothing is saved, and your unsaved edits stay in the form. Fill in the field, go back to the Discord tab and open the preview again. Closing the preview with **Close** or Escape leaves you on the Discord tab.
 
-For a series, the preview follows what saving would do. If you change the schedule, the preview uses the event that matches the new schedule. If the series is paused or ended, its existing upcoming event still posts, and the dialog says so.
+For a series, the preview follows what saving would do. If you change the schedule, the preview uses the event that matches the new schedule. If the series is paused or ended, its existing upcoming event still posts, and the dialog says so. When the series' next occurrence is further out than **Generate Days Ahead**, the preview shows that occurrence with a note giving the date the series will create it. A series that ends before its next occurrence shows that the series has ended.
 
 ## Organization defaults
 

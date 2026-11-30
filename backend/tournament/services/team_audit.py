@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.models import CustomUser
 from tournament.models import Team, TeamLog, Tournament
+from tournament.services.team_state_recording import recording_owner
 
 if TYPE_CHECKING:
     from events.models import Event
@@ -69,7 +70,7 @@ def write_team_log(
     override_rules: list[str] | None = None,
     details: dict[str, Any],
 ) -> TeamLog:
-    return TeamLog.objects.create(
+    row = TeamLog.objects.create(
         team=team,
         **snapshot,
         actor=actor,
@@ -80,3 +81,7 @@ def write_team_log(
         override_rules=list(override_rules or []),
         details=details,
     )
+    owner = recording_owner(row._state.db or "default")
+    if owner is not None and row.team_snapshot_id in owner.before:
+        owner.bind_log(row)
+    return row

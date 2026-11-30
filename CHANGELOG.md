@@ -14,6 +14,153 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.26.0] - 2026-11-30
+
+### Upgrading
+
+The new team history tables are protected by SQLite triggers, and
+`manage.py check --deploy` fails (`tournament.E001`) on other databases. Rolling back to
+an earlier release leaves a gap in recorded history.
+
+### Added
+
+- Every team change now saves a read-only recorded state of the team: name, captain,
+  deputy, roster, draft order, points, placement and draft MMR. Deleting a user, league
+  or organization member, league, organization, team or tournament also records the
+  final state of every surviving team it changes.
+
+### Changed
+
+- Shared raw Redis client and key-prefix helpers now live in `common`, with unchanged client settings, Redis keys and runtime behavior. No database migration or Redis reset is needed.
+- Event promotion now starts with all eligible organization members, with search and audience filters optional; Reset filters restores that full member audience.
+- A tournament CSV import that fails with a server error part way through now saves
+  none of its rows; previously the rows before the failure stayed saved. Rows rejected
+  with a per-row error are still skipped and reported as before. The import holds the
+  database write lock until it finishes (at most 500 rows).
+
+## [0.25.0] - 2026-11-30
+
+### Upgrading
+
+Every app's migrations up to 0.24.0 are squashed into one or two initial migrations per
+app, and the replaced files are deleted. A database at 0.24.0 with no pending migrations
+needs nothing: `migrate` records the squashed migrations as applied without running any
+SQL. A database older than 0.24.0 cannot migrate on this release; upgrade it to 0.24.0
+first (`migrate` on a 0.24.0 checkout), then to this release. A fresh install still gets
+the default `DTX` organization.
+
+Migrations wrap every existing org API token in a connection without changing its grants,
+budgets or usage; promotion-import tokens in one org share one legacy promotion
+connection. No outbound work starts on upgrade.
+
+Outbound credentials need a key ring that only the backend process uses. On Helm, put
+`ORG_API_CREDENTIAL_KEYS` in a Secret listed in the new `backend.extraEnvSecrets` value,
+which reaches only the backend container; the top-level `extraEnvSecrets` reaches every
+pod, the frontend included. On Docker Compose, add it to `backend/.env`, never to
+`docker/.env.*`; `backend/.env` also reaches the Celery worker, beat and Discord bot
+containers, which receive the variable but never read it:
+
+```bash
+python3 -c 'import base64, os; print(base64.b64encode(os.urandom(32)).decode())'
+# ORG_API_CREDENTIAL_KEYS=[{"id":"2026-11","key":"<that value>"}]
+```
+
+Back the key ring up separately from the database. Without it outbound credentials
+cannot be saved or used, while inbound keys and deployment promotion sync keep working.
+The light Celery worker and beat need `INTERNAL_SERVICE_TOKEN` as before; the new
+`org-api-sync-sweep` and `org-api-sync-cleanup-daily` beat entries ship in both Celery
+configurations. Set `ORG_API_SCHEDULED_PULLS=false` to stop scheduled pulls. Key
+rotation, legacy promotion adoption (`adopt_org_promotion_sync`) and rollback are in
+docs/deployment/org-api-connections.md.
+
+### Security
+
+- The internal API IP allowlist no longer trusts the left-most `X-Forwarded-For` value, which any client could set. The caller address now comes from the entry the reverse proxy appended (the right-most one not added by a trusted proxy), and forwarded headers are read only when the TCP peer is in the new `INTERNAL_SERVICE_TRUSTED_PROXIES` setting, which defaults to loopback and the private ranges. Behind Cloudflare, nginx now takes the caller from `CF-Connecting-IP` for Cloudflare's published ranges, so external callers allowlisted by their public address, such as dota_lobby, are still matched instead of the Cloudflare edge. The nginx change ships in the same release, and `just dev::release` restarts nginx with it (#1072).
+- Keep connection key revocation, archiving and disable-only changes available when the
+  administrative request budget is exhausted. Re-authorize credential-free outbound
+  destinations when their origin changes, and require explicit grant confirmation before
+  consolidating migrated connection keys.
+
+### Added
+
+- Staff can void a withdrawal to restore a member's exact place in line, RSVP class and
+  commitment, from the event page Removed tab or roll call. A void never moves anyone
+  else; on a full event the organization's staff placement policy decides whether it
+  seats the member over capacity. The signup History records who voided it and why
+  (#495).
+- Org API connections: org admins add named connections in **Org Settings → API
+  connections**, each with its own inbound key (hashed, shown once, rotate or revoke)
+  and grants, plus independently switched MMR push, MMR pull and promotion push. New
+  connections start disabled with no key and no grants. See
+  docs/features/org-api-connections.md.
+- New key grants `promotion:read` (a bound event's contact receipt history, through
+  `GET integration/v1/contact-receipts/`) and `promotion:write` (receipt import, like
+  `promotion:import`). Existing keys keep exactly their grants.
+- MMR push posts each assigned-MMR change, with an org-wide revision and an idempotency
+  key, to the connection's HTTPS endpoint, retries timeouts, `408`, `429` and `5xx`, and
+  pauses on auth or schema errors until an admin resumes or resyncs from the Recovery
+  tab. Changes are not echoed back to the connection they came from.
+- MMR pull fetches org members' MMRs from a configured endpoint (method, query and body
+  placeholders, response paths, page or cursor paging), manually or every 15 minutes to
+  7 days. It stages every page before writing, reports unmatched and conflicting
+  members, never adds members, and only overwrites per the chosen policy. Test
+  configuration checks a saved, still disabled connection without writing anything.
+- Outbound credentials are encrypted, write-only and bound to the destination origin,
+  and outbound requests only reach public HTTPS hosts on port 443, without redirects.
+- `GET mmr-sync/` returns each member's `revision`, and `POST mmr-sync/` entries accept
+  an optional `expected_revision` that reports a conflict instead of overwriting.
+
+### Changed
+
+- Draft pull requests no longer build preview images or hold a preview slot. Converting a
+  PR to draft frees its slot; marking it ready for review builds its head and queues it.
+  Stacked PRs whose base predates this change keep building preview images until that
+  base merges `main`.
+- Staff Restore of a withdrawal that is on record now restores the member's exact place
+  in line, RSVP class and commitment, so a Maybe comes back as a Maybe. Restore still
+  never seats anyone over capacity: when the exact restore would, the member goes to the
+  back of the waitlist while signups are open, and roll call refuses the Restore and
+  points staff to Void withdrawal (#495).
+- Test stack slots are freed sooner: idle slots are reaped after 4h instead of 12h, after 1h when the owner's PR is merged or closed or its worktree was removed, and `just test::reaper install` adds an opt-in systemd user timer that sweeps every 30 minutes.
+- `just test::slot-release --slot N` now takes down another worktree's stack when it has been idle past the threshold instead of refusing, and a read-only `git status` in a worktree no longer counts as slot activity.
+
+### Removed
+
+- Event Discord DM records no longer carry the never-set `responded`,
+  `response_text` and `responded_at` fields, and their DM type only offers
+  "Signup Reminder". The Django admin's Discord Event DMs list drops the
+  "Responded" column and filter, and the event Discord log no longer has a
+  "Responded" badge that could never appear. DM clicks and outcomes stay on the
+  Discord DM ledger (#1074).
+
+### Fixed
+
+- Buttons and menu items that open a dialog now tell screen readers they open one and whether it is open, and closing the dialog puts keyboard focus back on the button that opened it instead of the top of the page.
+- On phones and narrow windows, the floating "Active Team Draft" button no longer covers buttons and links at the bottom of a page: scrolling to the end now leaves room for it.
+- The active draft banner and floating button no longer prompt for the draft you are already looking at, on both team draft and hero draft pages, and still point to any other active draft. The floating button stops pulsing when the system asks for reduced motion.
+- Finalizing a Discord message send now clears the cached copy of its log row, so duplicate-send checks and log lookups no longer see a stale pending row for up to an hour (#1073).
+- League match cards fit narrow screens: on phones each captain's picture sits above their name, so names wrap by word instead of a few letters per line, the card header wraps instead of pushing the "Steam Linked" badge past the edge, and the winner outline is drawn inside its box.
+- Attendance, profile and new-event reminders, and reminders fired from the admin Fire
+  button, no longer report a failed Discord send (for example a rejected bot token) as
+  "lease held by another worker". Task results now name the outcome: lease held, message
+  log unavailable, send failed with its category and status, or send outcome uncertain.
+  A fired reminder that fails returns "Failed to fire ..." instead of "Fired ...", and a
+  fire that loses the lease to another worker no longer adds a failed Activity Log entry.
+  A fire blocked by a send still in progress says "Already fired or in progress"; a lease
+  left by a crashed worker is cleared by the stale-lease sweep after 5 minutes.
+- Log changes for dashboards and saved queries: `new_event_notification_not_sent` is gone.
+  Configured-channel reminder tasks log info `configured_send_lease_held` when another
+  worker holds the lease, and `configured_send_not_delivered` (error for a failed send,
+  warning when the send is uncertain or the message log is unavailable) with `reason`,
+  `outcome`, `category` and `status`. Start mentions and subscriber signup reminders add
+  warning `start_mention_lease_unavailable` / `signup_reminder_lease_unavailable` for
+  claims that failed rather than lost to another worker.
+- The Discord preview for a repeating series no longer asks you to fill in the schedule when the next event is further out than Generate Days Ahead. It previews that event and says when the series will create it, and a series that ends first shows that it has ended.
+- The close button on side panels (mobile menu, signup history, chat) now has the same red background as the close button on dialogs, so it is easy to spot.
+- League pages on tablets wrap their five or six tabs onto two rows instead of squeezing labels like "MMR requests" past their tab.
+- The API access tables in organization settings no longer draw column titles over each other: the token name and request counts get room, and a sortable header that is still too narrow shortens its title instead of overlapping the next one.
+- The keyboard focus outline on the phone menu's links and on the "Regenerate Teams" button is no longer cut off at the edge of their scrolling panel.
+
 ## [0.24.0] - 2026-11-29
 
 ### Added

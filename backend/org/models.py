@@ -1,9 +1,14 @@
+from collections.abc import Iterable
+from typing import Any, Self
+
 from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
+from django.utils.module_loading import import_string
 
 from app.cache_utils import invalidate_obj
 from common.game import GameType
+from org.log_actions import ORG_LOG_ACTION_CHOICES
 from org.models_api_connections import (
     OrgApiConnection,  # noqa: F401
     OrgApiMmrDelivery,  # noqa: F401
@@ -52,10 +57,16 @@ from org.models_promotion_sync import (
     PromotionContactOutbox,  # noqa: F401
 )
 from org.models_settings import OrgSettings  # noqa: F401
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 
 
-class Organization(models.Model):
+class Organization(TeamStateDeletionModel, models.Model):
     """Organization that owns leagues and tournaments."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True, default="", max_length=10000)
@@ -107,6 +118,7 @@ class Organization(models.Model):
 
     class Meta:
         db_table = "app_organization"
+        base_manager_name = "objects"
         ordering = ["name"]
         verbose_name = "Organization"
         verbose_name_plural = "Organizations"
@@ -122,13 +134,26 @@ class Organization(models.Model):
         super().save(*args, **kwargs)
         # cacheops' post_save handles invalidation.
 
-    def delete(self, *args: object, **kwargs: object) -> None:
+    @transaction.atomic
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
+        list(
+            self.members.select_for_update().order_by("pk").values_list("pk", flat=True)
+        )
         for league in self.leagues.all():
             invalidate_obj(league)
-        super().delete(*args, **kwargs)
+        return super().delete(using=using, keep_parents=keep_parents)
 
 
-class OrgUser(models.Model):
+class OrgUserQuerySet(TeamStateDeletionQuerySet):
+    def delete(self) -> tuple[int, dict[str, int]]:
+        with transaction.atomic(using=self.db):
+            list(self.select_for_update().order_by("pk").values_list("pk", flat=True))
+            return super().delete()
+
+
+class OrgUser(TeamStateDeletionModel, models.Model):
     """User's membership and MMR within an organization."""
 
     user = models.ForeignKey(
@@ -150,6 +175,59 @@ class OrgUser(models.Model):
     has_active_dota_mmr = models.BooleanField(default=False)
     dota_mmr_last_verified = models.DateTimeField(null=True, blank=True)
 
+    objects: models.Manager["OrgUser"] = models.Manager.from_queryset(OrgUserQuerySet)()
+    _membership_user_id: int | None
+
+    @classmethod
+    def from_db(
+        cls, db: str | None, field_names: Iterable[str], values: Iterable[Any]
+    ) -> Self:
+        instance = super().from_db(db, field_names, values)
+        instance._membership_user_id = instance.__dict__.get("user_id")
+        return instance
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        adding = self._state.adding
+        update_fields = kwargs.get("update_fields")
+        writes_user = update_fields is None or bool(
+            {"user", "user_id"}.intersection(update_fields)
+        )
+        changed = self.user_id != getattr(self, "_membership_user_id", None)
+        if not adding and writes_user and (changed or update_fields is not None):
+            # Resolve after org.models finishes loading.
+            service = import_string(
+                "org.api_connections.identity.member_identity_mutation"
+            )
+            with service(self):
+                super().save(*args, **kwargs)
+        else:
+            if not adding and update_fields is None:
+                deferred = self.get_deferred_fields()
+                kwargs["update_fields"] = [
+                    field.name
+                    for field in self._meta.concrete_fields
+                    if not field.primary_key
+                    and field.name != "user"
+                    and field.attname not in deferred
+                ]
+                writes_user = False
+            super().save(*args, **kwargs)
+        if adding or writes_user:
+            self._membership_user_id = self.user_id
+
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
+        database = using or self._state.db or "default"
+        with transaction.atomic(using=database):
+            list(
+                type(self)
+                .objects.using(database)
+                .select_for_update()
+                .filter(pk=self.pk)
+            )
+            return super().delete(using=database, keep_parents=keep_parents)
+
     @property
     def needs_mmr_verification(self) -> bool:
         """Check if MMR verification is needed (older than 30 days)."""
@@ -161,6 +239,7 @@ class OrgUser(models.Model):
         return days_since > 30
 
     class Meta:
+        base_manager_name = "objects"
         unique_together = ["user", "organization"]
 
     def __str__(self) -> str:
@@ -170,57 +249,7 @@ class OrgUser(models.Model):
 class OrgLog(models.Model):
     """Audit log for organization admin team changes."""
 
-    ACTION_CHOICES = [
-        ("add_admin", "Add Admin"),
-        ("remove_admin", "Remove Admin"),
-        ("add_staff", "Add Staff"),
-        ("remove_staff", "Remove Staff"),
-        ("add_member", "Add Member"),
-        ("transfer_ownership", "Transfer Ownership"),
-        ("create", "Create Organization"),
-        ("update", "Update Organization"),
-        ("delete", "Delete Organization"),
-        ("approve_claim", "Approve Profile Claim"),
-        ("reject_claim", "Reject Profile Claim"),
-        ("set_mmr", "Set MMR"),
-        ("enable_feature", "Enable Feature"),
-        ("disable_feature", "Disable Feature"),
-        ("add_promoter", "Add Promoter"),
-        ("remove_promoter", "Remove Promoter"),
-        ("set_point_value", "Set Point Value"),
-        ("rescore", "Rescore Contributions"),
-        ("award_points", "Award Points"),
-        ("edit_award", "Edit Award"),
-        ("delete_award", "Delete Award"),
-        ("complete_event", "Complete Event"),
-        ("reopen_event", "Reopen Event"),
-        ("set_event_staff", "Set Event Staff"),
-        ("delete_user_contributions", "Delete User Contributions"),
-        ("set_attendance", "Set Attendance"),
-        ("finalize_attendance", "Finalize Attendance"),
-        ("void_attendance", "Void Attendance"),
-        ("void_captain_review", "Void Captain Review"),
-        ("unvoid_captain_review", "Unvoid Captain Review"),
-        ("release_captain_reviews", "Release Captain Reviews"),
-        ("update_leadership_settings", "Update Leadership Settings"),
-        ("update_captain_traits", "Update Captain Traits"),
-        ("delete_user_leadership", "Delete User Leadership"),
-        ("create_api_token", "Create API Token"),
-        ("revoke_api_token", "Revoke API Token"),
-        ("set_api_limits", "Set API Limits"),
-        ("create_api_connection", "Create API Connection"),
-        ("edit_api_connection", "Edit API Connection"),
-        ("enable_api_connection", "Enable API Connection"),
-        ("disable_api_connection", "Disable API Connection"),
-        ("archive_api_connection", "Archive API Connection"),
-        ("issue_connection_key", "Issue Connection Key"),
-        ("rotate_connection_key", "Rotate Connection Key"),
-        ("revoke_connection_key", "Revoke Connection Key"),
-        ("api_connection_owner_lost", "API Connection Owner Lost"),
-        ("void_promo_point", "Void Promotion Point"),
-        ("restore_promo_point", "Restore Promotion Point"),
-        ("update_external_contact", "Update External Contact"),
-    ]
+    ACTION_CHOICES: list[tuple[str, str]] = ORG_LOG_ACTION_CHOICES
 
     organization = models.ForeignKey(
         Organization,

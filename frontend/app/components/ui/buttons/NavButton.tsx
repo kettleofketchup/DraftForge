@@ -46,13 +46,17 @@ const directionConfig: Record<
  * ```
  */
 const NavButton = React.forwardRef<HTMLButtonElement, NavButtonProps>(
-  ({ direction, children, className, depth = true, ...props }, ref) => {
+  (
+    { direction, children, className, depth = true, touch = true, ...props },
+    ref,
+  ) => {
     const config = direction ? directionConfig[direction] : null;
     const Icon = config?.icon;
 
     return (
       <Button
         ref={ref}
+        touch={touch}
         className={cn(
           depth && buttonLift,
           depth && buttonDisabled,
