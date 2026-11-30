@@ -1,6 +1,7 @@
 from django.db import models
 
 from app.cache_utils import invalidate_obj
+from league.log_actions import LEAGUE_LOG_ACTION_CHOICES
 from league.models_rating import (
     LeagueMatch,  # noqa: F401
     LeagueMatchParticipant,  # noqa: F401
@@ -158,19 +159,7 @@ class LeagueUser(models.Model):
 class LeagueLog(models.Model):
     """Audit log for league admin team changes."""
 
-    ACTION_CHOICES = [
-        ("add_admin", "Add Admin"),
-        ("remove_admin", "Remove Admin"),
-        ("add_staff", "Add Staff"),
-        ("remove_staff", "Remove Staff"),
-        ("add_member", "Add Member"),
-        ("link_organization", "Link Organization"),
-        ("unlink_organization", "Unlink Organization"),
-        ("create", "Create League"),
-        ("update", "Update League"),
-        ("delete", "Delete League"),
-        ("set_mmr", "Set MMR"),
-    ]
+    ACTION_CHOICES = LEAGUE_LOG_ACTION_CHOICES
 
     league = models.ForeignKey(
         "league.League",
