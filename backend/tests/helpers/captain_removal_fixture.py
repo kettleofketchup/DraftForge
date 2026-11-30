@@ -8,6 +8,7 @@ from datetime import date
 
 from app.models import CustomUser
 from league.models import League
+from tests.helpers.dates import aware_midnight
 from tests.populate.constants import DTX_STEAM_LEAGUE_ID
 from tournament.models import Game, Team, Tournament
 
@@ -45,7 +46,7 @@ def populate_captain_removal_tournament(force: bool = False) -> Tournament:
 
     tournament = Tournament.objects.create(
         name=CAPTAIN_REMOVAL_TOURNAMENT_NAME,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,
