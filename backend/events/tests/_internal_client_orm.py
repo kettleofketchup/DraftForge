@@ -61,9 +61,10 @@ from events.ready_check import (
     transition_with_ready_check,
 )
 from events.schemas import EventSignupSchema, EventTaskSchema, RepeaterSubscriberSchema
-from events.serializers import EventSerializer, EventSignupSerializer
+from events.serializers import EventSerializer
 from events.signups.capacity import with_signup_counts
 from events.signups.ledger import SignupActor
+from events.signups.serializers import EventSignupSerializer
 
 P = ParamSpec("P")
 R = TypeVar("R")

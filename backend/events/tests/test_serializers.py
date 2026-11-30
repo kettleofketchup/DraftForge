@@ -3,8 +3,9 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from events.serializers import EventSignupSerializer, EventSlimSerializer
+from events.serializers import EventSlimSerializer
 from events.signups.lifecycle import process_rsvp
+from events.signups.serializers import EventSignupSerializer
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 

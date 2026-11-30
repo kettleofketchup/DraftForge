@@ -13,7 +13,6 @@ from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from events.schemas import EventTaskSchema
-from events.serializers import EventSignupSerializer
 from events.signups.capacity import (
     count_seats,
     free_seats,
@@ -25,6 +24,7 @@ from events.signups.lifecycle import (
     create_tentative_signup,
     process_rsvp,
 )
+from events.signups.serializers import EventSignupSerializer
 from events.signups.waitlist import _promote_from_waitlist
 from events.tasks import _sync_discord_event_signups_impl
 from events.tests.actors import SYSTEM

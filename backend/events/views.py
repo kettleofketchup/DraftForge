@@ -134,7 +134,6 @@ from events.serializers import (
     EventRepeaterSerializer,
     EventRepeaterSlimSerializer,
     EventSerializer,
-    EventSignupSerializer,
     EventSlimSerializer,
     EventStaffUserSerializer,
     EventTeamSerializer,
@@ -145,7 +144,6 @@ from events.serializers import (
     ReadyCheckResolveInputSerializer,
     ReadyCheckSerializer,
     RepeaterSubscriptionSerializer,
-    SignupLedgerEntrySerializer,
     VoicePresenceOverrideInputSerializer,
 )
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
@@ -174,6 +172,10 @@ from events.signups.lifecycle import (
 from events.signups.overrides import parse_override_request, parse_staff_reason
 from events.signups.registration import is_registered_for_event
 from events.signups.reinstate import reinstate_signup
+from events.signups.serializers import (
+    EventSignupSerializer,
+    SignupLedgerEntrySerializer,
+)
 from events.signups.void import void_withdrawal as void_withdrawal_service
 from events.signups.waitlist import demote_to_waitlist
 from events.tournament_sync import (

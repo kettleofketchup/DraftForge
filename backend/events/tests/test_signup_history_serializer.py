@@ -7,7 +7,6 @@ from app.models import CustomUser
 from events.constants import SignupAction, SignupStatus
 from events.models import EventSignup, SignupLedgerEntry
 from events.schemas import SignupSnapshot
-from events.serializers import SignupLedgerEntrySerializer
 from events.signups.history import HISTORY_EXTRA_KEYS, reduce_history_snapshot
 from events.signups.ledger import (
     ActorRole,
@@ -19,6 +18,7 @@ from events.signups.ledger import (
     user_snapshot,
 )
 from events.signups.merge import merge_user_signups
+from events.signups.serializers import SignupLedgerEntrySerializer
 from events.tests.base import EventTestCase
 
 TOP_KEYS = {

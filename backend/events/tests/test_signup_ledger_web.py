@@ -8,9 +8,9 @@ from rest_framework.test import APIClient, APIRequestFactory
 from app.models import CustomUser
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.serializers import EventSignupSerializer
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import staff_add_signup
+from events.signups.serializers import EventSignupSerializer
 from events.tests.base import EventTestCase
 from org.models import OrgLog
 from tests.test_auth import bulk_rsvp_for_event
