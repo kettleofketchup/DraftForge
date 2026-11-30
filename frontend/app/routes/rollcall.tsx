@@ -437,8 +437,7 @@ export default function RollCallPage() {
             <div className="flex items-center gap-3">
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-8 w-8"
+                size="icon-sm"
                 onClick={() => navigate(`/events/${eventId}`)}
               >
                 <ArrowLeft className="h-4 w-4" />

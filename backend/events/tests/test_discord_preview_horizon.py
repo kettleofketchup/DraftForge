@@ -567,3 +567,91 @@ class GeneratorParityTest(_HorizonTestCase):
                     spy.assert_not_called()
                     self.assertEqual(survivors, [])
                     self.assert_generator_parity(r, response.note_args)
+
+
+class RealignSurvivorParityTest(_HorizonTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for target in (
+            "events.services.notify_create_discord_event",
+            "events.services.notify_new_event",
+            "events.services.delete_discord_scheduled_event",
+        ):
+            self.enterContext(patch(target))
+
+    def preview_then_save(
+        self, repeater: EventRepeater, values: dict[str, Any]
+    ) -> tuple[Any, int | None, Event]:
+        with patch(
+            "events.discord.preview._existing_series_source",
+            wraps=_existing_series_source,
+        ) as spy:
+            response = self.pv("scheduled_event", self.series_ctx(repeater), values)
+        self.assertEqual(response.status, "ok")
+        previewed_pk = spy.call_args.args[1].pk if spy.called else None
+        for attr, value in values.items():
+            setattr(repeater, attr, value)
+        repeater.save()
+        with patch("events.services._today", return_value=self.SUNDAY):
+            sync_future_events(repeater, realign_schedule=True)
+        earliest = (
+            Event.objects.nocache()
+            .filter(event_repeater=repeater, state=EventState.UPCOMING)
+            .exclude(is_off_schedule=True)
+            .order_by("scheduled_at")
+            .first()
+        )
+        assert earliest is not None
+        self.assertEqual(
+            datetime.fromisoformat(response.scheduled_event.scheduled_start_time),
+            earliest.scheduled_at,
+        )
+        return response, previewed_pk, earliest
+
+    def test_survivor_inside_window_is_previewed(self) -> None:
+        r = self.weekly(generate_days_ahead=7)
+        dec2 = self.row(r, DEC2)
+        self.ledger(dec2)
+        self.ledger(self.row(r, date(2026, 12, 1), is_off_schedule=True))
+        response, pk, earliest = self.preview_then_save(
+            r, {"day_of_week": 5, "name": "Moved Series"}
+        )
+        self.assertTrue(response.saved)
+        self.assertEqual(pk, dec2.pk)
+        self.assertEqual(earliest.pk, dec2.pk)
+        self.assertEqual(response.scheduled_event.name, "Moved Series")
+        self.assertEqual(earliest.name, "Moved Series")
+
+    def test_survivor_past_window_is_previewed(self) -> None:
+        r = self.weekly()
+        dec2 = self.row(r, DEC2)
+        self.ledger(dec2)
+        response, pk, earliest = self.preview_then_save(r, {"day_of_week": 5})
+        self.assertTrue(response.saved)
+        self.assertNotIn(NOTE, response.notes)
+        self.assertEqual(pk, dec2.pk)
+        self.assertEqual(earliest.pk, dec2.pk)
+
+    def test_doomed_row_without_ledger_is_skipped(self) -> None:
+        r = self.weekly(generate_days_ahead=7)
+        self.row(r, DEC2)
+        response, pk, earliest = self.preview_then_save(r, {"day_of_week": 5})
+        self.assertFalse(response.saved)
+        self.assertIsNone(pk)
+        self.assertEqual(earliest.scheduled_at, self.at(date(2026, 12, 4)))
+
+    def test_earlier_new_occurrence_beats_survivor(self) -> None:
+        r = self.weekly(generate_days_ahead=7)
+        self.ledger(self.row(r, DEC2))
+        response, pk, earliest = self.preview_then_save(r, {"day_of_week": 1})
+        self.assertFalse(response.saved)
+        self.assertIsNone(pk)
+        self.assertEqual(earliest.scheduled_at, self.at(date(2026, 11, 30)))
+
+    def test_paused_series_keeps_old_rows(self) -> None:
+        r = self.weekly(generate_days_ahead=7, is_active=False)
+        dec2 = self.row(r, DEC2)
+        response, pk, earliest = self.preview_then_save(r, {"day_of_week": 5})
+        self.assertTrue(response.saved)
+        self.assertEqual(pk, dec2.pk)
+        self.assertEqual(earliest.pk, dec2.pk)

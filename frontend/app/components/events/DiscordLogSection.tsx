@@ -410,7 +410,6 @@ export function DiscordLogSection({
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2"
                           onClick={() =>
                             setSelectedLog({
                               id: dm.id,

@@ -2,6 +2,7 @@
 
 import secrets
 
+from django.db import transaction
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
 from rest_framework.decorators import (
@@ -17,7 +18,7 @@ from app.models import CustomUser
 from common.utils import isTestEnvironment
 from discordbot.activity_fake import fake_code, register_instance
 from discordbot.activity_intent import intent_key
-from discordbot.models import DraftActivityChannel, DraftActivityInstance
+from discordbot.models import DraftActivityChannel
 from discordbot.utils import redis_client
 from draft.models import DraftTeam, HeroDraft
 from telemetry.logging import get_logger
@@ -29,7 +30,12 @@ from tournament.models import Game, Tournament
 log = get_logger(__name__)
 
 ACTIVITY_GUILD_ID = "900000000000000007"
-ACTIVITY_CHANNEL_ID = "900000000000000070"
+ACTIVITY_CHANNEL_PREFIX = "91"
+
+
+def _activity_channel_id() -> str:
+    """A fresh snowflake-shaped channel per launch, so parallel specs never share one."""
+    return f"{ACTIVITY_CHANNEL_PREFIX}{secrets.randbelow(10**16):016d}"
 
 
 def _draft_game(tournament: Tournament) -> Game | None:
@@ -48,9 +54,10 @@ def _draft_game(tournament: Tournament) -> Game | None:
 
 
 def _hero_draft(game: Game) -> HeroDraft:
-    draft = HeroDraft.objects.nocache().filter(game=game).first()
-    if draft is None:
-        draft = HeroDraft.objects.create(game=game, state="waiting_for_captains")
+    draft, created = HeroDraft.objects.nocache().get_or_create(
+        game=game, defaults={"state": "waiting_for_captains"}
+    )
+    if created:
         DraftTeam.objects.create(draft=draft, tournament_team=game.radiant_team)
         DraftTeam.objects.create(draft=draft, tournament_team=game.dire_team)
     _setup_draft_state(draft, "waiting_for_captains")
@@ -97,18 +104,16 @@ def discord_activity_setup(request: Request) -> Response:
             {"error": "No Discord-linked user for the Activity."},
             status=status.HTTP_404_NOT_FOUND,
         )
-    draft = _hero_draft(game)
-    DraftActivityChannel.objects.update_or_create(
-        channel_id=ACTIVITY_CHANNEL_ID,
-        defaults={"guild_id": ACTIVITY_GUILD_ID, "draft": draft, "team_draft": None},
-    )
-    DraftActivityInstance.objects.filter(
-        guild_id=ACTIVITY_GUILD_ID, channel_id=ACTIVITY_CHANNEL_ID
-    ).delete()
+    channel_id = _activity_channel_id()
+    with transaction.atomic():
+        draft = _hero_draft(game)
+        DraftActivityChannel.objects.create(
+            guild_id=ACTIVITY_GUILD_ID, channel_id=channel_id, draft=draft
+        )
     discord_id = str(user.discordId)
     redis_client.delete(intent_key(discord_id))
     instance_id = f"e2e-{secrets.token_hex(8)}"
-    register_instance(instance_id, ACTIVITY_GUILD_ID, ACTIVITY_CHANNEL_ID, [discord_id])
+    register_instance(instance_id, ACTIVITY_GUILD_ID, channel_id, [discord_id])
     log.info(
         "test_discord_activity_setup",
         system="discord",
@@ -122,7 +127,7 @@ def discord_activity_setup(request: Request) -> Response:
         {
             "instance_id": instance_id,
             "guild_id": ACTIVITY_GUILD_ID,
-            "channel_id": ACTIVITY_CHANNEL_ID,
+            "channel_id": channel_id,
             "code": fake_code(discord_id),
             "discord_id": discord_id,
             "user_id": user.pk,

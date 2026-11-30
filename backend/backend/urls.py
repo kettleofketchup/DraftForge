@@ -6,16 +6,12 @@ from rest_framework import routers
 from app import views_main as app_views
 from app.views.internal import (
     auto_close_event,
-    check_message_log_exists,
-    claim_discord_message_log,
     clear_event_signup_state,
     create_discord_event_log,
-    create_discord_message_log,
     create_event_dm,
     create_or_update_announcement,
     create_or_update_signup_message,
     create_tournament_log,
-    finalize_discord_message_log,
     generate_repeater_events,
     get_active_repeaters,
     get_discord_event_state,
@@ -24,7 +20,6 @@ from app.views.internal import (
     get_or_create_discord_event,
     get_repeater_subscribers,
     get_sync_discord_state,
-    search_message_logs,
     sweep_stale_discord_leases,
     transition_event_state,
     update_discord_event,
@@ -34,6 +29,13 @@ from app.views.internal import (
 )
 from app.views.ssr import EventSSRView
 from common.utils import isTestEnvironment
+from discordbot.internal_message_log_views import (
+    check_message_log_exists,
+    claim_discord_message_log,
+    create_discord_message_log,
+    finalize_discord_message_log,
+    search_message_logs,
+)
 from discordbot.internal_signup_delivery_views import (
     begin_signup_delivery,
     complete_signup_delivery,
@@ -42,6 +44,13 @@ from discordbot.internal_signup_delivery_views import (
 )
 from draft.views.team_api import DraftRoundView, DraftView
 from events.views import fire_event_task, get_event_task_schedule
+from events.views_records import (
+    InternalSignupLedgerView,
+    InternalSignupRecordsView,
+    OrgSignupLedgerView,
+    OrgSignupRecordsView,
+    internal_signup_records_purge,
+)
 from league.ssr import LeagueSSRView
 from league.views import LeagueView
 from league.views_admin_team import (
@@ -280,6 +289,16 @@ urlpatterns = [
         name="org-settings",
     ),
     path(
+        "api/organizations/<int:org_id>/signup-records/",
+        OrgSignupRecordsView.as_view(),
+        name="org-signup-records",
+    ),
+    path(
+        "api/organizations/<int:org_id>/signup-ledger/",
+        OrgSignupLedgerView.as_view(),
+        name="org-signup-ledger",
+    ),
+    path(
         "api/organizations/<int:org_id>/promoters/",
         org_promoters,
         name="org-promoters",
@@ -506,6 +525,21 @@ urlpatterns += [
     ),
     path("api/internal/scheduled-events/due/", get_due_scheduled_events),
     path("api/internal/events/<int:event_id>/full/", get_event_for_task),
+    path(
+        "api/internal/signup-records/",
+        InternalSignupRecordsView.as_view(),
+        name="internal_signup_records",
+    ),
+    path(
+        "api/internal/signup-ledger/",
+        InternalSignupLedgerView.as_view(),
+        name="internal_signup_ledger",
+    ),
+    path(
+        "api/internal/signup-records/purge/",
+        internal_signup_records_purge,
+        name="internal_signup_records_purge",
+    ),
     # Tournament endpoints
     path("", include("draft.internal_urls")),
     path(

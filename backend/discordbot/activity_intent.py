@@ -8,7 +8,7 @@ from typing import Literal, cast
 
 from redis.exceptions import RedisError
 
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from discordbot.utils import redis_client
 from telemetry.logging import get_logger
 

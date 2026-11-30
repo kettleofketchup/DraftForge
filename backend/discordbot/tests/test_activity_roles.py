@@ -8,6 +8,7 @@ from draft.models import Draft, DraftTeam, HeroDraft
 from league.models import League
 from org.models import Organization
 from tournament.models import Game, Team, Tournament
+from tournament.services.team_state_recording import team_state_change
 
 
 class DraftRoleTests(TestCase):
@@ -90,7 +91,8 @@ class DraftRoleTests(TestCase):
         self.assertEqual(
             draft_role(self.viewer, "team", self.team_draft.pk), "spectator"
         )
-        Team.objects.filter(pk=self.team.pk).update(captain=self.viewer)
+        with team_state_change([self.team.pk]):
+            Team.objects.filter(pk=self.team.pk).update(captain=self.viewer)
         self.assertEqual(draft_role(self.viewer, "hero", self.hero.pk), "captain")
         self.assertEqual(draft_role(self.viewer, "team", self.team_draft.pk), "captain")
 
