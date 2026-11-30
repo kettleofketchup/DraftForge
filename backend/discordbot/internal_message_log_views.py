@@ -16,8 +16,8 @@ from app.internal_validation import validate_required
 from discordbot.models import DiscordMessageLog
 from events.discord.state import message_log_exists
 
-_auth = [InternalServiceAuth]
-_perm = [IsInternalService]
+_auth: list[type[InternalServiceAuth]] = [InternalServiceAuth]
+_perm: list[type[IsInternalService]] = [IsInternalService]
 
 
 # ---------------------------------------------------------------------------
