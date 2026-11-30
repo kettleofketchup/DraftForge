@@ -42,7 +42,7 @@ from org.models_leadership import (
     OrgLeadershipSettings,
 )
 from org.models_promotion import PromoTemplate
-from org.promotion.recipients import candidates
+from org.promotion.recipients import CandidateSource, candidates
 from org.promotion.services import record_promo_send
 from tests.data.leagues import EVENTS_LEAGUE
 from tests.data.org_delete import ORG_DELETE_ORG
@@ -403,7 +403,9 @@ class OrgFeaturesPopulateTest(TestCase):
     def test_upcoming_event_pool_has_candidates(self) -> None:
         promoter = CustomUser.objects.get(pk=ORG_FEATURES_ROLE_USERS["promoter"].pk)
         org = Organization.objects.get(pk=FEATURES_ORG.pk)
-        rows = candidates(org, _upcoming(), n=3, sender=promoter)
+        rows = candidates(
+            org, _upcoming(), n=3, sender=promoter, source=CandidateSource.RECENT
+        )
         self.assertGreaterEqual(len(rows), 5)
         self.assertTrue(all(r["discordId"] for r in rows))
 
@@ -686,7 +688,9 @@ class OrgFeaturesPopulateTest(TestCase):
         admin = CustomUser.objects.get(pk=ORG_FEATURES_ROLE_USERS["admin"].pk)
         event = _upcoming()
         recipient = CustomUser.objects.get(
-            pk=candidates(org, event, n=3, sender=promoter)[0]["user_pk"]
+            pk=candidates(
+                org, event, n=3, sender=promoter, source=CandidateSource.RECENT
+            )[0]["user_pk"]
         )
         record_promo_send(
             sender=promoter, event=event, recipient=recipient, template=None, text="hi"
