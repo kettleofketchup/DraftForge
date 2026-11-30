@@ -1,8 +1,11 @@
 import ast
+import importlib.util
 import tempfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 from django.apps import apps
 from django.conf import settings
@@ -23,6 +26,8 @@ class MovedSlice:
     # None once the 0.24.0 squash removed the move migration.
     move_migration: tuple[str, str] | None
     cached_labels: frozenset[str]
+    # None: every import of new_app is a back-edge; otherwise only these modules.
+    back_edge_modules: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -1150,6 +1155,28 @@ USER = MovedSlice(
     cached_labels=frozenset(),
 )
 
+RAW_REDIS = MovedSlice(
+    name="raw-redis",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.redis_client", "get_redis_client"),
+            ("app.redis_client", "set_client_for_tests"),
+            ("app.redis_keys", "namespaced_key"),
+            ("app.tests.test_redis_client", "RedisClientTimeoutTests"),
+            ("app.tests.test_redis_client", "RedisClientRegistryTests"),
+        }
+    ),
+    retired_modules=frozenset(
+        {"app.redis_client", "app.redis_keys", "app.tests.test_redis_client"}
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset({"common.redis_client", "common.redis_keys"}),
+)
+
 MOVED_SLICES: tuple[MovedSlice, ...] = (
     HERO_DRAFT,
     TEAM_DRAFT,
@@ -1157,10 +1184,14 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     LEAGUE,
     TOURNAMENT,
     USER,
+    RAW_REDIS,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
 WEB_ONLY_APPS: frozenset[str] = frozenset()
+
+# Plain packages: no models, no migrations, never registered as an app.
+PACKAGE_ONLY_TARGETS: frozenset[str] = frozenset({"common"})
 
 # `moved` omits retired-module definitions for these renamed or split modules.
 RETIRED_DEFS_GRANDFATHERED: frozenset[str] = frozenset(
@@ -1260,6 +1291,11 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
         ),
     },
     "tournament": {
+        "app/models.py": BackEdge(
+            frozenset({"TeamStateDeletionModel", "TeamStateDeletionQuerySet"}),
+            "CustomUser deletes record surviving team states through the owned "
+            "collector; the module imports only Django at load time",
+        ),
         "app/exception_handler.py": BackEdge(
             frozenset({"PlacementRosterConflict", "TeamManagementError"}),
             "global DRF handler maps TeamManagementError and PlacementRosterConflict",
@@ -1282,6 +1318,35 @@ ALLOWED_NAME_COLLISIONS: dict[tuple[str, str], str] = {
 }
 
 GUARD_FILE = "tests/test_app_boundaries.py"
+
+
+def _package_exists(name: str) -> bool:
+    return importlib.util.find_spec(name) is not None
+
+
+def find_registration_violations(
+    slices: tuple[MovedSlice, ...],
+    model_apps: frozenset[str],
+    installed_apps: frozenset[str],
+    package_exists: Callable[[str], bool],
+) -> list[str]:
+    violations: list[str] = []
+    for s in slices:
+        if s.new_app in PACKAGE_ONLY_TARGETS:
+            if s.model_labels or s.cached_labels or s.move_migration is not None:
+                violations.append(f"[{s.name}] package-only target has model state")
+            if s.new_app in model_apps or s.new_app in installed_apps:
+                violations.append(f"[{s.name}] package-only target is registered")
+            if not package_exists(s.new_app):
+                violations.append(f"[{s.name}] package-only target is not importable")
+        elif s.new_app in WEB_ONLY_APPS:
+            if s.new_app not in installed_apps:
+                violations.append(f"[{s.name}] web-only target is not installed")
+            if s.new_app in model_apps:
+                violations.append(f"[{s.name}] web-only target is in MODEL_APPS")
+        elif s.new_app not in model_apps:
+            violations.append(f"[{s.name}] target is missing from MODEL_APPS")
+    return violations
 
 
 def _module_of(path: str) -> str:
@@ -1375,6 +1440,15 @@ def _imported(
                 yield module, alias.name, node.lineno, id(node) in type_checking
 
 
+def _is_back_edge(s: MovedSlice, module: str, name: str | None) -> bool:
+    if s.back_edge_modules is None:
+        return _within(module, s.new_app)
+    full = f"{module}.{name}" if name else module
+    return any(
+        _within(module, scope) or _within(full, scope) for scope in s.back_edge_modules
+    )
+
+
 def _back_edge_imports(
     tree: ast.Module, path: str, slices: tuple[MovedSlice, ...]
 ) -> dict[str, dict[str, bool]]:
@@ -1386,7 +1460,7 @@ def _back_edge_imports(
         if not _within(_module_of(path), s.source_app):
             continue
         for module, name, _line, type_checking in _imported(tree, path):
-            if _within(module, s.new_app):
+            if _is_back_edge(s, module, name):
                 names = edges.setdefault(s.new_app, {})
                 key = name or module
                 names[key] = names.get(key, True) and type_checking
@@ -1645,6 +1719,36 @@ FIXTURE_COLLISIONS: dict[tuple[str, str], str] = {
 
 FIXTURE_MIGRATION = ("other", "0003_x")
 FIXTURE_MIGRATION_PATH = "other/migrations/0003_x.py"
+
+
+_FIXTURE_HELPER_MODULES = frozenset({"common.redis_client", "common.redis_keys"})
+
+FIXTURE_UTILITY_SLICE = MovedSlice(
+    name="fixture-utility",
+    source_app="src",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("src.redis_client", "get_redis_client"),
+            ("src.redis_keys", "namespaced_key"),
+        }
+    ),
+    retired_modules=frozenset({"src.redis_client", "src.redis_keys"}),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=_FIXTURE_HELPER_MODULES,
+)
+
+FIXTURE_UTILITY_EDGES: dict[str, dict[str, BackEdge]] = {
+    "common": {
+        "src/state.py": BackEdge(frozenset({"get_redis_client"}), "fixture"),
+    },
+}
+
+FIXTURE_DOMAIN_SLICE = replace(
+    FIXTURE_SLICE, name="fixture-domain", new_app="dst", model_labels=frozenset()
+)
 
 
 def _retired_module_present(base: Path, module: str) -> bool:
@@ -2147,6 +2251,239 @@ class GuardSelfTests(SimpleTestCase):
             (package / "__init__.py").write_text("")
             self.assertEqual(find_missing_retired_homes((FIXTURE_RETIRED,), base), [])
 
+    def registration(
+        self,
+        target: MovedSlice,
+        model_apps: frozenset[str] = frozenset({"src", "dst"}),
+        installed_apps: frozenset[str] = frozenset({"src", "dst"}),
+        present: frozenset[str] = frozenset({"common", "dst"}),
+    ) -> list[str]:
+        return find_registration_violations(
+            (target,), model_apps, installed_apps, lambda name: name in present
+        )
+
+    def test_package_only_classification(self) -> None:
+        self.assertEqual(PACKAGE_ONLY_TARGETS, frozenset({"common"}))
+
+    def test_package_only_target_unregistered_and_importable(self) -> None:
+        self.assertEqual(self.registration(FIXTURE_UTILITY_SLICE), [])
+
+    def test_package_only_target_rejects_model_state(self) -> None:
+        for field, value in (
+            ("model_labels", frozenset({"thing"})),
+            ("cached_labels", frozenset({"thing"})),
+            ("move_migration", ("common", "0001_initial")),
+        ):
+            with self.subTest(field=field):
+                bad = replace(FIXTURE_UTILITY_SLICE, **{field: value})
+                self.assertNotEqual(self.registration(bad), [])
+
+    def test_package_only_target_rejects_registration_or_missing_package(
+        self,
+    ) -> None:
+        with self.subTest(registered="model_apps"):
+            self.assertNotEqual(
+                self.registration(
+                    FIXTURE_UTILITY_SLICE, model_apps=frozenset({"src", "common"})
+                ),
+                [],
+            )
+        with self.subTest(registered="installed_apps"):
+            self.assertNotEqual(
+                self.registration(
+                    FIXTURE_UTILITY_SLICE, installed_apps=frozenset({"src", "common"})
+                ),
+                [],
+            )
+        with self.subTest(missing=True):
+            self.assertNotEqual(
+                self.registration(FIXTURE_UTILITY_SLICE, present=frozenset()), []
+            )
+
+    def test_arbitrary_model_less_target_still_requires_registration(self) -> None:
+        unclassified = replace(FIXTURE_UTILITY_SLICE, new_app="helpers")
+        self.assertNotEqual(self.registration(unclassified), [])
+        self.assertNotEqual(
+            self.registration(
+                unclassified,
+                model_apps=frozenset({"src"}),
+                installed_apps=frozenset({"src", "helpers"}),
+                present=frozenset({"helpers"}),
+            ),
+            [],
+        )
+
+    def test_domain_registration_unchanged(self) -> None:
+        self.assertEqual(self.registration(FIXTURE_DOMAIN_SLICE), [])
+        self.assertNotEqual(
+            self.registration(FIXTURE_DOMAIN_SLICE, model_apps=frozenset({"src"})),
+            [],
+        )
+
+    def test_web_only_registration_unchanged(self) -> None:
+        def web_only(model_apps: frozenset[str]) -> list[str]:
+            return find_registration_violations(
+                (FIXTURE_DOMAIN_SLICE,),
+                model_apps,
+                frozenset({"src", "dst"}),
+                lambda _name: True,
+            )
+
+        with patch(f"{__name__}.WEB_ONLY_APPS", frozenset({"dst"})):
+            self.assertEqual(web_only(frozenset({"src"})), [])
+            self.assertNotEqual(web_only(frozenset({"src", "dst"})), [])
+            self.assertNotEqual(
+                self.registration(
+                    FIXTURE_DOMAIN_SLICE,
+                    model_apps=frozenset({"src"}),
+                    installed_apps=frozenset({"src"}),
+                ),
+                [],
+            )
+
+    def utility_violations(
+        self,
+        source: str,
+        path: str,
+        target: MovedSlice = FIXTURE_UTILITY_SLICE,
+        edges: dict[str, dict[str, BackEdge]] = FIXTURE_UTILITY_EDGES,
+    ) -> list[str]:
+        return find_violations(
+            source, path, slices=(target,), back_edges=edges, collisions={}
+        )
+
+    def test_scoped_helper_imports_flagged(self) -> None:
+        for source in (
+            "from common.redis_keys import namespaced_key\n",
+            "import common.redis_keys\n",
+            "from common import redis_client\n",
+            "from common import redis_keys as keys\n",
+        ):
+            with self.subTest(source=source):
+                self.assertNotEqual(self.utility_violations(source, "src/views.py"), [])
+
+    def test_scoped_collection_reports_helper_edges(self) -> None:
+        collect = partial(collect_back_edges, slices=(FIXTURE_UTILITY_SLICE,))
+        self.assertEqual(
+            collect(
+                "from common.redis_client import get_redis_client\n", "src/state.py"
+            ),
+            {"common": {"get_redis_client"}},
+        )
+        self.assertEqual(
+            collect("import common.redis_keys\n", "src/state.py"),
+            {"common": {"common.redis_keys"}},
+        )
+        self.assertEqual(
+            collect("from common import redis_client\n", "src/state.py"),
+            {"common": {"redis_client"}},
+        )
+
+    def test_allowlisted_scoped_edge_clean(self) -> None:
+        self.assertEqual(
+            self.utility_violations(
+                "from common.redis_client import get_redis_client\n", "src/state.py"
+            ),
+            [],
+        )
+        self.assertNotEqual(
+            self.utility_violations(
+                "from common import redis_client\n", "src/state.py"
+            ),
+            [],
+        )
+
+    def test_unrelated_common_imports_unaffected(self) -> None:
+        for source in (
+            "from common.game import GameType\n",
+            "import common.game\n",
+            "from common import game\n",
+            "import common\n",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.utility_violations(source, "src/views.py"), [])
+                self.assertEqual(
+                    collect_back_edges(
+                        source, "src/state.py", slices=(FIXTURE_UTILITY_SLICE,)
+                    ),
+                    {},
+                )
+
+    def test_relative_imports_resolve_against_scope(self) -> None:
+        inside = replace(FIXTURE_UTILITY_SLICE, source_app="common", moved=frozenset())
+        for source in (
+            "from .redis_client import get_redis_client\n",
+            "from . import redis_keys\n",
+            "from ..redis_keys import namespaced_key\n",
+        ):
+            path = "common/sub/x.py" if source.startswith("from ..") else "common/x.py"
+            with self.subTest(source=source):
+                self.assertNotEqual(
+                    self.utility_violations(source, path, target=inside, edges={}), []
+                )
+        self.assertEqual(
+            self.utility_violations(
+                "from .game import GameType\n", "common/x.py", target=inside, edges={}
+            ),
+            [],
+        )
+
+    def test_default_scope_counts_all_package_imports(self) -> None:
+        package_wide = replace(FIXTURE_UTILITY_SLICE, back_edge_modules=None)
+        self.assertEqual(
+            collect_back_edges(
+                "from common.game import GameType\n",
+                "src/state.py",
+                slices=(package_wide,),
+            ),
+            {"common": {"GameType"}},
+        )
+        self.assertNotEqual(
+            self.utility_violations(
+                "from common.game import GameType\n", "src/views.py", package_wide
+            ),
+            [],
+        )
+
+    def test_helper_reexport_forbidden_downstream(self) -> None:
+        self.assertNotEqual(
+            self.utility_violations(
+                "from src.state import get_redis_client\n", "other/x.py"
+            ),
+            [],
+        )
+        self.assertNotEqual(
+            self.utility_violations(
+                "from .state import get_redis_client\n", "src/x.py"
+            ),
+            [],
+        )
+        self.assertEqual(
+            self.utility_violations("from src.models import GameType\n", "other/x.py"),
+            [],
+        )
+        self.assertEqual(
+            self.utility_violations("from src.state import GameType\n", "other/x.py"),
+            [],
+        )
+
+    def test_old_helper_modules_and_strings_flagged(self) -> None:
+        for source, path in (
+            ("from src.redis_client import get_redis_client\n", "other/x.py"),
+            ("import src.redis_keys\n", "other/x.py"),
+            ("from src import redis_client\n", "other/tests/test_x.py"),
+            ('patch("src.redis_client._clients")\n', "other/tests/test_x.py"),
+            ('patch("src.redis_keys.settings")\n', "other/tests/test_x.py"),
+            ("def get_redis_client() -> None: ...\n", "src/redis_client.py"),
+            ("def namespaced_key() -> None: ...\n", "src/other.py"),
+        ):
+            with self.subTest(source=source):
+                self.assertNotEqual(self.utility_violations(source, path), [])
+        self.assertEqual(
+            self.utility_violations('patch("common.redis_client._clients")\n', "x.py"),
+            [],
+        )
+
 
 class AppBoundaryTests(SimpleTestCase):
     base: Path = settings.BASE_DIR_PATH
@@ -2216,15 +2553,16 @@ class AppBoundaryTests(SimpleTestCase):
         self.assertEqual(find_unlisted_retired_defs(MOVED_SLICES, self.base), [])
 
     def test_new_apps_registered(self) -> None:
-        model_labels = {entry.split(".")[0] for entry in MODEL_APPS}
-        installed_labels = {entry.split(".")[0] for entry in settings.INSTALLED_APPS}
-        for s in MOVED_SLICES:
-            with self.subTest(slice=s.name):
-                if s.new_app in WEB_ONLY_APPS:
-                    self.assertIn(s.new_app, installed_labels)
-                    self.assertNotIn(s.new_app, model_labels)
-                else:
-                    self.assertIn(s.new_app, model_labels)
+        model_labels = frozenset(entry.split(".")[0] for entry in MODEL_APPS)
+        installed_labels = frozenset(
+            entry.split(".")[0] for entry in settings.INSTALLED_APPS
+        )
+        self.assertEqual(
+            find_registration_violations(
+                MOVED_SLICES, model_labels, installed_labels, _package_exists
+            ),
+            [],
+        )
 
     def test_no_cacheops_key_for_moved_models(self) -> None:
         keys = {key.casefold() for key in settings.CACHEOPS}

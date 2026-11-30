@@ -49,6 +49,7 @@ from tournament.services.team_signals import (
     owning_team_audit,
     send_roster_changed_on_commit,
 )
+from tournament.services.team_state_recording import team_state_change
 
 log = get_logger(__name__)
 
@@ -400,7 +401,15 @@ def _apply(
         "actor_id": actor.pk if actor is not None else None,
     }
     try:
-        with transaction.atomic(), owning_team_audit():
+        with (
+            team_state_change(
+                [team.pk],
+                actor_id=actor.pk if actor else None,
+                action=action,
+                reason=reason,
+            ),
+            owning_team_audit(),
+        ):
             locked = (
                 Team.objects.nocache()
                 .select_for_update()

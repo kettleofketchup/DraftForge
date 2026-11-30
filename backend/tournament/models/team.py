@@ -1,14 +1,27 @@
+from collections.abc import Iterable
 from enum import StrEnum
+from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router
 from django.db.models import QuerySet
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from tournament.fields import RecordedRosterManyToManyField
 from tournament.models.game import Game
 from tournament.models.tournament import Tournament
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
+from tournament.services.team_state_recording import (
+    RUNTIME_TEAM_FIELDS,
+    recording_owner,
+    require_team_write,
+    team_state_change,
+)
 
 User = settings.AUTH_USER_MODEL
 
@@ -30,7 +43,44 @@ _LEADERSHIP_MESSAGES: dict[LeadershipProblem, str] = {
 }
 
 
-class Team(models.Model):
+class TeamQuerySet(TeamStateDeletionQuerySet):
+    def _ids(self) -> list[int]:
+        return list(self.nocache().values_list("pk", flat=True))
+
+    def update(self, **kwargs: Any) -> int:
+        if not set(kwargs) <= RUNTIME_TEAM_FIELDS:
+            require_team_write(kwargs, self._ids(), self.db)
+        return super().update(**kwargs)
+
+    def bulk_update(
+        self,
+        objs: Iterable["Team"],
+        fields: Iterable[str],
+        batch_size: int | None = None,
+    ) -> int:
+        objs, fields = list(objs), list(fields)
+        require_team_write(fields, [obj.pk for obj in objs], self.db)
+        return super().bulk_update(objs, fields, batch_size=batch_size)
+
+    def bulk_create(self, objs: Iterable["Team"], **kwargs: Any) -> list["Team"]:
+        objs = list(objs)
+        owner = recording_owner(self.db)
+        if objs and owner is None:
+            raise RuntimeError(
+                "Tracked team writes require a team state change covering every team."
+            )
+        created = super().bulk_create(objs, **kwargs)
+        if owner is not None:
+            if any(team.pk is None for team in created):
+                raise RuntimeError("Recorded team creation needs returned keys.")
+            for team in created:
+                owner.before.setdefault(team.pk, None)
+        return created
+
+
+class Team(TeamStateDeletionModel, models.Model):
+    objects = TeamQuerySet.as_manager()
+
     tournament = models.ForeignKey(
         Tournament,
         related_name="teams",
@@ -60,17 +110,29 @@ class Team(models.Model):
         null=True,
         help_text="Order in which a team picks their players in the draft",
     )
-    members = models.ManyToManyField(User, related_name="teams_as_member", blank=True)
-    dropin_members = models.ManyToManyField(
-        User, related_name="teams_as_dropin", blank=True
+    members = RecordedRosterManyToManyField(
+        User,
+        through="tournament.TeamMember",
+        related_name="teams_as_member",
+        blank=True,
     )
-    left_members = models.ManyToManyField(
-        User, related_name="teams_as_left", blank=True
+    dropin_members = RecordedRosterManyToManyField(
+        User,
+        through="tournament.TeamDropinMember",
+        related_name="teams_as_dropin",
+        blank=True,
+    )
+    left_members = RecordedRosterManyToManyField(
+        User,
+        through="tournament.TeamLeftMember",
+        related_name="teams_as_left",
+        blank=True,
     )
 
     # LeagueUser-based membership (org-scoped MMR system)
-    league_users = models.ManyToManyField(
+    league_users = RecordedRosterManyToManyField(
         "league.LeagueUser",
+        through="tournament.TeamLeagueUser",
         related_name="teams",
         blank=True,
         help_text="Team members as LeagueUser (for org-scoped MMR)",
@@ -90,12 +152,24 @@ class Team(models.Model):
 
     class Meta:
         db_table = "app_team"
+        base_manager_name = "objects"
+        default_manager_name = "objects"
         indexes = [
             models.Index(fields=["tournament"]),
             models.Index(fields=["name"]),
             models.Index(fields=["captain"]),
             models.Index(fields=["deputy_captain"]),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        adding = self._state.adding
+        with team_state_change(
+            [self.pk] if self.pk and not adding else [], using=using
+        ) as change:
+            super().save(*args, **kwargs)
+            if adding:
+                change.before[self.pk] = None
 
     @staticmethod
     def leadership_errors(

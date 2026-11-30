@@ -30,6 +30,7 @@ from telemetry.logging import get_logger
 from tournament.broadcast import tournament_changed_on_commit
 from tournament.models import Team, Tournament
 from tournament.permissions import can_edit_tournament
+from tournament.services.team_state_recording import team_state_change
 from user.display_names import user_display_name
 from user.models import PositionsModel
 from user.serializers import TournamentUserSerializer
@@ -527,151 +528,152 @@ def import_csv_tournament(request: Request, tournament_id: int) -> Response:
     pending_mmrs: dict[int, int | None] = {}
     explicit_league_users: set[int] = set()
 
-    for i, row in enumerate(rows):
-        if not isinstance(row, dict):
-            results.append(
-                {"row": i + 1, "status": "error", "reason": "Invalid row format"}
+    with team_state_change([], actor_id=request.user.pk, reason="Imported from CSV"):
+        for i, row in enumerate(rows):
+            if not isinstance(row, dict):
+                results.append(
+                    {"row": i + 1, "status": "error", "reason": "Invalid row format"}
+                )
+                summary["errors"] += 1
+                continue
+            user, created, error, conflict_users = _resolve_user_for_csv_row(
+                row, request.user
             )
-            summary["errors"] += 1
-            continue
-        user, created, error, conflict_users = _resolve_user_for_csv_row(
-            row, request.user
-        )
 
-        if error:
-            err_result = {"row": i + 1, "status": "error", "reason": error}
-            if conflict_users:
-                err_result["conflict_users"] = [
-                    TournamentUserSerializer(u).data for u in conflict_users
-                ]
-            results.append(err_result)
-            summary["errors"] += 1
-            continue
+            if error:
+                err_result = {"row": i + 1, "status": "error", "reason": error}
+                if conflict_users:
+                    err_result["conflict_users"] = [
+                        TournamentUserSerializer(u).data for u in conflict_users
+                    ]
+                results.append(err_result)
+                summary["errors"] += 1
+                continue
 
-        base_mmr, mmr_err = _parse_mmr_cell(row.get("mmr"), game_type)
-        if mmr_err:
-            results.append({"row": i + 1, "status": "error", "reason": mmr_err})
-            summary["errors"] += 1
-            continue
+            base_mmr, mmr_err = _parse_mmr_cell(row.get("mmr"), game_type)
+            if mmr_err:
+                results.append({"row": i + 1, "status": "error", "reason": mmr_err})
+                summary["errors"] += 1
+                continue
 
-        positions_dict, pos_err = _parse_positions(row.get("positions"))
-        if pos_err:
-            results.append({"row": i + 1, "status": "error", "reason": pos_err})
-            summary["errors"] += 1
-            continue
+            positions_dict, pos_err = _parse_positions(row.get("positions"))
+            if pos_err:
+                results.append({"row": i + 1, "status": "error", "reason": pos_err})
+                summary["errors"] += 1
+                continue
 
-        # Set nickname from CSV 'name' column if user has no nickname. The
-        # setter persists to base_profile; nickname is not a CustomUser field,
-        # so save(update_fields=["nickname"]) would raise.
-        csv_name = (row.get("name") or "").strip()
-        if csv_name and not user.nickname:
-            user.nickname = csv_name
+            # Set nickname from CSV 'name' column if user has no nickname. The
+            # setter persists to base_profile; nickname is not a CustomUser field,
+            # so save(update_fields=["nickname"]) would raise.
+            csv_name = (row.get("name") or "").strip()
+            if csv_name and not user.nickname:
+                user.nickname = csv_name
 
-        _update_positions_if_empty(user, positions_dict)
+            _update_positions_if_empty(user, positions_dict)
 
-        if tournament.users.filter(pk=user.pk).exists():
-            if update_mmr and base_mmr is not None:
-                _update_mmr_for_target(
-                    user, org, league, mmr_target, base_mmr, pending_mmrs
-                )
-                results.append(
-                    {
-                        "row": i + 1,
-                        "status": "updated",
-                        "reason": f"MMR updated to {base_mmr} ({mmr_target})",
-                        "user": TournamentUserSerializer(user).data,
-                    }
-                )
-                summary["updated"] += 1
-            else:
-                results.append(
-                    {
-                        "row": i + 1,
-                        "status": "skipped",
-                        "reason": "Already in tournament",
-                        "user": TournamentUserSerializer(user).data,
-                    }
-                )
-                summary["skipped"] += 1
-            continue
-
-        # Create OrgUser if tournament has an org (savepoint for SQLite).
-        # Without update_mmr the CSV MMR only seeds members created here.
-        org_member_created = False
-        if org:
-            try:
-                with transaction.atomic():
-                    created_ou = OrgUser.objects.create(user=user, organization=org)
-            except IntegrityError:
+            if tournament.users.filter(pk=user.pk).exists():
                 if update_mmr and base_mmr is not None:
-                    pending_mmrs[user.pk] = base_mmr
-            else:
-                org_member_created = True
-                if base_mmr is not None:
-                    pending_mmrs[created_ou.user_id] = base_mmr
+                    _update_mmr_for_target(
+                        user, org, league, mmr_target, base_mmr, pending_mmrs
+                    )
+                    results.append(
+                        {
+                            "row": i + 1,
+                            "status": "updated",
+                            "reason": f"MMR updated to {base_mmr} ({mmr_target})",
+                            "user": TournamentUserSerializer(user).data,
+                        }
+                    )
+                    summary["updated"] += 1
+                else:
+                    results.append(
+                        {
+                            "row": i + 1,
+                            "status": "skipped",
+                            "reason": "Already in tournament",
+                            "user": TournamentUserSerializer(user).data,
+                        }
+                    )
+                    summary["skipped"] += 1
+                continue
 
-        if (
-            league
-            and mmr_target == "league"
-            and base_mmr is not None
-            and (update_mmr or org_member_created)
-        ):
-            org_user = OrgUser.objects.filter(user=user, organization=org).first()
-            if org_user:
-                league_user, _ = LeagueUser.objects.update_or_create(
-                    user=user,
-                    league=league,
-                    defaults={
-                        "org_user": org_user,
-                        "mmr": base_mmr,
-                        "mmr_verified_at": None,
-                        "mmr_verified_by": None,
-                    },
+            # Create OrgUser if tournament has an org (savepoint for SQLite).
+            # Without update_mmr the CSV MMR only seeds members created here.
+            org_member_created = False
+            if org:
+                try:
+                    with transaction.atomic():
+                        created_ou = OrgUser.objects.create(user=user, organization=org)
+                except IntegrityError:
+                    if update_mmr and base_mmr is not None:
+                        pending_mmrs[user.pk] = base_mmr
+                else:
+                    org_member_created = True
+                    if base_mmr is not None:
+                        pending_mmrs[created_ou.user_id] = base_mmr
+
+            if (
+                league
+                and mmr_target == "league"
+                and base_mmr is not None
+                and (update_mmr or org_member_created)
+            ):
+                org_user = OrgUser.objects.filter(user=user, organization=org).first()
+                if org_user:
+                    league_user, _ = LeagueUser.objects.update_or_create(
+                        user=user,
+                        league=league,
+                        defaults={
+                            "org_user": org_user,
+                            "mmr": base_mmr,
+                            "mmr_verified_at": None,
+                            "mmr_verified_by": None,
+                        },
+                    )
+                    explicit_league_users.add(league_user.pk)
+
+            tournament.users.add(user)
+
+            team_name = (row.get("team_name") or "").strip()
+            team_captain = bool(row.get("team_captain"))
+            if team_name:
+                if team_name not in team_cache:
+                    team, _ = Team.objects.get_or_create(
+                        name=team_name,
+                        tournament=tournament,
+                    )
+                    team_cache[team_name] = team
+                team_cache[team_name].members.add(user)
+                if team_captain:
+                    team_cache[team_name].captain = user
+                    team_cache[team_name].save(update_fields=["captain"])
+
+            if created:
+                summary["created"] += 1
+
+            result = {
+                "row": i + 1,
+                "status": "added",
+                "user": TournamentUserSerializer(user).data,
+                "created": created,
+            }
+            if team_name:
+                result["team"] = team_name
+
+            results.append(result)
+            summary["added"] += 1
+
+            # Log the action (for the org that owns this tournament)
+            if org:
+                OrgLog.objects.create(
+                    organization=org,
+                    actor=request.user,
+                    action="add_member",
+                    target_user=user,
                 )
-                explicit_league_users.add(league_user.pk)
 
-        tournament.users.add(user)
-
-        team_name = (row.get("team_name") or "").strip()
-        team_captain = bool(row.get("team_captain"))
-        if team_name:
-            if team_name not in team_cache:
-                team, _ = Team.objects.get_or_create(
-                    name=team_name,
-                    tournament=tournament,
-                )
-                team_cache[team_name] = team
-            team_cache[team_name].members.add(user)
-            if team_captain:
-                team_cache[team_name].captain = user
-                team_cache[team_name].save(update_fields=["captain"])
-
-        if created:
-            summary["created"] += 1
-
-        result = {
-            "row": i + 1,
-            "status": "added",
-            "user": TournamentUserSerializer(user).data,
-            "created": created,
-        }
-        if team_name:
-            result["team"] = team_name
-
-        results.append(result)
-        summary["added"] += 1
-
-        # Log the action (for the org that owns this tournament)
         if org:
-            OrgLog.objects.create(
-                organization=org,
-                actor=request.user,
-                action="add_member",
-                target_user=user,
-            )
-
-    if org:
-        _flush_org_mmrs(org, game_type, pending_mmrs, explicit_league_users)
+            _flush_org_mmrs(org, game_type, pending_mmrs, explicit_league_users)
 
     # Invalidate tournament cache so refreshed data reflects MMR changes
     invalidate_obj(tournament)

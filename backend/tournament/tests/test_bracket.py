@@ -559,8 +559,9 @@ class ManualPlacementOverrideTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200, response.data)
-        row = TeamLog.objects.get(team=self.team)
-        self.assertEqual(row.action, TeamLogAction.SET_PLACEMENT)
+        row = TeamLog.objects.get(team=self.team, action=TeamLogAction.SET_PLACEMENT)
+        self.assertEqual(row.before_state.payload["placement"], None)
+        self.assertEqual(row.after_state.payload["placement"], 4)
         self.assertEqual(row.actor, self.admin)
         self.assertEqual(row.via, TeamLogVia.WEB)
         self.assertEqual(row.reason, "lost the lower final")
@@ -572,6 +573,7 @@ class ManualPlacementOverrideTest(TestCase):
     def test_unchanged_placement_writes_no_team_log(self) -> None:
         self.team.placement = 2
         self.team.save()
+        marker = set(TeamLog.objects.values_list("pk", flat=True))
 
         response = self.client.patch(
             f"/api/bracket/tournaments/{self.tournament.pk}/teams/{self.team.pk}/placement/",
@@ -580,7 +582,9 @@ class ManualPlacementOverrideTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertFalse(TeamLog.objects.filter(team=self.team).exists())
+        self.assertFalse(
+            TeamLog.objects.filter(team=self.team).exclude(pk__in=marker).exists()
+        )
 
     def test_non_text_reason_rejected(self) -> None:
         response = self.client.patch(

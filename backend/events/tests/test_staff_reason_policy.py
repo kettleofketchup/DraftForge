@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from app.redis_client import set_client_for_tests
+from common.redis_client import set_client_for_tests
 from events.constants import (
     ActorRole,
     EventState,

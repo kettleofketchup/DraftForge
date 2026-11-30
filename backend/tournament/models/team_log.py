@@ -14,6 +14,11 @@ class TeamLogVia(models.TextChoices):
 
 
 class TeamLogAction(models.TextChoices):
+    CREATION = "creation", "Creation"
+    ROLLOUT_BASELINE = "rollout_baseline", "Rollout Baseline"
+    STATE_CHANGE = "state_change", "State Change"
+    CAPTURE_REFRESH = "capture_refresh", "Capture Refresh"
+    LINEUP_CAPTURE = "lineup_capture", "Lineup Capture"
     SET_CAPTAIN = "set_captain", "Set Captain"
     SET_DEPUTY = "set_deputy", "Set Deputy"
     MARK_DROPOUT = "mark_dropout", "Mark Dropout"
@@ -47,6 +52,20 @@ class TeamLog(models.Model):
         null=True,
         blank=True,
         related_name="team_logs",
+    )
+    before_state = models.ForeignKey(
+        "tournament.TeamState",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="before_logs",
+    )
+    after_state = models.ForeignKey(
+        "tournament.TeamState",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="after_logs",
     )
     team_snapshot_id = models.PositiveIntegerField(null=True, blank=True)
     tournament_id = models.PositiveIntegerField(null=True, blank=True)

@@ -48,6 +48,10 @@ from org.standing import api as standing
 from steam.models import LeaguePlayerStats, PlayerMatchStats
 from telemetry.logging import get_logger
 from tournament.models import Team
+from tournament.services.team_state_recording import (
+    team_ids_for_people,
+    team_state_change,
+)
 from user.models import PositionsModel, ProfileClaimRequest
 from user.steam_accounts import log_steam_verification_change
 
@@ -241,6 +245,16 @@ class ClaimRequestViewSet(
 
     @batch_identity_changes()
     def _merge_profiles(
+        self, claimer: CustomUser, target_user: CustomUser, *, actor: SignupActor
+    ) -> None:
+        with team_state_change(
+            lambda: team_ids_for_people([claimer.pk, target_user.pk]),
+            actor_id=actor.user.pk if actor.user else None,
+            reason="Profile claim merge",
+        ):
+            self._merge_profile_records(claimer, target_user, actor=actor)
+
+    def _merge_profile_records(
         self, claimer: CustomUser, target_user: CustomUser, *, actor: SignupActor
     ) -> None:
         """
