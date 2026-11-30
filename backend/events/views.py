@@ -131,16 +131,18 @@ from events.serializers import (
     EventSerializer,
     EventSignupSerializer,
     EventSlimSerializer,
-    EventStaffUserSerializer,
     EventTeamSerializer,
     OneOffEventCreateSerializer,
     OrgEventDefaultsSerializer,
+    RepeaterSubscriptionSerializer,
+    SignupLedgerEntrySerializer,
+)
+from events.serializers_ready_check import (
+    EventStaffUserSerializer,
     ReadyCheckConfirmInputSerializer,
     ReadyCheckEntrySerializer,
     ReadyCheckResolveInputSerializer,
     ReadyCheckSerializer,
-    RepeaterSubscriptionSerializer,
-    SignupLedgerEntrySerializer,
     VoicePresenceOverrideInputSerializer,
 )
 from events.services import (
