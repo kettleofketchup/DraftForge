@@ -38,7 +38,16 @@ import './i18n/types';
 
 const log = getLogger('root');
 
-export const links: Route.LinksFunction = () => [];
+export const links: Route.LinksFunction = () => [
+  {
+    rel: 'icon',
+    href: '/favicon.ico',
+    sizes: '16x16 32x32 48x48 64x64 256x256',
+  },
+  { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' },
+  { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
+  { rel: 'manifest', href: '/manifest.json' },
+];
 
 export async function loader({ request }: LoaderFunctionArgs) {
   // Dynamic import keeps server-only code (`remix-i18next/server`, cookie
