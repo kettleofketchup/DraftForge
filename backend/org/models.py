@@ -56,10 +56,16 @@ from org.models_promotion_sync import (
     PromotionContactOutbox,  # noqa: F401
 )
 from org.models_settings import OrgSettings  # noqa: F401
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 
 
-class Organization(models.Model):
+class Organization(TeamStateDeletionModel, models.Model):
     """Organization that owns leagues and tournaments."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True, default="", max_length=10000)
@@ -111,6 +117,7 @@ class Organization(models.Model):
 
     class Meta:
         db_table = "app_organization"
+        base_manager_name = "objects"
         ordering = ["name"]
         verbose_name = "Organization"
         verbose_name_plural = "Organizations"
@@ -127,23 +134,25 @@ class Organization(models.Model):
         # cacheops' post_save handles invalidation.
 
     @transaction.atomic
-    def delete(self, *args: object, **kwargs: object) -> None:
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
         list(
             self.members.select_for_update().order_by("pk").values_list("pk", flat=True)
         )
         for league in self.leagues.all():
             invalidate_obj(league)
-        super().delete(*args, **kwargs)
+        return super().delete(using=using, keep_parents=keep_parents)
 
 
-class OrgUserQuerySet(models.QuerySet["OrgUser"]):
+class OrgUserQuerySet(TeamStateDeletionQuerySet):
     def delete(self) -> tuple[int, dict[str, int]]:
         with transaction.atomic(using=self.db):
             list(self.select_for_update().order_by("pk").values_list("pk", flat=True))
             return super().delete()
 
 
-class OrgUser(models.Model):
+class OrgUser(TeamStateDeletionModel, models.Model):
     """User's membership and MMR within an organization."""
 
     user = models.ForeignKey(
@@ -229,6 +238,7 @@ class OrgUser(models.Model):
         return days_since > 30
 
     class Meta:
+        base_manager_name = "objects"
         unique_together = ["user", "organization"]
 
     def __str__(self) -> str:

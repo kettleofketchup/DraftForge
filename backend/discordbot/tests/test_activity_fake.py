@@ -4,6 +4,7 @@ from datetime import date
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
+from django.db.models.query import QuerySet
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient, APIRequestFactory
 
@@ -11,7 +12,7 @@ from app.models import CustomUser
 from discordbot import activity_fake
 from discordbot.activity import discord_json
 from discordbot.activity_intent import intent_key
-from discordbot.models import DraftActivityChannel
+from discordbot.models import DraftActivityChannel, DraftActivityInstance
 from discordbot.tests.activity_helpers import ClearIntentsMixin
 from discordbot.utils import redis_client
 from draft.models import DraftTeam, HeroDraft
@@ -252,3 +253,103 @@ class ActivitySetupThenResetTests(TestCase):
         self.assertEqual(response.data["user"]["pk"], setup.data["user_id"])
         request.assert_not_called()
         bot_request.assert_not_called()
+
+
+@override_settings(
+    TEST=True,
+    RELEASE=False,
+    SOCIAL_AUTH_DISCORD_KEY=None,
+    DISCORD_ACTIVITY_ENABLED=True,
+)
+class ConcurrentActivitySetupTests(TestCase):
+    """Parallel Playwright workers each stage a launch against the same game."""
+
+    def setUp(self) -> None:
+        captain = CustomUser.objects.create_user(
+            username="activity-captain", discordId=DISCORD_ID
+        )
+        rival = CustomUser.objects.create_user(username="activity-rival")
+        tournament = Tournament.objects.create(
+            name=ACTIVITY_BRACKET_CONFIG.name, date_played=date.today()
+        )
+        self.game = Game.objects.create(
+            tournament=tournament,
+            status="pending",
+            radiant_team=Team.objects.create(
+                name="R", tournament=tournament, captain=captain
+            ),
+            dire_team=Team.objects.create(
+                name="D", tournament=tournament, captain=rival
+            ),
+        )
+        self.addCleanup(redis_client.delete, intent_key(DISCORD_ID))
+
+    def _setup(self) -> dict[str, Any]:
+        with patch("tests.test_discord_activity.isTestEnvironment", return_value=True):
+            response = discord_activity_setup(
+                APIRequestFactory().post("/api/tests/discord-activity/setup/")
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.addCleanup(activity_fake.forget_instance, response.data["instance_id"])
+        return response.data
+
+    def _session(self, setup: dict[str, Any]) -> None:
+        response = APIClient().post(
+            "/api/discord/activity/session/",
+            {
+                "code": setup["code"],
+                "instance_id": setup["instance_id"],
+                "mode": "first",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+    @patch("discordbot.activity.requests.request")
+    @patch("discordbot.activity._rate_limited_request")
+    def test_a_second_launch_leaves_the_first_session_alive(
+        self, bot_request: MagicMock, request: MagicMock
+    ) -> None:
+        first = self._setup()
+        self._session(first)
+
+        second = self._setup()
+
+        self.assertNotEqual(first["channel_id"], second["channel_id"])
+        self.assertEqual(first["herodraft_id"], second["herodraft_id"])
+        self.assertTrue(
+            DraftActivityInstance.objects.filter(
+                instance_id=first["instance_id"]
+            ).exists()
+        )
+        self._session(second)
+        request.assert_not_called()
+        bot_request.assert_not_called()
+
+    def test_reuses_a_draft_a_concurrent_launch_created(self) -> None:
+        real_get = QuerySet.get
+        raced = False
+
+        def get_after_rival_insert(qs: QuerySet, *args: Any, **kwargs: Any) -> Any:
+            nonlocal raced
+            if qs.model is HeroDraft and not raced:
+                raced = True
+                rival = HeroDraft.objects.create(
+                    game=self.game, state="waiting_for_captains"
+                )
+                DraftTeam.objects.create(
+                    draft=rival, tournament_team=self.game.radiant_team
+                )
+                DraftTeam.objects.create(
+                    draft=rival, tournament_team=self.game.dire_team
+                )
+                raise HeroDraft.DoesNotExist
+            return real_get(qs, *args, **kwargs)
+
+        with patch.object(QuerySet, "get", get_after_rival_insert):
+            setup = self._setup()
+
+        self.assertTrue(raced)
+        draft = HeroDraft.objects.get(game=self.game)
+        self.assertEqual(setup["herodraft_id"], draft.pk)
+        self.assertEqual(draft.draft_teams.count(), 2)

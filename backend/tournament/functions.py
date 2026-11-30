@@ -13,6 +13,7 @@ from tournament.models import LIVE_TEAM_FIRST, Team, Tournament
 from tournament.permissions import can_edit_tournament
 from tournament.serializers.tournament import TournamentSerializer
 from tournament.serializers.users import build_users_dict, tournament_organization
+from tournament.services.team_state_recording import team_state_change
 from tournament.state import tournament_state_queryset
 from user.display_names import user_display_name
 
@@ -105,13 +106,14 @@ def create_team_from_captain(request: Request) -> Response:
     display_name = user_display_name(
         user, guild_nickname=guild_nicknames(org_id, [user.pk]).get(user.pk)
     )
-    team = Team.objects.create(
-        tournament=tournament,
-        name=f"{display_name}'s Team",
-        captain=user,
-        draft_order=draft_order,
-    )
-    team.members.add(user)
+    with team_state_change([]):
+        team = Team.objects.create(
+            tournament=tournament,
+            name=f"{display_name}'s Team",
+            captain=user,
+            draft_order=draft_order,
+        )
+        team.members.add(user)
 
     invalidate_obj(tournament)
     invalidate_obj(team)

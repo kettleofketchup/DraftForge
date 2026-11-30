@@ -157,9 +157,6 @@ class DiscordEventDMSerializer(serializers.ModelSerializer):
             "message_id",
             "sent_at",
             "delivered",
-            "responded",
-            "response_text",
-            "responded_at",
             "created_at",
         ]
 

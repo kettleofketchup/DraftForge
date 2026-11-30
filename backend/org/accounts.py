@@ -95,8 +95,9 @@ def merge_member_dependents(
             invalidate_after_commit(lu)
             continue
         merge_league_users(lu, existing)
-        for team in lu.teams.all():
+        for team in lu.teams.nocache().order_by("pk"):
             team.league_users.add(existing)
+            team.league_users.remove(lu)
             invalidate_after_commit(team)
         invalidate_after_commit(existing)
         discard(lu)
