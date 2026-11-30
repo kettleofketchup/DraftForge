@@ -65,6 +65,7 @@ class TournamentPlayerRemovalTests(TestCase):
         team = self._team("Knocked Out", roster, 1)
         team.placement = 3
         team.save(update_fields=["placement"])
+        marker = set(TeamLog.objects.values_list("pk", flat=True))
 
         self.assertEqual(self._remove(roster[0]), 200)
 
@@ -75,7 +76,9 @@ class TournamentPlayerRemovalTests(TestCase):
             set(team.members.values_list("pk", flat=True)),
             {user.pk for user in roster},
         )
-        self.assertFalse(TeamLog.objects.filter(team=team).exists())
+        self.assertFalse(
+            TeamLog.objects.filter(team=team).exclude(pk__in=marker).exists()
+        )
         self.assertFalse(self.tournament.users.filter(pk=roster[0].pk).exists())
 
     def test_team_with_games_survives_and_hands_over_captaincy(self) -> None:

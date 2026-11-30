@@ -14,6 +14,7 @@ from draft.services.shuffle import reassign_round_captain
 from draft.tests.team_fixtures import TimedDraftFixture
 from league.models import League
 from org.models import Organization
+from tests.helpers.team_writes import save_team_fields
 from tournament.models import Team, Tournament
 from tournament.models.team_log import TeamLogVia
 from tournament.serializers.draft import DraftRoundForDraftSerializer
@@ -239,7 +240,7 @@ class TakeoverPickTests(TestCase):
         self.player = self.fx.players[0]
 
     def take_over(self) -> None:
-        Team.objects.filter(pk=self.eliminated.pk).invalidated_update(placement=2)
+        save_team_fields(self.eliminated, placement=2)
         change = replace_captain(
             self.live,
             self.eliminated.captain,

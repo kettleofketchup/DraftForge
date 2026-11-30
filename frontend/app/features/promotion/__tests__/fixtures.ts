@@ -50,7 +50,7 @@ export function candidatesResponse(
   overrides: Partial<CandidatesResponse> = {},
 ): CandidatesResponse {
   return {
-    source: 'recent',
+    source: 'all',
     n: 3,
     days: 30,
     game_type: 1,

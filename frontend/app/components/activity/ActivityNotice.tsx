@@ -48,8 +48,8 @@ export function ActivityNotice() {
         <span className="hidden sm:inline">Open in browser</span>
       </SecondaryButton>
       <SecondaryButton
-        size="icon"
-        className="size-8 shrink-0"
+        size="icon-sm"
+        className="shrink-0"
         aria-label="Dismiss"
         data-testid="activity-notice-dismiss"
         onClick={() => useActivityViewStore.getState().dismissNotice()}

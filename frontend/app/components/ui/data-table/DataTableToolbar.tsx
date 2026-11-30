@@ -84,8 +84,7 @@ export interface DataTableGlobalSearch {
 /** Below this width the filter controls move into a Sheet. */
 export const TABLE_TOOLBAR_MOBILE_QUERY = '(max-width: 639.98px)';
 
-const TRIGGER_CLASS =
-  'min-h-11 w-full justify-between font-normal sm:min-h-8 sm:w-44';
+const TRIGGER_CLASS = 'w-full justify-between font-normal sm:w-44';
 
 function ToolbarField({
   htmlFor,
@@ -175,6 +174,7 @@ export function DataTableFacetedFilter<TData extends RowData>({
           aria-label={label}
           data-testid={`${testIdPrefix}-facet-trigger-${column.id}`}
           className={TRIGGER_CLASS}
+          touch
         >
           <span
             className={cn(
@@ -261,6 +261,7 @@ export function DataTableColumnsMenu<TData extends RowData>({
           aria-label="Columns"
           data-testid={`${testIdPrefix}-columns-trigger`}
           className={TRIGGER_CLASS}
+          touch
         >
           <span className="flex items-center gap-2 truncate">
             <Columns3 className="size-4 shrink-0" aria-hidden />
@@ -395,7 +396,6 @@ export function DataTableToolbar<TData extends RowData>({
       {active && (
         <SecondaryButton
           size="sm"
-          className="min-h-11 sm:min-h-8"
           data-testid={`${testIdPrefix}-filters-reset`}
           onClick={() => {
             table.resetColumnFilters();
@@ -421,8 +421,9 @@ export function DataTableToolbar<TData extends RowData>({
           <SheetTrigger asChild>
             <Button
               variant="outline"
+              touch
               data-testid={`${testIdPrefix}-filters-sheet-trigger`}
-              className="min-h-11 shrink-0"
+              className="shrink-0"
             >
               <SlidersHorizontal className="size-4" aria-hidden />
               Filters
