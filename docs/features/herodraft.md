@@ -23,6 +23,25 @@ Hero Draft runs through several phases:
 4. **Drafting** - 24 rounds of bans and picks with timers
 5. **Completed** - Draft finished, results saved
 
+## Pinned lineups
+
+When the game's [lineup is locked](bracket.md#game-lineups), the hero draft shows the
+locked teams: the top bar and history use the recorded team names, captains and members,
+even after a substitution or captain change. A pending game with no lock shows the live
+teams.
+
+The pinned view changes only what is displayed. Turns, ready-up, heartbeats, chat and
+other permissions keep using the draft's live team, not the recorded lineup.
+
+Each `draft_teams` entry in the API carries both views. `captain` and `members` are
+live; `team_state_id`, `team_name`, `pinned_captain_id`, `pinned_member_ids` and
+`pinned_members` describe the locked lineup and are `null` (or the live name) when the
+game has no readable lock. The draft also returns the game's `lineup` summary (see
+[Game lineup endpoints](../api/endpoints.md#game-lineups)).
+
+A lineup correction never restarts a hero draft that is under way; it is refused until
+the draft finishes or is reset.
+
 ## Data Models
 
 ### HeroDraft
