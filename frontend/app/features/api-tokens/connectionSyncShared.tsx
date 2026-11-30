@@ -158,7 +158,7 @@ export function CredentialSlotFields({
   readOnly,
 }: {
   form: Form;
-  prefix: 'push' | 'pull';
+  prefix: 'push' | 'pull' | 'dm';
   allowBody: boolean;
   readOnly: boolean;
 }) {

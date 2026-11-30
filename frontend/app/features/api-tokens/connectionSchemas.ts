@@ -6,6 +6,7 @@ import {
   INTERVAL_MIN,
   PullFormSchema,
   PushFormSchema,
+  isRequestPath,
   pullConfigFromForm,
   pullFormValues,
   pullIssues,
@@ -140,6 +141,77 @@ export const MmrPullConfigSchema = z.object({
 });
 export type MmrPullConfig = z.infer<typeof MmrPullConfigSchema>;
 
+export const DM_DELIVERY_KINDS = [
+  'signup_reminder',
+  'signup_confirmation',
+  'tournament_draft_link',
+  'tournament_herodraft_link',
+  'lobby_info',
+] as const;
+
+const DmKindsSchema = z
+  .array(z.enum(DM_DELIVERY_KINDS))
+  .refine(
+    (kinds) => new Set(kinds).size === kinds.length,
+    'Choose each kind only once.',
+  );
+const isDmPath = (path: string): boolean =>
+  isRequestPath(path) && !path.includes('{game_type}');
+
+// backend/org/api_connections/types.py (DmDeliveryConfig).
+export const DmDeliveryConfigSchema = z.object({
+  path: z
+    .string()
+    .refine(isDmPath, 'Use a relative path with only {org_id} as a slot.'),
+  query: JsonObjectSchema,
+  credential_field: z
+    .object({ location: z.literal('query'), key: z.string() })
+    .nullable(),
+  kinds: DmKindsSchema,
+  include_unsent: z.boolean(),
+});
+export type DmDeliveryConfig = z.infer<typeof DmDeliveryConfigSchema>;
+
+export const DEFAULT_DM_DELIVERY_CONFIG: DmDeliveryConfig = {
+  path: '/api/v1/organizations/{org_id}/discord-dms',
+  query: {},
+  credential_field: null,
+  kinds: [...DM_DELIVERY_KINDS],
+  include_unsent: false,
+};
+
+const DmFormSchema = PushFormSchema.extend({
+  credential_location: z.enum(['none', 'query']),
+  kinds: DmKindsSchema,
+  include_unsent: z.boolean(),
+});
+
+function dmFormValues(config: DmDeliveryConfig): z.infer<typeof DmFormSchema> {
+  return {
+    ...pushFormValues({ ...config, body: null }),
+    credential_location: config.credential_field?.location ?? 'none',
+    kinds: [...config.kinds],
+    include_unsent: config.include_unsent,
+  };
+}
+
+function dmConfigFromForm(
+  form: z.infer<typeof DmFormSchema>,
+  auth: OutboundAuth,
+): DmDeliveryConfig {
+  const { path, query, credential_field } = pushConfigFromForm(form, auth);
+  return {
+    path,
+    query,
+    credential_field:
+      credential_field?.location === 'query'
+        ? { location: 'query', key: credential_field.key }
+        : null,
+    kinds: [...form.kinds],
+    include_unsent: form.include_unsent,
+  };
+}
+
 export const RUN_STATE_VALUES = [
   'queued',
   'running',
@@ -212,12 +284,14 @@ export const ConnectionSchema = z.object({
   mmr_push_enabled: z.boolean(),
   mmr_pull_enabled: z.boolean(),
   promotion_push_enabled: z.boolean(),
+  dm_delivery_enabled: z.boolean(),
   // Strings, not the enum, so a grant added on the backend still lists.
   operations: z.array(z.string()),
   outbound_base_url: z.string(),
   outbound_auth: z.enum(OUTBOUND_AUTH_VALUES),
   mmr_push_config: MmrPushConfigSchema,
   mmr_pull_config: MmrPullConfigSchema,
+  dm_delivery_config: DmDeliveryConfigSchema,
   game_type: z.number().int().nullable(),
   overwrite_policy: z.enum(['missing_only', 'unverified_only', 'replace']),
   mark_verified: z.boolean(),
@@ -252,11 +326,13 @@ const CONFIG_PATCH_FIELDS = {
   mmr_push_enabled: z.boolean(),
   mmr_pull_enabled: z.boolean(),
   promotion_push_enabled: z.boolean(),
+  dm_delivery_enabled: z.boolean(),
   operations: z.array(z.enum(CONNECTION_OPERATION_VALUES)),
   outbound_base_url: z.string(),
   outbound_auth: z.enum(OUTBOUND_AUTH_VALUES),
   mmr_push_config: MmrPushConfigSchema,
   mmr_pull_config: MmrPullConfigSchema,
+  dm_delivery_config: DmDeliveryConfigSchema,
   game_type: z.number().int().nullable(),
   overwrite_policy: z.enum(['missing_only', 'unverified_only', 'replace']),
   mark_verified: z.boolean(),
@@ -384,6 +460,45 @@ export const DeliveryPageSchema = z.object({
 });
 export type DeliveryPage = z.infer<typeof DeliveryPageSchema>;
 
+// backend/org/api_connections/dm_views.py (DmDeliveryRow, connection_dm_deliveries).
+export const DmDeliveryRowSchema = z.object({
+  delivery_id: z.uuid(),
+  ledger_id: z.number().int().positive(),
+  kind: z.enum(DM_DELIVERY_KINDS),
+  dm_status: z.enum([
+    'sent',
+    'unknown',
+    'failed',
+    'skipped_test_mode',
+    'skipped_no_discord',
+    'skipped_disabled',
+  ]),
+  org_user_id: z.number().int().nullable(),
+  display_name: z.string().nullable(),
+  state: z.enum([
+    'pending',
+    'in_flight',
+    'retry',
+    'paused',
+    'applied',
+    'superseded',
+    'canceled',
+  ]),
+  attempts: z.number().int().nonnegative(),
+  last_reason: z.string(),
+  created_at: z.string(),
+  due_at: z.string(),
+});
+export type DmDeliveryRow = z.infer<typeof DmDeliveryRowSchema>;
+
+export const DmDeliveryListSchema = z.object({
+  counts: z.record(z.string(), z.number().int().nonnegative()),
+  paused_reasons: z.record(z.string(), z.number().int().nonnegative()),
+  rows: z.array(DmDeliveryRowSchema),
+  next_cursor: z.string().nullable(),
+});
+export type DmDeliveryList = z.infer<typeof DmDeliveryListSchema>;
+
 /** Fixed backend codes, as people read them. */
 export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
   configuration_changed:
@@ -466,6 +581,8 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
   missing_identifier: 'A member had no identifier for this request.',
   run_deadline_exceeded: 'The run took longer than 10 minutes and stopped.',
   run_abandoned: 'The run stopped responding and was ended.',
+  attempts_exhausted:
+    'Delivery retries stopped after too many attempts. Check the destination, then resume.',
   auth_failed:
     'The destination rejected the credential. Replace it, then resume.',
   schema_rejected:
@@ -588,6 +705,7 @@ const ConnectionFormBase = z.object({
   mmr_push_enabled: z.boolean(),
   mmr_pull_enabled: z.boolean(),
   promotion_push_enabled: z.boolean(),
+  dm_delivery_enabled: z.boolean(),
   game_type: z.number().int().nullable(),
   overwrite_policy: z.enum(OVERWRITE_POLICY_VALUES),
   mark_verified: z.boolean(),
@@ -599,6 +717,7 @@ const ConnectionFormBase = z.object({
     .nullable(),
   push: PushFormSchema,
   pull: PullFormSchema,
+  dm: DmFormSchema,
 });
 export type ConnectionForm = z.infer<typeof ConnectionFormBase>;
 
@@ -645,10 +764,44 @@ export function ConnectionFormSchema(
         message: issue.message,
       });
     }
+    for (const issue of pushIssues(values.dm, {
+      ...sync,
+      pushEnabled: values.dm_delivery_enabled,
+    })) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dm', ...issue.path.slice(1)],
+        message: issue.message,
+      });
+    }
+    if (!isDmPath(values.dm.path.trim())) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dm', 'path'],
+        message: 'Use a relative path with only {org_id} as a slot.',
+      });
+    }
+    values.dm.query.forEach((row, index) => {
+      if (row.kind === 'variable' && row.value !== '{{org.id}}') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['dm', 'query', index, 'value'],
+          message: 'DM delivery can only use the Org ID variable.',
+        });
+      }
+    });
+    if (values.dm_delivery_enabled && values.dm.kinds.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dm', 'kinds'],
+        message: 'Choose at least one DM kind.',
+      });
+    }
     const outbound =
       values.mmr_push_enabled ||
       values.mmr_pull_enabled ||
-      values.promotion_push_enabled;
+      values.promotion_push_enabled ||
+      values.dm_delivery_enabled;
     if (outbound && !values.outbound_base_url.trim()) {
       ctx.addIssue({
         code: 'custom',
@@ -714,12 +867,14 @@ export function connectionFormDefaults(): ConnectionForm {
     mmr_push_enabled: false,
     mmr_pull_enabled: false,
     promotion_push_enabled: false,
+    dm_delivery_enabled: false,
     game_type: null,
     overwrite_policy: 'missing_only',
     mark_verified: false,
     interval_minutes: null,
     push: pushFormValues(DEFAULT_PUSH_CONFIG),
     pull: pullFormValues(DEFAULT_PULL_CONFIG),
+    dm: dmFormValues(DEFAULT_DM_DELIVERY_CONFIG),
   };
 }
 
@@ -740,12 +895,14 @@ export function connectionFormValues(saved: ApiConnection): ConnectionForm {
     mmr_push_enabled: saved.mmr_push_enabled,
     mmr_pull_enabled: saved.mmr_pull_enabled,
     promotion_push_enabled: saved.promotion_push_enabled,
+    dm_delivery_enabled: saved.dm_delivery_enabled,
     game_type: saved.game_type,
     overwrite_policy: saved.overwrite_policy,
     mark_verified: saved.mark_verified,
     interval_minutes: saved.interval_minutes,
     push: pushFormValues(saved.mmr_push_config),
     pull: pullFormValues(saved.mmr_pull_config),
+    dm: dmFormValues(saved.dm_delivery_config),
   };
 }
 
@@ -783,6 +940,7 @@ function changedFields(
     'mmr_push_enabled',
     'mmr_pull_enabled',
     'promotion_push_enabled',
+    'dm_delivery_enabled',
     'mark_verified',
   ] as const) {
     if (values[flag] !== from[flag]) body[flag] = values[flag];
@@ -808,6 +966,13 @@ function changedFields(
     JSON.stringify(pullConfigFromForm(from.pull, from.outbound_auth))
   ) {
     body.mmr_pull_config = pull;
+  }
+  const dm = dmConfigFromForm(values.dm, values.outbound_auth);
+  if (
+    JSON.stringify(dm) !==
+    JSON.stringify(dmConfigFromForm(from.dm, from.outbound_auth))
+  ) {
+    body.dm_delivery_config = dm;
   }
   return body;
 }

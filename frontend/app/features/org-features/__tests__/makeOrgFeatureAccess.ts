@@ -19,6 +19,7 @@ export function makeOrgFeatureAccess(
     mmrSyncEnabled: false,
     canUseMmrSync: false,
     promotionEnabled: false,
+    dmDeliveryEnabled: false,
     canUseApiTokens: false,
     standingTracks: [],
     ...overrides,

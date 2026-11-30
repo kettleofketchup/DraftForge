@@ -23,9 +23,11 @@ export interface OrgFeatureAccess {
   canUseMmrSync: boolean;
   /** The promotion feature is unlocked for this org. */
   promotionEnabled: boolean;
+  /** The dm_delivery feature is unlocked for this org. */
+  dmDeliveryEnabled: boolean;
   /**
    * Org admins while any feature an app token can be granted is unlocked
-   * (MMR sync or promotion), or a site admin.
+   * (MMR sync, promotion or DM delivery), or a site admin.
    */
   canUseApiTokens: boolean;
   standingTracks: TrackInfo[];
@@ -45,7 +47,9 @@ export function useOrgFeatureAccess(
     settled && value === true;
   const mmrSyncEnabled = flag(org?.features?.includes('mmr_sync'));
   const promotionEnabled = flag(org?.features?.includes('promotion'));
-  const anyTokenFeature = mmrSyncEnabled || promotionEnabled;
+  const dmDeliveryEnabled = flag(org?.features?.includes('dm_delivery'));
+  const anyTokenFeature =
+    mmrSyncEnabled || promotionEnabled || dmDeliveryEnabled;
   return {
     settled,
     viewerPk,
@@ -62,6 +66,7 @@ export function useOrgFeatureAccess(
     mmrSyncEnabled,
     canUseMmrSync: settled && isOrgAdmin && (isSiteAdmin || mmrSyncEnabled),
     promotionEnabled,
+    dmDeliveryEnabled,
     canUseApiTokens: settled && isOrgAdmin && (isSiteAdmin || anyTokenFeature),
     standingTracks: (settled && org?.standing_tracks) || NO_TRACKS,
   };

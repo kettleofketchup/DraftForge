@@ -5,6 +5,7 @@ import {
   ConnectionSchema,
   ConnectionsSchema,
   DeliveryPageSchema,
+  DmDeliveryListSchema,
   EnqueuedSchema,
   IssueKeyResponseSchema,
   PromotionOutboxSchema,
@@ -20,6 +21,7 @@ import {
   type ConnectionRun,
   type DeliveryPage,
   type DeliveryState,
+  type DmDeliveryList,
   type IssueKeyOptions,
   type IssuedKey,
   type PromotionEventBinding,
@@ -158,6 +160,31 @@ export async function listConnectionDeliveries(
     signal,
   });
   return DeliveryPageSchema.parse(response.data);
+}
+
+export async function getDmDeliveries(
+  orgId: number,
+  connectionId: number,
+  options: { state?: DeliveryState; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<DmDeliveryList> {
+  const response = await api.get(`${one(orgId, connectionId)}/dm-deliveries/`, {
+    params: options,
+    signal,
+  });
+  return DmDeliveryListSchema.parse(response.data);
+}
+
+export async function resumeDmDeliveries(
+  orgId: number,
+  connectionId: number,
+  data: { config_version: number; rebind_origin?: boolean },
+): Promise<{ resumed: number }> {
+  const response = await api.post(
+    `${one(orgId, connectionId)}/dm-deliveries/resume/`,
+    data,
+  );
+  return ResumedSchema.parse(response.data);
 }
 
 /** Queues a test of the saved configuration; it never enables sync. */

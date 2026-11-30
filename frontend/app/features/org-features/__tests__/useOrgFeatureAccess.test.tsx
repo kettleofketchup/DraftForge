@@ -84,6 +84,7 @@ const allFalseFlags = {
   mmrSyncEnabled: false,
   canUseMmrSync: false,
   promotionEnabled: false,
+  dmDeliveryEnabled: false,
   canUseApiTokens: false,
   standingTracks: [],
 };
@@ -122,6 +123,36 @@ describe('OrganizationSchema feature fields', () => {
       standing_tracks: [{ key: 'karma', label: 'Karma', metrics: [] }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('DM-only feature access', () => {
+  it('exposes API connections without MMR or promotion rights to org admins', () => {
+    useUserStore.setState({
+      currentUser: { pk: 5, username: 'u5', is_staff: false } as UserType,
+    });
+    const payload = {
+      ...org(5),
+      features: ['dm_delivery'],
+      admin_ids: [5],
+      can_use_promotion: false,
+    } as OrganizationType;
+    const { result, rerender } = renderHook(
+      ({ value }) => useOrgFeatureAccess(value),
+      { initialProps: { value: payload } },
+    );
+    expect(result.current.dmDeliveryEnabled).toBe(true);
+    expect(result.current.canUseApiTokens).toBe(true);
+    expect(result.current.mmrSyncEnabled).toBe(false);
+    expect(result.current.canUseMmrSync).toBe(false);
+    expect(result.current.promotionEnabled).toBe(false);
+    expect(result.current.canUsePromotion).toBe(false);
+    rerender({ value: { ...payload, members_viewer_pk: 9 } });
+    expect(result.current.dmDeliveryEnabled).toBe(false);
+    expect(result.current.canUseApiTokens).toBe(false);
+    rerender({ value: { ...payload, admin_ids: [] } });
+    expect(result.current.dmDeliveryEnabled).toBe(true);
+    expect(result.current.canUseApiTokens).toBe(false);
   });
 });
 
@@ -167,6 +198,7 @@ describe('useOrgFeatureAccess', () => {
       mmrSyncEnabled: false,
       canUseMmrSync: false,
       promotionEnabled: true,
+      dmDeliveryEnabled: false,
       canUseApiTokens: false,
       standingTracks: allTrue.standing_tracks,
     });

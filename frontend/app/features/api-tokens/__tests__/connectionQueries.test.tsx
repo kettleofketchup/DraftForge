@@ -9,8 +9,10 @@ import {
   archiveConnection,
   createConnection,
   getConnection,
+  getDmDeliveries,
   issueConnectionKey,
   listConnections,
+  resumeDmDeliveries,
   revokeConnectionKey,
   updateConnection,
 } from '../connectionApi';
@@ -19,10 +21,12 @@ import {
   splitCredential,
   useArchiveConnection,
   useConnection,
+  useConnectionDmDeliveries,
   useConnectionQueryHygiene,
   useConnections,
   useCreateConnection,
   useIssueConnectionKey,
+  useResumeDmDeliveries,
   useRevokeConnectionKey,
   useUpdateConnection,
 } from '../connectionQueries';
@@ -38,6 +42,8 @@ vi.mock('../connectionApi', () => ({
   archiveConnection: vi.fn(),
   createConnection: vi.fn(),
   getConnection: vi.fn(),
+  getDmDeliveries: vi.fn(),
+  resumeDmDeliveries: vi.fn(),
   getConnectionRun: vi.fn(),
   issueConnectionKey: vi.fn(),
   listConnectionDeliveries: vi.fn(),
@@ -98,6 +104,74 @@ describe('connectionKeys', () => {
       'run',
       'r',
     ]);
+  });
+});
+
+describe('DM delivery queries', () => {
+  it('gates listing on settled admin access and the enabled argument', () => {
+    const { wrapper } = setup();
+    renderHook(
+      () => useConnectionDmDeliveries(ORG, makeOrgFeatureAccess(), 12),
+      { wrapper },
+    );
+    renderHook(
+      () => useConnectionDmDeliveries(ORG, access, 12, 'paused', false),
+      { wrapper },
+    );
+    expect(getDmDeliveries).not.toHaveBeenCalled();
+  });
+
+  it('fetches filtered DM rows with cancellation under the detail key', async () => {
+    vi.mocked(getDmDeliveries).mockResolvedValue({
+      counts: {},
+      paused_reasons: {},
+      rows: [],
+      next_cursor: null,
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(
+      () => useConnectionDmDeliveries(ORG, access, 12, 'paused'),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(getDmDeliveries).toHaveBeenCalledWith(
+      ORG,
+      12,
+      { state: 'paused' },
+      expect.any(AbortSignal),
+    );
+    expect(
+      connectionKeys.dmDeliveries(ORG, 9, 12, 'paused').slice(0, -2),
+    ).toEqual(connectionKeys.detail(ORG, 9, 12));
+  });
+
+  it('invalidates detail and every DM filter after a successful resume', async () => {
+    vi.mocked(resumeDmDeliveries).mockResolvedValue({ resumed: 2 });
+    const { wrapper, client, invalid } = setup();
+    const detail = connectionKeys.detail(ORG, 9, 12);
+    const paused = connectionKeys.dmDeliveries(ORG, 9, 12, 'paused');
+    const pending = connectionKeys.dmDeliveries(ORG, 9, 12, 'pending');
+    const other = connectionKeys.detail(ORG, 9, 13);
+    for (const key of [detail, paused, pending, other])
+      client.setQueryData(key, {});
+    const { result } = renderHook(
+      () => useResumeDmDeliveries(ORG, access, 12),
+      { wrapper },
+    );
+    await act(async () => {
+      await result.current.mutateAsync({
+        config_version: 3,
+        rebind_origin: true,
+      });
+    });
+    expect(resumeDmDeliveries).toHaveBeenCalledWith(ORG, 12, {
+      config_version: 3,
+      rebind_origin: true,
+    });
+    expect(invalid(detail)).toBe(true);
+    expect(invalid(paused)).toBe(true);
+    expect(invalid(pending)).toBe(true);
+    expect(invalid(other)).toBe(false);
   });
 });
 

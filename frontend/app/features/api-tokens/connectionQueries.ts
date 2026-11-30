@@ -13,6 +13,7 @@ import {
   createConnection,
   getConnection,
   getConnectionRun,
+  getDmDeliveries,
   getPromotionOutbox,
   getPromotionStream,
   issueConnectionKey,
@@ -21,6 +22,7 @@ import {
   listConnections,
   pullConnection,
   resumeConnectionDeliveries,
+  resumeDmDeliveries,
   resumePromotionOutbox,
   resyncConnectionDeliveries,
   revokeConnectionKey,
@@ -37,6 +39,7 @@ import type {
   ConnectionRun,
   DeliveryPage,
   DeliveryState,
+  DmDeliveryList,
   IssueKeyOptions,
   IssuedKey,
   PromotionEventBinding,
@@ -160,6 +163,43 @@ export function useConnectionDeliveries(
         signal,
       ),
     enabled: enabled && canManageConnections(access),
+  });
+}
+
+export function useConnectionDmDeliveries(
+  orgId: number,
+  access: OrgFeatureAccess,
+  connectionId: number,
+  state?: DeliveryState | null,
+  enabled = true,
+): UseQueryResult<DmDeliveryList> {
+  return useQuery({
+    queryKey: connectionKeys.dmDeliveries(
+      orgId,
+      access.viewerPk,
+      connectionId,
+      state ?? null,
+    ),
+    queryFn: ({ signal }) =>
+      getDmDeliveries(orgId, connectionId, state ? { state } : {}, signal),
+    enabled: enabled && canManageConnections(access),
+  });
+}
+
+export function useResumeDmDeliveries(
+  orgId: number,
+  access: OrgFeatureAccess,
+  connectionId: number,
+): UseMutationResult<
+  { resumed: number },
+  unknown,
+  { config_version: number; rebind_origin?: boolean }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data) => resumeDmDeliveries(orgId, connectionId, data),
+    onSuccess: () =>
+      refreshConnection(queryClient, orgId, access.viewerPk, connectionId),
   });
 }
 
