@@ -22,7 +22,7 @@ from surveys.models import EventSurvey, EventSurveySelectionState, SurveyInvitat
 from surveys.schemas import MessagePurpose
 from surveys.services.audience import eligible_user_ids
 from surveys.services.lifecycle import _event_guard
-from surveys.services.submissions import _retry
+from surveys.services.transactions import retry_locked
 
 if TYPE_CHECKING:
     from discordbot.dm_ledger import DMClaim
@@ -58,7 +58,7 @@ def _with_invitation(
             )
             return missing if invitation is None else action(invitation)
 
-    return _retry(operation)
+    return retry_locked(operation)
 
 
 def _active(
@@ -160,7 +160,24 @@ def _routing_matches(
     )
 
 
-def mark_survey_sending(row: DiscordDM, *, claim_token: str, now: datetime) -> bool:
+def _mark_delivery_started(
+    invitation: SurveyInvitation, binding: SurveyClaimBinding
+) -> None:
+    EventSurveySelectionState.objects.filter(
+        event_id=invitation.survey.event_id
+    ).update(delivery_started=True)
+    SurveyInvitation.objects.filter(
+        pk=invitation.pk, **{f"{binding.purpose}_lease_token": binding.fence}
+    ).update(**{f"{binding.purpose}_fence": F(f"{binding.purpose}_fence") + 1})
+
+
+def mark_survey_sending(
+    row: DiscordDM,
+    *,
+    claim_token: str,
+    now: datetime,
+    mark_started: Callable[[DiscordDM], bool],
+) -> bool:
     if row.survey_invitation_id is None or row.survey_fence is None:
         return False
     binding = SurveyClaimBinding(
@@ -185,24 +202,8 @@ def mark_survey_sending(row: DiscordDM, *, claim_token: str, now: datetime) -> b
             current, invitation, binding.purpose
         ):
             return False
-        EventSurveySelectionState.objects.filter(
-            event_id=invitation.survey.event_id
-        ).update(delivery_started=True)
-        SurveyInvitation.objects.filter(
-            pk=invitation.pk, **{f"{binding.purpose}_lease_token": binding.fence}
-        ).update(**{f"{binding.purpose}_fence": F(f"{binding.purpose}_fence") + 1})
-        if current.send_started_at is not None:
-            return True
-        return (
-            DiscordDM.objects.filter(
-                pk=current.pk,
-                claim_token=claim_token,
-                status=DMStatus.PENDING,
-                send_started_at__isnull=True,
-                survey_fence=binding.fence,
-            ).update(send_started_at=now)
-            == 1
-        )
+        _mark_delivery_started(invitation, binding)
+        return mark_started(current)
 
     return _with_invitation(binding.invitation_id, missing=False, action=mark)
 
@@ -245,6 +246,20 @@ def _reconcile(
         )
     else:
         state = "failed"
+    _save_reconciliation(invitation, purpose, state, retry_at=retry_at, now=now)
+    return SurveyDMReconciliation(
+        state=state, retry_at=retry_at if state == "pending" else None
+    )
+
+
+def _save_reconciliation(
+    invitation: SurveyInvitation,
+    purpose: MessagePurpose,
+    state: str,
+    *,
+    retry_at: datetime | None,
+    now: datetime,
+) -> None:
     values = {f"{purpose}_state": state}
     if state == "pending":
         values[f"{purpose}_lease_until"] = retry_at
@@ -255,9 +270,6 @@ def _reconcile(
     SurveyInvitation.objects.filter(pk=invitation.pk).update(**values)
     for name, value in values.items():
         setattr(invitation, name, value)
-    return SurveyDMReconciliation(
-        state=state, retry_at=retry_at if state == "pending" else None
-    )
 
 
 def finalize_survey_dm(

@@ -1,9 +1,7 @@
-from collections.abc import Callable
 from datetime import datetime
-from typing import TypeVar
 from uuid import UUID
 
-from django.db import OperationalError, connection, transaction
+from django.db import transaction
 from django.db.models import F
 from django.http import Http404
 
@@ -15,9 +13,8 @@ from surveys.models import EventSurvey, SurveyDraft, SurveyInvitation, SurveyRes
 from surveys.schemas import AnswerMap, QuestionnaireBody, validate_answers
 from surveys.services.audience import eligible_user_ids
 from surveys.services.lifecycle import _event_guard
+from surveys.services.transactions import retry_locked
 from surveys.types import SurveyConflict
-
-Result = TypeVar("Result")
 
 
 def owned_invitation(*, invitation_id: UUID, actor: CustomUser) -> SurveyInvitation:
@@ -47,18 +44,6 @@ def can_respond(invitation: SurveyInvitation, *, now: datetime) -> bool:
         return False
     event = Event.objects.nocache().get(pk=survey.event_id)
     return invitation.user_id in eligible_user_ids(event, audience=survey.audience)
-
-
-def _retry(operation: Callable[[], Result]) -> Result:
-    for attempt in range(3):
-        try:
-            return operation()
-        except OperationalError as error:
-            if connection.vendor != "sqlite" or "locked" not in str(error).lower():
-                raise
-            if attempt == 2:
-                raise SurveyConflict("survey_busy") from error
-    raise AssertionError("unreachable")
 
 
 def _guard(invitation: SurveyInvitation, revision_id: UUID, now: datetime) -> bool:
@@ -169,7 +154,7 @@ def save_draft(
     answers: AnswerMap,
     now: datetime,
 ) -> DraftResult:
-    result = _retry(
+    result = retry_locked(
         lambda: _write(
             invitation_id=invitation_id,
             actor=actor,
@@ -193,7 +178,7 @@ def submit_response(
     confirmed: bool,
     now: datetime,
 ) -> SubmissionResult:
-    result = _retry(
+    result = retry_locked(
         lambda: _write(
             invitation_id=invitation_id,
             actor=actor,

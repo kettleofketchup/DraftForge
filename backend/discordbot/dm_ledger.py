@@ -317,10 +317,32 @@ def claim(req: DMClaim, *, now: datetime) -> ClaimResult:
     return _result(row, granted=True, created=True)
 
 
+def _mark_survey_started(row: DiscordDM, *, claim_token: str, now: datetime) -> bool:
+    if row.send_started_at is not None:
+        return True
+    return (
+        DiscordDM.objects.filter(
+            pk=row.pk,
+            claim_token=claim_token,
+            status=DMStatus.PENDING,
+            send_started_at__isnull=True,
+            survey_fence=row.survey_fence,
+        ).update(send_started_at=now)
+        == 1
+    )
+
+
 def mark_sending(dm_id: int, *, claim_token: str, now: datetime) -> bool:
     row = DiscordDM.objects.filter(pk=dm_id).first()
     if row is not None and row.kind == DMKind.POST_EVENT_SURVEY:
-        return mark_survey_sending(row, claim_token=claim_token, now=now)
+        return mark_survey_sending(
+            row,
+            claim_token=claim_token,
+            now=now,
+            mark_started=lambda current: _mark_survey_started(
+                current, claim_token=claim_token, now=now
+            ),
+        )
     mine = DiscordDM.objects.filter(
         pk=dm_id, status=DMStatus.PENDING, claim_token=claim_token
     )
