@@ -484,24 +484,11 @@ The preserved contracts are:
 
 `common/tests/test_websocket_ownership.py` allows exactly `asyncio`, `weakref`, `typing` and `channels_redis` as import roots for the layer helper, and exactly `collections`, `concurrent` and `channels` for the executor helper. Neither helper may import a project domain or the other helper. The tests also pin canonical consumer bindings, shared executor identity and continued usability, and the empty `common/__init__.py`.
 
-#### Integration and populated-database verification
+#### Verification for WebSocket utility moves
 
-The follow-up was checked against fetched `origin/main` at `f76e7670d742499b9d4f9b23d3081f9f18a39e33`; merging it was already up to date. No incoming importer needed reconciliation. Tracked retired-path references remain only in the architecture inventory, both helper bodies match their pre-move originals, and the slice changes no models, migrations or population inputs.
+Verify the configured channel-layer backend through effective settings, not just direct construction. Exercise both Redis and cache-disabled in-memory branches. Pin executor identity across independent decorated wrappers, its worker count and continued usability without resetting or shutting down the process-wide pool in tests.
 
-- The focused isolation, WebSocket/Redis ownership, architecture, draft base/hero/team consumer, tournament live-push, ASGI cancellation-deadlock and Celery-settings modules passed: **212 tests**, no skips, in **125.364s**. The slot-5 backend mount contained the canonical helper and consumer import.
-- Container `manage.py check` reported no issues; `makemigrations --check --dry-run` reported no changes.
-- SQLite's backup API copied this worktree's populated test database read-only into a temporary database (204 migration records). On that copy, `migrate --plan` reported no planned operations, `migrate --noinput` applied none, and `migrate --check` passed. All **343 users** remained before and after. The source was not overwritten, and the temporary copy was removed.
-
-#### Final backend and readiness verification
-
-The final gate on `7b0ff5ca26de26f3a271a1e190770f485e501494`, integrated with the main revision above, ran `just test::backend::all` sequentially in slot 5:
-
-- `makemigrations --check --dry-run`: no changes, **3s**.
-- `app`: **407 tests**, no skips, **16.452s** test time (**43s** recipe wall time).
-- `rest`: **9,250 tests**, **24 expected skips**, **307.542s** test time (**346s** recipe wall time). Seven skips require real Discord bot tokens; seventeen require PostgreSQL row locks unavailable on SQLite. Both groups passed; total recipe wall time was **392s**.
-- Explicit WebSocket ownership/isolation, Redis ownership, architecture and Celery-settings checks: **106 tests**, no skips, **159.456s**. `manage.py check` reported no issues.
-- `just docs::build` passed; `just ci::changelog-check` passed its **111 tests**. Applicable pre-commit formatting, import/annotation, whitespace and structured-logging taxonomy hooks passed without modifying files.
-- Whole-diff review found only intentional retired-path architecture declarations, with no sensitive-content additions, attribution, runtime fixes, registration changes, duplicate executors, deleted regression scenarios or model/migration changes. No frontend changes require demos.
+Run the existing connection-cleanup, cancellation, per-loop lock and consumer-ordering regressions after the move. Check old dotted import paths, including settings strings and patch targets, after integrating main. This utility-only move adds no migrations; a populated-database backup should have an empty migration plan and retain its data when migrated.
 
 ### Guard fields for utility targets
 
