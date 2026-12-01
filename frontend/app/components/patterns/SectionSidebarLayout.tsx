@@ -4,6 +4,7 @@ import * as React from 'react';
 import {
   FormTabsList,
   InvalidDot,
+  SectionStatusMark,
   type FormTabItem,
 } from '~/components/patterns/FormTabsList';
 import { Button } from '~/components/ui/button';
@@ -660,7 +661,15 @@ export function useSectionSidebarLayout<V extends string>({
                                   <span className="min-w-0 flex-1 truncate">
                                     {s.label}
                                   </span>
-                                  {s.invalid && <InvalidDot />}
+                                  {s.status ? (
+                                    <SectionStatusMark
+                                      status={s.status}
+                                      invalid={s.invalid}
+                                      testId={`${testIdPrefix}-tab-${s.value}-status`}
+                                    />
+                                  ) : (
+                                    s.invalid && <InvalidDot />
+                                  )}
                                 </SidebarMenuButton>
                               </TabsPrimitive.Trigger>
                             </SidebarMenuItem>

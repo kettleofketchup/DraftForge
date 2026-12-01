@@ -1,4 +1,6 @@
+import { Lock } from 'lucide-react';
 import * as React from 'react';
+import { Badge } from '~/components/ui/badge';
 import { TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { cn } from '~/lib/utils';
 
@@ -8,6 +10,14 @@ export interface FormTabItem {
   icon?: React.ComponentType<{ className?: string }>;
   /** Marks a tab holding a field with a validation error. */
   invalid?: boolean;
+  status?: SectionStatus;
+}
+
+export type SectionStatusTone = 'on' | 'off' | 'locked' | 'warning' | 'error';
+
+export interface SectionStatus {
+  tone: SectionStatusTone;
+  label: string;
 }
 
 interface FormTabsListProps {
@@ -82,7 +92,7 @@ export function FormTabsList({
         className,
       )}
     >
-      {tabs.map(({ value, label, icon: Icon, invalid }) => (
+      {tabs.map(({ value, label, icon: Icon, invalid, status }) => (
         <TabsTrigger
           key={value}
           value={value}
@@ -92,7 +102,16 @@ export function FormTabsList({
         >
           {Icon && <Icon className="h-4 w-4" />}
           {label}
-          {invalid && <InvalidDot />}
+          {status ? (
+            <SectionStatusMark
+              status={status}
+              invalid={invalid}
+              compact
+              testId={`${testIdPrefix}-tab-${value}-status`}
+            />
+          ) : (
+            invalid && <InvalidDot />
+          )}
         </TabsTrigger>
       ))}
     </TabsList>
@@ -106,5 +125,72 @@ export function InvalidDot({ className }: { className?: string }) {
       role="img"
       className={cn('size-2 shrink-0 rounded-full bg-destructive', className)}
     />
+  );
+}
+
+const STATUS_BADGE: Record<SectionStatusTone, string> = {
+  on: 'border-success/40 bg-success/10 text-success',
+  off: 'border-border bg-transparent text-muted-foreground',
+  locked: 'border-border bg-transparent text-muted-foreground',
+  warning: 'border-warning/40 bg-warning/10 text-warning',
+  error: 'border-destructive/40 bg-destructive/10 text-destructive',
+};
+
+const STATUS_DOT: Record<SectionStatusTone, string> = {
+  on: 'bg-success',
+  off: 'bg-muted-foreground',
+  locked: 'bg-muted-foreground',
+  warning: 'bg-warning',
+  error: 'bg-destructive',
+};
+
+/**
+ * A section's state: a text badge, or in `compact` a dot with a screen-reader
+ * label. When `invalid`, the error dot takes the status dot's place.
+ */
+export function SectionStatusMark({
+  status,
+  invalid,
+  compact,
+  testId,
+}: {
+  status: SectionStatus;
+  invalid?: boolean;
+  compact?: boolean;
+  testId: string;
+}): React.ReactElement {
+  if (compact) {
+    return (
+      <span
+        data-testid={testId}
+        data-status={status.tone}
+        className="inline-flex shrink-0 items-center"
+      >
+        {invalid ? (
+          <InvalidDot />
+        ) : (
+          <span
+            data-status-dot
+            aria-hidden="true"
+            className={cn('size-2 rounded-full', STATUS_DOT[status.tone])}
+          />
+        )}
+        <span className="sr-only">{status.label}</span>
+      </span>
+    );
+  }
+  return (
+    <>
+      <Badge
+        variant="outline"
+        data-testid={testId}
+        data-status={status.tone}
+        className={STATUS_BADGE[status.tone]}
+      >
+        {status.tone === 'locked' && <Lock aria-hidden="true" />}
+        {status.label}
+      </Badge>
+      {invalid && <InvalidDot />}
+    </>
   );
 }

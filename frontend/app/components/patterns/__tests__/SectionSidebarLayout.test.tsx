@@ -279,6 +279,47 @@ describe('useSectionSidebarLayout', () => {
     expect(field.value).toBe('kept');
   });
 
+  it.each([
+    ['on', 'On'],
+    ['off', 'Off'],
+    ['locked', 'Locked'],
+    ['warning', 'No key'],
+    ['error', 'Failed'],
+  ] as const)(
+    'renders semantic status and accessible label in both navigations (%s)',
+    (tone, label) => {
+      renderLayout<Value>({
+        sections: [{ ...sections[0], status: { tone, label } }, sections[1]],
+      });
+      const desktop = screen.getByTestId('fixture-tab-general-status');
+      expect(desktop.getAttribute('data-status')).toBe(tone);
+      expect(desktop.querySelector('[data-status-dot]')).toBeNull();
+      expect(desktop.textContent).toContain(label);
+      expect(screen.getByTestId('fixture-tab-general').contains(desktop)).toBe(
+        true,
+      );
+      expect(screen.queryByTestId('fixture-tab-details-status')).toBeNull();
+
+      setMobile(true);
+      const compact = screen.getByTestId('fixture-tab-general-status');
+      expect(compact.getAttribute('data-status')).toBe(tone);
+      expect(compact.querySelector('[data-status-dot]')).toBeTruthy();
+      expect(compact.textContent).toContain(label);
+    },
+  );
+
+  it('validation keeps the sidebar status label with one error indicator', () => {
+    renderLayout<Value>({
+      sections: [
+        { ...sections[0], status: { tone: 'on', label: 'On' }, invalid: true },
+        sections[1],
+      ],
+    });
+    const tab = screen.getByTestId('fixture-tab-general');
+    expect(tab.textContent).toContain('On');
+    expect(tab.querySelectorAll('[aria-label="Has errors"]')).toHaveLength(1);
+  });
+
   it('renders a controlled section with existing group and test-id contracts', () => {
     const onValueChange = vi.fn();
     render(
