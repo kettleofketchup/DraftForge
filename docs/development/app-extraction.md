@@ -492,7 +492,16 @@ The follow-up was checked against fetched `origin/main` at `f76e7670d742499b9d4f
 - Container `manage.py check` reported no issues; `makemigrations --check --dry-run` reported no changes.
 - SQLite's backup API copied this worktree's populated test database read-only into a temporary database (204 migration records). On that copy, `migrate --plan` reported no planned operations, `migrate --noinput` applied none, and `migrate --check` passed. All **343 users** remained before and after. The source was not overwritten, and the temporary copy was removed.
 
-The comprehensive backend and publication-readiness gates are separate from this focused integration check.
+#### Final backend and readiness verification
+
+The final gate on `7b0ff5ca26de26f3a271a1e190770f485e501494`, integrated with the main revision above, ran `just test::backend::all` sequentially in slot 5:
+
+- `makemigrations --check --dry-run`: no changes, **3s**.
+- `app`: **407 tests**, no skips, **16.452s** test time (**43s** recipe wall time).
+- `rest`: **9,250 tests**, **24 expected skips**, **307.542s** test time (**346s** recipe wall time). Seven skips require real Discord bot tokens; seventeen require PostgreSQL row locks unavailable on SQLite. Both groups passed; total recipe wall time was **392s**.
+- Explicit WebSocket ownership/isolation, Redis ownership, architecture and Celery-settings checks: **106 tests**, no skips, **159.456s**. `manage.py check` reported no issues.
+- `just docs::build` passed; `just ci::changelog-check` passed its **111 tests**. Applicable pre-commit formatting, import/annotation, whitespace and structured-logging taxonomy hooks passed without modifying files.
+- Whole-diff review found only intentional retired-path architecture declarations, with no sensitive-content additions, attribution, runtime fixes, registration changes, duplicate executors, deleted regression scenarios or model/migration changes. No frontend changes require demos.
 
 ### Guard fields for utility targets
 
