@@ -65,6 +65,7 @@ from org.api_connections.schemas import (
     validate_connection_config,
 )
 from org.api_connections.serializers import ConnectionSerializer
+from org.api_connections.survey_capability import survey_export_available
 from org.api_tokens.operations import entitlements_for
 from org.feature_errors import require_feature, require_org_admin
 from org.feature_keys import FeatureKey
@@ -150,6 +151,8 @@ def _check_patch(connection: OrgApiConnection, patch: dict[str, Any]) -> None:
     raw = {field: getattr(connection, field) for field in CONFIG_FIELDS}
     raw.update({key: value for key, value in patch.items() if key in CONFIG_FIELDS})
     config = validate_connection_config(raw)
+    if config.survey_push_enabled and not survey_export_available():
+        raise ConnectionConfigError("survey_writeback_unavailable")
     if config.promotion_push_enabled and not connection.promotion_push_enabled:
         if (
             connection.pk is None
@@ -184,6 +187,7 @@ def _check_patch(connection: OrgApiConnection, patch: dict[str, Any]) -> None:
         config.mmr_push_enabled
         or config.mmr_pull_enabled
         or config.promotion_push_enabled
+        or config.survey_push_enabled
     ):
         if not patch.get("outbound_credential") and (
             not connection.outbound_credential_ciphertext
@@ -257,6 +261,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
         "mmr_push_enabled",
         "mmr_pull_enabled",
         "promotion_push_enabled",
+        "survey_push_enabled",
     }
     disable_only = (
         type(request.data) is dict
@@ -281,6 +286,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
                 if current.archived_at is None:
                     current.archived_at = timezone.now()
                     current.enabled = current.inbound_enabled = False
+                    current.survey_push_enabled = False
                     current.mmr_push_enabled = current.mmr_pull_enabled = (
                         current.promotion_push_enabled
                     ) = False
@@ -327,6 +333,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
                         "mmr_push_enabled",
                         "mmr_pull_enabled",
                         "promotion_push_enabled",
+                        "survey_push_enabled",
                     )
                     if field in patch and patch[field] != getattr(current, field)
                 }

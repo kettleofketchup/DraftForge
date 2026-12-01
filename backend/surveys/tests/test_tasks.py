@@ -2,16 +2,29 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.test import SimpleTestCase
 
+from surveys import internal_client
 from surveys.internal_schemas import SurveyDMPlan
 from surveys.tasks import dispatch_due_surveys
 
 
 class SurveyTaskTests(SimpleTestCase):
+    def test_export_http_timeout_covers_twenty_bounded_requests(self) -> None:
+        response = SimpleNamespace(status_code=200, json=lambda: {"dispatched": 2})
+        with patch.object(
+            internal_client.transport, "post", return_value=response
+        ) as post:
+            self.assertEqual(internal_client.dispatch_exports(), 2)
+        self.assertGreaterEqual(post.call_args.kwargs.get("timeout", 30), 300)
+        self.assertEqual(
+            post.call_args.args, ("/surveys/export-dispatch/", {"limit": 20})
+        )
+
     def plan(self) -> SurveyDMPlan:
         invitation_id = uuid4()
         return SurveyDMPlan(
@@ -79,6 +92,12 @@ plan = SurveyDMPlan(survey_id=uuid4(), idempotency_key="survey-test", recipient_
 with patch("surveys.internal_client.reconcile", return_value=True), patch("surveys.internal_client.plan_dms", return_value=(plan,)), patch("surveys.internal_client.authorize_dm", return_value=True), patch("surveys.internal_client.finalize_dm", return_value="skipped"), patch("discordbot.dm.claim_dm", return_value=ClaimResult(id=1, granted=True, status=DMStatus.SKIPPED_NO_DISCORD, attempts=1, created=True)):
     assert dispatch_due_surveys() == {"planned": 1, "skipped": 1}
 assert all(db["ENGINE"] == "django.db.backends.dummy" for db in settings.DATABASES.values())
+from surveys.tasks import dispatch_due_exports
+with patch("surveys.internal_client.dispatch_exports", return_value=3):
+    assert dispatch_due_exports() == {"dispatched": 3}
+assert app.conf.beat_schedule["dispatch-due-survey-exports"]["schedule"] == 60.0
+assert normal_app.conf.beat_schedule["dispatch-due-survey-exports"]["schedule"] == 60.0
+assert "surveys.delivery.export" not in sys.modules
 assert "surveys.delivery.dm" not in sys.modules
 assert "surveys.services.scheduler" not in sys.modules
 assert "discordbot.dm_ledger" not in sys.modules

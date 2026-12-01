@@ -34,6 +34,10 @@ def init_worker_telemetry(**kwargs: object) -> None:
 
 
 _beat_schedule = {
+    "dispatch-due-survey-exports": {
+        "task": "surveys.tasks.dispatch_due_exports",
+        "schedule": 60.0,
+    },
     "dispatch-due-surveys": {
         "task": "surveys.tasks.dispatch_due_surveys",
         "schedule": 60.0,

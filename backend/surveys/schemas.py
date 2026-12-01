@@ -100,7 +100,7 @@ class SurveyDestination(SurveySchema):
         if canonical_origin(self.origin) != self.origin:
             raise ValueError("canonical_origin_required")
         if not re.fullmatch(
-            r"/(?:[A-Za-z0-9_-]+/)+", self.path
+            r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+/?", self.path
         ) or self.remote_organization_id not in self.path.split("/"):
             raise ValueError("normalized_org_bound_path_required")
         return self

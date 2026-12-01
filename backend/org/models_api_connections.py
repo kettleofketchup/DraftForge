@@ -60,6 +60,8 @@ class OrgApiConnection(models.Model):
     mmr_push_enabled = models.BooleanField(default=False)
     mmr_pull_enabled = models.BooleanField(default=False)
     promotion_push_enabled = models.BooleanField(default=False)
+    survey_push_enabled = models.BooleanField(default=False)
+    survey_push_config = models.JSONField(default=dict, blank=True)
     operations = models.JSONField(default=list, blank=True)
     config_version = models.PositiveBigIntegerField(default=1)
     key_version = models.PositiveBigIntegerField(default=1)

@@ -40,7 +40,9 @@ def queue_response_export(*, response_id: UUID, connection_id: int) -> UUID:
         mode="json"
     )
     payload_hash = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode()
     ).hexdigest()
     SurveyExport.objects.create(
         response=response,

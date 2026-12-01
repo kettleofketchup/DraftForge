@@ -1,10 +1,14 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import StrictBool, StrictInt, StrictStr
+from pydantic import Field, StrictBool, StrictInt, StrictStr
 
 from surveys.schemas import AnswerBody, QuestionnaireBody, SurveySchema
+
+
+class ResumeSurveyExportBody(SurveySchema):
+    expected_config_version: Annotated[StrictInt, Field(ge=1)]
 
 
 class DraftRequest(AnswerBody):
