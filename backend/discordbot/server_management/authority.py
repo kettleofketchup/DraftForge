@@ -33,14 +33,8 @@ class GuildReadError(Exception):
         self.retry_after: int | None = retry_after
 
 
-class _LiveReader(SnapshotReader):
-    def _refresh_allowed(self, guild_id: str, refresh: bool) -> bool:
-        return True
-
-
 def _read_guild_snap(guild_id: str, refresh: bool, *, live: bool = False) -> GuildSnap:
-    reader_type = _LiveReader if live else SnapshotReader
-    reader = reader_type(source_for(guild_id))
+    reader = SnapshotReader(source_for(guild_id), live=live)
     bundle = reader.guild_bundle(guild_id, refresh)
     if bundle.error is not None or bundle.guild is None:
         raise GuildReadError(bundle.error or "malformed_snapshot", bundle.retry_after)
@@ -69,7 +63,7 @@ def read_guild_snap(guild_id: str, *, refresh: bool = False) -> GuildSnap:
 
 
 def read_live_guild_snap(guild_id: str) -> GuildSnap:
-    return _read_guild_snap(guild_id, True, live=True)
+    return _read_guild_snap(guild_id, False, live=True)
 
 
 def _guild(snap: GuildSnap) -> perm.GuildSnap:
