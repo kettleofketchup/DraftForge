@@ -5,10 +5,10 @@ from django.db import transaction
 from django.db.models import F
 
 from app.models import CustomUser
-from org.models import Organization
+from org.models import Organization, OrgApiConnection
 from org.permissions import has_org_admin_access
 from surveys.models import EventSurvey, SurveyRevision, SurveyTemplate
-from surveys.schemas import Audience, QuestionnaireBody, SurveyTiming
+from surveys.schemas import Audience, QuestionnaireBody, SurveyDestination, SurveyTiming
 from surveys.types import SurveyConflict
 
 
@@ -47,6 +47,8 @@ def publish_template(
     timing: SurveyTiming,
     template_id: UUID | None = None,
     semantic_change_ids: set[UUID] | None = None,
+    export_binding: tuple[OrgApiConnection | None, SurveyDestination | None]
+    | None = None,
 ) -> SurveyTemplate:
     if audience not in {"attendees", "staff", "both"}:
         raise ValueError("invalid_audience")
@@ -79,6 +81,11 @@ def publish_template(
     template.current_revision = revision
     template.audience = audience
     template.timing = timing.model_dump()
+    if export_binding is not None:
+        template.export_connection, destination = export_binding
+        template.export_destination = (
+            destination.model_dump(mode="json") if destination is not None else {}
+        )
     template.save()
     return template
 

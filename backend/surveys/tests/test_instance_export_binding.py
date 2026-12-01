@@ -1,4 +1,6 @@
 from typing import Any
+from unittest.mock import patch
+from uuid import uuid4
 
 from django.test import TestCase
 from django.utils import timezone
@@ -8,7 +10,14 @@ from app.models import CustomUser
 from events.constants import EventState
 from events.models import Event
 from org.models import Organization, OrgApiConnection
-from surveys.models import EventSurvey, SurveyExport, SurveyInvitation, SurveyResponse
+from surveys.models import (
+    EventSurvey,
+    SurveyExport,
+    SurveyInvitation,
+    SurveyResponse,
+    SurveyRevision,
+    SurveyTemplate,
+)
 from surveys.services.lifecycle import reconcile_event
 from surveys.tests.test_templates import body_data
 
@@ -148,6 +157,116 @@ class InstanceExportBindingTests(TestCase):
         self.assert_export(
             response, self.connection_b, "https://receiver-b.example:443"
         )
+
+    def assert_publication_after_origin_drift(
+        self, connection: OrgApiConnection | None
+    ) -> None:
+        existing = self.materialize()
+        original_revision = existing.current_revision_id
+        original_destination = existing.export_destination.copy()
+        self.connection_a.outbound_base_url = "https://changed.example"
+        self.connection_a.config_version += 1
+        self.connection_a.save()
+
+        with patch("surveys.delivery.export.request_bytes") as transport:
+            self.publish(connection)
+            self.assertFalse(SurveyExport.objects.exists())
+            existing.refresh_from_db()
+            self.assertEqual(existing.current_revision_id, original_revision)
+            self.assertEqual(existing.export_connection_id, self.connection_a.pk)
+            self.assertEqual(existing.export_destination, original_destination)
+            future = self.materialize()
+            self.assertEqual(
+                future.export_connection_id, connection.pk if connection else None
+            )
+            response = self.submit(existing, configured=True)
+            export = self.assert_export(
+                response, self.connection_a, "https://receiver-a.example:443"
+            )
+            self.assertEqual(export.last_reason, "destination_changed")
+            self.assertIsNone(export.due_at)
+            self.assertEqual(export.attempts, 0)
+            response = self.submit(future, configured=connection is not None)
+            if connection is None:
+                self.assertFalse(
+                    SurveyExport.objects.filter(response=response).exists()
+                )
+            else:
+                self.assert_export(
+                    response, connection, "https://receiver-b.example:443"
+                )
+            transport.assert_not_called()
+
+    def test_replacing_binding_after_origin_drift_preserves_instance_snapshot(
+        self,
+    ) -> None:
+        self.assert_publication_after_origin_drift(self.connection_b)
+
+    def test_removing_binding_after_origin_drift_preserves_instance_snapshot(
+        self,
+    ) -> None:
+        self.assert_publication_after_origin_drift(None)
+
+    def test_rejected_binding_publications_preserve_template_and_revisions(
+        self,
+    ) -> None:
+        foreign_org = Organization.objects.create(name="Foreign org", owner=self.actor)
+        foreign = OrgApiConnection.objects.create(
+            organization=foreign_org,
+            name="Foreign receiver",
+            outbound_base_url="https://foreign.example",
+        )
+        invalid = OrgApiConnection.objects.create(
+            organization=self.org, name="Missing origin"
+        )
+        malformed = OrgApiConnection.objects.create(
+            organization=self.org,
+            name="Malformed destination",
+            outbound_base_url="https://receiver.example",
+            survey_push_config={"path": "/api/{org_id}/../other"},
+        )
+        original = SurveyTemplate.objects.get(pk=self.template["id"])
+        revision_count = SurveyRevision.objects.count()
+        body = self.configuration | {"expected_version": self.template["version"]}
+        cases = (
+            (self.admin, {"export_connection_id": foreign.pk}, 400),
+            (self.admin, {"export_connection_id": invalid.pk}, 400),
+            (self.admin, {"export_connection_id": malformed.pk}, 400),
+            (
+                self.admin,
+                {"export_connection_id": self.connection_b.pk, "expected_version": 999},
+                409,
+            ),
+            (
+                self.admin,
+                {
+                    "export_connection_id": self.connection_b.pk,
+                    "semantic_change_ids": [str(uuid4())],
+                },
+                400,
+            ),
+            (self.actor, {"export_connection_id": self.connection_b.pk}, 404),
+        )
+        for actor, changes, status in cases:
+            with self.subTest(changes=changes, actor=actor.pk):
+                self.client.force_authenticate(actor)
+                response = self.client.put(
+                    f"{self.url}{self.template['id']}/", body | changes, format="json"
+                )
+                self.assertEqual(response.status_code, status)
+                current = SurveyTemplate.objects.get(pk=original.pk)
+                self.assertEqual(current.version, original.version)
+                self.assertEqual(
+                    current.current_revision_id, original.current_revision_id
+                )
+                self.assertEqual(
+                    current.export_connection_id, original.export_connection_id
+                )
+                self.assertEqual(
+                    current.export_destination, original.export_destination
+                )
+                self.assertEqual(SurveyRevision.objects.count(), revision_count)
+                self.assertFalse(SurveyExport.objects.exists())
 
     def test_origin_drift_retains_original_intent_after_future_republication(
         self,

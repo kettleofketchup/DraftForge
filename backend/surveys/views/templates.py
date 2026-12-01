@@ -35,19 +35,8 @@ def publish(
             ).update(version=F("version"))
             if updated != 1:
                 raise SurveyConflict("template_changed")
-        template = publish_template(
-            organization_id=org_id,
-            actor=request.user,
-            body=payload.questionnaire,
-            audience=payload.audience,
-            timing=payload.timing,
-            template_id=template_id,
-            semantic_change_ids=payload.semantic_change_ids,
-        )
-        template.enabled = payload.enabled
-        template.default_selected = payload.default_selected
-        template.export_connection_id = payload.export_connection_id
-        template.export_destination = {}
+        connection = None
+        destination = None
         if payload.export_connection_id is not None:
             connection = OrgApiConnection.objects.filter(
                 pk=payload.export_connection_id,
@@ -58,11 +47,23 @@ def publish(
                 raise ValueError("invalid_connection")
             config = SurveyPushConfig.model_validate(connection.survey_push_config)
             remote_org = config.remote_organization_id or str(org_id)
-            template.export_destination = SurveyDestination(
+            destination = SurveyDestination(
                 origin=canonical_origin(connection.outbound_base_url),
                 path=config.path.replace("{org_id}", remote_org),
                 remote_organization_id=remote_org,
-            ).model_dump(mode="json")
+            )
+        template = publish_template(
+            organization_id=org_id,
+            actor=request.user,
+            body=payload.questionnaire,
+            audience=payload.audience,
+            timing=payload.timing,
+            template_id=template_id,
+            semantic_change_ids=payload.semantic_change_ids,
+            export_binding=(connection, destination),
+        )
+        template.enabled = payload.enabled
+        template.default_selected = payload.default_selected
         template.save()
         return template
 
