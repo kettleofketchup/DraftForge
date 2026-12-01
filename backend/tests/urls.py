@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from .test_auth import (
     bulk_rsvp_for_event,
@@ -88,6 +88,7 @@ from .test_steam import create_test_match
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("discord-server-management/", include("tests.test_discord_server_management")),
     path(
         "login-admin/",
         login_admin,
