@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
 from app.models import CustomUser
+from discordbot.server_management.hooks import management_state
 from league.models import League
 from org.features import FeatureKey, active_features
 from org.membership import member_access
@@ -78,11 +79,12 @@ def _feature_access(
 
 def _org_viewer_access(
     user: CustomUser | AnonymousUser, data: Any
-) -> dict[str, list[str] | bool | int | None]:
+) -> dict[str, list[str] | bool | int | str | None]:
     can_view = can_view_org_members_from_payload(user, data)
     return {
         **member_access(user, can_view),
         **_feature_access(user, data, can_view),
+        "discord_management_state": management_state(data["pk"]),
     }
 
 

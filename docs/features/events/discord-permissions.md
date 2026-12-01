@@ -165,3 +165,42 @@ Organization previews require organization staff access. Saved event checks and 
 | POST | `/api/events/{id}/permission-checks/` | Draft checks for an existing event; only server-held references establish ownership. |
 
 POST requests contain `checks` and optional `refresh`; each check has a unique key, action, optional channel ID and role IDs, and optional RSVP flag. Clients cannot assert a guild, message ownership or scheduled-event ownership. Diagnostic errors never prevent a configuration save.
+
+
+## Backend roster synchronization lifecycle
+
+Server management now has backend persistence and a role-sync worker. Configuration
+is disabled by default. There is no server-management settings UI or public
+configuration API in this slice; the registered Django admin pages are read-only.
+Operator fixtures or backend provisioning must supply configuration explicitly.
+Installing the management tier records a verified guild and actor but never enables
+sync by itself. The optional dedicated bot OAuth secret and matching-application
+credential checks described in the API guide still apply.
+
+When enabled, the worker reconciles roster role assignments and selected category
+permission overwrites. It respects bot hierarchy, configured permission masks and
+excluded channels. It never grants server-wide Administrator permissions. A created
+role's unexpected server-wide bits are cleared before adding holders; an adopted
+role with such bits is blocked instead of changed. Read failures do not become
+empty desired rosters.
+
+Admin/staff membership changes, ownership changes, account relinks, deactivation,
+deletion and account merges request reconciliation after the database transaction
+commits. While enabled or revoking, admin-team writes require an organization
+roster admin or owner; site-admin status alone cannot add privileged roster members.
+Organization responses include `discord_management_state` for consumers.
+
+Changing or clearing the configured server invalidates management verification and
+disables it. A successful base-tier install can switch servers, but management-tier
+upgrades remain locked to the configured server. Only a current roster admin/owner
+can verify management, including when reauthorizing through the base tier.
+
+Switch/reset and organization deletion preserve detached revocation records so old
+roles can be cleaned up even after the organization disappears. Revocation removes
+holders and overwrites, deletes only roles created by the application, and records
+blocked or incomplete work for retry. A zero-holder count alone does not hide an
+overwrite-removal failure. Managed-channel records are reserved for later channel
+capabilities; this slice adds no channel creation, occupancy, movement or cleanup
+endpoints or schedules.
+
+See the [internal sync API](../../api/endpoints.md#internal-discord-role-sync).

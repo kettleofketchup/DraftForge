@@ -1,4 +1,5 @@
 from contextlib import AbstractContextManager
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -6,11 +7,13 @@ from urllib.parse import parse_qs, urlparse
 from django.core import signing
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from discordbot.install_schemas import DiscordBotStatus, DiscordInstallLink
+from discordbot.models import DiscordServerManagement
 from discordbot.permissions.flags import BIT
 from discordbot.permissions.flags import PermissionFlag as F
 from discordbot.permissions.reader import snapshot_key, token_fingerprint
@@ -18,7 +21,7 @@ from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
 from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
 from discordbot.services.install import STATE_SALT
 from discordbot.services.users import bot_access_cache_key
-from org.models import Organization
+from org.models import Organization, OrgLog
 
 GUILD = "123456789012345678"
 OTHER_GUILD = "876543210987654321"
@@ -392,6 +395,115 @@ class DiscordInstallTierTest(TestCase):
     def _query(self, response: Any) -> dict[str, list[str]]:
         self.assertEqual(response.status_code, 302)
         return parse_qs(urlparse(response["Location"]).query)
+
+    def _bound_row(self, guild_id: str = GUILD) -> DiscordServerManagement:
+        Organization.objects.filter(pk=self.org.pk).update(discord_server_id=guild_id)
+        return DiscordServerManagement.objects.create(
+            organization=self.org,
+            state=DiscordServerManagement.State.ENABLED,
+            guild_id=guild_id,
+            verified_at=timezone.now() - timedelta(days=3),
+            verified_by=self.owner,
+            admin_role_id="400000000000000001",
+            admin_role_origin=DiscordServerManagement.Origin.CREATED,
+        )
+
+    def _logs(self, action: str) -> int:
+        return (
+            OrgLog.objects.nocache()
+            .filter(organization=self.org, action=action)
+            .count()
+        )
+
+    def test_management_callback_rechecks_roster_after_exchange(self) -> None:
+        def demote(*args: object) -> Ok[dict[str, Any]]:
+            self.org.admins.remove(self.admin)
+            return Ok({"guild": {"id": GUILD}})
+
+        with _discord(), patch(EXCHANGE, side_effect=demote):
+            response = self._callback(self.admin, guild_id=GUILD, code="c")
+        self.assertEqual(self._query(response)["reason"], ["forbidden"])
+        self.assertFalse(
+            DiscordServerManagement.objects.filter(organization=self.org).exists()
+        )
+
+    def test_management_callback_rechecks_server_after_exchange(self) -> None:
+        def switch_server(*args: object) -> Ok[dict[str, Any]]:
+            Organization.objects.filter(pk=self.org.pk).update(
+                discord_server_id=OTHER_GUILD
+            )
+            return Ok({"guild": {"id": GUILD}})
+
+        with _discord(), patch(EXCHANGE, side_effect=switch_server):
+            response = self._callback(self.admin, guild_id=GUILD, code="c")
+        self.assertEqual(self._query(response)["reason"], ["server_mismatch"])
+        self.assertFalse(
+            DiscordServerManagement.objects.filter(organization=self.org).exists()
+        )
+
+    def test_server_management_install_sets_verified_fields(self) -> None:
+        with _discord(), _exchange():
+            self._callback(self.admin, guild_id=GUILD, code="c")
+        row = DiscordServerManagement.objects.get(organization=self.org)
+        self.assertEqual(row.guild_id, GUILD)
+        self.assertIsNotNone(row.verified_at)
+        self.assertEqual(row.verified_by, self.admin)
+        self.assertEqual(row.state, DiscordServerManagement.State.DISABLED)
+        self.assertEqual(self._logs("discord_management_verified"), 1)
+        self.assertEqual(self._logs("discord_management_guild_switch"), 0)
+
+    def test_base_install_by_roster_admin_without_row_creates_none(self) -> None:
+        with _discord(), _exchange():
+            self._callback(self.admin, tier="base", guild_id=GUILD, code="c")
+        self.assertFalse(
+            DiscordServerManagement.objects.filter(organization=self.org).exists()
+        )
+
+    def test_base_install_by_non_roster_site_admin_same_guild_leaves_row_untouched(
+        self,
+    ) -> None:
+        row = self._bound_row()
+        with _discord(), _exchange():
+            response = self._callback(
+                self.site_admin, tier="base", guild_id=GUILD, code="c"
+            )
+        self.assertEqual(self._query(response)["discord"], ["connected"])
+        fresh = DiscordServerManagement.objects.get(pk=row.pk)
+        self.assertEqual(fresh.guild_id, GUILD)
+        self.assertEqual(fresh.verified_at, row.verified_at)
+        self.assertEqual(fresh.verified_by, self.owner)
+        self.assertEqual(fresh.state, DiscordServerManagement.State.ENABLED)
+        self.assertEqual(self._logs("discord_management_verified"), 0)
+
+    def test_base_install_by_non_roster_site_admin_new_guild_switches_row(
+        self,
+    ) -> None:
+        row = self._bound_row()
+        with _discord(), _exchange(OTHER_GUILD):
+            self._callback(self.site_admin, tier="base", guild_id=OTHER_GUILD, code="c")
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.discord_server_id, OTHER_GUILD)
+        fresh = DiscordServerManagement.objects.get(pk=row.pk)
+        self.assertIsNone(fresh.guild_id)
+        self.assertIsNone(fresh.verified_at)
+        self.assertEqual(fresh.state, DiscordServerManagement.State.DISABLED)
+        self.assertEqual(self._logs("discord_management_guild_switch"), 1)
+        self.assertEqual(self._logs("discord_management_verified"), 0)
+
+    def test_base_install_into_new_guild_while_enabled_runs_switch_once(self) -> None:
+        row = self._bound_row()
+        with _discord(), _exchange(OTHER_GUILD):
+            self._callback(self.admin, tier="base", guild_id=OTHER_GUILD, code="c")
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.discord_server_id, OTHER_GUILD)
+        fresh = DiscordServerManagement.objects.get(pk=row.pk)
+        self.assertEqual(fresh.guild_id, OTHER_GUILD)
+        self.assertEqual(fresh.verified_by, self.admin)
+        self.assertIsNotNone(fresh.verified_at)
+        self.assertEqual(fresh.state, DiscordServerManagement.State.DISABLED)
+        self.assertIsNone(fresh.admin_role_id)
+        self.assertEqual(self._logs("discord_management_guild_switch"), 1)
+        self.assertEqual(self._logs("discord_management_verified"), 1)
 
     def test_server_management_link_permissions(self) -> None:
         with _discord():
