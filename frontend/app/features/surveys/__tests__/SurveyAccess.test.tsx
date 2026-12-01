@@ -20,6 +20,9 @@ it('offers authentication returning to the same local invitation, without showin
     </MemoryRouter>,
   );
   expect(screen.queryByText('Private form')).toBeNull();
+  expect(
+    screen.getByTestId('survey-login').closest('[data-sentry-block]'),
+  ).toBeTruthy();
   expect(screen.getByTestId('survey-login').getAttribute('href')).toBe(
     '/login/discord/?next=%2Fsurveys%2Finvitation%3Ffrom%3Daccount',
   );
@@ -34,7 +37,9 @@ it('does not show private content while persisted identity is being verified', (
       <SurveyAccess>{() => <p>Private form</p>}</SurveyAccess>
     </MemoryRouter>,
   );
-  expect(screen.getByRole('status')).toBeTruthy();
+  expect(
+    screen.getByRole('status').closest('[data-sentry-block]'),
+  ).toBeTruthy();
   expect(screen.queryByText('Private form')).toBeNull();
 });
 it('remounts private child state when accounts change', () => {

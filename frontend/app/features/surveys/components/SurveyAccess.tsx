@@ -9,6 +9,18 @@ export function SurveyAccess({
 }: {
   children: (viewerPk: number) => ReactNode;
 }) {
+  return (
+    <div data-sentry-block>
+      <SurveyAccountAccess>{children}</SurveyAccountAccess>
+    </div>
+  );
+}
+
+function SurveyAccountAccess({
+  children,
+}: {
+  children: (viewerPk: number) => ReactNode;
+}) {
   const hasHydrated = useUserStore((state) => state.hasHydrated);
   const status = useUserStore((state) => state.currentUserStatus);
   const viewerPk = useUserStore((state) => state.currentUser?.pk);
