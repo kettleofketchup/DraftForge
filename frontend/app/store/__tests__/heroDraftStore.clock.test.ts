@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../../../../backend/draft/tests/fixtures/configuration_full_state.json';
 
 type Handler = (msg: unknown) => void;
 const handlers: Handler[] = [];
@@ -69,6 +70,8 @@ const heroDraft = {
   draft_teams: [team(1), team(2)],
   rounds: [],
   current_round: null,
+  draft_config: fixture.draft_config,
+  configuration_revision: 1,
   created_at: '2026-05-19T00:00:00Z',
   updated_at: '2026-05-19T00:00:00Z',
 };
@@ -130,11 +133,11 @@ describe('heroDraftStore clock offset (characterisation)', () => {
   it('initial_state server_time seeds the offset before the first tick', () => {
     handlers[0]({
       type: 'initial_state',
-      draft_state: heroDraft,
+      draft_state: { ...heroDraft, id: 1 },
       server_time: new Date(T0 + 4_000).toISOString(),
     });
     expect(useHeroDraftStore.getState().serverClockOffsetMs).toBe(4_000);
-    expect(useHeroDraftStore.getState().draft?.id).toBe(2);
+    expect(useHeroDraftStore.getState().draft?.id).toBe(1);
   });
 
   it('falls back to offset 0 on an unparseable server_time', () => {

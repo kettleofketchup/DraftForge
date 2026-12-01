@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  assertCurrentDraftResponse,
   createHeroDraft,
   getHeroDraft,
   resetDraft,
@@ -8,8 +9,8 @@ import {
   submitPick,
   triggerRoll,
   type CreateHeroDraftOptions,
+  type DraftTarget,
 } from '~/components/herodraft/api';
-import type { HeroDraft } from '~/components/herodraft/types';
 import { getLogger } from '~/lib/logger';
 
 const log = getLogger('useHeroDraft');
@@ -47,6 +48,7 @@ export function useSetReady() {
   return useMutation({
     mutationFn: setReady,
     onSuccess: (data) => {
+      assertCurrentDraftResponse(data);
       queryClient.setQueryData(['herodraft', data.id], data);
     },
   });
@@ -57,6 +59,7 @@ export function useTriggerRoll() {
   return useMutation({
     mutationFn: triggerRoll,
     onSuccess: (data) => {
+      assertCurrentDraftResponse(data);
       queryClient.setQueryData(['herodraft', data.id], data);
     },
   });
@@ -66,15 +69,16 @@ export function useSubmitChoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
-      draftId,
+      token,
       choiceType,
       value,
     }: {
-      draftId: number;
+      token: DraftTarget;
       choiceType: 'pick_order' | 'side';
       value: 'first' | 'second' | 'radiant' | 'dire';
-    }) => submitChoice(draftId, choiceType, value),
+    }) => submitChoice(token, choiceType, value),
     onSuccess: (data) => {
+      assertCurrentDraftResponse(data);
       queryClient.setQueryData(['herodraft', data.id], data);
     },
   });
@@ -83,9 +87,10 @@ export function useSubmitChoice() {
 export function useSubmitPick() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ draftId, heroId }: { draftId: number; heroId: number }) =>
-      submitPick(draftId, heroId),
+    mutationFn: ({ token, heroId }: { token: DraftTarget; heroId: number }) =>
+      submitPick(token, heroId),
     onSuccess: (data) => {
+      assertCurrentDraftResponse(data);
       queryClient.setQueryData(['herodraft', data.id], data);
     },
   });
@@ -94,18 +99,11 @@ export function useSubmitPick() {
 export function useResetHeroDraft() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (draftId: number) => resetDraft(draftId),
+    mutationFn: (target: DraftTarget) => resetDraft(target),
     onSuccess: (data) => {
+      assertCurrentDraftResponse(data);
       queryClient.setQueryData(['herodraft', data.id], data);
       log.debug('Reset hero draft', data.id);
     },
   });
-}
-
-// Helper to update draft state from WebSocket events
-export function useUpdateHeroDraftFromWebSocket() {
-  const queryClient = useQueryClient();
-  return (draft: HeroDraft) => {
-    queryClient.setQueryData(['herodraft', draft.id], draft);
-  };
 }

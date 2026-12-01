@@ -10,7 +10,19 @@ import {
   type ChatState,
 } from '~/components/herodraft/chat/chatState';
 import { parseChatInput } from '~/components/herodraft/chat/parseChatInput';
-import { HeroDraftWebSocketMessageSchema } from '~/components/herodraft/schemas';
+import {
+  evaluateCompatibility,
+  type CompatibilityResult,
+} from '~/components/herodraft/configuration/compatibility';
+import { canonicalJSON } from '~/components/herodraft/configuration/digest';
+import {
+  sameDispatchToken,
+  type DraftDispatchToken,
+} from '~/components/herodraft/configuration/tokens';
+import {
+  HeroDraftSchema,
+  HeroDraftWebSocketMessageSchema,
+} from '~/components/herodraft/schemas';
 import type {
   DraftTeam,
   HeroDraft,
@@ -60,6 +72,17 @@ interface HeroDraftState {
   reconnectAttempts: number;
   wasKicked: boolean;
 
+  compatibility: CompatibilityResult;
+  connectionGeneration: number;
+  acceptanceGeneration: number;
+  recoveryRequested: boolean;
+  acceptDraftState: (raw: unknown, event?: HeroDraftEvent) => boolean;
+  /** Checks a REST mutation response against the accepted identity without replacing WS-owned state. */
+  confirmResponseState: (draft: HeroDraft) => boolean;
+  revokeAcceptance: (reason: string) => void;
+  captureDispatchToken: () => DraftDispatchToken | null;
+  isDispatchTokenCurrent: (token: DraftDispatchToken) => boolean;
+  consumeLastEvent: (generation: number) => HeroDraftEvent | null;
   draft: HeroDraft | null;
   tick: HeroDraftTick | null;
   // Server minus local clock; 0 until the first tick. Used for outbound timestamps.
@@ -88,9 +111,17 @@ interface HeroDraftState {
   stopHeartbeat: () => void;
   setSelectedHeroId: (heroId: number | null) => void;
   setSearchQuery: (query: string) => void;
-  sendChat: (raw: string) => string | null;
-  suggestHero: (kind: HeroSuggestionKind, heroId: number) => string | null;
-  unsuggestHero: (kind: HeroSuggestionKind, heroId: number) => string | null;
+  sendChat: (raw: string, token?: DraftDispatchToken) => string | null;
+  suggestHero: (
+    kind: HeroSuggestionKind,
+    heroId: number,
+    token?: DraftDispatchToken,
+  ) => string | null;
+  unsuggestHero: (
+    kind: HeroSuggestionKind,
+    heroId: number,
+    token?: DraftDispatchToken,
+  ) => string | null;
   setChatPanelOpen: (open: boolean) => void;
   setChatPanelInset: (px: number) => void;
   clearChatError: () => void;
@@ -107,6 +138,13 @@ const initialState = {
   error: null,
   reconnectAttempts: 0,
   wasKicked: false,
+  compatibility: {
+    status: 'unsupported',
+    reason: 'awaiting_state',
+  } as CompatibilityResult,
+  connectionGeneration: 0,
+  acceptanceGeneration: 0,
+  recoveryRequested: false,
   draft: null,
   tick: null,
   serverClockOffsetMs: 0,
@@ -126,6 +164,110 @@ const initialState = {
 
 export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
   ...initialState,
+
+  revokeAcceptance: (reason) =>
+    set((state) => ({
+      compatibility: { status: 'unsupported', reason },
+      acceptanceGeneration: state.acceptanceGeneration + 1,
+      draft: null,
+      tick: null,
+      selectedHeroId: null,
+      searchQuery: '',
+      lastEvent: null,
+    })),
+
+  acceptDraftState: (raw, event) => {
+    const current = get();
+    const parsed = HeroDraftSchema.safeParse(raw);
+    if (!parsed.success) {
+      log.error('herodraft_state_contract_defect', {
+        draft_id: current._currentDraftId,
+      });
+      current.revokeAcceptance('invalid_full_state');
+      set({ recoveryRequested: true });
+      return false;
+    }
+    const draft = parsed.data;
+    const result = evaluateCompatibility(
+      draft.draft_config,
+      draft.configuration_revision,
+      current._currentDraftId ?? 0,
+      draft.id,
+    );
+    if (result.status !== 'supported') {
+      current.revokeAcceptance(result.reason);
+      set({ recoveryRequested: true });
+      return false;
+    }
+    const changed =
+      current.compatibility.status !== 'supported' ||
+      canonicalJSON(current.compatibility.config) !==
+        canonicalJSON(result.config) ||
+      current.draft?.configuration_revision !== draft.configuration_revision;
+    ingestDraftUsers(draft);
+    set({
+      draft,
+      compatibility: result,
+      acceptanceGeneration: current.acceptanceGeneration + (changed ? 1 : 0),
+      recoveryRequested: false,
+      ...(changed
+        ? { selectedHeroId: null, searchQuery: '', lastEvent: null }
+        : {}),
+      ...(event ? { lastEvent: event } : {}),
+    });
+    return true;
+  },
+
+  confirmResponseState: (draft) => {
+    const current = get();
+    const result = evaluateCompatibility(
+      draft.draft_config,
+      draft.configuration_revision,
+      current._currentDraftId ?? 0,
+      draft.id,
+    );
+    if (
+      result.status === 'supported' &&
+      current.compatibility.status === 'supported' &&
+      canonicalJSON(current.compatibility.config) ===
+        canonicalJSON(result.config) &&
+      current.draft?.configuration_revision === draft.configuration_revision
+    )
+      return true;
+    current.revokeAcceptance(
+      result.status === 'supported' ? 'configuration_changed' : result.reason,
+    );
+    set({ recoveryRequested: true });
+    return false;
+  },
+
+  captureDispatchToken: () => {
+    const current = get();
+    if (
+      current.compatibility.status !== 'supported' ||
+      !current.draft ||
+      current.draft.id !== current._currentDraftId
+    )
+      return null;
+    return {
+      draft_id: current.draft.id,
+      connection_generation: current.connectionGeneration,
+      acceptance_generation: current.acceptanceGeneration,
+      configuration_revision: current.draft.configuration_revision as number,
+    };
+  },
+  isDispatchTokenCurrent: (token) =>
+    sameDispatchToken(token, get().captureDispatchToken()),
+  consumeLastEvent: (generation) => {
+    if (
+      generation !== get().acceptanceGeneration ||
+      get().compatibility.status !== 'supported'
+    )
+      return null;
+    const event = get().lastEvent;
+    set({ lastEvent: null });
+    return event;
+  },
 
   connect: (draftId: number) => {
     const current = get();
@@ -152,6 +294,10 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
       current._unsubscribe();
     }
 
+    get().revokeAcceptance('connecting');
+    const generation = get().connectionGeneration + 1;
+    set({ connectionGeneration: generation, _currentDraftId: draftId });
+
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = `${protocol}//${window.location.host}/api/herodraft/${draftId}/`;
 
@@ -161,7 +307,10 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
 
     const connectionId = manager.connect(url, {
       onStateChange: (state) => {
+        if (get().connectionGeneration !== generation) return;
         const prev = get();
+        if (prev.status === 'connected' && state.status !== 'connected')
+          get().revokeAcceptance('connection_lost');
         const lostConnection =
           prev.status === 'connected' && state.status !== 'connected';
         if (lostConnection && Object.keys(prev.chat.pending).length > 0) {
@@ -199,13 +348,18 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
     });
 
     const unsubscribe = manager.subscribe(connectionId, (rawMessage) => {
+      if (
+        get().connectionGeneration !== generation ||
+        get()._currentDraftId !== draftId
+      )
+        return;
       const parseResult = HeroDraftWebSocketMessageSchema.safeParse(rawMessage);
       if (!parseResult.success) {
-        log.warn('Invalid WebSocket message format:', parseResult.error.issues);
-        debugLog(
-          'Raw message that failed validation:',
-          JSON.stringify(rawMessage, null, 2),
-        );
+        log.warn('herodraft_frame_contract_defect', { draft_id: draftId });
+        if (isFullStateFrame(rawMessage)) {
+          get().revokeAcceptance('invalid_full_state');
+          set({ recoveryRequested: true });
+        }
         return;
       }
 
@@ -225,12 +379,11 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
               message.server_time,
               Date.now(),
             );
-            ingestDraftUsers(message.draft_state);
             set({
-              draft: message.draft_state,
               _offsetSamples: clock.samples,
               serverClockOffsetMs: clock.offsetMs,
             });
+            get().acceptDraftState(message.draft_state);
           }
           break;
 
@@ -248,9 +401,16 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
               'current_round:',
               message.draft_state.current_round,
             );
-            ingestDraftUsers(message.draft_state);
-            set({ draft: message.draft_state });
+            if (
+              !get().acceptDraftState(
+                message.draft_state,
+                message as HeroDraftEvent,
+              )
+            )
+              break;
           }
+
+          if (get().compatibility.status !== 'supported') break;
 
           // Patch the tick with the new round now; the next tick is up to 1s away
           // and the timer would linger on the previous team until then.
@@ -298,7 +458,8 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
             }
           }
 
-          set({ lastEvent: message as HeroDraftEvent });
+          if (!message.draft_state)
+            set({ lastEvent: message as HeroDraftEvent });
           break;
 
         case 'herodraft_tick': {
@@ -366,6 +527,7 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
           if (kickedConnId) {
             manager.disconnect(kickedConnId, 'Kicked by server');
           }
+          get().revokeAcceptance('kicked');
           // Keep wasKicked; `status` is the disconnected signal (isConnected is derived).
           set({
             _connectionId: null,
@@ -446,6 +608,8 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
 
     set({
       ...initialState,
+      connectionGeneration: get().connectionGeneration + 1,
+      acceptanceGeneration: get().acceptanceGeneration + 1,
       _chatDraftId,
       chat: resetChatOnDisconnect(chat),
     });
@@ -494,16 +658,24 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
   setSelectedHeroId: (heroId) => set({ selectedHeroId: heroId }),
   setSearchQuery: (query) => set({ searchQuery: query }),
 
-  sendChat: (raw) => {
+  sendChat: (raw, token = get().captureDispatchToken() ?? undefined) => {
     if (parseChatInput(raw).body === '') return null;
-    return sendChatFrame(raw, { type: 'chat_send', body: raw });
+    return sendChatFrame(raw, { type: 'chat_send', body: raw }, token);
   },
 
-  suggestHero: (kind, heroId) =>
-    sendChatFrame('', { type: 'chat_suggest', kind, hero_id: heroId }),
+  suggestHero: (
+    kind,
+    heroId,
+    token = get().captureDispatchToken() ?? undefined,
+  ) =>
+    sendChatFrame('', { type: 'chat_suggest', kind, hero_id: heroId }, token),
 
-  unsuggestHero: (kind, heroId) =>
-    sendChatFrame('', { type: 'chat_unsuggest', kind, hero_id: heroId }),
+  unsuggestHero: (
+    kind,
+    heroId,
+    token = get().captureDispatchToken() ?? undefined,
+  ) =>
+    sendChatFrame('', { type: 'chat_unsuggest', kind, hero_id: heroId }, token),
 
   setChatPanelOpen: (open) => {
     const { chat } = get();
@@ -549,6 +721,17 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
   },
 }));
 
+function isFullStateFrame(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const frame = raw as { type?: unknown; draft_state?: unknown };
+  return (
+    frame.type === 'initial_state' ||
+    (frame.type === 'herodraft_event' &&
+      frame.draft_state !== null &&
+      typeof frame.draft_state === 'object')
+  );
+}
+
 function chatSelfId(): number | undefined {
   return useUserStore.getState().currentUser?.pk ?? undefined;
 }
@@ -562,7 +745,10 @@ function sendChatFrame(
         kind: HeroSuggestionKind;
         hero_id: number;
       },
+  token?: DraftDispatchToken,
 ): string | null {
+  if (!token || !useHeroDraftStore.getState().isDispatchTokenCurrent(token))
+    return null;
   const { _connectionId, _currentDraftId, status, chat } =
     useHeroDraftStore.getState();
   if (!_connectionId || status !== 'connected') return null;
