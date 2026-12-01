@@ -18,6 +18,12 @@ class DiscordEventConfigMixin(models.Model):
         default="",
         validators=[discord_id_validator],
     )
+    refusal_fix_label = models.CharField(
+        max_length=100,
+        default="Ask an event host",
+        validators=[RegexValidator(r"\S", "Must not be blank")],
+    )
+    refusal_fix_host_fallback = models.BooleanField(default=True)
     discord_create_event = models.BooleanField(
         default=False, help_text="Create a Discord scheduled event"
     )

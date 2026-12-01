@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 import nh3
-from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from common.game import GameType
@@ -118,12 +118,6 @@ class EventConfigMixin(models.Model):
         choices=[("pending_approval", "Pending approval"), ("refuse", "Refuse")],
         default="pending_approval",
     )
-    refusal_fix_label = models.CharField(
-        max_length=100,
-        default="Ask an event host",
-        validators=[RegexValidator(r"\S", "Must not be blank")],
-    )
-    refusal_fix_host_fallback = models.BooleanField(default=True)
     auto_approve = models.BooleanField(default=False)
     auto_confirm = models.BooleanField(default=False)
     require_mmr_verified = models.BooleanField(default=False)

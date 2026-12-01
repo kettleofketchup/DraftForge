@@ -8,7 +8,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from events.models import EventRepeater, OrgEventDefaults
-from events.repeater import create_off_schedule_event, generate_events_for_repeater
+from events.repeater import (
+    DISCORD_CONFIG_FIELDS,
+    EVENT_CONFIG_FIELDS,
+    create_off_schedule_event,
+    generate_events_for_repeater,
+)
 from events.serializers import (
     EventRepeaterSerializer,
     EventSerializer,
@@ -47,6 +52,17 @@ class SignupAdmissionSettingsTests(EventTestCase):
             (self.repeater, EventRepeaterSerializer, "repeaters"),
             (self.defaults, OrgEventDefaultsSerializer, "defaults"),
         )
+
+    def test_refusal_routing_is_discord_configuration(self) -> None:
+        for field in (
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, DISCORD_CONFIG_FIELDS)
+                self.assertNotIn(field, EVENT_CONFIG_FIELDS)
+        self.assertIn("ineligible_signup_handling", EVENT_CONFIG_FIELDS)
 
     def test_exact_defaults_and_round_trip(self) -> None:
         for obj, serializer_cls, _ in self.cases:

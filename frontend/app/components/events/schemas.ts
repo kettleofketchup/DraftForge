@@ -819,6 +819,10 @@ export const discordConfigSchema = z
   .merge(signupAdmissionConfigSchema);
 
 export const DISCORD_CONFIG_DEFAULTS = {
+  ineligible_signup_handling: 'pending_approval',
+  refusal_fix_channel_id: '',
+  refusal_fix_label: 'Ask an event host',
+  refusal_fix_host_fallback: true,
   discord_create_event: false,
   discord_sync_signups: false,
   discord_event_title: '',
