@@ -1,6 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { useForm, type FieldErrors, type Resolver } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -112,6 +119,7 @@ export interface ConnectionDialogProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** The org's saved member count, for pull request estimates. */
   memberCount?: number | null;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -145,6 +153,7 @@ function ConnectionEditor({
   onCreated,
   onDirtyChange,
   memberCount,
+  returnFocusRef,
 }: ConnectionDialogProps) {
   const queryClient = useQueryClient();
   const detail = useConnection(orgId, access, connectionId);
@@ -170,6 +179,56 @@ function ConnectionEditor({
   const [summarySection, setSummarySection] =
     useState<ConnectionSectionValue | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [launchScope] = useState(
+    () =>
+      returnFocusRef?.current?.closest<HTMLElement>(
+        '[data-testid="org-settings-api-access"], [data-testid="org-settings-modal"]',
+      ) ??
+      document.querySelector<HTMLElement>('[data-testid="org-settings-modal"]'),
+  );
+  const confirmFocusRef = useRef<HTMLElement | null>(null);
+  const closingRef = useRef(false);
+  const openConfirm = (action: KeyAction): void => {
+    const active = document.activeElement;
+    confirmFocusRef.current =
+      active instanceof HTMLElement && dialogRef.current?.contains(active)
+        ? active
+        : null;
+    setConfirm(action);
+  };
+  const restoreLaunchFocus = (): void => {
+    const opener = returnFocusRef?.current;
+    const scope = launchScope?.isConnected ? launchScope : document;
+    const manage =
+      connectionId == null
+        ? null
+        : scope.querySelector<HTMLElement>(
+            `[data-testid="api-connection-manage-${connectionId}"]`,
+          );
+    const add = scope.querySelector<HTMLElement>(
+      '[data-testid="api-connection-create"]',
+    );
+    const host =
+      launchScope?.closest<HTMLElement>('[data-testid="org-settings-modal"]') ??
+      document.querySelector<HTMLElement>('[data-testid="org-settings-modal"]');
+    [opener, manage, add, host].find((node) => node?.isConnected)?.focus();
+  };
+  useEffect(() => {
+    if (confirm || secret || closingRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (closingRef.current) return;
+      const content = dialogRef.current;
+      if (!content?.isConnected) return;
+      const previous = confirmFocusRef.current;
+      if (!previous) return;
+      confirmFocusRef.current = null;
+      (previous.isConnected && content.contains(previous)
+        ? previous
+        : content
+      ).focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [confirm, secret]);
   const [runId, setRunId] = useState<string | null>(null);
   const onRunStarted = useCallback((id: string) => {
     setRunId(id);
@@ -413,8 +472,11 @@ function ConnectionEditor({
   };
 
   const requestClose = (): void => {
-    if (isDirty) setConfirm('discard');
-    else onOpenChange(false);
+    if (isDirty) openConfirm('discard');
+    else {
+      closingRef.current = true;
+      onOpenChange(false);
+    }
   };
 
   const saving = create.isPending || update.isPending;
@@ -431,7 +493,7 @@ function ConnectionEditor({
         form={form}
         saved={latest}
         readOnly={readOnly}
-        onArchive={creating ? undefined : () => setConfirm('archive')}
+        onArchive={creating ? undefined : () => openConfirm('archive')}
         archiving={archive.isPending}
       />
     ),
@@ -446,11 +508,11 @@ function ConnectionEditor({
         pending={keyPending}
         onIssue={() =>
           latest?.legacy_multi_credential
-            ? setConfirm('issue')
+            ? openConfirm('issue')
             : void runIssue(false)
         }
-        onRotate={() => setConfirm('rotate')}
-        onRevoke={() => setConfirm('revoke')}
+        onRotate={() => openConfirm('rotate')}
+        onRevoke={() => openConfirm('revoke')}
       />
     ),
     push: (
@@ -552,6 +614,10 @@ function ConnectionEditor({
       >
         <DialogContent
           ref={dialogRef}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreLaunchFocus();
+          }}
           className={cn(DIALOG_WIDE_CSS)}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
@@ -775,6 +841,7 @@ function ConnectionEditor({
         confirmLabel="Discard"
         variant="destructive"
         onConfirm={() => {
+          closingRef.current = true;
           form.reset(
             base ? connectionFormValues(base) : connectionFormDefaults(),
           );

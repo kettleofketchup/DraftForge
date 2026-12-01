@@ -68,7 +68,7 @@ export function lastSyncText(row: ApiConnection): string {
 export interface MakeApiConnectionColumnsOptions {
   testIdPrefix: string;
   columns?: readonly ApiConnectionColumnId[];
-  onManage?: (row: ApiConnection) => void;
+  onManage?: (row: ApiConnection, opener?: HTMLElement) => void;
   /** Legacy token id to owner, from the token list. */
   keyOwners?: KeyOwners;
 }
@@ -211,7 +211,7 @@ export function makeApiConnectionColumns({
                 size="sm"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onManage(row.original);
+                  onManage(row.original, e.currentTarget);
                 }}
                 aria-label={`Manage ${row.original.name}`}
                 data-testid={`${testIdPrefix}-manage-${row.original.id}`}

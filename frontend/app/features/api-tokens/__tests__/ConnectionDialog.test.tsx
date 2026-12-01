@@ -939,3 +939,139 @@ describe('ConnectionDialog', () => {
     expect(screen.queryByTestId('api-connection-dialog')).toBeNull();
   });
 });
+
+interface HostOptions {
+  manage?: boolean;
+  add?: boolean;
+  host?: boolean;
+  openerRef?: { current: HTMLElement | null };
+}
+
+function setupWithHost(options: HostOptions) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const view = (open: boolean): ReactNode => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <div data-testid="org-settings-modal" tabIndex={-1}>
+          {options.manage && (
+            <button type="button" data-testid="api-connection-manage-12">
+              Manage
+            </button>
+          )}
+          {options.add && (
+            <button type="button" data-testid="api-connection-create">
+              Add connection
+            </button>
+          )}
+          <ConnectionDialog
+            orgId={ORG}
+            access={fullAccess}
+            connectionId={12}
+            open={open}
+            onOpenChange={vi.fn()}
+            returnFocusRef={options.openerRef}
+          />
+        </div>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const result = render(view(true));
+  if (!options.host) {
+    screen.getByTestId('org-settings-modal').removeAttribute('data-testid');
+  }
+  return { close: () => result.rerender(view(false)) };
+}
+
+function detachedButton(): HTMLElement {
+  const el = document.createElement('button');
+  document.body.appendChild(el);
+  el.remove();
+  return el;
+}
+
+describe('ConnectionDialog focus return', () => {
+  it('close restores opener or replacement Manage then Add then host', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    const opener = document.createElement('button');
+    opener.dataset.testid = 'external-opener';
+    document.body.appendChild(opener);
+    const first = setupWithHost({
+      manage: true,
+      add: true,
+      host: true,
+      openerRef: { current: opener },
+    });
+    await screen.findByTestId('api-connection-name');
+    first.close();
+    await waitFor(() => expect(opener).toHaveFocus());
+    opener.remove();
+    cleanup();
+
+    const cases: [HostOptions, string][] = [
+      [{ manage: true, add: true, host: true }, 'api-connection-manage-12'],
+      [{ add: true, host: true }, 'api-connection-create'],
+      [{ host: true }, 'org-settings-modal'],
+    ];
+    for (const [options, expected] of cases) {
+      const view = setupWithHost({
+        ...options,
+        openerRef: { current: detachedButton() },
+      });
+      await screen.findByTestId('api-connection-name');
+      view.close();
+      await waitFor(() => expect(screen.getByTestId(expected)).toHaveFocus());
+      expect(document.activeElement?.isConnected).toBe(true);
+      cleanup();
+    }
+  });
+
+  it('cancelled discard confirm restores the prior field and its value', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup();
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: 'Draft' } });
+    act(() => name.focus());
+    fireEvent.keyDown(name, { key: 'Escape' });
+    fireEvent.click(await screen.findByTestId('api-connection-discard-cancel'));
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-name')).toHaveFocus(),
+    );
+    expect(screen.getByTestId('api-connection-name')).toHaveValue('Draft');
+  });
+
+  it('cancelled discard falls back to the dialog when the prior field is gone', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup();
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: 'Draft' } });
+    const dialog = screen.getByTestId('api-connection-dialog');
+    const transient = document.createElement('button');
+    dialog.appendChild(transient);
+    act(() => transient.focus());
+    fireEvent.keyDown(transient, { key: 'Escape' });
+    await screen.findByTestId('api-connection-discard-cancel');
+    transient.remove();
+    fireEvent.click(screen.getByTestId('api-connection-discard-cancel'));
+    await waitFor(() => expect(dialog).toHaveFocus());
+  });
+
+  it('cancelled key confirm restores editor focus without discarding the draft', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup();
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: 'Draft' } });
+    const archive = screen.getByTestId('api-connection-archive');
+    act(() => archive.focus());
+    fireEvent.click(archive);
+    fireEvent.click(await screen.findByTestId('api-connection-archive-cancel'));
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-archive')).toHaveFocus(),
+    );
+    expect(screen.getByTestId('api-connection-name')).toHaveValue('Draft');
+    expect(screen.getByTestId('api-connection-cancel')).toHaveTextContent(
+      'Cancel',
+    );
+  });
+});
