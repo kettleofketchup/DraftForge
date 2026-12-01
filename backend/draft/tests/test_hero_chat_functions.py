@@ -1057,6 +1057,7 @@ class HeroesModuleIsLeafTest(SimpleTestCase):
                 "draft.models.HeroDraft",
                 "draft.rules",
                 "draft.rules.DOTA_RULES",
+                "draft.rules.get_draft_rules",
             },
         )
 

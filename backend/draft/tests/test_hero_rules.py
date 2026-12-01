@@ -5,11 +5,13 @@ from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from app.models import CustomUser
-from draft.models import DraftTeam, HeroDraft
+from draft.models import DraftTeam, HeroDraft, HeroDraftRound
 from draft.rules import DOTA_RULES, DraftRules, get_draft_rules
 from draft.services import hero, heroes
 from tournament.models import Game, Team, Tournament
@@ -246,6 +248,56 @@ class RuleDrivenRoundTests(TestCase):
                 for number, (is_first, action) in enumerate(SHIPPED_SEQUENCE, start=1)
             ],
         )
+
+
+class RuleAvailabilityTests(TestCase):
+    def setUp(self) -> None:
+        tournament = Tournament.objects.create(
+            name="Rule availability", date_played=timezone.now()
+        )
+        game = Game.objects.create(tournament=tournament)
+        self.draft: HeroDraft = HeroDraft.objects.create(game=game)
+        team = Team.objects.create(tournament=tournament, name="Availability team")
+        draft_team = DraftTeam.objects.create(draft=self.draft, tournament_team=team)
+        HeroDraftRound.objects.bulk_create(
+            [
+                HeroDraftRound(
+                    draft=self.draft,
+                    draft_team=draft_team,
+                    round_number=number,
+                    action_type=action,
+                    hero_id=hero_id,
+                )
+                for number, (action, hero_id) in enumerate(
+                    (("pick", 7), ("ban", None), ("ban", 2), ("pick", 9999)),
+                    start=1,
+                )
+            ]
+        )
+
+    def test_excludes_used_ids_preserving_catalog_order(self) -> None:
+        rules = DraftRules(hero_ids=(91, 7, 1, 33), sequence=())
+        with patch("draft.services.heroes.get_draft_rules", return_value=rules):
+            self.assertEqual(heroes.get_available_heroes(self.draft), [91, 1, 33])
+
+    def test_dota_availability_matches_shipped_catalog_minus_used_rounds(self) -> None:
+        self.assertEqual(
+            heroes.get_available_heroes(self.draft),
+            [hero_id for hero_id in SHIPPED_HERO_IDS if hero_id not in {7, 2, 9999}],
+        )
+        self.assertIs(hero.get_available_heroes, heroes.get_available_heroes)
+        self.assertIs(hero.ALL_HERO_IDS, heroes.ALL_HERO_IDS)
+
+    def test_availability_retains_single_nonnull_id_projection(self) -> None:
+        with CaptureQueriesContext(connection) as queries:
+            heroes.get_available_heroes(self.draft)
+
+        self.assertEqual(len(queries), 1)
+        sql = queries[0]["sql"]
+        self.assertIn('SELECT "app_herodraftround"."hero_id"', sql)
+        self.assertIn('NOT ("app_herodraftround"."hero_id" IS NULL)', sql)
+        self.assertIn('"app_herodraftround"."draft_id"', sql)
+        self.assertIn('ORDER BY "app_herodraftround"."round_number" ASC', sql)
 
 
 class ShippedDotaRulesTests(SimpleTestCase):
