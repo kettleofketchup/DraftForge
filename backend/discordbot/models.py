@@ -556,6 +556,7 @@ class DMKind(models.TextChoices):
     SIGNUP_CONFIRMATION = "signup_confirmation"
     LEADERSHIP_REVIEW = "leadership_review"
     TEST_NOTIFICATION = "test_notification"
+    POST_EVENT_SURVEY = "post_event_survey"
 
 
 class DMStatus(models.TextChoices):
@@ -629,6 +630,9 @@ class DiscordDM(models.Model):
     error = models.CharField(max_length=300, blank=True)
     retryable = models.BooleanField(default=False)
     claim_token = models.CharField(max_length=64, blank=True)
+    survey_invitation_id = models.UUIDField(null=True, blank=True)
+    survey_purpose = models.CharField(max_length=16, blank=True)
+    survey_fence = models.UUIDField(null=True, blank=True)
 
     created_at = models.DateTimeField(default=timezone.now)
     claimed_at = models.DateTimeField(default=timezone.now)

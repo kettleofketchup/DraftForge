@@ -188,14 +188,23 @@ class SubmissionTests(RespondentFixture):
         self.assertEqual(SurveyExport.objects.count(), 1)
         self.assertFalse(SurveyDraft.objects.exists())
 
-    def test_first_transaction_statement_is_instance_cas(self) -> None:
+    def test_event_guard_precedes_instance_cas_and_invitation_write(self) -> None:
         with CaptureQueriesContext(connection) as queries:
             self.submit()
         sql = [query["sql"] for query in queries]
         start = next(
             index for index, query in enumerate(sql) if query.startswith("SAVEPOINT")
         )
-        self.assertTrue(sql[start + 1].startswith('UPDATE "surveys_eventsurvey"'), sql)
+        self.assertTrue(
+            sql[start + 1].startswith('UPDATE "surveys_eventsurveyselectionstate"'), sql
+        )
+        writes = [
+            query for query in sql if query.startswith(("UPDATE", "INSERT", "DELETE"))
+        ]
+        self.assertTrue(writes[1].startswith('UPDATE "surveys_eventsurvey"'), writes)
+        self.assertTrue(
+            writes[2].startswith('UPDATE "surveys_surveyinvitation"'), writes
+        )
         for field in (
             "state_version",
             "current_revision_id",
@@ -203,7 +212,7 @@ class SubmissionTests(RespondentFixture):
             "selection_active",
             "state",
         ):
-            self.assertIn(field, sql[start + 1])
+            self.assertIn(field, writes[1])
 
     def test_sqlite_contention_restarts_whole_transaction(self) -> None:
         original = submissions._guard

@@ -13,7 +13,7 @@ import aiohttp
 import discord
 from asgiref.sync import sync_to_async
 
-from discordbot.dm_ledger import PERMANENT_DM_ERROR_CODES, ErrorClass
+from discordbot.dm_types import PERMANENT_DM_ERROR_CODES, ErrorClass
 from discordbot.internal_client.dm_ledger import claim_dm, finalize_dm, mark_dm_sending
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import DMClaimBody, DMFinalizeBody

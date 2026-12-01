@@ -14,6 +14,7 @@ from surveys.delivery.queue import queue_response_export
 from surveys.models import EventSurvey, SurveyDraft, SurveyInvitation, SurveyResponse
 from surveys.schemas import AnswerMap, QuestionnaireBody, validate_answers
 from surveys.services.audience import eligible_user_ids
+from surveys.services.lifecycle import _event_guard
 from surveys.types import SurveyConflict
 
 Result = TypeVar("Result")
@@ -62,6 +63,8 @@ def _retry(operation: Callable[[], Result]) -> Result:
 
 def _guard(invitation: SurveyInvitation, revision_id: UUID, now: datetime) -> bool:
     survey = invitation.survey
+    if survey.event_id is not None:
+        _event_guard(survey.event_id)
     return (
         EventSurvey.objects.filter(
             pk=survey.pk,

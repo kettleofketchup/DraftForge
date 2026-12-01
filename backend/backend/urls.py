@@ -219,6 +219,7 @@ urlpatterns = [
     path("api/discord/", include("discordbot.urls")),
     path("api/events/", include("events.urls")),
     path("api/surveys/", include("surveys.urls")),
+    path("api/internal/surveys/", include("surveys.internal_urls")),
     path("api/mmr-requests/", include("org.mmr_requests.urls")),
     # Hero and team draft endpoints
     path("", include("draft.urls")),
