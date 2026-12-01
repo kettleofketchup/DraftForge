@@ -16,7 +16,7 @@ from discordbot.models import (
 from discordbot.schemas import DiscordEventStateSchema
 from events.models import EventSignup
 from events.schemas import EventSignupSchema
-from events.serializers import EventSignupSerializer
+from events.signups.serializers import EventSignupSerializer
 from user.querysets import with_user_profiles
 
 

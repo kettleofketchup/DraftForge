@@ -17,6 +17,9 @@ from tests.data.org_features import OF_PROMOTER, ORG_FEATURES_DISCORD_BASE
 from user.models import PositionsModel
 
 GUILD_ID: Final[str] = "730000000000009901"
+NEVER_ACTIVE_PK: Final[int] = 7390
+OUTSIDER_PK: Final[int] = 7391
+NEVER_ACTIVE_MMR: Final[int] = 3800
 _original_discord_settings: tuple[str | None, str] | None = None
 
 
@@ -29,8 +32,9 @@ def restore_promotion_audience_settings() -> None:
         _original_discord_settings = None
     cache.delete(f"discord_members_{GUILD_ID}")
     CustomUser.objects.filter(
-        discordId__in=[str(ORG_FEATURES_DISCORD_BASE + pk) for pk in range(7380, 7390)]
+        discordId__in=[str(ORG_FEATURES_DISCORD_BASE + pk) for pk in range(7380, 7392)]
     ).delete()
+    CustomUser.objects.filter(pk__in=(NEVER_ACTIVE_PK, OUTSIDER_PK)).delete()
 
 
 # key, age in days, linked account, bot
@@ -156,5 +160,58 @@ def seed_promotion_audiences(org: Organization, event: Event) -> dict[str, Any]:
         }
     )
     cache.set(f"discord_members_{GUILD_ID}", members, timeout=3600)
+    refs.update(_seed_membership_only(org))
     invalidate_obj(org)
     return refs
+
+
+def _linked_user(pk: int, username: str, handle: str, nickname: str) -> CustomUser:
+    discord_id = str(ORG_FEATURES_DISCORD_BASE + pk)
+    CustomUser.objects.filter(pk=pk).delete()
+    CustomUser.objects.filter(discordId=discord_id).delete()
+    user = CustomUser(
+        pk=pk,
+        username=username,
+        discordId=discord_id,
+        discordUsername=handle,
+        discordNickname=nickname,
+        positions=PositionsModel.objects.create(),
+    )
+    user.set_unusable_password()
+    user.save()
+    return user
+
+
+def _seed_membership_only(org: Organization) -> dict[str, dict[str, Any]]:
+    """A selected-org member with no activity and a same-named non-member,
+    both absent from the guild cache."""
+    never_active = _linked_user(
+        NEVER_ACTIVE_PK,
+        "audience_never_active",
+        "handle_never_active",
+        "Global never_active",
+    )
+    org_user = OrgUser.objects.create(
+        organization=org, user=never_active, guild_nickname="Guild never_active"
+    )
+    OrgUserGameMmr.objects.create(
+        org_user=org_user, game_type=GameType.DOTA2, mmr=NEVER_ACTIVE_MMR
+    )
+    outsider = _linked_user(
+        OUTSIDER_PK,
+        "outsider_never_active",
+        "handle_outsider_never_active",
+        "Global never_active",
+    )
+    return {
+        "never_active": {
+            "pk": never_active.pk,
+            "discord_id": never_active.discordId,
+            "mmr": NEVER_ACTIVE_MMR,
+        },
+        "outsider": {
+            "pk": outsider.pk,
+            "discord_id": outsider.discordId,
+            "mmr": None,
+        },
+    }

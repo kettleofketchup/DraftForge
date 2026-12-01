@@ -2,7 +2,7 @@
 
 Staff actions sometimes break a rule on purpose: placing a player on a full roster,
 admitting someone below an MMR gate, going over a team's stand-in cap. Every endpoint
-that lets staff do this uses one contract, in `backend/events/overrides.py`: one policy
+that lets staff do this uses one contract, in `backend/events/signups/overrides.py`: one policy
 check, one `409` body, one request shape and one frontend dialog. Endpoints never invent
 their own confirm flag or error body.
 
@@ -95,7 +95,7 @@ so a view or service only has to raise them:
 ## Backend usage
 
 ```python
-from events.overrides import parse_override_request, resolve_overrides
+from events.signups.overrides import parse_override_request, resolve_overrides
 
 parsed = parse_override_request(request.data)
 result = resolve_overrides(
@@ -153,5 +153,7 @@ const retry = useOverrideRetry((ack) =>
   (`/api/events/signups/{id}/void-withdrawal/`): raises `over_capacity` when the restored
   status holds a seat on a full event, and records the overridden codes in the signup
   ledger's `rules_overridden`. Staff `reinstate/` takes no `acknowledged_codes` and never
-  answers `409`: it delegates to the void only when the restore fits under capacity. Otherwise
-  it falls back to the plain reinstate while signups are open and answers `400` in roll call.
+  answers `409`. While signups are open it rechecks current admission, preserves the
+  recorded line where capacity permits, and records `reinstated`; a historical seat
+  that no longer fits goes to the waitlist. During roll call, history-backed Restore
+  delegates to the exact void only when it fits, otherwise returning `400`.

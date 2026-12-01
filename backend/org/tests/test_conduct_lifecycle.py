@@ -12,9 +12,10 @@ from rest_framework.test import APIClient
 from discordbot.models import DiscordEvent
 from events.completion import close_event
 from events.constants import EventState, RepeatFrequency
+from events.event_lifecycle import cancel_event, teardown_event
 from events.models import Event, EventRepeater
 from events.reopen import reopen_event
-from events.services import cancel_event, restart_event_tournament, teardown_event
+from events.tournament_sync import restart_event_tournament
 from org.conduct.adapter import ConductTrack
 from org.conduct.constants import Outcome, OutcomeSource
 from org.conduct.lifecycle import (

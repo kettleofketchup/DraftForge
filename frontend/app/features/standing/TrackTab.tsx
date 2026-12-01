@@ -135,7 +135,7 @@ export function TrackTab({
           className="flex items-center gap-2 text-sm text-muted-foreground"
           data-testid={`${prefix}-self-only`}
         >
-          <Lock className="h-4 w-4" />
+          <Lock className="size-4" aria-hidden="true" />
           This organization keeps its {track.label} ranking private.
         </p>
       )}

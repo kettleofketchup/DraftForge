@@ -1,7 +1,7 @@
 """Test-only liveness probe.
 
 Exposed under `api/tests/` and gated by `isTestEnvironment()` in
-`backend/urls.py` — never reachable in prod/release. Used by the
+`backend/urls/__init__.py` — never reachable in prod/release. Used by the
 Playwright health-probe reporter (frontend/tests/playwright/reporters/
 health-probe-reporter.ts) to detect transient backend hangs during long
 test runs.
@@ -10,6 +10,7 @@ Touches the DB with a single primary-key SELECT so the response time
 reflects backend health (Daphne event-loop + ORM + connection-pool +
 DB) rather than just network.
 """
+
 import time
 
 from django.utils import timezone

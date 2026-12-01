@@ -8,6 +8,7 @@ on:
     paths: &chart-paths
       - "helm/**"
       - "scripts/helm_budget_check.py"
+      - "scripts/helm_kubeconform.sh"
       - "scripts/helm_render_safety.sh"
       - "scripts/helm_version_bump_check.sh"
       - "scripts/preview_queue.py"
@@ -118,12 +119,7 @@ jobs:
         run: '"$HELM" unittest helm'
 
       - name: kubeconform
-        run: |
-          mkdir -p "$KUBECONFORM_CACHE"
-          for profile in default preview; do
-            kubeconform -strict -ignore-missing-schemas -summary \
-              -cache "$KUBECONFORM_CACHE" "$RUNNER_TEMP/render/$profile.yaml"
-          done
+        run: scripts/helm_kubeconform.sh "$RUNNER_TEMP/render/default.yaml" "$RUNNER_TEMP/render/preview.yaml"
 
       - name: Budget check (preview render)
         run: |

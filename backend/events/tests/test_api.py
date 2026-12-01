@@ -10,8 +10,8 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
-from events.services import create_tournament_for_event
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from league.models import League
 from org.models import Organization
 from tests.cache import flush_run_cache

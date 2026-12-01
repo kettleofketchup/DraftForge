@@ -9,10 +9,11 @@ import datetime
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.utils import timezone
 
@@ -23,7 +24,6 @@ from discordbot.payloads import (
     build_channel_message_payload,
 )
 from discordbot.schemas import DiscordEventStateSchema
-from events.capacity import with_signup_counts
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.discord.channels import (
     attendance_reminder_channel,
@@ -92,10 +92,10 @@ from events.models import (
     Event,
     EventRepeater,
     OrgEventDefaults,
+    SignupLedgerEntry,
     normalize_event_fields,
 )
-from events.schemas import EventSignupSchema
-from events.services import (
+from events.repeater import (
     REPEATER_CREATE_COPY_FIELDS,
     REPEATER_SCHEDULE_FIELDS,
     _copy_mixin_fields,
@@ -104,12 +104,14 @@ from events.services import (
     apply_repeater_config_to_event,
     off_schedule_collision,
 )
+from events.schemas import EventSignupSchema
 from events.signup_schedule import (
     SIGNUP_OPEN_POLICY_FIELDS,
     apply_signup_open_policy,
     reapply_signup_open_policy_if_changed,
     signup_policy_snapshot,
 )
+from events.signups.capacity import with_signup_counts
 from events.start_mention import build_start_mention_messages, start_mention_payload
 from org.models import Organization
 from org.permissions import has_org_staff_access
@@ -120,6 +122,7 @@ log = get_logger(__name__)
 BUILDER_ERRORS: tuple[type[Exception], ...] = (
     ValueError,
     TypeError,
+    OverflowError,
     ZoneInfoNotFoundError,
 )
 
@@ -713,6 +716,69 @@ def _first_new_occurrence(
     return None
 
 
+def _taken_occurrences(
+    repeater: EventRepeater, kept: set[datetime.datetime] | None
+) -> tuple[set[datetime.datetime], dict[datetime.datetime, int]]:
+    taken: set[datetime.datetime] = set()
+    survivors: dict[datetime.datetime, int] = {}
+    if repeater.pk is None:
+        return taken, survivors
+    rows = Event.objects.nocache().filter(event_repeater_id=repeater.pk)
+    if kept is None:
+        return set(rows.values_list("scheduled_at", flat=True)), survivors
+    rows = rows.annotate(
+        has_ledger=Exists(SignupLedgerEntry.objects.filter(event_id=OuterRef("pk")))
+    )
+    for pk, scheduled_at, state, off_schedule, has_ledger in rows.values_list(
+        "pk", "scheduled_at", "state", "is_off_schedule", "has_ledger"
+    ):
+        doomed = (
+            state == EventState.UPCOMING
+            and not off_schedule
+            and scheduled_at not in kept
+        )
+        if not doomed:
+            taken.add(scheduled_at)
+        elif has_ledger:
+            survivors[scheduled_at] = pk
+    return taken, survivors
+
+
+SERIES_LOOKAHEAD_DAYS: int = 400
+
+
+@dataclass
+class _Ahead:
+    occurrence: datetime.datetime
+    generates_on: datetime.date
+    survivor_pk: int | None = None
+
+
+def _next_occurrence_past_horizon(
+    repeater: EventRepeater,
+    today: datetime.date,
+    kept: set[datetime.datetime] | None,
+) -> _Ahead | Literal["ended"] | None:
+    taken, survivors = _taken_occurrences(repeater, kept)
+    ahead = timedelta(days=repeater.generate_days_ahead)
+    last_day = max(today + ahead, repeater.starts_at) + timedelta(
+        days=SERIES_LOOKAHEAD_DAYS
+    )
+    day = max(today + timedelta(days=1), repeater.starts_at - ahead)
+    while day <= last_day:
+        if repeater.ends_at and day > repeater.ends_at:
+            return "ended"
+        for occurrence in _get_next_occurrences(repeater, day, day + ahead):
+            if occurrence in survivors:
+                return _Ahead(occurrence, day, survivors[occurrence])
+            if occurrence not in taken:
+                return _Ahead(occurrence, day)
+        day += timedelta(days=1)
+    if repeater.ends_at and repeater.ends_at <= last_day:
+        return "ended"
+    return None
+
+
 def _synthesized_event(
     repeater: EventRepeater, scheduled_at: datetime.datetime
 ) -> Event:
@@ -761,7 +827,9 @@ def _first_upcoming_event(
         .exclude(is_off_schedule=True)
     )
     if kept is not None:
-        events = events.filter(scheduled_at__in=kept)
+        events = events.alias(
+            has_ledger=Exists(SignupLedgerEntry.objects.filter(event_id=OuterRef("pk")))
+        ).filter(Q(scheduled_at__in=kept) | Q(has_ledger=True))
     return with_signup_counts(events.order_by("scheduled_at")).first()
 
 
@@ -807,7 +875,40 @@ def _series_source(
     elif not generates.would_send:
         return _Early(status="ok", gate=generates)
     else:
-        return _Early(status="needs_input", missing=["schedule"])
+        ahead = _next_occurrence_past_horizon(repeater, today, kept)
+        if not isinstance(ahead, _Ahead):
+            if ahead is None:
+                log.warning(
+                    "discord_preview_no_free_occurrence",
+                    system="events",
+                    subsystem="discord_preview",
+                    repeater_id=repeater.pk,
+                )
+            return _Early(status="ok", gate=GateResult(False, ["series_ended"]))
+        survivor = (
+            with_signup_counts(
+                Event.objects.nocache()
+                .select_related("organization")
+                .filter(pk=ahead.survivor_pk)
+            ).first()
+            if ahead.survivor_pk is not None
+            else None
+        )
+        if survivor is not None:
+            source = _existing_series_source(
+                repeater, survivor, policy_changed, realign
+            )
+        else:
+            source = _unsaved_source(
+                _synthesized_event(repeater, ahead.occurrence),
+                series_pending=repeater.pk is None,
+            )
+            source.notes = ["next_event_not_generated_yet"]
+            source.note_args.update(
+                next_occurrence_at=ahead.occurrence.isoformat(),
+                generates_on=ahead.generates_on.isoformat(),
+                generate_days_ahead=str(repeater.generate_days_ahead),
+            )
     if not generates.would_send:
         source.notes.append("existing_event_still_posts")
         source.note_args["series_gate"] = generates.reasons[0]

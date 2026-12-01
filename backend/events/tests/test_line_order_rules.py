@@ -7,7 +7,6 @@ from django.db.models.signals import post_delete
 from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
-from events.capacity import count_seats
 from events.constants import (
     Commitment,
     EventState,
@@ -18,27 +17,27 @@ from events.constants import (
 from events.models import Event, EventSignup, EventTeam, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.schemas import SignupSnapshot
-from events.services import (
-    RESTORE_OVER_CAPACITY_MESSAGE,
-    _promote_from_waitlist,
+from events.signups.capacity import count_seats
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
-    create_tournament_for_event,
     decline_signup,
-    demote_to_waitlist,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
     staff_add_signup,
 )
+from events.signups.reinstate import reinstate_signup
+from events.signups.void import RESTORE_OVER_CAPACITY_MESSAGE
+from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
+from events.tournament_sync import create_tournament_for_event
 from org.settings_constants import StaffOverridePolicy
 from org.standing.cache import StandingCache
 from tests.helpers.override_policy import set_org_override_policy
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
     def _full_event(
         self, *, seats: int = 1, waiting: int = 2
@@ -141,7 +140,7 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
             ordered = list(candidates)
             return [*ordered[1:], ordered[0]]
 
-        with patch("events.services.standing.promotion_order", defer_first):
+        with patch("org.standing.api.promotion_order", defer_first):
             _promote_from_waitlist(event, cause=None)
 
         promoted = self._promoted(event)
@@ -226,7 +225,7 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
         self.assertIsNone(withdrew.after["waitlist_position"])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class ResignUpTests(LedgerContractMixin, EventTestCase):
     def _age(self, signup: EventSignup) -> datetime:
         past = tz.now() - timedelta(days=3)
@@ -406,7 +405,7 @@ class ResignUpTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(entry.after["waitlist_position"], 2)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class StaffAddTests(LedgerContractMixin, EventTestCase):
     def test_staff_add_over_cancelled_always_restamps(self, _notify: Any) -> None:
         event = self.make_event(
@@ -453,7 +452,7 @@ class StaffAddTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(row.first_commitment, Commitment.MAIN)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class NoDeleteTests(LedgerContractMixin, EventTestCase):
     def test_services_never_delete(self, _notify: Any) -> None:
         deleted: list[int] = []
@@ -485,7 +484,7 @@ class NoDeleteTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(deleted, [])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
     def _age(self, signup: EventSignup) -> datetime:
         past = tz.now() - timedelta(days=3)
@@ -621,7 +620,7 @@ class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
         )
         tournament.users.add(self.subject)
 
-        with patch("events.services.standing.on_signup_withdrawn") as withdrawn:
+        with patch("org.standing.api.on_signup_withdrawn") as withdrawn:
             create_tentative_signup(event, self.subject, actor=self.member_actor)
 
         row = self._row(seated)
@@ -705,7 +704,7 @@ class SwitchToMaybeTests(LedgerContractMixin, EventTestCase):
                 self.assertEqual(self.ledger(event), [])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class ReinstateLineTests(LedgerContractMixin, EventTestCase):
     def _age(self, signup: EventSignup) -> datetime:
         past = tz.now() - timedelta(days=3)
@@ -822,7 +821,10 @@ class ReinstateLineTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(row.line_seq, a.line_seq)
         self.assertEqual(row.signed_up_at, past)
         self.assertEqual(self._restamp_reasons(logs), [])
-        self.assertEqual(self._last_entry(event).action, SignupAction.VOIDED_WITHDRAWAL)
+        entry = self._last_entry(event)
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
+        self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
+        self.assertEqual(entry.caused_by.signup_id, a.pk)
 
     def test_staff_reinstate_with_history_full_event_never_over_seats(
         self, _notify: Any
@@ -844,6 +846,8 @@ class ReinstateLineTests(LedgerContractMixin, EventTestCase):
                 entry = self._last_entry(event)
                 self.assertEqual(entry.action, SignupAction.REINSTATED)
                 self.assertEqual(entry.rules_overridden, [])
+                self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
+                self.assertEqual(entry.caused_by.signup_id, a.pk)
 
     def test_staff_reinstate_with_history_waitlisted_restores_exactly(
         self, _notify: Any
@@ -862,7 +866,7 @@ class ReinstateLineTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(row.status, SignupStatus.WAITLISTED)
         self.assertEqual(row.line_seq, a.line_seq)
         entry = self._last_entry(event)
-        self.assertEqual(entry.action, SignupAction.VOIDED_WITHDRAWAL)
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
         self.assertEqual(entry.caused_by_id, withdrew.pk)
 
         cancel_signup(self._row(b), actor=self.staff_actor)

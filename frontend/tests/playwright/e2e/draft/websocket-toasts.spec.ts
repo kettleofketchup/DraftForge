@@ -60,6 +60,8 @@ test.describe('WebSocket Toast Notifications', () => {
     context,
     loginAdmin,
   }) => {
+    // Reset, hydration, pick confirmation and broadcast share one test budget.
+    test.slow();
     await loginAdmin();
 
     // Reset tournament BEFORE navigating (admin is captain with first pick)

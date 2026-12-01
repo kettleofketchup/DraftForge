@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from common.game import GameType
 from events.models import Event
-from events.services import create_tournament_for_event
+from events.tournament_sync import create_tournament_for_event
 from org.models import Organization, OrgUser, OrgUserGameMmr
 from tournament.models import Tournament
 from user.models import PositionsModel, ProfileClaimRequest

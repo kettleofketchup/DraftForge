@@ -41,17 +41,17 @@ them.
 
 | Hook | Called from | Contribution track | Conduct track |
 |---|---|---|---|
-| `on_event_closed(event, *, cancelled, source, actor, now=None)` | `events.completion`, `events.services.cancel_event` | Awards host/helper points (also on an auto-cancel that had staff), stamps `contributions_awarded_at`; returns `awarded` (OrgLog, log) and `created` (log) | Finalizes outcomes, or voids them when `cancelled`; sets `event.conduct_finalized_at` in memory |
+| `on_event_closed(event, *, cancelled, source, actor, now=None)` | `events.completion`, `events.event_lifecycle.cancel_event` | Awards host/helper points (also on an auto-cancel that had staff), stamps `contributions_awarded_at`; returns `awarded` (OrgLog, log) and `created` (log) | Finalizes outcomes, or voids them when `cancelled`; sets `event.conduct_finalized_at` in memory |
 | `on_event_reopened(event, *, actor, now=None)` | `events.reopen` | Revokes host/helper points; returns `revoked` (OrgLog, log) | Deletes default and automatic outcomes, unfinalizes the rest (staff edits, late cancels); returns `attendance_reopened` (OrgLog, deleted + kept) |
 | `reopen_reset_fields()` | `events.reopen` compare-and-set | `{"contributions_awarded_at": None}`, cleared in the same `UPDATE` | `{"conduct_finalized_at": None}` |
-| `on_event_deleted(event, *, actor, now=None)` | `events.services.teardown_event`, `EventAdmin.delete_model`/`delete_queryset` | Nothing | Deletes unfinalized outcomes, voids finalized ones |
+| `on_event_deleted(event, *, actor, now=None)` | `events.event_lifecycle.teardown_event`, `EventAdmin.delete_model`/`delete_queryset` | Nothing | Deletes unfinalized outcomes, voids finalized ones |
 | `on_event_changed(event, *, fields, now=None)` | Event PATCH (every changed model field), staff edit, host/helper dedupe after a merge | Re-syncs host/helper points once awarded when `fields` includes a time, name or staff field; returns `synced` (log) | Nothing |
-| `on_signup_withdrawn(signup, *, prior_status, by_member, now=None)` | `events.services._withdraw`, used by `cancel_signup`, `decline_signup` and `create_tentative_signup` (the switch to Maybe), on every withdrawal; `by_member` comes from the actor's role: true for a member actor (web or Discord), false for staff and system actors | Nothing | Captures a late cancel (or a no-show after the start) when `by_member` and the prior status held a seat |
+| `on_signup_withdrawn(signup, *, prior_status, by_member, now=None)` | `events.signups.lifecycle._withdraw`, used by `cancel_signup`, `decline_signup` and `create_tentative_signup` (the switch to Maybe), on every withdrawal; `by_member` comes from the actor's role: true for a member actor (web or Discord), false for staff and system actors | Nothing | Captures a late cancel (or a no-show after the start) when `by_member` and the prior status held a seat |
 | `on_feature_toggled(org_id, feature, *, enabled)` | Feature switch API (`org/views_features.py`), `OrgFeatureAdmin.save_model`, both inside `transaction.atomic()` | Nothing | Re-stamps the org's stored eligibility reasons on commit |
-| `merge_users(drop, keep, *, member_pairs)` | Profile claim merge (`org/views.py`), Discord account merge (`user/discord_accounts.py`); both also move the merged account's event signups through `events.merge.merge_user_signups`, which records them in the signup ledger | Moves ledger rows to the kept member, repoints `awarded_by`/`updated_by` | Moves outcomes (a staff edit wins a same-event clash), repoints `set_by`/`updated_by` |
+| `merge_users(drop, keep, *, member_pairs)` | Profile claim merge (`org/views.py`), Discord account merge (`user/discord_accounts.py`); both also move the merged account's event signups through `events.signups.merge.merge_user_signups`, which records them in the signup ledger | Moves ledger rows to the kept member, repoints `awarded_by`/`updated_by` | Moves outcomes (a staff edit wins a same-event clash), repoints `set_by`/`updated_by` |
 | `on_user_deleted(user, *, actor)` | User delete (admin and API) | Deletes the user's rows, one `delete_user_contributions` OrgLog per org | Nothing (outcomes cascade with the `OrgUser`) |
 | `deletion_blockers(user_pks)` | `CustomUserAdmin.get_deleted_objects` | The user's ledger rows of this track (`RESTRICT`, `ledger.user_rows(track, user_pks)`) | Nothing |
-| `promotion_order(event, candidates, *, cache)` | `events.services` waitlist promotion | No reordering | With back of the line on, moves deferred members after everyone else, keeping their order |
+| `promotion_order(event, candidates, *, cache)` | `events.signups.waitlist` waitlist promotion | No reordering | With back of the line on, moves deferred members after everyone else, keeping their order |
 | `leaderboard(org, track, metric, period, *, viewer, now=None)` | `/contributions/leaderboard/`, `/standing/<track>/leaderboard/` (`/conduct/leaderboard/` reads `org/conduct/board.py` directly) | Points (or `entries`) per member for the period | Show rate per member, ranked then new; `total` is `null` |
 
 `leaderboard` raises `UnknownTrack`, `UnknownMetric`, `FeatureLocked`, or
@@ -210,7 +210,7 @@ a waitlist pass builds the gate once and scores once; evaluator `PRIMERS` let
 | Block | `block`, rule `conduct-block` | `needs_approval`, rule `conduct-block` |
 
 Both carry code `conduct_below_threshold` and `params={"tier": ...}`, never the show
-rate. `events.admission.ensure_self_serve` raises `SignupRefused` on any blocking
+rate. `events.signups.admission.ensure_self_serve` raises `SignupRefused` on any blocking
 reason and logs `signup_eligibility_refused`; admission never imports conduct.
 
 ### Re-stamp slot
@@ -320,8 +320,10 @@ org/standing/
 - `__init__.py` stays empty, so importing a leaf never loads the registry.
 - Leaves never import `api`, `registry` or an adapter.
 - `scoring.py` is pure Python: no Django, `org`, `events` or `app` imports.
-- Nothing `registry.py` reaches imports `events.services`, `events.views`,
-  `events.completion`, `events.reopen`, `events.admission` or `events.eligibility`.
+- Nothing `registry.py` reaches imports the event flows listed in
+  `EVENT_FLOWS` in `org/tests/test_standing_layering.py`: signup mutation and
+  admission modules, roster, tournament sync, event lifecycle, lobby passwords,
+  repeaters, event and signup views, completion, reopen or eligibility.
 - `app/` and `events/` import only `org.standing.api` (and `org.standing.cache`).
   `events/eligibility/store.py` may also import `org.standing.restamp`, and
   `events/eligibility/checks/conduct.py` may import `org.conduct.eligibility`. No other

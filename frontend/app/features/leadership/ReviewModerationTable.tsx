@@ -111,7 +111,6 @@ export function ReviewModerationTable({
             <SecondaryButton
               type="button"
               size="sm"
-              className="min-h-11 sm:min-h-8"
               data-testid={`leadership-release-${id}`}
               onClick={() => onRelease(captain)}
             >

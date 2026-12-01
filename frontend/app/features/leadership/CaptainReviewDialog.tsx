@@ -223,19 +223,13 @@ function ReviewForm({
         )}
 
         <DialogFooter>
-          <CancelButton
-            type="button"
-            className="min-h-11 sm:min-h-9"
-            onClick={onDone}
-            disabled={busy}
-          >
+          <CancelButton type="button" onClick={onDone} disabled={busy}>
             {locked ? 'Close' : 'Cancel'}
           </CancelButton>
           {action.state === 'submitted' && (
             <DestructiveButton
               type="button"
               data-testid="leadership-review-withdraw"
-              className="min-h-11 sm:min-h-9"
               onClick={onWithdraw}
               disabled={closed || submitReview.isPending}
               loading={withdrawReview.isPending}
@@ -247,7 +241,6 @@ function ReviewForm({
             <ConfirmButton
               type="submit"
               data-testid="leadership-review-submit"
-              className="min-h-11 sm:min-h-9"
               disabled={closed || withdrawReview.isPending}
               loading={submitReview.isPending}
             >

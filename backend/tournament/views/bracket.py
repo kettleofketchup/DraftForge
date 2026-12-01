@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from draft.models import HeroDraft
-from events.overrides import REASON_MAX_LENGTH
+from events.signups.overrides import REASON_MAX_LENGTH
 from lobby.models import GameLobby
 from telemetry.logging import get_logger
 from tournament.broadcast import bracket_changed_on_commit, tournament_changed_on_commit

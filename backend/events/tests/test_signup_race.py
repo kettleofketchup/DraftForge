@@ -8,7 +8,7 @@ from django.utils import timezone as tz
 from app.models import CustomUser
 from events.constants import EventState
 from events.models import Event
-from events.services import staff_add_signup
+from events.signups.lifecycle import staff_add_signup
 from events.tests.actors import SYSTEM
 from org.models import Organization
 from user.models import PositionsModel

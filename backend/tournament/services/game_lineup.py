@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from events.overrides import REASON_MAX_LENGTH
+from events.signups.overrides import REASON_MAX_LENGTH
 from telemetry.logging import get_logger
 from tournament.broadcast import bracket_changed_on_commit
 from tournament.models import Game, GameLineupRevision, Team
