@@ -484,6 +484,16 @@ The preserved contracts are:
 
 `common/tests/test_websocket_ownership.py` allows exactly `asyncio`, `weakref`, `typing` and `channels_redis` as import roots for the layer helper, and exactly `collections`, `concurrent` and `channels` for the executor helper. Neither helper may import a project domain or the other helper. The tests also pin canonical consumer bindings, shared executor identity and continued usability, and the empty `common/__init__.py`.
 
+#### Integration and populated-database verification
+
+The follow-up was checked against fetched `origin/main` at `f76e7670d742499b9d4f9b23d3081f9f18a39e33`; merging it was already up to date. No incoming importer needed reconciliation. Tracked retired-path references remain only in the architecture inventory, both helper bodies match their pre-move originals, and the slice changes no models, migrations or population inputs.
+
+- The focused isolation, WebSocket/Redis ownership, architecture, draft base/hero/team consumer, tournament live-push, ASGI cancellation-deadlock and Celery-settings modules passed: **212 tests**, no skips, in **125.364s**. The slot-5 backend mount contained the canonical helper and consumer import.
+- Container `manage.py check` reported no issues; `makemigrations --check --dry-run` reported no changes.
+- SQLite's backup API copied this worktree's populated test database read-only into a temporary database (204 migration records). On that copy, `migrate --plan` reported no planned operations, `migrate --noinput` applied none, and `migrate --check` passed. All **343 users** remained before and after. The source was not overwritten, and the temporary copy was removed.
+
+The comprehensive backend and publication-readiness gates are separate from this focused integration check.
+
 ### Guard fields for utility targets
 
 The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cached_labels` and `move_migration=None`. Two guard features exist for this kind of slice:
