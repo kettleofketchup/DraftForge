@@ -1,0 +1,1 @@
+- A server-management install tier upgrades the existing Discord bot with additional permissions, restricted to organization roster admins and owners; no second bot is required.

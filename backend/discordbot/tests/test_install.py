@@ -1,3 +1,4 @@
+from contextlib import AbstractContextManager
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -6,9 +7,13 @@ from django.core import signing
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
+from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from discordbot.install_schemas import DiscordBotStatus, DiscordInstallLink
+from discordbot.permissions.reader import snapshot_key, token_fingerprint
+from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
+from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
 from discordbot.services.install import STATE_SALT
 from discordbot.services.users import bot_access_cache_key
 from org.models import Organization
@@ -23,6 +28,15 @@ APP = {
     },
 }
 CALLBACK = "/api/discord/install/callback/"
+ACCESS_TOKEN = "exchange-access-token-value"
+EXCHANGE = "discordbot.server_management.discord_api.exchange_install_code"
+
+
+def _exchange(guild_id: str | None = GUILD) -> AbstractContextManager[MagicMock]:
+    body: dict[str, Any] = {"access_token": ACCESS_TOKEN, "token_type": "Bearer"}
+    if guild_id is not None:
+        body["guild"] = {"id": guild_id, "name": "Synthetic Server"}
+    return patch(EXCHANGE, return_value=Ok(body))
 
 
 def _resp(status: int, body: Any = None) -> MagicMock:
@@ -31,10 +45,12 @@ def _resp(status: int, body: Any = None) -> MagicMock:
     return resp
 
 
-def _discord(app_status: int = 200, guild_status: int = 200) -> Any:
+def _discord(
+    app_status: int = 200, guild_status: int = 200, app: dict[str, Any] = APP
+) -> Any:
     def fake_get(url: str, **_: Any) -> MagicMock:
         if url.endswith("/applications/@me"):
-            return _resp(app_status, APP)
+            return _resp(app_status, app)
         if "/members" in url:
             return _resp(guild_status, [])
         return _resp(guild_status, {"id": GUILD, "name": "Kettle Server"})
@@ -72,14 +88,18 @@ class DiscordInstallTest(TestCase):
         cache.clear()
         self.client = APIClient()
 
-    def _link(self, user: CustomUser) -> Any:
+    def _link(self, user: CustomUser, tier: str | None = None) -> Any:
         self.client.force_authenticate(user)
         return self.client.get(
-            f"/api/discord/organizations/{self.org.pk}/install-link/"
+            f"/api/discord/organizations/{self.org.pk}/install-link/",
+            {} if tier is None else {"tier": tier},
         )
 
-    def _state(self, user: CustomUser) -> str:
-        return signing.dumps({"org": self.org.pk, "user": user.pk}, salt=STATE_SALT)
+    def _state(self, user: CustomUser, tier: str | None = None) -> str:
+        state: dict[str, Any] = {"org": self.org.pk, "user": user.pk}
+        if tier is not None:
+            state["tier"] = tier
+        return signing.dumps(state, salt=STATE_SALT)
 
     def _callback(self, user: CustomUser | None, **params: str) -> Any:
         if user is not None:
@@ -107,7 +127,9 @@ class DiscordInstallTest(TestCase):
         )
         self.assertNotIn("guild_id", query)
         state = signing.loads(query["state"][0], salt=STATE_SALT)
-        self.assertEqual(state, {"org": self.org.pk, "user": self.admin.pk})
+        self.assertEqual(
+            state, {"org": self.org.pk, "user": self.admin.pk, "tier": "base"}
+        )
 
     def test_link_preselects_configured_server(self) -> None:
         Organization.objects.filter(pk=self.org.pk).update(discord_server_id=GUILD)
@@ -129,7 +151,7 @@ class DiscordInstallTest(TestCase):
 
     def test_callback_saves_server_and_clears_stale_access_cache(self) -> None:
         cache.set(bot_access_cache_key(GUILD), False)
-        with _discord():
+        with _discord(), _exchange():
             response = self._callback(
                 self.admin, state=self._state(self.admin), guild_id=GUILD, code="c"
             )
@@ -195,9 +217,12 @@ class DiscordInstallTest(TestCase):
         self._assert_error(response, "invalid_server")
 
     def test_callback_rejects_guild_bot_cannot_see(self) -> None:
-        with _discord(guild_status=403):
+        with _discord(guild_status=403), _exchange(OTHER_GUILD):
             response = self._callback(
-                self.admin, state=self._state(self.admin), guild_id=OTHER_GUILD
+                self.admin,
+                state=self._state(self.admin),
+                guild_id=OTHER_GUILD,
+                code="c",
             )
         self._assert_error(response, "bot_missing")
 
@@ -256,3 +281,177 @@ class DiscordInstallTest(TestCase):
         self.assertEqual(
             response.json(), {"has_bot": False, "reason": None, "guild_name": None}
         )
+
+
+@override_settings(
+    DISCORD_BOT_TOKEN="t",
+    SITE_URL="https://draftforge.test",
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "test_discord_install_tiers",
+        }
+    },
+)
+class DiscordInstallTierTest(TestCase):
+    owner: CustomUser
+    admin: CustomUser
+    site_admin: CustomUser
+    org: Organization
+    client: APIClient
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.owner = CustomUser.objects.create_user(username="tier_owner", password="x")
+        cls.admin = CustomUser.objects.create_user(username="tier_admin", password="x")
+        cls.site_admin = CustomUser.objects.create_user(
+            username="tier_site_admin", password="x", is_staff=True
+        )
+        cls.org = Organization.objects.create(name="Tier Org", owner=cls.owner)
+        cls.org.admins.add(cls.admin)
+
+    def setUp(self) -> None:
+        cache.clear()
+        self.client = APIClient()
+
+    def _link(self, user: CustomUser, tier: str | None = None) -> Any:
+        self.client.force_authenticate(user)
+        return self.client.get(
+            f"/api/discord/organizations/{self.org.pk}/install-link/",
+            {} if tier is None else {"tier": tier},
+        )
+
+    def _callback(
+        self,
+        user: CustomUser,
+        tier: str | None = "server_management",
+        **params: str,
+    ) -> Any:
+        state: dict[str, Any] = {"org": self.org.pk, "user": user.pk}
+        if tier is not None:
+            state["tier"] = tier
+        self.client.force_login(user)
+        return self.client.get(
+            CALLBACK, {"state": signing.dumps(state, salt=STATE_SALT), **params}
+        )
+
+    def _query(self, response: Any) -> dict[str, list[str]]:
+        self.assertEqual(response.status_code, 302)
+        return parse_qs(urlparse(response["Location"]).query)
+
+    def test_server_management_link_permissions(self) -> None:
+        with _discord():
+            response = self._link(self.admin, "server_management")
+        self.assertEqual(response.status_code, 200)
+        query = parse_qs(urlparse(response.json()["url"]).query)
+        self.assertEqual(query["permissions"], [str(68672 | SERVER_MANAGEMENT_BITS)])
+        self.assertEqual(query["permissions"], ["301010000"])
+        state = signing.loads(query["state"][0], salt=STATE_SALT)
+        self.assertEqual(state["tier"], "server_management")
+
+    def test_portal_base_is_ored_in(self) -> None:
+        app = {
+            **APP,
+            "install_params": {**APP["install_params"], "permissions": "16384"},
+        }
+        with _discord(app=app):
+            base = self._link(self.admin)
+            upgrade = self._link(self.admin, "server_management")
+        base_bits = parse_qs(urlparse(base.json()["url"]).query)["permissions"]
+        upgrade_bits = parse_qs(urlparse(upgrade.json()["url"]).query)["permissions"]
+        self.assertEqual(base_bits, ["16384"])
+        self.assertEqual(upgrade_bits, [str(16384 | SERVER_MANAGEMENT_BITS)])
+
+    def test_bad_tier_400(self) -> None:
+        with _discord():
+            response = self._link(self.admin, "everything")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["code"], "invalid_tier")
+
+    def test_non_roster_site_admin_server_management_link_403(self) -> None:
+        with _discord():
+            base = self._link(self.site_admin)
+            upgrade = self._link(self.site_admin, "server_management")
+        self.assertEqual(base.status_code, 200)
+        self.assertEqual(upgrade.status_code, 403)
+        self.assertEqual(upgrade.json()["code"], "not_permitted")
+
+    def test_callback_redirect_carries_tier(self) -> None:
+        with _discord(), _exchange():
+            upgrade = self._callback(self.admin, guild_id=GUILD, code="c")
+            base = self._callback(self.admin, tier=None, guild_id=GUILD, code="c")
+        self.assertEqual(
+            self._query(upgrade),
+            {
+                "settings": ["discord"],
+                "discord": ["connected"],
+                "tier": ["server_management"],
+            },
+        )
+        self.assertEqual(
+            self._query(base), {"settings": ["discord"], "discord": ["connected"]}
+        )
+
+    def test_callback_clears_guild_name_and_bumps_perm_generation(self) -> None:
+        fp = token_fingerprint("t")
+        generation = f"discord_perm_generation:{fp}:{GUILD}"
+        cache.set(f"discord_bot_guild_name_{GUILD}", "Old Name")
+        cache.set(generation, "old")
+        cache.set(snapshot_key(fp, GUILD, "guild"), "stale")
+        cache.set(snapshot_key(fp, GUILD, "member"), "stale")
+        with _discord(), _exchange():
+            self._callback(self.admin, guild_id=GUILD, code="c")
+        self.assertIsNone(cache.get(f"discord_bot_guild_name_{GUILD}"))
+        self.assertNotIn(cache.get(generation), (None, "old"))
+        self.assertIsNone(cache.get(snapshot_key(fp, GUILD, "guild")))
+        self.assertIsNone(cache.get(snapshot_key(fp, GUILD, "member")))
+
+    def test_callback_binds_exchanged_guild(self) -> None:
+        with _discord(), _exchange(OTHER_GUILD) as exchange:
+            response = self._callback(self.admin, tier=None, code="the-code")
+        self.assertEqual(self._query(response)["discord"], ["connected"])
+        exchange.assert_called_once_with(
+            "the-code",
+            "https://draftforge.test/api/discord/install/callback/",
+            APP["id"],
+        )
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.discord_server_id, OTHER_GUILD)
+
+    def test_forged_guild_id_without_code_binds_nothing(self) -> None:
+        with _discord(), patch(EXCHANGE) as exchange:
+            response = self._callback(self.admin, guild_id=GUILD)
+        self.assertEqual(self._query(response)["reason"], ["exchange_failed"])
+        exchange.assert_not_called()
+        self.org.refresh_from_db()
+        self.assertIsNone(self.org.discord_server_id)
+
+    def test_failed_exchange_binds_nothing(self) -> None:
+        failed = Err(DiscordWriteError.http_error, http_status=400)
+        for result in (failed, Ok({"access_token": ACCESS_TOKEN})):
+            with self.subTest(result=result):
+                with _discord(), patch(EXCHANGE, return_value=result):
+                    response = self._callback(self.admin, guild_id=GUILD, code="c")
+                self.assertEqual(self._query(response)["reason"], ["exchange_failed"])
+                self.org.refresh_from_db()
+                self.assertIsNone(self.org.discord_server_id)
+
+    def test_query_guild_mismatch_refused(self) -> None:
+        with _discord(), _exchange(OTHER_GUILD), capture_logs() as logs:
+            response = self._callback(self.admin, guild_id=GUILD, code="c")
+        self.assertEqual(self._query(response)["reason"], ["invalid_server"])
+        self.assertIn("install_guild_mismatch", [e["event"] for e in logs])
+        self.org.refresh_from_db()
+        self.assertIsNone(self.org.discord_server_id)
+
+    def test_server_management_callback_refuses_non_roster_site_admin(self) -> None:
+        with _discord(), _exchange() as exchange:
+            response = self._callback(self.site_admin, guild_id=GUILD, code="c")
+        self.assertEqual(self._query(response)["reason"], ["forbidden"])
+        exchange.assert_not_called()
+
+    def test_access_token_not_logged(self) -> None:
+        with _discord(), _exchange(), capture_logs() as logs:
+            self._callback(self.admin, guild_id=GUILD, code="c")
+        self.assertIn("install_connected", [e["event"] for e in logs])
+        self.assertNotIn(ACCESS_TOKEN, repr(logs))

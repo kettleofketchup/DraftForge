@@ -52,6 +52,24 @@ class EventPermissionTests(EventTestCase):
     def state(self, **kwargs: Any) -> DiscordEvent:
         return DiscordEvent.objects.create(event=self.event, guild_id=G, **kwargs)
 
+    def test_event_endpoint_rejects_new_kinds(self) -> None:
+        for action in (
+            "server_manage_roles",
+            "server_manage_channels",
+            "server_move_members",
+            "category_manage",
+            "voice_channel_manage",
+        ):
+            with self.subTest(action=action):
+                with patch("discordbot.permissions.service.run_checks") as run:
+                    response = self.client.post(
+                        self.url,
+                        {"checks": [{"key": "x", "action": action, "channel_id": C}]},
+                        format="json",
+                    )
+                run.assert_not_called()
+                self.assertEqual(response.status_code, 400)
+
     def test_auth_matrix(self) -> None:
         other = Organization.objects.create(name="Unrelated permission org")
         other.staff.add(self.unrelated_user)

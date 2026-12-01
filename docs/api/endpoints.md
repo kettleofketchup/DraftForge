@@ -875,6 +875,24 @@ authentication error; a denied request never creates the row. An unknown organiz
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
 
+## Discord Install Tiers and Permission Diagnostics
+
+Discord IDs and permission bitmasks are decimal strings.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` adds management permissions and requires an organization roster admin or owner. Site-admin status alone does not grant this tier. Unknown tier: 400 `invalid_tier`. |
+| GET | `/api/discord/install/callback/` | Exchanges the authorization code with Discord and binds only the returned guild. A conflicting query `guild_id` is rejected. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
+| GET | `/api/discord/organizations/{id}/roles/` | Role metadata includes `permissions` (decimal string) and `above_bot`. Unknown bot hierarchy is conservatively marked above the bot. `?refresh=true` refreshes roles and hierarchy snapshots. |
+| POST | `/api/discord/organizations/{id}/permission-checks/` | Organization staff event-preview checks. Management action kinds are rejected. |
+| GET / POST | `/api/events/{id}/permission-checks/` | Saved or draft event checks. Management action kinds are rejected. |
+
+Successful installs clear the cached guild name, bot access and permission snapshots.
+The management install tier grants Discord permissions only; it does not configure roles,
+synchronize rosters or enable channel management. There is no public management-checks
+endpoint in this release. See [permission diagnostics](../features/events/discord-permissions.md)
+for supported actions and internal management profiles.
+
 ## Organization Locked Features
 
 Guide: [Organization Locked Features](../features/organization-locked-features.md).
