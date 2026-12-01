@@ -5,8 +5,10 @@ from uuid import UUID, uuid4
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from org.models import OrgApiConnection
+from surveys.delivery.export import schedule_new_export
 from surveys.delivery.wire import build_response_payload
 from surveys.models import SurveyExport, SurveyResponse
 from surveys.schemas import SurveyDestination
@@ -44,7 +46,7 @@ def queue_response_export(*, response_id: UUID, connection_id: int) -> UUID:
             payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         ).encode()
     ).hexdigest()
-    SurveyExport.objects.create(
+    row = SurveyExport.objects.create(
         response=response,
         connection=connection,
         delivery_id=delivery_id,
@@ -56,4 +58,5 @@ def queue_response_export(*, response_id: UUID, connection_id: int) -> UUID:
         remote_organization_id=destination.remote_organization_id,
         config_version=connection.config_version,
     )
+    schedule_new_export(row=row, connection=connection, now=timezone.now())
     return delivery_id

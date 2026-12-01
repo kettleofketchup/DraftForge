@@ -171,6 +171,20 @@ def _settle(row: SurveyExport, state: str, reason: str) -> None:
     )
 
 
+def schedule_new_export(
+    *, row: SurveyExport, connection: OrgApiConnection, now: datetime
+) -> None:
+    try:
+        _prepare(row, connection)
+    except ExportHold as hold:
+        _settle(row, "held", hold.code)
+        if hold.lost is not None:
+            transaction.on_commit(hold.lost.cleanup)
+    else:
+        row.due_at = now
+        _settle(row, "pending", "")
+
+
 def claim_export(*, delivery_id: UUID, now: datetime) -> ExportLease | None:
     org_id = _organization(delivery_id)
     if org_id is None:

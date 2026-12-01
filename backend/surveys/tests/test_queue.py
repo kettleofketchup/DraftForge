@@ -42,7 +42,7 @@ class QueueTests(PersistenceTests):
         )
         export = SurveyExport.objects.get(delivery_id=delivery_id)
         self.assertEqual(export.state, "held")
-        self.assertEqual(export.last_reason, "export_not_authorized")
+        self.assertEqual(export.last_reason, "destination_changed")
         self.assertEqual(export.destination_path, "/api/organizations/42/surveys/")
         self.assertEqual(export.payload["event"]["name"], "Historical event")
         self.assertEqual(
@@ -132,7 +132,7 @@ class QueueTests(PersistenceTests):
         export = SurveyExport.objects.get(delivery_id=delivery_id)
         self.assertEqual(export.response_id, response.pk)
         self.assertEqual(export.state, "held")
-        self.assertEqual(export.last_reason, "export_not_authorized")
+        self.assertEqual(export.last_reason, "destination_changed")
         self.assertEqual(export.destination_origin, "https://receiver.example:443")
         self.assertEqual(export.destination_path, "/api/organizations/42/surveys/")
         self.assertEqual(export.remote_organization_id, "42")
