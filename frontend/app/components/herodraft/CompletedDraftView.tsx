@@ -5,8 +5,8 @@ import { PrimaryButton } from '~/components/ui/buttons';
 import { FastTooltip } from '~/components/ui/tooltip';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
-import { getHeroIcon, getHeroName } from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
+import { useHeroDraftPresentation } from './presentation';
 import type { DraftTeam, HeroDraft, HeroDraftRound } from './types';
 
 interface CompletedDraftViewProps {
@@ -24,30 +24,16 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
   const captain = team.captain;
   const displayName = captain ? DisplayName(captain) : team.team_name;
 
-  const sideColors = {
-    radiant: {
-      bg: 'bg-radiant-surface/60',
-      border: 'border-radiant/50',
-      text: 'text-radiant',
-      label: 'Radiant',
-    },
-    dire: {
-      bg: 'bg-dire-surface/60',
-      border: 'border-dire/50',
-      text: 'text-dire',
-      label: 'Dire',
-    },
-  };
-
-  const colors = sideColors[side];
+  const { catalog, sides } = useHeroDraftPresentation();
+  const colors = sides[side];
 
   return (
     <div
       className={cn(
         'flex flex-col items-center p-4 md:p-6 rounded-lg',
-        colors.bg,
+        colors.surfaceClassName,
         'border',
-        colors.border,
+        colors.borderClassName,
       )}
       data-testid={`completed-draft-${side}`}
     >
@@ -56,7 +42,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
         <div
           className={cn(
             'mb-2 flex rounded-full ring-2 ring-offset-2 ring-offset-base-600',
-            side === 'radiant' ? 'ring-radiant' : 'ring-dire',
+            colors.ringClassName,
           )}
         >
           <UserAvatar
@@ -69,7 +55,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
         <h3 className="text-lg md:text-xl font-bold text-white">
           {displayName}
         </h3>
-        <span className={cn('text-sm font-medium', colors.text)}>
+        <span className={cn('text-sm font-medium', colors.textClassName)}>
           {colors.label}
         </span>
       </div>
@@ -78,8 +64,11 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
       <div className="flex flex-wrap justify-center gap-2 md:gap-3">
         {picks.map((round, index) => {
           const heroId = round.hero_id;
-          const heroName = heroId ? getHeroName(heroId) : 'Unknown';
-          const heroIcon = heroId ? getHeroIcon(heroId) : undefined;
+          const hero = heroId ? catalog.getHero(heroId) : undefined;
+          const heroName = heroId ? (hero?.name ?? 'Unknown Hero') : 'Unknown';
+          const heroIcon = heroId
+            ? (hero?.iconUrl ?? '/placeholder-hero.png')
+            : undefined;
 
           return (
             <FastTooltip
@@ -93,7 +82,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
                   'rounded-full bg-gradient-to-b from-base-50 to-base-400',
                   'border-2 shadow-lg shadow-black/50',
                   'p-0.5',
-                  side === 'radiant' ? 'border-radiant/70' : 'border-dire/70',
+                  colors.pickBorderClassName,
                 )}
                 data-testid={`completed-draft-${side}-pick-${index}`}
               >

@@ -1,5 +1,4 @@
 // frontend/app/components/herodraft/DraftPanel.tsx
-import { heroes } from 'dotaconstants';
 import { useEffect, useMemo, useRef } from 'react';
 import type { HeroDraft } from '~/components/herodraft/types';
 import { brandBg } from '~/components/ui/buttons/styles';
@@ -11,36 +10,15 @@ import {
 } from '~/components/ui/tooltip';
 import { DisplayName } from '~/components/user/avatar';
 import { cn } from '~/lib/utils';
+import { useHeroDraftPresentation } from './presentation';
 
 interface DraftPanelProps {
   draft: HeroDraft;
   currentRound: number | null;
 }
 
-// Create a lookup map once at module load
-const heroByIdMap = new Map<
-  number,
-  { img: string; icon: string; name: string }
->();
-Object.values(heroes).forEach((hero: any) => {
-  heroByIdMap.set(hero.id, {
-    img: `https://cdn.cloudflare.steamstatic.com${hero.img}`,
-    icon: `https://cdn.cloudflare.steamstatic.com${hero.icon}`,
-    name: hero.localized_name,
-  });
-});
-
-function getHeroImage(heroId: number | null): string | null {
-  if (!heroId) return null;
-  return heroByIdMap.get(heroId)?.img ?? null;
-}
-
-function getHeroName(heroId: number | null): string {
-  if (!heroId) return '';
-  return heroByIdMap.get(heroId)?.name ?? '';
-}
-
 export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
+  const { catalog, sides } = useHeroDraftPresentation();
   const activeRoundRef = useRef<HTMLDivElement>(null);
 
   // Order teams: first pick on left, second pick on right
@@ -92,10 +70,12 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
           <h3
             className={cn(
               'text-xs font-bold',
-              leftTeam?.is_radiant ? 'text-radiant' : 'text-dire',
+              sides[leftTeam?.is_radiant ? 'radiant' : 'dire'].textClassName,
             )}
           >
-            {leftTeam?.is_radiant ? 'RADIANT' : 'DIRE'}
+            {sides[
+              leftTeam?.is_radiant ? 'radiant' : 'dire'
+            ].label.toUpperCase()}
           </h3>
           <p className="text-[9px] text-muted-foreground truncate">
             {leftTeam?.captain ? DisplayName(leftTeam.captain) : ''}
@@ -107,10 +87,12 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
           <h3
             className={cn(
               'text-xs font-bold',
-              rightTeam?.is_radiant ? 'text-radiant' : 'text-dire',
+              sides[rightTeam?.is_radiant ? 'radiant' : 'dire'].textClassName,
             )}
           >
-            {rightTeam?.is_radiant ? 'RADIANT' : 'DIRE'}
+            {sides[
+              rightTeam?.is_radiant ? 'radiant' : 'dire'
+            ].label.toUpperCase()}
           </h3>
           <p className="text-[9px] text-muted-foreground truncate">
             {rightTeam?.captain ? DisplayName(rightTeam.captain) : ''}
@@ -126,8 +108,11 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
               (t) => t.id === round.draft_team,
             );
             const isLeft = team?.id === leftTeam?.id;
-            const heroImg = getHeroImage(round.hero_id);
-            const heroName = getHeroName(round.hero_id);
+            const hero = round.hero_id
+              ? catalog.getHero(round.hero_id)
+              : undefined;
+            const heroImg = hero?.portraitUrl ?? null;
+            const heroName = hero?.name ?? '';
             // Highlight the first non-completed round (active or planned)
             const isActive = round.round_number === activeRoundNumber;
             const isPick = round.action_type === 'pick';
