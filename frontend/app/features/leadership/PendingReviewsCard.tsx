@@ -95,7 +95,7 @@ function PendingItem({
       </div>
       <SecondaryButton
         type="button"
-        className="min-h-11 w-full shrink-0 sm:min-h-9 sm:w-auto"
+        className="w-full shrink-0 sm:w-auto"
         onClick={onOpen}
         data-testid={`${prefix}-open-${id}`}
       >

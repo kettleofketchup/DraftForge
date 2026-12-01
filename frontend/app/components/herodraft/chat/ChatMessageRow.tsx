@@ -39,8 +39,8 @@ function SuggestionBody({
   const heroName = getHeroName(message.hero_id);
   return (
     <SecondaryButton
-      size="sm"
-      className="h-auto gap-1.5 px-1.5 py-0.5 text-xs"
+      size="xs"
+      className="gap-1.5 px-1.5"
       onClick={() => onHeroClick?.(message.hero_id)}
       data-testid={`herodraft-chat-suggestion-${message.id}`}
     >

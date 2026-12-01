@@ -13,6 +13,7 @@ from events.constants import Commitment
 from events.eligibility.checks.requirements import check_event_requirements
 from events.eligibility.context import EvalContext
 from events.models import Event
+from org.api_connections.orchestration import _member_count, _members
 from org.api_tokens.sync import member_rows
 from org.conduct.adapter import _is_member as conduct_member
 from org.conduct.gate import get_conduct_settings
@@ -78,6 +79,14 @@ class ActiveReaderTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             with membership_fence(self.org.pk):
                 deactivate_membership(self.org, self.user, run_id=None, generation=0)
+
+    def test_api_orchestration_snapshot_excludes_inactive(self) -> None:
+        connection = self.org.api_connections.create(name="Readers snapshot")
+        self.depart()
+        self.assertEqual(_member_count(connection), 1)
+        self.assertEqual(
+            [row.org_user_id for row in _members(self.org.pk)], [self.active.pk]
+        )
 
     def test_org_list_users_count_excludes_inactive(self) -> None:
         self.depart()

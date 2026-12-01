@@ -42,7 +42,7 @@ function HiddenRowsNote({
   if (membersPrivate) {
     return (
       <p className={className} data-testid={`${testIdPrefix}-members-private`}>
-        <Lock className="h-4 w-4" />
+        <Lock className="size-4" aria-hidden="true" />
         {hasOwnRow
           ? 'Members are private in this organization, so only your own standing is shown.'
           : 'Members are private in this organization.'}
@@ -52,14 +52,14 @@ function HiddenRowsNote({
   if (!signedIn) {
     return (
       <p className={className} data-testid={`${testIdPrefix}-members-signin`}>
-        <Lock className="h-4 w-4" />
+        <Lock className="size-4" aria-hidden="true" />
         Sign in as a member to see the leaderboard.
       </p>
     );
   }
   return (
     <p className={className} data-testid={`${testIdPrefix}-members-only`}>
-      <Lock className="h-4 w-4" />
+      <Lock className="size-4" aria-hidden="true" />
       Only members of this organization can see the leaderboard.
     </p>
   );

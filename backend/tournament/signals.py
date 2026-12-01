@@ -12,7 +12,7 @@ Handles:
 from typing import Any
 
 from django.db import transaction
-from django.db.models.signals import m2m_changed, post_save, pre_save
+from django.db.models.signals import m2m_changed, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
 from app.cache_utils import invalidate_after_commit
@@ -40,7 +40,38 @@ from tournament.services.team_signals import (
     team_audit_owner,
     team_roster_changed,
 )
+from tournament.services.team_state_deletion import (
+    require_deletion_owner,
+    require_team_deletion_owner,
+)
+from tournament.services.team_state_relations import (
+    dispatch_roster_change,
+    invalidate_roster_cache,
+)
 from tournament.services.tournament_completion import sync_tournament_completion
+
+m2m_changed.connect(
+    dispatch_roster_change,
+    sender=Team.members.through,
+    dispatch_uid="tournament_ordered_roster_pipeline",
+)
+for _roster_field in ("members", "dropin_members", "left_members", "league_users"):
+    m2m_changed.connect(
+        invalidate_roster_cache,
+        sender=getattr(Team, _roster_field).through,
+        dispatch_uid=f"tournament_roster_cache_{_roster_field}",
+    )
+for _guarded in (CustomUser, LeagueUser):
+    pre_delete.connect(
+        require_deletion_owner,
+        sender=_guarded,
+        dispatch_uid=f"tournament_deletion_owner_{_guarded._meta.label_lower}",
+    )
+pre_delete.connect(
+    require_team_deletion_owner,
+    sender=Team,
+    dispatch_uid="tournament_team_deletion_owner",
+)
 
 log = get_logger(__name__)
 
@@ -52,24 +83,24 @@ def broadcast_roster_change(
     send_tournament_update(change.tournament_id, "team", team_id=change.team_id)
 
 
-@receiver(m2m_changed, sender="tournament.Team_members")
 def handle_team_member_removal(
     sender: type,
     instance: Team | CustomUser,
     action: str,
     pk_set: set[int] | None,
     reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """Captain/deputy succession and empty-team handling when members leave."""
     if reverse:
-        _handle_reverse_member_change(instance, action, pk_set)
+        _handle_reverse_member_change(instance, action, pk_set, using)
         return
 
     team = instance
     if action == "pre_clear":
         team._members_before_clear = set(  # type: ignore[union-attr]
-            team.members.nocache().values_list("pk", flat=True)
+            team.members.using(using).nocache().values_list("pk", flat=True)
         )
         return
     if action == "post_clear":
@@ -82,13 +113,14 @@ def handle_team_member_removal(
 
 
 def _handle_reverse_member_change(
-    user: CustomUser, action: str, pk_set: set[int] | None
+    user: CustomUser, action: str, pk_set: set[int] | None, using: str = "default"
 ) -> None:
     if action == "pre_clear":
         user._teams_before_clear = set(  # type: ignore[attr-defined]
-            Team.members.through.objects.filter(customuser=user).values_list(
-                "team_id", flat=True
-            )
+            Team.members.through.objects.using(using)
+            .nocache()
+            .filter(customuser=user)
+            .values_list("team_id", flat=True)
         )
         return
     if action == "post_clear":
@@ -214,19 +246,46 @@ def _handle_empty_team(team: Team, removed_pks: set[int]) -> None:
     team.delete()
 
 
-@receiver(m2m_changed, sender="tournament.Tournament_users")
+@receiver(m2m_changed, sender=Tournament.users.through)
 def handle_tournament_user_removal(
     sender: type,
-    instance: Tournament,
+    instance: Tournament | CustomUser,
     action: str,
     pk_set: set[int] | None,
+    reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """Cascade removal from tournament.users into the rosters of teams still playing."""
+    if reverse:
+        if action == "pre_clear":
+            instance._tournaments_before_clear = set(
+                instance.tournaments.using(using).nocache().values_list("pk", flat=True)
+            )
+            return
+        if action not in ("post_clear", "post_remove"):
+            return
+        ids = (
+            getattr(instance, "_tournaments_before_clear", set())
+            if action == "post_clear"
+            else set(pk_set or ())
+        )
+        for tournament in (
+            Tournament.objects.using(using).nocache().filter(pk__in=ids).order_by("pk")
+        ):
+            handle_tournament_user_removal(
+                sender, tournament, "post_remove", {instance.pk}, using=using
+            )
+        return
     if action not in ("post_clear", "post_remove"):
         return
 
-    live_teams = instance.teams.nocache().filter(placement__isnull=True).order_by("pk")
+    live_teams = (
+        instance.teams.using(using)
+        .nocache()
+        .filter(placement__isnull=True)
+        .order_by("pk")
+    )
     if action == "post_clear":
         for team in live_teams:
             team.members.clear()
@@ -239,12 +298,14 @@ def handle_tournament_user_removal(
         team.members.remove(*members_to_remove)
 
 
-@receiver(m2m_changed, sender="tournament.Tournament_users")
+@receiver(m2m_changed, sender=Tournament.users.through)
 def handle_tournament_user_addition(
     sender: type,
-    instance: Tournament,
+    instance: Tournament | CustomUser,
     action: str,
     pk_set: set[int] | None,
+    reverse: bool = False,
+    using: str = "default",
     **kwargs: object,
 ) -> None:
     """
@@ -255,6 +316,17 @@ def handle_tournament_user_addition(
     2. Create LeagueUser for the league (if not exists)
     """
     if action != "post_add":
+        return
+    if reverse:
+        for tournament in (
+            Tournament.objects.using(using)
+            .nocache()
+            .filter(pk__in=pk_set or ())
+            .order_by("pk")
+        ):
+            handle_tournament_user_addition(
+                sender, tournament, action, {instance.pk}, using=using
+            )
         return
 
     tournament = instance

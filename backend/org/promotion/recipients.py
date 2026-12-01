@@ -45,6 +45,7 @@ DECLINED_STATUSES: Final[tuple[str, ...]] = (
 
 
 class CandidateSource(StrEnum):
+    ALL = "all"
     RECENT = "recent"
     ACTIVE = "active"
     DISCORD = "discord"
@@ -352,6 +353,15 @@ def _pool_users(
     days: int,
     sender: CustomUser,
 ) -> QuerySet[CustomUser]:
+    if source == CandidateSource.ALL:
+        qs = _with_discord(
+            CustomUser.objects.filter(org_memberships__organization=org)
+        ).exclude(pk=sender.pk)
+        return (
+            with_user_profiles(_with_guild_nickname(qs, org))
+            .distinct()
+            .order_by("username", "pk")
+        )
     if source == CandidateSource.RECENT:
         return candidate_pool(org, event, n=n, sender=sender).order_by(
             "-recent_count", "username", "pk"
@@ -371,10 +381,10 @@ def candidates(
     *,
     n: int,
     sender: CustomUser,
-    source: CandidateSource = CandidateSource.RECENT,
+    source: CandidateSource = CandidateSource.ALL,
     days: int = DEFAULT_DAYS,
-    hide_signed_up: bool = True,
-    hide_messaged: bool = True,
+    hide_signed_up: bool = False,
+    hide_messaged: bool = False,
     q: str = "",
     min_mmr: int | None = None,
     max_mmr: int | None = None,
@@ -521,6 +531,14 @@ def _attach_external_contacts(event: Event, rows: list[CandidateRow]) -> None:
 def in_pool(org: Organization, event: Event, recipient: CustomUser) -> bool:
     if not recipient.discordId:
         return False
+    active = (
+        OrgUser.objects.nocache()
+        .filter(organization=org, user=recipient)
+        .values_list("is_active", flat=True)
+        .first()
+    )
+    if active is not None:
+        return active
     tournament_ids = recent_org_tournaments(org, exclude_event=event, n=MAX_POOL_N)
     recent = CustomUser.objects.nocache().filter(
         pk=recipient.pk, tournaments__pk__in=tournament_ids

@@ -172,6 +172,7 @@ class IsolatedTestDbTests(SimpleTestCase):
         runner = BackendDiscoverRunner(verbosity=0, interactive=False)
         with (
             mock.patch("backend.test_runner.connections") as conns,
+            mock.patch("backend.test_runner.register_runner_database") as register_db,
             mock.patch.object(DiscoverRunner, "setup_databases", return_value=[]),
             mock.patch.object(DiscoverRunner, "teardown_databases"),
         ):
@@ -179,6 +180,7 @@ class IsolatedTestDbTests(SimpleTestCase):
             runner.setup_databases()
             name = connection.settings_dict["TEST"]["NAME"]
             self.assertEqual(Path(name).parent, self.dir)
+            register_db.assert_called_once_with("default", name)
             self.assertEqual(
                 explicit.settings_dict["TEST"]["NAME"], "/explicit.sqlite3"
             )
@@ -196,6 +198,7 @@ class IsolatedTestDbTests(SimpleTestCase):
 
         with (
             mock.patch("backend.test_runner.connections") as conns,
+            mock.patch("backend.test_runner.register_runner_database"),
             mock.patch.object(
                 DiscoverRunner, "setup_databases", side_effect=create_then_fail
             ),
@@ -242,6 +245,34 @@ class SpawnWorkerConnectionTests(SimpleTestCase):
                 ):
                     setup_worker_connection(connection, 2)
                 django_setup.assert_called_once_with(2)
+
+    def test_spawn_registers_disposable_schema_before_switching_to_clone(self) -> None:
+        name = "/tmp/draftforge-test-123-0123456789abcdef.sqlite3"
+        connection = _fake_sqlite_connection("stack.sqlite3")
+        initial = {"default": {"NAME": name, "TEST": {"NAME": name}}}
+        with (
+            mock.patch("multiprocessing.get_start_method", return_value="spawn"),
+            mock.patch("backend.test_runner.django.setup"),
+            mock.patch("backend.test_runner.django_runner._worker_id", 0),
+            mock.patch("backend.test_runner.setup_test_environment"),
+            mock.patch("backend.test_runner.install_hang_diagnostics"),
+            mock.patch("backend.test_runner.isolate_worker_redis_namespace"),
+            mock.patch(
+                "backend.test_runner.flush_run_cache_after_transaction_tests"
+            ) as install,
+            mock.patch("backend.test_runner.connections", {"default": connection}),
+            mock.patch("backend.test_runner.register_runner_database") as register_db,
+            mock.patch("backend.test_runner.setup_worker_connection") as setup,
+        ):
+            init_worker(
+                multiprocessing.Value("i", 0),
+                initial_settings=initial,
+                serialized_contents={},
+                used_aliases={"default"},
+            )
+            install.assert_called_once_with()
+            register_db.assert_called_once_with("default", name, worker_id=1)
+            setup.assert_called_once_with(connection, 1)
 
     def test_runner_uses_the_patched_worker_init(self) -> None:
         self.assertIs(

@@ -6,7 +6,9 @@ broken, would silently invalidate Playwright auth fixtures and event-staff
 permission specs.
 """
 
-from datetime import timedelta
+import warnings
+from datetime import date, datetime, time, timedelta
+from unittest.mock import patch
 
 from django.contrib.sessions.backends.db import SessionStore
 from django.test import TestCase, override_settings
@@ -42,9 +44,10 @@ from org.models_leadership import (
     OrgLeadershipSettings,
 )
 from org.models_promotion import PromoTemplate
-from org.promotion.recipients import candidates
+from org.promotion.recipients import CandidateSource, candidates
 from org.promotion.services import record_promo_send
 from tests.data.leagues import EVENTS_LEAGUE
+from tests.data.models import DynamicTournamentConfig
 from tests.data.org_delete import ORG_DELETE_ORG
 from tests.data.org_features import (
     FEATURES_LEAGUE,
@@ -75,8 +78,22 @@ from tests.data.users import (
     EVENT_ADMIN_USER,
     EVENT_LEAGUE_STAFF_USER,
 )
-from tests.helpers.tournament_config import TEST_TOURNAMENTS, populate_test_tournaments
+from tests.helpers.dates import aware_midnight
+from tests.helpers.knocked_out_roster_fixture import (
+    populate_knocked_out_roster_tournament,
+)
+from tests.helpers.tournament_config import (
+    TEST_TOURNAMENTS,
+    TestTournamentConfig,
+    populate_test_tournaments,
+)
 from tests.populate.auth_matrix import populate_auth_matrix_data
+from tests.populate.bracket import (
+    populate_bracket_linking_scenario,
+    populate_bracket_placement_double,
+    populate_bracket_placement_single,
+    populate_bracket_unset_winner_tournament,
+)
 from tests.populate.constants import (
     NAME_SYNC_GLOBAL_ONLY_USERNAME,
     NAME_SYNC_USERNAME,
@@ -103,6 +120,7 @@ from tests.populate.organizations import (
 )
 from tests.populate.shuffle_tie import populate_shuffle_tie_data
 from tests.populate.tournament_discovery import populate_tournament_discovery
+from tests.populate.tournaments import create_dynamic_tournament
 from tests.populate.users import populate_test_auth_users, populate_users
 from tests.populate.utils import delete_ledger_for_users
 from tests.test_auth import login_auth_matrix_org_promoter, reset_tournament_by_key
@@ -404,7 +422,9 @@ class OrgFeaturesPopulateTest(TestCase):
     def test_upcoming_event_pool_has_candidates(self) -> None:
         promoter = CustomUser.objects.get(pk=ORG_FEATURES_ROLE_USERS["promoter"].pk)
         org = Organization.objects.get(pk=FEATURES_ORG.pk)
-        rows = candidates(org, _upcoming(), n=3, sender=promoter)
+        rows = candidates(
+            org, _upcoming(), n=3, sender=promoter, source=CandidateSource.RECENT
+        )
         self.assertGreaterEqual(len(rows), 5)
         self.assertTrue(all(r["discordId"] for r in rows))
 
@@ -687,7 +707,9 @@ class OrgFeaturesPopulateTest(TestCase):
         admin = CustomUser.objects.get(pk=ORG_FEATURES_ROLE_USERS["admin"].pk)
         event = _upcoming()
         recipient = CustomUser.objects.get(
-            pk=candidates(org, event, n=3, sender=promoter)[0]["user_pk"]
+            pk=candidates(
+                org, event, n=3, sender=promoter, source=CandidateSource.RECENT
+            )[0]["user_pk"]
         )
         record_promo_send(
             sender=promoter, event=event, recipient=recipient, template=None, text="hi"
@@ -1067,3 +1089,127 @@ class SteamVerificationPopulateTest(TestCase):
         self.assertTrue(
             CustomUser.objects.get(pk=STEAM_VERIFY_VERIFIED_PK).steam_account_verified
         )
+
+
+class DynamicTournamentDateTest(TestCase):
+    """create_dynamic_tournament stores an aware midnight on the picked date."""
+
+    users: list[CustomUser]
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        populate_organizations_and_leagues(force=True)
+        cls.users = [
+            CustomUser.objects.create(username=f"dyn_date_user_{i}") for i in range(2)
+        ]
+
+    def _create(self, pk: int, day_offset: int) -> Tournament:
+        config = DynamicTournamentConfig(
+            pk=pk, name=f"Dynamic Date {pk}", user_count=2, team_count=0
+        )
+        with (
+            patch("tests.populate.tournaments.random.randint", return_value=day_offset),
+            patch("tests.populate.tournaments.date", wraps=date) as fixture_date,
+            warnings.catch_warnings(),
+        ):
+            warnings.filterwarnings(
+                "error",
+                message=".*received a naive datetime.*",
+                category=RuntimeWarning,
+            )
+            fixture_date.today.return_value = date(2026, 6, 15)
+            tournament = create_dynamic_tournament(config, candidate_users=self.users)
+        assert tournament is not None
+        assert timezone.is_aware(tournament.date_played)
+        tournament.refresh_from_db()
+        return tournament
+
+    def test_past_date_is_aware_midnight(self) -> None:
+        expected = date(2026, 6, 12)
+        tournament = self._create(990001, -3)
+
+        assert timezone.is_aware(tournament.date_played)
+        assert tournament.date_played == timezone.make_aware(
+            datetime.combine(expected, time.min)
+        )
+        assert tournament.state == "past"
+
+    def test_today_is_in_progress(self) -> None:
+        tournament = self._create(990002, 0)
+
+        assert timezone.is_aware(tournament.date_played)
+        assert timezone.localdate(tournament.date_played) == date(2026, 6, 15)
+        assert tournament.state == "in_progress"
+
+    @override_settings(TIME_ZONE="America/Chicago")
+    def test_future_date_uses_default_not_active_timezone(self) -> None:
+        with timezone.override("Asia/Tokyo"):
+            tournament = self._create(990003, 3)
+
+        assert tournament.date_played == timezone.make_aware(
+            datetime(2026, 6, 18), timezone.get_default_timezone()
+        )
+        assert tournament.state == "future"
+
+
+class TestTournamentConfigDateTest(TestCase):
+    """TestTournamentConfig.create stores an aware midnight on today's date."""
+
+    def test_create_stores_aware_midnight(self) -> None:
+        config = TestTournamentConfig(
+            key="aware_date", name="Aware Date", description="date", num_teams=0
+        )
+        with (
+            patch("tests.helpers.tournament_config.date", wraps=date) as fixture_date,
+            warnings.catch_warnings(),
+        ):
+            warnings.filterwarnings(
+                "error",
+                message=".*received a naive datetime.*",
+                category=RuntimeWarning,
+            )
+            fixture_date.today.return_value = date(2026, 6, 15)
+            tournament = config.create()
+
+        tournament.refresh_from_db()
+        assert tournament.date_played == timezone.make_aware(
+            datetime(2026, 6, 15), timezone.get_default_timezone()
+        )
+
+
+class AwareMidnightTest(TestCase):
+    @override_settings(TIME_ZONE="America/Chicago")
+    def test_date_is_preserved_in_default_timezone(self) -> None:
+        for day, offset in ((date(2026, 1, 15), -6), (date(2026, 6, 15), -5)):
+            with self.subTest(day=day), timezone.override("Asia/Tokyo"):
+                stamp = aware_midnight(day)
+                assert timezone.is_aware(stamp)
+                assert stamp.date() == day
+                assert stamp.time() == time.min
+                assert stamp.utcoffset() == timedelta(hours=offset)
+
+
+class BracketFixtureDateTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        populate_organizations_and_leagues(force=True)
+
+    def test_bracket_and_roster_fixtures_store_aware_midnight(self) -> None:
+        expected = aware_midnight(date.today())
+        for populate in (
+            populate_bracket_linking_scenario,
+            populate_bracket_unset_winner_tournament,
+            populate_bracket_placement_single,
+            populate_bracket_placement_double,
+            populate_knocked_out_roster_tournament,
+        ):
+            with self.subTest(populate=populate.__name__), warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "error",
+                    message=".*received a naive datetime.*",
+                    category=RuntimeWarning,
+                )
+                tournament = populate(force=True)
+                assert tournament is not None
+                tournament.refresh_from_db()
+                assert tournament.date_played == expected

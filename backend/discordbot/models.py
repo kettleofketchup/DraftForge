@@ -173,12 +173,6 @@ class ChannelType(models.TextChoices):
 
 class DMType(models.IntegerChoices):
     SIGNUP_REMINDER = 1, "Signup Reminder"
-    PROFILE_UPDATE = 2, "Profile Update Required"
-    ATTENDANCE_CONFIRM = 3, "Attendance Confirmation"
-    TEAM_DRAFT_STARTED = 4, "Team Draft Started"
-    HERO_DRAFT_STARTED = 5, "Hero Draft Started"
-    TOURNAMENT_UPDATE = 6, "Tournament Update"
-    EVENT_CANCELLED = 7, "Event Cancelled"
 
 
 class DiscordEventMsgMixin(models.Model):
@@ -315,9 +309,6 @@ class DiscordEventDM(models.Model):
     message_id = models.CharField(max_length=64, null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     delivered = models.BooleanField(default=False)
-    responded = models.BooleanField(default=False)
-    response_text = models.TextField(blank=True, default="")
-    responded_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     ledger_entry = models.OneToOneField(
         "discordbot.DiscordDM",

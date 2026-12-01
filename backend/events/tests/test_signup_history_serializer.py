@@ -5,8 +5,10 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from events.constants import SignupAction, SignupStatus
-from events.history import HISTORY_EXTRA_KEYS, reduce_history_snapshot
-from events.ledger import (
+from events.models import EventSignup, SignupLedgerEntry
+from events.schemas import SignupSnapshot
+from events.signups.history import HISTORY_EXTRA_KEYS, reduce_history_snapshot
+from events.signups.ledger import (
     ActorRole,
     SignupActor,
     SignupMeans,
@@ -15,10 +17,8 @@ from events.ledger import (
     snapshot,
     user_snapshot,
 )
-from events.merge import merge_user_signups
-from events.models import EventSignup, SignupLedgerEntry
-from events.schemas import SignupSnapshot
-from events.serializers import SignupLedgerEntrySerializer
+from events.signups.merge import merge_user_signups
+from events.signups.serializers import SignupLedgerEntrySerializer
 from events.tests.base import EventTestCase
 
 TOP_KEYS = {

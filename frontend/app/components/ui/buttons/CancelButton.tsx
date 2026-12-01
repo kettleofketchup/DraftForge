@@ -46,6 +46,7 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
       className,
       depth = true,
       variant = 'default',
+      touch = true,
       ...props
     },
     ref,
@@ -63,9 +64,10 @@ const CancelButton = React.forwardRef<HTMLButtonElement, CancelButtonProps>(
     return (
       <Button
         ref={ref}
+        touch={touch}
         // No variant prop — brand styles fully control appearance via className.
         // Passing variant="outline" introduces dark: prefixed classes that override brand bg.
-        className={cn('min-h-11', variantStyles[variant], className)}
+        className={cn(variantStyles[variant], className)}
         {...props}
       >
         {children}

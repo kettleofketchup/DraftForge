@@ -1,1 +1,0 @@
-- Buttons and menu items that open a dialog now tell screen readers they open one and whether it is open, and closing the dialog puts keyboard focus back on the button that opened it instead of the top of the page.

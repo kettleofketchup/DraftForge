@@ -12,7 +12,7 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
+from events.event_lifecycle import cancel_event
 from events.models import (
     Event,
     EventSignup,
@@ -33,18 +33,14 @@ from events.ready_check_constants import (
     ReadyCheckOutcome,
     ReadyCheckPhase,
 )
-from events.services import (
-    approve_signup,
-    cancel_event,
-    reinstate_signup,
-    restart_event_tournament,
-    staff_add_signup,
-    unconfirm_signup,
-)
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import approve_signup, staff_add_signup, unconfirm_signup
+from events.signups.reinstate import reinstate_signup
 from events.tests.base import EventTestCase
+from events.tournament_sync import restart_event_tournament
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"
-SERVICES_NOTIFY = "events.services.notify_signup_changed"
+SERVICES_NOTIFY = "events.discord.notify_signup_changed"
 INTERNAL_TOKEN = "test-internal-token"
 
 

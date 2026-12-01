@@ -4,6 +4,8 @@ services:
   frontend:
     env_file: "./docker/.env.release"
     image: ghcr.io/kettleofketchup/draftforge/frontend:${VERSION}
+    volumes:
+      - frontend-build:/run/df
     user: "1000:1000"
     restart: always
 
@@ -40,6 +42,7 @@ services:
       - ./nginx/data/certbot/configs/live:/etc/letsencrypt/live
       - ./nginx/data/certbot/webroot/:/var/www/certbot/
       - ./nginx/data/certbot/configs/:/etc/letsencrypt/
+      - frontend-build:/run/df:ro
     depends_on:
       - frontend
       - backend
@@ -90,3 +93,7 @@ services:
       - redis
       - backend
     restart: always
+
+volumes:
+  # frontend build id for nginx's SSR cache key (nginx/entrypoint.sh)
+  frontend-build:

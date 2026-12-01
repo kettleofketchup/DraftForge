@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from steam.functions.game_linking import _link_game_to_match
 from steam.models import Match
+from tests.helpers.team_writes import save_team_fields
 from tournament.models import Game, Team, Tournament
 
 
@@ -58,7 +59,7 @@ class PlacementTestBase(TestCase):
         return [Team.objects.get(pk=t.pk).placement for t in self.teams]
 
     def set_placement(self, team: Team, placement: int | None) -> None:
-        Team.objects.filter(pk=team.pk).update(placement=placement)
+        save_team_fields(team, placement=placement)
 
 
 class SingleEliminationBracket(PlacementTestBase):

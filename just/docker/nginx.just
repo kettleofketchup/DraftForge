@@ -4,6 +4,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
 root := clean(source_directory() / "../..")
+python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
 registry := "ghcr.io/kettleofketchup/draftforge"
 
@@ -21,6 +22,11 @@ push:
 [group('docker::nginx')]
 pull:
     {{just}} docker::pull-image nginx nginx
+
+# SSR cache key and bypass tests: the template and entrypoint against stub upstreams (needs docker)
+[group('docker::nginx')]
+test *args:
+    cd {{quote(root)}} && {{quote(python)}} -m pytest -p no:django -p no:cacheprovider scripts/nginx_tests -q "$@"
 
 # Run the nginx image interactively
 [group('docker::nginx')]

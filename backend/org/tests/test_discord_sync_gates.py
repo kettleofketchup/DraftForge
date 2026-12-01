@@ -8,8 +8,8 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.ledger import SignupActor
 from events.models import Event
+from events.signups.ledger import SignupActor
 from league.models import League
 from org.discord_sync.fence import membership_fence
 from org.discord_sync.gates import (

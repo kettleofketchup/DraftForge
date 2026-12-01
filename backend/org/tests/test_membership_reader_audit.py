@@ -9,15 +9,17 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "draft/serializers/hero.py": "H",  # Retained draft roster display.
     "events/discord/_shared.py": "I",
     "events/eligibility/context.py": "A",
-    "events/serializers.py": "H",  # Existing signups show their retained profile.
-    "events/services.py": "I",
-    "events/views.py": "I",
+    "events/signups/serializers.py": "H",  # Existing signups show their retained profile.
+    "events/signups/lifecycle.py": "I",
+    "events/views/__init__.py": "I",
+    "events/signups/views.py": "I",
     "league/views_admin_team.py": "G",
     "league/views.py": "H",  # Count belongs to retained LeagueUser memberships.
     "org/accounts.py": "H",  # Account deletion locks all historical memberships.
     "org/api_connections/identity.py": "H",  # Identity reconciliation must retain checkpoints.
     "org/api_connections/mmr_delivery.py": "A",
     "org/api_connections/mutations.py": "H",  # Shared lock primitive includes historical mutations.
+    "org/api_connections/orchestration.py": "A",  # Current-member snapshot and request budget.
     "org/api_connections/pull.py": "A",  # Snapshot active; _commit skips rows deactivated mid-run.
     "org/api_tokens/sync.py": "A",
     "org/conduct/adapter.py": "A",
@@ -63,7 +65,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/views_features.py": "G",
     "org/views_organization.py": "A",
     "org/views_profiles.py": "A",  # Org profile reads/edits target current members.
-    "org/views.py": "H",  # Account merge retains historical rows.
+    "org/profile_merge.py": "H",  # Account merge retains historical rows.
     "tournament/management/commands/import_prod_tournament.py": "I",
     "tournament/serializers/tournament.py": "I",
     "tournament/serializers/users.py": "I",

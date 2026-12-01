@@ -19,6 +19,10 @@ from tournament.management.prod_payload import (
     resolve_user,
 )
 from tournament.models import Game, Team, Tournament
+from tournament.services.team_state_recording import (
+    PROD_IMPORT_REASON,
+    team_state_change,
+)
 from user.management.prod_payload import create_positions, steam_account_id
 
 log = get_logger(__name__)
@@ -237,7 +241,20 @@ class Command(BaseCommand):
         league: League | None = None,
         organization: Organization | None = None,
     ) -> Tournament:
-        """Create tournament and related objects."""
+        """Create tournament and related objects; each team records one creation."""
+        with team_state_change([], reason=PROD_IMPORT_REASON):
+            return self._create_tournament_records(
+                data, include_draft, league=league, organization=organization
+            )
+
+    def _create_tournament_records(
+        self,
+        data: dict[str, Any],
+        include_draft: bool,
+        *,
+        league: League | None,
+        organization: Organization | None,
+    ) -> Tournament:
         self.prod_users = index_users(data)
         game_type = resolve_game_type(data.get("game_type"))
 

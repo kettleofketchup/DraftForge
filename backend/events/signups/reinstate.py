@@ -1,0 +1,282 @@
+"""Reinstating a removed signup, back to its recorded place when history allows."""
+
+from enum import Enum
+
+from django.db import transaction
+
+from app.cache_utils import invalidate_after_commit
+from events import discord as events_discord
+from events.constants import Commitment, SignupAction, SignupStatus
+from events.eligibility import (
+    EligibilityResult,
+    clear_eligibility,
+    evaluate_signup,
+    stamp_eligibility,
+)
+from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
+from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
+from events.ready_check_core import enrol_signup_if_live, live_ready_check
+from events.roster import _roster_add_if_joins
+from events.schemas import SignupSnapshot
+from events.signups.admission import NOT_ACCEPTING_MESSAGE
+from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
+from events.signups.ledger import SignupActor, latest_restorable_withdrawal
+from events.signups.line import (
+    forfeits_on_withdraw,
+    restamp_to_back,
+    restore_place,
+    start_first_fields,
+)
+from events.signups.recording import _ranked_snapshot, _record_leaf, _require_reason
+from events.signups.requirements import _decide_signup_status
+from events.signups.reread import _reread_signup
+from events.signups.void import (
+    RESTORE_OVER_CAPACITY_MESSAGE,
+    _void_violations,
+    void_withdrawal,
+)
+from events.signups.waitlist import _next_waitlist_position, _promote_from_waitlist
+
+
+@transaction.atomic
+def reinstate_signup(
+    signup: EventSignup,
+    *,
+    actor: SignupActor,
+    for_staff_placement: bool = True,
+    reason: str = "",
+) -> EventSignup:
+    """Bring a removed signup back into the active list.
+
+    Behavior depends on event state:
+      - signups_open: CANCELLED → the status a new signup would get
+                      (``_decide_signup_status``), or WAITLISTED if full.
+      - roll_call:    CANCELLED or REJECTED → APPROVED, so the player
+                      reappears in the Awaiting Confirmation list and admins
+                      can re-confirm without leaving the rollcall screen.
+    DROPPED is reinstated like CANCELLED, by staff only; a DROPPED entry in
+    the live ready check becomes EXCUSED.
+    Staff reinstate with withdrawal history restores the recorded line place
+    when it fits under capacity. While signups are open the status is still
+    decided as for a new signup, and the entry is a reinstatement caused by
+    the withdrawal; in roll call it delegates to ``void_withdrawal``. Over
+    capacity, signups-open falls back to the plain reinstate (waitlisted when
+    full) and roll call refuses: only an explicit void may seat over capacity.
+    """
+    _reread_signup(signup)
+    event = signup.event
+    if signup.status == SignupStatus.DROPPED and not for_staff_placement:
+        raise ValueError(DROPPED_SIGNUP_MESSAGE)
+    if event.state == "roll_call":
+        if signup.status not in (
+            SignupStatus.CANCELLED,
+            SignupStatus.REJECTED,
+            SignupStatus.DROPPED,
+        ):
+            raise ValueError(
+                "Only removed or rejected signups can be reinstated during roll call."
+            )
+        delegate = _void_delegation(signup, for_staff_placement=for_staff_placement)
+        if delegate == _VoidDelegation.OVER_CAPACITY:
+            raise ValueError(RESTORE_OVER_CAPACITY_MESSAGE)
+        if delegate == _VoidDelegation.VOID:
+            return void_withdrawal(signup, actor=actor, reason=reason)
+        reason = _require_reason(
+            signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
+        )
+        before = _ranked_snapshot(signup)
+        locked = lock_event(event)
+        check = live_ready_check(locked, lock=True)
+        was_dropped = signup.status == SignupStatus.DROPPED
+        restamp = _reinstate_restamp_reason(
+            signup,
+            locked,
+            for_staff_placement=for_staff_placement,
+            waitlisted=False,
+        )
+        signup.status = SignupStatus.APPROVED
+        signup.waitlist_position = None
+        signup.commitment = Commitment.MAIN
+        cleared = clear_eligibility(signup)
+        signup.save(
+            update_fields=[
+                "status",
+                "waitlist_position",
+                "commitment",
+                *cleared,
+                *_reinstate_restamp(signup, restamp),
+                "updated_at",
+            ]
+        )
+        if check is not None and was_dropped:
+            check.entries.filter(
+                signup_id=signup.pk, state=ReadyCheckEntryState.DROPPED
+            ).update(state=ReadyCheckEntryState.EXCUSED)
+        _record_reinstated(
+            signup, before, event=event, actor=actor, check=check, reason=reason
+        )
+        enrol_signup_if_live(signup, actor=actor)
+        invalidate_after_commit(signup, event)
+        transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
+        return signup
+
+    if signup.status not in (SignupStatus.CANCELLED, SignupStatus.DROPPED):
+        raise ValueError("Only cancelled signups can be reinstated.")
+    if event.state != "signups_open":
+        raise ValueError(NOT_ACCEPTING_MESSAGE)
+    reason = _require_reason(
+        signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
+    )
+    before = _ranked_snapshot(signup)
+    locked = lock_event(event)
+    delegate, voided = _restorable(signup, for_staff_placement=for_staff_placement)
+    result = evaluate_signup(
+        locked, signup.user, for_staff_placement=for_staff_placement
+    )
+    if delegate == _VoidDelegation.VOID and voided is not None:
+        return _reinstate_in_place(
+            signup, voided, before, locked, result=result, actor=actor, reason=reason
+        )
+    waitlisted = not has_free_seat(locked)
+    restamp = _reinstate_restamp_reason(
+        signup, locked, for_staff_placement=for_staff_placement, waitlisted=waitlisted
+    )
+    if waitlisted:
+        signup.waitlist_position = _next_waitlist_position(locked)
+        signup.status = SignupStatus.WAITLISTED
+    else:
+        signup.status = _decide_signup_status(locked, result)
+        signup.waitlist_position = None
+        _roster_add_if_joins(signup)
+    signup.commitment = Commitment.MAIN
+    stamped = stamp_eligibility(signup, result)
+    signup.save(
+        update_fields=[
+            "status",
+            "waitlist_position",
+            "commitment",
+            *stamped,
+            *_reinstate_restamp(signup, restamp),
+            "updated_at",
+        ]
+    )
+    _record_reinstated(
+        signup,
+        before,
+        event=locked,
+        actor=actor,
+        check=None,
+        reason=reason,
+        caused_by=voided,
+    )
+    invalidate_after_commit(signup, event)
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
+    return signup
+
+
+def _reinstate_in_place(
+    signup: EventSignup,
+    voided: SignupLedgerEntry,
+    before: SignupSnapshot,
+    event: Event,
+    *,
+    result: EligibilityResult,
+    actor: SignupActor,
+    reason: str,
+) -> EventSignup:
+    """Back to the recorded line place, admitted as a new signup would be."""
+    snap = SignupSnapshot.model_validate(voided.before)
+    restore_place(signup, snap)
+    if signup.status == SignupStatus.WAITLISTED:
+        signup.waitlist_position = _next_waitlist_position(event)
+    else:
+        signup.waitlist_position = None
+        if signup.status in seat_holding_statuses(event):
+            signup.status = _decide_signup_status(event, result)
+    stamped = stamp_eligibility(signup, result)
+    signup.save(update_fields=["status", "waitlist_position", *stamped, "updated_at"])
+    _roster_add_if_joins(signup)
+    entry = _record_reinstated(
+        signup,
+        before,
+        event=event,
+        actor=actor,
+        check=None,
+        reason=reason,
+        caused_by=voided,
+    )
+    promoted = _promote_from_waitlist(event, cause=entry)
+    if any(p.pk == signup.pk for p in promoted):
+        _reread_signup(signup)
+    invalidate_after_commit(signup, event)
+    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
+    return signup
+
+
+def _reinstate_restamp_reason(
+    signup: EventSignup, event: Event, *, for_staff_placement: bool, waitlisted: bool
+) -> str | None:
+    """Why a reinstated row goes to the back of the line, or None to keep its place."""
+    if signup.first_signed_up_at is None:
+        return "bare_decline"
+    if not for_staff_placement:
+        return "member_reinstate" if forfeits_on_withdraw(event) else None
+    return "staff_reinstate" if waitlisted else None
+
+
+def _reinstate_restamp(signup: EventSignup, reason: str | None) -> list[str]:
+    if reason is None:
+        return []
+    fields = restamp_to_back(signup, reason=reason)
+    if signup.first_signed_up_at is None:
+        fields += start_first_fields(signup)
+    return fields
+
+
+def _record_reinstated(
+    signup: EventSignup,
+    before: SignupSnapshot,
+    *,
+    event: Event,
+    actor: SignupActor,
+    check: ReadyCheck | None,
+    reason: str,
+    caused_by: SignupLedgerEntry | None = None,
+) -> SignupLedgerEntry:
+    return _record_leaf(
+        signup,
+        event=event,
+        actor=actor,
+        action=SignupAction.REINSTATED,
+        before=before,
+        after=_ranked_snapshot(signup),
+        reason=reason,
+        correlation_id=f"rc{check.pk}:reinstate" if check is not None else "",
+        caused_by=caused_by,
+    )
+
+
+class _VoidDelegation(Enum):
+    NONE = "none"
+    VOID = "void"
+    OVER_CAPACITY = "over_capacity"
+
+
+def _void_delegation(
+    signup: EventSignup, *, for_staff_placement: bool
+) -> _VoidDelegation:
+    return _restorable(signup, for_staff_placement=for_staff_placement)[0]
+
+
+def _restorable(
+    signup: EventSignup, *, for_staff_placement: bool
+) -> tuple[_VoidDelegation, SignupLedgerEntry | None]:
+    if not for_staff_placement:
+        return _VoidDelegation.NONE, None
+    locked = lock_event(signup.event)
+    voided = latest_restorable_withdrawal(signup)
+    if voided is None:
+        return _VoidDelegation.NONE, None
+    if _void_violations(locked, SignupSnapshot.model_validate(voided.before)):
+        return _VoidDelegation.OVER_CAPACITY, voided
+    return _VoidDelegation.VOID, voided

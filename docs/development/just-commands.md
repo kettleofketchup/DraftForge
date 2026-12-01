@@ -59,6 +59,7 @@ just docker::frontend::build      # frontend and frontend-dev
 just docker::frontend::build-dev  # frontend-dev only (dev/test stack image)
 just docker::frontend::build-pw   # playwright-runner (CI Playwright tests; pushed by all-push)
 just docker::nginx::build
+just docker::nginx::test          # SSR cache key/bypass tests against stub upstreams (docker)
 just docker::release::build       # version-tagged release images
 ```
 
@@ -250,6 +251,7 @@ The chart in `helm/` deploys per-PR preview environments. See `helm/README.md`.
 just helm::plugins            # Install the pinned helm-unittest plugin
 just helm::lint               # Lint the default and preview profiles
 just helm::template preview   # Render a profile (default or preview)
+just helm::validate           # kubeconform both renders (K8s + pinned CRD schemas); pre-commit hook
 just helm::test               # Unit tests, budget, render-safety, kubeconform, script tests
 ```
 

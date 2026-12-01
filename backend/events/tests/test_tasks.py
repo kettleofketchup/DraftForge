@@ -5,7 +5,7 @@ from events.constants import RepeatFrequency
 from events.models import Event, EventRepeater
 from events.tests.base import EventTestCase
 
-PATCH_TODAY = "events.services._today"
+PATCH_TODAY = "events.repeater._today"
 
 
 class GenerateUpcomingEventsTaskTests(EventTestCase):

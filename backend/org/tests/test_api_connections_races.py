@@ -1,3 +1,4 @@
+import json
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -6,21 +7,36 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.db import connection, connections, transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.game import GameType
+from common.safe_http import tls
+from config.promotion_sync import OrgPromotionBinding, PromotionSyncConfig
+from events.models import Event
 from org.api_connections.lifecycle import ConnectionConflict, issue_connection_key
 from org.api_connections.mutations import MmrMutationContext, MmrRevisionConflict
+from org.api_connections.promotion_config import (
+    PromotionStreamError,
+    adopt_legacy_promotion,
+    set_promotion_binding,
+)
 from org.api_connections.pull import create_pull_run
+from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.revisions import next_revision
 from org.api_tokens.sync import SyncResult, sync_mmrs
+from org.api_tokens.tokens import issue_token
 from org.features import FeatureKey, set_org_feature
 from org.mmr import mark_org_mmr_verified, merge_org_mmrs, set_org_mmr
 from org.models import (
     Organization,
     OrgApiConnection,
+    OrgApiMmrDelivery,
+    OrgApiPromotionAdoption,
+    OrgApiPromotionBinding,
+    OrgApiPromotionEventBinding,
     OrgApiSyncRun,
     OrgApiToken,
     OrgMmrRevisionCounter,
@@ -28,6 +44,7 @@ from org.models import (
     OrgUser,
     OrgUserGameMmr,
 )
+from org.tests.test_api_connections_crypto import OLD_KEY
 
 
 @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locks")
@@ -398,3 +415,237 @@ class PullRunRaceTests(TransactionTestCase):
             ).count(),
             1,
         )
+
+
+@skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locks")
+class MmrDeliveryLeaseRaceTests(TransactionTestCase):
+    def setUp(self) -> None:
+        owner = CustomUser.objects.create_user(username="push-race-admin")
+        self.org = Organization.objects.create(name="Push Race", owner=owner)
+        self.org.admins.add(owner)
+        set_org_feature(self.org, FeatureKey.MMR_SYNC, enabled=True, actor=None)
+        self.connections = [
+            OrgApiConnection.objects.create(
+                organization=self.org,
+                name=f"Push race {index}",
+                enabled=True,
+                mmr_push_enabled=True,
+                outbound_base_url="https://push.example.test",
+                outbound_authorizer=owner,
+                game_type=GameType.DOTA2,
+            )
+            for index in range(3)
+        ]
+        player = CustomUser.objects.create_user(
+            username="push-race-player", steam_account_id=4242
+        )
+        member = OrgUser.objects.create(organization=self.org, user=player)
+        set_org_mmr(member, GameType.DOTA2, 4000, mark_verified=False)
+
+    def acquire_all(self, delivery_ids: list[object]) -> list[object]:
+        barrier = threading.Barrier(len(delivery_ids), timeout=10)
+
+        def acquire(delivery_id: object) -> object:
+            try:
+                barrier.wait()
+                return acquire_delivery_lease(delivery_id)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=len(delivery_ids)) as pool:
+            futures = [pool.submit(acquire, value) for value in delivery_ids]
+            return [future.result(timeout=30) for future in futures]
+
+    def test_concurrent_connections_share_two_request_org_semaphore(self) -> None:
+        ids = list(
+            OrgApiMmrDelivery.objects.filter(
+                connection__in=self.connections
+            ).values_list("delivery_id", flat=True)
+        )
+        self.assertEqual(len(ids), 3)
+        fences = self.acquire_all(ids)
+        self.assertEqual(sum(fence is not None for fence in fences), 2)
+        self.assertEqual(OrgApiMmrDelivery.objects.filter(state="in_flight").count(), 2)
+
+    def test_concurrent_claims_of_one_delivery_issue_one_fence(self) -> None:
+        delivery_id = OrgApiMmrDelivery.objects.filter(
+            connection=self.connections[0]
+        ).values_list("delivery_id", flat=True)[0]
+        fences = self.acquire_all([delivery_id, delivery_id])
+        self.assertEqual(sum(fence is not None for fence in fences), 1)
+        self.assertEqual(
+            OrgApiMmrDelivery.objects.get(delivery_id=delivery_id).attempts, 1
+        )
+
+
+GUILD = "770000000000000001"
+
+
+@skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locks")
+@override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
+class PromotionStreamRaceTests(TransactionTestCase):
+    def setUp(self) -> None:
+        resolve = patch.object(tls, "_resolve", return_value=("93.184.216.34",))
+        resolve.start()
+        self.addCleanup(resolve.stop)
+        self.operator = CustomUser.objects.create_superuser(
+            username="stream-operator", password="x"
+        )
+
+    def org(self, name: str, *, env_bound: bool) -> tuple[Organization, Event]:
+        org = Organization.objects.create(
+            name=name, owner=self.operator, discord_server_id=GUILD
+        )
+        org.admins.add(self.operator)
+        set_org_feature(org, FeatureKey.PROMOTION, enabled=True, actor=None)
+        event = Event.objects.create(
+            organization=org,
+            name=f"{name} event",
+            scheduled_at=timezone.now(),
+            created_by=self.operator,
+        )
+        if env_bound:
+            config = PromotionSyncConfig(
+                bindings=(
+                    OrgPromotionBinding(
+                        org_id=org.pk, guild_id=int(GUILD), events={event.pk: 88}
+                    ),
+                )
+            )
+            override = override_settings(PROMOTION_SYNC=config)
+            override.enable()
+            self.addCleanup(override.disable)
+        return org, event
+
+    def race(self, *jobs: Callable[[], object]) -> list[str]:
+        barrier = threading.Barrier(len(jobs), timeout=10)
+
+        def run(job: Callable[[], object]) -> str:
+            try:
+                barrier.wait()
+                try:
+                    job()
+                    return "ok"
+                except PromotionStreamError as exc:
+                    return exc.code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            futures = [pool.submit(run, job) for job in jobs]
+            return sorted(future.result(timeout=30) for future in futures)
+
+    def adopt(self, org: Organization) -> Callable[[], object]:
+        return lambda: adopt_legacy_promotion(
+            org_id=org.pk,
+            actor=CustomUser.objects.get(pk=self.operator.pk),
+            credential="per-org-key",
+            base_url="https://adaptor.example",
+            dry_run=False,
+        )
+
+    def bind(
+        self, connection_row: OrgApiConnection, event: Event
+    ) -> Callable[[], object]:
+        return lambda: set_promotion_binding(
+            OrgApiConnection.objects.get(pk=connection_row.pk),
+            actor=CustomUser.objects.get(pk=self.operator.pk),
+            events={event.pk: 99},
+        )
+
+    def assertSingleStream(self, org: Organization, events: int) -> None:
+        adoption = OrgApiPromotionAdoption.objects.get(organization=org)
+        binding = OrgApiPromotionBinding.objects.get(organization=org)
+        self.assertEqual(binding.connection_id, adoption.connection_id)
+        self.assertEqual(
+            OrgApiPromotionEventBinding.objects.filter(
+                binding__organization=org
+            ).count(),
+            events,
+        )
+
+    def test_concurrent_promotion_stream_adoption_single_authority(self) -> None:
+        org, _ = self.org("Adopt twice", env_bound=True)
+        self.assertEqual(
+            self.race(self.adopt(org), self.adopt(org)),
+            ["ok", "promotion_stream_exists"],
+        )
+        self.assertSingleStream(org, 1)
+
+        org, event = self.org("Adopt vs bind", env_bound=True)
+        rival = OrgApiConnection.objects.create(organization=org, name="Rival")
+        outcome = self.race(self.adopt(org), self.bind(rival, event))
+        self.assertEqual(outcome.count("ok"), 1, outcome)
+        self.assertEqual(
+            len({"managed_by_deployment", "promotion_stream_exists"} & set(outcome)),
+            1,
+            outcome,
+        )
+        self.assertSingleStream(org, 1)
+        self.assertNotEqual(
+            OrgApiPromotionAdoption.objects.get(organization=org).connection_id,
+            rival.pk,
+        )
+
+        org, event = self.org("Bind twice", env_bound=False)
+        first = OrgApiConnection.objects.create(organization=org, name="First")
+        second = OrgApiConnection.objects.create(organization=org, name="Second")
+        self.assertEqual(
+            self.race(self.bind(first, event), self.bind(second, event)),
+            ["ok", "promotion_stream_exists"],
+        )
+        self.assertSingleStream(org, 1)
+
+    def test_concurrent_legacy_promotion_keys_share_one_stream(self) -> None:
+        org, _ = self.org("Legacy keys", env_bound=True)
+
+        def issue(name: str) -> Callable[[], object]:
+            return lambda: issue_token(
+                Organization.objects.get(pk=org.pk),
+                CustomUser.objects.get(pk=self.operator.pk),
+                name,
+                operations=["promotion:import"],
+            )
+
+        self.assertEqual(self.race(issue("a"), issue("b")), ["ok", "ok"])
+        tokens = OrgApiToken.objects.filter(organization=org)
+        self.assertEqual(len({token.connection_id for token in tokens}), 1)
+        self.assertEqual(tokens.count(), 2)
+        self.adopt(org)()
+        self.assertEqual(
+            OrgApiPromotionAdoption.objects.get(organization=org).connection_id,
+            tokens.first().connection_id,
+        )
+
+    @override_settings(
+        CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    )
+    def test_concurrent_org_bind_and_grant_single_authority(self) -> None:
+        org, event = self.org("Bind vs grant", env_bound=False)
+        bound = OrgApiConnection.objects.create(organization=org, name="Bound")
+        granted = OrgApiConnection.objects.create(organization=org, name="Granted")
+
+        def grant() -> None:
+            client = APIClient()
+            client.force_authenticate(CustomUser.objects.get(pk=self.operator.pk))
+            resp = client.patch(
+                f"/api/organizations/{org.pk}/api-connections/{granted.pk}/",
+                {"config_version": 1, "operations": ["promotion:import"]},
+                format="json",
+            )
+            if resp.status_code != 200:
+                raise PromotionStreamError(resp.data["code"])
+
+        self.assertEqual(
+            self.race(self.bind(bound, event), grant),
+            ["ok", "promotion_stream_exists"],
+        )
+        granted.refresh_from_db()
+        adoption = OrgApiPromotionAdoption.objects.filter(organization=org).first()
+        if adoption is None:
+            self.assertEqual(granted.operations, ["promotion:import"])
+            self.assertFalse(OrgApiPromotionBinding.objects.filter(organization=org))
+        else:
+            self.assertEqual(adoption.connection_id, bound.pk)
+            self.assertEqual(granted.operations, [])
+            self.assertSingleStream(org, 1)

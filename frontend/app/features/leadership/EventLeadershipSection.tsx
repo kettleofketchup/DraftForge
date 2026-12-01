@@ -141,7 +141,7 @@ function ModerationSection({
         {showReleaseAll && (
           <PrimaryButton
             type="button"
-            className="min-h-11 shrink-0 sm:min-h-9"
+            className="shrink-0"
             data-testid="leadership-release-all"
             {...releaseOpener(releaseTarget?.explicit === false)}
             onClick={() =>

@@ -76,14 +76,20 @@ STAFF_PUT_OPEN_QUERIES = 29
 # Pre-locking revision counters reads tracked games (two SELECTs) when the
 # account is locked and again when deferred identity changes publish; deletion
 # also looks for MMR rows the user verified (one SELECT).
-MERGE_DISCORD_QUERIES = 259
-MERGE_CLAIM_QUERIES = 241
-DELETE_API_QUERIES = 142
-DELETE_ADMIN_QUERIES = 199
+# Team-state recording and the owned deletion collector add their owner checks and
+# team lookups: 11 to the Discord merge, 10 to the claim merge, 6 to each user
+# delete and to the promotion release.
+# Membership-check retention adds one SET_NULL/collector query; admin delete includes confirmation.
+MERGE_DISCORD_QUERIES = 270
+MERGE_CLAIM_QUERIES = 251
+DELETE_API_QUERIES = 148
+DELETE_ADMIN_QUERIES = 205
 DELETE_ADMIN_CONFIRM_QUERIES = 59
-PROMO_SEND_QUERIES = 30
+# A send to an org member settles pool membership with one OrgUser EXISTS
+# instead of the recent-tournament lookups.
+PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 159
+PROMO_RELEASE_QUERIES = 165
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

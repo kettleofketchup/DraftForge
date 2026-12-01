@@ -368,14 +368,24 @@ Do **not** use `<Button>` directly for user-facing actions. Reserve `<Button>` f
 
 > `PrimaryButton`, `SubmitButton`, and `ConfirmButton variant="success"` share the brand gradient visual. Choose based on HTML semantics and context, not appearance.
 
-### Footer Button Height
+### Button Sizing
 
-Dialog-footer action buttons are **44px tall** (`min-h-11`) so a row of them
-lines up — a tall button next to short ones is the most common footer
-inconsistency. `ConfirmButton`, `CancelButton`, `SubmitButton`,
-`DestructiveButton`, and `WarningButton` all bake in `min-h-11`. When you build
-a footer, reach for these full-size action buttons (or pass `min-h-11`
-yourself) rather than mixing in a default-height `<Button>`.
+Button dimensions come from the base `<Button>` `size` prop only. Brand
+wrappers pass `touch`, which adds a 44px target below `sm` and keeps the same
+desktop height for every brand button. Do not put height, min-height, max-height,
+`size-*` or vertical padding in a button `className` or `style`;
+`draftforge/no-button-size-override` blocks it.
+
+| Size | Desktop | Use |
+|---|---|---|
+| `xs` / `sm` / `default` / `lg` | 24 / 32 / 36 / 40px | Text buttons |
+| `content-sm` / `content` | grows from 32 / 36px | Wrapped labels and stacked button content |
+| `icon-2xs` / `icon-xs` / `icon-sm` / `icon` | 20 / 24 / 32 / 36px | Icon buttons; brand `icon-sm`/`icon` grow to 44px below `sm` |
+
+Pass `touch` to a structural `<Button>` that needs the touch target, and
+`touch={false}` to a brand wrapper only inside a dense control that already has
+a larger hit area. Geometry-owned controls (calendar cells, floating action
+buttons) need a line-level disable with a reason.
 
 ---
 
