@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useForm, type Resolver } from 'react-hook-form';
+import { useForm, type FieldErrors, type Resolver } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import {
@@ -66,12 +66,39 @@ import {
 } from './connectionSchemas';
 import {
   connectionSectionItems,
+  invalidConnectionSections,
   type ConnectionSectionValue,
 } from './connectionSections';
 import { useApiTokens } from './queries';
 import type { ApiUserRef } from './schemas';
 
 const log = getLogger('ConnectionDialog');
+
+const INVALID_CONTROL =
+  '[aria-invalid="true"]:not(:disabled):not([aria-disabled="true"])';
+
+function errorMessages(error: unknown): string[] {
+  if (!error || typeof error !== 'object') return [];
+  const { message, ...rest } = error as { message?: unknown };
+  if (typeof message === 'string' && message) return [message];
+  return Object.entries(rest)
+    .filter(([key]) => key !== 'ref' && key !== 'type')
+    .flatMap(([, value]) => errorMessages(value));
+}
+
+function sectionErrorMessages(
+  errors: FieldErrors<ConnectionForm>,
+  section: ConnectionSectionValue,
+): string[] {
+  const messages = new Set<string>();
+  for (const field of Object.keys(errors) as (keyof ConnectionForm)[]) {
+    const owners = invalidConnectionSections({ [field]: errors[field] });
+    if (owners.includes(section)) {
+      for (const message of errorMessages(errors[field])) messages.add(message);
+    }
+  }
+  return [...messages];
+}
 
 export interface ConnectionDialogProps {
   orgId: number;
@@ -135,6 +162,14 @@ function ConnectionEditor({
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<KeyAction>(null);
   const [tab, setTab] = useState<ConnectionSectionValue>('general');
+  const [revealed, setRevealed] = useState<ReadonlySet<ConnectionSectionValue>>(
+    () => new Set(),
+  );
+  const focusTarget = useRef<ConnectionSectionValue | null>(null);
+  const [focusSeq, setFocusSeq] = useState(0);
+  const [summarySection, setSummarySection] =
+    useState<ConnectionSectionValue | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const onRunStarted = useCallback((id: string) => {
     setRunId(id);
@@ -211,7 +246,7 @@ function ConnectionEditor({
     );
   };
 
-  const save = form.handleSubmit(async (values) => {
+  const save = async (values: ConnectionForm): Promise<void> => {
     setServerError(null);
     try {
       if (creating) {
@@ -262,7 +297,53 @@ function ConnectionEditor({
       if (field) form.setError(field, { message });
       else setServerError(message);
     }
-  });
+  };
+
+  const revealInvalid = (invalid: FieldErrors<ConnectionForm>): void => {
+    const owners = invalidConnectionSections(invalid);
+    const first = owners[0];
+    if (!first) return;
+    setRevealed((prev) =>
+      owners.every((owner) => prev.has(owner))
+        ? prev
+        : new Set([...prev, ...owners]),
+    );
+    setTab(first);
+    setSummarySection(null);
+    focusTarget.current = first;
+    setFocusSeq((n) => n + 1);
+  };
+
+  const submit = (): void => {
+    void form.handleSubmit(save, revealInvalid)();
+  };
+
+  useEffect(() => {
+    const target = focusTarget.current;
+    if (!target) return;
+    if (tab !== target) {
+      focusTarget.current = null;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      focusTarget.current = null;
+      const panel = dialogRef.current?.querySelector<HTMLElement>(
+        `[role="tabpanel"][data-section="${target}"]`,
+      );
+      if (!panel) return;
+      const control = panel.querySelector<HTMLElement>(INVALID_CONTROL);
+      if (control) {
+        control.focus();
+        return;
+      }
+      const heading = panel.querySelector<HTMLElement>('h3') ?? panel;
+      heading.tabIndex = -1;
+      heading.setAttribute('aria-describedby', 'api-connection-section-errors');
+      setSummarySection(target);
+      heading.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusSeq, tab]);
 
   const reload = (): void => {
     if (latest) adopt(latest);
@@ -431,7 +512,7 @@ function ConnectionEditor({
       draft: form.watch(),
       access,
       creating,
-      revealed: new Set<ConnectionSectionValue>(),
+      revealed,
       errors,
       bindingsDirty,
     }).map((section) => ({
@@ -443,6 +524,13 @@ function ConnectionEditor({
   useEffect(() => {
     if (!sectionKey.split('|').includes(tab)) setTab('general');
   }, [sectionKey, tab]);
+  const summaryMessages =
+    summarySection && summarySection === tab
+      ? sectionErrorMessages(errors, summarySection)
+      : [];
+  const summaryLabel =
+    sections.find((section) => section.value === summarySection)?.label ??
+    'This section';
   const { frame, panels, isMobile } = useSectionSidebarLayout({
     open: true,
     sections,
@@ -463,6 +551,7 @@ function ConnectionEditor({
         }}
       >
         <DialogContent
+          ref={dialogRef}
           className={cn(DIALOG_WIDE_CSS)}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
@@ -549,6 +638,23 @@ function ConnectionEditor({
             </Form>
           )}
 
+          {summaryMessages.length > 0 && (
+            <div
+              id="api-connection-section-errors"
+              role="alert"
+              className="text-sm text-destructive"
+              data-testid="api-connection-section-errors"
+            >
+              <p className="font-medium">
+                {summaryLabel} has errors to fix before saving:
+              </p>
+              <ul className="list-disc pl-5">
+                {summaryMessages.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {serverError && (
             <p
               role="alert"
@@ -574,7 +680,7 @@ function ConnectionEditor({
             {!readOnly && (
               <PrimaryButton
                 type="button"
-                onClick={() => void save()}
+                onClick={submit}
                 disabled={saving || loading || (!formDirty && !creating)}
                 data-testid="api-connection-save"
               >

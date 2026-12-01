@@ -194,6 +194,188 @@ const keyed = apiConnection({
 });
 
 describe('ConnectionDialog', () => {
+  it('invalid save selects and focuses the first owning section', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup();
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: '' } });
+    openTab('inbound');
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-name')).toHaveFocus(),
+    );
+    expect(screen.getByTestId('api-connection-name')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(screen.getByTestId('api-connection-tab-general')).toHaveAttribute(
+      'data-state',
+      'active',
+    );
+  });
+
+  it('hidden pull validation reveals a sticky repair panel', async () => {
+    const row = apiConnection({
+      outbound_auth: 'bearer',
+      outbound_base_url: 'https://ratings.example',
+    });
+    row.mmr_pull_config = { ...row.mmr_pull_config, path: '/ratings' };
+    vi.mocked(getConnection).mockResolvedValue(row);
+    vi.mocked(updateConnection).mockImplementation(async (_org, _id, patch) =>
+      apiConnection({ ...row, ...patch, config_version: 2 }),
+    );
+    setup({ access: promotionOnly });
+    await screen.findByTestId('api-connection-name');
+    expect(screen.queryByTestId('api-connection-tab-pull')).toBeNull();
+    fireEvent.click(screen.getByTestId('api-connection-auth'));
+    fireEvent.click(
+      screen.getByRole('option', { name: 'API key query or body field' }),
+    );
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    const slot = await screen.findByTestId(
+      'api-connection-pull-credential-location',
+    );
+    await waitFor(() => expect(slot).toHaveFocus());
+    expect(slot).toHaveAttribute('aria-invalid', 'true');
+    expect(
+      screen.getByTestId('api-connection-tab-pull-status'),
+    ).toHaveAttribute('data-status', 'locked');
+    fireEvent.click(slot);
+    fireEvent.click(screen.getByRole('option', { name: 'A query field' }));
+    fireEvent.change(screen.getByTestId('api-connection-pull-credential-key'), {
+      target: { value: 'api_key' },
+    });
+    openTab('general');
+    openTab('pull');
+    expect(
+      screen.getByTestId('api-connection-pull-credential-key'),
+    ).toHaveValue('api_key');
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-save')).toBeDisabled(),
+    );
+    expect(screen.getByTestId('api-connection-tab-pull')).toBeVisible();
+  });
+
+  it('shared game errors mark push and pull and reveal multiple invalid sections together', async () => {
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({ game_type: 1.5 }),
+    );
+    setup({ access: promotionOnly });
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: 'Changed' } });
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-tab-push')).toHaveAttribute(
+        'data-state',
+        'active',
+      ),
+    );
+    for (const section of ['push', 'pull']) {
+      expect(
+        within(
+          screen.getByTestId(`api-connection-tab-${section}`),
+        ).getByLabelText('Has errors'),
+      ).toBeInTheDocument();
+    }
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-game-type')).toHaveFocus(),
+    );
+  });
+
+  it('focuses the section heading with an error summary when no invalid control is focusable', async () => {
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({
+        promotion_push_enabled: true,
+        outbound_base_url: 'https://ratings.example',
+      }),
+    );
+    setup({ access: { ...fullAccess, promotionEnabled: false } });
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: 'Changed' } });
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    const heading = await screen.findByRole('heading', {
+      name: 'Promotion push',
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(heading).toHaveAccessibleDescription(
+      /Promotion push needs bearer authentication/,
+    );
+    expect(
+      screen.getByTestId('api-connection-section-errors'),
+    ).toHaveTextContent('Promotion push needs bearer authentication.');
+  });
+
+  it('keeps server errors global without revealing unrelated sections', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    vi.mocked(updateConnection).mockRejectedValue(
+      new Error('Save unavailable'),
+    );
+    setup({ access: promotionOnly });
+    const name = await screen.findByTestId('api-connection-name');
+    fireEvent.change(name, { target: { value: 'Changed' } });
+    openTab('inbound');
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    expect(await screen.findByTestId('api-connection-error')).toHaveAttribute(
+      'role',
+      'alert',
+    );
+    expect(screen.getByTestId('api-connection-tab-inbound')).toHaveAttribute(
+      'data-state',
+      'active',
+    );
+    expect(screen.queryByTestId('api-connection-tab-push')).toBeNull();
+    expect(screen.queryByTestId('api-connection-tab-pull')).toBeNull();
+  });
+
+  it.each(['navigation', 'close'] as const)(
+    'cancels invalid focus after %s',
+    async (change) => {
+      vi.mocked(getConnection).mockResolvedValue(apiConnection());
+      const { rerender } = setup();
+      const name = await screen.findByTestId('api-connection-name');
+      fireEvent.change(name, { target: { value: '' } });
+      openTab('inbound');
+      const scheduled = new Map<number, FrameRequestCallback>();
+      let nextId = 0;
+      const raf = vi
+        .spyOn(globalThis, 'requestAnimationFrame')
+        .mockImplementation((callback) => {
+          scheduled.set(++nextId, callback);
+          return nextId;
+        });
+      const caf = vi
+        .spyOn(globalThis, 'cancelAnimationFrame')
+        .mockImplementation((id) => {
+          scheduled.delete(id);
+        });
+      try {
+        fireEvent.click(screen.getByTestId('api-connection-save'));
+        await waitFor(() =>
+          expect(
+            screen.getByTestId('api-connection-tab-general'),
+          ).toHaveAttribute('data-state', 'active'),
+        );
+        if (change === 'close') rerender({ open: false });
+        else openTab('inbound');
+        expect(scheduled.size).toBe(0);
+        await act(async () => {
+          for (const callback of scheduled.values()) callback(0);
+        });
+        expect(screen.queryByTestId('api-connection-name')).toBeNull();
+        if (change === 'navigation') {
+          expect(
+            screen.getByTestId('api-connection-tab-inbound'),
+          ).toHaveAttribute('data-state', 'active');
+        }
+      } finally {
+        raf.mockRestore();
+        caf.mockRestore();
+      }
+    },
+  );
+
   it('renders wide grouped applicable navigation without a form', async () => {
     vi.mocked(getConnection).mockResolvedValue(apiConnection());
     setup();
