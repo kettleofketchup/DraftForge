@@ -119,12 +119,17 @@ export function forViewer(
   viewerPk: number | null,
 ): EventType {
   if ((event.manage_viewer_pk ?? null) === viewerPk) return event;
-  if (!event.user_can_manage && !event.user_can_manage_event_staff)
+  if (
+    !event.user_can_manage &&
+    !event.user_can_manage_event_staff &&
+    !event.can_manage_discord_channels
+  )
     return event;
   return {
     ...event,
     user_can_manage: false,
     user_can_manage_event_staff: false,
+    can_manage_discord_channels: false,
   };
 }
 

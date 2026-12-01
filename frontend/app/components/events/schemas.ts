@@ -261,6 +261,7 @@ export const eventSchema = z
     // Viewer the user_can_manage* flags were computed for.
     manage_viewer_pk: z.number().int().nullable().optional(),
     user_is_event_operator: z.boolean().default(false),
+    can_manage_discord_channels: z.boolean().optional(),
     _warning: z.string().optional(),
   })
   .superRefine((val, ctx) => {
@@ -396,6 +397,7 @@ export const eventResponseSchema = z.object({
   user_can_manage_event_staff: z.boolean(),
   manage_viewer_pk: z.number().int().nullable(),
   user_is_event_operator: z.boolean().default(false),
+  can_manage_discord_channels: z.boolean().default(false),
   is_off_schedule: z.boolean(),
   can_review_captains: z.boolean().optional(),
   pending_captain_reviews: z.number().int().optional(),

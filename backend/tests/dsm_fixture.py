@@ -5,9 +5,11 @@ from typing import Any
 from django.core.cache import cache
 
 from discordbot.permissions.reader import FIXTURE_TOKEN_FP, invalidate_guild_snapshots
+from discordbot.server_management import jobs
 from discordbot.server_management.constants import (
     org_lease_key,
     pending_key,
+    scope_job_key,
 )
 from discordbot.server_management.fake import (
     arm_fake_guild,
@@ -18,6 +20,7 @@ from discordbot.services.channels import CHANNEL_KINDS
 from tests.data.discord_server_management import (
     DSM_ADMIN,
     DSM_CATEGORY_ID,
+    DSM_EVENT_PK,
     DSM_GUILD_ID,
     DSM_LEAGUE,
     DSM_LEAGUE_STAFF,
@@ -26,6 +29,7 @@ from tests.data.discord_server_management import (
     DSM_OWNER,
     DSM_SITE_ADMIN,
     DSM_STAFF,
+    DSM_TOURNAMENT,
     DSM_VOICE_IDS,
     dsm_permission_scenario,
     dsm_scenario,
@@ -78,6 +82,12 @@ def set_dsm_scenario(name: str) -> None:
 
 
 def _clear_sync() -> None:
+    for scope in (("tournament", DSM_TOURNAMENT.pk), ("event", DSM_EVENT_PK)):
+        key = scope_job_key(*scope)
+        job_id = cache.get(key)
+        if isinstance(job_id, str):
+            cache.delete(jobs.job_key(job_id))
+        cache.delete(key)
     cache.delete_many(
         [
             pending_key(DSM_ORG.pk),
@@ -97,6 +107,8 @@ def dsm_test_data() -> dict[str, Any]:
     return {
         "org_pk": DSM_ORG.pk,
         "league_pk": DSM_LEAGUE.pk,
+        "tournament_pk": DSM_TOURNAMENT.pk,
+        "event_pk": DSM_EVENT_PK,
         "category_id": DSM_CATEGORY_ID,
         "voice_ids": list(DSM_VOICE_IDS),
         "users": {

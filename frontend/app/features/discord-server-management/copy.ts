@@ -247,6 +247,11 @@ export const ERROR_TEXT: Record<ServerManagementError['code'], string> = {
   rate_limited: 'Too many requests. Try again shortly.',
   invalid_request: 'The request was not valid.',
   invalid_permissions: 'Some of those permissions cannot be managed.',
+  job_in_progress:
+    'Another channel action is already running. Wait for its report, then try again.',
+  no_lobby:
+    'No lobby channel is configured. Ask an org admin to pick one, or create a lobby with the team channels.',
+  enqueue_failed: 'The action could not be queued. Refresh and try again.',
 };
 
 export function managementError(err: unknown): ServerManagementError | null {
