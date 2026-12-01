@@ -3,13 +3,16 @@ from __future__ import annotations
 import ast
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
-from draft.models import HeroDraft
+from app.models import CustomUser
+from draft.models import DraftTeam, HeroDraft
 from draft.rules import DOTA_RULES, DraftRules, get_draft_rules
 from draft.services import hero, heroes
-from tournament.models import Game, Tournament
+from tournament.models import Game, Team, Tournament
 
 SHIPPED_HERO_IDS = (
     1,
@@ -166,6 +169,83 @@ SHIPPED_SEQUENCE = (
     (True, "pick"),
     (False, "pick"),
 )
+
+
+class RuleDrivenRoundTests(TestCase):
+    def setUp(self) -> None:
+        tournament = Tournament.objects.create(
+            name="Rule-driven rounds", date_played=timezone.now()
+        )
+        captains = [
+            CustomUser.objects.create_user(username=f"rules_cap{i}", password="x")
+            for i in range(2)
+        ]
+        teams = [
+            Team.objects.create(
+                tournament=tournament, name=f"Rules team {i}", captain=captain
+            )
+            for i, captain in enumerate(captains)
+        ]
+        game = Game.objects.create(
+            tournament=tournament, radiant_team=teams[0], dire_team=teams[1]
+        )
+        self.draft: HeroDraft = HeroDraft.objects.create(game=game, grace_time_ms=4321)
+        self.first: DraftTeam = DraftTeam.objects.create(
+            draft=self.draft, tournament_team=teams[0], is_first_pick=True
+        )
+        self.second: DraftTeam = DraftTeam.objects.create(
+            draft=self.draft, tournament_team=teams[1], is_first_pick=False
+        )
+
+    def test_builds_non_dota_length_ownership_and_grace(self) -> None:
+        rules = DraftRules(
+            hero_ids=(91, 7, 1, 33),
+            sequence=((False, "ban"), (True, "pick"), (False, "pick")),
+        )
+        with patch("draft.services.hero.get_draft_rules", return_value=rules):
+            hero.build_draft_rounds(self.draft, self.first, self.second)
+
+        self.assertEqual(
+            list(
+                self.draft.rounds.order_by("round_number").values_list(
+                    "round_number",
+                    "draft_team_id",
+                    "action_type",
+                    "state",
+                    "grace_time_ms",
+                )
+            ),
+            [
+                (1, self.second.id, "ban", "planned", 4321),
+                (2, self.first.id, "pick", "planned", 4321),
+                (3, self.second.id, "pick", "planned", 4321),
+            ],
+        )
+
+    def test_builds_every_shipped_dota_round(self) -> None:
+        hero.build_draft_rounds(self.draft, self.first, self.second)
+
+        self.assertEqual(
+            list(
+                self.draft.rounds.order_by("round_number").values_list(
+                    "round_number",
+                    "draft_team_id",
+                    "action_type",
+                    "state",
+                    "grace_time_ms",
+                )
+            ),
+            [
+                (
+                    number,
+                    self.first.id if is_first else self.second.id,
+                    action,
+                    "planned",
+                    4321,
+                )
+                for number, (is_first, action) in enumerate(SHIPPED_SEQUENCE, start=1)
+            ],
+        )
 
 
 class ShippedDotaRulesTests(SimpleTestCase):

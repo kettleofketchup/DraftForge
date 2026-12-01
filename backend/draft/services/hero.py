@@ -14,7 +14,7 @@ from draft.models import (
     HeroDraftRound,
     HeroDraftState,
 )
-from draft.rules import DOTA_RULES
+from draft.rules import DOTA_RULES, get_draft_rules
 from draft.services.hero_chat import seed_draft_memberships
 from draft.services.heroes import ALL_HERO_IDS, get_available_heroes  # noqa: F401
 from draft.tasks.draft_tick import evaluate_client_pick_time
@@ -44,17 +44,12 @@ def new_herodraft_for_game(game: Game) -> HeroDraft:
 def build_draft_rounds(
     draft: HeroDraft, first_team: DraftTeam, second_team: DraftTeam
 ) -> None:
-    """
-    Create all 24 HeroDraftRound objects for the draft.
+    """Create planned rounds from the draft's resolved rules."""
+    rounds_to_create: list[HeroDraftRound] = []
 
-    Args:
-        draft: The HeroDraft instance
-        first_team: DraftTeam with is_first_pick=True
-        second_team: DraftTeam with is_first_pick=False
-    """
-    rounds_to_create = []
-
-    for round_number, (is_first, action_type) in CAPTAINS_MODE_SEQUENCE.items():
+    for round_number, (is_first, action_type) in enumerate(
+        get_draft_rules(draft).sequence, start=1
+    ):
         team = first_team if is_first else second_team
         rounds_to_create.append(
             HeroDraftRound(
