@@ -1056,11 +1056,9 @@ class HeroesModuleIsLeafTest(SimpleTestCase):
                 "draft.models",
                 "draft.models.HeroDraft",
                 "draft.rules",
-                "draft.rules.DOTA_RULES",
                 "draft.rules.get_draft_rules",
             },
         )
 
     def test_herodraft_reexports_moved_names(self) -> None:
         self.assertIs(hero.get_available_heroes, heroes.get_available_heroes)
-        self.assertIs(hero.ALL_HERO_IDS, heroes.ALL_HERO_IDS)

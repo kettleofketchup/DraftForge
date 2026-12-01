@@ -78,6 +78,7 @@ def _is_game_captain(user: CustomUser | AnonymousUser, game: Game) -> bool:
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def create_herodraft(request: Request, game_pk: int) -> Response:
     """
     Create a hero draft for a game, or return the game's existing one.
@@ -93,7 +94,9 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
         404: Game not found
     """
     game = get_object_or_404(
-        Game.objects.select_related("tournament__league", "radiant_team", "dire_team"),
+        Game.objects.nocache()
+        .select_for_update(of=("self",))
+        .select_related("tournament__league", "radiant_team", "dire_team"),
         pk=game_pk,
     )
     is_manager = _can_manage_game_tournament(request.user, game)
@@ -103,8 +106,9 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    if hasattr(game, "herodraft"):
-        draft = _get_draft_with_prefetch(game.herodraft.pk)
+    existing = HeroDraft.objects.nocache().filter(game_id=game.pk).first()
+    if existing is not None:
+        draft = _get_draft_with_prefetch(existing.pk)
         return Response(HeroDraftSerializer(draft).data, status=status.HTTP_200_OK)
 
     radiant_team_id = request.data.get("radiant_team_id")
@@ -140,9 +144,6 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    if radiant_team_id or dire_team_id:
-        game.save()
-
     if not game.radiant_team or not game.dire_team:
         return Response(
             {"error": "Game must have both radiant and dire teams assigned"},
@@ -154,6 +155,9 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
             {"error": "Both teams must have captains assigned"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    if assigning:
+        game.save(update_fields=["radiant_team", "dire_team"])
 
     draft = new_herodraft_for_game(game)
 
@@ -171,12 +175,14 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
         metadata={"created_by": request.user.pk},
     )
 
-    broadcast_herodraft_event(draft, "draft_created")
+    transaction.on_commit(lambda: broadcast_herodraft_event(draft, "draft_created"))
     bracket_changed_on_commit(game.tournament_id, game.pk)
 
     # Notify Discord if tournament has discord_send_herodraft_link enabled
     if game.tournament:
-        notify_herodraft_created(game.tournament, draft, game)
+        transaction.on_commit(
+            lambda: notify_herodraft_created(game.tournament, draft, game)
+        )
 
     draft = _get_draft_with_prefetch(draft.pk)
     return Response(HeroDraftSerializer(draft).data, status=status.HTTP_201_CREATED)

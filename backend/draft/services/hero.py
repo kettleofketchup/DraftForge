@@ -14,9 +14,9 @@ from draft.models import (
     HeroDraftRound,
     HeroDraftState,
 )
-from draft.rules import DOTA_RULES, get_draft_rules
-from draft.services.hero_chat import seed_draft_memberships
-from draft.services.heroes import ALL_HERO_IDS, get_available_heroes  # noqa: F401
+from draft.rules import get_draft_rules
+from draft.services.configuration.creation import create_draft_for_game
+from draft.services.heroes import get_available_heroes  # noqa: F401
 from draft.tasks.draft_tick import evaluate_client_pick_time
 from telemetry.logging import get_logger
 from tournament.models import Game
@@ -25,20 +25,9 @@ log = get_logger(__name__)
 tracer = trace.get_tracer(__name__)
 
 
-CAPTAINS_MODE_SEQUENCE = dict(enumerate(DOTA_RULES.sequence, start=1))
-
-
 def new_herodraft_for_game(game: Game) -> HeroDraft:
-    """Create a HeroDraft and its two DraftTeams, snapshotting timer options."""
-    draft = HeroDraft(game=game, state=HeroDraftState.WAITING_FOR_CAPTAINS)
-    reserve = draft.snapshot_timer_options(game.tournament)
-    draft.save()
-    for team in (game.radiant_team, game.dire_team):
-        DraftTeam.objects.create(
-            draft=draft, tournament_team=team, reserve_time_remaining=reserve
-        )
-    seed_draft_memberships(draft)
-    return draft
+    """Return the game's draft, creating it from the owner configuration."""
+    return create_draft_for_game(game.pk)
 
 
 def build_draft_rounds(
