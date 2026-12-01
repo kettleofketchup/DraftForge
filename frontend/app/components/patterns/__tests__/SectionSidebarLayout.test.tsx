@@ -160,6 +160,35 @@ describe('useSectionSidebarLayout', () => {
     expect(width?.style.getPropertyValue('--sidebar-width')).toBe('18rem');
   });
 
+  it('leaves the active trigger as the only desktop navigation focus stop', () => {
+    renderLayout<Value>({ sections, searchable: false });
+    expect(screen.getByRole('tablist').tabIndex).toBe(-1);
+    expect(screen.getByTestId('fixture-tab-general').tabIndex).toBe(0);
+    expect(screen.getByTestId('fixture-tab-details').tabIndex).toBe(-1);
+  });
+
+  it('gives each mobile strip one trigger focus stop', () => {
+    mobile = true;
+    renderLayout<Value | 'runs'>({
+      sections: [
+        ...sections,
+        {
+          value: 'runs',
+          label: 'Runs',
+          group: 'Activity',
+          content: <p>Runs content</p>,
+        },
+      ],
+      searchable: false,
+    });
+    for (const list of screen.getAllByRole('tablist')) {
+      expect(list.tabIndex).toBe(-1);
+    }
+    expect(screen.getByTestId('fixture-tab-general').tabIndex).toBe(0);
+    expect(screen.getByTestId('fixture-tab-details').tabIndex).toBe(-1);
+    expect(screen.getByTestId('fixture-tab-runs').tabIndex).toBe(0);
+  });
+
   it('labels the searchless mobile navigation', () => {
     mobile = true;
     renderLayout<Value>({

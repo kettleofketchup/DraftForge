@@ -257,6 +257,168 @@ test.describe('Org features: API connections @cicd', () => {
     );
   });
 
+  test('desktop sidebar navigation and stacked Escape preserve focus @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Sidebar navigation' });
+    await openApiAccess(page, data.orgs.main.pk);
+    const manage = page.getByTestId(`api-connection-manage-${row.id}`).first();
+    await openConnection(page, row.id);
+    const dialog = page.getByTestId('api-connection-dialog');
+    await expect(page.getByTestId('api-connection-sidebar')).toBeVisible();
+    await expect(dialog).toHaveCSS('opacity', '1');
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    for (const ratio of [box!.width / 1440, box!.height / 900]) {
+      expect(ratio).toBeGreaterThanOrEqual(0.75);
+      expect(ratio).toBeLessThanOrEqual(0.85);
+    }
+    for (const [value, heading] of [
+      ['general', null],
+      ['inbound', 'Inbound access'],
+      ['push', 'MMR push'],
+      ['pull', 'MMR pull'],
+      ['promotion', 'Promotion push'],
+      ['runs', 'Run history'],
+      ['recovery', 'Delivery recovery'],
+    ] as const) {
+      const trigger = page.getByTestId(`api-connection-tab-${value}`);
+      await trigger.click();
+      await expect(trigger).toHaveAttribute('data-state', 'active');
+      const panel = dialog.getByRole('tabpanel');
+      await expect(panel).toHaveCount(1);
+      if (heading) {
+        await expect(
+          panel.getByRole('heading', { name: heading, exact: true }),
+        ).toBeVisible();
+      } else {
+        await expect(panel.getByTestId('api-connection-name')).toBeVisible();
+      }
+    }
+    await tab(page, 'general');
+    const status = page.getByTestId('api-connection-tab-general-status');
+    await expect(status).toHaveText('Off');
+    await page.getByTestId('api-connection-enabled').click();
+    const saved = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'PATCH' &&
+        resp.url().endsWith(`/api-connections/${row.id}/`),
+    );
+    await page.getByTestId('api-connection-save').click();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByTestId('api-connection-save')).toBeDisabled();
+    await expect(status).toHaveText('On');
+
+    const close = dialog.getByTestId('dialog-close-button');
+    await close.focus();
+    await page.keyboard.press('Tab');
+    const inDialog = (): Promise<boolean> =>
+      dialog.evaluate((el) => el.contains(document.activeElement));
+    expect(await inDialog()).toBe(true);
+    await expect(close).not.toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByTestId('api-connection-save')).toBeDisabled();
+    await expect(page.getByTestId('api-connection-cancel')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(manage).toBeFocused();
+    await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('org-settings-modal')).toHaveCount(0);
+
+    await openApiAccess(page, data.orgs.main.pk);
+    const add = page.getByTestId('api-connection-create');
+    await add.click();
+    await page.getByTestId('api-connection-cancel').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await openConnection(page, row.id);
+    await page.getByTestId('api-connection-name').fill('Unsaved sidebar draft');
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByTestId('api-connection-discard-confirm'),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByTestId('api-connection-discard-confirm'),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Unsaved sidebar draft',
+    );
+    await expect.poll(inDialog).toBe(true);
+    await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+  });
+
+  test('applicable sections omit locked inactive promotion @cicd', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgApiConnections(context, 'second_admin');
+    await openApiAccess(page, data.orgs.second.pk);
+    await openConnection(page, data.seeded_connection);
+    await expect(page.getByTestId('api-connection-tab-promotion')).toHaveCount(
+      0,
+    );
+    await tab(page, 'runs');
+    await expect(page.getByTestId('api-connection-runs-table')).toContainText(
+      'Succeeded',
+    );
+    await expect(
+      page.getByTestId('api-connection-tab-runs-status'),
+    ).toHaveCount(0);
+  });
+
+  test('select Escape and resize preserve the current draft @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Resize draft' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+    await page.getByTestId('api-connection-name').fill('Keep through resize');
+    const auth = page.getByTestId('api-connection-auth');
+    await auth.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(auth).toBeFocused();
+    await expect(
+      page.getByTestId('api-connection-discard-confirm'),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('api-connection-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await tab(page, 'inbound');
+    await tab(page, 'general');
+    await page.keyboard.press('Shift+Tab');
+    await expect(
+      page
+        .getByTestId('api-connection-dialog')
+        .getByTestId('dialog-close-button'),
+    ).toBeFocused();
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByTestId('api-connection-sidebar')).toBeVisible();
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await expect(page.getByTestId('api-connection-save')).toBeEnabled();
+  });
+
   test('org staff, members and other orgs cannot manage connections @cicd', async ({
     page,
     context,
@@ -907,7 +1069,9 @@ test.describe('Org features: API connections @cicd', () => {
             const dialog = button.closest(
               '[data-testid="api-connection-dialog"]',
             );
-            const body = dialog?.querySelector('[data-slot="scroll-area"]');
+            const body = dialog?.querySelector(
+              '[data-testid="api-connection-body"]',
+            );
             if (!body) throw new Error('Missing connection form body');
             return (
               body.getBoundingClientRect().bottom -

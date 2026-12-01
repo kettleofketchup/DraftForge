@@ -623,7 +623,7 @@ export function useSectionSidebarLayout<V extends string>({
               {emptyState}
             </SidebarGroup>
           )}
-          <TabsPrimitive.List asChild aria-label={navLabel}>
+          <TabsPrimitive.List asChild aria-label={navLabel} tabIndex={-1}>
             <div>
               {groups.map((g) => {
                 const labelId = `${groupIdPrefix}-${g.name ?? ''}`;
@@ -645,7 +645,11 @@ export function useSectionSidebarLayout<V extends string>({
                           const Icon = s.icon;
                           return (
                             <SidebarMenuItem key={s.value} role="none">
-                              <TabsPrimitive.Trigger value={s.value} asChild>
+                              <TabsPrimitive.Trigger
+                                value={s.value}
+                                tabIndex={active === s.value ? 0 : -1}
+                                asChild
+                              >
                                 <SidebarMenuButton
                                   isActive={active === s.value}
                                   data-testid={`${testIdPrefix}-tab-${s.value}`}
@@ -704,7 +708,11 @@ export function useSectionSidebarLayout<V extends string>({
                 {g.name}
               </p>
             )}
-            <FormTabsList tabs={g.items} testIdPrefix={testIdPrefix} />
+            <FormTabsList
+              tabs={g.items}
+              testIdPrefix={testIdPrefix}
+              activeValue={active}
+            />
           </div>
         ))}
       {hitList && (

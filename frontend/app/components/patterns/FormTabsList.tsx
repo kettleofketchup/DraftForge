@@ -25,6 +25,11 @@ interface FormTabsListProps {
   /** Triggers get `${testIdPrefix}-tab-${value}`. */
   testIdPrefix: string;
   className?: string;
+  /**
+   * The Tabs value. When given, the strip's single focus stop is its active
+   * tab, or its first tab when another strip holds the active one.
+   */
+  activeValue?: string;
 }
 
 /**
@@ -36,6 +41,7 @@ export function FormTabsList({
   tabs,
   testIdPrefix,
   className,
+  activeValue,
 }: FormTabsListProps) {
   const listRef = React.useRef<HTMLDivElement>(null);
   const [fade, setFade] = React.useState({ start: false, end: false });
@@ -85,6 +91,7 @@ export function FormTabsList({
     <TabsList
       ref={listRef}
       onScroll={measure}
+      tabIndex={activeValue === undefined ? undefined : -1}
       data-fade-start={fade.start || undefined}
       data-fade-end={fade.end || undefined}
       className={cn(
@@ -92,10 +99,18 @@ export function FormTabsList({
         className,
       )}
     >
-      {tabs.map(({ value, label, icon: Icon, invalid, status }) => (
+      {tabs.map(({ value, label, icon: Icon, invalid, status }, index) => (
         <TabsTrigger
           key={value}
           value={value}
+          tabIndex={
+            activeValue === undefined
+              ? undefined
+              : value === activeValue ||
+                  (index === 0 && !tabs.some((t) => t.value === activeValue))
+                ? 0
+                : -1
+          }
           className="min-h-8 flex-none px-3 py-1.5 sm:min-h-10 sm:flex-1 sm:px-4 sm:py-2.5"
           data-testid={`${testIdPrefix}-tab-${value}`}
           data-invalid={invalid || undefined}
