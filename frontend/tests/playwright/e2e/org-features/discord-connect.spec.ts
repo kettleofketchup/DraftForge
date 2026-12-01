@@ -258,7 +258,11 @@ test.describe('Org features: connect Discord @cicd', () => {
     );
 
     await expect(
-      toast(page, 'success', 'Server management granted'),
+      toast(
+        page,
+        'success',
+        'Server management authorization completed; check permissions',
+      ),
     ).toBeVisible();
     await expect(page).not.toHaveURL(/discord=|tier=/);
     await expect(page).toHaveURL(/settings=discord/);

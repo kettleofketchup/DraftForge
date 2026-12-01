@@ -67,6 +67,16 @@ These are effective permissions after the bot's roles, channel overwrites and im
 | `template_post` | Reusable checker profile for text/announcement embeds: **View Channel**, **Send Messages**, **Embed Links**. RSVP reactions additionally need **Read Message History** and **Add Reactions**. |
 | `admin_channel_post` | Internal checker profile: text/announcement **View Channel**, **Send Messages**, **Embed Links**. Not exposed by public previews. |
 
+### Install authorization and permission evidence
+
+The management install tier's owner/admin restriction applies to generating its
+DraftForge link, not to Discord's external consent screen. A successful callback means
+that Discord identified the installed server, not that every requested permission was
+accepted. Its message is **Server management authorization completed; check permissions**.
+Use fresh effective-permission diagnostics before assuming the bot can perform an action;
+unsigned callback permission parameters are not evidence. See
+[bot OAuth prerequisites](../../api/endpoints.md#bot-oauth-configuration-prerequisite).
+
 ### Internal management permission profiles
 
 These profiles support permission and hierarchy detection. They are not accepted by

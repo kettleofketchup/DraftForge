@@ -157,3 +157,18 @@ class RolesAboveBotTest(TestCase):
         fixture["/users/@me"] = {"status": 404}
         cache.set(f"discord_perm_fixture:{HIERARCHY_GUILD}", fixture)
         self.assertEqual(self.above_bot(), {LOW_ROLE: True, HIGH_ROLE: True})
+
+    def test_upstream_guild_error_marks_every_role_above_bot(self) -> None:
+        fixture = _scenario()
+        fixture[f"/guilds/{HIERARCHY_GUILD}"] = {"status": 500}
+        cache.set(f"discord_perm_fixture:{HIERARCHY_GUILD}", fixture)
+        self.assertEqual(self.above_bot(), {LOW_ROLE: True, HIGH_ROLE: True})
+
+    def test_malformed_legacy_server_id_marks_every_role_above_bot(self) -> None:
+        Organization.objects.filter(discord_server_id=HIERARCHY_GUILD).update(
+            discord_server_id="legacy-server"
+        )
+        self.assertEqual(
+            self.above_bot(),
+            {HIERARCHY_GUILD: True, LOW_ROLE: True, HIGH_ROLE: True},
+        )

@@ -21,7 +21,12 @@ from discordbot.install_schemas import (
     DiscordInstallLink,
     InstallTier,
 )
-from discordbot.permissions.reader import invalidate_guild_snapshots
+from discordbot.permissions.flags import BIT, PermissionFlag
+from discordbot.permissions.reader import (
+    SnapshotReader,
+    invalidate_guild_snapshots,
+    source_for,
+)
 from discordbot.server_management import discord_api
 from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
 from discordbot.services.discord_members import DISCORD_HTTP_TIMEOUT_S
@@ -125,10 +130,34 @@ def fetch_bot_guild(guild_id: str) -> dict[str, Any] | None:
     return response.json()
 
 
-def tier_permissions(params: InstallParams, tier: InstallTier) -> str:
+def integration_role_bits(guild_id: str | None) -> int:
+    """Known non-Administrator permissions of the bot integration role."""
+    if not guild_id or not GUILD_ID_RE.match(guild_id):
+        return 0
+    try:
+        bundle = SnapshotReader(source_for(guild_id), budget_s=5.0).guild_bundle(
+            guild_id, True
+        )
+    except ValueError:
+        return 0
+    guild, member = bundle.guild, bundle.member
+    if bundle.error or guild is None or member is None:
+        return 0
+    bits = 0
+    for role_id in member.role_ids:
+        role = guild.roles.get(role_id)
+        if role is not None and role.managed and role.bot_id == member.user_id:
+            bits |= role.permissions
+    return bits & ~BIT[PermissionFlag.ADMINISTRATOR]
+
+
+def tier_permissions(
+    params: InstallParams, tier: InstallTier, preserved: int = 0
+) -> str:
+    requested = int(params["permissions"]) | preserved
     if tier == InstallTier.SERVER_MANAGEMENT:
-        return str(int(params["permissions"]) | SERVER_MANAGEMENT_BITS)
-    return params["permissions"]
+        requested |= SERVER_MANAGEMENT_BITS
+    return str(requested)
 
 
 def build_install_url(
@@ -136,6 +165,7 @@ def build_install_url(
     user_pk: int,
     params: InstallParams,
     tier: InstallTier = InstallTier.BASE,
+    preserved: int = 0,
 ) -> str:
     state = signing.dumps(
         {"org": org.pk, "user": user_pk, "tier": tier.value}, salt=STATE_SALT
@@ -143,13 +173,15 @@ def build_install_url(
     query: dict[str, str] = {
         "client_id": params["app_id"],
         "scope": " ".join(params["scopes"]),
-        "permissions": tier_permissions(params, tier),
+        "permissions": tier_permissions(params, tier, preserved),
         "response_type": "code",
         "redirect_uri": callback_url(),
         "state": state,
     }
     if org.discord_server_id:
         query["guild_id"] = org.discord_server_id
+        if tier == InstallTier.SERVER_MANAGEMENT:
+            query["disable_guild_select"] = "true"
     return f"https://discord.com/oauth2/authorize?{urlencode(query)}"
 
 
@@ -214,7 +246,20 @@ def discord_install_link(request: Request, pk: int) -> JsonResponse:
             {"error": "Discord is unavailable right now. Try again shortly."},
             status=503,
         )
-    link = DiscordInstallLink(url=build_install_url(org, request.user.pk, params, tier))
+    if discord_api.install_client_secret(params["app_id"]) is None:
+        return JsonResponse(
+            {
+                "error": "Discord bot OAuth credentials are not configured for this "
+                "application. Configure DISCORD_BOT_CLIENT_SECRET or use matching "
+                "login application credentials.",
+                "code": "install_configuration",
+            },
+            status=503,
+        )
+    preserved = integration_role_bits(org.discord_server_id)
+    link = DiscordInstallLink(
+        url=build_install_url(org, request.user.pk, params, tier, preserved)
+    )
     return JsonResponse(link.model_dump(mode="json"))
 
 
@@ -313,6 +358,20 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
             query_guild_id=query_guild_id,
         )
         return _redirect(org_pk, DiscordConnectError.INVALID_SERVER)
+    if (
+        tier == InstallTier.SERVER_MANAGEMENT
+        and org.discord_server_id
+        and org.discord_server_id != guild_id
+    ):
+        log.warning(
+            "install_management_server_mismatch",
+            system="discord",
+            subsystem="install",
+            org_id=org_pk,
+            guild_id=guild_id,
+            configured_guild_id=org.discord_server_id,
+        )
+        return _redirect(org_pk, DiscordConnectError.SERVER_MISMATCH)
 
     if fetch_bot_guild(guild_id) is None:
         log.warning(

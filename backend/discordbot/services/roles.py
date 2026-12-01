@@ -50,7 +50,10 @@ def _fetch_guild_roles(guild_id: str) -> list[dict[str, Any]]:
 def _with_above_bot(
     guild_id: str, roles: list[dict[str, Any]], refresh: bool
 ) -> list[dict[str, Any]]:
-    bundle = SnapshotReader(source_for(guild_id)).guild_bundle(guild_id, refresh)
+    try:
+        bundle = SnapshotReader(source_for(guild_id)).guild_bundle(guild_id, refresh)
+    except ValueError:
+        return [{**role, "above_bot": True} for role in roles]
     guild, member = bundle.guild, bundle.member
     top = top_role(guild, member) if guild and member and not bundle.error else None
     is_owner = bool(guild and member and member.user_id == guild.owner_id)

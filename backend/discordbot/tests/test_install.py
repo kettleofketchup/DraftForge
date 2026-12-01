@@ -11,6 +11,8 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from discordbot.install_schemas import DiscordBotStatus, DiscordInstallLink
+from discordbot.permissions.flags import BIT
+from discordbot.permissions.flags import PermissionFlag as F
 from discordbot.permissions.reader import snapshot_key, token_fingerprint
 from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
 from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
@@ -39,6 +41,52 @@ def _exchange(guild_id: str | None = GUILD) -> AbstractContextManager[MagicMock]
     return patch(EXCHANGE, return_value=Ok(body))
 
 
+BOT = "223456789012345678"
+BOT_INTEGRATION_ROLE = "323456789012345678"
+BOT_EXTRA_ROLE = "423456789012345678"
+
+
+def _role(
+    role_id: str, permissions: int, *, managed: bool = False, position: int = 1
+) -> dict[str, Any]:
+    return {
+        "id": role_id,
+        "name": role_id,
+        "permissions": str(permissions),
+        "mentionable": False,
+        "managed": managed,
+        "position": position,
+    }
+
+
+def _bot_roles_fixture(integration_bits: int) -> dict[str, Any]:
+    return {
+        "/users/@me": {"id": BOT},
+        f"/guilds/{GUILD}": {
+            "id": GUILD,
+            "owner_id": "523456789012345678",
+            "roles": [
+                _role(GUILD, 0, position=0),
+                {
+                    **_role(BOT_INTEGRATION_ROLE, integration_bits, managed=True),
+                    "tags": {"bot_id": BOT},
+                },
+                {
+                    **_role(
+                        BOT_EXTRA_ROLE, BIT[F.KICK_MEMBERS], managed=True, position=2
+                    ),
+                    "tags": {"bot_id": "623456789012345678"},
+                },
+            ],
+        },
+        f"/guilds/{GUILD}/members/{BOT}": {
+            "user": {"id": BOT},
+            "roles": [BOT_INTEGRATION_ROLE, BOT_EXTRA_ROLE],
+            "communication_disabled_until": None,
+        },
+    }
+
+
 def _resp(status: int, body: Any = None) -> MagicMock:
     resp = MagicMock(status_code=status)
     resp.json.return_value = body
@@ -60,6 +108,9 @@ def _discord(
 
 @override_settings(
     DISCORD_BOT_TOKEN="t",
+    SOCIAL_AUTH_DISCORD_KEY=APP["id"],
+    SOCIAL_AUTH_DISCORD_SECRET="login-secret",
+    DISCORD_BOT_CLIENT_SECRET=None,
     SITE_URL="https://draftforge.test",
     CACHES={
         "default": {
@@ -285,6 +336,9 @@ class DiscordInstallTest(TestCase):
 
 @override_settings(
     DISCORD_BOT_TOKEN="t",
+    SOCIAL_AUTH_DISCORD_KEY=APP["id"],
+    SOCIAL_AUTH_DISCORD_SECRET="login-secret",
+    DISCORD_BOT_CLIENT_SECRET=None,
     SITE_URL="https://draftforge.test",
     CACHES={
         "default": {
@@ -455,3 +509,86 @@ class DiscordInstallTierTest(TestCase):
             self._callback(self.admin, guild_id=GUILD, code="c")
         self.assertIn("install_connected", [e["event"] for e in logs])
         self.assertNotIn(ACCESS_TOKEN, repr(logs))
+
+    @override_settings(SOCIAL_AUTH_DISCORD_KEY="200000000000000010")
+    def test_link_refuses_mismatched_application_credentials(self) -> None:
+        with _discord():
+            result = self._link(self.admin)
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(result.json()["code"], "install_configuration")
+        self.assertIn("DISCORD_BOT_CLIENT_SECRET", result.json()["error"])
+        self.assertNotIn("login-secret", result.content.decode())
+
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="200000000000000010",
+        DISCORD_BOT_CLIENT_SECRET="bot-secret",
+    )
+    def test_link_accepts_dedicated_bot_credentials(self) -> None:
+        with _discord():
+            result = self._link(self.admin)
+        self.assertEqual(result.status_code, 200)
+        query = parse_qs(urlparse(result.json()["url"]).query)
+        self.assertEqual(query["client_id"], [APP["id"]])
+        self.assertNotIn("bot-secret", result.content.decode())
+
+    def _configure(self, guild_id: str = GUILD) -> None:
+        Organization.objects.filter(pk=self.org.pk).update(discord_server_id=guild_id)
+
+    def _link_query(self, tier: str | None = None) -> dict[str, list[str]]:
+        with _discord():
+            response = self._link(self.admin, tier)
+        self.assertEqual(response.status_code, 200, response.content)
+        return parse_qs(urlparse(response.json()["url"]).query)
+
+    def test_management_link_locks_configured_server(self) -> None:
+        self._configure()
+        query = self._link_query("server_management")
+        self.assertEqual(query["guild_id"], [GUILD])
+        self.assertEqual(query["disable_guild_select"], ["true"])
+        self.assertNotIn("disable_guild_select", self._link_query())
+
+    def test_management_callback_refuses_another_server(self) -> None:
+        self._configure()
+        with _discord(), _exchange(OTHER_GUILD):
+            response = self._callback(self.admin, guild_id=OTHER_GUILD, code="c")
+        self.assertEqual(self._query(response)["reason"], ["server_mismatch"])
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.discord_server_id, GUILD)
+
+    def test_base_callback_can_still_switch_server(self) -> None:
+        self._configure()
+        with _discord(), _exchange(OTHER_GUILD):
+            response = self._callback(
+                self.admin, tier="base", guild_id=OTHER_GUILD, code="c"
+            )
+        self.assertEqual(self._query(response)["discord"], ["connected"])
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.discord_server_id, OTHER_GUILD)
+
+    @override_settings(TEST=True)
+    def test_link_preserves_current_bot_integration_role_bits(self) -> None:
+        self._configure()
+        integration = BIT[F.MANAGE_EVENTS] | BIT[F.ADMINISTRATOR]
+        cache.set(f"discord_perm_fixture:{GUILD}", _bot_roles_fixture(integration))
+        for tier, requested in (
+            (None, 68672),
+            ("server_management", 68672 | SERVER_MANAGEMENT_BITS),
+        ):
+            with self.subTest(tier=tier):
+                query = self._link_query(tier)
+                self.assertEqual(
+                    query["permissions"], [str(requested | BIT[F.MANAGE_EVENTS])]
+                )
+
+    @override_settings(TEST=True)
+    def test_link_snapshot_failure_adds_no_bits(self) -> None:
+        self._configure()
+        fixture = _bot_roles_fixture(BIT[F.MANAGE_EVENTS])
+        fixture[f"/guilds/{GUILD}"] = {"status": 500}
+        cache.set(f"discord_perm_fixture:{GUILD}", fixture)
+        self.assertEqual(self._link_query()["permissions"], ["68672"])
+
+    def test_link_with_malformed_legacy_server_adds_no_bits(self) -> None:
+        self._configure("legacy-server")
+        query = self._link_query()
+        self.assertEqual(query["permissions"], ["68672"])

@@ -75,13 +75,15 @@ describe('useDiscordConnectResult', () => {
     });
   });
 
-  it('toasts a server management grant and strips the tier', async () => {
+  it('toasts server management authorization and strips the tier', async () => {
     const { invalidate, qc } = renderAt(
       '/organizations/4?settings=discord&discord=connected&tier=server_management',
     );
 
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Server management granted'),
+      expect(toast.success).toHaveBeenCalledWith(
+        'Server management authorization completed; check permissions',
+      ),
     );
     expect(search).toBe('?settings=discord');
     expect(
@@ -105,6 +107,18 @@ describe('useDiscordConnectResult', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         expect.stringContaining("didn't confirm which server"),
+      ),
+    );
+  });
+
+  it('explains that management authorization cannot switch servers', async () => {
+    renderAt(
+      '/organizations/4?settings=discord&discord=error&reason=server_mismatch',
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('configured server'),
       ),
     );
   });

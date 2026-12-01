@@ -369,7 +369,11 @@ class DiscordApiTests(SimpleTestCase):
         assert isinstance(result, Err)
         self.assertEqual(result.code, DiscordWriteError.not_in_voice)
 
-    @override_settings(SOCIAL_AUTH_DISCORD_SECRET="client-secret")
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="100000000000000010",
+        SOCIAL_AUTH_DISCORD_SECRET="client-secret",
+        DISCORD_BOT_CLIENT_SECRET=None,
+    )
     def test_exchange_install_code_form_post(self) -> None:
         self.request.return_value = response(
             200, {"access_token": "x", "guild": {"id": GUILD}}
@@ -382,4 +386,95 @@ class DiscordApiTests(SimpleTestCase):
         kwargs = self.request.call_args.kwargs
         self.assertEqual(kwargs["data"]["grant_type"], "authorization_code")
         self.assertEqual(kwargs["data"]["code"], "code123")
+        self.assertEqual(kwargs["data"]["client_secret"], "client-secret")
+        self.assertEqual(kwargs["timeout"], discord_api.DISCORD_HTTP_TIMEOUT_S)
+        self.acquire.assert_not_called()
         self.assertNotIn("Authorization", kwargs.get("headers", {}))
+
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="100000000000000010",
+        SOCIAL_AUTH_DISCORD_SECRET="exchange-secret",
+        DISCORD_BOT_CLIENT_SECRET=None,
+    )
+    def test_exchange_rate_limit_is_single_attempt_without_bot_bucket(self) -> None:
+        self.request.return_value = response(429, {"retry_after": 2})
+        with capture_logs() as logs:
+            result = discord_api.exchange_install_code(
+                "exchange-code", "https://example.test/cb", "100000000000000010"
+            )
+        assert isinstance(result, Err)
+        self.assertEqual(result.code, DiscordWriteError.rate_limited)
+        self.assertEqual(result.retry_after, 2)
+        self.assertEqual(self.request.call_count, 1)
+        self.acquire.assert_not_called()
+        self.sleep.assert_not_called()
+        self.assertNotIn("exchange-code", repr(logs))
+        self.assertNotIn("exchange-secret", repr(logs))
+
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="100000000000000010",
+        SOCIAL_AUTH_DISCORD_SECRET="exchange-secret",
+        DISCORD_BOT_CLIENT_SECRET=None,
+    )
+    def test_exchange_network_failure_does_not_consult_bot_bucket(self) -> None:
+        self.request.side_effect = discord_api.requests.Timeout("exchange-code")
+        with capture_logs() as logs:
+            result = discord_api.exchange_install_code(
+                "exchange-code", "https://example.test/cb", "100000000000000010"
+            )
+        assert isinstance(result, Err)
+        self.assertEqual(result.code, DiscordWriteError.http_error)
+        self.acquire.assert_not_called()
+        self.sleep.assert_not_called()
+        self.assertEqual(self.request.call_count, 1)
+        self.assertNotIn("exchange-code", repr(logs))
+
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="200000000000000010",
+        SOCIAL_AUTH_DISCORD_SECRET="login-secret",
+        DISCORD_BOT_CLIENT_SECRET=None,
+    )
+    def test_distinct_application_without_bot_secret_is_refused(self) -> None:
+        result = discord_api.exchange_install_code(
+            "code", "https://example.test/cb", "100000000000000010"
+        )
+        self.assertEqual(result, Err(DiscordWriteError.auth))
+        self.request.assert_not_called()
+
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="200000000000000010",
+        SOCIAL_AUTH_DISCORD_SECRET="login-secret",
+        DISCORD_BOT_CLIENT_SECRET="bot-secret",
+    )
+    def test_distinct_application_uses_only_dedicated_bot_secret(self) -> None:
+        self.request.return_value = response(200, {"guild": {"id": GUILD}})
+        result = discord_api.exchange_install_code(
+            "code", "https://example.test/cb", "100000000000000010"
+        )
+        self.assertIsInstance(result, Ok)
+        self.assertEqual(
+            self.request.call_args.kwargs["data"]["client_secret"], "bot-secret"
+        )
+        self.assertEqual(
+            self.request.call_args.kwargs["data"]["client_id"], "100000000000000010"
+        )
+
+    @override_settings(
+        SOCIAL_AUTH_DISCORD_KEY="100000000000000010",
+        SOCIAL_AUTH_DISCORD_SECRET="login-secret",
+        DISCORD_BOT_CLIENT_SECRET="wrong-bot-secret",
+    )
+    def test_dedicated_secret_rejected_upstream_never_falls_back(self) -> None:
+        self.request.return_value = response(401, {"error": "invalid_client"})
+        with capture_logs() as logs:
+            result = discord_api.exchange_install_code(
+                "code", "https://example.test/cb", "100000000000000010"
+            )
+        assert isinstance(result, Err)
+        self.assertEqual(result.code, DiscordWriteError.auth)
+        self.assertEqual(self.request.call_count, 1)
+        self.assertEqual(
+            self.request.call_args.kwargs["data"]["client_secret"], "wrong-bot-secret"
+        )
+        self.assertNotIn("wrong-bot-secret", repr(logs))
+        self.assertNotIn("login-secret", repr(logs))

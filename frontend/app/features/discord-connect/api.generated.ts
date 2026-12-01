@@ -17,6 +17,7 @@ export const DiscordConnectErrorSchema = z.enum([
   'invalid_server',
   'bot_missing',
   'exchange_failed',
+  'server_mismatch',
 ]);
 export type DiscordConnectError = z.infer<typeof DiscordConnectErrorSchema>;
 

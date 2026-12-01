@@ -20,6 +20,8 @@ const ERROR_MESSAGES: Record<DiscordConnectError, string> = {
     "The DraftForge bot couldn't see that server. Add the bot and try again.",
   exchange_failed:
     "Discord didn't confirm which server the bot joined. Start the connection again.",
+  server_mismatch:
+    'Server management can only be authorized on the configured server.',
 };
 
 /**
@@ -40,7 +42,9 @@ export function useDiscordConnectResult(orgId?: number): void {
       setTimeout(
         () =>
           toast.success(
-            upgraded ? 'Server management granted' : 'Discord server connected',
+            upgraded
+              ? 'Server management authorization completed; check permissions'
+              : 'Discord server connected',
           ),
         0,
       );

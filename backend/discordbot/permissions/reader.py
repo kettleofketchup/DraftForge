@@ -162,6 +162,9 @@ def _guild(data: Any, guild_id: str) -> GuildSnap:
             _bool(role["managed"]),
             _position(role["position"]),
             _str(role["name"]),
+            _id(role["tags"]["bot_id"])
+            if (role.get("tags") or {}).get("bot_id") is not None
+            else None,
         )
     if guild_id not in roles:
         raise ValueError("Missing everyone role")

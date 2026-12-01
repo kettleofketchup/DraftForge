@@ -881,17 +881,50 @@ Discord IDs and permission bitmasks are decimal strings.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` adds management permissions and requires an organization roster admin or owner. Site-admin status alone does not grant this tier. Unknown tier: 400 `invalid_tier`. |
-| GET | `/api/discord/install/callback/` | Exchanges the authorization code with Discord and binds only the returned guild. A conflicting query `guild_id` is rejected. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
+| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` requests management permissions and requires an organization roster admin or owner to generate the DraftForge link. Site-admin status alone does not pass this gate. Unknown tier: 400 `invalid_tier`; missing matching OAuth credentials: 503 `install_configuration`. |
+| GET | `/api/discord/install/callback/` | Exchanges the authorization code with Discord and binds only the returned guild. A conflicting query `guild_id` is rejected. For an already connected org, the management tier locks the selected server and rejects a different exchanged guild with `server_mismatch`; the base tier still permits intentional switching. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
 | GET | `/api/discord/organizations/{id}/roles/` | Role metadata includes `permissions` (decimal string) and `above_bot`. Unknown bot hierarchy is conservatively marked above the bot. `?refresh=true` refreshes roles and hierarchy snapshots. |
 | POST | `/api/discord/organizations/{id}/permission-checks/` | Organization staff event-preview checks. Management action kinds are rejected. |
 | GET / POST | `/api/events/{id}/permission-checks/` | Saved or draft event checks. Management action kinds are rejected. |
 
 Successful installs clear the cached guild name, bot access and permission snapshots.
-The management install tier grants Discord permissions only; it does not configure roles,
-synchronize rosters or enable channel management. There is no public management-checks
-endpoint in this release. See [permission diagnostics](../features/events/discord-permissions.md)
+The management tier requests Discord permissions; completing authorization does not
+prove every requested permission was granted. Users can edit the external authorization
+URL or decline permission bits in Discord, so the roster gate controls DraftForge's
+management-link generation, not Discord's consent UI. Recheck effective permissions;
+never trust the callback's unsigned `permissions` query parameter.
+
+For a known guild, the link also requests the current bot integration role's observed
+non-Administrator permissions, to reduce accidental removal during reauthorization.
+A bounded snapshot identifies that role by `tags.bot_id`; arbitrary member roles and
+roles belonging to other bots are not copied. Missing or failed observations add no
+bits, and preservation never introduces Administrator. This describes the request,
+not a guarantee that Discord adds to or preserves existing permissions. The callback
+invalidates permission snapshots so later diagnostics observe actual server state.
+
+The tier does not configure roles, synchronize rosters or enable channel management.
+There is no public management-checks endpoint in this release. See [permission diagnostics](../features/events/discord-permissions.md)
 for supported actions and internal management profiles.
+
+### Bot OAuth configuration prerequisite
+
+Register the exact `/api/discord/install/callback/` redirect URI (including the site
+scheme and host) on the bot application. Enable **Requires OAuth2 Code Grant** for
+that application to ensure a guild-bearing code exchange. Discord documents this in
+[Advanced Bot Authorization](https://docs.discord.com/developers/topics/oauth2#advanced-bot-authorization);
+behavior with the setting disabled has not been validated live.
+
+When login and bot use different applications, set the optional
+`DISCORD_BOT_CLIENT_SECRET` environment setting to the bot application's OAuth secret.
+The bot application ID comes from Discord's bot-authenticated `/applications/@me`
+metadata, not from a decoded token or a user-provided ID. If the dedicated setting is
+absent, login credentials are used only when that application ID equals
+`SOCIAL_AUTH_DISCORD_KEY` (the existing `client_id` environment setting).
+Otherwise the install-link endpoint refuses to redirect with `install_configuration`.
+A rejected dedicated secret never falls back to unrelated login credentials.
+The exchange is one bounded HTTP request without bot-global rate limiting or retries;
+a rate limit or network failure redirects as `exchange_failed`, allowing a fresh attempt.
+
 
 ## Organization Locked Features
 

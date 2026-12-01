@@ -977,3 +977,22 @@ class HierarchyTests(SimpleTestCase):
 
     def test_owner_bypasses_hierarchy(self) -> None:
         self.assertTrue(hierarchy_ok(0, None, 9, HIERARCHY_HIGHER_ID_ROLE, True))
+
+
+class ManagementOverwritePrecedenceTests(SimpleTestCase):
+    def test_member_deny_overrides_role_allow_for_manage_permissions(self) -> None:
+        result = evaluate(
+            management_check(
+                A.CATEGORY_MANAGE,
+                extra=(F.MANAGE_ROLES,),
+                overwrites=(
+                    BOT_MANAGE_ROLES_OVERWRITE,
+                    Overwrite(BOT, 1, 0, bits(F.MANAGE_ROLES)),
+                ),
+            ),
+            management_bundle(MANAGE),
+            NOW,
+        )
+        self.assertEqual(result.status, "missing_permissions")
+        self.assertIn("MANAGE_ROLES", result.missing)
+        self.assertIn("bot_cannot_edit_channel", [b.code for b in result.blockers])

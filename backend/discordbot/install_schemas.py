@@ -20,6 +20,7 @@ class DiscordConnectError(StrEnum):
     INVALID_SERVER = "invalid_server"
     BOT_MISSING = "bot_missing"
     EXCHANGE_FAILED = "exchange_failed"
+    SERVER_MISMATCH = "server_mismatch"
 
 
 class InstallTier(StrEnum):

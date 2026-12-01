@@ -419,26 +419,63 @@ def move_member(g: str, u: str, channel_id: str | None, reason: str) -> Result[N
     )
 
 
+def install_client_secret(client_id: str) -> str | None:
+    dedicated = getattr(settings, "DISCORD_BOT_CLIENT_SECRET", None)
+    if dedicated:
+        return dedicated
+    login_id = getattr(settings, "SOCIAL_AUTH_DISCORD_KEY", None)
+    login_secret = getattr(settings, "SOCIAL_AUTH_DISCORD_SECRET", None)
+    if client_id and login_secret and str(login_id or "") == client_id:
+        return login_secret
+    return None
+
+
 def exchange_install_code(
     code: str, redirect_uri: str, client_id: str
 ) -> Result[dict[str, Any]]:
-    secret = getattr(settings, "SOCIAL_AUTH_DISCORD_SECRET", None)
-    if not secret or not client_id:
+    secret = install_client_secret(client_id)
+    if secret is None:
         log.warning(
             "dsm_install_exchange_unconfigured",
             system="discord",
             subsystem="server_management",
         )
         return Err(DiscordWriteError.auth)
-    return _send(
-        "POST",
-        "/oauth2/token",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data={
-            "client_id": client_id,
-            "client_secret": secret,
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": redirect_uri,
-        },
-    )
+    path = "/oauth2/token"
+    try:
+        response = requests.request(
+            "POST",
+            f"{settings.DISCORD_API_BASE_URL}{path}",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data={
+                "client_id": client_id,
+                "client_secret": secret,
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": redirect_uri,
+            },
+            timeout=DISCORD_HTTP_TIMEOUT_S,
+        )
+    except requests.RequestException as exc:
+        log.warning(
+            "dsm_request_error",
+            system="discord",
+            subsystem="server_management",
+            method="POST",
+            path=path,
+            error_type=type(exc).__name__,
+        )
+        return Err(DiscordWriteError.http_error)
+    body = _body(response)
+    if response.status_code == 429:
+        wait = _retry_after(response, body)
+        log.warning(
+            "dsm_rate_limited",
+            system="discord",
+            subsystem="server_management",
+            method="POST",
+            path=path,
+            retry_after=wait,
+        )
+        return Err(DiscordWriteError.rate_limited, 429, _discord_code(body), wait)
+    return _result("POST", path, response.status_code, body)

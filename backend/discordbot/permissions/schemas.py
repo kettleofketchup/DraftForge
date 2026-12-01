@@ -16,6 +16,7 @@ class RoleSnap:
     managed: bool
     position: int = 0
     name: str = ""
+    bot_id: str | None = None
 
 
 @dataclass(frozen=True)
