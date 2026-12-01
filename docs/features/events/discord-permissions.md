@@ -184,7 +184,10 @@ needs the caller's linked Discord account to hold that authority in the live ser
 so DraftForge never grants more than the person handing it over could. Adopted
 categories record only the permission bits the caller held; widening permissions
 later extends that mask only for categories where the caller has the authority.
-Adoption reads the server live rather than from the shared permission snapshot cache.
+Adoption reads the server live rather than from the shared permission snapshot cache,
+and only trusts a Discord account proven by Discord login. Private child channels created
+in or moved into a managed category later are not managed until someone with authority
+over that channel includes it; public children inherit the category settings.
 Cancelling this org's own pending revocation of a role, by adopting it again, takes
 the org's sync lease, so it cannot race a running revocation.
 

@@ -2,7 +2,9 @@ from typing import Any
 
 from django.core.cache import cache
 from django.utils import timezone
+from social_django.models import UserSocialAuth
 
+from app.models import CustomUser
 from discordbot.models import (
     DiscordManagedCategory,
     DiscordRoleRevocation,
@@ -18,12 +20,15 @@ from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
 from discordbot.tests.dsm_view_support import (
     ACTOR,
     ACTOR_GRANTS,
+    ACTOR_ROLE,
     ADMIN_ROLE,
     ADOPT_ROLE,
+    BOT,
     CATEGORY,
     HIGH_ROLE,
     MANAGED_ROLE,
     OTHER_CATEGORY,
+    OWNER,
     PRIVATE,
     STAFF_ROLE,
     TEXT,
@@ -171,6 +176,60 @@ class RoleAdoptTests(DsmViewTestCase):
         self.assertEqual(self.row.staff_role_id, STAFF_ROLE)
         self.assertFalse(DiscordRoleRevocation.objects.exists())
 
+    def test_writes_wait_for_org_lease_before_discord_side_effects(self) -> None:
+        create = self.patch_api("create_role", Ok({"id": SPARE_ROLE}))
+        edit = self.patch_api("edit_role", Ok({}))
+        cache.set(org_lease_key(self.org.pk), "reset-or-sync", 60)
+        self.error(
+            self.client.post(
+                self.url, {"which": "staff", "mode": "create"}, format="json"
+            ),
+            409,
+            "sync_in_progress",
+        )
+        self.error(
+            self.client.patch(self.base, {"staff_role_name": "Renamed"}, format="json"),
+            409,
+            "sync_in_progress",
+        )
+        self.error(
+            self.adopt(PERM_ROLE, confirm=True, clear_permissions=True),
+            409,
+            "sync_in_progress",
+        )
+        create.assert_not_called()
+        edit.assert_not_called()
+
+    def test_revalidation_prevents_stale_discord_writes_after_reset(self) -> None:
+        create = self.patch_api("create_role", Ok({"id": SPARE_ROLE}))
+        edit = self.patch_api("edit_role", Ok({}))
+        self.patch(
+            "discordbot.server_management.views._management",
+            return_value=self.row,
+        )
+        DiscordServerManagement.objects.filter(pk=self.row.pk).update(
+            guild_id=None, verified_at=None
+        )
+        self.error(
+            self.client.post(
+                self.url, {"which": "staff", "mode": "create"}, format="json"
+            ),
+            409,
+            "unverified_guild",
+        )
+        self.error(
+            self.client.patch(self.base, {"staff_role_name": "Renamed"}, format="json"),
+            409,
+            "unverified_guild",
+        )
+        self.error(
+            self.adopt(PERM_ROLE, confirm=True, clear_permissions=True),
+            409,
+            "unverified_guild",
+        )
+        create.assert_not_called()
+        edit.assert_not_called()
+
     def test_role_binding_in_another_guild_cannot_be_adopted(self) -> None:
         other = Organization.objects.create(name="Different Guild Binding")
         DiscordServerManagement.objects.create(
@@ -212,7 +271,7 @@ class RoleAdoptTests(DsmViewTestCase):
             reason="role_replaced",
         )
         cache.set(org_lease_key(self.org.pk), "running", 60)
-        self.error(self.adopt(ADOPT_ROLE, confirm=True), 409, "role_being_revoked")
+        self.error(self.adopt(ADOPT_ROLE, confirm=True), 409, "sync_in_progress")
         self.assertTrue(DiscordRoleRevocation.objects.filter(pk=own.pk).exists())
         cache.delete(org_lease_key(self.org.pk))
         self.config(self.adopt(ADOPT_ROLE, confirm=True), 201)
@@ -258,6 +317,34 @@ class RoleAdoptTests(DsmViewTestCase):
         self.error(
             self.adopt(ADOPT_ROLE, confirm=True), 409, "discord_account_unlinked"
         )
+
+    def test_spoofed_discord_id_without_oauth_proof_409(self) -> None:
+        CustomUser.objects.filter(pk=self.admin.pk).update(discordId=OWNER)
+        UserSocialAuth.objects.filter(user=self.admin).delete()
+        self.client.force_authenticate(
+            CustomUser.objects.nocache().get(pk=self.admin.pk)
+        )
+        self.get_member.return_value = Ok({"user": {"id": OWNER}, "roles": []})
+        self.error(
+            self.adopt(ADOPT_ROLE, confirm=True), 409, "discord_account_unverified"
+        )
+        self.get_member.assert_not_called()
+        UserSocialAuth.objects.create(user=self.admin, provider="discord", uid=ACTOR)
+        self.error(
+            self.adopt(ADOPT_ROLE, confirm=True), 409, "discord_account_unverified"
+        )
+        CustomUser.objects.filter(pk=self.admin.pk).update(discordId=ACTOR)
+        self.client.force_authenticate(
+            CustomUser.objects.nocache().get(pk=self.admin.pk)
+        )
+        self.get_member.return_value = Ok(actor_member())
+        self.config(self.adopt(ADOPT_ROLE, confirm=True), 201)
+
+    def test_adopt_role_held_by_bot_409(self) -> None:
+        data = scenario(roles=extra_roles())
+        data[f"/guilds/{G}/members/{BOT}"]["roles"].append(ADOPT_ROLE)
+        self.arm(data)
+        self.error(self.adopt(ADOPT_ROLE, confirm=True), 409, "role_held_by_bot")
 
     def test_actor_without_manage_roles_403(self) -> None:
         self.get_member.return_value = Ok(actor_member(WEAK_ROLE))
@@ -370,6 +457,43 @@ class CategoryAdoptTests(DsmViewTestCase):
         self.assertFalse(int(category.authorized_mask) & BIT[F.MOVE_MEMBERS])
         self.assertIn("MOVE_MEMBERS", body["categories"][0]["bits_not_authorized"])
 
+    def test_child_where_actor_lacks_category_bit_is_excluded(self) -> None:
+        channels = scenario()[f"/guilds/{G}/channels"]
+        for entry in channels:
+            if entry["id"] == VOICE:
+                entry["permission_overwrites"] = [
+                    overwrite(ACTOR_ROLE, deny=BIT[F.MOVE_MEMBERS])
+                ]
+        self.arm(scenario(roles=extra_roles(), channels=channels))
+        self.config(self.adopt(CATEGORY, confirm=True), 201)
+        category = DiscordManagedCategory.objects.get(channel_id=CATEGORY)
+        self.assertTrue(int(category.authorized_mask) & BIT[F.MOVE_MEMBERS])
+        self.assertIn(VOICE, category.excluded_channel_ids)
+
+    def test_include_requires_every_category_bit_on_child(self) -> None:
+        self.config(self.adopt(CATEGORY, confirm=True), 201)
+        category = DiscordManagedCategory.objects.get(channel_id=CATEGORY)
+        channels = scenario()[f"/guilds/{G}/channels"]
+        for entry in channels:
+            if entry["id"] == PRIVATE:
+                entry["permission_overwrites"].append(
+                    overwrite(
+                        ACTOR_ROLE,
+                        allow=BIT[F.VIEW_CHANNEL],
+                        deny=BIT[F.MOVE_MEMBERS],
+                    )
+                )
+        self.arm(scenario(roles=extra_roles(), channels=channels))
+        self.error(
+            self.client.post(
+                f"{self.base}categories/{category.pk}/include/",
+                {"channel_id": PRIVATE},
+                format="json",
+            ),
+            403,
+            "discord_authority_required",
+        )
+
     def test_private_child_excluded(self) -> None:
         body = self.error(self.adopt(CATEGORY), 409, "confirm_required")
         self.assertEqual(
@@ -448,6 +572,8 @@ class CategoryAdoptTests(DsmViewTestCase):
             self.client.post(url, {"channel_id": PRIVATE}, format="json")
         )
         self.assertEqual(body["categories"][0]["excluded_channels"], [])
+        category.refresh_from_db()
+        self.assertEqual(category.approved_private_channel_ids, [PRIVATE])
         self.assertTrue(
             OrgLog.objects.nocache().filter(action="discord_category_include").exists()
         )
@@ -493,6 +619,18 @@ class PermissionWideningTests(DsmViewTestCase):
             .filter(action="discord_permissions_authorized")
             .exists()
         )
+
+    def test_widening_capped_by_managed_child_authority(self) -> None:
+        channels = scenario()[f"/guilds/{G}/channels"]
+        for entry in channels:
+            if entry["id"] == VOICE:
+                entry["permission_overwrites"] = [
+                    overwrite(ACTOR_ROLE, deny=BIT[F.MANAGE_CHANNELS])
+                ]
+        self.arm(scenario(roles=extra_roles(), channels=channels))
+        self.config(self.widen())
+        self.category.refresh_from_db()
+        self.assertFalse(int(self.category.authorized_mask) & BIT[F.MANAGE_CHANNELS])
 
     def test_widening_with_authority_extends_mask_and_logs(self) -> None:
         body = self.config(self.widen())

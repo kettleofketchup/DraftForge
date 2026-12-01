@@ -6,12 +6,11 @@ import { z } from 'zod';
 export const AddCategoryRequestSchema = z
   .object({
     mode: z.enum(['create', 'adopt']),
-    name: z.union([z.string().min(1).max(100), z.null()]),
-    channel_id: z.union([
-      z.string().regex(new RegExp('^\\d{17,20}$')),
-      z.null(),
-    ]),
-    confirm: z.boolean(),
+    name: z.union([z.string().min(1).max(100), z.null()]).optional(),
+    channel_id: z
+      .union([z.string().regex(new RegExp('^\\d{17,20}$')), z.null()])
+      .optional(),
+    confirm: z.boolean().optional(),
   })
   .strict();
 export type AddCategoryRequest = z.infer<typeof AddCategoryRequestSchema>;
@@ -102,27 +101,25 @@ export type ManagedCategoryConfig = z.infer<typeof ManagedCategoryConfigSchema>;
 
 export const ManagementChecksRequestSchema = z
   .object({
-    admin_role_id: z.union([
-      z.string().regex(new RegExp('^\\d{17,20}$')),
-      z.null(),
-    ]),
-    staff_role_id: z.union([
-      z.string().regex(new RegExp('^\\d{17,20}$')),
-      z.null(),
-    ]),
-    admin_permissions: z.union([
-      z.array(PermissionFlagSchema).max(50),
-      z.null(),
-    ]),
-    staff_permissions: z.union([
-      z.array(PermissionFlagSchema).max(50),
-      z.null(),
-    ]),
-    category_ids: z.union([
-      z.array(z.string().regex(new RegExp('^\\d{17,20}$'))).max(5),
-      z.null(),
-    ]),
-    refresh: z.boolean(),
+    admin_role_id: z
+      .union([z.string().regex(new RegExp('^\\d{17,20}$')), z.null()])
+      .optional(),
+    staff_role_id: z
+      .union([z.string().regex(new RegExp('^\\d{17,20}$')), z.null()])
+      .optional(),
+    admin_permissions: z
+      .union([z.array(PermissionFlagSchema).max(50), z.null()])
+      .optional(),
+    staff_permissions: z
+      .union([z.array(PermissionFlagSchema).max(50), z.null()])
+      .optional(),
+    category_ids: z
+      .union([
+        z.array(z.string().regex(new RegExp('^\\d{17,20}$'))).max(5),
+        z.null(),
+      ])
+      .optional(),
+    refresh: z.boolean().optional(),
   })
   .strict();
 export type ManagementChecksRequest = z.infer<
@@ -149,6 +146,7 @@ export const ServerManagementErrorSchema = z.object({
   detail: z.string(),
   code: z.enum([
     'not_permitted',
+    'not_found',
     'role_already_set',
     'role_being_revoked',
     'role_has_denies',
@@ -160,12 +158,15 @@ export const ServerManagementErrorSchema = z.object({
     'setup_incomplete',
     'discord_authority_required',
     'discord_account_unlinked',
+    'discord_account_unverified',
     'role_has_permissions',
     'role_has_overwrites',
     'role_managed',
+    'role_held_by_bot',
     'role_above_bot',
     'role_in_use',
     'confirm_required',
+    'sync_in_progress',
     'not_category',
     'category_limit',
     'category_full',
@@ -183,16 +184,21 @@ export const ServerManagementErrorSchema = z.object({
   missing: z.union([z.array(z.string()), z.null()]),
   channels: z.union([z.array(z.string()), z.null()]),
   confirm: z.union([ConfirmRequiredSchema, z.null()]),
+  errors: z.union([z.array(z.record(z.string(), z.any())), z.null()]),
 });
 export type ServerManagementError = z.infer<typeof ServerManagementErrorSchema>;
 
 export const ServerManagementPatchSchema = z
   .object({
-    enabled: z.union([z.boolean(), z.null()]),
-    admin_role_name: z.union([z.string().min(1).max(100), z.null()]),
-    staff_role_name: z.union([z.string().min(1).max(100), z.null()]),
-    admin_permissions: z.union([z.array(PermissionFlagSchema), z.null()]),
-    staff_permissions: z.union([z.array(PermissionFlagSchema), z.null()]),
+    enabled: z.union([z.boolean(), z.null()]).optional(),
+    admin_role_name: z.union([z.string().min(1).max(100), z.null()]).optional(),
+    staff_role_name: z.union([z.string().min(1).max(100), z.null()]).optional(),
+    admin_permissions: z
+      .union([z.array(PermissionFlagSchema), z.null()])
+      .optional(),
+    staff_permissions: z
+      .union([z.array(PermissionFlagSchema), z.null()])
+      .optional(),
   })
   .strict();
 export type ServerManagementPatch = z.infer<typeof ServerManagementPatchSchema>;
@@ -201,9 +207,11 @@ export const SetRoleRequestSchema = z
   .object({
     which: z.enum(['admin', 'staff']),
     mode: z.enum(['create', 'adopt']),
-    role_id: z.union([z.string().regex(new RegExp('^\\d{17,20}$')), z.null()]),
-    clear_permissions: z.boolean(),
-    confirm: z.boolean(),
+    role_id: z
+      .union([z.string().regex(new RegExp('^\\d{17,20}$')), z.null()])
+      .optional(),
+    clear_permissions: z.boolean().optional(),
+    confirm: z.boolean().optional(),
   })
   .strict();
 export type SetRoleRequest = z.infer<typeof SetRoleRequestSchema>;

@@ -141,7 +141,7 @@ def category_authority(
     return channel_authority(guild_snapshot, actor_member, category_id)
 
 
-def _private(channel: dict[str, Any], guild_id: str) -> bool:
+def is_private(channel: dict[str, Any], guild_id: str) -> bool:
     return any(
         str(o.get("id")) == guild_id and int(o.get("deny") or 0) & _VIEW
         for o in channel.get("permission_overwrites") or []
@@ -160,14 +160,18 @@ def children_of(guild_snapshot: GuildSnap, category_id: str) -> list[dict[str, A
 
 
 def child_exclusions(
-    guild_snapshot: GuildSnap, actor_member: Member, category_id: str
+    guild_snapshot: GuildSnap,
+    actor_member: Member,
+    category_id: str,
+    requested_mask: int,
 ) -> list[str]:
     excluded: list[str] = []
     for child in children_of(guild_snapshot, category_id):
         child_id = str(child["id"])
         bits = channel_authority(guild_snapshot, actor_member, child_id)
-        if _private(child, guild_snapshot.guild_id) or (
-            bits & CHILD_AUTHORITY != CHILD_AUTHORITY
+        if is_private(child, guild_snapshot.guild_id) or (
+            bits & (CHILD_AUTHORITY | requested_mask)
+            != CHILD_AUTHORITY | requested_mask
         ):
             excluded.append(child_id)
     return excluded

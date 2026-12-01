@@ -11,6 +11,7 @@ from discordbot.models import DiscordManagedCategory, DiscordServerManagement
 from discordbot.permissions.flags import BIT
 from discordbot.permissions.flags import PermissionFlag as F
 from discordbot.permissions.schemas import PermissionChecksResponse
+from discordbot.server_management.schemas import ServerManagementError
 from org.models import Organization
 
 G = "910000000000000001"
@@ -224,6 +225,20 @@ class ManagementChecksTests(APITestCase):
                 response = self.client.post(self.url, body, format="json")
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.json()["code"], "unknown_id")
+
+    def test_missing_org_uses_typed_404(self) -> None:
+        response = self.client.get(
+            "/api/discord/organizations/999999/server-management/checks/"
+        )
+        self.assertEqual(response.status_code, 404)
+        ServerManagementError.model_validate(response.json())
+        self.assertEqual(response.json()["code"], "not_found")
+
+    def test_invalid_draft_matches_error_schema(self) -> None:
+        response = self.client.post(self.url, {"category_ids": ["x"]}, format="json")
+        self.assertEqual(response.status_code, 400)
+        body = ServerManagementError.model_validate(response.json())
+        self.assertTrue(body.errors)
 
     def test_draft_rejects_unmanageable_permissions(self) -> None:
         response = self.client.post(

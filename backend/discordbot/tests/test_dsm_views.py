@@ -18,6 +18,7 @@ from discordbot.server_management.constants import (
     DEFAULT_ADMIN_ALLOW,
 )
 from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
+from discordbot.server_management.schemas import ServerManagementPatch, SetRoleRequest
 from discordbot.tests.dsm_view_support import (
     ADMIN_ROLE,
     CATEGORY,
@@ -273,6 +274,29 @@ class ConfigViewTests(DsmViewTestCase):
             OrgLog.objects.nocache()
             .filter(action="discord_management_disable")
             .exists()
+        )
+
+    def test_duplicate_disable_has_no_second_effect(self) -> None:
+        self.ready(state="enabled")
+        self.config(self.client.patch(self.base, {"enabled": False}, format="json"))
+        self.config(self.client.patch(self.base, {"enabled": False}, format="json"))
+        self.assertEqual(
+            OrgLog.objects.nocache()
+            .filter(action="discord_management_disable")
+            .count(),
+            1,
+        )
+        self.assertEqual(self.enqueue.call_count, 1)
+
+    def test_missing_org_and_category_use_typed_404(self) -> None:
+        self.error(
+            self.client.get("/api/discord/organizations/999999/server-management/"),
+            404,
+            "not_found",
+        )
+        self.ready()
+        self.error(
+            self.client.delete(self.base + "categories/999999/"), 404, "not_found"
         )
 
     def test_reenable_while_revoking(self) -> None:
@@ -617,3 +641,25 @@ class ExporterTest(SimpleTestCase):
             }
             <= bundle["schema"]["$defs"].keys()
         )
+
+    def test_exported_request_schemas_allow_minimal_payloads(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(
+                    Path(__file__).resolve().parents[1]
+                    / "server_management/export_schema.py"
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        defs = json.loads(result.stdout)["schema"]["$defs"]
+        self.assertEqual(defs["SetRoleRequest"]["required"], ["which", "mode"])
+        self.assertNotIn("required", defs["ServerManagementPatch"])
+        self.assertNotIn("default", defs["SetRoleRequest"]["properties"]["confirm"])
+        SetRoleRequest.model_validate({"which": "staff", "mode": "create"})
+        ServerManagementPatch.model_validate({"enabled": True})

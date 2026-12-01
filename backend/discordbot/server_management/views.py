@@ -9,7 +9,6 @@ from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from pydantic import BaseModel, ValidationError
 from rest_framework.decorators import api_view, permission_classes
@@ -17,6 +16,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
+from social_django.models import UserSocialAuth
 
 from app.models import CustomUser
 from discordbot.models_server_management import (
@@ -37,6 +37,7 @@ from discordbot.server_management.authority import (
     channel_by_id,
     child_exclusions,
     children_of,
+    is_private,
     read_guild_snap,
     read_live_guild_snap,
     role_adopt_authority,
@@ -100,6 +101,7 @@ SYNC_WINDOW_S = 30
 
 DETAIL: dict[str, str] = {
     "not_permitted": "You do not have permission to change server management.",
+    "not_found": "That organization or managed category does not exist.",
     "unverified_guild": (
         "Grant server management for this org's Discord server before setting it up."
     ),
@@ -128,6 +130,9 @@ DETAIL: dict[str, str] = {
         "the role → Permissions, click Clear permissions, then try again."
     ),
     "role_managed": "Roles managed by an integration cannot be used.",
+    "role_held_by_bot": (
+        "DraftForge's bot has this role. Choose a role the bot does not hold."
+    ),
     "role_above_bot": (
         "That role is above the bot's top role. In Server Settings → Roles, "
         "drag the bot's role above it, then try again."
@@ -148,7 +153,13 @@ DETAIL: dict[str, str] = {
     "discord_account_unlinked": (
         "Link your Discord account to DraftForge before adopting from Discord."
     ),
+    "discord_account_unverified": (
+        "Log in with Discord again so DraftForge can confirm your linked account."
+    ),
     "confirm_required": "Confirm to continue.",
+    "sync_in_progress": (
+        "DraftForge is syncing or changing this server. Try again shortly."
+    ),
     "bot_missing": "DraftForge's bot cannot reach this Discord server.",
     "discord_error": "Discord refused the change.",
     "rate_limited": "Discord is rate limiting requests. Try again shortly.",
@@ -256,7 +267,10 @@ def parse_body[M: BaseModel](model: type[M], data: Any) -> M:
 
 
 def _org(pk: int) -> Organization:
-    return get_object_or_404(Organization.objects.nocache(), pk=pk)
+    org = Organization.objects.nocache().filter(pk=pk).first()
+    if org is None:
+        raise ApiError(404, "not_found")
+    return org
 
 
 def _management(org: Organization) -> DiscordServerManagement | None:
@@ -319,6 +333,12 @@ def _actor_member(user: ViewerUser, guild_id: str, *, required: bool) -> Member 
         if required:
             raise ApiError(409, "discord_account_unlinked")
         return None
+    if not UserSocialAuth.objects.filter(
+        user_id=user.pk, provider="discord", uid=str(discord_id)
+    ).exists():
+        if required:
+            raise ApiError(409, "discord_account_unverified")
+        return None
     result = discord_api.get_member(guild_id, str(discord_id))
     if isinstance(result, Err):
         if not required:
@@ -350,6 +370,7 @@ def _category_plans(row: DiscordServerManagement) -> list[reconcile.CategoryPlan
             int(c.authorized_mask),
             frozenset(str(x) for x in c.excluded_channel_ids or []),
             c.lobby_channel_id,
+            frozenset(str(x) for x in c.approved_private_channel_ids or []),
         )
         for c in row.categories.filter(state=CategoryState.ACTIVE).order_by("pk")
     ]
@@ -452,7 +473,18 @@ def build_config(
                             or x
                         ),
                     )
-                    for x in c.excluded_channel_ids or []
+                    for x in sorted(
+                        {str(i) for i in c.excluded_channel_ids or []}
+                        | {
+                            str(child["id"])
+                            for child in (
+                                children_of(channels, c.channel_id) if channels else []
+                            )
+                            if is_private(child, row.guild_id or "")
+                            and str(child["id"])
+                            not in (c.approved_private_channel_ids or [])
+                        }
+                    )
                 ],
                 lobby_channel_id=c.lobby_channel_id,
                 last_applied_at=c.last_applied_at,
@@ -495,7 +527,21 @@ def _config_response(
 def handle_api_errors(fn: Callable[..., Response]) -> Callable[..., Response]:
     def wrapped(request: Request, *args: Any, **kwargs: Any) -> Response:
         try:
-            return fn(request, *args, **kwargs)
+            if request.method == "GET":
+                return fn(request, *args, **kwargs)
+            org = _org(kwargs["pk"])
+            _require_write(request.user, org)
+            lease = _revocation_lease(org.pk)
+            try:
+                with transaction.atomic():
+                    Organization.objects.select_for_update().get(pk=org.pk)
+                    row = _management(org)
+                    if row is not None and fn.__name__ != "server_management_reset":
+                        _lock(row)
+                    return fn(request, *args, **kwargs)
+            finally:
+                if cache.get(org_lease_key(org.pk)) == lease:
+                    cache.delete(org_lease_key(org.pk))
         except ApiError as exc:
             log.info(
                 "dsm_api_refused",
@@ -505,6 +551,15 @@ def handle_api_errors(fn: Callable[..., Response]) -> Callable[..., Response]:
                 http_status=exc.status,
             )
             return _error_response(exc)
+        except Exception as exc:
+            log.error(
+                "dsm_operation_failed",
+                **_LOG,
+                org_id=kwargs.get("pk"),
+                operation=fn.__name__,
+                error_type=type(exc).__name__,
+            )
+            raise
 
     wrapped.__name__ = fn.__name__
     wrapped.__doc__ = fn.__doc__
@@ -557,6 +612,9 @@ def _rename(
             ):
                 raise ApiError(409, "role_above_bot")
         raise _discord_error(result)
+    log.info(
+        "dsm_discord_role_renamed", **_LOG, org_id=row.organization_id, role_id=role_id
+    )
 
 
 def _widen(
@@ -587,7 +645,15 @@ def _widen(
         if bits & CATEGORY_AUTHORITY != CATEGORY_AUTHORITY:
             continue
         old = int(category.authorized_mask)
-        new = old | (bits & MANAGEABLE_OVERWRITE_MASK)
+        authorized = bits & MANAGEABLE_OVERWRITE_MASK
+        excluded = set(str(c) for c in category.excluded_channel_ids or [])
+        for child in children_of(snap, category.channel_id):
+            if str(child["id"]) not in excluded and (
+                not is_private(child, guild_id)
+                or str(child["id"]) in (category.approved_private_channel_ids or [])
+            ):
+                authorized &= channel_authority(snap, member, str(child["id"]))
+        new = old | authorized
         if new != old:
             widened.append(
                 (
@@ -627,16 +693,10 @@ def server_management_config(request: Request, pk: int) -> Response:
                 "added": mask_to_names(masks[which] & ~old),
                 "removed": mask_to_names(old & ~masks[which]),
             }
-    state_action: str | None = None
     if body.enabled is True and row.state != State.ENABLED:
         missing = setup_missing(row, org)
         if missing:
             raise ApiError(409, "setup_incomplete", missing=missing)
-        updates["state"] = State.ENABLED
-        state_action = "discord_management_enable"
-    elif body.enabled is False and row.state == State.ENABLED:
-        updates["state"] = State.REVOKING
-        state_action = "discord_management_disable"
     for which in _SLOTS:
         if f"{which}_role_name" in updates:
             _rename(row, guild_id, which, updates[f"{which}_role_name"])
@@ -646,6 +706,16 @@ def server_management_config(request: Request, pk: int) -> Response:
     widened = _widen(row, guild_id, request.user, new_union) if masks else []
     with transaction.atomic():
         locked = _lock(row)
+        state_action: str | None = None
+        if body.enabled is True and locked.state != State.ENABLED:
+            missing = setup_missing(locked, org)
+            if missing:
+                raise ApiError(409, "setup_incomplete", missing=missing)
+            updates["state"] = State.ENABLED
+            state_action = "discord_management_enable"
+        elif body.enabled is False and locked.state == State.ENABLED:
+            updates["state"] = State.REVOKING
+            state_action = "discord_management_disable"
         if updates:
             _bump(locked, request.user, **updates)
         for category_pk, mask, _ in widened:
@@ -727,6 +797,8 @@ def _validate_adopt(
         raise ApiError(400, "unknown_id")
     if role.managed:
         raise ApiError(409, "role_managed")
+    if role_id in snap.bot.member_role_ids:
+        raise ApiError(409, "role_held_by_bot")
     if not hierarchy_ok(
         snap.bot.top_position,
         snap.bot.top_role_id,
@@ -769,7 +841,7 @@ def _validate_adopt(
 def _revocation_lease(org_pk: int) -> str:
     lease = uuid4().hex
     if not cache.add(org_lease_key(org_pk), lease, LEASE_TTL_S):
-        raise ApiError(409, "role_being_revoked")
+        raise ApiError(409, "sync_in_progress")
     return lease
 
 
@@ -845,6 +917,7 @@ def server_management_roles(request: Request, pk: int) -> Response:
         if isinstance(result, Err):
             raise _discord_error(result)
         role_id = str(result.value["id"])
+        log.info("dsm_discord_role_created", **_LOG, org_id=org.pk, role_id=role_id)
         with _binding_lease(role_id), transaction.atomic():
             locked = _lock(row)
             _replace_slot(
@@ -864,40 +937,36 @@ def server_management_roles(request: Request, pk: int) -> Response:
         name, permissions, cancel_own = _validate_adopt(
             row, guild_id, request.user, body
         )
-        lease = _revocation_lease(org.pk) if cancel_own else None
-        try:
-            if permissions and body.clear_permissions:
-                cleared = discord_api.edit_role(
-                    guild_id,
-                    role_id,
-                    permissions="0",
-                    reason="Clear DF role permissions",
-                )
-                if isinstance(cleared, Err):
-                    raise _discord_error(cleared, detail=CLEAR_PERMISSIONS_HELP)
-            with transaction.atomic():
-                locked = _lock(row)
-                if getattr(locked, f"{body.which}_role_id") == role_id:
-                    raise ApiError(409, "role_already_set")
-                _replace_slot(
-                    locked, org, request.user, body.which, role_id, "adopted", name
-                )
-                if cancel_own:
-                    lifecycle.cancel_own_revocation(locked, role_id)
-                _orglog(
-                    org,
-                    request.user,
-                    "discord_role_adopt",
-                    {
-                        "which": body.which,
-                        "role_id": role_id,
-                        "cleared_permissions": mask_to_names(permissions),
-                    },
-                )
-                enqueue_on_commit([org.pk], "role_adopted")
-        finally:
-            if lease is not None and cache.get(org_lease_key(org.pk)) == lease:
-                cache.delete(org_lease_key(org.pk))
+        if permissions and body.clear_permissions:
+            cleared = discord_api.edit_role(
+                guild_id,
+                role_id,
+                permissions="0",
+                reason="Clear DF role permissions",
+            )
+            if isinstance(cleared, Err):
+                raise _discord_error(cleared, detail=CLEAR_PERMISSIONS_HELP)
+            log.info("dsm_discord_role_cleared", **_LOG, org_id=org.pk, role_id=role_id)
+        with transaction.atomic():
+            locked = _lock(row)
+            if getattr(locked, f"{body.which}_role_id") == role_id:
+                raise ApiError(409, "role_already_set")
+            _replace_slot(
+                locked, org, request.user, body.which, role_id, "adopted", name
+            )
+            if cancel_own:
+                lifecycle.cancel_own_revocation(locked, role_id)
+            _orglog(
+                org,
+                request.user,
+                "discord_role_adopt",
+                {
+                    "which": body.which,
+                    "role_id": role_id,
+                    "cleared_permissions": mask_to_names(permissions),
+                },
+            )
+            enqueue_on_commit([org.pk], "role_adopted")
     log.info("dsm_role_adopted", **_LOG, org_id=org.pk, which=body.which)
     return _config_response(org, request.user, 201)
 
@@ -930,7 +999,7 @@ def _adopt_category(
     if bits & CATEGORY_AUTHORITY != CATEGORY_AUTHORITY:
         raise ApiError(403, "discord_authority_required")
     mask = bits & MANAGEABLE_OVERWRITE_MASK
-    excluded = child_exclusions(snap, member, channel_id)
+    excluded = child_exclusions(snap, member, channel_id, mask)
     role_ids = {r for r in (row.admin_role_id, row.staff_role_id) if r}
     replaced = [
         str(c["id"])
@@ -979,6 +1048,9 @@ def server_management_categories(request: Request, pk: int) -> Response:
         if isinstance(result, Err):
             raise _discord_error(result)
         channel_id = str(result.value["id"])
+        log.info(
+            "dsm_discord_category_created", **_LOG, org_id=org.pk, channel_id=channel_id
+        )
         mask = MANAGEABLE_OVERWRITE_MASK
         excluded: list[str] = []
         origin = DiscordManagedCategory.Origin.CREATED
@@ -1021,7 +1093,10 @@ def server_management_categories(request: Request, pk: int) -> Response:
 
 
 def _category(row: DiscordServerManagement, cat_pk: int) -> DiscordManagedCategory:
-    return get_object_or_404(DiscordManagedCategory, pk=cat_pk, management=row)
+    category = DiscordManagedCategory.objects.filter(pk=cat_pk, management=row).first()
+    if category is None:
+        raise ApiError(404, "not_found")
+    return category
 
 
 def _update_category(
@@ -1132,21 +1207,35 @@ def server_management_category_include(
     body = parse_body(IncludeChannelRequest, request.data)
     category = _category(row, cat_pk)
     excluded = [str(c) for c in category.excluded_channel_ids or []]
-    if body.channel_id not in excluded:
-        raise ApiError(400, "unknown_id")
+    if category.state != CategoryState.ACTIVE:
+        raise ApiError(409, "unknown_id")
     member = _actor_member(request.user, guild_id, required=True)
     assert member is not None
     snap = _snap(guild_id)
     child = channel_by_id(snap, body.channel_id)
     if child is None or str(child.get("parent_id") or "") != category.channel_id:
         raise ApiError(400, "unknown_id")
+    if body.channel_id not in excluded and (
+        not is_private(child, guild_id)
+        or body.channel_id in (category.approved_private_channel_ids or [])
+    ):
+        raise ApiError(400, "unknown_id")
     bits = channel_authority(snap, member, body.channel_id)
-    if bits & CHILD_AUTHORITY != CHILD_AUTHORITY:
+    required = CHILD_AUTHORITY | int(category.authorized_mask)
+    if bits & required != required:
         raise ApiError(403, "discord_authority_required")
     with transaction.atomic():
         locked = _lock(row)
+        category = _category(locked, category.pk)
+        if category.state != CategoryState.ACTIVE:
+            raise ApiError(409, "unknown_id")
+        excluded = [str(c) for c in category.excluded_channel_ids or []]
         DiscordManagedCategory.objects.filter(pk=category.pk).update(
-            excluded_channel_ids=[c for c in excluded if c != body.channel_id]
+            excluded_channel_ids=[c for c in excluded if c != body.channel_id],
+            approved_private_channel_ids=sorted(
+                {str(c) for c in category.approved_private_channel_ids or []}
+                | {body.channel_id}
+            ),
         )
         _bump(locked, request.user)
         _orglog(

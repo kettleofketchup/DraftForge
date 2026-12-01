@@ -12,12 +12,24 @@ from discordbot.server_management.schemas import (  # noqa: E402
 )
 
 
+def _optional_request_defaults(schema: dict[str, Any]) -> None:
+    for model in schema["$defs"].values():
+        if model.get("additionalProperties") is not False:
+            continue
+        required = set(model.get("required", []))
+        for name, field in model.get("properties", {}).items():
+            if name not in required:
+                field.pop("default", None)
+
+
 def bundle() -> dict[str, Any]:
-    return zod_bundle(
+    result = zod_bundle(
         DiscordServerManagementApi,
         source="backend/discordbot/server_management/schemas.py",
         regen="just py::gen-discord-server-management-api",
     )
+    _optional_request_defaults(result["schema"])
+    return result
 
 
 if __name__ == "__main__":

@@ -134,6 +134,9 @@ def build_sync_plan(org_id: int) -> SyncPlan:
             authorized_mask=int(c.authorized_mask),
             excluded_channel_ids=[str(x) for x in c.excluded_channel_ids or []],
             lobby_channel_id=c.lobby_channel_id,
+            approved_private_channel_ids=[
+                str(x) for x in c.approved_private_channel_ids or []
+            ],
         )
         for c in row.categories.filter(state__in=PLAN_CATEGORY_STATES).order_by("pk")
     ]

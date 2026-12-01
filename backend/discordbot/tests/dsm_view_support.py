@@ -6,6 +6,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
+from social_django.models import UserSocialAuth
 
 from app.models import CustomUser
 from discordbot.models import DiscordManagedCategory, DiscordServerManagement
@@ -188,6 +189,7 @@ class DsmViewTestCase(APITestCase):
         )
         cls.org.admins.add(cls.admin)
         cls.org.staff.add(cls.staff)
+        UserSocialAuth.objects.create(user=cls.admin, provider="discord", uid=ACTOR)
 
     def setUp(self) -> None:
         cache.clear()

@@ -20,6 +20,7 @@ SetupStatus = Literal["ok", "missing"]
 
 ServerManagementErrorCode = Literal[
     "not_permitted",
+    "not_found",
     "role_already_set",
     "role_being_revoked",
     "role_has_denies",
@@ -31,12 +32,15 @@ ServerManagementErrorCode = Literal[
     "setup_incomplete",
     "discord_authority_required",
     "discord_account_unlinked",
+    "discord_account_unverified",
     "role_has_permissions",
     "role_has_overwrites",
     "role_managed",
+    "role_held_by_bot",
     "role_above_bot",
     "role_in_use",
     "confirm_required",
+    "sync_in_progress",
     "not_category",
     "category_limit",
     "category_full",
@@ -52,7 +56,7 @@ ServerManagementErrorCode = Literal[
 
 
 class _Request(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", json_schema_mode_override="validation")
 
 
 class _Response(BaseModel):
@@ -198,6 +202,7 @@ class ServerManagementError(_Response):
     missing: list[str] | None = None
     channels: list[str] | None = None
     confirm: ConfirmRequired | None = None
+    errors: list[dict[str, Any]] | None = None
 
 
 class ManagementDraft(_Request):

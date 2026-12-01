@@ -931,6 +931,17 @@ fields rejected (`400 invalid_request`, field paths in `missing`). Errors use
 | POST | `reset/` | Unbind the server: queue revocation of both roles, drop categories and return to `disabled`. |
 | GET / POST | `checks/` | Permission checks for the saved config, or a POST draft `{admin_role_id?, staff_role_id?, admin_permissions?, staff_permissions?, category_ids?, refresh?}` before saving. Draft IDs must exist in the org's server. Refresh is throttled per user. |
 
+Authentication and CSRF failures use DRF's standard `401/403 {detail}` outside the
+typed domain-error envelope. Domain errors use the typed envelope, including `404 not_found` for an unknown organization or managed
+category; checks validation errors also carry `errors`. Writes take the org's sync lease
+for the whole request and return `409 sync_in_progress` while a sync, revocation or
+another settings write holds it, before any Discord write. Live Discord authority needs
+a Discord account linked through Discord login: a profile `discordId` without the
+matching OAuth link returns `409 discord_account_unverified`. Roles the bot holds are
+refused (`role_held_by_bot`). Each child channel needs every bit of the category mask in
+the caller's authority, or it is excluded; widening is capped the same way. Private
+children (`@everyone` denied View Channel) are skipped on every sync unless included
+through `include/`, which records an explicit private approval.
 Configuration changes record `OrgLog` entries. Discord-side authority checks read live server
 state at request time; DraftForge does not trust IDs supplied in the request beyond
 looking them up in the org's own verified server.
