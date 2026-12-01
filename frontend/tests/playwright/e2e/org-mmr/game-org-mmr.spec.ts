@@ -1,6 +1,6 @@
 /**
- * Per-game org MMR: edit both games on the org Users tab, then see each
- * tournament show only its own game's value.
+ * Per-game org MMR: persist edits on the org Users tab and independently
+ * verify each tournament shows only its own game's value.
  *
  * Uses the isolated "Game MMR Org" data (backend tests.data.game_org_mmr).
  * (a) owns gom_edit (8006), reset to Dota 3000 / Deadlock 1500 per test;
@@ -41,7 +41,6 @@ async function openTournamentCard(
   const search = page.getByTestId('userSearchInput');
   await expect(search).toBeVisible({ timeout: 10000 });
   await search.fill(username);
-  await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
   const card = page.getByTestId(`usercard-${username}`);
   await expect(card).toBeVisible({ timeout: 10000 });
@@ -69,7 +68,7 @@ test.describe('Per-game org MMR (@cicd)', () => {
       await loginAdmin();
     });
 
-    test('edits both games on the org Users tab and shows Deadlock in a Deadlock tournament', async ({
+    test('persists edits to both games on the org Users tab after reload', async ({
       page,
     }) => {
       const username = data.users.edit.username;
@@ -117,16 +116,6 @@ test.describe('Per-game org MMR (@cicd)', () => {
       expect(await readEditField(page, 'mmr')).toBe('4321');
       expect(await readEditField(page, 'mmr-deadlock')).toBe('2345');
       await page.keyboard.press('Escape');
-
-      const tCard = await openTournamentCard(
-        page,
-        data.tournaments.deadlock.pk,
-        username,
-      );
-      const tile = tCard.getByTestId('usercard-org-mmr-deadlock');
-      await expect(tile).toContainText('Deadlock');
-      await expect(tile).toContainText('2345');
-      await expect(tCard.getByTestId('usercard-org-mmr-dota2')).toHaveCount(0);
     });
   });
 
@@ -144,13 +133,15 @@ test.describe('Per-game org MMR (@cicd)', () => {
         context,
         data.org.pk,
         display,
-        2888,
+        2345,
         GAME_TYPE_DEADLOCK,
       );
       await loginAdmin();
     });
 
-    test('each tournament shows its own game', async ({ page }) => {
+    test('a Deadlock tournament shows only its independently seeded Deadlock MMR', async ({
+      page,
+    }) => {
       const username = data.users.display.username;
 
       const deadlockCard = await openTournamentCard(
@@ -162,11 +153,16 @@ test.describe('Per-game org MMR (@cicd)', () => {
         'usercard-org-mmr-deadlock',
       );
       await expect(deadlockTile).toContainText('Deadlock');
-      await expect(deadlockTile).toContainText('2888');
+      await expect(deadlockTile).toContainText('2345');
       await expect(
         deadlockCard.getByTestId('usercard-org-mmr-dota2'),
       ).toHaveCount(0);
+    });
 
+    test('a Dota tournament shows only its independently seeded Dota MMR', async ({
+      page,
+    }) => {
+      const username = data.users.display.username;
       const dotaCard = await openTournamentCard(
         page,
         data.tournaments.dota.pk,
