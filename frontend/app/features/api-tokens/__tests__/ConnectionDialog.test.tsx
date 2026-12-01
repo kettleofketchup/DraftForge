@@ -865,6 +865,54 @@ describe('ConnectionDialog', () => {
     ).toBeVisible();
   });
 
+  it('blocks a stale binding draft until the latest server bindings are loaded', async () => {
+    const stream = {
+      source: 'connection' as const,
+      adopted: true,
+      connection_id: 12,
+      guild_id: '42',
+      events: [{ event_id: '5', occasion_id: '70', effective_at: null }],
+      transport: 'held' as const,
+    };
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({ promotion_stream: true }),
+    );
+    vi.mocked(getPromotionStream).mockResolvedValue(stream);
+    const { client, onDirtyChange } = setup();
+    await screen.findByTestId('api-connection-name');
+    openTab('promotion');
+    fireEvent.change(
+      await screen.findByTestId('api-connection-binding-occasion-0'),
+      {
+        target: { value: '71' },
+      },
+    );
+    act(() =>
+      client.setQueryData(connectionKeys.promotionStream(ORG, 9), {
+        ...stream,
+        events: [{ event_id: '5', occasion_id: '80', effective_at: null }],
+      }),
+    );
+    expect(
+      await screen.findByTestId('api-connection-binding-conflict'),
+    ).toHaveTextContent('Someone else changed the event bindings');
+    expect(screen.getByTestId('api-connection-binding-occasion-0')).toHaveValue(
+      '71',
+    );
+    expect(screen.getByTestId('api-connection-binding-save')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('api-connection-binding-save'));
+    expect(setPromotionBinding).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load latest bindings' }),
+    );
+    expect(screen.getByTestId('api-connection-binding-occasion-0')).toHaveValue(
+      '80',
+    );
+    expect(screen.queryByTestId('api-connection-binding-conflict')).toBeNull();
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByTestId('api-connection-binding-save')).toBeEnabled();
+  });
+
   it('a successful binding save clears the draft and follows the server', async () => {
     const saved = {
       source: 'connection' as const,

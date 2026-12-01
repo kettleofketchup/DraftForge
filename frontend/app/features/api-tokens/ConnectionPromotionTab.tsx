@@ -383,6 +383,7 @@ function BindingEditor({
     occasion_id,
   }));
   const rows = draft?.rows ?? serverRows;
+  const stale = draft !== null && !sameBindings(draft.base, serverRows);
   const [error, setError] = useState<string | null>(null);
   const setRows = (
     change: (current: PromotionEventBinding[]) => PromotionEventBinding[],
@@ -400,6 +401,7 @@ function BindingEditor({
     );
 
   const submit = async (): Promise<void> => {
+    if (stale) return;
     setError(null);
     try {
       await save.mutateAsync({
@@ -436,6 +438,38 @@ function BindingEditor({
         their own, separately from the connection settings. A binding with
         imported contacts cannot change.
       </p>
+      {stale && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-md border border-warning/40 p-3 text-sm sm:flex-row sm:items-center"
+          data-testid="api-connection-binding-conflict"
+        >
+          <span className="flex-1">
+            Someone else changed the event bindings. Load the latest bindings,
+            or keep your rows and review them before saving over theirs.
+          </span>
+          <SecondaryButton
+            type="button"
+            size="sm"
+            onClick={() =>
+              onDraftChange(
+                sameBindings(rows, serverRows)
+                  ? null
+                  : { base: serverRows, rows },
+              )
+            }
+          >
+            Keep my rows
+          </SecondaryButton>
+          <SecondaryButton
+            type="button"
+            size="sm"
+            onClick={() => onDraftChange(null)}
+          >
+            Load latest bindings
+          </SecondaryButton>
+        </div>
+      )}
       <ul className="flex flex-col gap-2">
         {rows.map((row, index) => (
           <li
@@ -503,7 +537,7 @@ function BindingEditor({
         <SecondaryButton
           type="button"
           size="sm"
-          disabled={!valid || save.isPending}
+          disabled={!valid || stale || save.isPending}
           onClick={() => void submit()}
           data-testid="api-connection-binding-save"
         >
