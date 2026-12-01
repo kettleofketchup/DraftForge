@@ -112,8 +112,13 @@ def _get_next_occurrences(
         step = 7 if repeater.frequency == RepeatFrequency.WEEKLY else 14
         target_weekday = _python_weekday(repeater.day_of_week)
         current = max(from_date, repeater.starts_at)
+        if repeater.frequency == RepeatFrequency.EVERY_TWO_WEEKS:
+            current = repeater.starts_at
         while current.weekday() != target_weekday:
             current += timedelta(days=1)
+        if current < from_date:
+            missed_steps = ((from_date - current).days + step - 1) // step
+            current += timedelta(days=missed_steps * step)
         while current <= end:
             dt = datetime.datetime.combine(
                 current, repeater.time_of_day, tzinfo=tz_info
