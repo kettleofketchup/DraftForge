@@ -1,11 +1,16 @@
-"""Settle the (event, player) promotion point an imported contact may hold.
+"""Settle the promotion point an imported contact may hold.
 
-One point exists per event and player Discord ID. An imported invitation
-for a bound event settles it in this order:
+The receipt's ``credit_mode`` decides eligibility. In ``event`` mode only an
+invitation for a bound event earns. In ``organization`` mode invitations and
+follow-ups earn with or without an event; the credit is never event-scoped.
+
+One mapped invitation point exists per (event, player Discord ID) across
+both modes (``invitation_key``). An eligible contact settles in this order:
 
 - ``echo``: the external log recorded this contact on behalf of one of our
   sends (an applied outbox row names its source id). Nothing else happens.
-- ``duplicate``: another imported contact already holds the point.
+- ``duplicate``: another imported invitation already holds the mapped
+  point. Contacts without an invitation key never duplicate.
 - otherwise the contact holds the point: ``credited`` when the external
   promoter's Discord ID belongs to a member of the org (a ``promo_message``
   ledger entry at the org's point value), else ``uncredited`` with the
@@ -38,6 +43,7 @@ from events.models import Event
 from org.contributions.kinds import ContributionKind
 from org.integration.event_lock import with_event_mutations
 from org.models import ContributionEntry, OrgLog, OrgUser, PromoSend
+from org.models_promotion_policy import CreditMode
 from org.models_promotion_sync import (
     HOLDING_STATUSES as HOLDING,
 )
@@ -62,6 +68,7 @@ __all__ = [
     "PointOutcome",
     "external_point_held",
     "external_point_held_for",
+    "invitation_key",
     "reclassify_echo",
     "resettle_key",
     "retract",
@@ -108,12 +115,29 @@ def _save_point(
     receipt.save(update_fields=_POINT_FIELDS)
 
 
+ORGANIZATION_REASONS: Final[frozenset[str]] = frozenset(
+    {ContactReason.EVENT_INVITE, ContactReason.FOLLOW_UP}
+)
+InvitationKey = tuple[int, int, str]
+
+
+def invitation_key(receipt: ExternalPromotionReceipt) -> InvitationKey | None:
+    """The shared (org, event, target) guard a mapped invitation competes for."""
+    if receipt.contact_reason != ContactReason.EVENT_INVITE or receipt.event_id is None:
+        return None
+    return (receipt.organization_id, receipt.event_id, receipt.discord_id)
+
+
+def _organization_mode(receipt: ExternalPromotionReceipt) -> bool:
+    return receipt.credit_mode == CreditMode.ORGANIZATION
+
+
 def _eligible(receipt: ExternalPromotionReceipt) -> bool:
-    return (
-        receipt.contact_reason == ContactReason.EVENT_INVITE
-        and receipt.event_id is not None
-        and receipt.retracted_at is None
-    )
+    if receipt.retracted_at is not None:
+        return False
+    if _organization_mode(receipt):
+        return receipt.contact_reason in ORGANIZATION_REASONS
+    return invitation_key(receipt) is not None
 
 
 def _echo_send_id(receipt: ExternalPromotionReceipt) -> int | None:
@@ -132,7 +156,10 @@ def _key_receipts(
     org_id: int, event_id: int, discord_id: str
 ) -> QuerySet[ExternalPromotionReceipt]:
     return ExternalPromotionReceipt.objects.filter(
-        organization_id=org_id, event_id=event_id, discord_id=discord_id
+        organization_id=org_id,
+        event_id=event_id,
+        discord_id=discord_id,
+        contact_reason=ContactReason.EVENT_INVITE,
     )
 
 
@@ -157,6 +184,8 @@ def _promoter(receipt: ExternalPromotionReceipt) -> tuple[CustomUser | None, str
 
 
 def _credit(receipt: ExternalPromotionReceipt, promoter: CustomUser) -> None:
+    if _live_credits(receipt).exists():
+        return
     org = receipt.organization
     kind = ContributionKind.PROMO_MESSAGE.value
     ledger.award(
@@ -165,7 +194,7 @@ def _credit(receipt: ExternalPromotionReceipt, promoter: CustomUser) -> None:
         kind=kind,
         occurred_at=receipt.recorded_at,
         points=ledger.points_for(org, kind),
-        event=receipt.event,
+        event=None if _organization_mode(receipt) else receipt.event,
         external_contact=receipt,
         reason=CREDIT_REASON,
         awarded_by=None,
@@ -176,8 +205,7 @@ def settle(receipt: ExternalPromotionReceipt) -> PointOutcome:
     """Settle a ``not_applicable`` or ``uncredited`` receipt's point.
 
     Any other status is already settled and is returned as it is. A
-    receipt that is not an invitation for a bound event, or is retracted,
-    is ``not_applicable``.
+    retracted or ineligible receipt is ``not_applicable``.
     """
     status = receipt.point_status
     if status not in (PointStatus.NOT_APPLICABLE, PointStatus.UNCREDITED):
@@ -191,9 +219,10 @@ def settle(receipt: ExternalPromotionReceipt) -> PointOutcome:
         if origin is not None:
             _save_point(receipt, PointStatus.ECHO, holds=False, origin_send_id=origin)
             return PointOutcome(PointStatus.ECHO)
-        assert receipt.event_id is not None
+        key = invitation_key(receipt)
         held = (
-            _key_receipts(receipt.organization_id, receipt.event_id, receipt.discord_id)
+            key is not None
+            and _key_receipts(*key)
             .filter(holds_point=True)
             .exclude(pk=receipt.pk)
             .exists()
@@ -216,6 +245,18 @@ def _key_sends(event_id: int, discord_id: str) -> QuerySet[PromoSend]:
     return PromoSend.objects.filter(event_id=event_id).filter(
         Q(recipient_discord_id=discord_id)
         | Q(recipient_discord_id="", recipient__discordId=discord_id)
+    )
+
+
+def _live_credits(receipt: ExternalPromotionReceipt) -> QuerySet[ContributionEntry]:
+    return (
+        ContributionEntry.objects.nocache()
+        .select_for_update()
+        .filter(
+            external_contact=receipt,
+            kind=ContributionKind.PROMO_MESSAGE.value,
+            voided=False,
+        )
     )
 
 
@@ -323,11 +364,12 @@ def void_local(receipt: ExternalPromotionReceipt) -> bool:
     The earning send stops earning and its entry gets a ``promo_void``; the
     send, its outbox row and its tick stay. True when an entry was voided.
     """
-    if not receipt.holds_point or receipt.event_id is None:
+    key = invitation_key(receipt)
+    if not receipt.holds_point or key is None:
         return False
     voided = False
     sends = (
-        _key_sends(receipt.event_id, receipt.discord_id)
+        _key_sends(key[1], key[2])
         .filter(earns_points=True)
         .select_related("sender")
         .order_by("pk")
@@ -354,18 +396,7 @@ def unsettle(receipt: ExternalPromotionReceipt) -> None:
 
     Local points it voided stay voided; ``resettle_key`` decides them.
     """
-    credits = (
-        ContributionEntry.objects.nocache()
-        .select_for_update()
-        .filter(
-            external_contact=receipt,
-            kind=ContributionKind.PROMO_MESSAGE.value,
-            voided=False,
-        )
-        .select_related("org_user")
-        .order_by("pk")
-    )
-    for credit in credits:
+    for credit in _live_credits(receipt).select_related("org_user").order_by("pk"):
         _void(
             credit,
             receipt,
@@ -391,11 +422,11 @@ def supersede(
     receipt: ExternalPromotionReceipt, new: ImportEntry, event: Event | None
 ) -> PointOutcome:
     """Replace the receipt's source facts and identity with ``new`` and
-    settle again, releasing the old (event, player) key if it moved.
+    settle again, releasing the old invitation key if it moved.
 
     ``restored_local`` counts local points restored on the old key.
     """
-    old_event_id, old_discord_id = receipt.event_id, receipt.discord_id
+    old_event_id, old_key = receipt.event_id, invitation_key(receipt)
     old_hash = receipt.source_hash
     unsettle(receipt)
     values: dict[str, Any] = {
@@ -434,12 +465,9 @@ def supersede(
     )
     outcome = settle(receipt)
     restored = 0
-    kept = receipt.holds_point and (receipt.event_id, receipt.discord_id) == (
-        old_event_id,
-        old_discord_id,
-    )
-    if old_event_id is not None and not kept:
-        restored = resettle_key(old_event_id, old_discord_id, released_by=receipt)
+    kept = receipt.holds_point and invitation_key(receipt) == old_key
+    if old_key is not None and not kept:
+        restored = resettle_key(old_key[1], old_key[2], released_by=receipt)
     return PointOutcome(outcome.point, outcome.voided_local, restored)
 
 
@@ -454,19 +482,15 @@ def reclassify_echo(receipt: ExternalPromotionReceipt) -> PointOutcome:
     status = receipt.point_status
     if status not in (*HOLDING, PointStatus.DUPLICATE):
         return PointOutcome(status)
-    event_id, discord_id, held = (
-        receipt.event_id,
-        receipt.discord_id,
-        receipt.holds_point,
-    )
+    event_id, key, held = receipt.event_id, invitation_key(receipt), receipt.holds_point
     if held:
         unsettle(receipt)
     else:
         _save_point(receipt, PointStatus.NOT_APPLICABLE, holds=False)
     outcome = settle(receipt)
     restored = 0
-    if held and event_id is not None:
-        restored = resettle_key(event_id, discord_id, released_by=receipt)
+    if held and key is not None:
+        restored = resettle_key(key[1], key[2], released_by=receipt)
     log.info(
         "promo_echo_reclassified",
         system="org",
@@ -486,14 +510,14 @@ def retract(receipt: ExternalPromotionReceipt) -> int:
 
     Returns the number of local points restored.
     """
-    event_id, discord_id = receipt.event_id, receipt.discord_id
+    key = invitation_key(receipt)
     unsettle(receipt)
     receipt.retracted_at = timezone.now()
     receipt.point_status = PointStatus.RETRACTED
     receipt.save(update_fields=["retracted_at", "point_status"])
-    if event_id is None:
+    if key is None:
         return 0
-    return resettle_key(event_id, discord_id, released_by=receipt)
+    return resettle_key(key[1], key[2], released_by=receipt)
 
 
 def resettle_key(
@@ -632,7 +656,11 @@ def external_point_held_for(event_id: int, recipient_id: int) -> bool:
         send__event_id=event_id, send__recipient_id=recipient_id
     ).values("discord_id")
     return (
-        ExternalPromotionReceipt.objects.filter(event_id=event_id, holds_point=True)
+        ExternalPromotionReceipt.objects.filter(
+            event_id=event_id,
+            holds_point=True,
+            contact_reason=ContactReason.EVENT_INVITE,
+        )
         .filter(
             Q(discord_id__in=snapshots)
             | Q(discord_id__in=current)
@@ -659,7 +687,10 @@ def settle_after_merge(keep: CustomUser, discord_ids: set[str]) -> int:
         return 0
     held = set(
         ExternalPromotionReceipt.objects.filter(
-            discord_id__in=ids, holds_point=True, event__isnull=False
+            discord_id__in=ids,
+            holds_point=True,
+            event__isnull=False,
+            contact_reason=ContactReason.EVENT_INVITE,
         ).values_list("event_id", flat=True)
     )
     if not held:
@@ -677,7 +708,10 @@ def settle_after_merge(keep: CustomUser, discord_ids: set[str]) -> int:
         for event_id in sorted(touched):
             holders = list(
                 ExternalPromotionReceipt.objects.filter(
-                    event_id=event_id, discord_id__in=ids, holds_point=True
+                    event_id=event_id,
+                    discord_id__in=ids,
+                    holds_point=True,
+                    contact_reason=ContactReason.EVENT_INVITE,
                 ).order_by("source_contact_id")
             )
             if not holders:
