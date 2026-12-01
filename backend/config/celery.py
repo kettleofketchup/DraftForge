@@ -19,11 +19,10 @@ app.autodiscover_tasks(["config"], related_name="tasks_org_api_sync")
 
 @worker_process_init.connect
 def init_worker_telemetry(**kwargs: object) -> None:
-    """Re-initialize telemetry in each forked celery worker process.
+    """Reinitialize each forked Celery worker's OTel providers and exporters.
 
-    The main celery process loads Django settings (which calls init_telemetry),
-    but forked worker processes don't inherit the OTel providers properly.
-    This signal fires after fork, ensuring each worker has its own exporters.
+    Django settings call init_telemetry in the main process; this post-fork
+    signal replaces providers that workers cannot properly inherit.
     """
     # Reset guards so init_tracing and init_log_export run again in this process.
     # Both providers from the parent are stale after fork.
