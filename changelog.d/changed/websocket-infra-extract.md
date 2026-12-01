@@ -1,0 +1,1 @@
+- Reorganized shared WebSocket infrastructure without changing external behavior.
