@@ -20,6 +20,7 @@ from events.models import Event
 from events.ready_check_core import end_ready_check_on_completion
 from org.models import OrgLog
 from org.standing import api as standing
+from surveys.services.lifecycle import close_event_surveys, reconcile_completed_event
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -102,6 +103,11 @@ def close_event(
             actor=actor,
             now=now,
         )
+
+        if new_state == EventState.COMPLETED:
+            reconcile_completed_event(event=event, now=now)
+        else:
+            close_event_surveys(event_id=event.pk, reason="cancelled", now=now)
 
         if source == "admin" and new_state == EventState.COMPLETED:
             OrgLog.objects.create(

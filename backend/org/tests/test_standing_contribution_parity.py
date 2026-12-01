@@ -57,11 +57,13 @@ from user.models import ProfileClaimRequest
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
 # (one SELECT).
-CLOSE_ADMIN_COMPLETE_QUERIES = 46
-CLOSE_AUTO_CANCEL_QUERIES = 42
-CLOSE_ADMIN_CANCEL_QUERIES = 12
-CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 12
-REOPEN_QUERIES = 14
+# Empty-survey hooks add one EXISTS per close/reopen, and two on completion
+# (enrolled-only finalization plus configured-template/enrolled-instance check).
+CLOSE_ADMIN_COMPLETE_QUERIES = 48
+CLOSE_AUTO_CANCEL_QUERIES = 43
+CLOSE_ADMIN_CANCEL_QUERIES = 13
+CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
+REOPEN_QUERIES = 15
 PATCH_NAME_QUERIES = 21
 PATCH_UNRELATED_QUERIES = 15
 STAFF_PUT_QUERIES = 41
@@ -79,16 +81,19 @@ STAFF_PUT_OPEN_QUERIES = 22
 # Team-state recording and the owned deletion collector add their owner checks and
 # team lookups: 11 to the Discord merge, 10 to the claim merge, 6 to each user
 # delete and to the promotion release.
-MERGE_DISCORD_QUERIES = 269
-MERGE_CLAIM_QUERIES = 250
-DELETE_API_QUERIES = 147
-DELETE_ADMIN_QUERIES = 203
-DELETE_ADMIN_CONFIRM_QUERIES = 58
+# Invitation -> draft cascades require one collector SELECT, even when empty.
+# Discord merge also reads invitations to repoint; admin deletion collects twice
+# (confirmation and deletion), while confirmation alone collects once.
+MERGE_DISCORD_QUERIES = 271
+MERGE_CLAIM_QUERIES = 251
+DELETE_API_QUERIES = 148
+DELETE_ADMIN_QUERIES = 205
+DELETE_ADMIN_CONFIRM_QUERIES = 59
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 164
+PROMO_RELEASE_QUERIES = 165
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
@@ -163,13 +168,27 @@ class _ParityBase(TestCase):
         with CaptureQueriesContext(connection) as ctx:
             result = fn()
         self.queries = ctx.captured_queries
+        self.assertEqual(
+            [
+                query["sql"]
+                for query in self.queries
+                if query["sql"].startswith(("INSERT", "UPDATE", "DELETE"))
+                and '"surveys_' in query["sql"]
+            ],
+            [],
+            "Events without configured surveys must not write survey state",
+        )
         # The displayed event fields and event state transitions each mark the
         # live reminders dirty once. Keep the original budget for all other SQL.
         live_update = f'UPDATE "{LiveDiscordMessage._meta.db_table}"'
         self.assertEqual(
             sum(q["sql"].startswith(live_update) for q in self.queries), live_updates
         )
-        self.assertEqual(len(self.queries), expected + live_updates)
+        self.assertEqual(
+            len(self.queries),
+            expected + live_updates,
+            "\n".join(query["sql"] for query in self.queries),
+        )
         return result
 
     def assertDetails(self, action: str, expected: dict[str, Any]) -> None:

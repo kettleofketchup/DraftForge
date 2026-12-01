@@ -75,6 +75,7 @@ class EventSurvey(models.Model):
     delivery_due_at = models.DateTimeField(null=True, blank=True)
     closes_at = models.DateTimeField(null=True, blank=True)
     reminder_due_at = models.DateTimeField(null=True, blank=True)
+    last_reconciled_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         constraints = [

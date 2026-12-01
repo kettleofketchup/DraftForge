@@ -1,6 +1,8 @@
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.models import Event
@@ -74,6 +76,54 @@ class PersistenceTests(TestCase):
             EventSurveySelectionState.objects.create(event=self.event)
         with self.assertRaises(IntegrityError), transaction.atomic():
             SurveyRevision.objects.create(body=self.revision.body)
+
+    def test_user_deletion_collects_drafts_and_preserves_answers(self) -> None:
+        admin = CustomUser.objects.create_user(
+            username="survey-delete-admin", is_staff=True, is_superuser=True
+        )
+        api = APIClient()
+        api.force_authenticate(admin)
+        self.client.force_login(admin)
+        response = SurveyResponse.objects.create(
+            survey=self.survey, revision=self.revision, answers={}
+        )
+        for route in ("model", "queryset", "api", "admin"):
+            with self.subTest(route=route):
+                victim = CustomUser.objects.create_user(username=f"delete-{route}")
+                user_id = victim.pk
+                invitation = SurveyInvitation.objects.create(
+                    survey=self.survey, user=victim
+                )
+                SurveyDraft.objects.create(
+                    invitation=invitation, revision=self.revision, answers={}
+                )
+                if route == "model":
+                    victim.delete()
+                elif route == "queryset":
+                    CustomUser.objects.filter(pk=user_id).delete()
+                elif route == "api":
+                    deleted = api.delete(reverse("users-detail", args=[user_id]))
+                    self.assertEqual(deleted.status_code, 204, deleted.content)
+                else:
+                    url = reverse("admin:app_customuser_delete", args=[user_id])
+                    confirmation = self.client.get(url)
+                    self.assertEqual(confirmation.status_code, 200)
+                    self.assertContains(confirmation, str(invitation.pk))
+                    self.assertEqual(confirmation.context["protected"], [])
+                    deleted = self.client.post(url, {"post": "yes"})
+                    self.assertEqual(deleted.status_code, 302, deleted.content)
+                self.assertFalse(CustomUser.objects.filter(pk=user_id).exists())
+                self.assertFalse(
+                    SurveyInvitation.objects.filter(pk=invitation.pk).exists()
+                )
+                self.assertFalse(
+                    SurveyDraft.objects.filter(invitation_id=invitation.pk).exists()
+                )
+                self.assertTrue(SurveyResponse.objects.filter(pk=response.pk).exists())
+                self.assertTrue(
+                    SurveyRevision.objects.filter(pk=self.revision.pk).exists()
+                )
+                self.assertTrue(EventSurvey.objects.filter(pk=self.survey.pk).exists())
 
     def test_event_deletion_keeps_history(self) -> None:
         response = SurveyResponse.objects.create(

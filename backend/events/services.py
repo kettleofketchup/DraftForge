@@ -124,6 +124,7 @@ from org.models_profiles import PlayerDotaProfile
 from org.permissions import has_org_admin_access
 from org.standing import api as standing
 from org.standing.cache import StandingCache
+from surveys.services.lifecycle import close_event_surveys
 from telemetry.logging import get_logger
 from tournament.models import Team, Tournament
 from user.models import PositionsModel
@@ -1845,6 +1846,7 @@ def cancel_event(event: Event, *, actor: CustomUser | None, reason: str = "") ->
     event.transition_state(EventState.CANCELLED)
     event.refresh_from_db(from_queryset=Event.objects.nocache().all())
     standing.on_event_closed(event, cancelled=True, source="cancel", actor=actor)
+    close_event_surveys(event_id=event.pk, reason="cancelled", now=timezone.now())
     for signup, before in signups:
         _reread_signup(signup)
         _record_leaf(
@@ -1917,6 +1919,7 @@ def teardown_event(
             if actor is None or not has_org_admin_access(actor, event.organization):
                 raise SignupRecordsPermissionError(event.pk)
         standing.on_event_deleted(event, actor=actor)
+        close_event_surveys(event_id=event.pk, reason="deleted", now=timezone.now())
         invalidate_after_commit(event)
         if event.tournament:
             tournament = event.tournament

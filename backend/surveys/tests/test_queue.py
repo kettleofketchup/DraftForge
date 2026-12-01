@@ -111,6 +111,38 @@ class QueueTests(PersistenceTests):
         with self.assertRaises(ValidationError):
             SurveyExport.objects.filter(pk=export.pk).update(payload={})
 
+    def test_new_response_retains_original_destination_after_origin_change(
+        self,
+    ) -> None:
+        self.connection.outbound_base_url = "https://changed.example"
+        self.connection.config_version += 1
+        self.connection.save()
+
+        with transaction.atomic():
+            response = SurveyResponse.objects.create(
+                survey=self.survey,
+                revision=self.revision,
+                answers=self.response.answers,
+            )
+            delivery_id = queue_response_export(
+                response_id=response.pk, connection_id=self.connection.pk
+            )
+
+        self.assertTrue(SurveyResponse.objects.filter(pk=response.pk).exists())
+        export = SurveyExport.objects.get(delivery_id=delivery_id)
+        self.assertEqual(export.response_id, response.pk)
+        self.assertEqual(export.state, "held")
+        self.assertEqual(export.last_reason, "export_not_authorized")
+        self.assertEqual(export.destination_origin, "https://receiver.example:443")
+        self.assertEqual(export.destination_path, "/api/organizations/42/surveys/")
+        self.assertEqual(export.remote_organization_id, "42")
+        self.assertEqual(
+            queue_response_export(
+                response_id=response.pk, connection_id=self.connection.pk
+            ),
+            delivery_id,
+        )
+
     def test_cross_org_binding_rejected(self) -> None:
         other = Organization.objects.create(name="Other org")
         self.connection.organization = other

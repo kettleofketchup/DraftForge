@@ -6,7 +6,6 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
 
-from common.safe_http.origin import canonical_origin
 from org.models import OrgApiConnection
 from surveys.delivery.wire import build_response_payload
 from surveys.models import SurveyExport, SurveyResponse
@@ -36,8 +35,6 @@ def queue_response_export(*, response_id: UUID, connection_id: int) -> UUID:
     ):
         raise ValidationError("survey_connection_binding_mismatch")
     destination = SurveyDestination.model_validate(template.export_destination)
-    if canonical_origin(connection.outbound_base_url) != destination.origin:
-        raise ValidationError("survey_destination_origin_mismatch")
     delivery_id = uuid4()
     payload = build_response_payload(response, delivery_id=delivery_id).model_dump(
         mode="json"
