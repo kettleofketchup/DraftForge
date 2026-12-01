@@ -16,9 +16,9 @@ export interface TrashIconButtonProps extends Omit<
   size?: IconButtonSize;
 }
 
-const sizeClasses: Record<IconButtonSize, { button: string; icon: string }> = {
-  sm: { button: 'h-8 w-8', icon: 'h-3 w-3' },
-  default: { button: 'h-9 w-9', icon: 'h-4 w-4' },
+const iconClasses: Record<IconButtonSize, string> = {
+  sm: 'h-3 w-3',
+  default: 'h-4 w-4',
 };
 
 /**
@@ -39,23 +39,20 @@ const TrashIconButton = React.forwardRef<
     { tooltip, size = 'default', className, type = 'button', ...props },
     ref,
   ) => {
-    const sizeConfig = sizeClasses[size];
-
     const button = (
       <Button
         ref={ref}
         type={type}
         variant="destructive"
-        size="icon"
+        size={size === 'sm' ? 'icon-sm' : 'icon'}
         className={cn(
           'rounded-full',
           'shadow-lg shadow-destructive/25 transition-all duration-75',
-          sizeConfig.button,
           className,
         )}
         {...props}
       >
-        <Trash2 className={sizeConfig.icon} />
+        <Trash2 className={iconClasses[size]} />
         <span className="sr-only">{tooltip || 'Delete'}</span>
       </Button>
     );

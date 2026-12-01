@@ -5,7 +5,6 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
 from discordbot.models import DiscordMessageLog
-from events.admission import SELF_SERVE_DISABLED_MESSAGE
 from events.constants import EventState
 from events.discord.components import build_announcement_components
 from events.discord.embeds import STATE_NOTICES, build_announcement_v2
@@ -21,6 +20,7 @@ from events.discord.handlers import (
 from events.discord.reactions import handle_reaction_signup
 from events.models import EventSignup
 from events.schemas import EventTaskSchema
+from events.signups.admission import SELF_SERVE_DISABLED_MESSAGE
 from events.tests.base import EventTestCase
 from org.models import PlayerDotaProfile
 

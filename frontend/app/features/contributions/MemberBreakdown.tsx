@@ -94,8 +94,7 @@ export function MemberBreakdown({
         )}
         <SecondaryButton
           type="button"
-          size="icon"
-          className="size-8"
+          size="icon-sm"
           aria-label="Close breakdown"
           onClick={onClose}
           data-testid="contributions-breakdown-close"

@@ -12,21 +12,12 @@ from django.utils import timezone as tz
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from events.capacity import lock_event
 from events.constants import (
     EventState,
     SignupAction,
     SignupStatus,
     VoicePresenceSource,
 )
-from events.ledger import (
-    SignupActor,
-    record_ready_check_transition,
-    record_signup_change,
-    require_staff_reason,
-    snapshot,
-)
-from events.line import ranks_if_waitlisted, waitlist_rank
 from events.models import (
     Event,
     EventSignup,
@@ -68,14 +59,23 @@ from events.ready_check_signals import (
     ready_check_went_non_binding,
     send_on_commit,
 )
-from events.roster import RosterSyncResult
-from events.services import (
-    _promote_from_waitlist,
+from events.roster import (
+    RosterSyncResult,
     _roster_remove_if_left,
     add_user_to_tournament,
-    confirm_signup,
-    sync_event_roster,
 )
+from events.signups.capacity import lock_event
+from events.signups.ledger import (
+    SignupActor,
+    record_ready_check_transition,
+    record_signup_change,
+    require_staff_reason,
+    snapshot,
+)
+from events.signups.lifecycle import confirm_signup
+from events.signups.line import ranks_if_waitlisted, waitlist_rank
+from events.signups.waitlist import _promote_from_waitlist
+from events.tournament_sync import sync_event_roster
 from telemetry.logging import get_logger
 from tournament.models import Team
 

@@ -13,7 +13,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.utils import timezone
 
@@ -24,7 +24,6 @@ from discordbot.payloads import (
     build_channel_message_payload,
 )
 from discordbot.schemas import DiscordEventStateSchema
-from events.capacity import with_signup_counts
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.discord.channels import (
     attendance_reminder_channel,
@@ -96,8 +95,7 @@ from events.models import (
     SignupLedgerEntry,
     normalize_event_fields,
 )
-from events.schemas import EventSignupSchema
-from events.services import (
+from events.repeater import (
     REPEATER_CREATE_COPY_FIELDS,
     REPEATER_SCHEDULE_FIELDS,
     _copy_mixin_fields,
@@ -106,12 +104,14 @@ from events.services import (
     apply_repeater_config_to_event,
     off_schedule_collision,
 )
+from events.schemas import EventSignupSchema
 from events.signup_schedule import (
     SIGNUP_OPEN_POLICY_FIELDS,
     apply_signup_open_policy,
     reapply_signup_open_policy_if_changed,
     signup_policy_snapshot,
 )
+from events.signups.capacity import with_signup_counts
 from events.start_mention import build_start_mention_messages, start_mention_payload
 from org.models import Organization
 from org.permissions import has_org_staff_access
@@ -827,7 +827,9 @@ def _first_upcoming_event(
         .exclude(is_off_schedule=True)
     )
     if kept is not None:
-        events = events.filter(scheduled_at__in=kept)
+        events = events.alias(
+            has_ledger=Exists(SignupLedgerEntry.objects.filter(event_id=OuterRef("pk")))
+        ).filter(Q(scheduled_at__in=kept) | Q(has_ledger=True))
     return with_signup_counts(events.order_by("scheduled_at")).first()
 
 

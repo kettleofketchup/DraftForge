@@ -14,8 +14,8 @@ from app.models import CustomUser
 from events.completion import CloseSource, close_event
 from events.constants import EventState
 from events.models import Event
-from events.services import create_tournament_for_event
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from events.views import EventViewSet
 from org.contributions.kinds import ContributionKind
 from org.feature_keys import FeatureKey
@@ -562,7 +562,7 @@ class StateTransitionRaceTest(EventStaffApiTestBase):
         self._set_state(EventState.ROLL_CALL)
         invalidated: list[tuple[int, str]] = []
         with patch(
-            "events.models.invalidate_after_commit",
+            "events.models.event.invalidate_after_commit",
             side_effect=lambda *objs: invalidated.extend((o.pk, o.state) for o in objs),
         ):
             self.event.transition_state(EventState.IN_PROGRESS)

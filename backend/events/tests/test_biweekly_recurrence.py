@@ -6,7 +6,7 @@ from django.test import SimpleTestCase
 
 from events.constants import RepeatFrequency
 from events.models import EventRepeater
-from events.services import _get_next_occurrences, generate_events_for_repeater
+from events.repeater import _get_next_occurrences, generate_events_for_repeater
 from events.tests.base import EventTestCase
 
 
@@ -123,7 +123,7 @@ class BiweeklyGenerationTests(EventTestCase):
         generated: list[datetime] = []
         for offset in range(31):
             with patch(
-                "events.services._today",
+                "events.repeater._today",
                 return_value=date(2026, 12, 1) + timedelta(days=offset),
             ):
                 generated.extend(

@@ -20,15 +20,23 @@ Re-run after editing — self-validates and exits 1 on structural problems.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 from grafana_foundation_sdk.builders import (
     common as common_builder,
+)
+from grafana_foundation_sdk.builders import (
     dashboardv2beta1 as v2,
+)
+from grafana_foundation_sdk.builders import (
     logs as logs_b,
-    loki,
+)
+from grafana_foundation_sdk.builders import (
     table as table_b,
+)
+from grafana_foundation_sdk.builders import (
     timeseries as timeseries_b,
 )
 from grafana_foundation_sdk.cog.encoder import JSONEncoder
@@ -42,13 +50,12 @@ from grafana_foundation_sdk.models.common import (
 from grafana_foundation_sdk.models.dashboard import DataSourceRef
 from grafana_foundation_sdk.models.dashboardv2beta1 import (
     DashboardCursorSync,
-    DataQueryKind,
     Dashboardv2beta1DataQueryKindDatasource,
+    DataQueryKind,
     DynamicConfigValue,
     VariableOption,
     VariableRefresh,
 )
-
 
 # V2's DataQueryKind envelope. The SDK's per-datasource builders
 # (loki.Dataquery, prometheus.Dataquery, etc.) emit V1-shaped query
@@ -67,7 +74,7 @@ LOKI_DS_VAR = "$ds_loki"
 class _LokiQuery:
     """Builder shim that wraps a loki.Dataquery in DataQueryKind for V2."""
 
-    def __init__(self, expr: str, *, legend: str = "", instant: bool = False):
+    def __init__(self, expr: str, *, legend: str = "", instant: bool = False) -> None:
         spec: dict = {"expr": expr, "editorMode": "code", "refId": "A"}
         if legend:
             spec["legendFormat"] = legend
@@ -83,6 +90,7 @@ class _LokiQuery:
 
     def build(self) -> DataQueryKind:
         return self._internal
+
 
 OUTPUT = Path(__file__).parent / "subsystem-logs.json"
 
@@ -126,7 +134,9 @@ def _loki_query(expr: str, legend: str = "", *, instant: bool = False) -> _LokiQ
     return _LokiQuery(expr, legend=legend, instant=instant)
 
 
-def _query_group(expr: str, legend: str = "", *, instant: bool = False) -> v2.QueryGroup:
+def _query_group(
+    expr: str, legend: str = "", *, instant: bool = False
+) -> v2.QueryGroup:
     """V2 QueryGroup wrapping a single Loki target."""
     return v2.QueryGroup().target(
         v2.Target().ref_id("A").query(_loki_query(expr, legend, instant=instant))
@@ -150,9 +160,7 @@ def _legend_opts() -> common_builder.VizLegendOptions:
 def _tooltip_opts() -> common_builder.VizTooltipOptions:
     """Multi-series tooltip sorted desc."""
     return (
-        common_builder.VizTooltipOptions()
-        .mode(TooltipDisplayMode.MULTI)
-        .sort("desc")
+        common_builder.VizTooltipOptions().mode(TooltipDisplayMode.MULTI).sort("desc")
     )
 
 
@@ -167,9 +175,7 @@ def _ts_viz(
         .unit("logs/s")
         .draw_style(draw_style)
         .fill_opacity(fill_opacity)
-        .stacking(
-            common_builder.StackingConfig().mode(StackingMode.NORMAL).group("A")
-        )
+        .stacking(common_builder.StackingConfig().mode(StackingMode.NORMAL).group("A"))
         .legend(_legend_opts())
         .tooltip(_tooltip_opts())
     )
@@ -236,9 +242,9 @@ def _table_viz() -> table_b.Visualization:
                 )
             ],
         )
-        .sort_by([
-            common_builder.TableSortByFieldState().display_name("Value").desc(True)
-        ])
+        .sort_by(
+            [common_builder.TableSortByFieldState().display_name("Value").desc(True)]
+        )
     )
 
 
@@ -357,10 +363,10 @@ def overview_panels() -> dict[str, v2.Panel]:
 def overview_grid(names: dict[str, v2.Panel]) -> v2.Grid:
     return (
         v2.Grid()
-        .item(_grid_item("overview-inventory",   x=0,  y=0,  w=8,  h=10))
-        .item(_grid_item("overview-top-errors",  x=8,  y=0,  w=16, h=10))
-        .item(_grid_item("overview-log-rate",    x=0,  y=10, w=12, h=8))
-        .item(_grid_item("overview-err-rate",    x=12, y=10, w=12, h=8))
+        .item(_grid_item("overview-inventory", x=0, y=0, w=8, h=10))
+        .item(_grid_item("overview-top-errors", x=8, y=0, w=16, h=10))
+        .item(_grid_item("overview-log-rate", x=0, y=10, w=12, h=8))
+        .item(_grid_item("overview-err-rate", x=12, y=10, w=12, h=8))
     )
 
 
@@ -460,7 +466,7 @@ def signup_pipeline_panel() -> v2.Panel:
         description=(
             "Live tail of all logs tagged with signup, regardless of system. "
             "Useful when tracing a single user click across discord/interaction → "
-            "events/services → discord/dispatch → discord/celery. Filter by "
+            "events/signups → discord/dispatch → discord/celery. Filter by "
             "`interaction_id` to follow one click."
         ),
         show_labels=True,
@@ -471,7 +477,7 @@ def tag_rate_panel() -> v2.Panel:
     """Log rate broken down by the tags_csv cross-cutting axis."""
     return _ts_panel(
         "Log rate by tags_csv",
-        f'sum by (tags_csv) (rate({SERVICE_FILTER} {SAFE_JSON} '
+        f"sum by (tags_csv) (rate({SERVICE_FILTER} {SAFE_JSON} "
         f'| tags_csv!="" [$__interval]))',
         legend="{{tags_csv}}",
         description="Cross-system view of which tag-clusters are active.",
@@ -484,8 +490,8 @@ def tag_rate_panel() -> v2.Panel:
 def internal_api_error_rate_panel() -> v2.Panel:
     return _ts_panel(
         "Internal API errors (4xx warn / 5xx error) by status",
-        f'sum by (http_method, http_status_code) '
-        f'(rate({SERVICE_FILTER} {SAFE_JSON} '
+        f"sum by (http_method, http_status_code) "
+        f"(rate({SERVICE_FILTER} {SAFE_JSON} "
         f'| event="internal_http_error" [$__interval]))',
         legend="{{http_method}} {{http_status_code}}",
         description=(
@@ -501,8 +507,8 @@ def internal_api_error_rate_panel() -> v2.Panel:
 def internal_api_network_error_rate_panel() -> v2.Panel:
     return _ts_panel(
         "Internal API unreachable (network errors)",
-        f'sum by (error_class, http_method) '
-        f'(rate({SERVICE_FILTER} {SAFE_JSON} '
+        f"sum by (error_class, http_method) "
+        f"(rate({SERVICE_FILTER} {SAFE_JSON} "
         f'| event="internal_http_network_error" [$__interval]))',
         legend="{{error_class}} {{http_method}}",
         description=(
@@ -517,7 +523,7 @@ def internal_api_network_error_rate_panel() -> v2.Panel:
 def internal_api_errors_logs_panel() -> v2.Panel:
     return _logs_panel(
         "Internal API errors — recent",
-        f'{SERVICE_FILTER} {SAFE_JSON} '
+        f"{SERVICE_FILTER} {SAFE_JSON} "
         f'| event=~"internal_http_error|internal_http_network_error"',
         description=(
             "Tail of internal-API error lines (transport-layer). Inspect "
@@ -530,8 +536,8 @@ def internal_api_errors_logs_panel() -> v2.Panel:
 def steam_ingest_health_panel() -> v2.Panel:
     return _ts_panel(
         "Steam match-store failures by reason",
-        f'sum by (reason) '
-        f'(rate({SERVICE_FILTER} {SAFE_JSON} '
+        f"sum by (reason) "
+        f"(rate({SERVICE_FILTER} {SAFE_JSON} "
         f'| event="steam_match_store_failed" [$__interval]))',
         legend="{{reason}}",
         description=(
@@ -546,7 +552,7 @@ def steam_ingest_health_panel() -> v2.Panel:
 def signup_post_routing_warnings_panel() -> v2.Panel:
     return _logs_panel(
         "Signup-post routing warnings (forum/legacy)",
-        f'{SERVICE_FILTER} {SAFE_JSON} '
+        f"{SERVICE_FILTER} {SAFE_JSON} "
         f'| event=~"forum_post_missing_thread_id|legacy_channel_type"',
         description=(
             "Data-quality signal for DiscordEventMsgSignup rows: "
@@ -571,31 +577,25 @@ def system_layout(system: str) -> v2.Rows:
     invalidation events by class — that's where eviction regressions
     surface fastest.
     """
-    logs_grid = (
-        v2.Grid()
-        .item(_grid_item(f"{system}-logs", x=0, y=0, w=24, h=10))
-    )
+    logs_grid = v2.Grid().item(_grid_item(f"{system}-logs", x=0, y=0, w=24, h=10))
     rate_grid = (
         v2.Grid()
-        .item(_grid_item(f"{system}-log-rate", x=0,  y=0, w=12, h=8))
+        .item(_grid_item(f"{system}-log-rate", x=0, y=0, w=12, h=8))
         .item(_grid_item(f"{system}-err-rate", x=12, y=0, w=12, h=8))
     )
     rows = (
         v2.Rows()
         .row(v2.Row().title("Recent logs").collapse(False).layout(logs_grid))
         .row(
-            v2.Row()
-            .title("Subsystem rate breakdown")
-            .collapse(True)
-            .layout(rate_grid)
+            v2.Row().title("Subsystem rate breakdown").collapse(True).layout(rate_grid)
         )
     )
     if system == "cache":
         invalidations_grid = (
             v2.Grid()
-            .item(_grid_item("cache-top-classes",   x=0,  y=0, w=8,  h=10))
-            .item(_grid_item("cache-rate-by-class", x=8,  y=0, w=16, h=10))
-            .item(_grid_item("cache-model-wide",    x=0, y=10, w=24, h=8))
+            .item(_grid_item("cache-top-classes", x=0, y=0, w=8, h=10))
+            .item(_grid_item("cache-rate-by-class", x=8, y=0, w=16, h=10))
+            .item(_grid_item("cache-model-wide", x=0, y=10, w=24, h=8))
         )
         rows = rows.row(
             v2.Row()
@@ -641,7 +641,7 @@ def json_errors_panels() -> dict[str, v2.Panel]:
 def json_errors_grid() -> v2.Grid:
     return (
         v2.Grid()
-        .item(_grid_item("json-errors-logs",    x=0, y=0,  w=24, h=10))
+        .item(_grid_item("json-errors-logs", x=0, y=0, w=24, h=10))
         .item(_grid_item("json-errors-sources", x=0, y=10, w=24, h=8))
     )
 
@@ -708,9 +708,7 @@ def build_variables() -> list:
     subsystem = (
         v2.TextVariable("subsystem")
         .label("Subsystem")
-        .description(
-            "Regex filter applied to recent-logs panels. Empty matches all."
-        )
+        .description("Regex filter applied to recent-logs panels. Empty matches all.")
     )
     level = (
         v2.CustomVariable("level")
@@ -740,7 +738,7 @@ def build_time_settings() -> v2.TimeSettings:
 # ---- Top-level build ------------------------------------------------------
 
 
-def build_dashboard():
+def build_dashboard() -> v2.Dashboard:
     # Collect every panel and its element-name in one pass so we can both
     # register them with .element() and reference them from grid items.
     elements: dict[str, v2.Panel] = {}
@@ -748,7 +746,9 @@ def build_dashboard():
     elements["overview-signup-pipeline"] = signup_pipeline_panel()
     elements["overview-tag-rate"] = tag_rate_panel()
     elements["reliability-internal-api-errors"] = internal_api_error_rate_panel()
-    elements["reliability-internal-api-network"] = internal_api_network_error_rate_panel()
+    elements["reliability-internal-api-network"] = (
+        internal_api_network_error_rate_panel()
+    )
     elements["reliability-internal-api-logs"] = internal_api_errors_logs_panel()
     elements["reliability-steam-ingest"] = steam_ingest_health_panel()
     elements["reliability-signup-routing"] = signup_post_routing_warnings_panel()
@@ -761,7 +761,10 @@ def build_dashboard():
     # the JSON parse errors row (collapsed).
     rows = v2.Rows()
     rows = rows.row(
-        v2.Row().title("Overview — all systems").collapse(False).layout(overview_grid({}))
+        v2.Row()
+        .title("Overview — all systems")
+        .collapse(False)
+        .layout(overview_grid({}))
     )
     # Signup pipeline cross-cutting row — collapsed by default.
     rows = rows.row(
@@ -770,8 +773,8 @@ def build_dashboard():
         .collapse(True)
         .layout(
             v2.Grid()
-            .item(_grid_item("overview-signup-pipeline", x=0, y=0,  w=24, h=12))
-            .item(_grid_item("overview-tag-rate",        x=0, y=12, w=24, h=8))
+            .item(_grid_item("overview-signup-pipeline", x=0, y=0, w=24, h=12))
+            .item(_grid_item("overview-tag-rate", x=0, y=12, w=24, h=8))
         )
     )
     # Reliability row — internal API health + steam ingest + signup-post routing.
@@ -781,11 +784,11 @@ def build_dashboard():
         .collapse(True)
         .layout(
             v2.Grid()
-            .item(_grid_item("reliability-internal-api-errors",  x=0,  y=0,  w=12, h=8))
-            .item(_grid_item("reliability-internal-api-network", x=12, y=0,  w=12, h=8))
-            .item(_grid_item("reliability-internal-api-logs",    x=0,  y=8,  w=24, h=10))
-            .item(_grid_item("reliability-steam-ingest",         x=0,  y=18, w=12, h=8))
-            .item(_grid_item("reliability-signup-routing",       x=12, y=18, w=12, h=10))
+            .item(_grid_item("reliability-internal-api-errors", x=0, y=0, w=12, h=8))
+            .item(_grid_item("reliability-internal-api-network", x=12, y=0, w=12, h=8))
+            .item(_grid_item("reliability-internal-api-logs", x=0, y=8, w=24, h=10))
+            .item(_grid_item("reliability-steam-ingest", x=0, y=18, w=12, h=8))
+            .item(_grid_item("reliability-signup-routing", x=12, y=18, w=12, h=10))
         )
     )
     for system in SYSTEMS:
@@ -842,14 +845,18 @@ def post_process(dashboard_spec: dict, *, uid: str) -> dict:
 
 
 def main() -> int:
-    spec = json.loads(JSONEncoder(sort_keys=False, indent=2).encode(build_dashboard().build()))
+    spec = json.loads(
+        JSONEncoder(sort_keys=False, indent=2).encode(build_dashboard().build())
+    )
     full = post_process(spec, uid="draftforge-subsystem-logs")
     OUTPUT.write_text(json.dumps(full, indent=2) + "\n")
 
     print(f"Wrote {OUTPUT}")
     print(f"Systems: {len(SYSTEMS)}")
     print(f"Elements: {len(spec.get('elements', {}))}")
-    print(f"Rows in layout: {len(spec.get('layout', {}).get('spec', {}).get('rows', []))}")
+    print(
+        f"Rows in layout: {len(spec.get('layout', {}).get('spec', {}).get('rows', []))}"
+    )
     return validate(full)
 
 
@@ -893,7 +900,7 @@ def validate(d: dict) -> int:
         issues.append("spec.elements is not a dict")
     referenced_names: set[str] = set()
 
-    def walk_layout(layout):
+    def walk_layout(layout: object) -> None:
         if not isinstance(layout, dict):
             return
         sub_spec = layout.get("spec", {})
@@ -907,7 +914,9 @@ def validate(d: dict) -> int:
     walk_layout(spec.get("layout", {}))
     for n in referenced_names:
         if n not in elements:
-            issues.append(f"layout references element {n!r} but it's not in spec.elements")
+            issues.append(
+                f"layout references element {n!r} but it's not in spec.elements"
+            )
     unreferenced = set(elements.keys()) - referenced_names
     for n in unreferenced:
         issues.append(f"element {n!r} declared but never referenced by layout")
@@ -922,9 +931,7 @@ def validate(d: dict) -> int:
             issues.append(f"element {name!r}: missing spec.id")
             continue
         if pid in seen_ids:
-            issues.append(
-                f"duplicate panel id {pid}: {seen_ids[pid]!r} and {name!r}"
-            )
+            issues.append(f"duplicate panel id {pid}: {seen_ids[pid]!r} and {name!r}")
         else:
             seen_ids[pid] = name
 
@@ -950,12 +957,11 @@ def validate(d: dict) -> int:
         "__timeFilter",
         "__all",
     }
-    import re
 
     var_re = re.compile(r"\$(?:\{)?([A-Za-z_][A-Za-z0-9_]*)")
     exprs: list[tuple[str, str]] = []
 
-    def walk_exprs(o, path="$"):
+    def walk_exprs(o: object, path: str = "$") -> None:
         if isinstance(o, dict):
             for k, v in o.items():
                 walk_exprs(v, f"{path}.{k}")
@@ -988,7 +994,7 @@ def validate(d: dict) -> int:
             print(f"  ✗ {i}")
         return 1
     print(f"  ✓ envelope: apiVersion={d['apiVersion']}")
-    print(f"  ✓ spec has all V2 required fields")
+    print("  ✓ spec has all V2 required fields")
     print(f"  ✓ {len(seen_ids)} elements with unique panel IDs")
     print(f"  ✓ all {len(referenced_names)} layout references resolve")
     print(f"  ✓ all {len(exprs)} LogQL exprs balanced + variable refs resolve")

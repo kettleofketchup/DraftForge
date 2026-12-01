@@ -253,6 +253,11 @@ describe('TrackTab', () => {
     ).toHaveTextContent(
       'This organization keeps its Contributions ranking private.',
     );
+    const icon = screen
+      .getByTestId('contributions-self-only')
+      .querySelector('svg');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(icon).toHaveClass('size-4');
     expect(
       await screen.findByTestId('contributions-row-2'),
     ).toBeInTheDocument();

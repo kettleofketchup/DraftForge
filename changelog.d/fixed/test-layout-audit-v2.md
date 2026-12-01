@@ -1,3 +1,0 @@
-- League pages on tablets wrap their five or six tabs onto two rows instead of squeezing labels like "MMR requests" past their tab.
-- The API access tables in organization settings no longer draw column titles over each other: the token name and request counts get room, and a sortable header that is still too narrow shortens its title instead of overlapping the next one.
-- The keyboard focus outline on the phone menu's links and on the "Regenerate Teams" button is no longer cut off at the edge of their scrolling panel.

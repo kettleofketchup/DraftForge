@@ -1,15 +1,22 @@
 from django.db import models
 
 from app.cache_utils import invalidate_obj
+from league.log_actions import LEAGUE_LOG_ACTION_CHOICES
 from league.models_rating import (
     LeagueMatch,  # noqa: F401
     LeagueMatchParticipant,  # noqa: F401
     LeagueRating,  # noqa: F401
 )
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
 
 
-class League(models.Model):
+class League(TeamStateDeletionModel, models.Model):
     """League belonging to a single organization."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     organization = models.ForeignKey(
         "org.Organization",
@@ -92,6 +99,7 @@ class League(models.Model):
 
     class Meta:
         db_table = "app_league"
+        base_manager_name = "objects"
         ordering = ["name"]
         verbose_name = "League"
         verbose_name_plural = "Leagues"
@@ -111,14 +119,18 @@ class League(models.Model):
         if self.organization:
             invalidate_obj(self.organization)
 
-    def delete(self, *args: object, **kwargs: object) -> None:
+    def delete(
+        self, using: str | None = None, keep_parents: bool = False
+    ) -> tuple[int, dict[str, int]]:
         if self.organization:
             invalidate_obj(self.organization)
-        super().delete(*args, **kwargs)
+        return super().delete(using=using, keep_parents=keep_parents)
 
 
-class LeagueUser(models.Model):
+class LeagueUser(TeamStateDeletionModel, models.Model):
     """User's membership in a league with MMR snapshot from their org membership."""
+
+    objects = TeamStateDeletionQuerySet.as_manager()
 
     user = models.ForeignKey(
         "app.CustomUser",
@@ -149,6 +161,7 @@ class LeagueUser(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        base_manager_name = "objects"
         unique_together = ["user", "league"]
 
     def __str__(self) -> str:
@@ -158,19 +171,7 @@ class LeagueUser(models.Model):
 class LeagueLog(models.Model):
     """Audit log for league admin team changes."""
 
-    ACTION_CHOICES = [
-        ("add_admin", "Add Admin"),
-        ("remove_admin", "Remove Admin"),
-        ("add_staff", "Add Staff"),
-        ("remove_staff", "Remove Staff"),
-        ("add_member", "Add Member"),
-        ("link_organization", "Link Organization"),
-        ("unlink_organization", "Unlink Organization"),
-        ("create", "Create League"),
-        ("update", "Update League"),
-        ("delete", "Delete League"),
-        ("set_mmr", "Set MMR"),
-    ]
+    ACTION_CHOICES: list[tuple[str, str]] = LEAGUE_LOG_ACTION_CHOICES
 
     league = models.ForeignKey(
         "league.League",

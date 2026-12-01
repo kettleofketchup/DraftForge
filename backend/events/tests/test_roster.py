@@ -8,8 +8,8 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
-from events.ledger import SignupActor
 from events.models import Event, EventRepeater, EventSignup
+from events.repeater import sync_future_events
 from events.roster import (
     RosterPhase,
     joins_roster,
@@ -17,23 +17,25 @@ from events.roster import (
     roster_statuses,
     team_bound_user_pks,
 )
-from events.services import (
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
     approve_signup,
     cancel_signup,
     confirm_signup,
-    create_tournament_for_event,
-    demote_to_waitlist,
-    ensure_tournament_with_signups,
-    reinstate_signup,
     reject_signup,
-    restart_event_tournament,
     staff_add_signup,
-    sync_event_roster,
-    sync_future_events,
     unconfirm_signup,
 )
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tournament_sync import (
+    create_tournament_for_event,
+    ensure_tournament_with_signups,
+    restart_event_tournament,
+    sync_event_roster,
+)
 from tournament.models import Game, Team, Tournament
 
 
@@ -78,8 +80,8 @@ class RosterTestCase(EventTestCase):
         )
 
 
-@patch("events.services.notify_signup_changed")
-@patch("events.services.notify_mark_interested")
+@patch("events.discord.notify_signup_changed")
+@patch("events.discord.notify_mark_interested")
 class RosterRuleTests(RosterTestCase):
     def test_statuses_per_phase(self, *_mocks: MagicMock) -> None:
         both = frozenset({SignupStatus.APPROVED, SignupStatus.CONFIRMED})
@@ -238,8 +240,8 @@ class RosterRuleTests(RosterTestCase):
         self.assertNotIn(user.pk, self._roster(event))
 
 
-@patch("events.services.notify_signup_changed")
-@patch("events.services.notify_mark_interested")
+@patch("events.discord.notify_signup_changed")
+@patch("events.discord.notify_mark_interested")
 class RosterSyncTests(RosterTestCase):
     def _staff_client(self) -> APIClient:
         client = APIClient()

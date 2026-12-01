@@ -23,14 +23,10 @@ from events.eligibility import (
 )
 from events.models import Event, EventSignup
 from events.schemas import DotaModalConfig, SignupInputPatch, dota_require_screenshot
-from events.serializers import EventSignupSerializer
-from events.services import (
-    apply_signup_input,
-    approve_signup,
-    cancel_signup,
-    process_rsvp,
-    reinstate_signup,
-)
+from events.signups.input import apply_signup_input
+from events.signups.lifecycle import approve_signup, cancel_signup, process_rsvp
+from events.signups.reinstate import reinstate_signup
+from events.signups.serializers import EventSignupSerializer
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import Organization, OrgUser
@@ -551,7 +547,7 @@ class ClaimFriendIdVerificationTests(EventTestCase):
         self.assertFalse(user.steam_account_verified)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class UnmetRequirementsPersistenceTests(EventTestCase):
     def _org_user(self, user: CustomUser) -> OrgUser:
         return OrgUser.objects.get(user=user, organization=self.org)
@@ -806,7 +802,7 @@ class UnmetRequirementsPersistenceTests(EventTestCase):
         self.assertEqual(row.unmet_requirements, [Unmet.DOTA_RANK_UNDECLARED.value])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class UnmetRequirementsVisibilityTests(EventTestCase):
     def test_serializer_hides_codes_from_other_members(
         self, _notify: MagicMock

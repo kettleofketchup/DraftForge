@@ -9,15 +9,14 @@ from rest_framework.test import APIClient
 from draft.models import Draft, DraftOptions, TimeoutAction
 from events.constants import RepeatFrequency
 from events.models import Event, EventRepeater, OrgEventDefaults
-from events.services import (
+from events.repeater import generate_events_for_repeater, sync_future_events
+from events.tests.base import EventTestCase
+from events.tournament_sync import (
     changed_draft_option_fields,
     create_tournament_for_event,
     event_draft_option_values,
-    generate_events_for_repeater,
-    sync_future_events,
     sync_tournament_from_event,
 )
-from events.tests.base import EventTestCase
 from tournament.models import Team, Tournament
 
 CUSTOM_SETTINGS: dict[str, Any] = {
@@ -136,8 +135,8 @@ class EventDraftOptionsServiceTests(EventTestCase):
         self.assertTrue(_options(tournament)["timer_enabled"])
 
 
-@patch("events.services.notify_create_discord_event", MagicMock())
-@patch("events.services.notify_new_event", MagicMock())
+@patch("events.repeater.notify_create_discord_event", MagicMock())
+@patch("events.repeater.notify_new_event", MagicMock())
 class RepeaterDraftOptionsCascadeTests(EventTestCase):
     def make_repeater(self, **fields: Any) -> EventRepeater:
         return EventRepeater.objects.create(
@@ -223,8 +222,8 @@ class EventDraftTimerSerializerTests(EventTestCase):
             format="json",
         )
 
-    @patch("events.services.notify_create_discord_event", MagicMock())
-    @patch("events.services.notify_new_event", MagicMock())
+    @patch("events.repeater.notify_create_discord_event", MagicMock())
+    @patch("events.repeater.notify_new_event", MagicMock())
     def test_round_trip(self) -> None:
         for target in self.TARGETS:
             with self.subTest(target=target):

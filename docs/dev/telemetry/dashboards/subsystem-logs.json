@@ -331,7 +331,7 @@
         "spec": {
           "id": 5,
           "title": "Signup pipeline \u2014 recent logs (any system)",
-          "description": "Live tail of all logs tagged with signup, regardless of system. Useful when tracing a single user click across discord/interaction \u2192 events/services \u2192 discord/dispatch \u2192 discord/celery. Filter by `interaction_id` to follow one click.",
+          "description": "Live tail of all logs tagged with signup, regardless of system. Useful when tracing a single user click across discord/interaction \u2192 events/signups \u2192 discord/dispatch \u2192 discord/celery. Filter by `interaction_id` to follow one click.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

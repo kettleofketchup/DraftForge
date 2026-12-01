@@ -59,6 +59,7 @@ just docker::frontend::build      # frontend and frontend-dev
 just docker::frontend::build-dev  # frontend-dev only (dev/test stack image)
 just docker::frontend::build-pw   # playwright-runner (CI Playwright tests; pushed by all-push)
 just docker::nginx::build
+just docker::nginx::test          # SSR cache key/bypass tests against stub upstreams (docker)
 just docker::release::build       # version-tagged release images
 ```
 
