@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from django.db import models
+from django.db import models, router, transaction
 
 from app.cache_utils import invalidate_obj
 
@@ -147,9 +147,15 @@ class Game(models.Model):
         ]
 
     def save(self, *args: object, **kwargs: object) -> None:
-        super().save(*args, **kwargs)
-        # Self-invalidation via cacheops post_save signal. Explicit
-        # cascade keeps the tournament/league cached team lists fresh.
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = frozenset(kwargs["update_fields"])
+        with transaction.atomic(using=using):
+            if self.pk is not None:
+                type(self).objects.using(using).nocache().select_for_update().filter(
+                    pk=self.pk
+                ).first()
+            super().save(*args, **kwargs)
         if self.tournament_id:
             invalidate_obj(self.tournament)
         if self.league_id:

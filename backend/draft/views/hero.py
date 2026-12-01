@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from app.models import CustomUser
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftState
 from draft.serializers.hero import HeroDraftEventSerializer, HeroDraftSerializer
+from draft.services.configuration.reset import reset_for_staff
 from draft.services.hero import (
     get_available_heroes,
     new_herodraft_for_game,
@@ -24,7 +25,6 @@ from draft.services.hero import (
     trigger_roll,
 )
 from draft.services.hero_broadcast import broadcast_herodraft_event
-from draft.services.hero_chat import reconcile_draft_memberships
 from draft.tasks import hero_tick
 from events.discord.tournament_dispatch import notify_herodraft_created
 from telemetry.logging import get_logger
@@ -615,7 +615,7 @@ def reset_draft(request: Request, draft_pk: int) -> Response:
     Reset a hero draft back to waiting_for_captains state.
 
     Requires tournament staff access.
-    Deletes all rounds and events, resets team states.
+    Clears rounds and team choices while preserving history and chat.
 
     Returns:
         200: Reset draft data
@@ -624,44 +624,27 @@ def reset_draft(request: Request, draft_pk: int) -> Response:
     """
     draft = get_object_or_404(HeroDraft, pk=draft_pk)
 
-    draft.rounds.all().delete()
+    with transaction.atomic():
+        draft = reset_for_staff(draft.pk)
+        HeroDraftEvent.objects.create(
+            draft=draft,
+            event_type="draft_reset",
+            metadata={"reset_by": request.user.pk},
+        )
 
-    draft.events.all().delete()
+        def publish_reset() -> None:
+            log.info(
+                "herodraft_reset",
+                system="herodraft",
+                subsystem="view",
+                draft_id=draft.pk,
+                user_id=request.user.pk,
+                configuration_revision=draft.configuration_revision,
+            )
+            broadcast_herodraft_event(draft, "draft_reset")
 
-    reserve = draft.snapshot_timer_options(draft.game.tournament)
-    for team in draft.draft_teams.all():
-        team.is_ready = False
-        team.is_connected = False
-        team.is_first_pick = None
-        team.is_radiant = None
-        team.reserve_time_remaining = reserve
-        team.save()
-
-    draft.state = HeroDraftState.WAITING_FOR_CAPTAINS
-    draft.roll_winner = None
-    draft.paused_at = None
-    draft.is_manual_pause = False
-    draft.save()
-    reconcile_draft_memberships(draft.pk)
-
-    log.info(
-        "herodraft_reset",
-        system="herodraft",
-        subsystem="view",
-        draft_id=draft.pk,
-        user_id=request.user.pk,
-    )
-
-    # Create event for audit trail
-    HeroDraftEvent.objects.create(
-        draft=draft,
-        event_type="draft_reset",
-        metadata={"reset_by": request.user.pk},
-    )
-
-    broadcast_herodraft_event(draft, "draft_reset")
-    bracket_changed_on_commit(draft.game.tournament_id, draft.game_id)
-
+        transaction.on_commit(publish_reset, robust=True)
+        bracket_changed_on_commit(draft.game.tournament_id, draft.game_id)
     draft = _get_draft_with_prefetch(draft.pk)
     return Response(HeroDraftSerializer(draft).data)
 
