@@ -10,6 +10,30 @@ during database population and used by Playwright/Cypress tests.
 
 from tests.data.models import TestPositions, TestUser
 
+OF_SYNC_MEMBER: TestUser = TestUser(
+    pk=7320,
+    username="of_sync_member",
+    nickname="Sync Member",
+    discord_id="730000000000007320",
+)
+OF_SYNC_STAFF: TestUser = TestUser(
+    pk=7321,
+    username="of_sync_staff",
+    nickname="Sync Staff",
+    discord_id="730000000000007321",
+)
+OF_SYNC_ADMIN: TestUser = TestUser(
+    pk=7322,
+    username="of_sync_admin",
+    nickname="Sync Admin",
+    discord_id="730000000000007322",
+)
+OF_SYNC_UNLINKED: TestUser = TestUser(
+    pk=7323,
+    username="of_sync_unlinked",
+    nickname="Sync Unlinked",
+)
+
 # =============================================================================
 # Site-Level Test Users (pk=1001-1031, for login fixtures)
 # =============================================================================

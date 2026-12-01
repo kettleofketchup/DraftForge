@@ -28,7 +28,11 @@ export type OrgFeaturesRole =
   | 'member'
   | 'outsider'
   | 'locked_admin'
-  | 'private_member';
+  | 'private_member'
+  | 'sync_member'
+  | 'sync_staff'
+  | 'sync_admin'
+  | 'sync_unlinked';
 
 export interface OrgFeaturesRef {
   pk: number;
@@ -50,6 +54,18 @@ export interface OrgFeaturesTestData {
   >;
   templates: { pk: number; name: string; org_pk: number }[];
   tournaments: OrgFeaturesRef[];
+  membership_sync: {
+    guild_id: string;
+    alternate_guild_id: string;
+    users: Record<
+      'member' | 'staff' | 'admin' | 'unlinked' | 'owner',
+      {
+        pk: number;
+        discord_id: string | null;
+        org_user_pk: number;
+      }
+    >;
+  };
   audiences?: Record<
     string,
     { pk: number | null; discord_id: string; mmr: number | null }
@@ -166,6 +182,56 @@ export async function orgFeaturesApi<T = unknown>(
     );
   }
   return (resp.status() === 204 ? undefined : await resp.json()) as T;
+}
+
+export interface MembershipObservationResult {
+  applied: number;
+  unchanged: number;
+  protected: number;
+  stale: number;
+  failed: number;
+  token?: string;
+}
+
+export async function observeMembership(
+  page: Page,
+  observation: {
+    orgId: number;
+    discordId: string;
+    state: 'present' | 'absent';
+    member?: {
+      discord_id: string;
+      username: string;
+      nick?: string;
+      bot: boolean;
+    };
+    defer?: boolean;
+    token?: string;
+  },
+): Promise<MembershipObservationResult> {
+  return json(
+    await page.request.post(
+      `${API_URL}/tests/discord-membership-sync/observe/`,
+      {
+        data: {
+          org_id: observation.orgId,
+          discord_id: observation.discordId,
+          state: observation.state,
+          ...(observation.member ? { member: observation.member } : {}),
+          ...(observation.defer ? { defer: true } : {}),
+          ...(observation.token ? { token: observation.token } : {}),
+        },
+      },
+    ),
+    'membership observation',
+  );
+}
+
+export async function repairMembership(page: Page): Promise<void> {
+  await json(
+    await page.request.post(`${API_URL}/tests/discord-membership-sync/repair/`),
+    'synthetic membership repair',
+  );
 }
 
 export interface LeaderboardRowRef {

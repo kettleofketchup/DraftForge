@@ -36,6 +36,7 @@ populate_imports=(
     backend/org/conduct/constants.py
     backend/org/contributions/kinds.py
     backend/org/contributions/services.py
+    backend/org/discord_sync/config.py
     backend/org/features.py
     backend/org/integration/contacts.py
     backend/org/integration/receipts.py
