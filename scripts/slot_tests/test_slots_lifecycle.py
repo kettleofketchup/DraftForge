@@ -35,7 +35,8 @@ def _snapshot(*dirs: Path) -> dict[Path, bytes]:
 
 
 def test_constants() -> None:
-    assert REAP_NAME_RE.match("df-run-0123abcd") and not REAP_NAME_RE.match("df-s10")
+    assert REAP_NAME_RE.match("df-run-0123abcd") and not REAP_NAME_RE.match("df-s12")
+    assert REAP_NAME_RE.match("df-s10") and REAP_NAME_RE.match("df-s11")
     assert "merge main into them first" in TRANSITION_WARNING
 
 
@@ -321,7 +322,7 @@ def test_release_other_slot_keeps_a_containerless_reservation_with_busy_port(
 
 def test_reap_refuses_bad_names(fake_host: FakeHost, make_worktree: MakeWt) -> None:
     wt = make_worktree("a")
-    for p in ["web", "df-s10", "df-run-xyz", "df-sx", ""]:
+    for p in ["web", "df-s12", "df-s110", "df-s01", "df-run-xyz", "df-sx", ""]:
         with pytest.raises(SlotError, match="refusing"):
             reap_project(p, wt, fake_host)
     assert fake_host.compose_calls == []
@@ -348,6 +349,34 @@ def test_reap_allows_gone_owner(
         ["docker", "compose", "-p", "df", "down", "-v", "--remove-orphans"]
     ]
     assert not (_reg(fake_host) / "slot-0").exists()
+
+
+@pytest.mark.parametrize("n", [10, 11])
+def test_reap_two_digit_slot_with_gone_owner(
+    fake_host: FakeHost, make_worktree: MakeWt, tmp_path: Path, n: int
+) -> None:
+    me, gone = make_worktree("me"), tmp_path / "gone"
+    reserve(_reg(fake_host), n, gone, "t", 1)
+    reserve(_reg(fake_host), 1, gone, "t1", 1)
+    fake_host.projects[f"df-s{n}"] = [owner(project=f"df-s{n}", wd=gone)]
+    reap_project(f"df-s{n}", me, fake_host)
+    assert fake_host.compose_calls == [
+        ["docker", "compose", "-p", f"df-s{n}", "down", "-v", "--remove-orphans"]
+    ]
+    assert not (_reg(fake_host) / f"slot-{n}").exists()
+    assert (_reg(fake_host) / "slot-1").exists()
+
+
+def test_reap_two_digit_slot_refuses_live_owner(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    me, live = make_worktree("me"), make_worktree("live")
+    reserve(_reg(fake_host), 11, live, "t", 1)
+    fake_host.projects["df-s11"] = [owner(project="df-s11", wd=live)]
+    with pytest.raises(SlotError, match=re.escape(str(live))):
+        reap_project("df-s11", me, fake_host)
+    assert fake_host.compose_calls == []
+    assert (_reg(fake_host) / "slot-11").exists()
 
 
 def test_reap_exited_oneoff_from_live_worktree_does_not_block(
@@ -397,6 +426,16 @@ def test_status_creates_no_files_and_flags_orphan(
     out = status_report(me, fake_host)
     assert "orphan" in out and "just test::slot-reap df-s5" in out
     assert str(tmp_path / "gone") in out and "/g/test.yaml" in out
+    assert not _reg(fake_host).exists() and not (me / SLOT_FILE_REL).exists()
+
+
+def test_status_flags_two_digit_orphan(
+    fake_host: FakeHost, make_worktree: MakeWt, tmp_path: Path
+) -> None:
+    me = make_worktree("me")
+    fake_host.projects["df-s11"] = [owner(project="df-s11", wd=tmp_path / "gone")]
+    out = status_report(me, fake_host)
+    assert "orphan" in out and "just test::slot-reap df-s11" in out
     assert not _reg(fake_host).exists() and not (me / SLOT_FILE_REL).exists()
 
 
