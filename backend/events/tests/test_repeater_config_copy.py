@@ -36,6 +36,7 @@ SERIES_CONFIG: dict[str, Any] = {
     "hero_timer_enabled": False,
     "hero_grace_time_ms": 13000,
     "hero_reserve_time_ms": 14000,
+    "hero_draft_config": None,
     "timezone": "Europe/Berlin",
     "min_players": 4,
     "max_players": 12,

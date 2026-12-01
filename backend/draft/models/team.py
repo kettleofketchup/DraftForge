@@ -1007,6 +1007,7 @@ class DraftOptions(models.Model):
     hero_timer_enabled = models.BooleanField(default=True)
     hero_grace_time_ms = models.IntegerField(default=30000)
     hero_reserve_time_ms = models.IntegerField(default=90000)
+    hero_draft_config = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         db_table = "app_draftoptions"
