@@ -113,6 +113,12 @@ def _resolve_discord_ids(
     return verified, unlinked, unverified
 
 
+def roster_preview(org_id: int) -> tuple[int, int, int]:
+    admin_pks, staff_pks = _roster(org_id)
+    verified, unlinked, unverified = _resolve_discord_ids(admin_pks | staff_pks)
+    return len(verified), len(unlinked), len(unverified)
+
+
 def build_sync_plan(org_id: int) -> SyncPlan:
     row = management_for(org_id)
     if (

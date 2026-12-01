@@ -80,8 +80,8 @@ unsigned callback permission parameters are not evidence. See
 ### Internal management permission profiles
 
 These profiles support permission and hierarchy detection. They are not accepted by
-organization previews or event endpoints; no public management-checks endpoint is
-available yet.
+organization previews or event endpoints; use the dedicated server-management
+`checks/` endpoint for saved or draft settings.
 
 | Profile | Requirements |
 |---|---|
@@ -169,10 +169,25 @@ POST requests contain `checks` and optional `refresh`; each check has a unique k
 
 ## Backend roster synchronization lifecycle
 
-Server management now has backend persistence and a role-sync worker. Configuration
-is disabled by default. There is no server-management settings UI or public
-configuration API in this slice; the registered Django admin pages are read-only.
-Operator fixtures or backend provisioning must supply configuration explicitly.
+Server management has backend persistence, a role-sync worker and a settings API
+([endpoints](../../api/endpoints.md#discord-server-management-settings)). Configuration
+is disabled by default. There is no settings UI yet; the registered Django admin pages
+are read-only. Organization roster owners and admins use the API to:
+
+- create dedicated roles or adopt existing ones, and rename them;
+- create or adopt up to five categories and include excluded child channels;
+- choose the permissions each role gets in managed categories;
+- preview checks for a draft before saving, then enable, disable, sync now or reset.
+
+Organization staff can read the config and run checks. Adopting a role or category
+needs the caller's linked Discord account to hold that authority in the live server,
+so DraftForge never grants more than the person handing it over could. Adopted
+categories record only the permission bits the caller held; widening permissions
+later extends that mask only for categories where the caller has the authority.
+Adoption reads the server live rather than from the shared permission snapshot cache.
+Cancelling this org's own pending revocation of a role, by adopting it again, takes
+the org's sync lease, so it cannot race a running revocation.
+
 Installing the management tier records a verified guild and actor but never enables
 sync by itself. The optional dedicated bot OAuth secret and matching-application
 credential checks described in the API guide still apply.
