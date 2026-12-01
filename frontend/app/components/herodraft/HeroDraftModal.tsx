@@ -1,11 +1,12 @@
 // frontend/app/components/herodraft/HeroDraftModal.tsx
 import { ArrowLeft, Pause, Play, Users } from 'lucide-react';
 import {
-  type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -33,10 +34,6 @@ import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { useCanManageTournament } from '~/hooks/useCanManageTournament';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
-import {
-  getHeroIcon,
-  getHeroName as getHeroNameFromLib,
-} from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
 import { useActivityViewStore } from '~/store/activityViewStore';
 import { heroDraftSelectors, useHeroDraftStore } from '~/store/heroDraftStore';
@@ -56,6 +53,12 @@ import { CaptainToast, HeroActionToast } from './DraftToasts';
 import { DraftTopBar } from './DraftTopBar';
 import { HeroDraftHistoryModal } from './HeroDraftHistoryModal';
 import { HeroGrid } from './HeroGrid';
+import {
+  DOTA_PRESENTATION,
+  HeroDraftPresentationProvider,
+  useHeroDraftPresentation,
+  type HeroDraftPresentation,
+} from './presentation';
 import type { HeroDraft } from './types';
 
 /** Shows which captain is currently choosing, with their avatar */
@@ -170,15 +173,28 @@ interface HeroDraftModalProps {
   /** Inside a Discord Activity there is no website to return to. */
   embedded?: boolean;
   activityHeader?: ReactNode;
+  presentation?: HeroDraftPresentation;
 }
 
 export function HeroDraftModal({
+  presentation = DOTA_PRESENTATION,
+  ...props
+}: HeroDraftModalProps) {
+  return (
+    <HeroDraftPresentationProvider value={presentation}>
+      <HeroDraftModalContent {...props} />
+    </HeroDraftPresentationProvider>
+  );
+}
+
+function HeroDraftModalContent({
   draftId,
   open,
   onClose,
   embedded = false,
   activityHeader,
 }: HeroDraftModalProps) {
+  const { catalog, sides } = useHeroDraftPresentation();
   const navigate = useNavigate();
   const { currentUser, currentUserStatus } = useUserStore();
   const showActivityHeader = embedded && activityHeader != null;
@@ -262,6 +278,10 @@ export function HeroDraftModal({
     wsConnect(draftId);
   }, [currentUserKey, currentUserStatus, open, draftId, wsConnect, wsReset]);
 
+  const getToastHero = useEffectEvent((heroId: number) =>
+    catalog.getHero(heroId),
+  );
+
   // Handle events from WebSocket - show toasts
   useEffect(() => {
     if (!lastEvent) return;
@@ -339,8 +359,11 @@ export function HeroDraftModal({
       case 'hero_selected': {
         const heroId = lastEvent.metadata?.hero_id;
         const actionType = lastEvent.metadata?.action_type;
-        const heroName = heroId ? getHeroNameFromLib(heroId) : 'Unknown Hero';
-        const heroIconUrl = heroId ? getHeroIcon(heroId) : undefined;
+        const hero = heroId ? getToastHero(heroId) : undefined;
+        const heroName = hero?.name ?? 'Unknown Hero';
+        const heroIconUrl = heroId
+          ? (hero?.iconUrl ?? '/placeholder-hero.png')
+          : undefined;
         const action = actionType === 'ban' ? 'banned' : 'picked';
 
         toast(
@@ -563,8 +586,8 @@ export function HeroDraftModal({
     const labels: Record<string, string> = {
       first: 'First Pick',
       second: 'Second Pick',
-      radiant: 'Radiant',
-      dire: 'Dire',
+      radiant: sides.radiant.label,
+      dire: sides.dire.label,
     };
     return labels[value] || value;
   };
@@ -616,7 +639,9 @@ export function HeroDraftModal({
 
   const currentAction = currentRoundData?.action_type;
   const confirmHeroName =
-    confirmHeroId !== null ? getHeroNameFromLib(confirmHeroId) : 'this hero';
+    confirmHeroId !== null
+      ? (catalog.getHero(confirmHeroId)?.name ?? 'Unknown Hero')
+      : 'this hero';
 
   const handleChatSuggestionClick = (heroId: number) => {
     if (draft?.state !== 'drafting' || !isMyCaptainTurn) return;
@@ -835,7 +860,7 @@ export function HeroDraftModal({
                               disabled={isSubmitting}
                               data-testid="herodraft-choice-radiant"
                             >
-                              {isSubmitting ? '...' : 'Radiant'}
+                              {isSubmitting ? '...' : sides.radiant.label}
                             </SecondaryButton>
                             <SecondaryButton
                               {...choiceOpener(
@@ -851,7 +876,7 @@ export function HeroDraftModal({
                               disabled={isSubmitting}
                               data-testid="herodraft-choice-dire"
                             >
-                              {isSubmitting ? '...' : 'Dire'}
+                              {isSubmitting ? '...' : sides.dire.label}
                             </SecondaryButton>
                           </div>
                         </div>
@@ -930,7 +955,7 @@ export function HeroDraftModal({
                                 disabled={isSubmitting}
                                 data-testid="herodraft-remaining-radiant"
                               >
-                                {isSubmitting ? '...' : 'Radiant'}
+                                {isSubmitting ? '...' : sides.radiant.label}
                               </SecondaryButton>
                               <SecondaryButton
                                 {...choiceOpener(
@@ -946,7 +971,7 @@ export function HeroDraftModal({
                                 disabled={isSubmitting}
                                 data-testid="herodraft-remaining-dire"
                               >
-                                {isSubmitting ? '...' : 'Dire'}
+                                {isSubmitting ? '...' : sides.dire.label}
                               </SecondaryButton>
                             </>
                           )}
@@ -1281,7 +1306,10 @@ export function HeroDraftModal({
               data-testid="herodraft-confirm-hero"
             >
               <img
-                src={getHeroIcon(confirmHeroId)}
+                src={
+                  catalog.getHero(confirmHeroId)?.iconUrl ??
+                  '/placeholder-hero.png'
+                }
                 alt=""
                 className={cn(
                   'size-14 rounded-full border-2 object-cover shadow-lg shadow-black/50',
