@@ -164,6 +164,14 @@ class Team(TeamStateDeletionModel, models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         adding = self._state.adding
+        update_fields = kwargs.get("update_fields")
+        if (
+            not adding
+            and update_fields is not None
+            and set(update_fields) <= RUNTIME_TEAM_FIELDS
+        ):
+            super().save(*args, **kwargs)
+            return
         with team_state_change(
             [self.pk] if self.pk and not adding else [], using=using
         ) as change:

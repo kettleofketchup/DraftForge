@@ -24,6 +24,7 @@ from draft.views.team import (
     teamdraft_start,
 )
 from draft.views.team_api import DraftCreateView, DraftRoundCreateView
+from draft.views.team_history import draft_checkpoint_detail, draft_history
 from draft.views.team_picks import pick_player_for_round, undo_last_pick
 from draft.views.team_setup import (
     generate_draft_rounds,
@@ -102,4 +103,10 @@ urlpatterns: list[URLPattern] = [
     path("api/draft/<int:draft_pk>/start/", teamdraft_start, name="teamdraft_start"),
     path("api/draft/<int:draft_pk>/pause/", teamdraft_pause, name="teamdraft_pause"),
     path("api/draft/<int:draft_pk>/resume/", teamdraft_resume, name="teamdraft_resume"),
+    path("api/draft/<int:draft_pk>/history/", draft_history, name="draft_history"),
+    path(
+        "api/draft/<int:draft_pk>/checkpoints/<uuid:checkpoint_id>/",
+        draft_checkpoint_detail,
+        name="draft_checkpoint_detail",
+    ),
 ]
