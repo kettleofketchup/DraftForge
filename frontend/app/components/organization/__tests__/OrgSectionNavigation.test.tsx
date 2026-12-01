@@ -86,6 +86,15 @@ function Panel({ onMount }: { onMount: () => void }) {
 const search = () =>
   screen.getByTestId(`org-section-search-${mobile ? 'mobile' : 'desktop'}`);
 
+it('leaves a scroll gutter for the drawer menu focus rings', async () => {
+  mobile = true;
+  render(<Harness />);
+  await userEvent.click(screen.getByTestId('org-section-launcher'));
+  expect(
+    screen.getByRole('navigation', { name: 'Organization sections' }),
+  ).toHaveClass('scroll-gutter');
+});
+
 describe('desktop section navigation', () => {
   it.each([{ isComposing: true }, { keyCode: 229 }])(
     'does not navigate while committing IME input %j',

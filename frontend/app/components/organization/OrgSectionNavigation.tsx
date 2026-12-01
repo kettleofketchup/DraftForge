@@ -201,7 +201,7 @@ export function OrgSectionNavigation({
             </p>
             <nav
               aria-label="Organization sections"
-              className="min-h-0 overflow-y-auto"
+              className="scroll-gutter min-h-0 overflow-y-auto"
             >
               {empty}
               <SidebarMenu>

@@ -91,6 +91,10 @@ test.describe('Organization section navigation @cicd', () => {
     await expect(page).toHaveURL(/tab=users&sentinel=keep/);
     await search.press('Escape');
     await page.getByTestId('org-tab-events').focus();
+    await expect(page.getByTestId('org-tab-events')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('org-tab-users')).toBeFocused();
     await expect(page.getByTestId('org-tab-users')).toHaveAttribute(
@@ -248,8 +252,9 @@ test.describe('Organization section navigation @cicd', () => {
         page.getByTestId('org-section-mobile-promotion'),
       ).toHaveCount(0);
       await page.getByTestId('org-section-search-mobile').fill('members');
-      await expect(page.getByTestId('org-section-mobile-users')).toHaveCount(
-        role === 'member' ? 1 : 0,
+      await expect(page.getByTestId('org-section-mobile-users')).toHaveCount(0);
+      await expect(page.getByTestId('org-section-search-empty')).toContainText(
+        'No sections match',
       );
     });
   }

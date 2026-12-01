@@ -10,10 +10,9 @@ import {
 } from '../../fixtures';
 
 async function expectNoSettingsAccess(page: Page): Promise<void> {
-  await expect(page.getByTestId('org-tab-leagues')).toHaveAttribute(
-    'data-state',
-    'active',
-  );
+  await expect(
+    page.getByRole('tabpanel', { name: 'Leagues', exact: true }),
+  ).toBeVisible();
   await expect(page).not.toHaveURL(/settings=/);
   await expect(page.getByTestId('org-settings-button')).toHaveCount(0);
   await expect(page.getByTestId('org-settings-modal')).toHaveCount(0);

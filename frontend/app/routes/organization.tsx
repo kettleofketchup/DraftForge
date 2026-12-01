@@ -659,6 +659,7 @@ export default function OrganizationDetailPage() {
                   isLoading={orgUsersLoading}
                   showSearch={orgUsers.length > 5}
                   searchPlaceholder="Search members..."
+                  searchTestId="org-member-search"
                   emptyMessage="No members in this organization"
                   organizationId={pk}
                 />
