@@ -7,7 +7,12 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
+import { ZodError } from 'zod';
 import { apiTokenKeys, type OrgFeatureAccess } from '~/features/org-features';
+import { extractApiError } from '~/lib/apiError';
+import { getLogger } from '~/lib/logger';
+import { useUserStore } from '~/store/userStore';
 import {
   archiveConnection,
   createConnection,
@@ -20,6 +25,7 @@ import {
   listConnectionRuns,
   listConnections,
   pullConnection,
+  requestDestinationConsent,
   resumeConnectionDeliveries,
   resumePromotionOutbox,
   resyncConnectionDeliveries,
@@ -35,6 +41,7 @@ import type {
   ConnectionCreate,
   ConnectionPatch,
   ConnectionRun,
+  ConsentChallengeRequest,
   DeliveryPage,
   DeliveryState,
   IssueKeyOptions,
@@ -46,6 +53,13 @@ import type {
   RunState,
   TestDirection,
 } from './connectionSchemas';
+import {
+  connectionErrorCode,
+  connectionErrorMessage,
+} from './connectionSchemas';
+
+const log = getLogger('api-tokens/consent');
+const CONSENT_POLL_MS = 5000;
 
 export function canManageConnections(access: OrgFeatureAccess): boolean {
   return access.settled && access.canUseApiTokens;
@@ -73,7 +87,29 @@ export function useConnection(
     queryKey: connectionKeys.detail(orgId, access.viewerPk, connectionId ?? 0),
     queryFn: ({ signal }) => getConnection(orgId, connectionId ?? 0, signal),
     enabled: enabled && connectionId != null && canManageConnections(access),
+    refetchInterval: (query) =>
+      consentPollInterval(query.state.data, query.state.status === 'error'),
+    refetchIntervalInBackground: false,
   });
+}
+
+function consentPollInterval(
+  row: ApiConnection | undefined,
+  failed: boolean,
+): number | false {
+  if (failed || !pageVisible() || !row) return false;
+  const { challenge, capabilities } = row.destination_consent;
+  if (
+    !challenge ||
+    !['queued', 'sending', 'delivered'].includes(challenge.state) ||
+    !Object.values(capabilities).some(
+      (capability) => capability.state === 'pending',
+    )
+  )
+    return false;
+  const expiresAt = Date.parse(challenge.expires_at ?? '');
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return false;
+  return expiresAt - Date.now() <= CONSENT_POLL_MS ? false : CONSENT_POLL_MS;
 }
 
 export function useConnectionRuns(
@@ -523,5 +559,38 @@ export function useSendPromotionBacklog(
       sendPromotionBacklog(orgId, connectionId, confirmedCount),
     onSettled: (_, __, { connectionId }) =>
       refreshConnection(queryClient, orgId, access.viewerPk, connectionId),
+  });
+}
+
+export function useRequestDestinationConsent(
+  orgId: number,
+  connectionId: number,
+): UseMutationResult<ApiConnection, unknown, ConsentChallengeRequest> {
+  const queryClient = useQueryClient();
+  const viewerPk = useUserStore((state) => state.currentUser?.pk ?? null);
+  return useMutation({
+    mutationFn: (body) => requestDestinationConsent(orgId, connectionId, body),
+    onSuccess: (row) => storeConnection(queryClient, orgId, viewerPk, row),
+    onError: (error) => {
+      if (error instanceof ZodError) {
+        log.error('destination_consent_contract_failed', {
+          system: 'org',
+          subsystem: 'api_connections',
+          orgId,
+          connectionId,
+        });
+        toast.error(
+          'DraftForge received an invalid consent response. Reload and try again.',
+        );
+        return;
+      }
+      const code = connectionErrorCode(error);
+      toast.error(
+        code
+          ? connectionErrorMessage(code)
+          : (extractApiError(error) ??
+              'Could not request destination consent.'),
+      );
+    },
   });
 }

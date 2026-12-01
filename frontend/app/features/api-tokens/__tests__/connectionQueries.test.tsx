@@ -2,15 +2,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { apiTokenKeys } from '~/features/org-features';
 import { makeOrgFeatureAccess } from '~/features/org-features/__tests__/makeOrgFeatureAccess';
 import {
   archiveConnection,
   createConnection,
   getConnection,
+  getConnectionRun,
   issueConnectionKey,
   listConnections,
+  requestDestinationConsent,
   revokeConnectionKey,
   updateConnection,
 } from '../connectionApi';
@@ -20,9 +24,11 @@ import {
   useArchiveConnection,
   useConnection,
   useConnectionQueryHygiene,
+  useConnectionRun,
   useConnections,
   useCreateConnection,
   useIssueConnectionKey,
+  useRequestDestinationConsent,
   useRevokeConnectionKey,
   useUpdateConnection,
 } from '../connectionQueries';
@@ -32,7 +38,10 @@ import {
   apiConnection,
   browserStorageText,
   clearBrowserStorage,
+  connectionRun,
 } from './connectionFixtures';
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 vi.mock('../connectionApi', () => ({
   archiveConnection: vi.fn(),
@@ -44,7 +53,13 @@ vi.mock('../connectionApi', () => ({
   listConnectionRuns: vi.fn(),
   listConnections: vi.fn(),
   revokeConnectionKey: vi.fn(),
+  requestDestinationConsent: vi.fn(),
   updateConnection: vi.fn(),
+}));
+
+vi.mock('~/store/userStore', () => ({
+  useUserStore: (select: (state: unknown) => unknown) =>
+    select({ currentUser: { pk: 9 } }),
 }));
 
 const ORG = 4;
@@ -81,7 +96,8 @@ function cacheText(client: QueryClient): string {
 }
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.resetAllMocks();
   clearBrowserStorage();
 });
 
@@ -300,5 +316,203 @@ describe('useConnectionQueryHygiene', () => {
     );
     rerender({ org: ORG + 1 });
     expect(client.getQueryData(connectionKeys.list(ORG, 9))).toBeUndefined();
+  });
+});
+
+function pendingConnection(expiresIn = 15000) {
+  const row = apiConnection();
+  row.destination_consent.capabilities.mmr_pull.state = 'pending';
+  row.destination_consent.challenge = {
+    state: 'delivered',
+    capabilities: ['mmr_pull'],
+    sent_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + expiresIn).toISOString(),
+    next_allowed_at: null,
+    delivery_reason: null,
+  };
+  return row;
+}
+
+async function tick(ms: number) {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+describe('destination consent mutation', () => {
+  it('reports fixed refusal copy instead of raw server detail and leaves the cache unchanged', async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(connectionKeys.detail(ORG, 9, 12), apiConnection());
+    vi.mocked(requestDestinationConsent).mockRejectedValue({
+      response: {
+        data: {
+          code: 'consent_origin_limited',
+          detail: 'server-internal-text',
+        },
+      },
+    });
+    const { result } = renderHook(() => useRequestDestinationConsent(ORG, 12), {
+      wrapper,
+    });
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          config_version: 1,
+          capabilities: ['mmr_pull'],
+        }),
+      ).rejects.toBeDefined();
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('destination'),
+    );
+    expect(JSON.stringify(vi.mocked(toast.error).mock.calls)).not.toContain(
+      'server-internal-text',
+    );
+    expect(client.getQueryData(connectionKeys.detail(ORG, 9, 12))).toEqual(
+      apiConnection(),
+    );
+  });
+
+  it('retains contract failures as ZodError and never caches their payload', async () => {
+    const { client, wrapper } = setup();
+    const err = new ZodError([]);
+    vi.mocked(requestDestinationConsent).mockRejectedValue(err);
+    const { result } = renderHook(() => useRequestDestinationConsent(ORG, 12), {
+      wrapper,
+    });
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          config_version: 1,
+          capabilities: ['mmr_pull'],
+        }),
+      ).rejects.toBe(err);
+    });
+    expect(
+      client.getQueryData(connectionKeys.detail(ORG, 9, 12)),
+    ).toBeUndefined();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('response'),
+    );
+  });
+
+  it('updates viewer detail and only the matching list row', async () => {
+    const { client, wrapper } = setup();
+    const other = apiConnection({ id: 13 });
+    const pending = pendingConnection();
+    client.setQueryData(connectionKeys.list(ORG, 9), [apiConnection(), other]);
+    client.setQueryData(connectionKeys.list(ORG, 10), [apiConnection()]);
+    vi.mocked(requestDestinationConsent).mockResolvedValue(pending);
+    const { result } = renderHook(() => useRequestDestinationConsent(ORG, 12), {
+      wrapper,
+    });
+    const body = {
+      config_version: 1,
+      capabilities: ['mmr_pull'] as ['mmr_pull'],
+    };
+    await act(() => result.current.mutateAsync(body));
+    expect(requestDestinationConsent).toHaveBeenCalledWith(ORG, 12, body);
+    expect(client.getQueryData(connectionKeys.detail(ORG, 9, 12))).toEqual(
+      pending,
+    );
+    expect(client.getQueryData(connectionKeys.list(ORG, 9))).toEqual([
+      pending,
+      other,
+    ]);
+    expect(client.getQueryData(connectionKeys.list(ORG, 10))).toEqual([
+      apiConnection(),
+    ]);
+  });
+});
+
+describe('bounded consent polling', () => {
+  it('polls mounted pending detail every five seconds, then stops exactly at expiry', async () => {
+    vi.useFakeTimers();
+    vi.mocked(getConnection).mockResolvedValue(pendingConnection());
+    const { wrapper } = setup();
+    const { unmount } = renderHook(() => useConnection(ORG, access, 12), {
+      wrapper,
+    });
+    await tick(0);
+    expect(getConnection).toHaveBeenCalledTimes(1);
+    await tick(4999);
+    expect(getConnection).toHaveBeenCalledTimes(1);
+    await tick(1);
+    expect(getConnection).toHaveBeenCalledTimes(2);
+    await tick(5000);
+    expect(getConnection).toHaveBeenCalledTimes(3);
+    await tick(20000);
+    expect(getConnection).toHaveBeenCalledTimes(3);
+    unmount();
+  });
+
+  it.each(['granted', 'revoked'] as const)(
+    'stops after %s is observed',
+    async (state) => {
+      vi.useFakeTimers();
+      const finished = pendingConnection();
+      finished.destination_consent.capabilities.mmr_pull.state = state;
+      finished.destination_consent.capabilities.mmr_pull.reason =
+        state === 'revoked' ? 'withdrawn' : null;
+      finished.destination_consent.challenge = null;
+      vi.mocked(getConnection)
+        .mockResolvedValueOnce(pendingConnection())
+        .mockResolvedValue(finished);
+      const { wrapper } = setup();
+      const { unmount } = renderHook(() => useConnection(ORG, access, 12), {
+        wrapper,
+      });
+      await tick(0);
+      await tick(5000);
+      expect(getConnection).toHaveBeenCalledTimes(2);
+      await tick(20000);
+      expect(getConnection).toHaveBeenCalledTimes(2);
+      unmount();
+    },
+  );
+
+  it.each(['expired', 'missing', 'missing_expiry', 'terminal'] as const)(
+    'does not poll a %s challenge',
+    async (kind) => {
+      vi.useFakeTimers();
+      const row = pendingConnection(kind === 'expired' ? 0 : 15000);
+      if (kind === 'missing') row.destination_consent.challenge = null;
+      if (kind === 'missing_expiry')
+        row.destination_consent.challenge!.expires_at = null;
+      if (kind === 'terminal')
+        row.destination_consent.challenge!.state = 'exhausted';
+      vi.mocked(getConnection).mockResolvedValue(row);
+      const { wrapper } = setup();
+      const { unmount } = renderHook(() => useConnection(ORG, access, 12), {
+        wrapper,
+      });
+      await tick(0);
+      await tick(20000);
+      expect(getConnection).toHaveBeenCalledTimes(1);
+      unmount();
+    },
+  );
+
+  it('stops when unmounted or disabled but keeps independent active-run polling', async () => {
+    vi.useFakeTimers();
+    vi.mocked(getConnection).mockResolvedValue(pendingConnection(5000));
+    vi.mocked(getConnectionRun).mockResolvedValue(
+      connectionRun({ state: 'running' }),
+    );
+    const { wrapper } = setup();
+    const detail = renderHook(
+      ({ enabled }) => useConnection(ORG, access, 12, enabled),
+      { wrapper, initialProps: { enabled: true } },
+    );
+    const run = renderHook(() => useConnectionRun(ORG, access, 12, 'run-1'), {
+      wrapper,
+    });
+    await tick(0);
+    detail.rerender({ enabled: false });
+    await tick(10000);
+    expect(getConnection).toHaveBeenCalledTimes(1);
+    expect(getConnectionRun).toHaveBeenCalledTimes(6);
+    detail.unmount();
+    run.unmount();
+    await tick(10000);
+    expect(getConnectionRun).toHaveBeenCalledTimes(6);
   });
 });

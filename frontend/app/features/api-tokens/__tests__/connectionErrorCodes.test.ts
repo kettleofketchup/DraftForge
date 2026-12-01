@@ -1,7 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CONNECTION_ERROR_MESSAGES } from '../connectionSchemas';
+import {
+  CONNECTION_ERROR_MESSAGES,
+  connectionErrorMessage,
+  consentChallengeMessage,
+  consentReasonMessage,
+} from '../connectionSchemas';
 
 const backendOrg = fileURLToPath(
   new URL('../../../../../backend/org/', import.meta.url),
@@ -68,4 +73,76 @@ describe('CONNECTION_ERROR_MESSAGES', () => {
     expect(found.size).toBeGreaterThan(40);
     expect(missing).toEqual([]);
   });
+});
+
+describe('consent fixed codes', () => {
+  it.each([
+    'destination_consent_required',
+    'consent_requires_connection_key',
+    'consent_cooldown',
+    'consent_daily_limit',
+    'consent_origin_limited',
+    'consent_origin_suppressed',
+    'consent_origin_blocked',
+    'consent_renewal_invalid',
+    'consent_challenge_invalid',
+    'consent_challenge_stale',
+    'consent_challenge_exhausted',
+    'consent_challenge_expired',
+    'consent_challenge_inflight',
+    'capability_not_requested',
+    'duplicate_capability',
+    'invalid_version',
+    'invalid_challenge_outcome',
+  ])('renders human copy for %s instead of a raw backend code', (code) => {
+    expect(CONNECTION_ERROR_MESSAGES[code]).toBeTruthy();
+    expect(connectionErrorMessage(code)).not.toContain(code);
+    expect(connectionErrorMessage(code)).not.toContain('Request refused');
+  });
+});
+
+describe('consent state copy', () => {
+  it.each([
+    ['origin_changed', 'destination address changed'],
+    ['credential_changed', 'credential changed'],
+    ['key_rotated', 'rotated'],
+    ['key_revoked', 'revoked'],
+    ['expired', 'expired'],
+    ['origin_blocked', 'blocked'],
+    ['adoption_changed', 'adopted'],
+    ['deployment_origin_changed', 'deployment'],
+    ['withdrawn', 'withdrew'],
+    ['superseded', 'newer consent'],
+  ] as const)(
+    'describes the %s revocation reason for consent, not deliveries',
+    (code, text) => {
+      expect(consentReasonMessage(code)).toContain(text);
+      expect(consentReasonMessage(code)).not.toMatch(/[a-z]+_[a-z_]+/);
+    },
+  );
+
+  it.each([
+    ['queued', null, 'waiting to send'],
+    ['sending', null, 'being sent'],
+    ['delivered', null, 'waiting for the destination'],
+    ['undelivered', null, 'could not be delivered'],
+    ['unknown_connection', null, 'does not recognize'],
+    ['opted_out', null, 'opted out'],
+    ['consumed', null, 'answered'],
+    ['expired', null, 'expired'],
+    ['expired', 'not_sent', 'before it could be sent'],
+    ['expired', 'rejected', 'rejected'],
+    ['exhausted', null, 'attempt limit'],
+  ] as const)('describes challenge %s (%s)', (state, reason, text) => {
+    expect(consentChallengeMessage(state, reason)).toContain(text);
+  });
+
+  it.each(['raw_server_text', '__proto__', 'constructor'])(
+    'falls back to fixed state copy for unknown reason %s',
+    (reason) => {
+      expect(consentChallengeMessage('undelivered', reason)).toBe(
+        'The challenge could not be delivered to the destination.',
+      );
+    },
+  );
 });

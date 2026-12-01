@@ -13,7 +13,11 @@ import {
   pushFormValues,
   pushIssues,
 } from './connectionSyncSchemas';
-import { ConsentStateSchema } from './destinationConsent.generated';
+import {
+  ConsentStateSchema,
+  type CapabilityConsentState,
+  type ConsentChallengeState,
+} from './destinationConsent.generated';
 import {
   ApiUserRefSchema,
   OPERATION_LABELS,
@@ -21,7 +25,14 @@ import {
   operationLabel,
   type TokenFeature,
 } from './schemas';
-export { ConsentStateSchema } from './destinationConsent.generated';
+export {
+  ConsentChallengeRequestSchema,
+  ConsentStateSchema,
+  type CapabilityConsentState,
+  type ConsentChallengeRequest,
+  type ConsentChallengeState,
+  type ConsentState,
+} from './destinationConsent.generated';
 
 // Hand-written from backend/org/api_connections/types.py (ConnectionConfig).
 export const CONNECTION_OPERATION_VALUES = [
@@ -572,6 +583,64 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
   dispatch_error: 'An internal error stopped the send.',
   account_deleted: 'The member deleted their account.',
 };
+
+export type ConsentReason = NonNullable<CapabilityConsentState['reason']>;
+export type ConsentChallengeStateName = ConsentChallengeState['state'];
+
+const CONSENT_REASON_MESSAGES: Record<ConsentReason, string> = {
+  origin_changed: 'The destination address changed, so its consent ended.',
+  credential_changed:
+    'The outbound credential changed, so the destination must consent again.',
+  key_rotated:
+    'The connection key was rotated, so the destination must consent again.',
+  key_revoked:
+    'The connection key was revoked, so the destination must consent again.',
+  expired: 'The consent expired. Request a new challenge to renew it.',
+  origin_blocked: 'An operator blocked this destination.',
+  adoption_changed:
+    'This connection is no longer the adopted promotion connection.',
+  deployment_origin_changed:
+    'The deployment promotion address changed, so the attestation ended.',
+  withdrawn: 'The destination withdrew its consent.',
+  superseded: 'A newer consent replaced this one.',
+};
+
+export function consentReasonMessage(reason: ConsentReason): string {
+  return CONSENT_REASON_MESSAGES[reason];
+}
+
+const CONSENT_CHALLENGE_MESSAGES: Record<ConsentChallengeStateName, string> = {
+  queued: 'The challenge is waiting to send.',
+  sending: 'The challenge is being sent to the destination.',
+  delivered:
+    'The challenge was delivered. DraftForge is waiting for the destination to answer.',
+  undelivered: 'The challenge could not be delivered to the destination.',
+  unknown_connection:
+    'The destination does not recognize this connection reference.',
+  opted_out: 'The destination opted out of consent challenges from DraftForge.',
+  consumed: 'The destination answered the challenge.',
+  expired: 'The challenge expired before the destination answered.',
+  exhausted: 'The challenge reached its attempt limit.',
+};
+
+type ConsentDeliveryReason = 'not_sent' | 'rejected';
+
+const CONSENT_DELIVERY_REASON_MESSAGES: Record<ConsentDeliveryReason, string> =
+  {
+    not_sent: 'The challenge expired before it could be sent.',
+    rejected: 'The destination rejected the challenge.',
+  };
+
+/** Fixed challenge copy; an unknown delivery reason falls back to the state. */
+export function consentChallengeMessage(
+  state: ConsentChallengeStateName,
+  deliveryReason: string | null,
+): string {
+  if (deliveryReason === 'not_sent' || deliveryReason === 'rejected') {
+    return CONSENT_DELIVERY_REASON_MESSAGES[deliveryReason];
+  }
+  return CONSENT_CHALLENGE_MESSAGES[state];
+}
 
 export function connectionErrorCode(err: unknown): string | undefined {
   const data = (err as { response?: { data?: unknown } })?.response?.data;

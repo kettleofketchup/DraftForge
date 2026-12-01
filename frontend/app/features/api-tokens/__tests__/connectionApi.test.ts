@@ -21,6 +21,7 @@ import {
   listConnectionDeliveries,
   listConnectionRuns,
   listConnections,
+  requestDestinationConsent,
   revokeConnectionKey,
   updateConnection,
 } from '../connectionApi';
@@ -202,5 +203,38 @@ describe('connection api', () => {
       '/organizations/7/api-connections/12/deliveries/',
       { params: { state: 'paused' }, signal: undefined },
     );
+  });
+});
+
+describe('destination consent api', () => {
+  const body = {
+    config_version: 7,
+    capabilities: ['mmr_pull', 'promotion_push'] as const,
+  };
+
+  it('posts the current version and capabilities and returns parsed detail', async () => {
+    post.mockResolvedValue({ data: apiConnectionWire() });
+    await expect(
+      requestDestinationConsent(7, 12, {
+        ...body,
+        capabilities: [...body.capabilities],
+      }),
+    ).resolves.toEqual(apiConnection());
+    expect(post).toHaveBeenCalledWith(
+      '/organizations/7/api-connections/12/consent-challenge/',
+      body,
+    );
+  });
+
+  it('rejects malformed consent rather than caching an unchecked detail', async () => {
+    post.mockResolvedValue({
+      data: { ...apiConnectionWire(), destination_consent: {} },
+    });
+    await expect(
+      requestDestinationConsent(7, 12, {
+        ...body,
+        capabilities: [...body.capabilities],
+      }),
+    ).rejects.toBeInstanceOf(ZodError);
   });
 });
