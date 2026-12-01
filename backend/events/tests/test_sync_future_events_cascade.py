@@ -7,7 +7,7 @@ from django.utils import timezone as tz
 
 from events.constants import SignupOpenMode, StaffReasonPolicy
 from events.models import Event, EventRepeater
-from events.services import sync_future_events
+from events.repeater import sync_future_events
 from events.tests.test_discord_tasks import _DiscordTaskTestCase
 
 

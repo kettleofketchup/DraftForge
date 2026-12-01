@@ -7,8 +7,8 @@ import requests
 from django.conf import settings
 
 from app.internal_client.transport import InternalAPIUnavailable
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from discordbot.http_evidence import discord_error_code, response_json
 from discordbot.internal_client.live_messages import claim_edit, finish_edit
 from discordbot.schemas import LiveEditClaim, LiveEditFinish, LiveEditScan

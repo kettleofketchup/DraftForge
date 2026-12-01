@@ -23,7 +23,7 @@ from draft.serializers.team import DraftRoundSerializer
 from draft.services.hero_state import herodraft_state_queryset
 from events.eligibility import UNMET_LABELS, Unmet, unmet_codes
 from events.models import Event
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequired,

@@ -121,7 +121,7 @@ class DiscordDMModelTests(TestCase):
             DiscordEventDM.objects.create(
                 discord_event=discord_event,
                 org_user=org_user,
-                dm_type=DMType.PROFILE_UPDATE,
+                dm_type=DMType.SIGNUP_REMINDER,
                 ledger_entry=row,
             )
         event_dm.delete()

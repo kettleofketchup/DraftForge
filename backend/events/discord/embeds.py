@@ -15,9 +15,9 @@ from app.constants import LOGO_URL
 from app.internal_client import get_event_signups
 from app.models import GameType
 from discordbot.payloads import V2_FLAG
-from events.admission import self_serve_offered
 from events.constants import SEAT_HOLDING_STATUSES, EventState
 from events.discord.components import build_announcement_components
+from events.signups.admission import self_serve_offered
 from telemetry.logging import get_logger
 
 if TYPE_CHECKING:

@@ -17,16 +17,12 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.ledger import SignupActor, record_signup_change, snapshot
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.overrides import REASON_MAX_LENGTH
 from events.schemas import SignupSnapshot
-from events.services import (
-    RESTORE_OVER_CAPACITY_MESSAGE,
-    VOID_NO_HISTORY_MESSAGE,
-    cancel_signup,
-    process_rsvp,
-)
+from events.signups.ledger import SignupActor, record_signup_change, snapshot
+from events.signups.lifecycle import cancel_signup, process_rsvp
+from events.signups.overrides import REASON_MAX_LENGTH
+from events.signups.void import RESTORE_OVER_CAPACITY_MESSAGE, VOID_NO_HISTORY_MESSAGE
 from events.tests.base import EventTestCase
 from org.models import Organization
 from org.settings_constants import StaffOverridePolicy
@@ -98,7 +94,7 @@ class _VoidApiFixtures(EventTestCase):
         return signup, self._withdraw(signup)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class VoidWithdrawalApiTests(_VoidApiFixtures):
     def test_member_gets_403(self, _notify: Any) -> None:
         signup, _withdrew = self._withdrawn()
@@ -231,7 +227,7 @@ class VoidWithdrawalApiTests(_VoidApiFixtures):
         self.assertEqual(entry.reason, "mistaken")
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class ReinstateDelegationApiTests(_VoidApiFixtures):
     def _actions(self, signup: EventSignup) -> list[str]:
         return list(
@@ -240,7 +236,7 @@ class ReinstateDelegationApiTests(_VoidApiFixtures):
             .values_list("action", flat=True)
         )
 
-    def test_staff_reinstate_with_history_voids(self, _notify: Any) -> None:
+    def test_staff_reinstate_with_history_restores_place(self, _notify: Any) -> None:
         signup, withdrew = self._withdrawn()
 
         response = self._post(
@@ -250,7 +246,9 @@ class ReinstateDelegationApiTests(_VoidApiFixtures):
         self.assertEqual(response.status_code, 200, response.content)
         snap = SignupSnapshot.model_validate(withdrew.before)
         self.assertEqual(response.data["status"], snap.status)
-        [entry] = self._void_entries(signup)
+        self.assertEqual(self._void_entries(signup), [])
+        entry = SignupLedgerEntry.objects.filter(signup=signup).latest("pk")
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
         self.assertEqual(entry.caused_by_id, withdrew.pk)
         self.assertEqual(self._row(signup).line_seq, snap.line_seq)
 
@@ -332,7 +330,7 @@ class ReinstateDelegationApiTests(_VoidApiFixtures):
         self.assertEqual(self._actions(signup)[-1], SignupAction.REINSTATED)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class CanVoidWithdrawalFieldTests(_VoidApiFixtures):
     def _list(self, event: Event, *, as_user: CustomUser) -> dict[int, bool]:
         self.client.force_authenticate(as_user)

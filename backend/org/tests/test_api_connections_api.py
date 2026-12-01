@@ -175,6 +175,40 @@ class ConnectionApiTests(ApiTokenBase):
             self.assertNotIn("outbound_credential_ciphertext", fields)
             self.assertNotIn("secret_hash", fields)
 
+    @override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
+    def test_outbound_principal_names_the_authority_for_each_auth_mode(
+        self,
+    ) -> None:
+        row = self.create()
+        self.assertIsNone(row["outbound_principal"])
+        url = f"{self.url}{row['id']}/"
+        enabled = self.client.patch(
+            url,
+            {
+                "config_version": 1,
+                "outbound_base_url": "https://ratings.example",
+                "mmr_pull_enabled": True,
+            },
+            format="json",
+        )
+        self.assertEqual(enabled.status_code, 200, enabled.data)
+        expected = {"pk": self.admin.pk, "username": self.admin.username}
+        self.assertEqual(enabled.data["outbound_principal"], expected)
+        credentialed = self.client.patch(
+            url,
+            {
+                "config_version": enabled.data["config_version"],
+                "outbound_auth": "bearer",
+                "outbound_credential": "synthetic-write-only-secret",
+            },
+            format="json",
+        )
+        self.assertEqual(credentialed.status_code, 200, credentialed.data)
+        self.assertIsNone(credentialed.data["outbound_authorizer"])
+        self.assertEqual(credentialed.data["outbound_principal"], expected)
+        listed = self.client.get(self.url).data
+        self.assertEqual(listed[0]["outbound_principal"], expected)
+
     def test_locked_features_allow_read_disable_revoke_not_add_issue_enable(
         self,
     ) -> None:
@@ -219,9 +253,8 @@ class ConnectionApiTests(ApiTokenBase):
                 403,
             )
 
-    def test_unimplemented_directions_and_routes_fail_closed(self) -> None:
+    def test_incomplete_directions_and_run_routes_fail_closed(self) -> None:
         for direction in (
-            "mmr_push_enabled",
             "mmr_pull_enabled",
             "promotion_push_enabled",
         ):
@@ -232,13 +265,12 @@ class ConnectionApiTests(ApiTokenBase):
                 400,
             )
         row = self.create()
-        for action in ("test", "pull", "promotion/resume"):
-            self.assertEqual(
-                self.client.post(
-                    f"{self.url}{row['id']}/{action}/", {}, format="json"
-                ).status_code,
-                404,
-            )
+        pull = self.client.post(f"{self.url}{row['id']}/pull/", {}, format="json")
+        self.assertEqual(pull.status_code, 403)
+        test = self.client.post(
+            f"{self.url}{row['id']}/test/", {"direction": "mmr_pull"}, format="json"
+        )
+        self.assertEqual((test.status_code, test.data["code"]), (400, "invalid_url"))
 
     def test_owner_destroy_org_with_migrated_keys(self) -> None:
         self.org.owner = self.admin
@@ -324,6 +356,10 @@ class ConnectionApiTests(ApiTokenBase):
         self.assertEqual(response.data["code"], "rate_limited")
 
     def test_exhausted_budget_allows_only_fail_safe_actions(self) -> None:
+        now = timezone.now().replace(second=59, microsecond=0)
+        self.enterContext(
+            patch("org.api_connections.views.timezone.now", return_value=now)
+        )
         issued = issue_token(self.org, self.admin, "Emergency")
         url = f"{self.url}{issued.token.connection_id}/"
         for _ in range(30):

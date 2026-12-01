@@ -2,7 +2,7 @@
 
 `backend/app` started as the only Django app and now holds the user model and shared infrastructure. We are splitting it into domain apps one slice per PR, models included. Each PR moves one slice, and `app/` only ever gets smaller.
 
-The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. This page is the recipe they followed, written so later slices can repeat it step by step.
+The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. The eighth moved the raw Redis client registry and key-prefix helper into the `common` utility package, with no models or migrations (see [Utility-only extractions](#utility-only-extractions)). This page is the recipe they followed, written so later slices can repeat it step by step.
 
 !!! note "Migrations squashed in 0.24.0"
     Every migration up to release 0.24.0 was squashed into one or two initial migrations per app. The move, retarget and relabel migrations and the move-migration tests named below are gone from the tree; read them at tag 0.24.0. The rollback steps that name those migrations only apply to a 0.24.0 checkout.
@@ -20,6 +20,8 @@ Planned slices, in order:
 | User, 6a (done: account, display-name, Steam/Discord identity and social-auth pipeline modules, serializers, payload cache, views, SSR, search, avatar and internal endpoints, tasks, internal client, management commands, `is_site_admin`) | `app`, `org` | `user` |
 | User, 6b (done: `PositionsModel`, `ProfileClaimRequest`) | `app` | `user` |
 | Jokes (done: removed, not moved; the tangoes counter had no reachable UI) | `app` | — |
+| Raw Redis primitives, slice 8 (complete: `redis_client`, `redis_keys`) | `app` | `common` (utility package) |
+| Shared WebSocket infrastructure, slice 8 follow-up (`channel_layers`, `consumer_db`, dedicated isolation regressions) | `app` | `common` (utility package) |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
@@ -27,7 +29,7 @@ After the user slice and the `Joke` removal, `app/models.py` holds only `CustomU
 
 ## Rules for every slice
 
-- No DDL. Models move with state-only migrations (`SeparateDatabaseAndState`) and keep their table names through `Meta.db_table`.
+- No DDL. Models move with state-only migrations (`SeparateDatabaseAndState`) and keep their table names through `Meta.db_table`. This applies when models move; a slice with no models adds no migrations at all, empty ones included.
 - No behaviour change. Public HTTP and WebSocket paths, URL `name=`s, Redis keys, channel groups, message `type`s and log `system=`/`subsystem=` values stay the same.
 - No re-export shims in the source app. Every importer is rewritten to the new location.
 - The guard in `backend/tests/test_app_boundaries.py` gets one new `MovedSlice` entry per slice.
@@ -363,7 +365,7 @@ To roll back the joke removal, run `python manage.py migrate app 0117` before de
 - **Cross-app data migrations need an explicit edge.** Any other app's migration that calls `apps.get_model("<source_app>", "<Moved>")` must be an ancestor of the source app's move migration. `events/0024` read `app.DraftOptions`, so `app/0109` depends on it; without that edge a fresh `migrate` can fail with `LookupError`. The guard's ancestry check (`move_migration`) now enforces this for every slice.
 - **Class-definition-time uses in the source app stay until their consumer moves.** A choices enum such as `DraftStyles`, or a serializer class attribute such as `TournamentSerializer.draft`, cannot be fixed by moving the dependency. Leave it, and record the edge as a back-edge with a reason.
 - **Method-body uses of a moved model inside a source-app model** resolve it with `self._meta.get_field("<fk>").related_model`, with a `TYPE_CHECKING` import for the annotation (`Tournament.get_draft_options`). The guard pins that import as `type_only`.
-- **Shared infrastructure moves with the slice that owns it.** Split off the parts other domains still need first: `consumer_db` went to `app/consumer_db.py` so `TournamentConsumer` and both draft consumers share one executor. Keep a module's name when many patch strings depend on it (`draft/tasks/draft_tick.py`).
+- **Shared infrastructure moves with the slice that owns it.** Split off the parts other domains still need first: `consumer_db` now lives in `common/consumer_db.py` so `TournamentConsumer` and both draft consumers share one executor. Keep a module's name when many patch strings depend on it (`draft/tasks/draft_tick.py`).
 - **Keep DRF router registrations in `backend/urls.py`**, importing the viewsets from the new app, so the API root listing does not change.
 - **Logger-level overrides follow the code.** The INFO overrides in `backend/settings.py` name module loggers. When code moves, add the new logger names, and keep an old one only if that module still logs. Otherwise those INFO lines are dropped whenever `LOG_LEVEL` is above INFO, and no test notices because the test env runs at DEBUG.
 - **Tournament code that reads draft tables keeps its back-edges.** The slice 1 note expected the `app/draft_state.py` and `app/views_main.py` entries to disappear. They did not: the tournament prefetch plan (now `app/tournament_state.py`) and the `views_main` cache dependencies are tournament code that legitimately reads draft tables. They go when the tournament slice moves.
@@ -443,3 +445,62 @@ To roll back the joke removal, run `python manage.py migrate app 0117` before de
 - **App lists follow migration directories, not worker registration.** `scripts/slot_tests/test_app_lists.py` builds its expected list from every app with a `migrations/` package, web-only apps such as `bracket` included.
 - **New tests belong outside a retired module's home.** Add methods to a moved test class or create a separate module; new top-level definitions in the exact home of a retired module fail the retired-def guard.
 - **A short-lived move can be undone before it ships.** The `joke` app (#986) merged but was never in a release, so this PR deleted `joke/0001` and `app/0118_move_joke_to_joke` instead of adding a delete migration to an otherwise empty app. `app/0118_delete_joke` also removes their `django_migrations` rows and the `(joke, joke)` ContentType on databases that applied them. Only do this when no release tag contains the migrations.
+
+## Utility-only extractions
+
+Slice 8 moved `app/redis_client.py` and `app/redis_keys.py` to `backend/common/`. `common` is a plain utility package, not an installed Django app: it has no `AppConfig`, models, migrations or admin, and it is in neither `INSTALLED_APPS` nor `MODEL_APPS`. Use this variant when the slice is shared infrastructure with no models. Slices that move models keep the full recipe above, state-only migrations and ContentType relabel included.
+
+**What stays the same as a model slice.**
+
+- `git mv` the modules so history follows. No re-export shims: every importer is rewritten to the new path at the use site, and patch targets keep naming the module where the code under test looks the name up (`mock.patch.object(activity_intent, "redis_client", ...)` did not change).
+- A dedicated test module moves with its code (`app/tests/test_redis_client.py` became `common/tests/test_redis_client.py`). A mixed test module stays where it is and only has its imports retargeted: `app/tests/test_redis_namespace.py` also covers settings reload, cache boot, Celery, draft coordination and Discord behaviour, so it stays in `app`.
+- Public paths, Redis keys, channel groups, task names and logging taxonomy do not change.
+
+**What differs.**
+
+- No migrations, empty or otherwise, no `max_migration.txt` edits, no `CACHEOPS` changes and no `just` app-list or labeler-registration changes. `manage.py migrate --plan` is unchanged by the slice.
+- `common/__init__.py` stays empty, so importing one helper never pulls in another.
+- Each helper has its own dependency policy, not a package-wide allowance. The raw Redis helpers allow only `redis` and `django`, enforced by the unchanged `common/tests/test_redis_ownership.py`. The WebSocket policies below are separate; they do not widen the Redis policy. Each collector checks nested and relative imports too.
+
+**The moved contracts.**
+
+- `common.redis_client.get_redis_client(db: int = 2) -> redis.Redis` keeps one lazily created client per database in a process-local registry: host `settings.REDIS_HOST` (default `localhost`), port 6379, `decode_responses=True`, two-second socket and connect timeouts.
+- `common.redis_client.set_client_for_tests(client, db=2)` installs a stand-in client for `db`; `None` drops it so the next call reconnects. Other databases are untouched.
+- `common.redis_keys.namespaced_key(key: str) -> str` returns `REDIS_KEY_SCOPE + REDIS_KEY_NAMESPACE + key`, read from settings on every call. Both default to empty, so production keys keep their names.
+
+`common/tests/test_redis_ownership.py` also checks that every consumer module binds the same factory and key function objects, so tests that install a client through `set_client_for_tests` reach all consumers.
+
+
+### Shared WebSocket infrastructure follow-up
+
+The slice 8 follow-up moves the helpers whole to `common/channel_layers.py` and `common/consumer_db.py`, with every importer rewritten and no compatibility shims. The complete dedicated regression module moves to `common/tests/test_consumer_db_isolation.py`, including its isolation, contention, executor, connection-cleanup, draft-ordering and channel-lock scenarios. Extraction-specific assertions live separately in `common/tests/test_websocket_ownership.py`, so they do not add definitions to the retired module's exact home.
+
+The preserved contracts are:
+
+- `common.consumer_db.consumer_db` binds both draft consumers and the tournament consumer to one module-level `ThreadPoolExecutor`: `CONSUMER_DB_THREADS = 16`, thread prefix `ws-db`, `thread_sensitive=False`. Independently decorated callables share that executor for the process lifetime; calls do not shut it down or replace it. Channels still closes old database connections before and after each synchronous call on its worker thread.
+- `common.channel_layers.CancelSafeChannelLock` undoes waiter accounting on `BaseException`, including cancellation. `PerLoopChannelLock` keeps clean locks in a `WeakKeyDictionary` keyed by running event loop, so a cached layer does not reuse locks from a closed loop. `LoopSafeRedisChannelLayer` delegates construction upstream and replaces only `receive_clean_locks`.
+- Domain write locks and shielded completion ordering remain owned by `draft`, not `common`. WebSocket paths (including `/api/herodraft/<id>/`, `/api/draft/<id>/` and `/api/tournament/<id>/`), Redis keys, groups, payloads, timestamps and logging stay unchanged.
+- The Redis `CHANNEL_LAYERS` backend string becomes `common.channel_layers.LoopSafeRedisChannelLayer`. Hosts still use `REDIS_HOST` on port 6379, tests retain the `asgi:{REDIS_KEY_NAMESPACE}` prefix, and `DISABLE_CACHE` still selects `channels.layers.InMemoryChannelLayer` without Redis configuration. Ownership tests resolve and construct both effective settings branches in fresh processes.
+
+`common/tests/test_websocket_ownership.py` allows exactly `asyncio`, `weakref`, `typing` and `channels_redis` as import roots for the layer helper, and exactly `collections`, `concurrent` and `channels` for the executor helper. Neither helper may import a project domain or the other helper. The tests also pin canonical consumer bindings, shared executor identity and continued usability, and the empty `common/__init__.py`.
+
+#### Verification for WebSocket utility moves
+
+Verify the configured channel-layer backend through effective settings, not just direct construction. Exercise both Redis and cache-disabled in-memory branches. Pin executor identity across independent decorated wrappers, its worker count and continued usability without resetting or shutting down the process-wide pool in tests.
+
+Run the existing connection-cleanup, cancellation, per-loop lock and consumer-ordering regressions after the move. Check old dotted import paths, including settings strings and patch targets, after integrating main. This utility-only move adds no migrations; a populated-database backup should have an empty migration plan and retain its data when migrated.
+
+### Guard fields for utility targets
+
+The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cached_labels` and `move_migration=None`. Two guard features exist for this kind of slice:
+
+- **`PACKAGE_ONLY_TARGETS`** (currently `{"common"}`) lists targets that are plain packages. `find_registration_violations` lets them stay out of `MODEL_APPS` and `INSTALLED_APPS`, but rejects one that is registered, is not importable, or has model labels, cache labels or a move migration. Any other target, model-less or not, must still be registered in `MODEL_APPS` (or be in `WEB_ONLY_APPS`). Add a package here only when it really has no models.
+- **`back_edge_modules`** scopes back-edge accounting to the moved modules. The default, `None`, keeps the package-wide rule used by every domain slice: any import from the target app in the source app is a back-edge. `RAW_REDIS` sets it to `{"common.redis_client", "common.redis_keys"}`, because `app` already imports unrelated `common` modules such as `common.game`, and a package-wide rule would demand back-edge entries for all of them. Scoped matching resolves `from common import redis_client` and relative imports too.
+
+`WEBSOCKET_INFRA` uses the same package-only registration rule, with empty model/cache labels and `move_migration=None`. Its `back_edge_modules` is exactly `{"common.channel_layers", "common.consumer_db"}`; it does not broaden `RAW_REDIS` or unrelated `common` accounting. The guard records the exact retired homes of both helpers and the whole isolation regression module, including every moved top-level class and function.
+
+### Deploy and rollback
+
+**Deploy.** Ship the new image to every process that imports the helpers: web (Daphne), Celery workers and beat, and the Discord bot. Ship the image and its matching settings together: the configured `common.channel_layers.LoopSafeRedisChannelLayer` path must exist in the running image. Restart importing processes so they load the canonical helpers and create their process-local resources. Nothing to migrate: no schema operation or ContentType relabel belongs to either utility-only extraction. The Redis keys and databases are unchanged, so old and new processes with their own matching settings can run side by side during a rolling restart. Each process builds its Redis client pool on first use and its WebSocket database executor when that module is imported, as before.
+
+**Rollback.** Redeploy the previous image with its matching settings/backend path and restart those processes. No migration to reverse, no database restore and no Redis flush. If the same release also carries unrelated migrations, roll those back by their own procedures; this slice adds nothing to them. `AUTH_USER_MODEL` stays `app.CustomUser`, the `app` and `common` registration is unchanged, and `CACHEOPS` keeps its `app.customuser` profile, so authentication and cached queries are unaffected in either direction.

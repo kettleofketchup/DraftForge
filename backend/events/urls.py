@@ -1,9 +1,9 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from events.signups.views import EventSignupViewSet
 from events.views import (
     EventRepeaterViewSet,
-    EventSignupViewSet,
     EventTeamViewSet,
     EventViewSet,
     OrgEventDefaultsViewSet,

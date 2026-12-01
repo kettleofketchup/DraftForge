@@ -244,6 +244,26 @@ describe('StandingLeaderboard', () => {
     expect(screen.queryByTestId('contributions-empty')).toBeNull();
   });
 
+  it.each([
+    ['members-private', true, 102],
+    ['members-signin', false, null],
+    ['members-only', false, 999],
+  ] as const)(
+    'hides the %s lock icon from assistive tech',
+    (suffix, membersPrivate, viewerPk) => {
+      renderBoard({
+        board: board({ rows: [], rows_visible: false }),
+        membersPrivate,
+        viewerPk,
+      });
+      const icon = screen
+        .getByTestId(`contributions-${suffix}`)
+        .querySelector('svg');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveClass('size-4');
+    },
+  );
+
   it('omits the rank column when rows are hidden', () => {
     renderBoard({
       board: board({ rows: [], rows_visible: false, own_row: row(2, 3) }),

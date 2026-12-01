@@ -119,6 +119,13 @@ test.describe('Org features: promoter flow @cicd', () => {
       await expect(staffPage.getByTestId('promo-candidate-list')).toBeVisible();
       await expect(staffPage.getByText('Loading players...')).toHaveCount(0);
       await expect(
+        staffPage.getByTestId('promo-hide-messaged'),
+      ).toHaveAttribute('aria-checked', 'false');
+      await expect(
+        staffPage.getByTestId(`promo-last-messaged-${recipientPk}`),
+      ).toBeVisible();
+      await staffPage.getByTestId('promo-hide-messaged').click();
+      await expect(
         staffPage.getByTestId(`promo-candidate-row-${recipientPk}`),
       ).toHaveCount(0);
       await staffPage.getByTestId('promo-hide-messaged').click();

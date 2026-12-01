@@ -18,7 +18,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.services import process_rsvp
+from events.signups.lifecycle import process_rsvp
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import Organization, OrgUser

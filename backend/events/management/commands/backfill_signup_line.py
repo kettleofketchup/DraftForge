@@ -5,8 +5,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from app.cache_utils import invalidate_model
-from events.line_backfill import backfill_signup_line
 from events.models import EventSignup
+from events.signups.line_backfill import backfill_signup_line
 
 
 class Command(BaseCommand):

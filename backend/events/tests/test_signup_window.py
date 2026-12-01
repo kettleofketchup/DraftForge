@@ -7,8 +7,8 @@ from django.utils import timezone
 from app.models import CustomUser
 from events.constants import EventState
 from events.models import Event
-from events.services import process_rsvp
-from events.signup_window import user_signups_open_tournament_ids
+from events.signups.lifecycle import process_rsvp
+from events.signups.window import user_signups_open_tournament_ids
 from events.tests.actors import SYSTEM
 from league.models import League
 from org.models import Organization

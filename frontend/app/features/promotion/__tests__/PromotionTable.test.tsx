@@ -97,6 +97,27 @@ function rowIds(prefix = 'promo-candidate'): string[] {
 }
 
 describe('PromotionTable', () => {
+  it('safely constructs All activity columns without borrowing a Discord join date', () => {
+    renderTable({
+      source: 'all',
+      rows: [
+        {
+          ...ana,
+          last_active_at: '2026-11-22T10:00:00Z',
+          discord_joined_at: '2026-11-22T10:00:00Z',
+        },
+      ],
+    });
+    expect(screen.getByTestId('data-table-sort-activity')).toHaveTextContent(
+      'Activity',
+    );
+    const candidate = screen.getByTestId('promo-candidate-row-11');
+    expect(candidate).not.toHaveTextContent(/Played|Active|Joined Discord/);
+    expect(candidate).toHaveTextContent('—');
+    fireEvent.click(screen.getByTestId('data-table-sort-activity'));
+    expect(rowIds()).toEqual(['11']);
+  });
+
   it('keeps the server order by default', () => {
     renderTable();
     expect(rowIds()).toEqual(['11', '12', '13', 'discord-777']);

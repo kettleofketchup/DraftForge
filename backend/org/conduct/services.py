@@ -7,9 +7,9 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from events.capacity import lock_event
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
+from events.signups.capacity import lock_event
 from org.conduct.constants import (
     EDITABLE_STATES,
     REASON_MAX_LENGTH,
