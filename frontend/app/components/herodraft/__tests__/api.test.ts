@@ -68,6 +68,12 @@ describe.each(gated)('%s mutation', (_name, call, path) => {
     await expect(call(token)).resolves.toEqual(fixture);
     expect(post.mock.calls[0][0]).toBe(path);
   });
+  it('never reacquires authorization from a numeric draft ID', async () => {
+    accept();
+    post.mockResolvedValue({ data: fixture });
+    await expect(call(1 as never)).rejects.toBeInstanceOf(StaleDispatchError);
+    expect(post).not.toHaveBeenCalled();
+  });
   it('refuses a stale token before dispatch', async () => {
     const token = accept();
     store().revokeAcceptance('test');

@@ -67,23 +67,23 @@ export async function getHeroDraftOptions(
   return SupportedOptionsSchema.parse(response.data);
 }
 
+/** Only a bracket reset of a draft this tab has not opened may use a bare ID. */
 export type DraftTarget = DraftDispatchToken | number;
 
-export function requireDispatchToken(input: DraftTarget): DraftDispatchToken {
-  const store = useHeroDraftStore.getState();
-  const token =
-    typeof input === 'number' ? store.captureDispatchToken() : input;
+export function requireDispatchToken(
+  token: DraftDispatchToken,
+): DraftDispatchToken {
   if (
-    !token ||
-    (typeof input === 'number' && input !== token.draft_id) ||
-    !store.isDispatchTokenCurrent(token)
+    typeof token !== 'object' ||
+    token === null ||
+    !useHeroDraftStore.getState().isDispatchTokenCurrent(token)
   )
     throw new StaleDispatchError('configuration changed');
   return token;
 }
 
 async function mutateDraft(
-  target: DraftTarget,
+  target: DraftDispatchToken,
   action: string,
   body?: object,
 ): Promise<HeroDraft> {
@@ -100,30 +100,27 @@ async function mutateDraft(
   return draft;
 }
 
-export const setReady = (target: DraftTarget): Promise<HeroDraft> =>
+export const setReady = (target: DraftDispatchToken): Promise<HeroDraft> =>
   mutateDraft(target, 'set-ready');
-export const triggerRoll = (target: DraftTarget): Promise<HeroDraft> =>
+export const triggerRoll = (target: DraftDispatchToken): Promise<HeroDraft> =>
   mutateDraft(target, 'trigger-roll');
-export const abandonDraft = (target: DraftTarget): Promise<HeroDraft> =>
+export const abandonDraft = (target: DraftDispatchToken): Promise<HeroDraft> =>
   mutateDraft(target, 'abandon');
 export async function resetDraft(target: DraftTarget): Promise<HeroDraft> {
   // A bracket reset of a draft this tab has not opened has no catalog UI to protect.
-  if (
-    typeof target === 'number' &&
-    useHeroDraftStore.getState()._currentDraftId !== target
-  ) {
-    const response = await api.post(`/herodraft/${target}/reset/`);
-    return parseDraft(response.data);
-  }
-  return mutateDraft(target, 'reset');
+  if (typeof target !== 'number') return mutateDraft(target, 'reset');
+  if (useHeroDraftStore.getState()._currentDraftId === target)
+    throw new StaleDispatchError('open draft requires a dispatch token');
+  const response = await api.post(`/herodraft/${target}/reset/`);
+  return parseDraft(response.data);
 }
-export const pauseDraft = (target: DraftTarget): Promise<HeroDraft> =>
+export const pauseDraft = (target: DraftDispatchToken): Promise<HeroDraft> =>
   mutateDraft(target, 'pause');
-export const resumeDraft = (target: DraftTarget): Promise<HeroDraft> =>
+export const resumeDraft = (target: DraftDispatchToken): Promise<HeroDraft> =>
   mutateDraft(target, 'resume');
 
 export function submitChoice(
-  target: DraftTarget,
+  target: DraftDispatchToken,
   choiceType: 'pick_order' | 'side',
   value: 'first' | 'second' | 'radiant' | 'dire',
 ): Promise<HeroDraft> {
@@ -134,7 +131,7 @@ export function submitChoice(
 }
 
 export async function submitPick(
-  target: DraftTarget,
+  target: DraftDispatchToken,
   heroId: number,
 ): Promise<HeroDraft> {
   const token = requireDispatchToken(target);

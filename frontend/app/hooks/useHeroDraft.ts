@@ -11,6 +11,7 @@ import {
   type CreateHeroDraftOptions,
   type DraftTarget,
 } from '~/components/herodraft/api';
+import type { DraftDispatchToken } from '~/components/herodraft/configuration/tokens';
 import { getLogger } from '~/lib/logger';
 
 const log = getLogger('useHeroDraft');
@@ -73,7 +74,7 @@ export function useSubmitChoice() {
       choiceType,
       value,
     }: {
-      token: DraftTarget;
+      token: DraftDispatchToken;
       choiceType: 'pick_order' | 'side';
       value: 'first' | 'second' | 'radiant' | 'dire';
     }) => submitChoice(token, choiceType, value),
@@ -87,8 +88,13 @@ export function useSubmitChoice() {
 export function useSubmitPick() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ token, heroId }: { token: DraftTarget; heroId: number }) =>
-      submitPick(token, heroId),
+    mutationFn: ({
+      token,
+      heroId,
+    }: {
+      token: DraftDispatchToken;
+      heroId: number;
+    }) => submitPick(token, heroId),
     onSuccess: (data) => {
       assertCurrentDraftResponse(data);
       queryClient.setQueryData(['herodraft', data.id], data);
