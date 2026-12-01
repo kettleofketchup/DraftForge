@@ -9,6 +9,7 @@ from django.utils import timezone
 from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftRound
 from draft.services.team_broadcast import broadcast_event_after_commit
+from draft.services.team_history import draft_action
 from org.mmr import game_for_tournament, org_mmr_for, org_mmr_map
 from org.models import Organization
 from tournament.models import Team
@@ -102,6 +103,11 @@ def get_lowest_mmr_team(teams: list) -> tuple:
 
 def build_shuffle_rounds(draft: Draft, teams: QuerySet[Team] | None = None) -> None:
     """Create all rounds for a shuffle draft over ``teams`` and assign the first captain."""
+    with draft_action(draft._state.db or "default"):
+        _build_shuffle_rounds(draft, teams)
+
+
+def _build_shuffle_rounds(draft: Draft, teams: QuerySet[Team] | None) -> None:
     teams = list(draft.teams if teams is None else teams)
     num_teams = len(teams)
     total_picks = num_teams * 4
@@ -153,6 +159,20 @@ def reassign_round_captain(
     Only these ties hold the next clock, so only they carry ``hold_ms`` and ``hold_until``
     (``now`` plus the hold, when the clock starts). A tie at draft start holds nothing.
     """
+    with draft_action(draft._state.db or "default"):
+        return _reassign_round_captain(
+            draft, round, exclude_team_ids, reason=reason, now=now
+        )
+
+
+def _reassign_round_captain(
+    draft: Draft,
+    round: DraftRound,
+    exclude_team_ids: set[int],
+    *,
+    reason: str | None,
+    now: datetime | None,
+) -> dict | None:
     eligible_teams = [
         t
         for t in draft.teams

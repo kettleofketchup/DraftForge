@@ -1,14 +1,51 @@
 from collections.abc import Sequence
+from typing import NamedTuple
+
+from django.db.models import Case, F, IntegerField, OuterRef, Subquery, When
 
 from org.mmr import game_for_tournament
 from org.models import OrgUserGameMmr
 from tournament.models.team import Team
+from tournament.models.tournament import Tournament
 from tournament.state_types import TeamStatePayload
+
+
+class ScopedPayload(NamedTuple):
+    organization_id: int | None
+    payload: TeamStatePayload
+
+
+def owning_organization(tournament: str = "") -> Case:
+    prefix = f"{tournament}__" if tournament else ""
+    first_event = (
+        Tournament.objects.filter(
+            pk=OuterRef(f"{prefix}pk"), source_event__isnull=False
+        )
+        .order_by("source_event__pk")
+        .values("source_event__organization_id")[:1]
+    )
+    return Case(
+        When(
+            **{f"{prefix}league__isnull": False},
+            then=F(f"{prefix}league__organization_id"),
+        ),
+        default=Subquery(first_event),
+        output_field=IntegerField(),
+    )
 
 
 def capture_team_payloads(
     teams: Sequence[Team], *, using: str
 ) -> dict[int, TeamStatePayload]:
+    return {
+        pk: scoped.payload
+        for pk, scoped in capture_scoped_payloads(teams, using=using).items()
+    }
+
+
+def capture_scoped_payloads(
+    teams: Sequence[Team], *, using: str
+) -> dict[int, ScopedPayload]:
     team_ids = sorted({team.pk for team in teams})
     if not team_ids:
         return {}
@@ -17,6 +54,7 @@ def capture_team_payloads(
         .nocache()
         .filter(pk__in=team_ids)
         .select_related("tournament__league")
+        .annotate(owning_organization_id=owning_organization("tournament"))
     )
     rosters: dict[str, dict[int, set[int]]] = {}
     for field in ("members", "dropin_members", "left_members", "league_users"):
@@ -61,7 +99,7 @@ def capture_team_payloads(
             "org_user__organization_id", "game_type", "org_user__user_id", "mmr"
         )
     }
-    result: dict[int, TeamStatePayload] = {}
+    result: dict[int, ScopedPayload] = {}
     for team in persisted:
         org_id, league_id, game = contexts[team.pk]
         members = sorted(rosters["members"].get(team.pk, set()))
@@ -69,7 +107,7 @@ def capture_team_payloads(
         if team.captain_id is not None:
             rated.add(team.captain_id)
         mmrs = {str(pk): ratings.get((org_id, game, pk), 0) for pk in sorted(rated)}
-        result[team.pk] = {
+        payload: TeamStatePayload = {
             "name": team.name,
             "captain_id": team.captain_id,
             "deputy_captain_id": team.deputy_captain_id,
@@ -88,4 +126,5 @@ def capture_team_payloads(
             "draft_mmr_by_user_id": mmrs,
             "total_draft_mmr": sum(mmrs.values()),
         }
+        result[team.pk] = ScopedPayload(team.owning_organization_id, payload)
     return result

@@ -9,8 +9,7 @@ from django.test import SimpleTestCase
 
 import common
 from common import redis_client, redis_keys
-from discordbot import activity_fake, activity_intent, live_worker
-from discordbot import utils as discord_utils
+from discordbot import activity_fake, activity_intent, live_worker, rate_limit
 from draft.services import hero_chat
 from draft.tasks import draft_tick, team_tick
 from events import signup_post_lock, voice_presence
@@ -32,7 +31,7 @@ KEY_CONSUMERS: tuple[ModuleType, ...] = (
     live_worker,
     activity_fake,
     activity_intent,
-    discord_utils,
+    rate_limit,
 )
 HELPER_MODULES: tuple[ModuleType, ...] = (redis_client, redis_keys)
 ALLOWED_ROOTS: frozenset[str] = frozenset({"redis", "django"})

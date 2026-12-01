@@ -65,6 +65,7 @@ from tournament.views.game import GameCreateView, GameView
 from tournament.views.member_removal import remove_tournament_member
 from tournament.views.members import add_tournament_member
 from tournament.views.team import TeamCreateView, TeamView
+from tournament.views.team_state import team_state_detail
 from tournament.views.tournament import (
     TournamentCreateView,
     TournamentListView,
@@ -147,6 +148,11 @@ urlpatterns = [
     path("api/user/register", UserCreateView.as_view()),
     path("api/tournament/register", TournamentCreateView.as_view()),
     path("api/team/register", TeamCreateView.as_view()),
+    path(
+        "api/team-states/<uuid:state_id>/",
+        team_state_detail,
+        name="team_state_detail",
+    ),
     path("api/game/register", GameCreateView.as_view()),
     path("api/logout", app_views.logout),
     path(

@@ -21,6 +21,7 @@ Planned slices, in order:
 | User, 6b (done: `PositionsModel`, `ProfileClaimRequest`) | `app` | `user` |
 | Jokes (done: removed, not moved; the tangoes counter had no reachable UI) | `app` | — |
 | Raw Redis primitives, slice 8 (complete: `redis_client`, `redis_keys`) | `app` | `common` (utility package) |
+| Shared WebSocket infrastructure, slice 8 follow-up (`channel_layers`, `consumer_db`, dedicated isolation regressions) | `app` | `common` (utility package) |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
@@ -364,7 +365,7 @@ To roll back the joke removal, run `python manage.py migrate app 0117` before de
 - **Cross-app data migrations need an explicit edge.** Any other app's migration that calls `apps.get_model("<source_app>", "<Moved>")` must be an ancestor of the source app's move migration. `events/0024` read `app.DraftOptions`, so `app/0109` depends on it; without that edge a fresh `migrate` can fail with `LookupError`. The guard's ancestry check (`move_migration`) now enforces this for every slice.
 - **Class-definition-time uses in the source app stay until their consumer moves.** A choices enum such as `DraftStyles`, or a serializer class attribute such as `TournamentSerializer.draft`, cannot be fixed by moving the dependency. Leave it, and record the edge as a back-edge with a reason.
 - **Method-body uses of a moved model inside a source-app model** resolve it with `self._meta.get_field("<fk>").related_model`, with a `TYPE_CHECKING` import for the annotation (`Tournament.get_draft_options`). The guard pins that import as `type_only`.
-- **Shared infrastructure moves with the slice that owns it.** Split off the parts other domains still need first: `consumer_db` went to `app/consumer_db.py` so `TournamentConsumer` and both draft consumers share one executor. Keep a module's name when many patch strings depend on it (`draft/tasks/draft_tick.py`).
+- **Shared infrastructure moves with the slice that owns it.** Split off the parts other domains still need first: `consumer_db` now lives in `common/consumer_db.py` so `TournamentConsumer` and both draft consumers share one executor. Keep a module's name when many patch strings depend on it (`draft/tasks/draft_tick.py`).
 - **Keep DRF router registrations in `backend/urls.py`**, importing the viewsets from the new app, so the API root listing does not change.
 - **Logger-level overrides follow the code.** The INFO overrides in `backend/settings.py` name module loggers. When code moves, add the new logger names, and keep an old one only if that module still logs. Otherwise those INFO lines are dropped whenever `LOG_LEVEL` is above INFO, and no test notices because the test env runs at DEBUG.
 - **Tournament code that reads draft tables keeps its back-edges.** The slice 1 note expected the `app/draft_state.py` and `app/views_main.py` entries to disappear. They did not: the tournament prefetch plan (now `app/tournament_state.py`) and the `views_main` cache dependencies are tournament code that legitimately reads draft tables. They go when the tournament slice moves.
@@ -459,7 +460,7 @@ Slice 8 moved `app/redis_client.py` and `app/redis_keys.py` to `backend/common/`
 
 - No migrations, empty or otherwise, no `max_migration.txt` edits, no `CACHEOPS` changes and no `just` app-list or labeler-registration changes. `manage.py migrate --plan` is unchanged by the slice.
 - `common/__init__.py` stays empty, so importing one helper never pulls in another.
-- The moved helpers import only `redis` and `django`. `common/tests/test_redis_ownership.py` parses both helpers and fails on any other project import, nested or relative.
+- Each helper has its own dependency policy, not a package-wide allowance. The raw Redis helpers allow only `redis` and `django`, enforced by the unchanged `common/tests/test_redis_ownership.py`. The WebSocket policies below are separate; they do not widen the Redis policy. Each collector checks nested and relative imports too.
 
 **The moved contracts.**
 
@@ -470,6 +471,25 @@ Slice 8 moved `app/redis_client.py` and `app/redis_keys.py` to `backend/common/`
 `common/tests/test_redis_ownership.py` also checks that every consumer module binds the same factory and key function objects, so tests that install a client through `set_client_for_tests` reach all consumers.
 
 
+### Shared WebSocket infrastructure follow-up
+
+The slice 8 follow-up moves the helpers whole to `common/channel_layers.py` and `common/consumer_db.py`, with every importer rewritten and no compatibility shims. The complete dedicated regression module moves to `common/tests/test_consumer_db_isolation.py`, including its isolation, contention, executor, connection-cleanup, draft-ordering and channel-lock scenarios. Extraction-specific assertions live separately in `common/tests/test_websocket_ownership.py`, so they do not add definitions to the retired module's exact home.
+
+The preserved contracts are:
+
+- `common.consumer_db.consumer_db` binds both draft consumers and the tournament consumer to one module-level `ThreadPoolExecutor`: `CONSUMER_DB_THREADS = 16`, thread prefix `ws-db`, `thread_sensitive=False`. Independently decorated callables share that executor for the process lifetime; calls do not shut it down or replace it. Channels still closes old database connections before and after each synchronous call on its worker thread.
+- `common.channel_layers.CancelSafeChannelLock` undoes waiter accounting on `BaseException`, including cancellation. `PerLoopChannelLock` keeps clean locks in a `WeakKeyDictionary` keyed by running event loop, so a cached layer does not reuse locks from a closed loop. `LoopSafeRedisChannelLayer` delegates construction upstream and replaces only `receive_clean_locks`.
+- Domain write locks and shielded completion ordering remain owned by `draft`, not `common`. WebSocket paths (including `/api/herodraft/<id>/`, `/api/draft/<id>/` and `/api/tournament/<id>/`), Redis keys, groups, payloads, timestamps and logging stay unchanged.
+- The Redis `CHANNEL_LAYERS` backend string becomes `common.channel_layers.LoopSafeRedisChannelLayer`. Hosts still use `REDIS_HOST` on port 6379, tests retain the `asgi:{REDIS_KEY_NAMESPACE}` prefix, and `DISABLE_CACHE` still selects `channels.layers.InMemoryChannelLayer` without Redis configuration. Ownership tests resolve and construct both effective settings branches in fresh processes.
+
+`common/tests/test_websocket_ownership.py` allows exactly `asyncio`, `weakref`, `typing` and `channels_redis` as import roots for the layer helper, and exactly `collections`, `concurrent` and `channels` for the executor helper. Neither helper may import a project domain or the other helper. The tests also pin canonical consumer bindings, shared executor identity and continued usability, and the empty `common/__init__.py`.
+
+#### Verification for WebSocket utility moves
+
+Verify the configured channel-layer backend through effective settings, not just direct construction. Exercise both Redis and cache-disabled in-memory branches. Pin executor identity across independent decorated wrappers, its worker count and continued usability without resetting or shutting down the process-wide pool in tests.
+
+Run the existing connection-cleanup, cancellation, per-loop lock and consumer-ordering regressions after the move. Check old dotted import paths, including settings strings and patch targets, after integrating main. This utility-only move adds no migrations; a populated-database backup should have an empty migration plan and retain its data when migrated.
+
 ### Guard fields for utility targets
 
 The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cached_labels` and `move_migration=None`. Two guard features exist for this kind of slice:
@@ -477,8 +497,10 @@ The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cach
 - **`PACKAGE_ONLY_TARGETS`** (currently `{"common"}`) lists targets that are plain packages. `find_registration_violations` lets them stay out of `MODEL_APPS` and `INSTALLED_APPS`, but rejects one that is registered, is not importable, or has model labels, cache labels or a move migration. Any other target, model-less or not, must still be registered in `MODEL_APPS` (or be in `WEB_ONLY_APPS`). Add a package here only when it really has no models.
 - **`back_edge_modules`** scopes back-edge accounting to the moved modules. The default, `None`, keeps the package-wide rule used by every domain slice: any import from the target app in the source app is a back-edge. `RAW_REDIS` sets it to `{"common.redis_client", "common.redis_keys"}`, because `app` already imports unrelated `common` modules such as `common.game`, and a package-wide rule would demand back-edge entries for all of them. Scoped matching resolves `from common import redis_client` and relative imports too.
 
+`WEBSOCKET_INFRA` uses the same package-only registration rule, with empty model/cache labels and `move_migration=None`. Its `back_edge_modules` is exactly `{"common.channel_layers", "common.consumer_db"}`; it does not broaden `RAW_REDIS` or unrelated `common` accounting. The guard records the exact retired homes of both helpers and the whole isolation regression module, including every moved top-level class and function.
+
 ### Deploy and rollback
 
-**Deploy.** Ship the new image to every process that imports the helpers: web (Daphne), Celery workers and beat, and the Discord bot. Nothing to migrate. The Redis keys and databases are unchanged, so old and new processes can run side by side during a rolling restart. Each process builds its client pool on first use after restart, as before.
+**Deploy.** Ship the new image to every process that imports the helpers: web (Daphne), Celery workers and beat, and the Discord bot. Ship the image and its matching settings together: the configured `common.channel_layers.LoopSafeRedisChannelLayer` path must exist in the running image. Restart importing processes so they load the canonical helpers and create their process-local resources. Nothing to migrate: no schema operation or ContentType relabel belongs to either utility-only extraction. The Redis keys and databases are unchanged, so old and new processes with their own matching settings can run side by side during a rolling restart. Each process builds its Redis client pool on first use and its WebSocket database executor when that module is imported, as before.
 
-**Rollback.** Redeploy the previous image and restart those processes. No migration to reverse, no database restore and no Redis flush. If the same release also carries unrelated migrations, roll those back by their own procedures; this slice adds nothing to them. `AUTH_USER_MODEL` stays `app.CustomUser`, the `app` and `common` registration is unchanged, and `CACHEOPS` keeps its `app.customuser` profile, so authentication and cached queries are unaffected in either direction.
+**Rollback.** Redeploy the previous image with its matching settings/backend path and restart those processes. No migration to reverse, no database restore and no Redis flush. If the same release also carries unrelated migrations, roll those back by their own procedures; this slice adds nothing to them. `AUTH_USER_MODEL` stays `app.CustomUser`, the `app` and `common` registration is unchanged, and `CACHEOPS` keeps its `app.customuser` profile, so authentication and cached queries are unaffected in either direction.
