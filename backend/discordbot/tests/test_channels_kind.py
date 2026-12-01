@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from discordbot.services.channels import invalidate_guild_channels
 from org.models import Organization
 
 GUILD = "424242"
@@ -114,8 +115,41 @@ class ChannelKindTest(TestCase):
         self.assertEqual(mock_get.call_count, 4)
 
     @patch("discordbot.services.channels.requests.get")
-    def test_unknown_kind_400(self, mock_get: MagicMock) -> None:
+    def test_category_kind_lists_categories_with_parent(
+        self, mock_get: MagicMock
+    ) -> None:
+        mock_get.return_value = _resp()
         res = self._get(kind="category")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.json()["channels"],
+            [
+                {
+                    "id": "6",
+                    "name": "Category",
+                    "type": 4,
+                    "type_label": "category",
+                    "parent_id": None,
+                }
+            ],
+        )
+        self.assertIsNotNone(cache.get(f"discord_channels_category_{GUILD}"))
+
+    @patch("discordbot.services.channels.requests.get")
+    def test_voice_kind_carries_parent_id(self, mock_get: MagicMock) -> None:
+        raw = [dict(c) for c in RAW_CHANNELS]
+        raw[1]["parent_id"] = "6"
+        resp = _resp()
+        resp.json.return_value = raw
+        mock_get.return_value = resp
+        channels = self._get(kind="voice").json()["channels"]
+        self.assertEqual(
+            {c["id"]: c["parent_id"] for c in channels}, {"2": "6", "4": None}
+        )
+
+    @patch("discordbot.services.channels.requests.get")
+    def test_unknown_kind_400(self, mock_get: MagicMock) -> None:
+        res = self._get(kind="thread")
         self.assertEqual(res.status_code, 400)
         self.assertEqual(res.json(), {"error": "Unknown channel kind"})
         mock_get.assert_not_called()
@@ -126,3 +160,27 @@ class ChannelKindTest(TestCase):
         res = self._get(kind="voice")
         self.assertEqual(res.status_code, 403)
         mock_get.assert_not_called()
+
+    @patch("discordbot.services.channels.requests.get")
+    def test_invalidation_clears_every_kind_for_only_target_guild(
+        self, mock_get: MagicMock
+    ) -> None:
+        mock_get.return_value = _resp()
+        for kind in ("text", "voice", "category"):
+            self._get(kind=kind)
+        cache.set("discord_channels_other", [{"id": "other"}])
+        invalidate_guild_channels(GUILD)
+        for key in (
+            f"discord_channels_{GUILD}",
+            f"discord_channels_voice_{GUILD}",
+            f"discord_channels_category_{GUILD}",
+        ):
+            self.assertIsNone(cache.get(key))
+        self.assertEqual(cache.get("discord_channels_other"), [{"id": "other"}])
+
+    @patch("discordbot.services.channels.requests.get")
+    def test_refresh_clears_cached_categories(self, mock_get: MagicMock) -> None:
+        mock_get.return_value = _resp()
+        self._get(kind="category")
+        self._get(kind="text", refresh="true")
+        self.assertIsNone(cache.get(f"discord_channels_category_{GUILD}"))
