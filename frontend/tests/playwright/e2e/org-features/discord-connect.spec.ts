@@ -2,6 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 
 import {
   expect,
+  loginAdmin,
   loginOrgFeatures,
   patchWithCsrf,
   resetOrgFeatures,
@@ -245,6 +246,64 @@ test.describe('Org features: connect Discord @cicd', () => {
     ).toBeVisible();
     await expect(page).not.toHaveURL(/discord=|reason=/);
     await expect(page).toHaveURL(/settings=discord/);
+  });
+
+  test('server management upgrade toasts and clears the tier @cicd', async ({
+    page,
+  }) => {
+    const pk = data.orgs.features.pk;
+    await visitAndWaitForHydration(
+      page,
+      `/organizations/${pk}?settings=discord&discord=connected&tier=server_management`,
+    );
+
+    await expect(
+      toast(page, 'success', 'Server management granted'),
+    ).toBeVisible();
+    await expect(page).not.toHaveURL(/discord=|tier=/);
+    await expect(page).toHaveURL(/settings=discord/);
+  });
+
+  test('install callback exchange failure explains how to retry @cicd', async ({
+    page,
+  }) => {
+    const pk = data.orgs.features.pk;
+    await visitAndWaitForHydration(
+      page,
+      `/organizations/${pk}?settings=discord&discord=error&reason=exchange_failed`,
+    );
+
+    await expect(
+      toast(
+        page,
+        'error',
+        "Discord didn't confirm which server the bot joined.",
+      ),
+    ).toBeVisible();
+    await expect(page).not.toHaveURL(/discord=|reason=/);
+    await expect(page).toHaveURL(/settings=discord/);
+    await expect(page.getByTestId('org-discord-connect-button')).toBeEnabled();
+  });
+
+  test('site admin outside the org roster cannot request management permissions @cicd', async ({
+    context,
+  }) => {
+    await loginAdmin(context);
+    const response = await context.request.get(
+      `${API_URL}/discord/organizations/${data.orgs.features.pk}/install-link/`,
+      { params: { tier: 'server_management' } },
+    );
+    expect(response.status()).toBe(403);
+    expect((await response.json()).code).toBe('not_permitted');
+  });
+
+  test('install link rejects an unknown tier @cicd', async ({ context }) => {
+    const response = await context.request.get(
+      `${API_URL}/discord/organizations/${data.orgs.features.pk}/install-link/`,
+      { params: { tier: 'everything' } },
+    );
+    expect(response.status()).toBe(400);
+    expect((await response.json()).code).toBe('invalid_tier');
   });
 
   test('install callback with a tampered state redirects as expired @cicd', async ({
