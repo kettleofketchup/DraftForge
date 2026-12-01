@@ -113,6 +113,19 @@ test('specific captain flow', async ({ context, loginAsDiscordId }) => {
 });
 ```
 
+## Post-event Survey Fixtures
+
+`frontend/tests/playwright/fixtures/surveys.ts` provides `resetSurveyScenario(request, scenario)` and validates its response against the generated questionnaire schema. Import it directly alongside `loginAsUser` from the standard fixtures; login uses the returned role IDs, not Discord identities.
+
+- Scenarios: `responses`, `management`, `lifecycle`, `permissions`, `staff`, `waiting`, `conflict`, `blocked`, `accounts`, `mobile`.
+- Each scenario owns two organizations and one league (`steam_league_id` 18100–18109), with seven synthetic users in a separate block of IDs (12000–12096, with gaps between scenarios). Roles are admin, org staff, host, helper, attendee, no-show and outsider. The attendee is also an event helper; the `lifecycle` scenario uses the combined audience to check deduplication. The outsider owns the second organization.
+- `POST /api/tests/surveys/reset/` accepts `{scenario, action?}`. The default `reset` deletes only that scenario's survey history and event before rebuilding it. Normal population uses `force=False` and keeps existing instances.
+- The TEST-only `finalize`, `reopen` and `prepare-resume` actions are allowlisted to `waiting`, `management` and `lifecycle`. Finalization and reopening call the real domain services. `prepare-resume` moves only a reopened synthetic event into progress so the spec can call the real completion API without a tournament or clock sleeps.
+- Users have no Discord IDs or usable passwords. Organizations have no Discord server binding; events disable Discord announcements. The synthetic `.invalid` receiver has no credentials and both the connection and survey-push direction are disabled. A confirmed response creates a held export intent, not a live send or a claimed durable receipt.
+- Both the endpoint and populate function require the test-environment guard. Production does not register `/api/tests/`; release/non-test requests are denied before writes. User-ID and organization-owner collisions fail rather than overwrite another fixture.
+
+The four specs in `frontend/tests/playwright/e2e/surveys/` use independent scenarios and are selected by `@cicd` as required by the Task 10 plan; there are no survey exclusions. Backend fixture/endpoint checks are `tests.test_surveys_populate` and `surveys.tests.test_test_endpoints`. Browser execution, visual inspection and full fresh population are separate verification gates, not implied by static or focused fixture-test success.
+
 ## Frontend "Login as User" Button
 
 In dev environments, user cards display a small red login icon button that allows

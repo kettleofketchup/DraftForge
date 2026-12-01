@@ -1,5 +1,7 @@
 from django.urls import path
 
+from surveys.test_views import reset_survey
+
 from .test_auth import (
     bulk_rsvp_for_event,
     create_claim_request,
@@ -88,6 +90,7 @@ from .test_steam import create_test_match
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("surveys/reset/", reset_survey, name="test-surveys-reset"),
     path(
         "login-admin/",
         login_admin,
