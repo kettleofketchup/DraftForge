@@ -10,7 +10,6 @@ import {
 } from 'react';
 import { NavigationSearchField } from '~/components/patterns/NavigationSearchField';
 import { Badge } from '~/components/ui/badge';
-import { SecondaryButton } from '~/components/ui/buttons';
 import {
   Sheet,
   SheetContent,
@@ -150,61 +149,61 @@ export function OrgSectionNavigation({
 
   if (mobile)
     return (
-      <Sheet
-        open={open}
-        onOpenChange={(next) => {
-          setQuery('');
-          setOpen(next);
-        }}
-      >
-        <SheetTrigger asChild>
-          <SecondaryButton
-            type="button"
-            size="content"
-            // eslint-disable-next-line draftforge/no-button-size-override -- Phone drawer launcher stays 44px through md, including sm.
-            className="sm:min-h-11 w-full justify-between"
-            data-testid="org-section-launcher"
-          >
-            <span className="min-w-0 break-words">
-              Sections:{' '}
-              {current
-                ? `${current.label}${currentCount !== undefined ? ` (${currentCount})` : ''}`
-                : 'Choose section'}
-            </span>
-            <ChevronDown className="size-4 shrink-0" />
-          </SecondaryButton>
-        </SheetTrigger>
-        <SheetContent
-          side="left"
-          className="flex w-full max-w-sm flex-col [&>button]:min-h-11 [&>button]:min-w-11"
-          data-testid="org-section-drawer"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            searchRef.current?.focus();
-          }}
-          onEscapeKeyDown={(event) => {
-            if (query) {
-              event.preventDefault();
-              setQuery('');
-            }
+      <SidebarProvider keyboardShortcut={false} className="min-h-0 w-full">
+        <Sheet
+          open={open}
+          onOpenChange={(next) => {
+            setQuery('');
+            setOpen(next);
           }}
         >
-          <SheetHeader className="pr-10">
-            <SheetTitle>Organization sections</SheetTitle>
-            <SheetDescription>
-              Search sections, then choose where to go.
-            </SheetDescription>
-          </SheetHeader>
-          {search}
-          <p className="text-sm text-muted-foreground" aria-hidden="true">
-            {status}
-          </p>
-          <nav
-            aria-label="Organization sections"
-            className="min-h-0 overflow-y-auto"
+          <SheetTrigger asChild>
+            <SidebarMenuButton
+              type="button"
+              size="lg"
+              variant="outline"
+              className="h-auto min-h-12 justify-between"
+              data-testid="org-section-launcher"
+            >
+              <span className="min-w-0 break-words">
+                Sections:{' '}
+                {current
+                  ? `${current.label}${currentCount !== undefined ? ` (${currentCount})` : ''}`
+                  : 'Choose section'}
+              </span>
+              <ChevronDown className="size-4 shrink-0" />
+            </SidebarMenuButton>
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            className="flex w-full max-w-sm flex-col [&>button]:min-h-11 [&>button]:min-w-11"
+            data-testid="org-section-drawer"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              searchRef.current?.focus();
+            }}
+            onEscapeKeyDown={(event) => {
+              if (query) {
+                event.preventDefault();
+                setQuery('');
+              }
+            }}
           >
-            {empty}
-            <SidebarProvider keyboardShortcut={false} className="min-h-0">
+            <SheetHeader className="pr-10">
+              <SheetTitle>Organization sections</SheetTitle>
+              <SheetDescription>
+                Search sections, then choose where to go.
+              </SheetDescription>
+            </SheetHeader>
+            {search}
+            <p className="text-sm text-muted-foreground" aria-hidden="true">
+              {status}
+            </p>
+            <nav
+              aria-label="Organization sections"
+              className="min-h-0 overflow-y-auto"
+            >
+              {empty}
               <SidebarMenu>
                 {matches.map((section) => (
                   <SidebarMenuItem key={section.value}>
@@ -223,10 +222,10 @@ export function OrgSectionNavigation({
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>
-            </SidebarProvider>
-          </nav>
-        </SheetContent>
-      </Sheet>
+            </nav>
+          </SheetContent>
+        </Sheet>
+      </SidebarProvider>
     );
 
   return (
