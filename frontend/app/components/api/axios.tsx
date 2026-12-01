@@ -16,6 +16,7 @@ import {
 declare module 'axios' {
   interface AxiosRequestConfig {
     skipActivityErrorHandling?: boolean;
+    sensitiveData?: boolean;
     _activityToken?: string;
     _activityRetried?: boolean;
   }
@@ -140,7 +141,8 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error.config?.skipActivityErrorHandling) return Promise.reject(error);
+    if (error.config?.sensitiveData || error.config?.skipActivityErrorHandling)
+      return Promise.reject(error);
     if (isBrowser)
       syncCsrfCookieName(error.response?.headers?.[CSRF_COOKIE_NAME_HEADER]);
     if (isActivityFrame()) return handleActivityError(error);
