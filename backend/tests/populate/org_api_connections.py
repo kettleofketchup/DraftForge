@@ -18,15 +18,20 @@ from django.utils import timezone
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
 from common.game import GameType
+from common.safe_http.origin import canonical_origin
+from org.api_connections.consent_limits import destination_keys
 from org.api_connections.runs import run_summary
 from org.features import FeatureKey, set_org_feature
 from org.mmr import set_org_mmr
 from org.models import (
     Organization,
     OrgApiConnection,
+    OrgApiConsentChallenge,
+    OrgApiConsentOriginBudget,
     OrgApiLimits,
     OrgApiMmrDelivery,
     OrgApiMmrPullTarget,
+    OrgApiOriginSuppression,
     OrgApiPromotionAdoption,
     OrgApiPromotionBinding,
     OrgApiPromotionEventBinding,
@@ -57,13 +62,16 @@ from tests.data.org_api_connections import (
     API_CONNECTIONS_ROLES,
     API_CONNECTIONS_SECOND_ORG,
     API_CONNECTIONS_USERS,
+    CONSENT_CONNECTION_NAMES,
     FAKE_BAD_CREDENTIAL,
     FAKE_GOOD_CREDENTIAL,
     FAKE_MOVED_ORIGIN,
     FAKE_ORIGIN,
+    FAKE_ORIGINS,
     FAKE_PULL_PATH,
     SEEDED_CONNECTION_NAME,
 )
+from tests.helpers.destination_consent import consent_connection
 from tests.populate.utils import ensure_org_user
 from user.models import PositionsModel
 
@@ -106,6 +114,9 @@ def reset_connection_rows(org_pks: list[int]) -> None:
     Ledgers and sync state first, then token usage, tokens and limits, then the
     connections last: tokens RESTRICT a connection's deletion.
     """
+    keys = {key for origin in FAKE_ORIGINS for key in destination_keys(origin)}
+    OrgApiConsentOriginBudget.objects.filter(key__in=keys).delete()
+    OrgApiOriginSuppression.objects.filter(key__in=keys).delete()
     OrgApiMmrDelivery.objects.filter(connection__organization_id__in=org_pks).delete()
     OrgApiMmrPullTarget.objects.filter(run__organization_id__in=org_pks).delete()
     OrgApiRunCheckpoint.objects.filter(run__organization_id__in=org_pks).delete()
@@ -180,6 +191,53 @@ def _seed_second_org(org: Organization, owner: CustomUser) -> OrgApiConnection:
     return connection
 
 
+def _seed_consent_connections(org: Organization, owner: CustomUser) -> None:
+    now = timezone.now()
+    for state, name in CONSENT_CONNECTION_NAMES.items():
+        connection = OrgApiConnection.objects.create(
+            organization=org,
+            name=name,
+            created_by=owner,
+            updated_by=owner,
+            enabled=True,
+            inbound_enabled=True,
+            operations=["mmr:read"],
+            outbound_base_url=FAKE_ORIGIN,
+            mmr_push_enabled=state != "pending",
+            last_error_code="destination_consent_required"
+            if state == "unconsented"
+            else "",
+        )
+        if state == "granted":
+            consent_connection(connection, owner, ["mmr_push"])
+        elif state == "pending":
+            OrgApiConsentChallenge.objects.create(
+                connection=connection,
+                organization=org,
+                origin=canonical_origin(FAKE_ORIGIN),
+                registrable_domain=destination_keys(FAKE_ORIGIN)[1],
+                capabilities=["mmr_push"],
+                state="delivered",
+                nonce_hash="0" * 64,
+                key_version=connection.key_version,
+                outbound_auth=connection.outbound_auth,
+                outbound_generation=connection.outbound_generation,
+                requested_by=owner,
+                created_at=now - timedelta(minutes=2),
+                sent_at=now - timedelta(minutes=2),
+                expires_at=now + timedelta(minutes=13),
+            )
+        else:
+            OrgApiSyncRun.objects.create(
+                organization=org,
+                connection=connection,
+                kind="mmr_pull",
+                state="succeeded",
+                finished_at=now - timedelta(days=1),
+                requester=owner,
+            )
+
+
 def reset_org_api_connections_data() -> dict[str, Any]:
     """Put the API connection orgs, users, roles, switches and seed back."""
     with transaction.atomic():
@@ -212,6 +270,9 @@ def reset_org_api_connections_data() -> dict[str, Any]:
                 mark_verified=False,
             )
         _seed_second_org(orgs[API_CONNECTIONS_SECOND_ORG.pk], users[AC_SECOND_ADMIN.pk])
+        _seed_consent_connections(
+            orgs[API_CONNECTIONS_SECOND_ORG.pk], users[AC_SECOND_ADMIN.pk]
+        )
     clear_action_budgets(org_pks, list(users))
     invalidate_model(OrgUser)
     for org in orgs.values():
@@ -304,4 +365,10 @@ def org_api_connections_test_data() -> dict[str, Any]:
             "pull_path": FAKE_PULL_PATH,
         },
         "seeded_connection": seeded,
+        "consent_connections": {
+            state: OrgApiConnection.objects.get(
+                organization_id=API_CONNECTIONS_SECOND_ORG.pk, name=name
+            ).pk
+            for state, name in CONSENT_CONNECTION_NAMES.items()
+        },
     }

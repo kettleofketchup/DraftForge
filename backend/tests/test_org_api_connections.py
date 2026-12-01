@@ -18,10 +18,11 @@ Every external call these flows make is answered by the fake transport in
 tests.helpers.org_api_connections_transport, not by a real service.
 """
 
-from typing import Any
+from typing import Annotated, Any
 
 from django.contrib.auth import login
 from django.views.decorators.csrf import csrf_exempt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 from rest_framework import status
 from rest_framework.decorators import (
     api_view,
@@ -35,7 +36,8 @@ from rest_framework.response import Response
 from app.models import CustomUser
 from common.game import GameType
 from common.utils import isTestEnvironment
-from org.models import OrgApiMmrDelivery, OrgUserGameMmr
+from org.api_connections.consent_types import Capabilities
+from org.models import OrgApiConnection, OrgApiMmrDelivery, OrgUserGameMmr
 from tests.data.org_api_connections import (
     AC_ADMIN,
     API_CONNECTIONS_ORG,
@@ -43,7 +45,9 @@ from tests.data.org_api_connections import (
     API_CONNECTIONS_ROLE_USERS,
 )
 from tests.helpers.org_api_connections_transport import (
+    FakeTransportUnavailable,
     clear_fake_calls,
+    consent_fixture_connection,
     drive_connection_work,
     fake_calls,
     install_fake_transport,
@@ -158,3 +162,32 @@ def seed_org_api_promotion_backlog(request: Request) -> Response:
         return _not_found()
     connection = seed_promotion_backlog(CustomUser.objects.get(pk=AC_ADMIN.pk))
     return Response({"connection_id": connection.pk})
+
+
+class ConsentFixtureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    connection_id: Annotated[StrictInt, Field(ge=1)]
+    capabilities: Capabilities
+
+
+@csrf_exempt
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def consent_org_api_connection(request: Request) -> Response:
+    if not isTestEnvironment(request):
+        return _not_found()
+    try:
+        payload = ConsentFixtureRequest.model_validate(request.data)
+    except ValidationError:
+        return Response({"code": "invalid_payload"}, status=400)
+    connection = OrgApiConnection.objects.filter(
+        pk=payload.connection_id, organization_id__in=FIXTURE_ORG_PKS
+    ).first()
+    if connection is None:
+        return _not_found()
+    try:
+        consent_fixture_connection(connection, payload.capabilities)
+    except FakeTransportUnavailable as exc:
+        return Response({"code": str(exc)}, status=409)
+    return Response({"ok": True})

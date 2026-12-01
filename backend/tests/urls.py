@@ -71,6 +71,7 @@ from .test_herodraft import (
 from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
 from .test_org_api_connections import (
+    consent_org_api_connection,
     drive_org_api_connections,
     login_org_api_connections,
     org_api_connections_state,
@@ -402,6 +403,11 @@ urlpatterns = [
         "org-api-connections/reset/",
         reset_org_api_connections,
         name="test-org-api-connections-reset",
+    ),
+    path(
+        "org-api-connections/consent/",
+        consent_org_api_connection,
+        name="test-org-api-connections-consent",
     ),
     path(
         "org-api-connections/drive/",

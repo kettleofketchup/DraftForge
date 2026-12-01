@@ -8,10 +8,11 @@
  * API, inbound key admission and the run/delivery step services are real;
  * the pinned TLS transport itself is covered by backend safe-HTTP tests.
  */
-import type { BrowserContext, Page } from '@playwright/test';
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
 
 import {
   connectionApi,
+  consentConnection,
   driveOrgApiConnections,
   expect,
   loginOrgApiConnections,
@@ -23,6 +24,8 @@ import {
   test,
   visitAndWaitForHydration,
   type ConnectionRow,
+  type ConsentCapability,
+  type FakeCall,
   type OrgApiConnectionsTestData,
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
@@ -33,6 +36,9 @@ interface IssuedKey {
 }
 
 const KEY_FORMAT = /^dfk_[0-9a-f]+_\S+$/;
+const KEY_REVOKED = 'The connection key was revoked';
+const CHALLENGE_PATH = '/.well-known/draftforge/consent';
+const PROOF_PATTERN = /dfc_[A-Za-z0-9_-]{43}|nonce_hash|secret_hash/;
 
 let data: OrgApiConnectionsTestData;
 
@@ -107,6 +113,63 @@ async function outbound(
   });
 }
 
+const FLAGS: Record<ConsentCapability, string> = {
+  mmr_pull: 'mmr_pull_enabled',
+  mmr_push: 'mmr_push_enabled',
+  promotion_push: 'promotion_push_enabled',
+};
+
+/** Outbound connection whose destination consented through a real hello, then enabled. */
+async function consented(
+  context: BrowserContext,
+  request: APIRequestContext,
+  extra: Record<string, unknown>,
+  capabilities: ConsentCapability[],
+): Promise<ConnectionRow> {
+  const row = await outbound(context, {
+    inbound_enabled: true,
+    operations: ['mmr:read'],
+    ...extra,
+    enabled: true,
+  });
+  return consentAndEnable(context, request, row.id, capabilities, {
+    enabled: extra.enabled ?? true,
+  });
+}
+
+/** Consent through a real hello, then turn the consented directions on. */
+async function consentAndEnable(
+  context: BrowserContext,
+  request: APIRequestContext,
+  id: number,
+  capabilities: ConsentCapability[],
+  fields: Record<string, unknown> = {},
+): Promise<ConnectionRow> {
+  await consentConnection(request, id, capabilities);
+  const current = await connectionApi<ConnectionRow>(
+    context,
+    data.orgs.main.pk,
+    'GET',
+    `${id}/`,
+  );
+  return connectionApi<ConnectionRow>(
+    context,
+    data.orgs.main.pk,
+    'PATCH',
+    `${id}/`,
+    {
+      config_version: current.config_version,
+      ...fields,
+      ...Object.fromEntries(capabilities.map((c) => [FLAGS[c], true])),
+    },
+  );
+}
+
+/** Outbound calls other than destination consent challenges. */
+function dataCalls(calls: FakeCall[]): FakeCall[] {
+  return calls.filter((c) => c.path !== CHALLENGE_PATH);
+}
+
 function mmrSyncPath(): string {
   return `/organizations/${data.orgs.main.pk}/mmr-sync/`;
 }
@@ -170,6 +233,167 @@ async function expectNoSecret(page: Page, tail: string): Promise<void> {
 test.describe('Org features: API connections @cicd', () => {
   test.beforeEach(async ({ request }) => {
     data = await resetOrgApiConnections(request);
+  });
+
+  test('destination hello consents before push and origin edits pause until switched off @cicd', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await loginOrgApiConnections(context, 'admin');
+    const row = await outbound(context, {
+      enabled: true,
+      inbound_enabled: true,
+      operations: ['mmr:read'],
+    });
+    const key = await issueKey(context, row.id);
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+    await tab(page, 'pull');
+    await expect(page.getByTestId('api-connection-pull-now')).toBeDisabled();
+    await expect(page.getByTestId('api-connection-pull-test')).toBeDisabled();
+    await expect(
+      page.getByTestId('api-connection-pull-action-reason'),
+    ).toContainText('until the destination consents');
+    await tab(page, 'general');
+    const consent = page.getByTestId('api-connection-consent-mmr_push');
+    await expect(consent).toContainText('Not consented');
+    await page.getByTestId('api-connection-consent-select-mmr_push').click();
+    const requested = page.waitForResponse((resp) =>
+      resp.url().endsWith(`/api-connections/${row.id}/consent-challenge/`),
+    );
+    await page.getByTestId('api-connection-consent-request').click();
+    expect((await requested).status()).toBe(202);
+    await expect(consent).toContainText('Waiting for destination');
+    await consentConnection(request, row.id, ['mmr_push']);
+    await expect(consent).toContainText('Consented', { timeout: 15_000 });
+    const html = await page.content();
+    expect(html).not.toMatch(PROOF_PATTERN);
+    await expectNoSecret(page, key);
+    await tab(page, 'push');
+    await page.getByTestId('api-connection-mmr-push-enabled').click();
+    let saved = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'PATCH' &&
+        resp.url().endsWith(`/api-connections/${row.id}/`),
+    );
+    await page.getByTestId('api-connection-save').click();
+    expect((await saved).status()).toBe(200);
+    const writer = await create(context, {
+      name: 'Writer',
+      enabled: true,
+      inbound_enabled: true,
+      operations: ['mmr:write'],
+    });
+    const writerKey = await issueKey(context, writer.id);
+    expect(
+      (
+        await machineRequest(request, 'POST', mmrSyncPath(), writerKey, {
+          game_type: 1,
+          entries: [{ steam_id: data.players.two.steam_id, mmr: 2250 }],
+        })
+      ).status(),
+    ).toBe(200);
+    await driveOrgApiConnections(request);
+    expect((await orgApiConnectionsState(request)).deliveries).toContainEqual(
+      expect.objectContaining({ connection_id: row.id, state: 'applied' }),
+    );
+    await tab(page, 'general');
+    await page
+      .getByTestId('api-connection-base-url')
+      .fill(data.fake.moved_origin);
+    await page.getByTestId('api-connection-credential-replace').click();
+    await page
+      .getByTestId('api-connection-credential')
+      .fill(data.fake.good_credential);
+    saved = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'PATCH' &&
+        resp.url().endsWith(`/api-connections/${row.id}/`),
+    );
+    await page.getByTestId('api-connection-save').click();
+    expect((await saved).status()).toBe(200);
+    await expect(consent).toContainText('Consent ended');
+    await expect(consent).toContainText('destination address changed');
+    await tab(page, 'push');
+    const push = page.getByTestId('api-connection-mmr-push-enabled');
+    await expect(push).toHaveAttribute('aria-checked', 'true');
+    await push.click();
+    saved = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'PATCH' &&
+        resp.url().endsWith(`/api-connections/${row.id}/`),
+    );
+    await page.getByTestId('api-connection-save').click();
+    expect((await saved).status()).toBe(200);
+    expect(
+      (
+        await connectionApi<ConnectionRow>(
+          context,
+          data.orgs.main.pk,
+          'GET',
+          `${row.id}/`,
+        )
+      ).mmr_push_enabled,
+    ).toBe(false);
+  });
+
+  test('seeded connections show granted, pending and upgrade-paused consent @cicd', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgApiConnections(context, 'admin');
+    await openApiAccess(page, data.orgs.second.pk);
+    const seeded = data.consent_connections;
+    for (const [id, badge] of [
+      [seeded.granted, 'Consented'],
+      [seeded.pending, 'Waiting for destination'],
+      [seeded.unconsented, 'Not consented'],
+    ] as const) {
+      await openConnection(page, id);
+      await expect(
+        page.getByTestId('api-connection-consent-mmr_push'),
+      ).toContainText(badge);
+      expect(await page.content()).not.toMatch(PROOF_PATTERN);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('api-connection-dialog')).toHaveCount(0);
+    }
+    await expect(
+      page.getByTestId(`api-connection-status-${seeded.unconsented}`).first(),
+    ).toContainText('awaiting destination consent');
+  });
+
+  test('phone destination consent instructions and pending capabilities fit @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await outbound(context, {
+      enabled: true,
+      inbound_enabled: true,
+      operations: ['mmr:read'],
+    });
+    await issueKey(context, row.id);
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+    const card = page.getByTestId('api-connection-destination-consent');
+    await expect(card).toContainText('What the destination must do');
+    await page.getByTestId('api-connection-consent-select-mmr_push').click();
+    await page.getByTestId('api-connection-consent-request').click();
+    await expect(card).toContainText('Waiting for destination');
+    expect(
+      await card.evaluate((el) => {
+        const viewport = el.closest(
+          '[data-slot="scroll-area-viewport"]',
+        ) as HTMLElement;
+        return Math.max(
+          el.scrollWidth - el.clientWidth,
+          viewport.scrollWidth - viewport.clientWidth,
+          document.documentElement.scrollWidth - window.innerWidth,
+        );
+      }),
+    ).toBeLessThanOrEqual(1);
   });
 
   test('admin creates a disabled connection, then issues a key shown once with only its grants @cicd', async ({
@@ -295,9 +519,9 @@ test.describe('Org features: API connections @cicd', () => {
       enabled: true,
       inbound_enabled: true,
       operations: ['mmr:read'],
-      mmr_push_enabled: true,
     });
     const first = await issueKey(context, row.id);
+    await consentAndEnable(context, request, row.id, ['mmr_push']);
     expect(
       (await machineRequest(request, 'GET', mmrSyncPath(), first)).status(),
     ).toBe(200);
@@ -319,6 +543,14 @@ test.describe('Org features: API connections @cicd', () => {
     expect(
       (await machineRequest(request, 'GET', mmrSyncPath(), second)).status(),
     ).toBe(200);
+    const consent = page.getByTestId('api-connection-consent-mmr_push');
+    await tab(page, 'general');
+    await expect(consent).toContainText('Consent ended');
+    await consentConnection(request, row.id, ['mmr_push']);
+    await page.reload();
+    await openConnection(page, row.id);
+    await expect(consent).toContainText('Consented');
+    await tab(page, 'inbound');
 
     await page.getByTestId('api-connection-key-revoke').click();
     await page.getByTestId('api-connection-revoke-confirm').click();
@@ -342,6 +574,9 @@ test.describe('Org features: API connections @cicd', () => {
     await expect(
       page.getByTestId('api-connection-mmr-push-enabled'),
     ).toHaveAttribute('aria-checked', 'true');
+    await tab(page, 'general');
+    await expect(consent).toContainText('Consent ended');
+    await expect(consent).toContainText(KEY_REVOKED);
   });
 
   test('the outbound credential is write-only and never reaches the browser @cicd', async ({
@@ -395,7 +630,9 @@ test.describe('Org features: API connections @cicd', () => {
     request,
   }) => {
     await loginOrgApiConnections(context, 'admin');
-    const row = await outbound(context, {});
+    const row = await consented(context, request, { enabled: false }, [
+      'mmr_pull',
+    ]);
     expect(row.enabled).toBe(false);
 
     await openApiAccess(page, data.orgs.main.pk);
@@ -414,9 +651,9 @@ test.describe('Org features: API connections @cicd', () => {
     expect(state.mmrs[String(data.players.one.pk)]).toBe(data.players.one.mmr);
     expect(state.mmrs[String(data.players.two.pk)]).toBeUndefined();
     expect(state.deliveries).toEqual([]);
-    expect(state.calls.map((c) => [c.method, c.path, c.status])).toEqual([
-      ['GET', data.fake.pull_path, 200],
-    ]);
+    expect(
+      dataCalls(state.calls).map((c) => [c.method, c.path, c.status]),
+    ).toEqual([['GET', data.fake.pull_path, 200]]);
   });
 
   test('a pull maps rows, reports unmatched players and a revision conflict @cicd', async ({
@@ -425,11 +662,12 @@ test.describe('Org features: API connections @cicd', () => {
     request,
   }) => {
     await loginOrgApiConnections(context, 'admin');
-    const row = await outbound(context, {
-      enabled: true,
-      mmr_pull_enabled: true,
-      overwrite_policy: 'replace',
-    });
+    const row = await consented(
+      context,
+      request,
+      { overwrite_policy: 'replace' },
+      ['mmr_pull'],
+    );
     await openApiAccess(page, data.orgs.main.pk);
     await openConnection(page, row.id);
     await tab(page, 'pull');
@@ -465,12 +703,10 @@ test.describe('Org features: API connections @cicd', () => {
   test('a pull schedule persists across reloads @cicd', async ({
     page,
     context,
+    request,
   }) => {
     await loginOrgApiConnections(context, 'admin');
-    const row = await outbound(context, {
-      enabled: true,
-      mmr_pull_enabled: true,
-    });
+    const row = await consented(context, request, {}, ['mmr_pull']);
     await openApiAccess(page, data.orgs.main.pk);
     await openConnection(page, row.id);
     await tab(page, 'pull');
@@ -557,11 +793,12 @@ test.describe('Org features: API connections @cicd', () => {
       operations: ['mmr:write'],
     });
     const key = await issueKey(context, inbound.id);
-    const push = await outbound(context, {
-      enabled: true,
-      mmr_push_enabled: true,
-      outbound_credential: data.fake.bad_credential,
-    });
+    const push = await consented(
+      context,
+      request,
+      { outbound_credential: data.fake.bad_credential },
+      ['mmr_push'],
+    );
     const write = await machineRequest(request, 'POST', mmrSyncPath(), key, {
       game_type: 1,
       entries: [{ steam_id: data.players.two.steam_id, mmr: 2100 }],
@@ -599,6 +836,16 @@ test.describe('Org features: API connections @cicd', () => {
     );
     await page.getByTestId('api-connection-save').click();
     expect((await saved).status()).toBe(200);
+    // A replaced credential ends consent; the destination says hello again.
+    await expect(
+      page.getByTestId('api-connection-consent-mmr_push'),
+    ).toContainText('Consent ended');
+    await consentConnection(request, push.id, ['mmr_push']);
+    await page.reload();
+    await openConnection(page, push.id);
+    await expect(
+      page.getByTestId('api-connection-consent-mmr_push'),
+    ).toContainText('Consented');
 
     await tab(page, 'recovery');
     const resumed = page.waitForResponse(
@@ -614,7 +861,7 @@ test.describe('Org features: API connections @cicd', () => {
     await driveOrgApiConnections(request);
     state = await orgApiConnectionsState(request);
     expect(state.deliveries.map((d) => d.state)).toEqual(['applied']);
-    const posts = state.calls.filter((c) => c.method === 'POST');
+    const posts = dataCalls(state.calls).filter((c) => c.method === 'POST');
     expect(posts.map((c) => [c.status, c.mmrs])).toEqual([
       [401, [2100]],
       [200, [2100]],
@@ -634,10 +881,7 @@ test.describe('Org features: API connections @cicd', () => {
       operations: ['mmr:write'],
     });
     const key = await issueKey(context, inbound.id);
-    const push = await outbound(context, {
-      enabled: true,
-      mmr_push_enabled: true,
-    });
+    const push = await consented(context, request, {}, ['mmr_push']);
     await machineRequest(request, 'POST', mmrSyncPath(), key, {
       game_type: 1,
       entries: [{ steam_id: data.players.two.steam_id, mmr: 2200 }],
@@ -665,7 +909,10 @@ test.describe('Org features: API connections @cicd', () => {
     expect(state.deliveries.map((d) => [d.state, d.last_reason])).toEqual([
       ['paused', 'origin_changed'],
     ]);
-    expect(state.calls).toEqual([]);
+    expect(dataCalls(state.calls)).toEqual([]);
+    await consentConnection(request, push.id, ['mmr_push']);
+    await page.reload();
+    await openConnection(page, push.id);
 
     await tab(page, 'recovery');
     await expect(
@@ -690,7 +937,7 @@ test.describe('Org features: API connections @cicd', () => {
     expect(
       state.deliveries.filter((d) => d.last_reason === 'origin_changed'),
     ).toEqual([]);
-    expect(new Set(state.calls.map((c) => c.host))).toEqual(
+    expect(new Set(dataCalls(state.calls).map((c) => c.host))).toEqual(
       new Set([new URL(data.fake.moved_origin).hostname]),
     );
   });
@@ -702,6 +949,18 @@ test.describe('Org features: API connections @cicd', () => {
   }) => {
     const { connection_id: id } = await seedPromotionBacklog(request);
     await loginOrgApiConnections(context, 'admin');
+    const seeded = await connectionApi<ConnectionRow>(
+      context,
+      data.orgs.main.pk,
+      'GET',
+      `${id}/`,
+    );
+    await connectionApi(context, data.orgs.main.pk, 'PATCH', `${id}/`, {
+      config_version: seeded.config_version,
+      outbound_auth: 'bearer',
+      outbound_credential: data.fake.good_credential,
+    });
+    await consentAndEnable(context, request, id, ['promotion_push']);
     await openApiAccess(page, data.orgs.main.pk);
     await openConnection(page, id);
     await tab(page, 'recovery');

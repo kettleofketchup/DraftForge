@@ -58,6 +58,7 @@ from tests.populate.org_api_connections import (
     seed_promotion_backlog,
 )
 from tests.test_org_api_connections import (
+    consent_org_api_connection,
     drive_org_api_connections,
     login_org_api_connections,
     org_api_connections_state,
@@ -208,6 +209,97 @@ class OrgApiConnectionsDataTest(TestCase):
             OrgMmrSyncState.objects.filter(org_user__organization_id=MAIN).exists()
         )
 
+    def test_consent_seed_states_have_real_bindings_and_no_secrets(self) -> None:
+        data = reset_org_api_connections_data()
+        self.assertIn("consent_connections", data)
+        for name, expected in (
+            ("granted", "granted"),
+            ("pending", "pending"),
+            ("unconsented", "none"),
+        ):
+            connection = OrgApiConnection.objects.get(
+                pk=data["consent_connections"][name]
+            )
+            response = self.client.get(
+                f"/api/organizations/{SECOND}/api-connections/{connection.pk}/"
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+            state = response.data["destination_consent"]
+            self.assertEqual(state["capabilities"]["mmr_push"]["state"], expected)
+            self.assertNotIn("nonce_hash", str(state))
+            self.assertNotIn("token_prefix", str(state))
+            if expected == "granted":
+                consent = connection.destination_consents.get(capability="mmr_push")
+                self.assertEqual(consent.token.connection_id, connection.pk)
+                self.assertEqual(consent.key_version, connection.key_version)
+                self.assertEqual(
+                    consent.outbound_generation, connection.outbound_generation
+                )
+
+    def test_fixture_drives_real_hello_without_returning_proof(self) -> None:
+        row = self.create(
+            name="Hello",
+            enabled=True,
+            inbound_enabled=True,
+            operations=["mmr:read"],
+            outbound_base_url=FAKE_ORIGIN,
+        )
+        response = consent_org_api_connection(
+            APIRequestFactory().post(
+                "/api/tests/org-api-connections/consent/",
+                {"connection_id": row["id"], "capabilities": ["mmr_push"]},
+                format="json",
+            )
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"ok": True})
+        detail = self.client.get(f"{self.url}{row['id']}/").data
+        self.assertEqual(
+            detail["destination_consent"]["capabilities"]["mmr_push"]["state"],
+            "granted",
+        )
+        challenge = OrgApiConnection.objects.get(pk=row["id"]).consent_challenges.get()
+        self.assertEqual(challenge.state, "consumed")
+        self.assertEqual(len(challenge.nonce_hash), 64)
+        self.assertEqual(
+            [c["path"] for c in fake_calls()], ["/.well-known/draftforge/consent"]
+        )
+        self.assertNotIn("dfc_", str(fake_calls()))
+        self.assertNotIn("dfk_", str(fake_calls()))
+
+    def test_consent_fixture_rejects_invalid_payloads_and_nonfixture_destinations(
+        self,
+    ) -> None:
+        factory = APIRequestFactory()
+        row = self.create(
+            name="Not a fixture", outbound_base_url="https://unserved.test"
+        )
+        for body, expected in (
+            ({}, 400),
+            ({"connection_id": True, "capabilities": ["mmr_push"]}, 400),
+            ({"connection_id": row["id"], "capabilities": []}, 400),
+            ({"connection_id": row["id"], "capabilities": ["invented"]}, 400),
+            (
+                {
+                    "connection_id": row["id"],
+                    "capabilities": ["mmr_push"],
+                    "nonce": "never accepted",
+                },
+                400,
+            ),
+            ({"connection_id": 999999, "capabilities": ["mmr_push"]}, 404),
+            ({"connection_id": row["id"], "capabilities": ["mmr_push"]}, 409),
+        ):
+            with self.subTest(body=body):
+                response = consent_org_api_connection(
+                    factory.post(
+                        "/api/tests/org-api-connections/consent/", body, format="json"
+                    )
+                )
+                self.assertEqual(response.status_code, expected)
+        self.assertEqual(fake_calls(), [])
+        self.assertFalse(OrgApiConnection.objects.get(pk=row["id"]).tokens.exists())
+
     def test_populate_reset_twice_is_idempotent_and_fk_safe(self) -> None:
         self._populate_every_ledger()
         for _ in range(2):
@@ -224,9 +316,7 @@ class OrgApiConnectionsDataTest(TestCase):
 
         self.assertFalse(OrgApiConnection.objects.filter(organization_id=MAIN).exists())
         for model in (OrgApiToken, OrgApiTokenUsage, OrgApiLimits):
-            self.assertFalse(
-                model.objects.filter(organization_id__in=[MAIN, SECOND]).exists(), model
-            )
+            self.assertFalse(model.objects.filter(organization_id=MAIN).exists(), model)
         self.assertFalse(OrgApiSyncRun.objects.filter(organization_id=MAIN).exists())
         self.assertFalse(
             OrgApiMmrDelivery.objects.filter(connection__organization_id=MAIN).exists()
@@ -247,7 +337,9 @@ class OrgApiConnectionsDataTest(TestCase):
             ),
             set(range(8300, 8307)),
         )
-        seeded = OrgApiConnection.objects.get(organization_id=SECOND)
+        seeded = OrgApiConnection.objects.get(
+            organization_id=SECOND, name=SEEDED_CONNECTION_NAME
+        )
         self.assertEqual(seeded.name, SEEDED_CONNECTION_NAME)
         self.assertFalse(seeded.enabled or seeded.inbound_enabled)
         self.assertEqual(seeded.runs.get().unmatched_count, 1)
@@ -365,6 +457,7 @@ class FakeTransportGateTest(TestCase):
                         seed_org_api_promotion_backlog,
                         "org-api-connections/promotion-backlog/",
                     ),
+                    (consent_org_api_connection, "org-api-connections/consent/"),
                 ):
                     response = view(factory.post(f"/api/tests/{path}"))
                     self.assertEqual(response.status_code, 404, path)

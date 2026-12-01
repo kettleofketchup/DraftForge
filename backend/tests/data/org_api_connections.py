@@ -145,3 +145,10 @@ FAKE_PULL_ROWS: Final[tuple[dict[str, int], ...]] = (
 
 # Seeded disabled connection of the second org, with one finished pull run.
 SEEDED_CONNECTION_NAME: Final[str] = "Seeded disabled connection"
+
+
+CONSENT_CONNECTION_NAMES: Final[dict[str, str]] = {
+    "granted": "Consented ratings",
+    "pending": "Waiting for ratings consent",
+    "unconsented": "Upgrade-paused ratings history",
+}

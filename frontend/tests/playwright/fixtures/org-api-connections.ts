@@ -49,7 +49,10 @@ export interface OrgApiConnectionsTestData {
     pull_path: string;
   };
   seeded_connection: number;
+  consent_connections: Record<'granted' | 'pending' | 'unconsented', number>;
 }
+
+export type ConsentCapability = 'mmr_pull' | 'mmr_push' | 'promotion_push';
 
 export interface FakeCall {
   method: string;
@@ -136,6 +139,25 @@ export async function orgApiConnectionsState(
   return json(
     await request.get(`${API_URL}/tests/org-api-connections/state/`),
     'org-api-connections state',
+  );
+}
+
+/**
+ * Answer a connection's destination consent challenge as its destination
+ * would: the backend requests one (unless one is already open), delivers it
+ * to the fake origin and posts the proof to the real token-authenticated hello
+ * route with the connection's key. The proof never leaves the backend.
+ */
+export async function consentConnection(
+  request: APIRequestContext,
+  connectionId: number,
+  capabilities: ConsentCapability[],
+): Promise<void> {
+  await json(
+    await request.post(`${API_URL}/tests/org-api-connections/consent/`, {
+      data: { connection_id: connectionId, capabilities },
+    }),
+    'org-api-connections consent',
   );
 }
 
