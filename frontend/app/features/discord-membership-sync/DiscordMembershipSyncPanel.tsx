@@ -33,17 +33,17 @@ export function DiscordMembershipSyncPanel({
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const data = status.data;
-  const nextAt = data?.next_reconcile_at
-    ? Date.parse(data.next_reconcile_at)
+  const manualAvailableAt = data?.manual_reconcile_available_at
+    ? Date.parse(data.manual_reconcile_available_at)
     : 0;
   useEffect(() => {
-    if (nextAt <= Date.now()) return;
+    if (manualAvailableAt <= Date.now()) return;
     const timer = window.setTimeout(
       () => setNow(Date.now()),
-      Math.min(nextAt - Date.now(), 2147483647),
+      Math.min(manualAvailableAt - Date.now(), 2147483647),
     );
     return () => window.clearTimeout(timer);
-  }, [nextAt]);
+  }, [manualAvailableAt]);
   const busy = status.isPending || setSync.isPending || reconcile.isPending;
   const blocked = !savedGuildId || guildDirty;
   const explain = guildDirty
@@ -135,7 +135,7 @@ export function DiscordMembershipSyncPanel({
             !data?.enabled ||
             data.state === 'pending' ||
             data.state === 'syncing' ||
-            nextAt > now
+            manualAvailableAt > now
           }
           onClick={() => {
             if (!data) return;
@@ -148,9 +148,9 @@ export function DiscordMembershipSyncPanel({
         >
           {reconcile.isPending ? 'Queueing repair…' : 'Reconcile now'}
         </SecondaryButton>
-        {nextAt > now && (
+        {manualAvailableAt > now && (
           <span className="text-xs text-muted-foreground">
-            Available after {new Date(nextAt).toLocaleTimeString()}
+            Available after {new Date(manualAvailableAt).toLocaleTimeString()}
           </span>
         )}
       </div>

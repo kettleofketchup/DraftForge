@@ -1,6 +1,8 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
@@ -52,6 +54,35 @@ class MembershipSyncApiTests(TestCase):
                 "failed": 0,
             },
         )
+
+    def test_manual_deadline_is_independent_of_automatic_schedule(self) -> None:
+        client = self.client_for(self.admin)
+        client.patch(
+            self.url, {"enabled": True, "expected_generation": 0}, format="json"
+        )
+        now = timezone.now()
+        automatic_at = now + timedelta(minutes=15)
+        OrgDiscordMembershipSync.objects.filter(organization=self.org).update(
+            next_reconcile_at=automatic_at
+        )
+        body = client.get(self.url).json()
+        self.assertIsNone(body["manual_reconcile_available_at"])
+        self.assertEqual(
+            MembershipSyncStatus.model_validate(body).next_reconcile_at, automatic_at
+        )
+        with patch("org.discord_sync.config.timezone.now", return_value=now):
+            response = client.post(
+                self.url + "reconcile/", {"expected_generation": 1}, format="json"
+            )
+        self.assertEqual(response.status_code, 202)
+        deadline = now + timedelta(seconds=60)
+        status = MembershipSyncStatus.model_validate(response.json())
+        self.assertEqual(status.manual_reconcile_available_at, deadline)
+        with patch("org.discord_sync.config.timezone.now", return_value=deadline):
+            response = client.post(
+                self.url + "reconcile/", {"expected_generation": 1}, format="json"
+            )
+        self.assertEqual(response.status_code, 202)
 
     def test_permissions_matrix(self) -> None:
         for user, expected in [

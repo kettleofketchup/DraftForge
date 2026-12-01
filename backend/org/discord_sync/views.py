@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.utils import timezone
 from pydantic import ValidationError
 from rest_framework.generics import get_object_or_404
@@ -6,6 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from discordbot.membership_limits import MANUAL_RECONCILE_COOLDOWN_S
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import config, health
 from org.discord_sync.schemas import (
@@ -36,6 +39,12 @@ def status_payload(org: Organization) -> dict[str, object]:
         last_attempt_at=sync.last_attempt_at,
         last_success_at=sync.last_success_at,
         next_reconcile_at=sync.next_reconcile_at,
+        manual_reconcile_available_at=(
+            sync.last_manual_reconcile_at
+            + timedelta(seconds=MANUAL_RECONCILE_COOLDOWN_S)
+            if sync.last_manual_reconcile_at is not None
+            else None
+        ),
         summary=sync.last_summary,
         run_id=sync.current_run_id,
     ).model_dump(mode="json")

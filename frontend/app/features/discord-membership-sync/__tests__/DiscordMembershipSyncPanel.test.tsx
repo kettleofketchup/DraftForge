@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiscordMembershipSyncPanel } from '../DiscordMembershipSyncPanel';
@@ -157,12 +163,30 @@ describe('DiscordMembershipSyncPanel', () => {
     );
     expect(screen.queryByText(/^Healthy/)).not.toBeInTheDocument();
   });
-  it('reconcile disabled during cooldown', async () => {
+  it.each(['healthy', 'degraded'] as const)(
+    '%s allows manual reconciliation before automatic repair is due',
+    async (state) => {
+      vi.mocked(getMembershipSync).mockResolvedValue({
+        ...status,
+        enabled: true,
+        state,
+        next_reconcile_at: '2099-01-01T00:00:00Z',
+      });
+      setup();
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('membership-sync-reconcile'),
+        ).not.toBeDisabled(),
+      );
+      expect(screen.queryByText(/Available after/)).not.toBeInTheDocument();
+    },
+  );
+  it('reconcile disabled during manual cooldown', async () => {
     vi.mocked(getMembershipSync).mockResolvedValue({
       ...status,
       enabled: true,
       state: 'healthy',
-      next_reconcile_at: '2099-01-01T00:00:00Z',
+      manual_reconcile_available_at: '2099-01-01T00:00:00Z',
     });
     setup();
     await waitFor(() =>
@@ -171,6 +195,37 @@ describe('DiscordMembershipSyncPanel', () => {
       ),
     );
     expect(screen.getByTestId('membership-sync-reconcile')).toBeDisabled();
+  });
+  it('manual cooldown expires without waiting for automatic repair', async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    vi.mocked(getMembershipSync).mockResolvedValue({
+      ...status,
+      enabled: true,
+      state: 'healthy',
+      next_reconcile_at: new Date(now + 900_000).toISOString(),
+      manual_reconcile_available_at: new Date(now + 60_000).toISOString(),
+    });
+    try {
+      setup();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      const button = screen.getByTestId('membership-sync-reconcile');
+      expect(button).toBeDisabled();
+      expect(screen.getByText(/Available after/)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(59_998);
+      });
+      expect(button).toBeDisabled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(button).not.toBeDisabled();
+      expect(screen.queryByText(/Available after/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('reconcile is disabled while loading and never claims completion from 202', async () => {
     vi.mocked(getMembershipSync).mockResolvedValue({

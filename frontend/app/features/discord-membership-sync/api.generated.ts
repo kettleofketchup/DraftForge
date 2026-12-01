@@ -63,6 +63,10 @@ export const MembershipSyncStatusSchema = z
       z.string().datetime({ offset: true }),
       z.null(),
     ]),
+    manual_reconcile_available_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
     summary: MembershipSyncSummarySchema,
     run_id: z.union([z.string().uuid(), z.null()]),
   })

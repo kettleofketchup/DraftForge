@@ -9,6 +9,7 @@ export const status: MembershipSyncStatus = {
   last_attempt_at: null,
   last_success_at: null,
   next_reconcile_at: null,
+  manual_reconcile_available_at: null,
   summary: {
     added: 8,
     reactivated: 1,

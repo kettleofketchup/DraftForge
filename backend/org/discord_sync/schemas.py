@@ -40,6 +40,7 @@ class MembershipSyncStatus(ApiModel):
     last_attempt_at: datetime | None
     last_success_at: datetime | None
     next_reconcile_at: datetime | None
+    manual_reconcile_available_at: datetime | None
     summary: MembershipSyncSummary
     run_id: UUID | None
 
