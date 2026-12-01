@@ -30,6 +30,7 @@ from org.models import OrgUser
 from org.permissions import has_org_staff_access
 from org.promotion.services import release_earning_sends
 from org.standing import api as standing
+from surveys.services.identity import forget_invitation_identity
 from telemetry.logging import get_logger
 from user.cache import serialize_user_core
 
@@ -166,6 +167,7 @@ class UserView(viewsets.ModelViewSet):
             release_earning_sends(instance)
             standing.on_user_deleted(instance, actor=self.request.user)
             clear_mmr_verifier(instance)
+            forget_invitation_identity(user_id=instance.pk)
             instance.delete()
 
     @action(detail=True, methods=["post"])

@@ -155,7 +155,7 @@ def validate_answers(
             if (
                 not isinstance(answer, str)
                 or len(answer) > limit
-                or (q.required and not answer.strip())
+                or (q.required and not partial and not answer.strip())
             ):
                 raise ValueError("invalid_text_answer")
         elif q.type == "rating":
@@ -170,7 +170,7 @@ def validate_answers(
                 not isinstance(answer, list)
                 or len(set(answer)) != len(answer)
                 or not set(answer) <= options
-                or (q.required and not answer)
+                or (q.required and not partial and not answer)
             ):
                 raise ValueError("invalid_multiple_choice")
     return parsed

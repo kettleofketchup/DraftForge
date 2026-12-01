@@ -28,6 +28,7 @@ from org.models import OrgLog, OrgUser, PromoSend
 from org.promotion.services import demote_colliding_earning_sends
 from org.standing import api as standing
 from steam.models import LeaguePlayerStats, PlayerMatchStats
+from surveys.services.identity import merge_invitation_identity
 from telemetry.logging import get_logger
 from tournament.models import Team
 from tournament.services.team_state_recording import (
@@ -101,6 +102,7 @@ def _merge_profile_records(
         else:
             org_user.user = claimer
             org_user.save()
+    merge_invitation_identity(drop_user_id=target_user.pk, keep_user_id=claimer.pk)
     standing.merge_users(target_user, claimer, member_pairs=pairs)
     repoint_org_attribution(target_user, claimer)
     repoint_chat_attribution(target_user, claimer)
