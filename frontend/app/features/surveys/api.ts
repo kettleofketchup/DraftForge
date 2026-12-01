@@ -8,6 +8,8 @@ import {
   type SubmitRequest,
 } from './schemas';
 
+export * from './managementApi';
+
 const invitationPath = (id: string) =>
   `/surveys/invitations/${encodeURIComponent(id)}/`;
 

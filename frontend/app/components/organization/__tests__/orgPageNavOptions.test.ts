@@ -52,6 +52,13 @@ describe('buildOrgPageNavOptions', () => {
     expect(values(base)).not.toContain('claims');
   });
 
+  it('lists staff survey results outside settings and before MMR requests on mobile', () => {
+    expect(
+      values({ ...base, canViewSurveys: true, canReviewMmr: true }),
+    ).toEqual(['leagues', 'events', 'surveys', 'mmr-requests']);
+    expect(values(base)).not.toContain('surveys');
+  });
+
   it('lists MMR requests for org staff', () => {
     expect(
       buildOrgPageNavOptions({ ...base, canReviewMmr: true }),

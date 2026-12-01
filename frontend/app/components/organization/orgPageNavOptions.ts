@@ -10,6 +10,7 @@ export interface OrgPageNavInput {
   canUsePromotion: boolean;
   canViewClaims: boolean;
   canReviewMmr: boolean;
+  canViewSurveys?: boolean;
   mmrPendingCount: number;
   pendingClaimsCount?: number;
 }
@@ -38,6 +39,8 @@ export function buildOrgPageNavOptions(
       label: pending > 0 ? `Claims (${pending})` : 'Claims',
     });
   }
+  if (input.canViewSurveys)
+    opts.push({ value: 'surveys', label: 'Survey results' });
   if (input.canReviewMmr) {
     opts.push({
       value: 'mmr-requests',

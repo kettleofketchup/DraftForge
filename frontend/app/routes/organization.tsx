@@ -74,6 +74,8 @@ import {
   TrackTab,
   visibleStandingTabs,
 } from '~/features/standing';
+import { useSurveyAccess } from '~/features/surveys/access';
+import { OrganizationSurveyResults } from '~/features/surveys/components/OrganizationSurveyResults';
 import {
   useEvent,
   useEventRepeater,
@@ -267,6 +269,8 @@ export default function OrganizationDetailPage() {
   }, [memberAccessSettled, canViewMembers, activeTab, setActiveTab]);
 
   const featureAccess = useOrgFeatureAccess(organization ?? undefined);
+  const surveyAccess = useSurveyAccess(organization, pk);
+  const canViewSurveys = surveyAccess.canRead;
   const standingTabs = useMemo(
     () => visibleStandingTabs(featureAccess.standingTracks),
     [featureAccess.standingTracks],
@@ -360,6 +364,7 @@ export default function OrganizationDetailPage() {
         canUsePromotion,
         canViewClaims,
         canReviewMmr,
+        canViewSurveys,
         mmrPendingCount,
         pendingClaimsCount,
       }),
@@ -372,6 +377,7 @@ export default function OrganizationDetailPage() {
       canUsePromotion,
       canViewClaims,
       canReviewMmr,
+      canViewSurveys,
       mmrPendingCount,
       pendingClaimsCount,
     ],
@@ -527,6 +533,11 @@ export default function OrganizationDetailPage() {
                   count={pendingClaimsCount}
                   testId="org-tab-claims-pending-count"
                 />
+              </TabsTrigger>
+            )}
+            {canViewSurveys && (
+              <TabsTrigger value="surveys" data-testid="org-tab-surveys">
+                Survey results
               </TabsTrigger>
             )}
             {canReviewMmr && (
@@ -737,6 +748,15 @@ export default function OrganizationDetailPage() {
             </TabsContent>
           )}
 
+          {canViewSurveys && activeTab === 'surveys' && (
+            <TabsContent value="surveys">
+              <OrganizationSurveyResults
+                key={`${pk}:${surveyAccess.viewerPk}`}
+                events={events}
+                access={surveyAccess}
+              />
+            </TabsContent>
+          )}
           {canReviewMmr && pk && (
             <TabsContent value="mmr-requests">
               <MmrRequestsTab scope={{ org: pk }} />

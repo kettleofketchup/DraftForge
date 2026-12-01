@@ -15,6 +15,9 @@ import { surveyKeys } from './queryKeys';
 import type { DraftRequest, InvitationResult, SubmitRequest } from './schemas';
 
 let identityEpoch = 0;
+export function surveySessionVersion() {
+  return identityEpoch;
+}
 export function surveyViewer() {
   const state = useUserStore.getState();
   return state.hasHydrated && state.currentUserStatus === 'resolved'

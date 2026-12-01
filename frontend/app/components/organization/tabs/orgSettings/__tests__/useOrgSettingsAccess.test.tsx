@@ -56,7 +56,12 @@ describe('useOrgSettingsAccess', () => {
     expect(access(org({ owner_id: VIEWER }))).toEqual({
       settled: true,
       canOpen: true,
-      visibleSectionIds: ['staff-placement', 'signup-records'],
+      visibleSectionIds: [
+        'staff-placement',
+        'signup-records',
+        'surveys',
+        'api-access',
+      ],
     });
   });
 
@@ -65,13 +70,19 @@ describe('useOrgSettingsAccess', () => {
       {
         settled: true,
         canOpen: true,
-        visibleSectionIds: ['staff-placement', 'signup-records', 'conduct'],
+        visibleSectionIds: [
+          'staff-placement',
+          'signup-records',
+          'conduct',
+          'surveys',
+          'api-access',
+        ],
       },
     );
     expect(
       access(org({ owner_id: VIEWER, can_manage_conduct: false }))
         .visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records']);
+    ).toEqual(['staff-placement', 'signup-records', 'surveys', 'api-access']);
   });
 
   it('shows the leadership section only with leadership manage access', () => {
@@ -92,7 +103,13 @@ describe('useOrgSettingsAccess', () => {
           standing_tracks: [track(true)],
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records', 'leadership']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'leadership',
+      'surveys',
+      'api-access',
+    ]);
     expect(
       access(
         org({
@@ -100,17 +117,17 @@ describe('useOrgSettingsAccess', () => {
           standing_tracks: [track(false)],
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records']);
+    ).toEqual(['staff-placement', 'signup-records', 'surveys', 'api-access']);
   });
 
-  it('shows the api access section only while mmr_sync is on', () => {
+  it('shows connections for surveys independently of mmr_sync', () => {
     expect(
       access(org({ owner_id: VIEWER, features: ['mmr_sync'] }))
         .visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records', 'api-access']);
+    ).toEqual(['staff-placement', 'signup-records', 'surveys', 'api-access']);
     expect(
       access(org({ owner_id: VIEWER, features: [] })).visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records']);
+    ).toEqual(['staff-placement', 'signup-records', 'surveys', 'api-access']);
   });
 
   it('shows the api access section to a site admin while locked', () => {
