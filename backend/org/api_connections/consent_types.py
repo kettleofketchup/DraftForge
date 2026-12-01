@@ -1,8 +1,19 @@
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StringConstraints,
+)
 from pydantic_core import PydanticCustomError
+
+from common.safe_http.permit import CHALLENGE_PATH
 
 Capability = Literal["mmr_pull", "mmr_push", "promotion_push"]
 CAPABILITIES: Final[tuple[Capability, ...]] = ("mmr_pull", "mmr_push", "promotion_push")
@@ -17,6 +28,7 @@ RevocationReason = Literal[
     "adoption_changed",
     "deployment_origin_changed",
     "withdrawn",
+    "superseded",
 ]
 CapabilityStateName = Literal["granted", "pending", "none", "expired", "revoked"]
 ConsentSource = Literal["destination", "operator_attested"]
@@ -32,11 +44,9 @@ ChallengeStateName = Literal[
     "exhausted",
 ]
 
-CHALLENGE_PATH: Final = "/.well-known/draftforge/consent"
-
 
 class _Wire(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
 class CapabilityConsentState(_Wire):
@@ -71,15 +81,53 @@ class ConsentState(_Wire):
     challenge_path: str = CHALLENGE_PATH
 
 
+def _unique(value: list[Capability]) -> list[Capability]:
+    if len(set(value)) != len(value):
+        raise PydanticCustomError("duplicate_capability", "capabilities must be unique")
+    return value
+
+
+def _version(value: object) -> object:
+    if type(value) is not int:
+        raise PydanticCustomError("invalid_version", "version must be the integer 1")
+    return value
+
+
+Capabilities = Annotated[
+    list[Capability], Field(min_length=1, max_length=3), AfterValidator(_unique)
+]
+Version = Annotated[Literal[1], BeforeValidator(_version)]
+Nonce = Annotated[str, StringConstraints(pattern=r"^dfc_[A-Za-z0-9_-]{43}$")]
+ConnectionRef = Annotated[str, StringConstraints(pattern=r"^dfconn_[0-9a-f]{16}$")]
+
+
 class ConsentChallengeRequest(_Wire):
     config_version: Annotated[StrictInt, Field(ge=1)]
-    capabilities: Annotated[list[Capability], Field(min_length=1, max_length=3)]
+    capabilities: Capabilities
 
-    @field_validator("capabilities")
-    @classmethod
-    def _unique(cls, value: list[Capability]) -> list[Capability]:
-        if len(set(value)) != len(value):
-            raise PydanticCustomError(
-                "duplicate_capability", "capabilities must be unique"
-            )
-        return value
+
+class ConsentChallengePayload(_Wire):
+    type: Literal["draftforge.consent_challenge"]
+    version: Version
+    challenge: Nonce = Field(repr=False)
+    connection_ref: ConnectionRef
+    organization_id: Annotated[StrictInt, Field(ge=1)]
+    capabilities: Capabilities
+    expires_at: AwareDatetime
+
+
+class ConsentHello(_Wire):
+    type: Literal["draftforge.consent"]
+    version: Version
+    challenge: Nonce = Field(repr=False)
+    connection_ref: ConnectionRef
+    capabilities: Capabilities
+
+
+class ConsentWithdraw(_Wire):
+    type: Literal["draftforge.consent_withdraw"]
+    version: Version
+    capabilities: Capabilities
+
+
+ConsentMessage = Annotated[ConsentHello | ConsentWithdraw, Field(discriminator="type")]

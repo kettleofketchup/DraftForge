@@ -33,14 +33,20 @@ from django.utils import timezone
 from common.game import GameType
 from common.safe_http.client import _render, canonical_url
 from common.safe_http.origin import canonical_origin
-from common.safe_http.permit import OutboundPermit, check_permit
+from common.safe_http.permit import CHALLENGE_PATH, OutboundPermit, check_permit
 from common.safe_http.types import (
     SafeHttpRawResponse,
     SafeHttpRequest,
     SafeHttpResponse,
 )
 from common.utils import isTestEnvironment
-from org.api_connections import internal_views, orchestration, pull, push
+from org.api_connections import (
+    consent_challenges,
+    internal_views,
+    orchestration,
+    pull,
+    push,
+)
 from org.api_connections.orchestration import step_delivery, step_run
 from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.runs import ACTIVE_STATES, acquire_lease
@@ -69,6 +75,7 @@ _TARGETS: Final[tuple[tuple[ModuleType, str], ...]] = (
     (orchestration, "request_json"),
     (orchestration, "request_bytes"),
     (adaptor_client, "request_bytes"),
+    (consent_challenges, "request_bytes"),
 )
 
 FIXTURE_ORG_IDS: Final[frozenset[int]] = frozenset(
@@ -89,6 +96,7 @@ _lock = threading.Lock()
 _originals: dict[tuple[str, str], Callable[..., Any]] = {}
 _saved_key_ring: str | None = None
 _calls: list[dict[str, Any]] = []
+_challenges: dict[str, str] = {}
 
 
 class FakeTransportUnavailable(RuntimeError):
@@ -130,6 +138,12 @@ def _answer(request: SafeHttpRequest, url: str) -> tuple[int, Any]:
     if request.auth != "none" and request.credential != FAKE_GOOD_CREDENTIAL:
         return 401, {"error": "unauthorized"}
     path = urlsplit(url).path
+    if request.method == "POST" and path == CHALLENGE_PATH and request.body:
+        with _lock:
+            _challenges[str(request.body["connection_ref"])] = str(
+                request.body["challenge"]
+            )
+        return 202, None
     if request.method == "GET" and path.endswith("/health"):
         return 200, {"status": "ok"}
     if request.method == "GET" and path == FAKE_PULL_PATH:
@@ -208,6 +222,14 @@ def uninstall_fake_transport() -> None:
             settings.ORG_API_CREDENTIAL_KEYS = _saved_key_ring
             _saved_key_ring = None
         _calls.clear()
+        _challenges.clear()
+
+
+def fake_consent_challenge(connection_ref: str) -> str | None:
+    """The last challenge a fixture origin received, so a spec can answer it."""
+    _require_test_environment()
+    with _lock:
+        return _challenges.get(connection_ref)
 
 
 def fake_transport_installed() -> bool:
@@ -229,6 +251,7 @@ def fake_calls() -> list[dict[str, Any]]:
 def clear_fake_calls() -> None:
     with _lock:
         _calls.clear()
+        _challenges.clear()
 
 
 def drive_connection_work(

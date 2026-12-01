@@ -68,7 +68,9 @@ def canonical_url(url: str) -> str:
         else:
             public_address(host)
         authority = f"[{host}]" if ":" in host else host
-        return f"https://{authority}{quote(parts.path or '/', safe='/%:@!$&\'()*+,;=-._~')}"
+        return (
+            f"https://{authority}{quote(parts.path or '/', safe="/%:@!$&'()*+,;=-._~")}"
+        )
     except (ValueError, UnicodeError):
         raise SafeHttpError("invalid_url") from None
 
@@ -94,6 +96,8 @@ def _render(
         "Accept-Encoding": "gzip, deflate",
         "Connection": "close",
     }
+    if request.user_agent is not None:
+        headers["User-Agent"] = request.user_agent
     if request.idempotency_key is not None:
         headers["Idempotency-Key"] = request.idempotency_key
     if request.auth != "none":

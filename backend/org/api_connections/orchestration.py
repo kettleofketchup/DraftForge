@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
@@ -21,6 +21,7 @@ from org.api_connections.authority import (
     assert_connection_authority,
     denial_code,
 )
+from org.api_connections.consent_challenges import send_consent_challenge
 from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import (
     OUTBOUND_REQUESTS_PER_ORG,
@@ -68,6 +69,7 @@ from org.integration.dispatch import candidates as promotion_candidates
 from org.integration.dispatch import dispatch_due
 from org.models import (
     OrgApiConnection,
+    OrgApiConsentChallenge,
     OrgApiMmrDelivery,
     OrgApiPromotionAdoption,
     OrgApiRunCheckpoint,
@@ -292,7 +294,14 @@ def claim_work(
         OrgApiSyncRun.objects.filter(state__in=ACTIVE_STATES)
         .exclude(organization_id__in=skip_org_ids)
         .filter(Q(lease_token__isnull=True) | Q(lease_expires_at__lte=now))
-        .order_by("created_at")
+        .annotate(
+            renewal=Exists(
+                OrgApiConsentChallenge.objects.filter(
+                    pk=OuterRef("pk"), state="queued", is_renewal=True
+                )
+            )
+        )
+        .order_by("-renewal", "created_at")
         .values_list("pk", flat=True)[:limit]
     )
     for run_id in run_ids:
@@ -336,6 +345,8 @@ def step_run(run_id: UUID, *, fence: UUID) -> StepResult:
         result = step_pull(run_id, fence=following)
     elif run.kind == Kind.TEST:
         result = _step_test(run_id, following)
+    elif run.kind == Kind.CONSENT_CHALLENGE:
+        result = send_consent_challenge(run_id, following)
     else:
         finished = finish_run(
             run_id, following, state=RunState.FAILED, error_code="unsupported_kind"

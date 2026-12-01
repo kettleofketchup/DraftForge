@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
+from org.api_connections.consent_challenges import expire_challenges
 from org.api_connections.orchestration import (
     claim_work,
     promotion_due,
@@ -120,4 +121,6 @@ def promotion_step(request: Request) -> Response:
 def cleanup(request: Request) -> Response:
     if type(request.data) is not dict or request.data:
         return _code("invalid_request", 400)
-    return Response({"deleted": purge_expired_runs(now=timezone.now())})
+    now = timezone.now()
+    expire_challenges(now=now)
+    return Response({"deleted": purge_expired_runs(now=now)})

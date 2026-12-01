@@ -158,7 +158,10 @@ def finish_run(
         }
         if state == OrgApiSyncRun.State.SUCCEEDED:
             updates["last_success_at"] = now
-        if run.kind != OrgApiSyncRun.Kind.TEST:
+        if run.kind not in (
+            OrgApiSyncRun.Kind.TEST,
+            OrgApiSyncRun.Kind.CONSENT_CHALLENGE,
+        ):
             OrgApiConnection.objects.filter(pk=run.connection_id).update(**updates)
     log.info(
         "api_connection_run_finished",

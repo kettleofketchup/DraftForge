@@ -1,21 +1,36 @@
+import hashlib
+import hmac
 from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from pydantic import TypeAdapter
 
 from common.safe_http.origin import InvalidOriginError, canonical_origin
-from org.api_connections.consent_limits import next_admission_at, operator_blocked
+from org.api_connections.consent_limits import (
+    ConsentLimitError,
+    destination_keys,
+    lock_destination_budgets,
+    next_admission_at,
+    operator_blocked,
+    record_challenge_outcome,
+)
+from org.api_connections.consent_recovery import schedule_consent_reconciliation
 from org.api_connections.consent_types import (
     CAPABILITIES,
+    Capabilities,
     Capability,
     CapabilityConsentState,
     ConsentCapabilities,
     ConsentChallengeState,
+    ConsentHello,
     ConsentState,
     RevocationReason,
 )
+from org.feature_keys import FeatureKey
+from org.features import org_has_feature
 from org.models import (
     OrgApiConnection,
     OrgApiConsentChallenge,
@@ -25,10 +40,20 @@ from org.models import (
     OrgLog,
 )
 from org.models_api_consent import OPEN_CHALLENGE_STATES
+from org.permissions import has_org_admin_access
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
+PROOF_ATTEMPTS = 5
+PROOF_ERROR_STATUS: dict[str, int] = {
+    "consent_challenge_invalid": 400,
+    "consent_challenge_stale": 409,
+    "consent_challenge_exhausted": 400,
+    "capability_not_requested": 400,
+    "feature_not_enabled": 403,
+    "consent_origin_blocked": 409,
+}
 DESTINATION = OrgApiDestinationConsent.Source.DESTINATION
 ATTESTED = OrgApiDestinationConsent.Source.OPERATOR_ATTESTED
 
@@ -268,3 +293,176 @@ def consent_state(
             f"/api/organizations/{connection.organization_id}/integration/v1/consent/"
         ),
     )
+
+
+def challenge_binding_matches(
+    connection: OrgApiConnection, challenge: OrgApiConsentChallenge
+) -> bool:
+    return (
+        connection_origin(connection) == challenge.origin
+        and connection.outbound_auth == challenge.outbound_auth
+        and connection.outbound_generation == challenge.outbound_generation
+        and connection.key_version == challenge.key_version
+    )
+
+
+def _consent_token(token: OrgApiToken) -> tuple[OrgApiConnection, OrgApiToken]:
+    current = (
+        OrgApiConnection.objects.select_for_update()
+        .select_related("organization")
+        .filter(pk=token.connection_id)
+        .first()
+    )
+    key = OrgApiToken.objects.select_related("user").filter(pk=token.pk).first()
+    if (
+        current is None
+        or key is None
+        or key.revoked_at is not None
+        or key.legacy_credential
+        or current.legacy_multi_credential
+        or key.connection_id != current.pk
+        or key.organization_id != current.organization_id
+        or current.archived_at is not None
+        or not current.enabled
+        or not current.inbound_enabled
+        or not key.user.is_active
+        or not has_org_admin_access(key.user, current.organization)
+    ):
+        raise ConsentLimitError("consent_requires_connection_key", status=403)
+    return current, key
+
+
+def _hello_error(
+    current: OrgApiConnection,
+    challenge: OrgApiConsentChallenge,
+    payload: ConsentHello,
+    now: datetime,
+) -> str | None:
+    matches = hmac.compare_digest(
+        challenge.nonce_hash, hashlib.sha256(payload.challenge.encode()).hexdigest()
+    )
+    if (
+        challenge.state not in {"sending", "delivered", "undelivered"}
+        or challenge.sent_at is None
+        or challenge.expires_at is None
+        or challenge.expires_at <= now
+        or not matches
+        or current.public_ref != payload.connection_ref
+    ):
+        return "consent_challenge_invalid"
+    if not challenge_binding_matches(current, challenge):
+        return "consent_challenge_stale"
+    if not set(payload.capabilities).issubset(challenge.capabilities):
+        return "capability_not_requested"
+    for capability in payload.capabilities:
+        feature = (
+            FeatureKey.PROMOTION
+            if capability == "promotion_push"
+            else FeatureKey.MMR_SYNC
+        )
+        if not org_has_feature(current.organization, feature):
+            return "feature_not_enabled"
+    if origin_blocked(
+        challenge.origin, organization_id=current.organization_id, now=now
+    ):
+        return "consent_origin_blocked"
+    return None
+
+
+def grant_consent(token: OrgApiToken, payload: ConsentHello) -> ConsentState:
+    payload = ConsentHello.model_validate(payload)
+    error: str | None = None
+    with transaction.atomic():
+        current, key = _consent_token(token)
+        challenge = current.consent_challenges.order_by("-created_at", "-pk").first()
+        if challenge is None:
+            raise ConsentLimitError("consent_challenge_invalid", status=400)
+        origin, domain = destination_keys(challenge.origin)
+        lock_destination_budgets(origin, domain)
+        challenge = OrgApiConsentChallenge.objects.select_for_update().get(
+            pk=challenge.pk
+        )
+        now = timezone.now()
+        error = _hello_error(current, challenge, payload, now)
+        if error is not None:
+            if challenge.state != "consumed":
+                challenge.failed_attempts = min(
+                    PROOF_ATTEMPTS, challenge.failed_attempts + 1
+                )
+                if (
+                    challenge.failed_attempts >= PROOF_ATTEMPTS
+                    and challenge.state not in {"expired", "exhausted"}
+                ):
+                    challenge.state = "exhausted"
+                    error = "consent_challenge_exhausted"
+                challenge.save(update_fields=["failed_attempts", "state"])
+        else:
+            record_challenge_outcome(challenge, state="consumed", now=now)
+            _revoke(
+                current,
+                current.destination_consents.filter(
+                    capability__in=payload.capabilities
+                ),
+                "superseded",
+            )
+            for capability in payload.capabilities:
+                OrgApiDestinationConsent.objects.create(
+                    connection=current,
+                    capability=capability,
+                    origin=challenge.origin,
+                    outbound_auth=challenge.outbound_auth,
+                    outbound_generation=challenge.outbound_generation,
+                    key_version=challenge.key_version,
+                    token=key,
+                    token_prefix=key.prefix,
+                    challenge=challenge,
+                    source=DESTINATION,
+                    granted_at=now,
+                    expires_at=now + timedelta(days=30),
+                )
+            OrgLog.objects.create(
+                organization_id=current.organization_id,
+                actor=key.user,
+                action="api_connection_consent_granted",
+                details={
+                    "connection_id": current.pk,
+                    "capabilities": payload.capabilities,
+                },
+            )
+            transaction.on_commit(
+                lambda: log.info(
+                    "api_connection_consent_granted",
+                    system="org",
+                    subsystem="api_connections",
+                    org_id=current.organization_id,
+                    connection_id=current.pk,
+                    capabilities=payload.capabilities,
+                )
+            )
+            schedule_consent_reconciliation(current.pk, payload.capabilities)
+        result = consent_state(current)
+    if error is not None:
+        log.info(
+            "integration_consent_rejected",
+            system="org",
+            subsystem="integration",
+            org_id=token.organization_id,
+            connection_id=token.connection_id,
+            code=error,
+        )
+        raise ConsentLimitError(error, status=PROOF_ERROR_STATUS[error])
+    return result
+
+
+@transaction.atomic
+def withdraw_consent(
+    token: OrgApiToken, capabilities: list[Capability]
+) -> ConsentState:
+    capabilities = TypeAdapter(Capabilities).validate_python(capabilities)
+    current, _ = _consent_token(token)
+    _revoke(
+        current,
+        current.destination_consents.filter(capability__in=capabilities),
+        "withdrawn",
+    )
+    return consent_state(current)

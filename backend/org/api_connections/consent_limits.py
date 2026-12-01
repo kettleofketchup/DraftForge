@@ -145,11 +145,15 @@ def check_admission_limits(
     now: datetime,
     is_renewal: bool,
     budgets: list[OrgApiConsentOriginBudget],
+    exclude_challenge: OrgApiConsentChallenge | None = None,
 ) -> None:
     check_suppression(
         connection, origin=origin, domain=domain, now=now, is_renewal=is_renewal
     )
-    connection_rows = OrgApiConsentChallenge.objects.filter(connection=connection)
+    rows = OrgApiConsentChallenge.objects.all()
+    if exclude_challenge is not None:
+        rows = rows.exclude(pk=exclude_challenge.pk)
+    connection_rows = rows.filter(connection=connection)
     opened = connection_rows.filter(state__in=OPEN_CHALLENGE_STATES).first()
     if opened is not None:
         raise ConsentLimitError(
@@ -162,7 +166,7 @@ def check_admission_limits(
         raise ConsentLimitError(
             "consent_cooldown", next_allowed_at=sent_at + CONNECTION_COOLDOWN
         )
-    daily = OrgApiConsentChallenge.objects.filter(created_at__gt=now - DAY)
+    daily = rows.filter(created_at__gt=now - DAY)
     _daily_limit(daily.filter(connection=connection), 6, "consent_daily_limit")
     _daily_limit(
         daily.filter(organization_id=connection.organization_id),
@@ -170,17 +174,17 @@ def check_admission_limits(
         "consent_daily_limit",
     )
     for budget in budgets:
-        if budget.last_sent_at is not None and budget.last_sent_at + MINUTE > now:
-            raise ConsentLimitError(
-                "consent_origin_limited", next_allowed_at=budget.last_sent_at + MINUTE
-            )
-        destination = daily.filter(
-            **{
-                "origin"
-                if budget.kind == "origin"
-                else "registrable_domain": budget.key
-            }
+        field = "origin" if budget.kind == "origin" else "registrable_domain"
+        last_sent_at = (
+            rows.filter(**{field: budget.key}).aggregate(last=Max("sent_at"))["last"]
+            if exclude_challenge is not None
+            else budget.last_sent_at
         )
+        if last_sent_at is not None and last_sent_at + MINUTE > now:
+            raise ConsentLimitError(
+                "consent_origin_limited", next_allowed_at=last_sent_at + MINUTE
+            )
+        destination = daily.filter(**{field: budget.key})
         pool = destination.filter(is_renewal=is_renewal)
         _daily_limit(pool, 60 if is_renewal else 30, "consent_origin_limited")
         if not is_renewal:
@@ -227,7 +231,9 @@ def record_challenge_outcome(
     *,
     state: str,
     now: datetime | None = None,
-) -> None:
+    expected_state: str | None = None,
+    reason: str = "",
+) -> bool:
     if state not in UNANSWERED | {"opted_out", "consumed"}:
         raise ValueError("invalid_challenge_outcome")
     now = now or timezone.now()
@@ -237,10 +243,17 @@ def record_challenge_outcome(
     origin, domain = destination_keys(challenge.origin)
     budgets = lock_destination_budgets(origin, domain)
     current = OrgApiConsentChallenge.objects.select_for_update().get(pk=challenge.pk)
-    if current.state not in OPEN_CHALLENGE_STATES:
-        return
+    if expected_state is not None and current.state != expected_state:
+        return False
+    previous = current.state
+    allowed = set(OPEN_CHALLENGE_STATES)
+    if state in {"consumed", "expired"}:
+        allowed.add("undelivered")
+    if previous not in allowed:
+        return False
     current.state = state
-    current.save(update_fields=["state"])
+    current.delivery_reason = reason or current.delivery_reason
+    current.save(update_fields=["state", "delivery_reason"])
     if state == "opted_out":
         OrgApiOriginSuppression.objects.update_or_create(
             key=origin,
@@ -249,7 +262,7 @@ def record_challenge_outcome(
             org=None,
             defaults={"until": now + timedelta(days=30)},
         )
-    if state in UNANSWERED or state == "consumed":
+    if (state in UNANSWERED and previous != "undelivered") or state == "consumed":
         org_key = str(connection.organization_id)
         for budget in budgets:
             streak = (
@@ -271,3 +284,4 @@ def record_challenge_outcome(
                     org_id=connection.organization_id,
                     defaults={"until": now + timedelta(days=7)},
                 )
+    return True
