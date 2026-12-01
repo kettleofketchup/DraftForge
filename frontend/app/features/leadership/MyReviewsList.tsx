@@ -105,7 +105,7 @@ export function MyReviewsList({ orgId, access }: MyReviewsListProps) {
       <CollapsibleTrigger asChild>
         <SecondaryButton
           type="button"
-          className="min-h-11 w-full justify-between sm:min-h-9 sm:w-auto"
+          className="w-full justify-between sm:w-auto"
           data-testid="leadership-mine-toggle"
         >
           Your reviews

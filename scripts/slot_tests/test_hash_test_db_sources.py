@@ -112,11 +112,37 @@ def test_hashes_every_backend_module_populate_imports() -> None:
 
 def test_hashes_the_signup_write_path() -> None:
     listed = set(_list(ROOT))
-    assert {"backend/events/services.py", "backend/events/ledger.py"} <= listed
+    assert {
+        "backend/events/event_lifecycle.py",
+        "backend/events/lobby_password.py",
+        "backend/events/repeater.py",
+        "backend/events/roster.py",
+        "backend/events/signups/capacity.py",
+        "backend/events/signups/input.py",
+        "backend/events/signups/ledger.py",
+        "backend/events/signups/lifecycle.py",
+        "backend/events/signups/line.py",
+        "backend/events/signups/recording.py",
+        "backend/events/signups/registration.py",
+        "backend/events/signups/reinstate.py",
+        "backend/events/signups/requirements.py",
+        "backend/events/signups/reread.py",
+        "backend/events/signups/void.py",
+        "backend/events/signups/waitlist.py",
+        "backend/events/tournament_sync.py",
+    } <= listed
 
 
 def _list(cwd: Path) -> list[str]:
     return _hash(cwd, "--list").splitlines()
+
+
+def test_hashes_the_event_model_package() -> None:
+    listed = set(_list(ROOT))
+    assert {
+        "backend/events/models/__init__.py",
+        "backend/events/models/discord.py",
+    } <= listed
 
 
 def _workflow_paths() -> list[str]:

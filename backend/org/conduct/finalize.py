@@ -7,10 +7,10 @@ from django.db import transaction
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from events.capacity import lock_event
 from events.constants import SignupStatus
 from events.models import Event, EventSignup, ReadyCheck
 from events.ready_check_constants import ReadyCheckOutcome
+from events.signups.capacity import lock_event
 from org.conduct.constants import Outcome, OutcomeSource, expected_statuses
 from org.conduct.gate import conduct_gate, get_conduct_settings
 from org.conduct.services import refresh_unmet_on_commit

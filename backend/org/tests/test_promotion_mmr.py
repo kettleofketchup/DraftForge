@@ -107,6 +107,52 @@ class MmrFilterTest(_MmrBase):
         self.assertEqual(self._names(min_mmr=0), {"mmr_low", "mmr_edge", "mmr_high"})
 
 
+class AllMembersMmrTest(_MmrBase):
+    def setUp(self) -> None:
+        super().setUp()
+        for name, mmr in (("low", 2000), ("edge", 3000), ("high", 5000)):
+            self._mmr(self._user(f"allmmr_{name}"), mmr)
+        OrgUser.objects.create(user=self._user("allmmr_unknown"), organization=self.org)
+        self.mixed = self._user("allmmr_mixed")
+        self._mmr(self.mixed, 4200)
+        self._mmr(self.mixed, 9100, org=self.other_org)
+        self._mmr(self.mixed, 1300, game=GameType.DEADLOCK)
+
+    def _names(self, **kwargs: Any) -> set[str]:
+        return {
+            n
+            for n in self._by_name(CandidateSource.ALL, **kwargs)
+            if n.startswith("allmmr_")
+        }
+
+    def test_uses_selected_orgs_event_game_mmr(self) -> None:
+        rows = self._by_name(CandidateSource.ALL)
+        self.assertEqual(rows["allmmr_mixed"]["mmr"], 4200)
+        self.assertIsNone(rows["allmmr_unknown"]["mmr"])
+
+    def test_unknown_listed_without_bounds(self) -> None:
+        self.assertEqual(
+            self._names(),
+            {
+                "allmmr_low",
+                "allmmr_edge",
+                "allmmr_high",
+                "allmmr_unknown",
+                "allmmr_mixed",
+            },
+        )
+
+    def test_bounds_are_inclusive_and_drop_unknown(self) -> None:
+        self.assertEqual(
+            self._names(min_mmr=3000), {"allmmr_edge", "allmmr_high", "allmmr_mixed"}
+        )
+        self.assertEqual(self._names(max_mmr=3000), {"allmmr_low", "allmmr_edge"})
+        self.assertEqual(
+            self._names(min_mmr=3000, max_mmr=4200), {"allmmr_edge", "allmmr_mixed"}
+        )
+        self.assertNotIn("allmmr_unknown", self._names(min_mmr=0))
+
+
 class DiscordCapTest(_MmrBase):
     def setUp(self) -> None:
         super().setUp()
@@ -189,22 +235,38 @@ class MmrApiTest(_MmrBase):
         org_user = OrgUser.objects.get(user=self.recipient, organization=self.org)
         set_org_mmr(org_user, GameType.DOTA2, 3900, mark_verified=False)
         body = self.request("promoter", "get", self.candidates_url()).json()
-        self.assertEqual(body["rows"][0]["mmr"], 3900)
+        row = next(r for r in body["rows"] if r["user_pk"] == self.recipient.pk)
+        self.assertEqual(row["mmr"], 3900)
 
     def test_unbounded_echoes_null(self) -> None:
         body = self.request("promoter", "get", self.candidates_url()).json()
         self.assertEqual((body["min_mmr"], body["max_mmr"]), (None, None))
         self.assertIsNone(body["rows"][0]["mmr"])
 
+    def test_all_accepts_inclusive_mmr_interval(self) -> None:
+        self._mmr(self.recipient, 4200)
+        response = self.request(
+            "promoter",
+            "get",
+            self.candidates_url(),
+            {"source": "all", "min_mmr": 4200, "max_mmr": 4200},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(body["source"], "all")
+        self.assertEqual((body["min_mmr"], body["max_mmr"]), (4200, 4200))
+        self.assertEqual([r["user_pk"] for r in body["rows"]], [self.recipient.pk])
+
     def test_invalid_bounds_400(self) -> None:
-        for params in (
-            {"min_mmr": -1},
-            {"min_mmr": "lots"},
-            {"max_mmr": 20001},
-            {"min_mmr": 5000, "max_mmr": 4000},
+        for params, field in (
+            ({"min_mmr": -1}, "min_mmr"),
+            ({"min_mmr": "lots"}, "min_mmr"),
+            ({"max_mmr": 20001}, "max_mmr"),
+            ({"min_mmr": 5000, "max_mmr": 4000}, "max_mmr"),
         ):
             response = self.request("promoter", "get", self.candidates_url(), params)
             self.assertEqual(response.status_code, 400, params)
+            self.assertIsInstance(response.json()[field], list)
 
     def test_discord_filter_creates_no_accounts(self) -> None:
         members = [guild_member("991900", "ghost", joined=self.now - timedelta(days=1))]

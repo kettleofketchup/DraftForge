@@ -11,7 +11,6 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.redis_client import set_client_for_tests
-from events import ledger
 from events.constants import (
     ActorRole,
     EventState,
@@ -20,7 +19,6 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.ledger import PLACEMENT_ACTIONS, SignupActor
 from events.models import (
     Event,
     EventSignup,
@@ -29,7 +27,6 @@ from events.models import (
     RollCallMode,
     SignupLedgerEntry,
 )
-from events.overrides import REASON_MAX_LENGTH, StaffReasonRequired
 from events.ready_check import close_ready_check, confirm_ready, open_ready_check
 from events.ready_check_constants import (
     DROPPED_SIGNUP_MESSAGE,
@@ -37,7 +34,10 @@ from events.ready_check_constants import (
     ReadyCheckEntryState,
     ReadyCheckPhase,
 )
-from events.services import approve_signup
+from events.signups import ledger
+from events.signups.ledger import PLACEMENT_ACTIONS, SignupActor
+from events.signups.lifecycle import approve_signup
+from events.signups.overrides import REASON_MAX_LENGTH, StaffReasonRequired
 from events.tests.base import EventTestCase
 from events.tests.test_signup_post_lock import FakeRedis
 from org.models import OrgUser
@@ -156,7 +156,7 @@ class StaffReasonPolicyTestBase(EventTestCase):
         return data
 
 
-@mock.patch("events.services.notify_signup_changed")
+@mock.patch("events.discord.notify_signup_changed")
 class StaffSignupActionsReasonTest(StaffReasonPolicyTestBase):
     def _run(
         self, endpoint: str, start: str | None, reason: str | None
@@ -255,7 +255,9 @@ class StaffSignupActionsReasonTest(StaffReasonPolicyTestBase):
         self.assertEqual(reinstated.status_code, 200, reinstated.content)
         entry = self.last_entry(signup)
         assert entry is not None
-        self.assertEqual(entry.action, SignupAction.VOIDED_WITHDRAWAL)
+        self.assertEqual(entry.action, SignupAction.REINSTATED)
+        assert entry.caused_by is not None
+        self.assertEqual(entry.caused_by.action, SignupAction.WITHDREW)
         self.assertEqual(entry.actor_role, ActorRole.MEMBER)
         assert entry.after is not None
         self.assertIs(entry.after["extra"]["staff_power"], True)
@@ -398,7 +400,7 @@ class StaffSignupActionsReasonTest(StaffReasonPolicyTestBase):
 
         second = self.signup(self.make_user(), SignupStatus.PENDING_APPROVAL)
         with mock.patch(
-            "events.ledger.PLACEMENT_ACTIONS",
+            "events.signups.ledger.PLACEMENT_ACTIONS",
             PLACEMENT_ACTIONS | {SignupAction.REJECTED},
         ):
             refused = self.post(
@@ -449,7 +451,7 @@ class ConfirmReasonThreadingTest(StaffReasonPolicyTestBase):
     def setUp(self) -> None:
         super().setUp()
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = mock.patch(target)
@@ -681,7 +683,7 @@ class ConfirmReasonThreadingTest(StaffReasonPolicyTestBase):
             ("rc_closed", self._closed_setup, True),
         ]
         with (
-            mock.patch("events.services.require_staff_reason", shared),
+            mock.patch("events.signups.recording.require_staff_reason", shared),
             mock.patch("events.ready_check.require_staff_reason", shared),
         ):
             for name, setup, via_rc in paths:

@@ -5,7 +5,10 @@
 #
 # Inputs: the populate code, every models file and migration, and each backend
 # module the populate code imports directly (it creates or shapes the rows),
-# plus events/ledger.py, which events/services.py writes signup history through.
+# plus the event lifecycle, tournament sync and signup write-path modules
+# (the listed events/signups modules, roster, tournament_sync, event_lifecycle,
+# lobby_password, repeater), because populate drives the signup write path
+# through them.
 # Not the transitive closure: that is most of the backend, so every PR would
 # repopulate. Modules that never change rows (app/cache_utils.py) are left out.
 # scripts/slot_tests/test_hash_test_db_sources.py fails when populate gains a
@@ -27,9 +30,24 @@ populate_imports=(
     backend/discordbot/server_management/constants.py
     backend/discordbot/services/users.py
     backend/events/constants.py
-    backend/events/ledger.py
+    backend/events/event_lifecycle.py
+    backend/events/lobby_password.py
     backend/events/ready_check_constants.py
-    backend/events/services.py
+    backend/events/repeater.py
+    backend/events/roster.py
+    backend/events/signups/capacity.py
+    backend/events/signups/input.py
+    backend/events/signups/ledger.py
+    backend/events/signups/lifecycle.py
+    backend/events/signups/line.py
+    backend/events/signups/recording.py
+    backend/events/signups/registration.py
+    backend/events/signups/reinstate.py
+    backend/events/signups/requirements.py
+    backend/events/signups/reread.py
+    backend/events/signups/void.py
+    backend/events/signups/waitlist.py
+    backend/events/tournament_sync.py
     backend/lobby/client.py
     backend/lobby/passwords.py
     backend/lobby/services.py
@@ -49,6 +67,7 @@ populate_imports=(
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
     backend/tests/dota_lobby_sim.py
+    backend/tests/helpers/dates.py
     backend/tests/helpers/steam_match.py
     backend/tests/test_auth.py
     backend/tournament/choices.py

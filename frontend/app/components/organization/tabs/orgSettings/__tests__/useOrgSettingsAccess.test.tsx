@@ -82,7 +82,11 @@ describe('useOrgSettingsAccess', () => {
       settled: true,
       canOpen: true,
       isAdmin: true,
-      visibleSectionIds: ['staff-placement', 'discord-server-management'],
+      visibleSectionIds: [
+        'staff-placement',
+        'signup-records',
+        'discord-server-management',
+      ],
     });
   });
 
@@ -94,6 +98,7 @@ describe('useOrgSettingsAccess', () => {
         isAdmin: true,
         visibleSectionIds: [
           'staff-placement',
+          'signup-records',
           'conduct',
           'discord-server-management',
         ],
@@ -102,7 +107,11 @@ describe('useOrgSettingsAccess', () => {
     expect(
       access(org({ owner_id: VIEWER, can_manage_conduct: false }))
         .visibleSectionIds,
-    ).toEqual(['staff-placement', 'discord-server-management']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'discord-server-management',
+    ]);
   });
 
   it('shows the leadership section only with leadership manage access', () => {
@@ -123,7 +132,12 @@ describe('useOrgSettingsAccess', () => {
           standing_tracks: [track(true)],
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
-    ).toEqual(['staff-placement', 'leadership', 'discord-server-management']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'leadership',
+      'discord-server-management',
+    ]);
     expect(
       access(
         org({
@@ -131,17 +145,30 @@ describe('useOrgSettingsAccess', () => {
           standing_tracks: [track(false)],
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
-    ).toEqual(['staff-placement', 'discord-server-management']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'discord-server-management',
+    ]);
   });
 
   it('shows the api access section only while mmr_sync is on', () => {
     expect(
       access(org({ owner_id: VIEWER, features: ['mmr_sync'] }))
         .visibleSectionIds,
-    ).toEqual(['staff-placement', 'api-access', 'discord-server-management']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'api-access',
+      'discord-server-management',
+    ]);
     expect(
       access(org({ owner_id: VIEWER, features: [] })).visibleSectionIds,
-    ).toEqual(['staff-placement', 'discord-server-management']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'discord-server-management',
+    ]);
   });
 
   it('shows the api access section to a site admin while locked', () => {

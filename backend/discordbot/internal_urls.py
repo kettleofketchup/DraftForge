@@ -1,7 +1,7 @@
 """Bot-facing internal HTTP API.
 
 These routes are mounted under ``api/internal/discord/`` from
-``backend/urls.py`` and authenticated via ``X-Internal-Token``. The Discord
+``backend/urls/__init__.py`` and authenticated via ``X-Internal-Token``. The Discord
 bot process posts to them through ``discordbot.internal_client.signup_actions``
 so the backend stays the sole DB writer (the bot's overlay-fs cannot see
 ORM writes made in the Daphne container).

@@ -23,7 +23,7 @@ export const LEDGER_ACTION_FOR: Record<StaffSignupAction, string> = {
   void_withdrawal: 'voided_withdrawal',
 };
 
-// backend/events/ledger.py PLACEMENT_ACTIONS
+// backend/events/signups/ledger.py PLACEMENT_ACTIONS
 export const PLACEMENT_ACTIONS: ReadonlySet<string> = new Set([
   'staff_added',
   'demoted',

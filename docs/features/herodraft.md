@@ -708,6 +708,199 @@ All components have `data-testid` attributes for Playwright testing:
 | `herodraft-hero-{heroId}-pick-suggesters` / `-ban-suggesters` | Suggester avatar stack on a hero (`data-count` = total suggesters) |
 | `herodraft-chat-withdrawal-{id}` | A "removed suggestion" row in the log |
 
+## Shared foundations and game support
+
+!!! warning "Dota only in PR1"
+
+    The shared-foundations PR does **not support Deadlock drafts**. Dota remains the
+    only production rules definition and presentation adapter. A synthetic second
+    catalog exists only in tests; injecting presentation does not enable another
+    game or grant mutation permissions.
+
+### Backend rules boundary
+
+`backend/draft/rules/types.py` defines frozen, slotted `DraftRules`: ordered
+`hero_ids: tuple[int, ...]` and `sequence: tuple[tuple[bool, DraftAction], ...]`,
+where `DraftAction` is `pick` or `ban`. Each sequence boolean selects the first-pick
+team (`True`) or second-pick team (`False`), independently of stored side.
+`backend/draft/rules/dota.py` owns `DOTA_RULES`, the exact shipped Dota catalog and
+24 actions (14 bans, 10 picks), not a refreshed or newly verified patch roster.
+
+`get_draft_rules(draft)` in `backend/draft/rules/__init__.py` unconditionally returns
+`DOTA_RULES` in PR1, even for a non-Dota tournament. The package has no runtime ORM,
+execution-service or task imports. `backend/draft/services/hero.py` enumerates the
+resolved sequence from one to build planned rounds, preserving team ownership and
+snapshotted round grace. `backend/draft/services/heroes.py` removes persisted used
+IDs from the resolved catalog, preserving catalog order and the list result.
+
+Compatibility exports remain intact: `hero.ALL_HERO_IDS is heroes.ALL_HERO_IDS`
+and `hero.get_available_heroes is heroes.get_available_heroes`.
+`hero.CAPTAINS_MODE_SEQUENCE` remains an import-compatible mapping derived from
+Dota rules. Chat and timeout selection continue using the existing availability
+service; chat does not import the execution service.
+
+### Scoped frontend presentation
+
+The public exports live in
+`frontend/app/components/herodraft/presentation/index.ts`:
+
+| File | Contract |
+|------|----------|
+| `types.ts` | Readonly `HeroDraftPresentation`, hero/group records and side descriptors |
+| `dota.ts` | `DOTA_PRESENTATION`, the sole production adapter; existing Dota ordering, groups, names, assets and alias/search behavior |
+| `context.tsx` | `HeroDraftPresentationProvider({value, children})` and `useHeroDraftPresentation()`; standalone consumers default to Dota |
+
+`HeroDraftPresentation` supplies an ordered catalog (`key`, `heroes`, `groups`,
+`getHero`, `matchesSearch`), stored-side descriptors and `rosterDisplayLimit`.
+Hero records contain `id`, `name`, `iconUrl`, `portraitUrl` and `groupId`.
+`getHero(id)` returns `undefined` when absent. Numeric IDs are scoped to their
+catalog: two providers may resolve ID 1 differently. Never cache metadata globally
+by numeric ID or fall back to Dota when another catalog lacks a record.
+
+`HeroDraftModal` accepts optional `presentation?: HeroDraftPresentation` and wraps
+its private content with the provider **above** all consuming hooks. Existing
+callers omit the prop and retain Dota. Grid, timeline, confirmation/toasts,
+history/completion and chat suggestion/withdrawal/menu/preview use that scope;
+portals retain it, and memoized metadata consumers observe provider updates.
+Independently rendered components can be wrapped explicitly.
+
+Fallbacks remain local to each surface: the timeline leaves unknown/null heroes
+blank without a portrait; history keeps its null dash and unknown-hero placeholder;
+chat keeps its unknown-hero/placeholder behavior; completion retains its existing
+unknown labels and icon policy. Do not replace these with a cross-catalog lookup.
+
+Side keys `radiant` and `dire` describe stored `is_radiant === true` and `false`,
+not pick order. Descriptor labels/classes do not change choice payloads. Timeline
+keeps first-pick-left ordering; completion keeps radiant-left ordering; history
+sorts by round number. Classes are trusted, bundled semantic tokens, not CSS supplied
+by an organizer or server. The Dota roster limit is five: captain plus at most four
+noncaptains. The noncaptain limit is `Math.max(0, rosterDisplayLimit - 1)`;
+suggestion-avatar stack caps are separate and unchanged.
+
+### Unchanged production contracts
+
+PR1 adds no migration, persisted configuration, API field, route, consumer, store
+or game selector. HTTP GET and WebSocket continue sharing `/api/herodraft/<id>/`;
+there is no `/ws/` route. Existing creation, ready/roll/choice/pick/availability,
+reset/pause/resume/abandon/event endpoints and response status behavior remain
+unchanged. Hero IDs remain numeric; side/order request values remain
+`radiant|dire` and `first|second`. Clock anchors, reserve accounting, subscriptions,
+reconnect, pending ACK handling and suggestion replay are unchanged.
+
+Presentation is not authority. Teammate selection remains distinct from captain
+confirmation; paused, unavailable and spectator restrictions still apply. Team
+suggestions, withdrawals and history retain server-resolved membership, delivery
+checks and tenure boundaries; staff status alone grants no team-chat access.
+No catalog data is added to chat frames, and cache invalidation and after-commit
+reset/broadcast behavior stay unchanged.
+
+## Follow-up series contracts (not implemented in PR1)
+
+The series has three independently buildable/testable slices. PR2 depends on PR1;
+PR3 depends on PR2. Later PRs remain **drafts until their prerequisites merge**.
+The contracts below are a tracked handoff, not a claim of shipped Deadlock support.
+
+### PR2: configuration, snapshots and backend execution
+
+- Add validated configuration through organization defaults, repeaters (including
+  cascade), events and tournament draft options. Preserve changed-field-only
+  updates and future-tournament sync; event edits must not silently mutate a running
+  draft. Hero-draft format is separate from Dota-only lobby modes.
+- Use a bundled, versioned pinned catalog and organizer-defined pick/ban order unless
+  an exact sourced preset is verified. Validate schema/version, game/catalog/format
+  agreement, positive unique IDs, field ID ranges, teams/actions, bounded sequence,
+  available unique hero count and picks matching configured team size. Initial
+  Deadlock scope is six players per team; Dota retains its current five-pick format.
+  Use Pydantic-first validation, synchronized Zod and field-level API errors; no
+  organizer-supplied asset URLs or general executable rules language.
+- Persist an immutable-in-use draft snapshot of game, catalog key/version, eligible
+  IDs, format key/version and resolved sequence. Backfill **all** historical drafts
+  to the Dota behavior they actually used, including drafts in mislabeled non-Dota
+  tournaments. Never infer historical identity from tournament game alone. Cover
+  public/internal creation, auto-create, team-slot replacement and direct fixture
+  constructors. Append migrations and update affected `migrations/max_migration.txt`.
+- Same-catalog explicit reset/team replacement may adopt validated format/order and
+  timer settings. Catalog identity is game, catalog key/version and eligible-ID set.
+  Any identity change or invalid settings must reject atomically **before** deleting
+  rounds/events, changing teams/timers/configuration or broadcasting, through both
+  public reset and internal team-replacement paths. Preserve numeric-ID chat history,
+  suggestion replay and continuing membership tenure. Catalog conversion requires a
+  **new draft**, not an in-place reset or silent chat deletion. Terminal slot removal
+  may still delete its draft.
+- Validate catalog eligibility and availability inside the locked submission service,
+  shared by direct callers, HTTP, suggestions and timeout selection. Unknown catalog,
+  version or configuration fails closed rather than selecting Dota.
+
+PR1 preserves two **pre-existing defects**, owned by PR2: creation paths lack a
+proper game/configuration eligibility gate, and direct `submit_pick` lacks the
+catalog-availability validation performed by HTTP. The unconditional PR1 resolver
+preserves these behaviors; neither is evidence of Deadlock support or a PR1 fix.
+
+### PR2: mandatory frontend compatibility gate
+
+Before exposing Deadlock backend execution, ship additive `draft_config` in every
+complete REST/WS snapshot, with game type, catalog key/version, format key/version,
+team size, authoritative eligible hero IDs and side labels. Keep `game` as match PK;
+server rounds remain the execution order. Update serializers and Zod together.
+
+The shared frontend gate must accept only an **explicitly supported Dota**
+game/catalog/version/format combination until PR3. Missing, malformed or unsupported
+configuration must show a neutral unsupported state, with close/back navigation:
+**no missing-config Dota fallback** after this response contract ships. A supplied
+presentation prop cannot bypass compatibility checks.
+
+Gate standalone, bracket, activity and embedded entrypoints plus nested chat,
+preview, history, completion and hero-name toasts. Re-evaluate authoritative full
+snapshots on REST load, WS initial state, reconnect and every replacement/reset.
+On loading/incompatibility transitions, unmount stale catalog surfaces, clear stale
+selection/confirmation and suppress stale toasts. Check compatibility again at
+**mutation dispatch**, including pending draft/chat handlers, not merely by disabling
+buttons. Retain transport/reconnect so a later compatible snapshot can recover.
+
+Acceptance must include colliding numeric IDs, unsupported Dota versions/formats,
+missing/malformed config and supported-to-unsupported replacement with an open
+confirmation. Reset tests must prove catalog-change rejection leaves rounds,
+events, teams, timers, snapshots, chat/tenure and broadcasts unchanged, including a
+historically Dota-configured draft in a Deadlock tournament. Same-identity resets
+must remain usable. PR2 can ship backend execution plus this gate independently;
+it does not yet provide a usable Deadlock screen.
+
+### Research and release gates for PR2
+
+Prior investigation inspected the community endpoint
+<https://api.deadlock-api.com/v1/assets/heroes/1> for a character record and image
+metadata. **This is not an official Valve API or a license grant.** A complete
+eligible roster, collection/filter semantics and a current tournament order were
+not verified; no universal official Deadlock order is established by this work.
+
+Before releasing PR2, verify the complete pinned eligible roster, numeric ID ranges,
+source/asset provenance, redistribution/hosting terms and update procedure. Record
+source URLs, retrieval date and version in import metadata. Verify any named
+preset's complete order against a readable authoritative source; otherwise require
+an explicitly organizer-defined order, not a guessed default or hero count. Do not
+fetch mutable upstream catalogs/assets during draft creation. PR3 also requires
+approved usable icon/portrait assets before claiming UI completion.
+
+### PR3: Deadlock presentation and event controls
+
+Extend PR2's compatibility policy with a bundled, approved, version-matched Deadlock
+adapter; do not bypass it. Intersect catalog records with authoritative eligible
+IDs before removing used heroes. Missing metadata remains neutral, never another
+catalog's character. Use six-player roster presentation, received server rounds
+and neutral Team A/Team B labels unless sourced side semantics justify alternatives.
+Legacy `radiant|dire` values remain storage/transport keys, independent of pick order.
+
+Expose validated format/order, timers and auto-create controls through event,
+default, repeater and tournament workflows. Reuse existing form sections without
+nested forms, surface API field errors, and explain catalog-change rejection and
+allowed format/timer adoption on reset. Preserve Dota-only lobby restrictions.
+
+Reuse the shared modal, chat, suggestions, history, completion, clock and transport:
+no parallel store, engine, route or 3D renderer. Add isolated six-player fixtures and
+end-to-end coverage from event configuration to draft completion for standalone,
+bracket and activity entrypoints, including two captains, teammates, opponent
+privacy, spectators, reset/reconnect and timing. Keep Dota demos as Dota examples.
+
 ## Testing
 
 ### Backend Tests

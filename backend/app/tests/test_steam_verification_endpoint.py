@@ -16,7 +16,7 @@ from app import export_steam_verification_schema
 from app.models import CustomUser
 from app.steam_verification_schemas import SteamVerificationOut
 from events.models import Event, EventSignup
-from events.services import process_rsvp, staff_add_signup
+from events.signups.lifecycle import process_rsvp, staff_add_signup
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.membership import resolve_or_create_org_user

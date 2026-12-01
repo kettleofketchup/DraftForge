@@ -20,7 +20,7 @@ from discordbot.server_management import channels_service
 from draft.models import Draft, DraftRound
 from draft.services.team import apply_draft_options
 from events.models import Event
-from events.signup_window import user_signups_open_tournament_ids
+from events.signups.window import user_signups_open_tournament_ids
 from league.models import League
 from org.membership import viewer_member_organization_ids
 from org.models import Organization, OrgUserGameMmr

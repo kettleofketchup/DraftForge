@@ -7,9 +7,9 @@ from app.models import CustomUser
 from discordbot.models import DiscordManagedChannel
 from events.completion import close_event
 from events.constants import EventState
+from events.event_lifecycle import cancel_event
 from events.models import Event, EventTeam
 from events.reopen import reopen_event
-from events.services import cancel_event
 from league.models import League
 from org.models import Organization
 from tournament.models import Team, Tournament

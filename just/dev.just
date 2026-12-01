@@ -173,7 +173,7 @@ local-prod:
     {{just}} db::migrate::prod
     {{in_env}} prod . {{slots}} compose --stack prod up
 
-# Deploy: pull the release images, then stop the release stack, migrate and start it
+# Deploy: pull the release images, then stop the release stack, migrate, baseline team states and start it
 [group('dev')]
 release:
     #!/usr/bin/env bash
@@ -209,6 +209,16 @@ release:
     {{in_env}} release . {{slots}} compose --stack release down
     if ! {{just}} db::migrate-env release; then
         echo "ERROR: migration failed; the release stack is down. Fix it, then rerun just dev::release." >&2
+        exit 1
+    fi
+    if ! baseline=$({{just}} db::baseline-team-states release --batch-size 100); then
+        printf '%s\n' "$baseline"
+        echo "ERROR: team state baseline failed; the release stack is down. Fix it, then rerun just dev::release." >&2
+        exit 1
+    fi
+    printf '%s\n' "$baseline"
+    if ! grep -qE '(^| )uncaptured=0$' <<< "$baseline"; then
+        echo "ERROR: team state baseline left teams uncaptured; the release stack is down. Rerun just dev::release." >&2
         exit 1
     fi
     echo "launching release version ${version:-<unset>}"

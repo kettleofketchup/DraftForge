@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">DraftForge DF icon</title>
+  <desc id="desc">Bold cyan and magenta DF letters above an anvil on a dark rounded square.</desc>
+  <defs>
+    <linearGradient id="forge" x1="32" y1="80" x2="224" y2="176" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22d3ee"/>
+      <stop offset="0.5" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#e879f9"/>
+    </linearGradient>
+    <style>
+      .background { fill: #0b1020; }
+      .mark { fill: url(#forge); }
+    </style>
+  </defs>
+  <rect class="background" width="256" height="256" rx="52"/>
+  <g class="mark">
+    <path fill-rule="evenodd" d="M32 48h44c36 0 56 22 56 56s-20 56-56 56H32V48Zm28 28v56h16c18 0 28-10 28-28S94 76 76 76H60Z"/>
+    <path d="M148 48h76v28h-48v20h40v28h-40v36h-28V48Z"/>
+    <path d="M32 176h192l-24 24h-40l-8 12v4h24v16H88v-16h24v-4l-16-12H64L32 176Z"/>
+  </g>
+</svg>

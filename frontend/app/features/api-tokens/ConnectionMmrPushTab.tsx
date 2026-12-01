@@ -122,7 +122,6 @@ export function ConnectionMmrPushTab({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             disabled={reason !== null || test.pending}
             onClick={() => void test.run('mmr_push')}
             data-testid="api-connection-push-test"

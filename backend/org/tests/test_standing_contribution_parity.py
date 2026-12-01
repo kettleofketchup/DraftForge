@@ -84,7 +84,9 @@ MERGE_CLAIM_QUERIES = 253
 DELETE_API_QUERIES = 150
 DELETE_ADMIN_QUERIES = 206
 DELETE_ADMIN_CONFIRM_QUERIES = 58
-PROMO_SEND_QUERIES = 30
+# A send to an org member settles pool membership with one OrgUser EXISTS
+# instead of the recent-tournament lookups.
+PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
 PROMO_RELEASE_QUERIES = 167
 # Discord management adds one query to event writes; role-sync cleanup adds

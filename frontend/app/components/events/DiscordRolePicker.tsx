@@ -67,7 +67,8 @@ export function DiscordRolePicker({
           <Button
             type="button"
             variant="outline"
-            className="h-auto min-h-9 w-full min-w-0 shrink justify-start font-normal"
+            size="content"
+            className="w-full min-w-0 shrink justify-start font-normal"
             disabled={disabled || loading}
           >
             {loading ? (

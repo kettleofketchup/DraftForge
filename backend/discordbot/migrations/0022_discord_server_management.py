@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ('discordbot', '0021_drop_unused_event_dm_fields'),
         ('events', '0002_squashed_0_24_0'),
-        ('org', '0043_orglog_discord_management_actions'),
+        ('org', '0044_orglog_discord_management_actions'),
         ('tournament', '0006_tournament_deletion_base_manager'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

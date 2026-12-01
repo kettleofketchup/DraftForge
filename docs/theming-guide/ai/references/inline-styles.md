@@ -90,7 +90,12 @@ Use `flex` + `gap-*` instead. `space-*` doesn't honor RTL and breaks with condit
 
 ### `w-N h-N` for square dimensions
 
-Use `size-N` (or `<UserAvatar size="lg">`).
+Use `size-N` (or `<UserAvatar size="lg">`). Buttons use `size="icon-*"`, not either class.
+
+### Button height overrides
+
+Do not pass `h-*`, `min-h-*`, `max-h-*`, `size-*` or `p`/`py`/`pt`/`pb` to a button.
+Choose a [`size`](../../../THEMING-GUIDE.md#button-sizing); `touch` owns mobile height.
 
 ### Conditional classes without `cn()`
 

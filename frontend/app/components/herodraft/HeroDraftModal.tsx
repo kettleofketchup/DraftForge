@@ -1,11 +1,12 @@
 // frontend/app/components/herodraft/HeroDraftModal.tsx
 import { ArrowLeft, Pause, Play, Users } from 'lucide-react';
 import {
-  type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -33,10 +34,6 @@ import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { useCanManageTournament } from '~/hooks/useCanManageTournament';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
-import {
-  getHeroIcon,
-  getHeroName as getHeroNameFromLib,
-} from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
 import { useActivityViewStore } from '~/store/activityViewStore';
 import { heroDraftSelectors, useHeroDraftStore } from '~/store/heroDraftStore';
@@ -56,6 +53,12 @@ import { CaptainToast, HeroActionToast } from './DraftToasts';
 import { DraftTopBar } from './DraftTopBar';
 import { HeroDraftHistoryModal } from './HeroDraftHistoryModal';
 import { HeroGrid } from './HeroGrid';
+import {
+  DOTA_PRESENTATION,
+  HeroDraftPresentationProvider,
+  useHeroDraftPresentation,
+  type HeroDraftPresentation,
+} from './presentation';
 import type { HeroDraft } from './types';
 
 /** Shows which captain is currently choosing, with their avatar */
@@ -170,20 +173,32 @@ interface HeroDraftModalProps {
   /** Inside a Discord Activity there is no website to return to. */
   embedded?: boolean;
   activityHeader?: ReactNode;
+  presentation?: HeroDraftPresentation;
 }
 
 export function HeroDraftModal({
+  presentation = DOTA_PRESENTATION,
+  ...props
+}: HeroDraftModalProps) {
+  return (
+    <HeroDraftPresentationProvider value={presentation}>
+      <HeroDraftModalContent {...props} />
+    </HeroDraftPresentationProvider>
+  );
+}
+
+function HeroDraftModalContent({
   draftId,
   open,
   onClose,
   embedded = false,
   activityHeader,
 }: HeroDraftModalProps) {
+  const { catalog, sides } = useHeroDraftPresentation();
   const navigate = useNavigate();
   const { currentUser, currentUserStatus } = useUserStore();
   const showActivityHeader = embedded && activityHeader != null;
 
-  // WebSocket store - unified state and connection management
   const draft = useHeroDraftStore((state) => state.draft);
   const canManage = useCanManageTournament(draft);
   const tick = useHeroDraftStore((state) => state.tick);
@@ -212,7 +227,6 @@ export function HeroDraftModal({
   const historyOpener = useDialogOpener(showHistoryModal);
   const choiceOpener = useDialogOpener(pendingChoice !== null);
 
-  // Close handler - navigates to bracket if tournament context exists, otherwise calls onClose
   const handleClose = useCallback(() => {
     // Leaving /activity drops the Activity credential and strands the iframe
     // on website routes that need cookie login.
@@ -226,7 +240,6 @@ export function HeroDraftModal({
     }
   }, [embedded, draft?.tournament_id, draft?.game, navigate, onClose]);
 
-  // Connect/disconnect WebSocket based on modal open state
   useEffect(() => {
     if (!open || !draftId) return;
 
@@ -262,7 +275,10 @@ export function HeroDraftModal({
     wsConnect(draftId);
   }, [currentUserKey, currentUserStatus, open, draftId, wsConnect, wsReset]);
 
-  // Handle events from WebSocket - show toasts
+  const getToastHero = useEffectEvent((heroId: number) =>
+    catalog.getHero(heroId),
+  );
+
   useEffect(() => {
     if (!lastEvent) return;
 
@@ -339,8 +355,11 @@ export function HeroDraftModal({
       case 'hero_selected': {
         const heroId = lastEvent.metadata?.hero_id;
         const actionType = lastEvent.metadata?.action_type;
-        const heroName = heroId ? getHeroNameFromLib(heroId) : 'Unknown Hero';
-        const heroIconUrl = heroId ? getHeroIcon(heroId) : undefined;
+        const hero = heroId ? getToastHero(heroId) : undefined;
+        const heroName = hero?.name ?? 'Unknown Hero';
+        const heroIconUrl = heroId
+          ? (hero?.iconUrl ?? '/placeholder-hero.png')
+          : undefined;
         const action = actionType === 'ban' ? 'banned' : 'picked';
 
         toast(
@@ -359,7 +378,6 @@ export function HeroDraftModal({
     }
   }, [lastEvent]);
 
-  // Countdown timer effect - decrements every second
   useEffect(() => {
     if (resumeCountdown === null || resumeCountdown <= 0) return;
 
@@ -372,7 +390,6 @@ export function HeroDraftModal({
     return () => clearTimeout(timer);
   }, [resumeCountdown]);
 
-  // Start heartbeat when connected as captain
   // Note: isCaptain check requires draft to be loaded, so we check both
   const isCaptainForHeartbeat = draft?.draft_teams.some(
     (t) => t.captain?.pk === currentUser?.pk,
@@ -390,7 +407,6 @@ export function HeroDraftModal({
     setSelectedHeroId(null);
   }, [draft?.current_round, setSelectedHeroId]);
 
-  // Show toast when kicked
   useEffect(() => {
     if (wasKicked) {
       toast.error('Connection replaced - you opened this draft in another tab');
@@ -413,7 +429,6 @@ export function HeroDraftModal({
         return;
       }
 
-      // Find current round from rounds array using current_round index
       const currentRound =
         draft.current_round !== null ? draft.rounds[draft.current_round] : null;
 
@@ -558,31 +573,27 @@ export function HeroDraftModal({
     }
   };
 
-  // Helper to get readable choice labels
   const getChoiceLabel = (type: 'pick_order' | 'side', value: string) => {
     const labels: Record<string, string> = {
       first: 'First Pick',
       second: 'Second Pick',
-      radiant: 'Radiant',
-      dire: 'Dire',
+      radiant: sides.radiant.label,
+      dire: sides.dire.label,
     };
     return labels[value] || value;
   };
 
-  // Confirm pending choice - called when user confirms in dialog
   const confirmPendingChoice = async () => {
     if (!pendingChoice) return;
     await handleChoiceSubmit(pendingChoice.type, pendingChoice.value);
     setPendingChoice(null);
   };
 
-  // Find current round from rounds array
   const currentRoundData =
     draft && draft.current_round !== null
       ? draft.rounds[draft.current_round]
       : null;
 
-  // Check if it's my team's turn (either as captain or team member)
   const currentPickingTeam = currentRoundData
     ? draft?.draft_teams.find((t) => t.id === currentRoundData.draft_team)
     : null;
@@ -600,7 +611,6 @@ export function HeroDraftModal({
     resumeCountdown !== null;
   // Captain-only turn check for hero grid (fixes #98 - team members shouldn't pick)
   const isMyCaptainTurn = currentPickingTeam?.captain?.pk === currentUser?.pk;
-  // Find my team - either as captain or as a member
   const myTeam = draft?.draft_teams.find(
     (t) =>
       t.captain?.pk === currentUser?.pk ||
@@ -611,12 +621,13 @@ export function HeroDraftModal({
   // member check above silently resolves false and the UI looks identical to
   // an authenticated spectator. Surface the guest state explicitly (#278).
   const isLoggedIn = !!currentUser?.pk;
-  // roll_winner is already the full DraftTeam object from the backend
   const rollWinnerTeam = draft?.roll_winner ?? null;
 
   const currentAction = currentRoundData?.action_type;
   const confirmHeroName =
-    confirmHeroId !== null ? getHeroNameFromLib(confirmHeroId) : 'this hero';
+    confirmHeroId !== null
+      ? (catalog.getHero(confirmHeroId)?.name ?? 'Unknown Hero')
+      : 'this hero';
 
   const handleChatSuggestionClick = (heroId: number) => {
     if (draft?.state !== 'drafting' || !isMyCaptainTurn) return;
@@ -835,7 +846,7 @@ export function HeroDraftModal({
                               disabled={isSubmitting}
                               data-testid="herodraft-choice-radiant"
                             >
-                              {isSubmitting ? '...' : 'Radiant'}
+                              {isSubmitting ? '...' : sides.radiant.label}
                             </SecondaryButton>
                             <SecondaryButton
                               {...choiceOpener(
@@ -851,7 +862,7 @@ export function HeroDraftModal({
                               disabled={isSubmitting}
                               data-testid="herodraft-choice-dire"
                             >
-                              {isSubmitting ? '...' : 'Dire'}
+                              {isSubmitting ? '...' : sides.dire.label}
                             </SecondaryButton>
                           </div>
                         </div>
@@ -930,7 +941,7 @@ export function HeroDraftModal({
                                 disabled={isSubmitting}
                                 data-testid="herodraft-remaining-radiant"
                               >
-                                {isSubmitting ? '...' : 'Radiant'}
+                                {isSubmitting ? '...' : sides.radiant.label}
                               </SecondaryButton>
                               <SecondaryButton
                                 {...choiceOpener(
@@ -946,7 +957,7 @@ export function HeroDraftModal({
                                 disabled={isSubmitting}
                                 data-testid="herodraft-remaining-dire"
                               >
-                                {isSubmitting ? '...' : 'Dire'}
+                                {isSubmitting ? '...' : sides.dire.label}
                               </SecondaryButton>
                             </>
                           )}
@@ -1041,7 +1052,7 @@ export function HeroDraftModal({
 
               {/* Bottom toolbar with chat and controls */}
               <div
-                className="h-12 sm:h-14 md:h-16 shrink-0 border-t border-border flex items-center px-2 sm:px-4 gap-2 sm:gap-4"
+                className="h-14 md:h-16 shrink-0 border-t border-border flex items-center px-2 sm:px-4 gap-2 sm:gap-4"
                 data-testid="herodraft-bottom-toolbar"
               >
                 <HeroDraftChat
@@ -1121,13 +1132,10 @@ export function HeroDraftModal({
                 const countdownValue = resumeCountdown;
                 const showOverlay = pauseOverlayShown;
 
-                // Check if both captains are connected
                 const allCaptainsConnected = draft.draft_teams.every(
                   (t) => t.is_connected,
                 );
-                // Check if user can resume (captain or staff)
                 const canResume = isCaptain || canManage;
-                // Get pause reason message
                 const isManualPause = draft.is_manual_pause;
 
                 return (
@@ -1239,9 +1247,9 @@ export function HeroDraftModal({
                   <span>{connectionError || 'Reconnecting...'}</span>
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="xs"
                     onClick={reconnect}
-                    className="h-6 px-2 text-xs hover:bg-destructive"
+                    className="hover:bg-destructive"
                     data-testid="herodraft-reconnect-inline-btn"
                   >
                     Retry
@@ -1281,7 +1289,10 @@ export function HeroDraftModal({
               data-testid="herodraft-confirm-hero"
             >
               <img
-                src={getHeroIcon(confirmHeroId)}
+                src={
+                  catalog.getHero(confirmHeroId)?.iconUrl ??
+                  '/placeholder-hero.png'
+                }
                 alt=""
                 className={cn(
                   'size-14 rounded-full border-2 object-cover shadow-lg shadow-black/50',

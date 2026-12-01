@@ -19,7 +19,7 @@ async def _fake_log_context(
 
 
 class DirectSignupLabelsTests(EventTestCase):
-    @mock_patch("events.services.notify_signup_changed")
+    @mock_patch("events.discord.notify_signup_changed")
     def test_pending_signup_returns_labels(self, _notify: MagicMock) -> None:
         ev = self.make_event(min_mmr=3000)
         result = _direct_signup(ev, self.make_user())
@@ -29,7 +29,7 @@ class DirectSignupLabelsTests(EventTestCase):
         )
         SignupActionResponse.model_validate(result)
 
-    @mock_patch("events.services.notify_signup_changed")
+    @mock_patch("events.discord.notify_signup_changed")
     def test_approved_signup_has_no_labels(self, _notify: MagicMock) -> None:
         result = _direct_signup(self.make_event(), self.make_user())
         self.assertIsNone(result.get("unmet_labels"))

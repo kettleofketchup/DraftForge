@@ -26,8 +26,8 @@ from social_django.models import UserSocialAuth
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
 from draft.services.hero_chat import repoint_chat_attribution
-from events.ledger import SignupActor
-from events.merge import merge_user_signups
+from events.signups.ledger import SignupActor
+from events.signups.merge import merge_user_signups
 from events.staff import dedupe_host_helpers
 from league.mmr import merge_user_league_memberships
 from league.models import LeagueUser
