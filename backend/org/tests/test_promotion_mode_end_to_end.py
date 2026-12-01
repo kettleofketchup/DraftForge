@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime
 from typing import Any
+from unittest.mock import patch
 
 from app.models import CustomUser
 from events.constants import EventState
@@ -19,13 +20,14 @@ from org.models import (
     OrgLog,
     OrgUser,
 )
+from org.models_promotion import PromoSend
 from org.models_promotion_policy import PromotionCreditPolicy
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     OutboxState,
     PromotionContactOutbox,
 )
-from org.standing.periods import parse_period, resolve_org_tz
+from org.standing.periods import parse_period
 from org.tests.test_integration_contacts import (
     COMPLETED_OCCASION,
     GUILD,
@@ -36,6 +38,8 @@ from org.tests.test_integration_contacts import (
 from org.tests.test_promotion_organization_lifecycle import _OrganizationLifecycleBase
 
 OCCURRED = datetime(2026, 11, 15, 12, tzinfo=UTC)
+# Local sends land in a different month from the imported contacts.
+SENT = datetime(2026, 12, 15, 12, tzinfo=UTC)
 ENRICHED_PROMOTER = "990000000000000077"
 
 
@@ -93,12 +97,13 @@ class PromotionModeEndToEndTests(_OrganizationLifecycleBase):
         control_logs = list(OrgLog.objects.filter(organization=self.other_org).values())
         self.completed_event.state = EventState.UPCOMING
         self.completed_event.save(update_fields=["state"])
-        displaced_send = self.send()
-        echo_send = self.send(self.member, event=self.completed_event)
-        local_month = parse_period(
-            self.org,
-            echo_send.sent_at.astimezone(resolve_org_tz(self.org)).strftime("%Y-%m"),
-        )
+        with patch.object(
+            PromoSend._meta.get_field("sent_at"), "_get_default", lambda: SENT
+        ):
+            displaced_send = self.send()
+            echo_send = self.send(self.member, event=self.completed_event)
+        self.assertEqual(echo_send.sent_at, SENT)
+        local_month = parse_period(self.org, "2026-12")
         displaced = self.entry_for(displaced_send)
         echo_credit = self.entry_for(echo_send)
         PromotionContactOutbox.objects.filter(local_send_id=echo_send.pk).update(
