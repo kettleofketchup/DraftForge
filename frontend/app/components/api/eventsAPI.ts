@@ -379,7 +379,7 @@ export async function transferSpot(
   return spotTransferResponseSchema.parse(data);
 }
 
-// backend/events/services.py _member_safe_reasons: the eligibility reason
+// backend/events/signups/transfer.py _member_safe_reasons: the eligibility reason
 // shape, with the recipient's own profile params redacted.
 export const spotTransferReasonSchema = eligibilityReasonSchema;
 export type SpotTransferReason = z.infer<typeof spotTransferReasonSchema>;
