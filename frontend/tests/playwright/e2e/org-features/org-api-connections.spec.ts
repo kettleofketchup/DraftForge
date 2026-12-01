@@ -857,6 +857,59 @@ test.describe('Org features: API connections @cicd', () => {
     );
   });
 
+  test('a refetched promotion stream cannot silently overwrite another binding edit @cicd', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgApiConnections(context, 'admin');
+    const connection = await outbound(context, {});
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, connection.id);
+    await tab(page, 'promotion');
+    await page.getByTestId('api-connection-binding-add').click();
+    await page.getByTestId('api-connection-binding-event-0').fill('5');
+    await page.getByTestId('api-connection-binding-occasion-0').fill('71');
+    await page.route(
+      `**/organizations/${data.orgs.main.pk}/api-connections/promotion/`,
+      async (route) => {
+        const response = await route.fetch();
+        const stream = await response.json();
+        await route.fulfill({
+          response,
+          json: {
+            ...stream,
+            events: [{ event_id: '5', occasion_id: '80', effective_at: null }],
+          },
+        });
+      },
+    );
+    await page.evaluate(async () => {
+      const path = '/app/root.tsx';
+      const { queryClient } = await import(/* @vite-ignore */ path);
+      await queryClient.refetchQueries({
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey.at(-1) === 'promotion-stream',
+      });
+    });
+    await expect(
+      page.getByTestId('api-connection-binding-conflict'),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('api-connection-binding-occasion-0'),
+    ).toHaveValue('71');
+    await expect(
+      page.getByTestId('api-connection-binding-save'),
+    ).toBeDisabled();
+    await page.getByRole('button', { name: 'Keep my rows' }).click();
+    await expect(
+      page.getByTestId('api-connection-binding-conflict'),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('api-connection-binding-occasion-0'),
+    ).toHaveValue('71');
+    await expect(page.getByTestId('api-connection-binding-save')).toBeEnabled();
+  });
+
   test('a held promotion backlog is released only after confirming its count @cicd', async ({
     page,
     context,
