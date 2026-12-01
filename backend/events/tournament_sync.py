@@ -1,12 +1,19 @@
 """Keeping an event's tournament in step: creation, config cascade, roster sync and restart."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from django.db import transaction
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from draft.catalogs.validation import canonical_digest
+from draft.services.configuration.registry import RegistrySubject, registry_for_subject
+from draft.services.configuration.resolution import (
+    OWNER_CONFIGURATION_FIELDS,
+    tournament_configuration_values,
+    validate_owner_configuration,
+)
 from draft.services.team import apply_draft_options
 from events.constants import (
     EVENT_REOPEN_TRANSITIONS,
@@ -74,7 +81,43 @@ EVENT_DRAFT_OPTIONS_FIELDS: dict[str, str] = {
     "hero_timer_enabled": "hero_timer_enabled",
     "hero_grace_time_ms": "hero_grace_time_ms",
     "hero_reserve_time_ms": "hero_reserve_time_ms",
+    "hero_draft_config": "hero_draft_config",
 }
+
+_TOURNAMENT_OWNER_FIELDS = ("auto_create_hero_drafts", "game_type", "people_per_team")
+
+
+def owner_configuration_values(owner: object) -> dict[str, object]:
+    return {field: getattr(owner, field) for field in OWNER_CONFIGURATION_FIELDS}
+
+
+def same_selection(left: object, right: object) -> bool:
+    return canonical_digest(left) == canonical_digest(right)
+
+
+def validate_tournament_sync(
+    event_values: Mapping[str, object],
+    tournament: Tournament | None,
+    *,
+    config_changed: bool,
+) -> None:
+    """Raise ConfigurationError if syncing these event values would misconfigure the tournament."""
+    if tournament is None or tournament.state != "future":
+        return
+    before = tournament_configuration_values(tournament)
+    effective = {
+        **before,
+        **{field: event_values[field] for field in _TOURNAMENT_OWNER_FIELDS},
+    }
+    if config_changed:
+        effective["hero_draft_config"] = event_values["hero_draft_config"]
+    validate_owner_configuration(
+        before=before,
+        effective=effective,
+        registry=registry_for_subject(
+            RegistrySubject(kind="tournament", pk=tournament.pk)
+        ),
+    )
 
 
 def event_draft_option_values(event: Event | EventRepeater) -> dict[str, Any]:
@@ -155,21 +198,27 @@ def sync_tournament_from_event(
 
     state = event.tournament.state
     if state == "future":
-        event.tournament.name = event.tournament_name
-        event.tournament.league = event.tournament_league
-        event.tournament.tournament_type = event.tournament_type
-        event.tournament.game_type = event.game_type
-        event.tournament.draft_type = event.draft_type
-        event.tournament.people_per_team = event.people_per_team
-        event.tournament.number_of_teams = event.number_of_teams
-        event.tournament.date_played = event.tournament_date or event.scheduled_at
-        event.tournament.timezone = event.timezone
-        for field in LOBBY_CONFIG_FIELDS + DISCORD_TOURNAMENT_CONFIG_FIELDS:
-            setattr(event.tournament, field, getattr(event, field))
-        event.tournament.save()
-        apply_event_draft_options(event, event.tournament, changed_draft_fields)
-        invalidate_obj(event.tournament)
-        return {"synced": True, "warning": None}
+        with transaction.atomic():
+            validate_tournament_sync(
+                owner_configuration_values(event),
+                event.tournament,
+                config_changed="hero_draft_config" in changed_draft_fields,
+            )
+            event.tournament.name = event.tournament_name
+            event.tournament.league = event.tournament_league
+            event.tournament.tournament_type = event.tournament_type
+            event.tournament.game_type = event.game_type
+            event.tournament.draft_type = event.draft_type
+            event.tournament.people_per_team = event.people_per_team
+            event.tournament.number_of_teams = event.number_of_teams
+            event.tournament.date_played = event.tournament_date or event.scheduled_at
+            event.tournament.timezone = event.timezone
+            for field in LOBBY_CONFIG_FIELDS + DISCORD_TOURNAMENT_CONFIG_FIELDS:
+                setattr(event.tournament, field, getattr(event, field))
+            event.tournament.save()
+            apply_event_draft_options(event, event.tournament, changed_draft_fields)
+            invalidate_obj(event.tournament)
+            return {"synced": True, "warning": None}
     elif state == "in_progress":
         warning = "Tournament is in progress. Changes were saved to the event but not applied to the active tournament."
         if push_lobby_password_to_tournament(event):

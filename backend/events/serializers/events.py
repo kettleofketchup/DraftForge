@@ -7,6 +7,14 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from app.permissions import request_user
+from draft.catalogs.validation import ConfigurationError
+from draft.services.configuration.registry import RegistrySubject, registry_for_subject
+from draft.services.configuration.resolution import (
+    OWNER_CONFIGURATION_FIELDS,
+    normalize_selection,
+    owner_configuration_status,
+    validate_owner_configuration,
+)
 from events.constants import EventState
 from events.models import (
     Event,
@@ -26,6 +34,7 @@ from events.repeater import (
     DOTA_LOBBY_CONFIG_FIELDS,
     EVENT_CONFIG_FIELDS,
     TOURNAMENT_TEMPLATE_FIELDS,
+    validate_repeater_destinations,
 )
 from events.serializers.ready_check import EventStaffUserSerializer
 from events.signup_schedule import (
@@ -35,6 +44,11 @@ from events.signup_schedule import (
     policy_from_explicit_open_at,
     reapply_signup_open_policy_if_changed,
     signup_policy_snapshot,
+)
+from events.tournament_sync import (
+    owner_configuration_values,
+    same_selection,
+    validate_tournament_sync,
 )
 from league.models import League
 from league.permissions import check_lobby_steam_league_id
@@ -74,6 +88,88 @@ TIMER_FIELD_KWARGS = {
     "hero_reserve_time_ms": RESERVE_TIME_MS_KWARGS,
 }
 SIGNUPS_OPEN_HOURS_KWARGS = {"max_value": MAX_SIGNUPS_OPEN_HOURS_BEFORE}
+
+
+def _configuration_error(exc: ConfigurationError) -> serializers.ValidationError:
+    return serializers.ValidationError(
+        {"hero_draft_config": [serializers.ErrorDetail(exc.detail, code=exc.code)]}
+    )
+
+
+def _subject(
+    owner: Event | EventRepeater | OrgEventDefaults | None,
+) -> RegistrySubject | None:
+    if owner is None or owner.pk is None:
+        return None
+    kind = (
+        "event"
+        if isinstance(owner, Event)
+        else "repeater"
+        if isinstance(owner, EventRepeater)
+        else "defaults"
+    )
+    return RegistrySubject(kind=kind, pk=owner.pk)
+
+
+class HeroDraftOwnerMixin(serializers.Serializer):
+    hero_draft_config_status = serializers.SerializerMethodField()
+
+    def get_hero_draft_config_status(
+        self, owner: Event | EventRepeater | OrgEventDefaults
+    ) -> dict[str, Any]:
+        return owner_configuration_status(
+            game_type=owner.game_type,
+            selection=owner.hero_draft_config,
+            subject=_subject(owner),
+            people_per_team=owner.people_per_team,
+        ).model_dump(mode="json")
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        data = super().validate(data)
+        owner = self.instance
+        one_off = isinstance(self, OneOffEventCreateSerializer)
+        if one_off:
+            owner = self.context["repeater"]
+        if owner is not None and not data.keys() & set(OWNER_CONFIGURATION_FIELDS):
+            return data
+        subject = _subject(owner)
+        if owner is None and data.get("event_repeater") is not None:
+            subject = _subject(data["event_repeater"])
+        before = None if owner is None else owner_configuration_values(owner)
+        defaults = {
+            key: self.Meta.model._meta.get_field(key).get_default()
+            for key in OWNER_CONFIGURATION_FIELDS
+        }
+        effective = {
+            **(before or defaults),
+            **{k: v for k, v in data.items() if k in defaults},
+        }
+        try:
+            validate_owner_configuration(
+                before=before,
+                effective=effective,
+                registry=registry_for_subject(subject),
+                require_active_selection=True,
+            )
+            if isinstance(owner, EventRepeater) and not one_off:
+                validate_repeater_destinations(owner, effective)
+            if isinstance(owner, Event):
+                validate_tournament_sync(
+                    effective,
+                    owner.tournament,
+                    config_changed=not same_selection(
+                        before["hero_draft_config"], effective["hero_draft_config"]
+                    ),
+                )
+        except ConfigurationError as exc:
+            raise _configuration_error(exc) from exc
+        return data
+
+    def validate_hero_draft_config(self, value: object | None) -> object | None:
+        try:
+            return normalize_selection(value)
+        except ConfigurationError as exc:
+            raise serializers.ValidationError(exc.detail, code=exc.code) from exc
 
 
 class _CancellationReasonField(serializers.CharField):
@@ -164,7 +260,10 @@ class EventRepeaterSlimSerializer(serializers.ModelSerializer):
 
 
 class EventRepeaterSerializer(
-    LobbySteamLeagueMixin, TournamentLeagueOrgMixin, serializers.ModelSerializer
+    HeroDraftOwnerMixin,
+    LobbySteamLeagueMixin,
+    TournamentLeagueOrgMixin,
+    serializers.ModelSerializer,
 ):
     organization_name = serializers.CharField(
         source="organization.name", read_only=True
@@ -279,6 +378,8 @@ class EventRepeaterSerializer(
             "discord_notify_new_events",
             # DiscordTournamentConfig
             "auto_create_hero_drafts",
+            "hero_draft_config",
+            "hero_draft_config_status",
             "discord_send_draft_link",
             "discord_send_herodraft_link",
             # DotaLobbyConfig
@@ -313,6 +414,7 @@ class EventRepeaterSerializer(
         return nh3.clean(value) if value else value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        data = super().validate(data)
         game_type = data.get(
             "game_type", self.instance.game_type if self.instance else 1
         )
@@ -398,7 +500,10 @@ class EventSlimSerializer(serializers.ModelSerializer):
 
 
 class EventSerializer(
-    LobbySteamLeagueMixin, TournamentLeagueOrgMixin, serializers.ModelSerializer
+    HeroDraftOwnerMixin,
+    LobbySteamLeagueMixin,
+    TournamentLeagueOrgMixin,
+    serializers.ModelSerializer,
 ):
     organization_name = serializers.CharField(
         source="organization.name", read_only=True
@@ -544,6 +649,8 @@ class EventSerializer(
             "voice_presence_confirms",
             # DiscordTournamentConfig
             "auto_create_hero_drafts",
+            "hero_draft_config",
+            "hero_draft_config_status",
             "discord_send_draft_link",
             "discord_send_herodraft_link",
             # DotaLobbyConfig
@@ -647,6 +754,7 @@ class EventSerializer(
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        data = super().validate(data)
         game_type = data.get(
             "game_type", self.instance.game_type if self.instance else 1
         )
@@ -806,7 +914,10 @@ class EventTeamSerializer(serializers.ModelSerializer):
 
 
 class OrgEventDefaultsSerializer(
-    LobbySteamLeagueMixin, TournamentLeagueOrgMixin, serializers.ModelSerializer
+    HeroDraftOwnerMixin,
+    LobbySteamLeagueMixin,
+    TournamentLeagueOrgMixin,
+    serializers.ModelSerializer,
 ):
     class Meta:
         model = OrgEventDefaults
@@ -899,6 +1010,8 @@ class OrgEventDefaultsSerializer(
             "voice_presence_confirms",
             # DiscordTournamentConfig
             "auto_create_hero_drafts",
+            "hero_draft_config",
+            "hero_draft_config_status",
             "discord_send_draft_link",
             "discord_send_herodraft_link",
         ]
@@ -911,6 +1024,7 @@ class OrgEventDefaultsSerializer(
         }
 
     def validate(self, data: dict) -> dict:
+        data = super().validate(data)
         self.check_lobby_steam_league(data, self.instance)
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
@@ -951,7 +1065,9 @@ ONE_OFF_OVERRIDE_FIELDS = (
 )
 
 
-class OneOffEventCreateSerializer(LobbySteamLeagueMixin, serializers.ModelSerializer):
+class OneOffEventCreateSerializer(
+    HeroDraftOwnerMixin, LobbySteamLeagueMixin, serializers.ModelSerializer
+):
     """Validates the body of POST /events/repeaters/<pk>/create-event/.
 
     Every config key is optional: an absent key means "inherit from the series",
@@ -967,7 +1083,12 @@ class OneOffEventCreateSerializer(LobbySteamLeagueMixin, serializers.ModelSerial
 
     class Meta:
         model = Event
-        fields = ONE_OFF_OVERRIDE_FIELDS + ["scheduled_at", "ends_at", "open_signups"]
+        fields = ONE_OFF_OVERRIDE_FIELDS + [
+            "scheduled_at",
+            "ends_at",
+            "open_signups",
+            "hero_draft_config_status",
+        ]
         extra_kwargs = {
             **{name: {"required": False} for name in ONE_OFF_OVERRIDE_FIELDS},
             "dota_lobby_password": LOBBY_PASSWORD_FIELD_KWARGS,
@@ -1005,6 +1126,7 @@ class OneOffEventCreateSerializer(LobbySteamLeagueMixin, serializers.ModelSerial
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        data = super().validate(data)
         repeater = self.context["repeater"]
         # Same cross-field rule EventSerializer.validate and
         # EventRepeaterSerializer.validate carry; "effective" = override else series.

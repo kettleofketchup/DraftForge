@@ -1,5 +1,6 @@
 """Owner selection resolution into frozen draft configuration snapshots."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from draft.catalogs.registry import (
@@ -13,7 +14,11 @@ from draft.catalogs.schemas import (
     DraftConfiguration,
     PresetSelection,
 )
-from draft.catalogs.validation import validate_selection, validate_snapshot
+from draft.catalogs.validation import (
+    canonical_digest,
+    validate_selection,
+    validate_snapshot,
+)
 from draft.services.configuration.errors import ConfigurationError
 from draft.services.configuration.registry import RegistrySubject, registry_for_subject
 
@@ -95,6 +100,115 @@ def configuration_status(
     )
 
 
+OWNER_CONFIGURATION_FIELDS = (
+    "auto_create_hero_drafts",
+    "hero_draft_config",
+    "game_type",
+    "people_per_team",
+)
+
+
+def _plain_int(value: object) -> object:
+    """Model choice defaults are IntEnum members; bools stay rejected."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return int(value)
+    return value
+
+
+def _owner_values(values: Mapping[str, object]) -> dict[str, object]:
+    return {
+        "auto_create_hero_drafts": values.get("auto_create_hero_drafts"),
+        "hero_draft_config": values.get("hero_draft_config"),
+        "game_type": _plain_int(values.get("game_type")),
+        "people_per_team": _plain_int(values.get("people_per_team")),
+    }
+
+
+def _same_owner_values(left: dict[str, object], right: dict[str, object]) -> bool:
+    return all(
+        left[key] == right[key] and type(left[key]) is type(right[key])
+        for key in ("auto_create_hero_drafts", "game_type", "people_per_team")
+    ) and canonical_digest(left["hero_draft_config"]) == canonical_digest(
+        right["hero_draft_config"]
+    )
+
+
+def validate_owner_configuration(
+    *,
+    before: Mapping[str, object] | None,
+    effective: Mapping[str, object],
+    registry: CatalogRegistry | None = None,
+    require_active_selection: bool = False,
+) -> None:
+    effective = _owner_values(effective)
+    before = None if before is None else _owner_values(before)
+    if before is not None and _same_owner_values(before, effective):
+        return
+    selection = effective.get("hero_draft_config")
+    if selection is None and not effective.get("auto_create_hero_drafts"):
+        return
+    game_type = _game_type(effective.get("game_type"))
+    registry = registry or get_registry()
+    if selection is None and game_type != DOTA_GAME_TYPE:
+        raise ConfigurationError(
+            "hero_draft_preset_unavailable",
+            "Choose a supported hero-draft preset before enabling auto-create.",
+        )
+    config = resolve_configuration(
+        game_type=game_type,
+        selection=selection,
+        people_per_team=effective.get("people_per_team"),
+        registry=registry,
+    )
+    if (
+        require_active_selection
+        and selection is not None
+        and (
+            before is None
+            or canonical_digest(before.get("hero_draft_config"))
+            != canonical_digest(selection)
+        )
+        and config.sequence_source.version
+        != validate_selection(selection).preset_version
+    ):
+        raise ConfigurationError(
+            "hero_draft_preset_superseded",
+            "Choose the current version of this hero-draft preset.",
+        )
+
+
+def normalize_selection(selection: object | None) -> dict[str, object] | None:
+    if selection is None:
+        return None
+    return validate_selection(selection).model_dump(mode="json")
+
+
+def owner_configuration_status(
+    *,
+    game_type: object,
+    selection: object | None,
+    subject: RegistrySubject | None,
+    people_per_team: int | None = None,
+) -> ConfigurationStatus:
+    game_type = _plain_int(game_type)
+    if selection is None:
+        return configuration_status(game_type=game_type, selection=None)
+    try:
+        registry = registry_for_subject(subject)
+        resolve_configuration(
+            game_type=game_type,
+            selection=selection,
+            people_per_team=people_per_team,
+            registry=registry,
+        )
+    except ConfigurationError as exc:
+        state = "stale" if exc.code == "hero_draft_preset_stale" else "invalid"
+        return ConfigurationStatus(state=state, code=exc.code)
+    return configuration_status(
+        game_type=game_type, selection=selection, registry=registry
+    )
+
+
 def _owner_selection(tournament: "Tournament") -> object | None:
     options = tournament._meta.get_field("draft_options").related_model
     return (
@@ -136,3 +250,18 @@ def configuration_for_new_game(
             "Draft configuration does not match its tournament configuration.",
         )
     return resolved
+
+
+def tournament_configuration_values(tournament: "Tournament") -> dict[str, object]:
+    values: dict[str, object] = {
+        field: getattr(tournament, field)
+        for field in ("auto_create_hero_drafts", "game_type", "people_per_team")
+    }
+    options = tournament._meta.get_field("draft_options").related_model
+    values["hero_draft_config"] = (
+        options.objects.nocache()
+        .filter(tournament_id=tournament.pk)
+        .values_list("hero_draft_config", flat=True)
+        .first()
+    )
+    return values

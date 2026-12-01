@@ -4,6 +4,14 @@ from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_tz
 from typing import Any
 
+from django.test import override_settings
+
+from draft.catalogs.validation import ConfigurationError
+from draft.services.configuration.registry import (
+    RegistrySubject,
+    bind_fixture_subject,
+    unbind_fixture_subject,
+)
 from events.models import Event, EventRepeater
 from events.repeater import (
     DISCORD_CONFIG_FIELDS,
@@ -22,7 +30,7 @@ SERIES_CONFIG: dict[str, Any] = {
     "tournament_type": "swiss",
     "game_type": 2,
     "draft_type": "snake",
-    "people_per_team": 3,
+    "people_per_team": 6,
     "number_of_teams": 4,
     "game_mode": "turbo",
     "custom_game_name": "Series Custom",
@@ -36,7 +44,11 @@ SERIES_CONFIG: dict[str, Any] = {
     "hero_timer_enabled": False,
     "hero_grace_time_ms": 13000,
     "hero_reserve_time_ms": 14000,
-    "hero_draft_config": None,
+    "hero_draft_config": {
+        "schema_version": 1,
+        "preset_key": "synthetic-deadlock-16",
+        "preset_version": "1",
+    },
     "timezone": "Europe/Berlin",
     "min_players": 4,
     "max_players": 12,
@@ -121,6 +133,7 @@ COPIED_UNCONDITIONALLY: dict[str, Any] = {
 }
 
 
+@override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
 class RepeaterConfigCascadeTest(EventTestCase):
     def _make(self, **repeater_overrides: Any) -> tuple[EventRepeater, Event]:
         repeater = EventRepeater.objects.create(
@@ -136,6 +149,9 @@ class RepeaterConfigCascadeTest(EventTestCase):
             tournament_date=datetime(2001, 1, 1, tzinfo=dt_tz.utc),
             **{**SERIES_CONFIG, **SERIES_POLICY, **repeater_overrides},
         )
+        subject = RegistrySubject(kind="repeater", pk=repeater.pk)
+        bind_fixture_subject(subject, "synthetic-v1")
+        self.addCleanup(unbind_fixture_subject, subject)
         event = Event.objects.create(
             organization=self.org,
             event_repeater=repeater,
@@ -228,3 +244,24 @@ class RepeaterConfigCascadeTest(EventTestCase):
         fields = self._fields(event)
         self.assertEqual(fields["dota_lobby_password_mode"], "fixed")
         self.assertEqual(fields["dota_lobby_password"], "seriespw")
+
+    def test_unconfigured_deadlock_auto_create_cascade_fails_before_writes(
+        self,
+    ) -> None:
+        repeater, event = self._make(hero_draft_config=None)
+        with self.assertRaises(ConfigurationError) as raised:
+            sync_future_events(repeater)
+        self.assertEqual(raised.exception.code, "hero_draft_preset_unavailable")
+        event.refresh_from_db()
+        self.assertEqual(event.name, "Old Name")
+        self.assertEqual(event.game_type, 1)
+
+    def test_legacy_deadlock_series_cascades_unrelated_fields(self) -> None:
+        repeater, event = self._make(hero_draft_config=None)
+        Event.objects.filter(pk=event.pk).update(
+            game_type=2, people_per_team=6, auto_create_hero_drafts=True
+        )
+        sync_future_events(repeater)
+        event.refresh_from_db()
+        self.assertEqual(event.name, "Series Name")
+        self.assertIsNone(event.hero_draft_config)
