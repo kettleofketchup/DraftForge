@@ -92,6 +92,7 @@ describe.each(gated)('%s mutation', (_name, call, path) => {
       expect.not.objectContaining({ data: expect.anything() }),
     );
     expect(store().isDispatchTokenCurrent(token)).toBe(false);
+    expect(store().recoveryRequested).toBe(true);
   });
 });
 

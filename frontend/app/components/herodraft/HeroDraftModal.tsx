@@ -227,18 +227,34 @@ function HeroDraftModalContent({
   const historyOpener = useDialogOpener(showHistoryModal);
   const choiceOpener = useDialogOpener(pendingChoice !== null);
 
+  const [returnTarget, setReturnTarget] = useState<{
+    draftId: number;
+    path: string | null;
+  } | null>(null);
+  const acceptedReturnPath =
+    draft?.id === draftId && draft.tournament_id && draft.game
+      ? `/tournament/${draft.tournament_id}/bracket/match/${draft.game}`
+      : null;
+  if (
+    draft?.id === draftId &&
+    (returnTarget?.draftId !== draftId ||
+      returnTarget.path !== acceptedReturnPath)
+  ) {
+    setReturnTarget({ draftId, path: acceptedReturnPath });
+  }
+  const returnPath =
+    returnTarget?.draftId === draftId ? returnTarget.path : null;
+
   const handleClose = useCallback(() => {
     // Leaving /activity drops the Activity credential and strands the iframe
     // on website routes that need cookie login.
     if (embedded) return;
-    if (draft?.tournament_id && draft?.game) {
-      navigate(
-        `/tournament/${draft.tournament_id}/bracket/match/${draft.game}`,
-      );
+    if (returnPath) {
+      navigate(returnPath);
     } else {
       onClose();
     }
-  }, [embedded, draft?.tournament_id, draft?.game, navigate, onClose]);
+  }, [embedded, returnPath, navigate, onClose]);
 
   useEffect(() => {
     if (!open || !draftId) return;
@@ -1233,29 +1249,28 @@ function HeroDraftModalContent({
                   )
                 );
               })()}
+            </div>
+          )}
+          {wasKicked && (
+            <KickedOverlay embedded={embedded} onClose={handleClose} />
+          )}
 
-              {wasKicked && (
-                <KickedOverlay embedded={embedded} onClose={handleClose} />
-              )}
-
-              {/* Connection status */}
-              {!isConnected && !wasKicked && (
-                <div
-                  className="absolute top-2 right-2 bg-destructive/80 text-white px-3 py-2 rounded text-sm flex items-center gap-2"
-                  data-testid="herodraft-reconnecting"
-                >
-                  <span>{connectionError || 'Reconnecting...'}</span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={reconnect}
-                    className="hover:bg-destructive"
-                    data-testid="herodraft-reconnect-inline-btn"
-                  >
-                    Retry
-                  </Button>
-                </div>
-              )}
+          {/* Connection status */}
+          {!isConnected && !wasKicked && (
+            <div
+              className="absolute top-2 right-2 bg-destructive/80 text-white px-3 py-2 rounded text-sm flex items-center gap-2"
+              data-testid="herodraft-reconnecting"
+            >
+              <span>{connectionError || 'Reconnecting...'}</span>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={reconnect}
+                className="hover:bg-destructive"
+                data-testid="herodraft-reconnect-inline-btn"
+              >
+                Retry
+              </Button>
             </div>
           )}
         </DialogContent>
