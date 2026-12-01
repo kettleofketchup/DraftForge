@@ -16,6 +16,7 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { cn } from '~/lib/utils';
 import { heroDraftSelectors, useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
+import { useHeroDraftPresentation } from './presentation';
 
 interface DraftTopBarProps {
   draft: HeroDraft;
@@ -61,6 +62,8 @@ function captainToUser(captain: {
 }
 
 export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
+  const { rosterDisplayLimit } = useHeroDraftPresentation();
+  const memberDisplayLimit = Math.max(0, rosterDisplayLimit - 1);
   // Get current user and isMyTurn from stores
   const { currentUser } = useUserStore();
   const isMyTurn = useHeroDraftStore((state) =>
@@ -147,13 +150,17 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
   // Get non-captain members (filter out captain from members list)
   const teamAMembers = useMemo(() => {
     if (!teamA?.members) return [];
-    return teamA.members.filter((m) => m.pk !== teamA.captain?.pk).slice(0, 4);
-  }, [teamA?.members, teamA?.captain?.pk]);
+    return teamA.members
+      .filter((m) => m.pk !== teamA.captain?.pk)
+      .slice(0, memberDisplayLimit);
+  }, [teamA?.members, teamA?.captain?.pk, memberDisplayLimit]);
 
   const teamBMembers = useMemo(() => {
     if (!teamB?.members) return [];
-    return teamB.members.filter((m) => m.pk !== teamB.captain?.pk).slice(0, 4);
-  }, [teamB?.members, teamB?.captain?.pk]);
+    return teamB.members
+      .filter((m) => m.pk !== teamB.captain?.pk)
+      .slice(0, memberDisplayLimit);
+  }, [teamB?.members, teamB?.captain?.pk, memberDisplayLimit]);
 
   // Helper to render a player avatar with name underneath
   const renderPlayer = (
