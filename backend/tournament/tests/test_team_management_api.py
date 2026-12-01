@@ -191,6 +191,9 @@ TEAM_LOG_KEYS: frozenset[str] = frozenset(
         "team_name",
         "team_id",
         "created_at",
+        "before_state_id",
+        "after_state_id",
+        "state_availability",
     }
 )
 

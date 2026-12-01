@@ -125,15 +125,17 @@ from events.serializers import (
     EventRepeaterSlimSerializer,
     EventSerializer,
     EventSlimSerializer,
-    EventStaffUserSerializer,
     EventTeamSerializer,
     OneOffEventCreateSerializer,
     OrgEventDefaultsSerializer,
+    RepeaterSubscriptionSerializer,
+)
+from events.serializers.ready_check import (
+    EventStaffUserSerializer,
     ReadyCheckConfirmInputSerializer,
     ReadyCheckEntrySerializer,
     ReadyCheckResolveInputSerializer,
     ReadyCheckSerializer,
-    RepeaterSubscriptionSerializer,
     VoicePresenceOverrideInputSerializer,
 )
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS

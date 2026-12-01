@@ -73,6 +73,9 @@ test.describe('User cache merge after org PATCH (@cicd)', () => {
   test('@cicd profile-page username survives an org-scoped PATCH', async ({
     page,
   }) => {
+    // Three document loads plus the edit flow exceed the CI default budget.
+    test.slow();
+
     // 1. Prime the cache with the FULL UserSerializer payload by visiting
     //    the profile page. The Profile Details card renders user.username
     //    in a dedicated row; that row only appears if the cached entry
