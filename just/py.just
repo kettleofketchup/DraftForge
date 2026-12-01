@@ -59,6 +59,7 @@ gen-message-types *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/lib/notifications/messageTypes.generated.ts")}} "$@"
 
+# Regenerate destination consent schemas from org/api_connections/consent_types.py; --check fails when stale
 [group('py')]
 gen-org-consent-types *args:
     {{quote(python)}} -I {{quote(backend / "org/management/commands/export_org_consent_types.py")}} \

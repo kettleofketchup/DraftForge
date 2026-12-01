@@ -247,7 +247,6 @@ export function DestinationConsentCard({
         <PrimaryButton
           type="button"
           size="sm"
-          className="min-h-11 sm:min-h-8"
           disabled={
             Boolean(reason) ||
             open ||
