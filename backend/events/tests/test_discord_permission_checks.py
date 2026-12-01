@@ -169,6 +169,8 @@ class EventPermissionTests(EventTestCase):
         roles.append(
             {
                 "id": unmentionable,
+                "name": "Unmentionable",
+                "position": 1,
                 "permissions": "0",
                 "mentionable": False,
                 "managed": False,
