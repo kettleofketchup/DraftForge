@@ -1,14 +1,18 @@
 import json
+from dataclasses import replace
 from typing import Any
 
+from django.conf import settings
 from django.db.models import Sum
+from django.test import override_settings
 
 from app.models import CustomUser
+from config.promotion_sync import PromotionSyncConfig
 from org.contributions.kinds import ContributionKind
 from org.integration import points
 from org.integration.contacts import parse_import_batch
 from org.models import ContributionEntry, ContributionPointValue, OrgLog, OrgUser
-from org.models_promotion_policy import CreditMode
+from org.models_promotion_policy import CreditMode, PromotionCreditPolicy
 from org.models_promotion_sync import (
     AssociationReason,
     AssociationState,
@@ -23,8 +27,21 @@ from user.discord_accounts import merge_discord_accounts
 
 
 class _OrganizationLifecycleBase(_LedgerBase):
+    credit_mode: str = CreditMode.ORGANIZATION
+
     def setUp(self) -> None:
         super().setUp()
+        binding = replace(
+            settings.PROMOTION_SYNC.for_org(self.org.pk), credit_mode=self.credit_mode
+        )
+        config = override_settings(
+            PROMOTION_SYNC=PromotionSyncConfig(bindings=(binding,))
+        )
+        config.enable()
+        self.addCleanup(config.disable)
+        PromotionCreditPolicy.objects.create(
+            organization=self.org, credit_mode=self.credit_mode
+        )
         OrgUser.objects.get_or_create(organization=self.org, user=self.promoter)
         ContributionPointValue.objects.create(
             organization=self.org, kind=ContributionKind.PROMO_MESSAGE, points=7

@@ -33,13 +33,16 @@ from org.api_connections.promotion_stream import (
     promotion_stream_holder,
 )
 from org.api_connections.schemas import ConnectionConfigError
+from org.integration.credit_policy import ensure_credit_policy
 from org.models import (
+    Organization,
     OrgApiConnection,
     OrgApiPromotionAdoption,
     OrgApiPromotionBinding,
     OrgApiPromotionEventBinding,
     OrgApiToken,
 )
+from org.models_promotion_policy import CreditMode, PromotionCreditPolicy
 from org.models_promotion_sync import ExternalPromotionReceipt, ReceiptSource
 from telemetry.logging import get_logger
 
@@ -141,6 +144,11 @@ def env_dispatch_bindings() -> list[OrgPromotionBinding]:
 
 
 def describe(resolved: ResolvedPromotionConfig) -> dict[str, Any]:
+    revision = (
+        PromotionCreditPolicy.objects.filter(organization_id=resolved.org_id)
+        .values_list("revision", flat=True)
+        .first()
+    )
     return {
         "source": resolved.source,
         "adopted": resolved.adopted,
@@ -155,6 +163,11 @@ def describe(resolved: ResolvedPromotionConfig) -> dict[str, Any]:
             for event_id, occasion_id in sorted(resolved.events.items())
         ],
         "transport": resolved.transport,
+        "credit_mode": (
+            resolved.binding.credit_mode if resolved.binding else CreditMode.EVENT
+        ),
+        "credit_policy_revision": revision,
+        "credit_mode_locked": _has_receipts(resolved.org_id),
     }
 
 
@@ -183,6 +196,26 @@ def _check_events(org_id: int, events: Mapping[int, int]) -> None:
     )
     if owned != set(events):
         raise PromotionStreamError("foreign_event", 400)
+
+
+def parse_credit_mode(raw: Any) -> str:
+    if not isinstance(raw, str) or raw not in CreditMode.values:
+        raise PromotionStreamError("invalid_credit_mode", 400)
+    return raw
+
+
+def _sync_credit_policy(org: Organization, mode: str, *, locked: bool) -> None:
+    """Move an empty history's policy with its binding; history keeps it."""
+    if locked:
+        ensure_credit_policy(org, mode)
+        return
+    policy, created = PromotionCreditPolicy.objects.get_or_create(
+        organization=org, defaults={"credit_mode": mode}
+    )
+    if not created and policy.credit_mode != mode:
+        policy.credit_mode = mode
+        policy.revision += 1
+        policy.save(update_fields=["credit_mode", "revision", "updated_at"])
 
 
 def parse_event_bindings(raw: Any) -> dict[int, int]:
@@ -260,9 +293,17 @@ def set_promotion_binding(
     *,
     actor: CustomUser,
     events: Mapping[int, int],
+    credit_mode: str | None = None,
 ) -> ResolvedPromotionConfig:
-    """Bind the org's single promotion stream to ``connection`` (org-admin route)."""
+    """Bind the org's single promotion stream to ``connection`` (org-admin route).
+
+    ``credit_mode`` defaults to the adopted binding's mode on an edit and to
+    ``event`` for a new binding. Once the org has receipts the mode is
+    locked to its persisted policy (``credit_mode_locked``).
+    """
     org_id = connection.organization_id
+    if credit_mode is not None:
+        parse_credit_mode(credit_mode)
     _check_events(org_id, events)
     try:
         with transaction.atomic():
@@ -276,9 +317,28 @@ def set_promotion_binding(
             adoption = OrgApiPromotionAdoption.objects.filter(
                 organization_id=org_id
             ).first()
+            if adoption is None and settings.PROMOTION_SYNC.for_org(org_id):
+                raise PromotionStreamError("managed_by_deployment")
+            current_mode = (
+                OrgApiPromotionBinding.objects.filter(
+                    connection_id=adoption.connection_id
+                )
+                .values_list("credit_mode", flat=True)
+                .first()
+                if adoption is not None
+                else None
+            )
+            mode = credit_mode or current_mode or CreditMode.EVENT
+            history = _has_receipts(org_id)
+            if history:
+                policy_mode = (
+                    PromotionCreditPolicy.objects.filter(organization=org)
+                    .values_list("credit_mode", flat=True)
+                    .first()
+                )
+                if mode != (policy_mode or current_mode or CreditMode.EVENT):
+                    raise PromotionStreamError("credit_mode_locked")
             if adoption is None:
-                if settings.PROMOTION_SYNC.for_org(org_id) is not None:
-                    raise PromotionStreamError("managed_by_deployment")
                 if promotion_stream_holder(org_id) not in (None, current.pk):
                     raise PromotionStreamError("promotion_stream_exists")
                 OrgApiPromotionAdoption.objects.create(
@@ -288,7 +348,11 @@ def set_promotion_binding(
                 _repoint_archived_stream(adoption, current, actor)
             binding, created = OrgApiPromotionBinding.objects.get_or_create(
                 connection=current,
-                defaults={"organization_id": org_id, "guild_id": guild},
+                defaults={
+                    "organization_id": org_id,
+                    "guild_id": guild,
+                    "credit_mode": mode,
+                },
             )
             if not created and binding.guild_id != guild:
                 if _has_receipts(org_id):
@@ -297,6 +361,10 @@ def set_promotion_binding(
                 binding.save(update_fields=["guild_id"])
             if _locked_events(binding, events):
                 raise PromotionStreamError("binding_locked")
+            _sync_credit_policy(org, mode, locked=history)
+            if binding.credit_mode != mode:
+                binding.credit_mode = mode
+                binding.save(update_fields=["credit_mode"])
             existing = {row.event_id: row for row in binding.events.all()}
             stale = [
                 row.pk
@@ -332,6 +400,7 @@ def set_promotion_binding(
         org_id=org_id,
         connection_id=connection.pk,
         events=len(events),
+        credit_mode=mode,
     )
     return resolve_promotion_config(org_id)
 
@@ -441,6 +510,7 @@ def adopt_legacy_promotion(
                 raise PromotionStreamError("binding_mismatch", 400)
             if OrgApiPromotionAdoption.objects.filter(organization_id=org_id).exists():
                 raise PromotionStreamError("promotion_stream_exists")
+            ensure_credit_policy(org, env.credit_mode)
             connection, created = _stream_connection(org_id, actor, origin)
             _check_no_other_promotion_keys(org_id, connection.pk)
             connection = apply_config_patch(

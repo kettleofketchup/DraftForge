@@ -242,6 +242,8 @@ class OrganizationEventDeletionTests(_DeletionBase):
 
 
 class LegacyEventDeletionTests(_DeletionBase):
+    credit_mode: str = CreditMode.EVENT
+
     def test_legacy_event_delete_keeps_credit_without_reaward(self) -> None:
         self.imported(
             [

@@ -192,7 +192,7 @@ class PromotionCreditPolicyTests(_SendFixture):
                 credit_mode="event"
             )
 
-    def test_public_binding_put_cannot_activate_organization_mode(self) -> None:
+    def test_failed_binding_put_writes_no_policy(self) -> None:
         connection = OrgApiConnection.objects.create(
             organization=self.org, name="Synthetic stream"
         )
@@ -204,7 +204,7 @@ class PromotionCreditPolicyTests(_SendFixture):
             format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(response.data["code"], "invalid_request")
+        self.assertEqual(response.data["code"], "guild_missing")
         self.assertFalse(
             OrgApiPromotionBinding.objects.filter(organization=self.org).exists()
         )
