@@ -54,4 +54,5 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("void_promo_point", "Void Promotion Point"),
     ("restore_promo_point", "Restore Promotion Point"),
     ("update_external_contact", "Update External Contact"),
+    ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
 ]
