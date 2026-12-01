@@ -10,6 +10,12 @@ The API is listed in
 Every setting defaults to the platform's current behaviour, so an organization that
 never opens the modal sees no change.
 
+The **Discord** section also offers opt-in
+[live Discord membership sync](discord-membership-sync.md). Its confirmed toggle
+applies independently of the shared save bar: it imports human server members and
+removes departed Discord-linked memberships, protecting the organization owner/admins
+and preserving history. It is off by default; disabling does not restore prior removals.
+
 ---
 
 ## The settings modal

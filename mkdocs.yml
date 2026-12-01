@@ -103,6 +103,7 @@ nav:
       - Organization Conduct: features/organization-conduct.md
       - Organization Leadership: features/organization-leadership.md
       - Organization Settings: features/organization-settings.md
+      - Live Discord Membership Sync: features/discord-membership-sync.md
       - Org MMR per Game: features/org-mmr.md
       - MMR Update Requests: features/mmr-update-requests.md
       - Steam Friend ID Verification: features/steam-friend-id.md
@@ -139,6 +140,7 @@ nav:
       - Notification Message Types: development/notifications.md
       - Discord DM Ledger: development/discord-dm-ledger.md
       - Live Discord Messages: development/live-discord-messages.md
+      - Operating Membership Sync: development/discord-membership-sync.md
       - Pydantic to Zod: development/pydantic-zod.md
       - Theming Guide: THEMING-GUIDE.md
       - Demo Videos: ai/demo/index.md
