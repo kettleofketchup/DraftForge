@@ -26,9 +26,15 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 app.autodiscover_tasks(["events"], related_name="tournament_tasks")
 app.autodiscover_tasks(["org.leadership"], related_name="tasks")
+app.autodiscover_tasks(["discordbot"], related_name="membership_tasks")
 
 # Beat schedule — copied from config/celery.py
 _beat_schedule = {
+    "dispatch-discord-membership-sync": {
+        "task": "discordbot.membership_tasks.dispatch_membership_sync",
+        "schedule": 60.0,
+        "options": {"expires": 60},
+    },
     "sync-league-matches-every-minute": {
         "task": "steam.tasks.sync_all_steam_leagues_task",
         "schedule": 60.0,
