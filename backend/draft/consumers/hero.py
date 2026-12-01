@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from app.consumer_db import consumer_db
+from common.consumer_db import consumer_db
 from draft.consumers.base import BaseDraftConsumer
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftState
 from draft.serializers.hero import HeroDraftSerializer

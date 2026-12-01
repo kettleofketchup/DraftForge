@@ -1187,6 +1187,43 @@ RAW_REDIS = MovedSlice(
     back_edge_modules=frozenset({"common.redis_client", "common.redis_keys"}),
 )
 
+WEBSOCKET_INFRA = MovedSlice(
+    name="websocket-infra",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.consumer_db", "consumer_db"),
+            ("app.channel_layers", "CancelSafeChannelLock"),
+            ("app.channel_layers", "PerLoopChannelLock"),
+            ("app.channel_layers", "LoopSafeRedisChannelLayer"),
+            ("app.tests.test_consumer_db_isolation", "Gate"),
+            ("app.tests.test_consumer_db_isolation", "_team_draft"),
+            ("app.tests.test_consumer_db_isolation", "_hero_draft"),
+            ("app.tests.test_consumer_db_isolation", "ConsumerDbIsolationTests"),
+            ("app.tests.test_consumer_db_isolation", "ConsumerDbContentionTests"),
+            ("app.tests.test_consumer_db_isolation", "ConsumerDbExecutorTests"),
+            (
+                "app.tests.test_consumer_db_isolation",
+                "ConsumerDbConnectionCleanupTests",
+            ),
+            ("app.tests.test_consumer_db_isolation", "DraftOrderLoopTests"),
+            ("app.tests.test_consumer_db_isolation", "ChannelLayerCleanLockLoopTests"),
+        }
+    ),
+    retired_modules=frozenset(
+        {
+            "app.channel_layers",
+            "app.consumer_db",
+            "app.tests.test_consumer_db_isolation",
+        }
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset({"common.channel_layers", "common.consumer_db"}),
+)
+
 MOVED_SLICES: tuple[MovedSlice, ...] = (
     HERO_DRAFT,
     TEAM_DRAFT,
@@ -1195,6 +1232,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     TOURNAMENT,
     USER,
     RAW_REDIS,
+    WEBSOCKET_INFRA,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
@@ -1212,6 +1250,9 @@ RETIRED_DEFS_GRANDFATHERED: frozenset[str] = frozenset(
 # under the new app; None: no single home file to check (renamed within the
 # source app, or a retired package).
 RETIRED_MODULE_HOMES: dict[str, str | None] = {
+    "app.channel_layers": "common.channel_layers",
+    "app.consumer_db": "common.consumer_db",
+    "app.tests.test_consumer_db_isolation": "common.tests.test_consumer_db_isolation",
     "app.functions.user": "user.views_profile",
     "app.views.user_search": "user.views_search",
     "app.views.steam_verification": "user.views_steam_verification",

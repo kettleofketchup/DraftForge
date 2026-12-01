@@ -10,8 +10,9 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from draft.models import Draft
+from draft.models import CheckpointKind, Draft
 from draft.serializers.team import DraftPredictMMRSerializer, DraftSerializerMMRs
+from draft.services.team_history import capture_draft_checkpoint, draft_action
 from draft.services.team_reset import (
     NoEligibleCaptains,
     TeamsReferenced,
@@ -119,7 +120,7 @@ def generate_draft_rounds(request: Request) -> Response:
             draft.draft_style = draft_style
 
         invalidate_after_commit(tournament, draft, *report.reset_teams)
-        draft.build_rounds()
+        draft.build_rounds(actor_id=request.user.pk)
         draft.save()
         _notify_draft_started_after_commit(tournament, draft)
 
@@ -163,7 +164,7 @@ def rebuild_team(request: Request) -> Response:
             status=403,
         )
 
-    with transaction.atomic():
+    with draft_action():
         tournament = (
             Tournament.objects.select_for_update().nocache().get(pk=tournament_pk)
         )
@@ -212,7 +213,7 @@ def rebuild_team(request: Request) -> Response:
                 tournament_id=tournament.pk,
                 draft_id=draft.pk,
             )
-            draft.build_rounds()
+            draft.build_rounds(actor_id=request.user.pk)
             _notify_draft_started_after_commit(tournament, draft)
         else:
             log.debug(
@@ -223,6 +224,10 @@ def rebuild_team(request: Request) -> Response:
                 draft_id=draft.pk,
             )
         draft.save()
+        if not will_build_rounds:
+            capture_draft_checkpoint(
+                draft, kind=CheckpointKind.ROSTER_REBUILT, actor_id=request.user.pk
+            )
 
     log.debug(
         "tournament_rebuilt",
