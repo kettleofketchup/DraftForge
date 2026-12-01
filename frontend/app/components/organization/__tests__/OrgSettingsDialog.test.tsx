@@ -16,9 +16,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_STUCK_MS } from '~/components/patterns/settingsSaveBar';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/components/user/types';
+import { status as membershipStatus } from '~/features/discord-membership-sync/__tests__/fixtures';
 import { createI18nInstance } from '~/i18n/config';
 import { useUserStore } from '~/store/userStore';
 import type { OrganizationType } from '../schemas';
+vi.mock('~/features/discord-membership-sync/api', () => ({
+  getMembershipSync: vi.fn(async () => membershipStatus),
+  patchMembershipSync: vi.fn(),
+  reconcileMembershipSync: vi.fn(),
+}));
 
 const updateOrganization = vi.hoisted(() => vi.fn());
 const mutateAsync = vi.hoisted(() => vi.fn());
@@ -298,6 +304,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('OrgSettingsDialog', () => {
+  it('Discord membership settings do not introduce a nested form', async () => {
+    renderDialog('discord');
+    expect(
+      await screen.findByTestId('membership-sync-panel'),
+    ).toBeInTheDocument();
+    expect(document.querySelector('form form')).toBeNull();
+    expect(screen.getByTestId('membership-sync-toggle')).toHaveAttribute(
+      'type',
+      'button',
+    );
+    expect(screen.getByTestId('membership-sync-reconcile')).toHaveAttribute(
+      'type',
+      'button',
+    );
+    expect(
+      screen.getByText(/switching servers reconciles membership/),
+    ).toBeInTheDocument();
+    await defaultsLoaded();
+  });
   it('admin sees both group headings and all eleven sections in order', async () => {
     renderDialog();
     expect(screen.getByTestId('org-settings-modal')).toBeInTheDocument();

@@ -5,6 +5,7 @@ import { useEffect, useMemo, type ReactNode, type RefObject } from 'react';
 import {
   useForm,
   useFormState,
+  useWatch,
   type FieldErrors,
   type UseFormReturn,
 } from 'react-hook-form';
@@ -52,8 +53,13 @@ import {
   DiscordConnectionCard,
   discordConnectKeys,
 } from '~/features/discord-connect';
+import {
+  DiscordMembershipSyncPanel,
+  membershipSyncKeys,
+} from '~/features/discord-membership-sync';
 import { invalidatePermissionChecks } from '~/features/discord-permissions/lifecycle';
 import { invalidatePromotionQueries } from '~/features/org-features/queryKeys';
+import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 
 export type OrgProfileSection = 'general' | 'discord' | 'members' | 'rules';
 
@@ -102,6 +108,7 @@ export function useOrgProfileSections(
   sectionsRef: RefObject<SettingsDialogHandle<string> | null>,
 ): { sections: SettingsSection<OrgProfileSection>[]; unit: SettingsFormUnit } {
   const queryClient = useQueryClient();
+  const canManageSync = useIsOrganizationAdmin(organization);
 
   // 3-generic useForm to align TFieldValues=z.input and TTransformedValues=z.output
   // — zodResolver returns Resolver<z.input<S>, _, z.output<S>> under zod 4.
@@ -131,6 +138,9 @@ export function useOrgProfileSections(
         (organization.discord_server_id || null)
       ) {
         await invalidatePermissionChecks(queryClient, {}, 'remove');
+        void queryClient.invalidateQueries({
+          queryKey: [...membershipSyncKeys.all, organization.pk],
+        });
       }
       form.reset(data);
       queryClient.invalidateQueries({
@@ -171,8 +181,8 @@ export function useOrgProfileSections(
   // Memoized: dirty and error changes re-render the dialog, not these fields.
   const { pk, discord_server_id: serverId } = organization;
   const content = useMemo(
-    () => profileContent(form, pk ?? null, serverId),
-    [form, pk, serverId],
+    () => profileContent(form, pk ?? null, serverId, canManageSync),
+    [form, pk, serverId, canManageSync],
   );
 
   const errorKeys = Object.keys(form.formState.errors).filter(
@@ -201,18 +211,30 @@ function DiscordConnection({
   form,
   orgId,
   serverId,
+  canManageSync,
 }: {
   form: ProfileForm;
   orgId: number;
   serverId: string | null | undefined;
+  canManageSync: boolean;
 }) {
   const { isDirty } = useFormState({ control: form.control });
+  const guild = useWatch({ control: form.control, name: 'discord_server_id' });
   return (
-    <DiscordConnectionCard
-      orgId={orgId}
-      serverId={serverId}
-      hasUnsavedChanges={isDirty}
-    />
+    <>
+      <DiscordConnectionCard
+        orgId={orgId}
+        serverId={serverId}
+        hasUnsavedChanges={isDirty}
+      />
+      {canManageSync && (
+        <DiscordMembershipSyncPanel
+          orgId={orgId}
+          savedGuildId={serverId}
+          guildDirty={(guild || null) !== (serverId || null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -220,6 +242,7 @@ function profileContent(
   form: ProfileForm,
   orgId: number | null,
   serverId: string | null | undefined,
+  canManageSync: boolean,
 ): Record<OrgProfileSection, ReactNode> {
   const wrap = (children: ReactNode) => (
     <Form {...form}>
@@ -323,7 +346,12 @@ function profileContent(
     discord: wrap(
       <>
         {orgId != null && (
-          <DiscordConnection form={form} orgId={orgId} serverId={serverId} />
+          <DiscordConnection
+            form={form}
+            orgId={orgId}
+            serverId={serverId}
+            canManageSync={canManageSync}
+          />
         )}
         <FormField
           control={form.control}
@@ -362,7 +390,10 @@ function profileContent(
               </FormControl>
               <FormDescription>
                 Filled in when you connect above; edit only to link a server by
-                hand
+                hand. If live membership sync is enabled, switching servers
+                reconciles membership against the new server and may remove
+                existing Discord-linked members. Owners and admins are
+                protected.
               </FormDescription>
               <FormMessage />
             </FormItem>
