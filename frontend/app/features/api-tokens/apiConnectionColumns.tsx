@@ -49,7 +49,7 @@ export function activeCredentials(row: ApiConnection) {
 
 export type KeyOwners = ReadonlyMap<number, ApiUserRef | null>;
 
-/** The owner of the connection's first active key, when known. */
+/** The first known owner among the connection's active keys. */
 export function keyOwner(
   row: ApiConnection,
   owners: KeyOwners | undefined,
