@@ -8,25 +8,25 @@ from django.utils import timezone as tz
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.capacity import count_seats
 from events.constants import EventState, SignupStatus
 from events.discord._shared import _existing_active_signup
 from events.discord.embeds import build_announcement_embeds, build_announcement_v2
 from events.discord.handlers import handle_signup_button
 from events.models import Event, EventSignup, ReadyCheck, ReadyCheckEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
-from events.services import (
+from events.signups.capacity import count_seats
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
-    demote_to_waitlist,
-    ensure_tournament_with_signups,
-    is_registered_for_event,
     process_rsvp,
     reject_signup,
 )
+from events.signups.registration import is_registered_for_event
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tournament_sync import ensure_tournament_with_signups
 from org.models import OrgUser
 from org.promotion.recipients import CandidateSource, candidates
 from org.tests.test_promotion_recipients import _PoolFixture

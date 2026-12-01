@@ -8,7 +8,7 @@ from app.permissions_steam import (
     self_signup_events,
 )
 from events.models import Event, EventSignup
-from events.services import cancel_signup, process_rsvp, staff_add_signup
+from events.signups.lifecycle import cancel_signup, process_rsvp, staff_add_signup
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.membership import resolve_or_create_org_user

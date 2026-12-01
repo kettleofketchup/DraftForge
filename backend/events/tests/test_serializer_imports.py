@@ -2,6 +2,7 @@ from django.test import SimpleTestCase
 
 from events import serializers
 from events.serializers import events, ready_check
+from events.signups import serializers as signup_serializers
 
 
 class SerializerImportTests(SimpleTestCase):
@@ -23,10 +24,17 @@ class SerializerImportTests(SimpleTestCase):
                 with self.subTest(name=name):
                     self.assertIs(getattr(serializers, name), getattr(events, name))
         self.assertIs(
-            serializers.OrgSignupLedgerEntrySerializer,
-            events.OrgSignupLedgerEntrySerializer,
-        )
-        self.assertIs(serializers._history_user, events._history_user)
-        self.assertIs(
             serializers.ONE_OFF_OVERRIDE_FIELDS, events.ONE_OFF_OVERRIDE_FIELDS
         )
+
+    def test_signup_exports_follow_the_signup_package(self) -> None:
+        for name in (
+            "EventSignupSerializer",
+            "OrgSignupLedgerEntrySerializer",
+            "SignupLedgerEntrySerializer",
+            "_history_user",
+        ):
+            with self.subTest(name=name):
+                self.assertIs(
+                    getattr(serializers, name), getattr(signup_serializers, name)
+                )

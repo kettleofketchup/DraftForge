@@ -140,7 +140,7 @@ The Zod binding is generated from `backend/app/steam_verification_schemas.py` wi
 
 **Open signups:** a tournament's signups are open when one of its source events
 (`Event.tournament`) is in state `signups_open` with `allow_user_signups` on. That is
-the self-serve admission rule in `events/admission.py`, the same one the signup
+the self-serve admission rule in `events/signups/admission.py`, the same one the signup
 endpoint, `process_rsvp`, `create_tentative_signup` and a member's own
 `signups/<id>/reinstate/` apply; `signups_open_at` and
 `signup_deadline_hours` do not change it. With `allow_user_signups` off, members get a

@@ -52,11 +52,25 @@ LEAF_FORBIDDEN = (
     "org.leadership.views",
 )
 EVENT_FLOWS = (
-    "events.services",
+    "events.signups.requirements",
+    "events.signups.input",
+    "events.signups.recording",
+    "events.signups.reread",
+    "events.signups.lifecycle",
+    "events.signups.waitlist",
+    "events.signups.reinstate",
+    "events.signups.void",
+    "events.signups.registration",
+    "events.signups.admission",
+    "events.roster",
+    "events.tournament_sync",
+    "events.event_lifecycle",
+    "events.lobby_password",
+    "events.repeater",
+    "events.signups.views",
     "events.views",
     "events.completion",
     "events.reopen",
-    "events.admission",
     "events.eligibility",
 )
 PUBLIC_STANDING = ("org.standing.api", "org.standing.cache")

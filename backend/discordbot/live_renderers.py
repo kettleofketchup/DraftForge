@@ -3,9 +3,9 @@
 from collections.abc import Callable
 from typing import Any
 
-from events.capacity import with_signup_counts
 from events.discord.embeds import build_subscriber_dm_v2
 from events.models import Event
+from events.signups.capacity import with_signup_counts
 
 
 def _event_signup_reminder(subject_id: int) -> dict[str, Any] | None:

@@ -1,15 +1,17 @@
+"""Merging one user's signups into another's."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from events.capacity import seat_holding_statuses
 from events.constants import SignupAction
-from events.ledger import SignupActor, record_signup_change, snapshot
-from events.line import waitlist_rank
 from events.models import EventSignup, SignupLedgerEntry
-from events.services import _promote_from_waitlist
+from events.signups.capacity import seat_holding_statuses
+from events.signups.ledger import SignupActor, record_signup_change, snapshot
+from events.signups.line import waitlist_rank
+from events.signups.waitlist import _promote_from_waitlist
 
 if TYPE_CHECKING:
     from app.models import CustomUser

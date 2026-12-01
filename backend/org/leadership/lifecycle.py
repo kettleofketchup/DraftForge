@@ -6,9 +6,9 @@ from django.db.models import Prefetch
 
 from app.models import CustomUser
 from draft.models.team import Draft, TeamDraftState
-from events.capacity import lock_event
 from events.constants import REGISTERED_SIGNUP_STATUSES
 from events.models import Event, EventSignup
+from events.signups.capacity import lock_event
 from org.conduct.constants import Outcome
 from org.feature_keys import FeatureKey
 from org.features import org_has_feature

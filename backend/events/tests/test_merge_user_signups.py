@@ -5,15 +5,15 @@ from django.utils import timezone as tz
 
 from app.models import CustomUser
 from events.constants import EventState, SignupAction, SignupStatus
-from events.ledger import (
+from events.models import Event, EventSignup, SignupLedgerEntry
+from events.signups.ledger import (
     ActorRole,
     SignupActor,
     SignupMeans,
     record_signup_change,
     snapshot,
 )
-from events.merge import merge_user_signups
-from events.models import Event, EventSignup, SignupLedgerEntry
+from events.signups.merge import merge_user_signups
 from org.models import Organization
 
 

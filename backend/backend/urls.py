@@ -43,14 +43,14 @@ from discordbot.internal_signup_delivery_views import (
     signup_delivery_blocked,
 )
 from draft.views.team_api import DraftRoundView, DraftView
-from events.views import fire_event_task, get_event_task_schedule
-from events.views.records import (
+from events.signups.views_records import (
     InternalSignupLedgerView,
     InternalSignupRecordsView,
     OrgSignupLedgerView,
     OrgSignupRecordsView,
     internal_signup_records_purge,
 )
+from events.views import fire_event_task, get_event_task_schedule
 from league.ssr import LeagueSSRView
 from league.views import LeagueView
 from league.views_admin_team import (
