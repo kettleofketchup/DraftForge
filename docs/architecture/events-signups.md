@@ -15,6 +15,8 @@ docstring; import each service from its defining module, not through a facade.
 |---|---|
 | `admission.py` | self-serve signup admission and refusal messages. |
 | `capacity.py` | seat counts and the event row lock. |
+| `creation.py` | MAIN/Maybe mutation leaves under the caller's event lock. |
+| `gates.py` | read-only event state/flag gates and reason construction. |
 | `history.py` | signup history reduction and cursors. |
 | `input.py` | the profile fields a signup form writes (web and Discord). |
 | `ledger.py` | signup actors and writes, live/snapshot event resolution, and retention orchestration. |
@@ -85,7 +87,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Lifecycle["lifecycle"] --> Waitlist["waitlist"]
+    Lifecycle["lifecycle"] --> Creation["creation"]
+    Lifecycle --> Admission["admission"]
+    Admission --> Gates["gates"]
+    Discord["Discord gate presentation"] --> Gates
+    Creation --> Waitlist["waitlist"]
+    Lifecycle --> Waitlist
     Lifecycle --> Reinstate["reinstate"]
     Lifecycle --> Requirements["requirements / eligibility"]
     Reinstate --> Void["void"]
@@ -97,6 +104,20 @@ flowchart TD
     Merge["merge"] --> Waitlist
     Merge --> Leaves
 ```
+
+`lifecycle` keeps public wrappers and staff authorization, including existing
+admission, duplicate and eligibility decisions. `creation` accepts an already
+locked event and an existing row (or explicit `None`) in an active transaction;
+MAIN also receives the evaluated result. These leaves neither acquire the initial
+event lock nor evaluate eligibility or public admission. They own status writes,
+line restamping, ledger entries, roster changes, waitlist promotion and deferred
+notifications, with cache invalidation registered before notification. Waitlist
+promotion retains its existing locking and re-evaluation protocol.
+
+`gates` owns read-only event state/flag presentation and structured event reasons.
+Discord's eager gate consumers import it directly, not `admission`, so creation's
+Discord dependency cannot cycle back into admission. Admission retains its legacy
+gate aliases. `creation` imports neither `lifecycle` nor `admission`.
 
 While signups are open, `reinstate` rechecks current admission and preserves a
 recorded line place where capacity permits. During roll call it delegates to
