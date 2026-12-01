@@ -69,6 +69,9 @@ class RespondentFixture(TestCase):
             "remote_organization_id": "42",
         }
         self.template.save()
+        self.survey.export_connection = connection
+        self.survey.export_destination = self.template.export_destination
+        self.survey.save()
         return connection
 
     def submit(self, **overrides: object) -> submissions.SubmissionResult:

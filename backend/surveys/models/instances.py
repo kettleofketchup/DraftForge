@@ -62,6 +62,14 @@ class EventSurvey(models.Model):
     )
     audience = models.CharField(max_length=12, default="attendees")
     timing = models.JSONField(default=dict)
+    export_connection = models.ForeignKey(
+        "org.OrgApiConnection",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="event_surveys",
+    )
+    export_destination = models.JSONField(default=dict, blank=True)
     state = models.CharField(
         max_length=12, choices=State.choices, default=State.WAITING
     )

@@ -152,10 +152,10 @@ def _write(
             event_name=survey.event_name,
             template_title=survey.template_title,
         )
-        if survey.template.export_connection_id is not None:
+        if survey.export_connection_id is not None:
             queue_response_export(
                 response_id=response.pk,
-                connection_id=survey.template.export_connection_id,
+                connection_id=survey.export_connection_id,
             )
         SurveyDraft.objects.filter(invitation=invitation).delete()
         return SubmissionResult(status="submitted")

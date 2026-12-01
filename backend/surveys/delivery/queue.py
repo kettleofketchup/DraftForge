@@ -26,17 +26,17 @@ def queue_response_export(*, response_id: UUID, connection_id: int) -> UUID:
     ).first()
     if existing is not None:
         return existing.delivery_id
-    response = SurveyResponse.objects.select_related(
-        "survey__template", "revision"
-    ).get(pk=response_id)
-    template = response.survey.template
+    response = SurveyResponse.objects.select_related("survey", "revision").get(
+        pk=response_id
+    )
+    survey = response.survey
     connection = OrgApiConnection.objects.get(pk=connection_id)
     if (
-        template.export_connection_id != connection_id
+        survey.export_connection_id != connection_id
         or connection.organization_id != response.survey.organization_id
     ):
         raise ValidationError("survey_connection_binding_mismatch")
-    destination = SurveyDestination.model_validate(template.export_destination)
+    destination = SurveyDestination.model_validate(survey.export_destination)
     delivery_id = uuid4()
     payload = build_response_payload(response, delivery_id=delivery_id).model_dump(
         mode="json"

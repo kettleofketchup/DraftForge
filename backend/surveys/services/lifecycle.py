@@ -101,6 +101,8 @@ def _enroll(event: Event, guard: EventSurveySelectionState) -> None:
                 "template_title": template.current_revision.body["title"],
                 "audience": template.audience,
                 "timing": template.timing,
+                "export_connection_id": template.export_connection_id,
+                "export_destination": template.export_destination,
             },
         )
         if created:

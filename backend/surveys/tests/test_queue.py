@@ -22,6 +22,9 @@ class QueueTests(PersistenceTests):
             "remote_organization_id": "42",
         }
         self.template.save()
+        self.survey.export_connection = self.connection
+        self.survey.export_destination = self.template.export_destination
+        self.survey.save()
         self.response = SurveyResponse.objects.create(
             survey=self.survey,
             revision=self.revision,
@@ -75,9 +78,9 @@ class QueueTests(PersistenceTests):
             raise RuntimeError("abort submission")
         self.assertEqual(SurveyResponse.objects.count(), 1)
         self.assertEqual(SurveyExport.objects.count(), 1)
-        self.template.export_connection = None
-        self.template.export_destination = {}
-        self.template.save()
+        self.survey.export_connection = None
+        self.survey.export_destination = {}
+        self.survey.save()
         local = SurveyResponse.objects.create(
             survey=self.survey, revision=self.revision, answers=self.response.answers
         )

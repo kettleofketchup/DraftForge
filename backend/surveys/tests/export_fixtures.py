@@ -39,7 +39,11 @@ class ExportData:
             },
         )
         self.survey = EventSurvey.objects.create(
-            organization=self.org, event=self.event, template=self.template
+            organization=self.org,
+            event=self.event,
+            template=self.template,
+            export_connection=self.connection,
+            export_destination=self.template.export_destination,
         )
         self.revision = SurveyRevision.objects.create(
             survey=self.survey, body=body_data()

@@ -21,7 +21,7 @@ def invitation_result(
         closes_at=survey.closes_at,
         submitted=invitation.submitted,
         can_respond=can_respond(invitation, now=now),
-        external_delivery_configured=survey.template.export_connection_id is not None,
+        external_delivery_configured=survey.export_connection_id is not None,
         draft=DraftResult(
             revision_id=draft.revision_id, answers=draft.answers, version=draft.version
         )
