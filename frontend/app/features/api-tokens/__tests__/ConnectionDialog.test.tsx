@@ -171,6 +171,14 @@ function issuing(row: ApiConnection) {
 
 beforeEach(() => {
   vi.mocked(listApiTokens).mockResolvedValue([]);
+  vi.mocked(getPromotionStream).mockResolvedValue({
+    source: 'none',
+    adopted: false,
+    connection_id: null,
+    guild_id: '42',
+    events: [],
+    transport: 'none',
+  });
 });
 
 afterEach(() => {
@@ -186,6 +194,191 @@ const keyed = apiConnection({
 });
 
 describe('ConnectionDialog', () => {
+  it('renders wide grouped applicable navigation without a form', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup();
+    await screen.findByTestId('api-connection-name');
+    const dialog = screen.getByTestId('api-connection-dialog');
+    expect(dialog).toHaveClass(
+      'overflow-hidden',
+      'sm:h-[80vh]',
+      'sm:max-h-[80vh]',
+      'sm:w-[80vw]',
+      'sm:max-w-[80vw]',
+      '2xl:max-w-7xl',
+    );
+    expect(dialog).not.toHaveClass(
+      'sm:max-w-lg',
+      'sm:max-w-2xl',
+      'sm:h-auto',
+      'max-w-[calc(100%-2rem)]',
+    );
+    expect(dialog.querySelector('form')).toBeNull();
+    expect(screen.queryByTestId('api-connection-search')).toBeNull();
+    expect(
+      screen.getByRole('tablist', { name: 'Connection sections' }),
+    ).toBeVisible();
+    for (const group of ['Connection', 'Directions', 'Activity']) {
+      expect(screen.getByRole('group', { name: group })).toBeVisible();
+    }
+    expect(screen.getByTestId('api-connection-sidebar')).toBeVisible();
+    expect(
+      screen.getByTestId('api-connection-sidebar').parentElement,
+    ).toHaveStyle({ '--sidebar-width': '13rem' });
+    for (const [value, label] of [
+      ['inbound', 'Inbound access'],
+      ['promotion', 'Promotion push'],
+      ['runs', 'Run history'],
+      ['recovery', 'Delivery recovery'],
+    ]) {
+      expect(
+        screen.getByTestId(`api-connection-tab-${value}`),
+      ).toHaveTextContent(label);
+    }
+    expect(
+      screen.getByTestId('api-connection-tab-general-status'),
+    ).toHaveAttribute('data-status', 'off');
+    expect(
+      screen.getByText(
+        'Save applies the connection settings. Key actions, tests, recovery and event bindings take effect immediately.',
+      ),
+    ).toBeVisible();
+    const body = screen.getByTestId('api-connection-body');
+    expect(body).toHaveClass('flex-1', 'min-h-0', 'overflow-hidden');
+    expect(body).not.toHaveClass('sm:max-h-[60vh]', 'sm:flex-none');
+    expect(body.contains(screen.getByTestId('api-connection-save'))).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    [
+      'full',
+      fullAccess,
+      {},
+      false,
+      ['push', 'pull', 'promotion', 'runs', 'recovery'],
+    ],
+    ['MMR locked', promotionOnly, {}, false, ['promotion', 'runs', 'recovery']],
+    [
+      'promotion locked',
+      { ...fullAccess, promotionEnabled: false },
+      {},
+      false,
+      ['push', 'pull', 'runs', 'recovery'],
+    ],
+    [
+      'stream owner',
+      { ...fullAccess, promotionEnabled: false },
+      { promotion_stream: true },
+      false,
+      ['push', 'pull', 'promotion', 'runs', 'recovery'],
+    ],
+    ['create', fullAccess, {}, true, ['push', 'pull', 'promotion']],
+  ] as const)(
+    'shows applicable sections for %s',
+    async (_label, access, row, creating, shown) => {
+      vi.mocked(getConnection).mockResolvedValue(apiConnection(row));
+      setup({ access, connectionId: creating ? null : 12 });
+      await screen.findByTestId('api-connection-name');
+      for (const value of ['push', 'pull', 'promotion', 'runs', 'recovery']) {
+        await waitFor(() =>
+          expect(
+            Boolean(screen.queryByTestId(`api-connection-tab-${value}`)),
+          ).toBe(shown.some((item) => item === value)),
+        );
+      }
+      if ('promotion_stream' in row && row.promotion_stream) {
+        expect(
+          screen.getByTestId('api-connection-tab-promotion-status'),
+        ).toHaveAttribute('data-status', 'locked');
+      }
+    },
+  );
+
+  it.each([
+    ['inbound', 'Inbound access'],
+    ['push', 'MMR push'],
+    ['pull', 'MMR pull'],
+    ['promotion', 'Promotion push'],
+  ])(
+    'names the %s panel consistently with its navigation',
+    async (value, heading) => {
+      vi.mocked(getConnection).mockResolvedValue(apiConnection());
+      setup();
+      await screen.findByTestId('api-connection-name');
+      openTab(value);
+      expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+    },
+  );
+
+  it('keeps enabled saved direction visible when draft disables it', async () => {
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({ mmr_push_enabled: true }),
+    );
+    setup();
+    await screen.findByTestId('api-connection-name');
+    openTab('push');
+    fireEvent.click(screen.getByTestId('api-connection-mmr-push-enabled'));
+    expect(screen.getByTestId('api-connection-tab-push')).toHaveAttribute(
+      'data-state',
+      'active',
+    );
+    expect(
+      screen.getByTestId('api-connection-tab-push-status'),
+    ).toHaveAttribute('data-status', 'off');
+  });
+
+  it('names the recovery panel consistently with its navigation', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup();
+    await screen.findByTestId('api-connection-name');
+    openTab('recovery');
+    expect(
+      screen.getByRole('heading', { name: 'Delivery recovery' }),
+    ).toBeVisible();
+  });
+
+  it('access change locks retained direction', async () => {
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({ mmr_push_enabled: true }),
+    );
+    const { rerender } = setup();
+    await screen.findByTestId('api-connection-name');
+    openTab('push');
+    rerender({ access: promotionOnly });
+    expect(screen.getByTestId('api-connection-tab-push')).toHaveAttribute(
+      'data-state',
+      'active',
+    );
+    expect(
+      screen.getByTestId('api-connection-tab-push-status'),
+    ).toHaveAttribute('data-status', 'locked');
+    expect(
+      screen.getByTestId('api-connection-mmr-push-enabled-locked'),
+    ).toBeVisible();
+  });
+
+  it('loading and error render safely', async () => {
+    vi.mocked(getConnection).mockImplementation(() => new Promise(() => {}));
+    const { client } = setup();
+    expect(screen.getByTestId('api-connection-save')).toBeDisabled();
+    expect(screen.queryByTestId('api-connection-name')).toBeNull();
+    act(() => {
+      client
+        .getQueryCache()
+        .find({ queryKey: connectionKeys.detail(ORG, 9, 12) })
+        ?.setState({
+          status: 'error',
+          error: Object.assign(new Error('Unavailable'), {
+            response: { data: { detail: 'Unavailable' } },
+          }),
+          fetchStatus: 'idle',
+        });
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unavailable/i);
+    expect(screen.getByTestId('api-connection-save')).toBeDisabled();
+  });
   it('test_create_save_issue_show_once_rotate_revoke', async () => {
     vi.mocked(createConnection).mockResolvedValue(apiConnection());
     const { client, rerender, onCreated } = setup({ connectionId: null });

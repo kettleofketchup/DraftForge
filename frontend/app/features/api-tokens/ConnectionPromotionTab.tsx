@@ -85,6 +85,7 @@ export function ConnectionPromotionTab({
       className="flex flex-col gap-6"
       data-testid="api-connection-promotion-tab"
     >
+      <h3 className="text-base font-semibold">Promotion push</h3>
       <DirectionSwitch
         form={form}
         name="promotion_push_enabled"
@@ -105,7 +106,7 @@ export function ConnectionPromotionTab({
           Inbound promotion grants
         </h3>
         <p className="text-xs text-muted-foreground">
-          Change grants on the Inbound key tab.
+          Change grants in Inbound access.
         </p>
         <ul
           className="flex flex-col gap-1 text-sm"
