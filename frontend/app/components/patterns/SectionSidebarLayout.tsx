@@ -45,6 +45,11 @@ export interface SettingsSection<
   /** Mount on first visit, then stay mounted. */
   lazy?: boolean;
   /**
+   * `active` mounts only while selected, `visited` from first visit on,
+   * `always` from the start. Omitted: `visited` when `lazy`, else `always`.
+   */
+  mountPolicy?: 'active' | 'visited' | 'always';
+  /**
    * Form fields this section renders, by field name. Search finds them before
    * a lazy section is visited and inside collapsed blocks that declare them
    * with `data-fields="a b"`; rendered rows are found by `data-field`.
@@ -110,6 +115,11 @@ export interface SectionSidebarLayoutOptions<V extends string> {
   /** Requested section, e.g. from the URL; falls back to the first when unknown or null. */
   value?: string | null;
   onValueChange?: (value: V) => void;
+  /** Section search box with `/` and Ctrl/Cmd+K shortcuts. */
+  searchable?: boolean;
+  /** Accessible name of the section navigation and its ungrouped sections. */
+  navLabel?: string;
+  sidebarWidth?: string;
 }
 
 /** Searchable section sidebar (a tab strip on phones) and section panels for a dialog. */
@@ -121,6 +131,9 @@ export function useSectionSidebarLayout<V extends string>({
   searchPlaceholder = 'Search settings',
   value,
   onValueChange,
+  searchable = true,
+  navLabel = 'Settings',
+  sidebarWidth = '15rem',
 }: SectionSidebarLayoutOptions<V>) {
   const isMobile = useMediaQuery('(max-width: 767px)');
   const first = sections[0].value;
@@ -186,9 +199,18 @@ export function useSectionSidebarLayout<V extends string>({
     };
   }, []);
 
-  const q = React.useMemo(() => terms(query), [query]);
+  const q = React.useMemo(
+    () => (searchable ? terms(query) : []),
+    [searchable, query],
+  );
   const searching = q.length > 0;
   const sectionKey = sections.map((s) => s.value).join('|');
+  const isMounted = (s: SettingsSection<V>) => {
+    const policy = s.mountPolicy ?? (s.lazy ? 'visited' : 'always');
+    if (policy === 'always') return true;
+    if (policy === 'active') return s.value === active;
+    return visited.has(s.value);
+  };
 
   // Fields come and go with form state (conditional sections, lazy data).
   React.useEffect(() => {
@@ -283,7 +305,7 @@ export function useSectionSidebarLayout<V extends string>({
             break;
           }
         }
-        if (!section && s.lazy && !visited.has(s.value)) section = s.value;
+        if (!section && !isMounted(s)) section = s.value;
         if (!section || seen.has(`${section}:${field}`)) continue;
         seen.add(`${section}:${field}`);
         add(
@@ -295,7 +317,7 @@ export function useSectionSidebarLayout<V extends string>({
     setHits(found);
     setCursor(0);
     // `sections` is a fresh array each render; sectionKey tracks its identity.
-  }, [q, visited, sectionKey, domVersion]);
+  }, [q, visited, active, sectionKey, domVersion]);
 
   const matchedSections = new Set<V>(hits.map((h) => h.section));
   for (const s of sections) {
@@ -438,7 +460,7 @@ export function useSectionSidebarLayout<V extends string>({
   );
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open || !searchable) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey) return;
       const t = e.target as HTMLElement | null;
@@ -455,7 +477,7 @@ export function useSectionSidebarLayout<V extends string>({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, searchable]);
 
   const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape' && query) {
@@ -507,7 +529,7 @@ export function useSectionSidebarLayout<V extends string>({
       ? `No settings match “${query.trim()}”`
       : `${hits.length} matching ${hits.length === 1 ? 'setting' : 'settings'}`;
 
-  const search = (
+  const search = searchable && (
     <div className="relative">
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
@@ -585,14 +607,14 @@ export function useSectionSidebarLayout<V extends string>({
     <SidebarProvider
       keyboardShortcut={false}
       className="min-h-0 w-auto flex-none"
-      style={{ '--sidebar-width': '15rem' } as React.CSSProperties}
+      style={{ '--sidebar-width': sidebarWidth } as React.CSSProperties}
     >
       <Sidebar
         collapsible="none"
         className="h-full rounded-lg border border-sidebar-border"
         data-testid={`${testIdPrefix}-sidebar`}
       >
-        <SidebarHeader>{search}</SidebarHeader>
+        {search && <SidebarHeader>{search}</SidebarHeader>}
         <SidebarContent>
           {searching && (
             <SidebarGroup className="pb-0">
@@ -600,7 +622,7 @@ export function useSectionSidebarLayout<V extends string>({
               {emptyState}
             </SidebarGroup>
           )}
-          <TabsPrimitive.List asChild>
+          <TabsPrimitive.List asChild aria-label={navLabel}>
             <div>
               {groups.map((g) => {
                 const labelId = `${groupIdPrefix}-${g.name ?? ''}`;
@@ -609,7 +631,7 @@ export function useSectionSidebarLayout<V extends string>({
                     key={g.name ?? ''}
                     role="group"
                     aria-labelledby={g.name ? labelId : undefined}
-                    aria-label={g.name ? undefined : 'Settings'}
+                    aria-label={g.name ? undefined : navLabel}
                   >
                     {g.name && (
                       <SidebarGroupLabel id={labelId}>
@@ -663,7 +685,7 @@ export function useSectionSidebarLayout<V extends string>({
   );
 
   const mobileNav = (
-    <div className="flex flex-col gap-3">
+    <nav aria-label={navLabel} className="flex flex-col gap-3">
       {search}
       {emptyState ||
         groups.map((g) => (
@@ -684,7 +706,7 @@ export function useSectionSidebarLayout<V extends string>({
           {hitList}
         </ScrollArea>
       )}
-    </div>
+    </nav>
   );
 
   // `body` keeps its tree position across layouts so crossing the breakpoint
@@ -712,7 +734,7 @@ export function useSectionSidebarLayout<V extends string>({
         if (el) panelEls.current.set(s.value, el);
         else panelEls.current.delete(s.value);
       }}
-      forceMount={!s.lazy || visited.has(s.value) ? true : undefined}
+      forceMount={isMounted(s) ? true : undefined}
       // Radix leaves force-mounted panels visible; hide inactive ones.
       hidden={active !== s.value}
       data-section={s.value}

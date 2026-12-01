@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   useSectionSidebarLayout,
+  type SectionSidebarLayoutOptions,
   type SettingsSection,
 } from '../SectionSidebarLayout';
 
@@ -43,15 +45,70 @@ function Harness({ onValueChange }: { onValueChange: (v: Value) => void }) {
   return <div role="dialog">{frame(<div>{panels}</div>)}</div>;
 }
 
+function LayoutHarness<V extends string>(
+  props: Omit<SectionSidebarLayoutOptions<V>, 'open' | 'testIdPrefix'>,
+) {
+  const { frame, panels } = useSectionSidebarLayout<V>({
+    open: true,
+    testIdPrefix: 'fixture',
+    ...props,
+  });
+  return <div role="dialog">{frame(<div>{panels}</div>)}</div>;
+}
+
+function renderLayout<V extends string>(
+  props: Omit<SectionSidebarLayoutOptions<V>, 'open' | 'testIdPrefix'>,
+) {
+  return render(
+    <TooltipProvider>
+      <LayoutHarness<V> {...props} />
+    </TooltipProvider>,
+  );
+}
+
+function selectTab(value: string) {
+  const tab = screen.getByTestId(`fixture-tab-${value}`);
+  fireEvent.mouseDown(tab, { button: 0 });
+  fireEvent.click(tab);
+}
+
+let mobile = false;
+const mediaListeners = new Set<() => void>();
+
+function setMobile(next: boolean) {
+  act(() => {
+    mobile = next;
+    for (const notify of mediaListeners) notify();
+  });
+}
+
+function StatefulField() {
+  const [text, setText] = React.useState('');
+  return (
+    <input
+      aria-label="Stateful field"
+      data-testid="stateful-field"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+    />
+  );
+}
+
 describe('useSectionSidebarLayout', () => {
   const originalMatchMedia = window.matchMedia;
   beforeEach(() => {
+    mobile = false;
+    mediaListeners.clear();
     window.matchMedia = ((query: string) => ({
-      matches: false,
+      get matches() {
+        return mobile;
+      },
       media: query,
       onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      addEventListener: (_: string, notify: () => void) =>
+        mediaListeners.add(notify),
+      removeEventListener: (_: string, notify: () => void) =>
+        mediaListeners.delete(notify),
       addListener: vi.fn(),
       removeListener: vi.fn(),
       dispatchEvent: vi.fn(),
@@ -59,6 +116,167 @@ describe('useSectionSidebarLayout', () => {
   });
   afterEach(() => {
     window.matchMedia = originalMatchMedia;
+    vi.unstubAllGlobals();
+  });
+
+  it('searchless layout registers no search shortcuts', () => {
+    const observed: Node[] = [];
+    const RealObserver = globalThis.MutationObserver;
+    vi.stubGlobal(
+      'MutationObserver',
+      class extends RealObserver {
+        observe(target: Node, options?: MutationObserverInit) {
+          observed.push(target);
+          super.observe(target, options);
+        }
+      },
+    );
+    renderLayout<Value>({
+      sections,
+      searchable: false,
+      navLabel: 'Connection sections',
+      sidebarWidth: '18rem',
+    });
+
+    expect(screen.queryByTestId('fixture-search')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+
+    const tab = screen.getByTestId('fixture-tab-general');
+    expect(fireEvent.keyDown(tab, { key: '/' })).toBe(true);
+    expect(fireEvent.keyDown(tab, { key: 'k', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(tab, { key: 'k', metaKey: true })).toBe(true);
+    expect(
+      observed.some(
+        (n) => n instanceof Element && n.closest('[data-section]') === n,
+      ),
+    ).toBe(false);
+
+    expect(
+      screen.getByRole('tablist', { name: 'Connection sections' }),
+    ).toBeTruthy();
+    const width = screen
+      .getByTestId('fixture-sidebar')
+      .closest<HTMLElement>('[style]');
+    expect(width?.style.getPropertyValue('--sidebar-width')).toBe('18rem');
+  });
+
+  it('labels the searchless mobile navigation', () => {
+    mobile = true;
+    renderLayout<Value>({
+      sections,
+      searchable: false,
+      navLabel: 'Connection sections',
+    });
+    expect(
+      screen.getByRole('navigation', { name: 'Connection sections' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    selectTab('details');
+    expect(
+      screen.getByTestId('fixture-tab-details').getAttribute('data-state'),
+    ).toBe('active');
+  });
+
+  it('uses navLabel for ungrouped sections and keeps search by default', () => {
+    renderLayout<Value>({
+      sections: sections.map(({ group: _group, ...s }) => s),
+      navLabel: 'Connection sections',
+    });
+    expect(screen.getByTestId('fixture-search')).toBeTruthy();
+    expect(
+      screen.getByRole('group', { name: 'Connection sections' }),
+    ).toBeTruthy();
+    const width = screen
+      .getByTestId('fixture-sidebar')
+      .closest<HTMLElement>('[style]');
+    expect(width?.style.getPropertyValue('--sidebar-width')).toBe('15rem');
+  });
+
+  it('mount policies preserve existing lazy defaults', () => {
+    type P = 'start' | 'active' | 'visited' | 'always' | 'lazy' | 'eager';
+    const policySections: SettingsSection<P>[] = [
+      { value: 'start', label: 'Start', content: <p>start body</p> },
+      {
+        value: 'active',
+        label: 'Active',
+        mountPolicy: 'active',
+        content: <p>active body</p>,
+      },
+      {
+        value: 'visited',
+        label: 'Visited',
+        mountPolicy: 'visited',
+        content: <p>visited body</p>,
+      },
+      {
+        value: 'always',
+        label: 'Always',
+        mountPolicy: 'always',
+        lazy: true,
+        content: <p>always body</p>,
+      },
+      { value: 'lazy', label: 'Lazy', lazy: true, content: <p>lazy body</p> },
+      { value: 'eager', label: 'Eager', content: <p>eager body</p> },
+    ];
+    renderLayout<P>({ sections: policySections, searchable: false });
+
+    expect(screen.queryByText('active body')).toBeNull();
+    expect(screen.queryByText('visited body')).toBeNull();
+    expect(screen.queryByText('lazy body')).toBeNull();
+    expect(screen.getByText('always body')).toBeTruthy();
+    expect(screen.getByText('eager body')).toBeTruthy();
+
+    selectTab('active');
+    expect(screen.getByText('active body')).toBeTruthy();
+    selectTab('visited');
+    expect(screen.queryByText('active body')).toBeNull();
+    expect(screen.getByText('visited body')).toBeTruthy();
+    selectTab('lazy');
+    expect(screen.getByText('visited body')).toBeTruthy();
+    expect(screen.getByText('lazy body')).toBeTruthy();
+    selectTab('start');
+    expect(screen.getByText('visited body')).toBeTruthy();
+    expect(screen.getByText('lazy body')).toBeTruthy();
+    expect(screen.queryByText('active body')).toBeNull();
+  });
+
+  it('controlled missing section falls back to first', () => {
+    const onValueChange = vi.fn();
+    renderLayout<Value>({
+      sections,
+      value: 'missing',
+      onValueChange,
+      searchable: false,
+    });
+
+    expect(
+      screen.getByTestId('fixture-tab-general').getAttribute('data-state'),
+    ).toBe('active');
+    expect(screen.getByText('General content')).toBeTruthy();
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    selectTab('details');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith('details');
+  });
+
+  it('breakpoint swap retains panel state', () => {
+    renderLayout<Value>({
+      sections: [{ ...sections[0], content: <StatefulField /> }, sections[1]],
+      searchable: false,
+    });
+    const field = screen.getByTestId('stateful-field') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'kept' } });
+
+    setMobile(true);
+    expect(screen.queryByTestId('fixture-sidebar')).toBeNull();
+    expect(screen.getByTestId('stateful-field')).toBe(field);
+    expect(field.value).toBe('kept');
+
+    setMobile(false);
+    expect(screen.getByTestId('fixture-sidebar')).toBeTruthy();
+    expect(screen.getByTestId('stateful-field')).toBe(field);
+    expect(field.value).toBe('kept');
   });
 
   it('renders a controlled section with existing group and test-id contracts', () => {
