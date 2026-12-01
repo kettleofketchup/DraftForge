@@ -10,9 +10,9 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.constants import EventState
+from events.event_lifecycle import teardown_event
 from events.models import Event
 from events.reopen import reopen_event
-from events.services import teardown_event
 from org.conduct.constants import Outcome, OutcomeSource
 from org.contributions.adapter import CONTRIBUTION
 from org.contributions.services import award_entry

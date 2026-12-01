@@ -8,9 +8,11 @@ from structlog.contextvars import bind_contextvars, clear_contextvars
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from events import ledger
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
-from events.ledger import (
+from events.models import EventSignup, SignupLedgerEntry
+from events.schemas import SignupSnapshot
+from events.signups import ledger
+from events.signups.ledger import (
     PLACEMENT_ACTIONS,
     SignupActor,
     current_interaction_id,
@@ -20,8 +22,6 @@ from events.ledger import (
     snapshot,
     user_snapshot,
 )
-from events.models import EventSignup, SignupLedgerEntry
-from events.schemas import SignupSnapshot
 from events.tests.base import EventTestCase
 
 

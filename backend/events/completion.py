@@ -15,9 +15,9 @@ from events.constants import (
     EventState,
     SignupMeans,
 )
-from events.ledger import SignupActor
 from events.models import Event
 from events.ready_check_core import end_ready_check_on_completion
+from events.signups.ledger import SignupActor
 from org.models import OrgLog
 from org.standing import api as standing
 from surveys.services.lifecycle import close_event_surveys, reconcile_completed_event

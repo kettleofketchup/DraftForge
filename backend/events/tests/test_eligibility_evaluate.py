@@ -24,7 +24,7 @@ from events.eligibility import (
 )
 from events.models import Event
 from events.schemas import DotaModalConfig, dota_require_screenshot
-from events.services import _decide_signup_status, check_requirements
+from events.signups.requirements import _decide_signup_status, check_requirements
 from events.tests.base import EventTestCase
 from org.models import OrgUser
 from org.models_profiles import PlayerDeadlockProfile, PlayerDotaProfile

@@ -8,9 +8,9 @@ from django.utils import timezone
 from app.models import CustomUser
 from events.completion import close_event
 from events.constants import EventState, SignupStatus
+from events.event_lifecycle import cancel_event, teardown_event
 from events.models import Event, EventSignup
 from events.reopen import reopen_event
-from events.services import cancel_event, teardown_event
 from org.conduct.finalize import finalize_event_outcomes
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature

@@ -153,7 +153,7 @@ class HandleSignupModalSubmitTest(EventTestCase):
         from events.discord import handle_signup_modal_submit
         from events.schemas import SignupInputPatch
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             handle_signup_modal_submit(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",
@@ -201,7 +201,7 @@ class HandleSignupModalSubmitTest(EventTestCase):
 
         This pins the contract that the {"action": "error", "message": ...}
         return shape preserves the curated vocabulary from
-        events.services._RANK_STATUS_DISALLOWED_MESSAGES verbatim, rather
+        events.signups.input.RANK_STATUS_DISALLOWED_MESSAGES verbatim, rather
         than wrapping/munging it via str(exc) (which would yield
         "['This event...']" with the list brackets).
         """
@@ -232,7 +232,7 @@ class HandleSignupModalSubmitTest(EventTestCase):
         from events.discord import handle_signup_modal_submit
         from events.schemas import STALE_MODAL_MESSAGE
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             result = handle_signup_modal_submit(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",
@@ -250,7 +250,7 @@ class HandleSignupModalSubmitTest(EventTestCase):
         from events.discord import handle_signup_modal_submit
         from events.schemas import STALE_MODAL_MESSAGE
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             result = handle_signup_modal_submit(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",
@@ -338,7 +338,7 @@ class HandleRankMedalSelectTest(EventTestCase):
         from events.discord import handle_rank_medal_select
         from events.schemas import SignupInputPatch
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             handle_rank_medal_select(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",
@@ -396,7 +396,7 @@ class HandleRankStatusSelectTest(EventTestCase):
         from events.discord import handle_rank_status_select
         from events.schemas import SignupInputPatch
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             handle_rank_status_select(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",
@@ -433,7 +433,7 @@ class HandleBattleCupSubmitTest(EventTestCase):
         from events.discord import handle_battle_cup_submit
         from events.schemas import SignupInputPatch
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             handle_battle_cup_submit(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",
@@ -504,7 +504,7 @@ class HandleScreenshotUploadTest(EventTestCase):
         from events.discord import handle_screenshot_upload
         from events.schemas import SignupInputPatch
 
-        with mock_patch("events.services.apply_signup_input") as spy:
+        with mock_patch("events.signups.input.apply_signup_input") as spy:
             handle_screenshot_upload(
                 event_id=self.event.pk,
                 discord_user_id="100000000000000001",

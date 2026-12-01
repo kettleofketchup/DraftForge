@@ -5,9 +5,9 @@ from app.models import CustomUser
 from draft.models import DraftRound
 from draft.services.hero_chat import repoint_chat_attribution
 from events.eligibility import apply_admin_steam_account_id
-from events.ledger import SignupActor
-from events.merge import merge_user_signups
 from events.models import Event
+from events.signups.ledger import SignupActor
+from events.signups.merge import merge_user_signups
 from events.staff import dedupe_host_helpers
 from league.mmr import merge_user_league_memberships
 from league.models import LeagueLog, LeagueUser

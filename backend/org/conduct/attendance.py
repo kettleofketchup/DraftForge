@@ -4,9 +4,9 @@ from typing import Literal, TypedDict
 from rest_framework import serializers
 
 from app.models import CustomUser
-from events.capacity import seat_holding_statuses
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
+from events.signups.capacity import seat_holding_statuses
 from org.conduct.constants import (
     FLAG_DROPPED_UNATTRIBUTED,
     FLAG_ROLL_CALL_UNCONFIRMED,

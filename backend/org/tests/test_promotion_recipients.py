@@ -7,7 +7,7 @@ from django.utils import timezone
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
-from events.services import decline_signup
+from events.signups.lifecycle import decline_signup
 from events.tests.actors import SYSTEM
 from league.models import League
 from org.models import Organization, OrgUser, PromoSend

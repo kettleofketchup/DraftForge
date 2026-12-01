@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from app.admin import CustomUserAdmin
 from app.models import CustomUser
-from events.ledger import SignupActor
+from events.signups.ledger import SignupActor
 from org.models import OrgUser
 from org.profile_merge import merge_profiles
 from surveys.models import SurveyDraft, SurveyExport, SurveyInvitation, SurveyResponse

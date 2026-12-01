@@ -16,17 +16,17 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from events.constants import ActorRole, EventState, SignupMeans, SignupStatus
-from events.ledger import RecordsWindow, event_snapshot, user_snapshot
 from events.models import Event, EventRepeater, SignupLedgerEntry
-from events.records import (
+from events.signups.ledger import RecordsWindow, event_snapshot, user_snapshot
+from events.signups.records import (
     RECORD_COLUMNS,
     RecordsFilter,
     build_signup_records,
     flatten_record,
     guard_csv_cell,
 )
+from events.signups.views_records import SignupRecordsThrottle
 from events.tests.base import EventTestCase
-from events.views.records import SignupRecordsThrottle
 from league.models import League
 from org.api_tokens.tokens import issue_token
 from org.models import Organization

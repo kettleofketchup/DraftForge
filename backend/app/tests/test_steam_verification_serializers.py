@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.models import Event, EventSignup
-from events.services import process_rsvp, staff_add_signup
+from events.signups.lifecycle import process_rsvp, staff_add_signup
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from league.models import LeagueUser

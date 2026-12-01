@@ -11,7 +11,7 @@ from events.models import (
     SignupLedgerEntry,
     SignupStatus,
 )
-from events.services import create_tentative_signup
+from events.signups.lifecycle import create_tentative_signup
 from events.tests.actors import SYSTEM
 from org.models import Organization
 
