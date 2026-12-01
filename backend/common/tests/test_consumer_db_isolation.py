@@ -14,13 +14,13 @@ from django.db import close_old_connections, transaction
 from django.test import SimpleTestCase, TransactionTestCase
 from django.urls import re_path
 
-from app import consumer_db as consumer_db_module
-from app.channel_layers import (
+from common import consumer_db as consumer_db_module
+from common.channel_layers import (
     CancelSafeChannelLock,
     LoopSafeRedisChannelLayer,
     PerLoopChannelLock,
 )
-from app.consumer_db import CONSUMER_DB_THREADS, consumer_db
+from common.consumer_db import CONSUMER_DB_THREADS, consumer_db
 from draft.consumers import base as consumers_base
 from draft.consumers import hero as hero_consumers
 from draft.consumers import team as team_consumers

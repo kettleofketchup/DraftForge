@@ -484,7 +484,7 @@ if env_bool("DISABLE_CACHE"):
 else:
     CHANNEL_LAYERS = {
         "default": {
-            "BACKEND": "app.channel_layers.LoopSafeRedisChannelLayer",
+            "BACKEND": "common.channel_layers.LoopSafeRedisChannelLayer",
             "CONFIG": {
                 "hosts": [(REDIS_HOST, 6379)],
             },
