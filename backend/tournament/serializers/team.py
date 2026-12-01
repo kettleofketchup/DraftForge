@@ -5,7 +5,7 @@ from rest_framework import serializers
 from rest_framework.utils.serializer_helpers import ReturnList
 
 from app.models import CustomUser
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequestSerializer,

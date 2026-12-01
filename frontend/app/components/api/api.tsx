@@ -150,6 +150,7 @@ export {
   deleteEvent,
   deleteEventRepeater,
   demoteSignup,
+  downloadSignupRecordsCsv,
   getDiscordChannels,
   getDiscordRoles,
   getEvent,
@@ -161,6 +162,7 @@ export {
   getEvents,
   getOrgEventDefaults,
   getRepeaterSubscribers,
+  getSignupRecords,
   openSignups,
   reactivateRepeater,
   reinstateSignup,
@@ -169,6 +171,7 @@ export {
   restartTournament,
   setEventStaff,
   signupForEvent,
+  signupRecordsErrorCode,
   startRollCall,
   startTournament,
   subscribeToRepeater,
@@ -208,9 +211,13 @@ export {
   getOrgSettings,
   orgSettingsKey,
   patchOrgSettings,
+  signupRetentionFormSchema,
+  toRetentionPatch,
 } from './orgSettingsAPI';
 export type {
   OrgSettings,
+  SignupRetentionFormValues,
+  SignupRetentionPatch,
   StaffOverridePolicy,
   StaffPlacementFormValues,
 } from './orgSettingsAPI';

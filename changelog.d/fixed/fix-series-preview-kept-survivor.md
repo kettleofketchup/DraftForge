@@ -1,0 +1,1 @@
+- Series Discord previews now include upcoming events protected by signup history when a schedule change leaves them at their original time, matching the events retained after saving.

@@ -375,7 +375,6 @@ export function DataTable<TData extends RowData>({
           <div className="flex items-center gap-2">
             <SecondaryButton
               size="sm"
-              className="min-h-11 sm:min-h-8"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
               data-testid="data-table-prev"
@@ -385,7 +384,6 @@ export function DataTable<TData extends RowData>({
             </SecondaryButton>
             <SecondaryButton
               size="sm"
-              className="min-h-11 sm:min-h-8"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
               data-testid="data-table-next"

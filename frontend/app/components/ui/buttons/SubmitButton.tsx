@@ -36,6 +36,7 @@ const SubmitButton = React.forwardRef<HTMLButtonElement, SubmitButtonProps>(
       children,
       className,
       depth = true,
+      touch = true,
       ...props
     },
     ref,
@@ -43,12 +44,10 @@ const SubmitButton = React.forwardRef<HTMLButtonElement, SubmitButtonProps>(
     return (
       <Button
         ref={ref}
+        touch={touch}
         type="submit"
         disabled={disabled || loading}
         className={cn(
-          // min-h-11 keeps submit/approve actions the same 44px height as
-          // ConfirmButton/CancelButton so dialog footers line up.
-          'min-h-11',
           depth
             ? brandButtonVariants.success
             : 'bg-success/80 text-white hover:bg-success/95',

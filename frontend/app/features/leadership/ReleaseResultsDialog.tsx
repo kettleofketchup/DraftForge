@@ -103,16 +103,11 @@ export function ReleaseResultsDialog({
           ))}
         </ul>
         <DialogFooter>
-          <CancelButton
-            className="min-h-11 sm:min-h-9"
-            onClick={onClose}
-            disabled={release.isPending}
-          >
+          <CancelButton onClick={onClose} disabled={release.isPending}>
             Cancel
           </CancelButton>
           <ConfirmButton
             loadingText="Releasing..."
-            className="min-h-11 sm:min-h-9"
             data-testid="leadership-release-confirm"
             disabled={captains.length === 0}
             loading={release.isPending}

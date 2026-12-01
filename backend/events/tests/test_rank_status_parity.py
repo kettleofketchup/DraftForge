@@ -3,7 +3,7 @@ from typing import get_args
 from django.test import SimpleTestCase
 
 from events.schemas import _RANK_STATUS_ALLOW_FLAGS, DotaModalConfig, SignupInputPatch
-from events.services import RANK_STATUS_DISALLOWED_MESSAGES
+from events.signups.input import RANK_STATUS_DISALLOWED_MESSAGES
 from org.models_profiles import PlayerDotaProfile
 
 

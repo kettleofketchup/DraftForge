@@ -361,7 +361,7 @@ class PositionConfirmButtonCallbackTest(TestCase):
                     "events.discord.providers.dota._get_org_user",
                     return_value=(fake_org_user, MagicMock()),
                 ),
-                mock_patch("events.services.apply_signup_input") as spy,
+                mock_patch("events.signups.input.apply_signup_input") as spy,
             ):
                 mock_sr.return_value.get.return_value = fake_event
 

@@ -15,6 +15,8 @@ repos:
     hooks:
     -   id: check-yaml
         args: ['--unsafe']
+        # Go templates, not YAML: the helm-kubeconform hook validates their rendered output.
+        exclude: ^helm/templates/
     -   id: end-of-file-fixer
         exclude: ^frontend/shadcn-lint-suppressions\.json$
     -   id: trailing-whitespace
@@ -43,6 +45,13 @@ repos:
         language: system
         files: ^frontend/(app/.*\.(js|jsx|ts|tsx)|eslint\.shadcn\.config\.js|shadcn-lint-suppressions\.json|eslint-rules/.*\.js)$
         pass_filenames: true
+      - id: helm-kubeconform
+        name: kubeconform (rendered Helm chart)
+        entry: just helm::validate
+        language: system
+        files: ^(helm/|scripts/helm_kubeconform\.sh$)
+        pass_filenames: false
+        require_serial: true
       # One whole-project run per commit (tsc needs the full program), not per file.
       - id: frontend-typecheck
         name: tsc typecheck (frontend)

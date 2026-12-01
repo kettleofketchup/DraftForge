@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
 from discordbot.activity_errors import ActivityAuthFailed
-from events.overrides import (
+from events.signups.overrides import (
     OverrideReasonRequired,
     OverrideRequired,
     StaffReasonRequired,

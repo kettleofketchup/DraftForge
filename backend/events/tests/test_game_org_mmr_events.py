@@ -19,8 +19,8 @@ from app.models import CustomUser
 from common.game import GameType
 from events.constants import SignupStatus
 from events.models import Event, EventSignup
-from events.serializers import EventSignupSerializer
-from events.services import create_tournament_for_event
+from events.signups.serializers import EventSignupSerializer
+from events.tournament_sync import create_tournament_for_event
 from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
 from org.models_profiles import PlayerDeadlockProfile
 from tests.populate.utils import ensure_org_user

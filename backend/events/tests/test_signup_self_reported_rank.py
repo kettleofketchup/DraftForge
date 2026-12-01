@@ -5,14 +5,14 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
 from events.models import Event
-from events.services import process_rsvp
+from events.signups.lifecycle import process_rsvp
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import OrgUser
 from org.models_profiles import PlayerDeadlockProfile, PlayerDotaProfile
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class SignupSelfReportedRankTests(EventTestCase):
     def _player(self) -> CustomUser:
         user = self.make_user()

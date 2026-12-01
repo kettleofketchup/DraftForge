@@ -158,7 +158,7 @@ class DotaProfileSchema(BaseModel):
 
 
 class EventSignupSchema(BaseModel):
-    """Validates: EventSignupSerializer (events/serializers.py)"""
+    """Validates: EventSignupSerializer (events/signups/serializers.py)"""
 
     id: int
     event: int

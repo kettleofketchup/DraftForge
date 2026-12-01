@@ -312,8 +312,7 @@ export function TaskScheduleSection({
                   {task.can_fire && (
                     <Button
                       variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 p-0"
+                      size="icon-sm"
                       {...fireOpener(confirmTask?.task === task.task)}
                       onClick={() => setConfirmTask(task)}
                       disabled={fireMutation.isPending}
