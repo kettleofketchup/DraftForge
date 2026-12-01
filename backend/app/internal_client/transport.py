@@ -44,9 +44,7 @@ def headers() -> dict[str, str]:
 
 
 def log_http_error(method: str, path: str, status_code: int, body_excerpt: str) -> None:
-    # 4xx: server is healthy, request was rejected as expected business logic
-    # (validation, "not yet parsed", duplicate-locked, etc.). 5xx: actual server
-    # bug. Splitting severity keeps dashboards / alerts honest.
+    # Keep client rejections out of server-error alerts.
     log_fn = log.warning if 400 <= status_code < 500 else log.error
     log_fn(
         "internal_http_error",

@@ -25,7 +25,6 @@ def is_org_owner(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
     return organization.owner_id == user.pk
@@ -56,7 +55,7 @@ def has_org_admin_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
 
 
 def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
-    """Check if user has staff access to org (owner, admin, or staff).
+    """Check org staff access for site admins, org owners, admins, or staff.
 
     Args:
         user: The user to check
@@ -65,7 +64,6 @@ def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
     return (
