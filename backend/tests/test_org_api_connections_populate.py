@@ -107,18 +107,26 @@ class OrgApiConnectionsDataTest(TestCase):
         self.url = f"/api/organizations/{MAIN}/api-connections/"
 
     def create(self, **fields: Any) -> dict[str, Any]:
-        response = self.client.post(self.url, fields, format="json")
-        self.assertEqual(response.status_code, 201, response.data)
         capabilities = [
             capability
             for capability in ("mmr_pull", "mmr_push", "promotion_push")
             if fields.get(f"{capability}_enabled")
         ]
+        pending = {
+            **fields,
+            **{f"{capability}_enabled": False for capability in capabilities},
+        }
+        response = self.client.post(self.url, pending, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
         if capabilities:
             consent_connection(
                 OrgApiConnection.objects.get(pk=response.data["id"]),
                 self.admin,
                 capabilities,
+            )
+            return self.patch(
+                response.data,
+                **{f"{capability}_enabled": True for capability in capabilities},
             )
         return response.data
 

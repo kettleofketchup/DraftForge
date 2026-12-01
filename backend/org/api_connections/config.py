@@ -8,7 +8,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from common.safe_http.origin import canonical_origin
-from org.api_connections.consent import revoke_consents
+from org.api_connections.consent import consent_is_valid, revoke_consents
+from org.api_connections.consent_types import CAPABILITIES
 from org.api_connections.crypto import seal_credential
 from org.api_connections.schemas import (
     ConnectionConfigError,
@@ -73,6 +74,14 @@ def apply_config_patch(
             {field: value for field, value in patch.items() if field in CONFIG_FIELDS}
         )
         config = validate_connection_config(raw)
+        enabling = [
+            capability
+            for capability in CAPABILITIES
+            if getattr(config, f"{capability}_enabled")
+            and not getattr(current, f"{capability}_enabled")
+        ]
+        if any(not consent_is_valid(current, capability) for capability in enabling):
+            raise ConnectionConfigError("destination_consent_required")
         updates = config.model_dump(mode="json")
         updates.update(
             updated_by=actor,
@@ -161,6 +170,8 @@ def apply_config_patch(
                 and updates.get("outbound_credential_ciphertext") == ""
             )
         )
+        if enabling and (origin_changed or credential_changed):
+            raise ConnectionConfigError("destination_consent_required")
         if origin_changed or credential_changed:
             updates["outbound_generation"] = current.outbound_generation + 1
         if not OrgApiConnection.objects.filter(

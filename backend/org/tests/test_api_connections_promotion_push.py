@@ -558,12 +558,14 @@ class ConnectionTransportTests(_PushBase):
         OrgApiConnection.objects.filter(pk=connection.pk).update(
             outbound_auth="api_key_field"
         )
+        consent_connection(connection, self.admin, ["promotion_push"])
         self.dispatch()
         row = self.row(send)
         self.assertEqual(
             (row.state, row.last_reason), (OutboxState.PAUSED, "unsupported_auth")
         )
         OrgApiConnection.objects.filter(pk=connection.pk).update(outbound_auth="bearer")
+        consent_connection(connection, self.admin, ["promotion_push"])
         self.session.post(self.url(connection, "resume"), {}, format="json")
         self.dispatch(FakeAdaptorTransport([SafeHttpError("unsafe_address")]))
         row = self.row(send)
@@ -701,6 +703,7 @@ class ScheduledPromotionFairnessTests(_PushBase):
     def test_unbound_row_does_not_starve_scheduled_promotion(self) -> None:
         connection = self.adopt()
         other = self.adopt_other()
+        consent_connection(other, self.admin, ["promotion_push"])
         unbound = Event.objects.create(
             organization=self.org,
             name="Unbound Night",

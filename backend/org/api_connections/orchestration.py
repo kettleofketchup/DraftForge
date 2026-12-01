@@ -21,6 +21,7 @@ from org.api_connections.authority import (
     assert_connection_authority,
     denial_code,
 )
+from org.api_connections.consent import consent_is_valid
 from org.api_connections.consent_challenges import send_consent_challenge
 from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import (
@@ -211,6 +212,23 @@ def schedule_due_pulls(
         .order_by("next_due_at", "pk")[:limit]
     )
     for connection in due:
+        if not consent_is_valid(connection, "mmr_pull"):
+            changed = (
+                OrgApiConnection.objects.filter(pk=connection.pk)
+                .exclude(last_error_code="destination_consent_required")
+                .update(last_error_code="destination_consent_required")
+            )
+            if changed:
+                log.info(
+                    "api_connection_destination_consent_required",
+                    system="org",
+                    subsystem="api_connections",
+                    org_id=connection.organization_id,
+                    connection_id=connection.pk,
+                    capability="mmr_pull",
+                    path="scheduled_pull",
+                )
+            continue
         assert connection.interval_minutes is not None
         following = now + timedelta(minutes=connection.interval_minutes)
         if not OrgApiConnection.objects.filter(
@@ -417,6 +435,12 @@ def step_promotion(
         return StepResult("idle", False)
     report = dispatch_due(limit=1, organization_ids=org_ids)
     if not report.leased:
+        if report.reasons["destination_consent_required"]:
+            return StepResult(
+                "paused",
+                promotion_due(now=timezone.now(), skip_org_ids=skip_org_ids),
+                "destination_consent_required",
+            )
         return StepResult("idle", False)
     return StepResult(
         "dispatched", promotion_due(now=timezone.now(), skip_org_ids=skip_org_ids)

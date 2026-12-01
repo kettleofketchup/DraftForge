@@ -14,6 +14,7 @@ from org.features import FeatureKey, set_org_feature
 from org.models import OrgApiConnection, OrgApiToken, OrgLog
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_tokens import ApiTokenBase
+from tests.helpers.destination_consent import consent_connection
 
 
 class ConnectionApiTests(ApiTokenBase):
@@ -259,7 +260,10 @@ class ConnectionApiTests(ApiTokenBase):
     def test_outbound_principal_names_the_authority_for_each_auth_mode(
         self,
     ) -> None:
-        row = self.create()
+        row = self.create(outbound_base_url="https://ratings.example")
+        consent_connection(
+            OrgApiConnection.objects.get(pk=row["id"]), self.admin, ["mmr_pull"]
+        )
         self.assertIsNone(row["outbound_principal"])
         url = f"{self.url}{row['id']}/"
         enabled = self.client.patch(

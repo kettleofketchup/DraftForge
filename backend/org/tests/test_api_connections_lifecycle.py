@@ -96,8 +96,11 @@ class ConnectionLifecycleTests(ApiTokenBase):
 
     def test_auth_none_authorizer_lifecycle(self) -> None:
         connection = OrgApiConnection.objects.create(
-            organization=self.org, name="No auth"
+            organization=self.org,
+            name="No auth",
+            outbound_base_url="https://ratings.example",
         )
+        consent_connection(connection, self.admin, ["mmr_push"])
         connection = apply_config_patch(
             connection,
             actor=self.admin,

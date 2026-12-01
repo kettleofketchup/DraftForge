@@ -92,3 +92,11 @@ def org_api_sync_promotion(remaining: int = PROMOTION_CHAIN) -> dict[str, object
 def org_api_sync_cleanup() -> dict[str, object]:
     result = org_api_sync.cleanup()
     return {"deleted": (result or {}).get("deleted", 0)}
+
+
+@shared_task(ignore_result=True)
+def org_api_consent_reconcile(
+    connection_id: int, capabilities: list[str]
+) -> dict[str, object]:
+    result = org_api_sync.reconcile_consent(connection_id, capabilities)
+    return result or {"state": "unavailable"}

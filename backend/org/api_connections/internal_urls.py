@@ -15,5 +15,10 @@ urlpatterns: list[URLPattern] = [
         views.promotion_step,
         name="internal_org_api_sync_promotion",
     ),
+    path(
+        "connections/<int:connection_id>/consent/reconcile/",
+        views.consent_reconcile,
+        name="internal_org_api_consent_reconcile",
+    ),
     path("cleanup/", views.cleanup, name="internal_org_api_sync_cleanup"),
 ]

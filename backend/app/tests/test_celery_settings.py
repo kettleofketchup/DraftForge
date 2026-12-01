@@ -187,6 +187,7 @@ class CelerySettingsBootTest(SimpleTestCase):
         self.assertEqual(
             names,
             [
+                "config.tasks_org_api_sync.org_api_consent_reconcile",
                 "config.tasks_org_api_sync.org_api_sync_cleanup",
                 "config.tasks_org_api_sync.org_api_sync_promotion",
                 "config.tasks_org_api_sync.org_api_sync_step",

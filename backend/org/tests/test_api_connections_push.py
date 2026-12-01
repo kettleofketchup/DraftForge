@@ -909,7 +909,7 @@ class PushApiTests(PushBase):
             f"/api/organizations/{self.org.pk}/api-connections/{self.connection.pk}/"
         )
 
-    def test_push_enablement_passes_validation(self) -> None:
+    def test_push_creation_cannot_enable_before_consent(self) -> None:
         response = self.client.post(
             f"/api/organizations/{self.org.pk}/api-connections/",
             {
@@ -919,9 +919,8 @@ class PushApiTests(PushBase):
             },
             format="json",
         )
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertTrue(response.data["mmr_push_enabled"])
-        self.assertEqual(response.data["outbound_authorizer"], self.admin.pk)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data["code"], "destination_consent_required")
 
     def test_deliveries_list_resume_resync_routes(self) -> None:
         self.write(4500)

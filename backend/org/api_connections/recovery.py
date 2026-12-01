@@ -86,6 +86,7 @@ def resume_mmr_deliveries(
     _authorize(connection, actor)
     with transaction.atomic():
         current = _lock(connection, expected_version)
+        assert_connection_authority(current, direction="mmr_push")
         try:
             origin = canonical_origin(current.outbound_base_url)
         except InvalidOriginError:
@@ -311,6 +312,8 @@ def resume_promotion_outbox(connection: OrgApiConnection, *, actor: CustomUser) 
     with transaction.atomic():
         lock_org(connection.organization_id)
         _require_stream(connection)
+        current = OrgApiConnection.objects.select_for_update().get(pk=connection.pk)
+        assert_connection_authority(current, direction="promotion_push")
         ids = list(
             _promotion_rows(connection)
             .filter(state=OutboxState.PAUSED)
@@ -351,6 +354,8 @@ def release_promotion_backlog(
 
     def locked() -> int:
         _require_stream(connection)
+        current = OrgApiConnection.objects.select_for_update().get(pk=connection.pk)
+        assert_connection_authority(current, direction="promotion_push")
         ids = list(held.values_list("pk", flat=True))
         if len(ids) != confirmed_count:
             raise ConnectionConfigError("backlog_changed")

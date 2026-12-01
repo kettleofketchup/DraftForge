@@ -132,7 +132,7 @@ class ConsentServiceTests(TestCase):
         self.token.save(update_fields=["operations"])
         with (
             patch(
-                "org.api_connections.consent_recovery.org_api_sync_sweep.delay"
+                "org.api_connections.consent_recovery.org_api_consent_reconcile.delay"
             ) as schedule,
             self.captureOnCommitCallbacks(execute=True),
         ):
@@ -151,7 +151,7 @@ class ConsentServiceTests(TestCase):
         self.assertTrue(
             OrgLog.objects.filter(action="api_connection_consent_granted").exists()
         )
-        schedule.assert_called_once_with()
+        schedule.assert_called_once_with(self.row.pk, ["mmr_push"])
         self.challenge.refresh_from_db()
         self.assertEqual(self.challenge.state, "consumed")
         self.refused("consent_challenge_invalid")
@@ -370,7 +370,9 @@ class ConsentDeliveryTests(TransactionTestCase):
 
     def test_inline_hello_during_post_is_not_overwritten_or_leaked(self) -> None:
         with (
-            patch("org.api_connections.consent_recovery.org_api_sync_sweep.delay"),
+            patch(
+                "org.api_connections.consent_recovery.org_api_consent_reconcile.delay"
+            ),
             patch("org.api_connections.consent_challenges.log") as logs,
         ):
             result = self.send(self.answer(inline=True))

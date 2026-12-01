@@ -131,3 +131,7 @@ class ConsentWithdraw(_Wire):
 
 
 ConsentMessage = Annotated[ConsentHello | ConsentWithdraw, Field(discriminator="type")]
+
+
+class ConsentReconcileRequest(_Wire):
+    capabilities: Capabilities
