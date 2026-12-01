@@ -1,16 +1,27 @@
+import ast
 import json
+import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from app.tests.test_celery_settings import beat_task_names
+from common.safe_http.permit import check_permit
+from common.safe_http.types import SafeHttpRawResponse
+from org.api_connections.consent_challenges import (
+    request_consent,
+    send_consent_challenge,
+)
+from org.api_connections.consent_types import ConsentState
 from org.api_connections.orchestration import claim_work
 from org.api_connections.push import step_mmr_delivery
+from org.api_connections.runs import acquire_lease, outbound_busy
 from org.models import (
     OrgApiConnection,
     OrgApiMmrDelivery,
@@ -19,6 +30,8 @@ from org.models import (
     OrgLog,
     OrgMmrSyncState,
 )
+from org.tests.test_api_connections_consent_challenge import make_connection
+from org.tests.test_api_connections_consent_gate import violations
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_connections_push import (
     ORIGIN,
@@ -306,6 +319,176 @@ class ReleaseGateTests(PushBase):
                 details__connection_id=self.connection.pk,
             ).exists()
         )
+
+
+class ConsentReleaseArchitectureTests(SimpleTestCase):
+    def test_each_production_send_rejects_permit_removal(self) -> None:
+        sites: list[str] = []
+        for file in sorted((BACKEND_DIR / "org").rglob("*.py")):
+            relative = file.relative_to(BACKEND_DIR).as_posix()
+            if "tests" in file.relative_to(BACKEND_DIR).parts:
+                continue
+            tree = ast.parse(file.read_text())
+            sends = {
+                name.asname or name.name
+                for node in ast.walk(tree)
+                if isinstance(node, ast.ImportFrom)
+                and node.module == "common.safe_http.client"
+                for name in node.names
+                if name.name in ("request_bytes", "request_json")
+            }
+            self.assertEqual(violations(ast.unparse(tree), relative), [], relative)
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+                    continue
+                if node.func.id not in sends:
+                    continue
+                sites.append(relative)
+                keywords = node.keywords
+                node.keywords = [kw for kw in keywords if kw.arg != "permit"]
+                try:
+                    with self.subTest(path=relative, line=node.lineno):
+                        self.assertIn(
+                            "missing permit", violations(ast.unparse(tree), relative)
+                        )
+                finally:
+                    node.keywords = keywords
+        self.assertCountEqual(
+            sites,
+            [
+                "org/api_connections/consent_challenges.py",
+                "org/api_connections/orchestration.py",
+                "org/api_connections/orchestration.py",
+                "org/api_connections/pull.py",
+                "org/api_connections/push.py",
+                "org/integration/adaptor_client.py",
+            ],
+        )
+
+    def test_only_enqueue_may_bypass_consent(self) -> None:
+        source = "def enqueue_mmr_delivery():\n authority(require_consent=False)"
+        self.assertEqual(violations(source, "org/api_connections/mmr_delivery.py"), [])
+        for path, snippet in (
+            ("org/api_connections/push.py", source),
+            (
+                "org/api_connections/mmr_delivery.py",
+                source.replace("enqueue_mmr_delivery", "send"),
+            ),
+            ("org/api_connections/push.py", "authority(require_consent=None)"),
+        ):
+            with self.subTest(path=path, source=snippet):
+                self.assertIn("consent bypass", violations(snippet, path))
+        bypasses = []
+        for file in (BACKEND_DIR / "org").rglob("*.py"):
+            relative = file.relative_to(BACKEND_DIR)
+            if "tests" in relative.parts:
+                continue
+            tree = ast.parse(file.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and any(
+                    kw.arg == "require_consent"
+                    and not (
+                        isinstance(kw.value, ast.Constant) and kw.value.value is True
+                    )
+                    for kw in node.keywords
+                ):
+                    bypasses.append(relative.as_posix())
+        self.assertEqual(bypasses, ["org/api_connections/mmr_delivery.py"])
+
+    def test_raw_client_imports_cannot_be_added_to_connection_senders(self) -> None:
+        for snippet in (
+            "import requests as client",
+            "from urllib3 import PoolManager as Client",
+            "import httpx",
+            "from aiohttp import ClientSession",
+            "from urllib import request",
+            "import socket",
+        ):
+            with self.subTest(source=snippet):
+                self.assertIn(
+                    "raw client",
+                    violations(snippet, "org/api_connections/new_sender.py"),
+                )
+
+    def test_light_and_full_workers_schedule_cleanup_and_renewal(self) -> None:
+        expected = {
+            "org-api-sync-cleanup-daily": "config.tasks_org_api_sync.org_api_sync_cleanup",
+            "org-api-consent-renewal-daily": "config.tasks_org_api_sync.org_api_consent_renewal",
+        }
+        for filename in ("celery.py", "celery_light.py"):
+            schedules = beat_task_names(filename)
+            for entry, task in expected.items():
+                with self.subTest(worker=filename, entry=entry):
+                    self.assertEqual(schedules.get(entry), task)
+
+    def test_golden_consent_is_complete_and_secret_free(self) -> None:
+        wire = json.loads(WIRE_FIXTURE.read_text(encoding="utf-8"))
+        forbidden = {
+            "nonce_hash",
+            "challenge_nonce",
+            "token_prefix",
+            "secret_hash",
+            "outbound_generation",
+        }
+        for row in wire["connections"]:
+            state = ConsentState.model_validate(row["destination_consent"])
+            self.assertEqual(
+                set(state.capabilities.model_dump()),
+                {"mmr_pull", "mmr_push", "promotion_push"},
+            )
+            self.assertEqual(state.challenge_path, "/.well-known/draftforge/consent")
+            self.assertFalse(_keys(row["destination_consent"]) & forbidden)
+        self.assertFalse(_keys(wire) & forbidden)
+
+
+class ConsentChallengeReleaseTests(TestCase):
+    def test_challenge_counts_as_busy_only_during_one_bounded_send(self) -> None:
+        connection, actor = make_connection()
+        with patch("common.safe_http.client.public_answers", return_value=["8.8.8.8"]):
+            run = request_consent(connection, ["mmr_push"], actor, config_version=1)
+        fence = acquire_lease(run.pk)
+        self.assertIsNotNone(fence)
+        self.assertEqual(outbound_busy(connection.organization_id, timezone.now()), 0)
+        observed: list[int] = []
+
+        def destination(request: Any, **kwargs: Any) -> SafeHttpRawResponse:
+            observed.append(outbound_busy(connection.organization_id, timezone.now()))
+            check_permit(kwargs["permit"], request.url)
+            self.assertEqual(
+                request.url,
+                "https://adapter.example.com:443/.well-known/draftforge/consent",
+            )
+            self.assertEqual(request.method, "POST")
+            self.assertEqual(request.auth, "none")
+            self.assertIsNone(request.credential)
+            self.assertEqual(
+                set(request.body),
+                {
+                    "type",
+                    "version",
+                    "challenge",
+                    "connection_ref",
+                    "organization_id",
+                    "capabilities",
+                    "expires_at",
+                },
+            )
+            self.assertGreater(kwargs["deadline"], time.monotonic())
+            self.assertLessEqual(kwargs["deadline"], time.monotonic() + 5)
+            self.assertLessEqual(kwargs["max_bytes"], 4096)
+            return SafeHttpRawResponse(status=204, body=b"")
+
+        with patch(
+            "org.api_connections.consent_challenges.request_bytes",
+            side_effect=destination,
+        ):
+            send_consent_challenge(run.pk, fence)
+            send_consent_challenge(run.pk, fence)
+        self.assertEqual(observed, [1])
+        run.refresh_from_db()
+        self.assertEqual(run.kind, "consent_challenge")
+        self.assertEqual(run.request_count, 1)
+        self.assertEqual(outbound_busy(connection.organization_id, timezone.now()), 0)
 
 
 class ReleaseEvidenceTests(SimpleTestCase):
