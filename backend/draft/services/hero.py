@@ -445,7 +445,7 @@ def auto_random_pick(draft: HeroDraft, team: DraftTeam) -> HeroDraftRound:
     """Auto-pick a random available hero when time runs out."""
     available = get_available_heroes(draft)
     if not available:
-        raise ValueError("No heroes available")
+        raise SubmissionError("no_available_heroes", "No heroes available")
 
     hero_id = random.choice(available)
 
