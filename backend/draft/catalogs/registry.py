@@ -353,7 +353,21 @@ class CatalogRegistry:
             blockers=blockers,
             catalogs=catalogs,
             presets=presets,
+            current_default=(
+                self.current_default if game_type == DOTA_GAME_TYPE else None
+            ),
         )
+
+    def archive(
+        self, game_type: int
+    ) -> tuple[tuple[CatalogRecord, ...], tuple[DraftConfiguration, ...]]:
+        catalogs = tuple(c for c in self.catalogs if c.game_type == game_type)
+        snapshots = tuple(
+            self._snapshot(p)
+            for p in self.presets
+            if self._catalog_for(p).game_type == game_type
+        )
+        return catalogs, snapshots
 
 
 def _load(name: str) -> object:

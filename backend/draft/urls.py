@@ -2,6 +2,7 @@
 
 from django.urls import URLPattern, path
 
+from draft.views.configuration import supported_options
 from draft.views.hero import (
     abandon_draft,
     create_herodraft,
@@ -36,6 +37,11 @@ urlpatterns: list[URLPattern] = [
         "api/games/<int:game_pk>/create-herodraft/",
         create_herodraft,
         name="create_herodraft",
+    ),
+    path(
+        "api/herodraft/options/",
+        supported_options,
+        name="herodraft_supported_options",
     ),
     path("api/herodraft/<int:draft_pk>/", get_herodraft, name="get_herodraft"),
     path(

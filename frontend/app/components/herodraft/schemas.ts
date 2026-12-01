@@ -40,6 +40,7 @@ export const HeroDraftRoundSchema = z.object({
   team_name: z.string().nullable(),
 });
 
+// Mirrors draft.serializers.hero.HeroDraftSerializer.
 export const HeroDraftSchema = z.object({
   pk: z.number().optional(), // Backend sends both pk and id (same value)
   id: z.number(),
@@ -47,6 +48,10 @@ export const HeroDraftSchema = z.object({
   tournament_id: z.number().nullable().optional(), // Tournament for "Return to Bracket" navigation
   organization_pk: z.number().nullable().optional(),
   league_pk: z.number().nullable().optional(),
+  // Raw transport fields; configuration/compatibility validates them separately.
+  draft_config: z.unknown().optional(),
+  configuration_revision: z.unknown().optional(),
+  configuration_error: z.unknown().optional(),
   state: z.enum([
     'waiting_for_captains',
     'rolling',

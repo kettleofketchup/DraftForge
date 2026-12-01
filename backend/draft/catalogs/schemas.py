@@ -1,3 +1,4 @@
+import re
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -35,7 +36,9 @@ HeroIds = Annotated[tuple[HeroId, ...], Field(min_length=1, max_length=1024)]
 
 
 class ValueModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, json_schema_serialization_defaults_required=True
+    )
 
 
 class VersionedModel(ValueModel):
@@ -81,7 +84,7 @@ class DraftConfiguration(VersionedModel):
     team_size: TeamSize
     sequence: Sequence
     provenance_ids: ProvenanceIds
-    side_labels: tuple[Text, Text]
+    side_labels: Annotated[tuple[Text, ...], Field(min_length=2, max_length=2)]
 
     @model_validator(mode="after")
     def consistent_rules(self) -> Self:
@@ -184,7 +187,7 @@ class PresetRecord(ValueModel):
     order_version: Version
     eligible_hero_ids: HeroIds
     provenance_ids: ProvenanceIds
-    side_labels: tuple[Text, Text]
+    side_labels: Annotated[tuple[Text, ...], Field(min_length=2, max_length=2)]
     active: Annotated[bool, Field(strict=True)] = True
     successor: PresetSelection | None = None
 
@@ -197,7 +200,9 @@ class CandidateRecord(ValueModel):
 
 
 class ResponseModel(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(
+        extra="ignore", frozen=True, json_schema_serialization_defaults_required=True
+    )
 
 
 class ConfigurationStatus(ResponseModel):
@@ -230,6 +235,35 @@ class SupportedOptions(ResponseModel):
     blockers: tuple[Blocker, ...]
     catalogs: tuple[CatalogRecord, ...]
     presets: tuple[SupportedPreset, ...]
+    current_default: PresetSelection | None = None
+
+
+class OptionsQuery(ValueModel):
+    game_type: GameType
+
+    @field_validator("game_type", mode="before")
+    @classmethod
+    def single_decimal(cls, value: object) -> object:
+        if (
+            type(value) is not list
+            or len(value) != 1
+            or type(value[0]) is not str
+            or re.fullmatch(r"[1-9][0-9]{0,4}", value[0]) is None
+        ):
+            raise ValueError("game_type must be one supported integer")
+        return int(value[0])
+
+
+class ConfigurationReadError(ResponseModel):
+    code: Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9_]*$")]
+    detail: Text
+
+
+class DotaArchive(ValueModel):
+    game_type: Literal[1] = 1
+    current_default: PresetSelection
+    catalogs: Annotated[tuple[CatalogRecord, ...], Field(min_length=1)]
+    configurations: Annotated[tuple[DraftConfiguration, ...], Field(min_length=1)]
 
 
 class SubmitPickRequest(ValueModel):
@@ -237,3 +271,13 @@ class SubmitPickRequest(ValueModel):
     client_picked_at: (
         Annotated[str, StringConstraints(strict=True, max_length=64)] | None
     ) = None
+
+
+class HeroDraftConfigurationApi(ResponseModel):
+    """Generated wire contract root; never instantiated."""
+
+    draft_config: DraftConfiguration
+    configuration_error: ConfigurationReadError | None
+    selection: PresetSelection
+    status: ConfigurationStatus
+    options: SupportedOptions

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TickEnvelopeSchema } from '~/lib/draftClock';
+import { ConfigurationStatusSchema as HeroDraftConfigStatusSchema } from '../herodraft/configuration/schemas.generated';
 import { TeamSchema } from '../team/schemas';
 import { UserSchema } from '../user/schemas';
 
@@ -12,13 +13,10 @@ export const TeamDraftStateSchema = z.enum([
 ]);
 export type TeamDraftState = z.infer<typeof TeamDraftStateSchema>;
 
-// Read-only owner status from draft.services.configuration.resolution.owner_configuration_status.
-export const HeroDraftConfigStatusSchema = z.object({
-  state: z.enum(['unconfigured', 'current', 'superseded', 'stale', 'invalid']),
-  resolved_preset_version: z.string().nullable(),
-  code: z.string().nullable(),
-});
-export type HeroDraftConfigStatus = z.infer<typeof HeroDraftConfigStatusSchema>;
+export {
+  ConfigurationStatusSchema as HeroDraftConfigStatusSchema,
+  type ConfigurationStatus as HeroDraftConfigStatus,
+} from '../herodraft/configuration/schemas.generated';
 
 // Stored owner selection; the server alone resolves it into draft rules.
 export const HeroDraftSelectionSchema = z.unknown();
