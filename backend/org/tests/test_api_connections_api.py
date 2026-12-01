@@ -356,6 +356,10 @@ class ConnectionApiTests(ApiTokenBase):
         self.assertEqual(response.data["code"], "rate_limited")
 
     def test_exhausted_budget_allows_only_fail_safe_actions(self) -> None:
+        now = timezone.now().replace(second=59, microsecond=0)
+        self.enterContext(
+            patch("org.api_connections.views.timezone.now", return_value=now)
+        )
         issued = issue_token(self.org, self.admin, "Emergency")
         url = f"{self.url}{issued.token.connection_id}/"
         for _ in range(30):
