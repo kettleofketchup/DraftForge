@@ -849,10 +849,9 @@ def sync_edit_message(
             "PATCH", url, json=payload, headers=_get_headers()
         )
         if not (200 <= response.status_code < 300):
-            # Capture Discord's response body so 4xx errors (e.g. 404 Unknown
-            # Message — the channel/message pair the bot tries to edit no
-            # longer exists; this is the most likely "message got deleted"
-            # scenario) are visible in Grafana without a DB dive.
+            # Log Discord's response body for 4xx diagnosis in Grafana without DB
+            # lookups: 404 Unknown Message means the channel/message pair is gone,
+            # most likely because the message was deleted.
             body: Any = None
             try:
                 body = response.json()

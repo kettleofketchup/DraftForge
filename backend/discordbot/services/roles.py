@@ -20,11 +20,7 @@ ROLES_CACHE_TTL = 600  # 10 minutes
 
 
 def _fetch_guild_roles(guild_id: str) -> list[dict[str, Any]]:
-    """Fetch roles from Discord API for a guild.
-
-    Returns only roles the bot can mention (below bot's highest role,
-    excluding @everyone and managed/bot roles).
-    """
+    """Fetch a guild's roles, excluding @everyone and managed roles."""
     url = f"{settings.DISCORD_API_BASE_URL}/guilds/{guild_id}/roles"
     headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
     response = requests.get(url, headers=headers, timeout=10)
@@ -66,7 +62,7 @@ def _get_roles_cached(guild_id: str) -> list[dict[str, Any]]:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_discord_roles(request: Request, pk: int) -> Response:
-    """List mentionable roles for an organization's Discord server.
+    """List non-managed roles except @everyone for an organization's Discord server.
 
     GET /api/discord/organizations/<pk>/roles/
     Query params:

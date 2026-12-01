@@ -70,11 +70,11 @@ def _get_channels_cached(guild_id: str, kind: str) -> list[dict[str, Any]]:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_discord_channels(request: Request, pk: int) -> Response:
-    """List text or voice channels for an organization's Discord server.
+    """List text, voice, or category channels for an organization's Discord server.
 
     GET /api/discord/organizations/<pk>/channels/
     Query params:
-        kind=text|voice — channel kind (default text)
+        kind=text|voice|category — channel kind (default text)
         refresh=true — bust the cache for every kind and re-fetch from Discord
     """
     try:
