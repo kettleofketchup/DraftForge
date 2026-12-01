@@ -1191,6 +1191,84 @@ describe('ConnectionDialog', () => {
     ).toBeUndefined();
     expect(screen.queryByTestId('api-connection-dialog')).toBeNull();
   });
+
+  it('access loss during key confirmation removes editor and secret', async () => {
+    vi.mocked(getConnection).mockResolvedValue(keyed);
+    let deliver: (() => void) | null = null;
+    vi.mocked(issueConnectionKey).mockImplementation(
+      (_org, _id, _opts, onSecret) =>
+        new Promise((resolve) => {
+          deliver = () => {
+            onSecret({ id: 31, prefix: 'feedbeef', token: RAW_KEY });
+            resolve(keyed);
+          };
+        }),
+    );
+    const { client, rerender, onOpenChange } = setup();
+    await screen.findByTestId('api-connection-name');
+    openTab('inbound');
+    fireEvent.click(await screen.findByTestId('api-connection-key-rotate'));
+    fireEvent.click(await screen.findByTestId('api-connection-rotate-confirm'));
+    await waitFor(() => expect(issueConnectionKey).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    rerender({
+      access: makeOrgFeatureAccess({ ...fullAccess, canUseApiTokens: false }),
+    });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await act(async () => {
+      deliver?.();
+    });
+
+    expect(screen.queryByTestId('api-connection-dialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByTestId('api-connection-key-secret')).toBeNull();
+    expect(document.body.textContent).not.toContain(RAW_KEY);
+    expect(document.body.style.pointerEvents).not.toBe('none');
+    expect(cacheText(client)).not.toContain(RAW_KEY);
+    expect(issueConnectionKey).toHaveBeenCalledTimes(1);
+    expect(createConnection).not.toHaveBeenCalled();
+    expect(updateConnection).not.toHaveBeenCalled();
+    expect(revokeConnectionKey).not.toHaveBeenCalled();
+  });
+
+  it('initial detail failure cannot submit a partial connection', async () => {
+    vi.mocked(getConnection).mockRejectedValue(
+      Object.assign(new Error('Unavailable'), {
+        response: { data: { detail: 'Unavailable' } },
+      }),
+    );
+    const { rerender } = setup();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unavailable/i);
+    fireEvent.change(screen.getByTestId('api-connection-name'), {
+      target: { value: 'Partial draft' },
+    });
+    const save = screen.getByTestId('api-connection-save');
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    fireEvent.keyDown(screen.getByTestId('api-connection-dialog'), {
+      key: 'Enter',
+    });
+    expect(updateConnection).not.toHaveBeenCalled();
+    expect(createConnection).not.toHaveBeenCalled();
+    expect(issueConnectionKey).not.toHaveBeenCalled();
+
+    rerender({ open: false });
+    await waitFor(() =>
+      expect(screen.queryByTestId('api-connection-dialog')).toBeNull(),
+    );
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({ name: 'Ratings service' }),
+    );
+    rerender({ open: true });
+    const name = await screen.findByTestId('api-connection-name');
+    expect(name).toHaveValue('Ratings service');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('api-connection-save')).toBeDisabled();
+    expect(updateConnection).not.toHaveBeenCalled();
+    expect(createConnection).not.toHaveBeenCalled();
+  });
 });
 
 interface HostOptions {
