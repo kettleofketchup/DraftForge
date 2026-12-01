@@ -251,7 +251,7 @@ their rows are unchanged apart from the added connection link.
 
 ### Existing org connections
 
-Migration `0042_destination_consent` adds the consent/challenge/budget/suppression
+Migration `0044_destination_consent` adds the consent/challenge/budget/suppression
 tables, backfills opaque connection references and initializes outbound generations.
 It creates no consent rows. Non-archived connections with any outbound direction on
 get `last_error_code="destination_consent_required"`. Direction flags stay on: they

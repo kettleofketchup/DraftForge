@@ -182,7 +182,6 @@ export function ConnectionRecoveryPanel({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={
                     !pushConsented || counts.paused === 0 || resume.isPending
                   }
@@ -204,7 +203,6 @@ export function ConnectionRecoveryPanel({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={!pushConsented || resync.isPending}
                   onClick={() => setConfirm('resync')}
                   data-testid="api-connection-deliveries-resync"
@@ -392,7 +390,6 @@ function PromotionRecovery({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={!consented || counts.paused === 0 || resumePending}
                 onClick={onResume}
                 data-testid="api-connection-promotion-resume"
@@ -402,7 +399,6 @@ function PromotionRecovery({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={
                   !consented || counts.backlog_held === 0 || backlogPending
                 }

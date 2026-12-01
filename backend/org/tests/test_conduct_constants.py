@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from django.test import SimpleTestCase
 
 import events.constants
-import events.services
+import events.signups.registration
 from org.conduct.constants import (
     COUNTED,
     STAFF_SETTABLE,
@@ -31,9 +31,9 @@ class ConductConstantsTest(SimpleTestCase):
         self.assertTrue(set(COUNTED) <= set(STAFF_SETTABLE))
         self.assertNotIn(Outcome.EXCUSED, COUNTED)
 
-    def test_registered_statuses_reexported_from_services(self) -> None:
+    def test_registered_statuses_reexported_from_registration(self) -> None:
         self.assertIs(
-            events.services.REGISTERED_SIGNUP_STATUSES,
+            events.signups.registration.REGISTERED_SIGNUP_STATUSES,
             events.constants.REGISTERED_SIGNUP_STATUSES,
         )
 

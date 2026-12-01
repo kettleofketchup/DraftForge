@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
-from events.serializers import EventSignupSerializer
+from events.signups.serializers import EventSignupSerializer
 from league.models import League
 from org.conduct.constants import Outcome, OutcomeSource
 from org.features import FeatureKey, set_org_feature

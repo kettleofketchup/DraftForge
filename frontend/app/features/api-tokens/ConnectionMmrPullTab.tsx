@@ -465,7 +465,6 @@ export function ConnectionMmrPullTab({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             disabled={testReason !== null || test.pending}
             onClick={() => void test.run('mmr_pull')}
             data-testid="api-connection-pull-test"
@@ -475,7 +474,6 @@ export function ConnectionMmrPullTab({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             disabled={pullReason !== null || pull.isPending}
             onClick={() => void runPull()}
             data-testid="api-connection-pull-now"

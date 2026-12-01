@@ -4,8 +4,8 @@ from django.test import override_settings
 from django.utils import timezone as tz
 
 from app.models import CustomUser
-from app.redis_client import set_client_for_tests
-from app.redis_keys import namespaced_key
+from common.redis_client import set_client_for_tests
+from common.redis_keys import namespaced_key
 from events.constants import (
     ActorRole,
     SignupAction,

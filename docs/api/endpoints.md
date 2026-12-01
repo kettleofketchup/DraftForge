@@ -140,7 +140,7 @@ The Zod binding is generated from `backend/app/steam_verification_schemas.py` wi
 
 **Open signups:** a tournament's signups are open when one of its source events
 (`Event.tournament`) is in state `signups_open` with `allow_user_signups` on. That is
-the self-serve admission rule in `events/admission.py`, the same one the signup
+the self-serve admission rule in `events/signups/admission.py`, the same one the signup
 endpoint, `process_rsvp`, `create_tentative_signup` and a member's own
 `signups/<id>/reinstate/` apply; `signups_open_at` and
 `signup_deadline_hours` do not change it. With `allow_user_signups` off, members get a
@@ -436,6 +436,53 @@ none of the rows gets `403`. An unknown team with no rows gets `404` for site st
 
 `actor` and `target` use the tournament user shape (abridged above) and are `null` for
 system rows or deleted users.
+
+Each row also has `before_state_id` and `after_state_id` (UUIDs of
+[recorded states](#recorded-team-states), or `null`) and `state_availability`:
+`recorded`, or `unavailable_pre_capture` for rows written before states were recorded. A
+deletion row has a `before_state_id` and a `null` `after_state_id`.
+
+#### Recorded team states
+
+`GET /api/team-states/{state_id}/` returns one immutable team state. Anyone may call it,
+but the state must be readable from the scope it was **recorded** in: anyone can read
+it while its tournament still exists and still has the same league and owning
+organization; site staff, staff of the recorded organization, and staff of the recorded
+league while that league still belongs to that organization can read it after a move or
+deletion. Anything else, including an unknown id, is `404`. A state of a team with no
+tournament is site-staff only. Responses are never cached.
+
+```json
+{
+  "id": "6f1c2a8e-5b7d-4c1e-9f0a-2d3b4c5e6f70",
+  "team_identity_id": 42,
+  "revision": 7,
+  "schema_version": 1,
+  "recorded_at": "2026-11-27T18:00:00Z",
+  "origin": "mutation",
+  "view_mode": "pinned",
+  "payload": {
+    "name": "Team North", "captain_id": 10, "deputy_captain_id": 11,
+    "member_ids": [10, 11, 12], "dropin_ids": [], "left_ids": [],
+    "league_user_ids": [], "draft_order": 1, "points": 0, "placement": null,
+    "rating_context": {"organization_id": 2, "game_type": "dota2", "league_id": 3},
+    "draft_mmr_by_user_id": {"10": 4000, "11": 3500, "12": 3000},
+    "total_draft_mmr": 10500
+  },
+  "people": {
+    "10": {"pk": 10, "available": true, "username": "north10", "nickname": null,
+           "avatar": "hash", "discordId": "123", "discordNickname": null,
+           "avatarUrl": "https://cdn.example/avatar.png"},
+    "12": {"pk": 12, "available": false}
+  }
+}
+```
+
+- `origin` is `creation`, `rollout_baseline`, `mutation` or `capture_refresh`.
+- `payload` is frozen. `people` is read when the request is made, so names and avatars
+  are current; a deleted account is `{"pk": N, "available": false}`.
+- `league_user_ids` are LeagueUser ids and are not in `people`.
+- There is no endpoint that creates or changes a state.
 
 #### Team fields
 
@@ -807,19 +854,24 @@ Guide and error codes: [MMR update requests](../features/mmr-update-requests.md#
 
 ## Organization Settings
 
-Guide: [Organization Settings](../features/organization-settings.md).
+Guide: [Organization Settings](../features/organization-settings.md). Sign-up records: [Signup Ledger: Records API](../features/events/signup-ledger.md#records-api).
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| GET | `/api/organizations/{id}/settings/` | `{organization, staff_override_policy, staff_override_warning_codes, available_warning_codes: [{code, label}], updated_at}`. Creates the row with defaults on first read. | Org admin |
-| PATCH | `/api/organizations/{id}/settings/` | Partial body with `staff_override_policy` (`silent` \| `confirm` \| `block`) and/or `staff_override_warning_codes` (list of codes; duplicates removed, stored in canonical order, empty list allowed). Logs an `OrgLog` `update` entry when something changed. Returns the row. | Org admin |
+| GET | `/api/organizations/{id}/settings/` | `{organization, staff_override_policy, staff_override_warning_codes, available_warning_codes: [{code, label}], signup_record_retention_days, signup_record_min_retention_days, updated_at}`. Creates the row with defaults on first read. | Org admin |
+| PATCH | `/api/organizations/{id}/settings/` | Partial body with `staff_override_policy` (`silent` \| `confirm` \| `block`), `staff_override_warning_codes` (list of codes; duplicates removed, stored in canonical order, empty list allowed) and/or `signup_record_retention_days` (`null` to keep forever, or whole days from `signup_record_min_retention_days` to 36500). Logs an `OrgLog` `update` entry when something changed. Returns the row. | Org admin |
+| GET | `/api/organizations/{id}/signup-records/` | One sign-up record per event and member, `{organization, count, results}`. Filters `since`, `until`, `series`, `event`, `user`; `format=csv` downloads the CSV. 400 `too_many_records` above `SIGNUP_RECORDS_MAX_ROWS`. Session login only, 10 requests a minute. | Org staff |
+| GET | `/api/organizations/{id}/signup-ledger/` | Raw ledger entries, oldest first, in the cursor envelope (`cursor`, `page_size`) with the same filters. Session login only, shares the records throttle. | Org staff |
+| GET | `/api/internal/signup-records/?organization={id}` | Same as the org records endpoint, for BI tools. | Internal token |
+| GET | `/api/internal/signup-ledger/?organization={id}` | Same as the org ledger endpoint. | Internal token |
+| POST | `/api/internal/signup-records/purge/` | One purge pass over the organizations with a retention period, from the optional body `{"resume_org_id": <id>}` on; at most 20 seconds of deletion, and at least one batch when anything has expired. Returns `{purged, organizations, events, skipped_unknown_end, per_org, more, resume_org_id}`. Called by the nightly beat task. | Internal token |
 
-"Org admin" means org admin, org owner or site admin. Other callers get `403` with
+"Org admin" means org admin, org owner or site admin; "Org staff" on the sign-up records rows adds org staff, but not league staff. Other callers get `403` with
 `{"code": "not_permitted", "detail": ...}` and anonymous callers the usual uncoded
 authentication error; a denied request never creates the row. An unknown organization is
 `404`. An unknown policy, a non-list or non-string code entry, or an unknown code is
 `400`, for example
-`{"staff_override_warning_codes": ["Unknown warning code(s): x, y"]}`. Read-only and
+`{"staff_override_warning_codes": ["Unknown warning code(s): x, y"]}`. A retention value below the minimum or above 36500 is `400`. Read-only and
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
 

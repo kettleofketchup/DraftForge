@@ -122,6 +122,7 @@ nav:
       - Overview: architecture/overview.md
       - Docker Setup: architecture/docker.md
       - Backend: architecture/backend.md
+      - Where RSVP Code Lives: architecture/events-signups.md
       - Frontend: architecture/frontend.md
       - User Entity Cache: architecture/user-entity-cache.md
       - Event Reminder Scheduling: architecture/event-reminder-scheduling.md
@@ -142,6 +143,7 @@ nav:
       - Notification Message Types: development/notifications.md
       - Discord DM Ledger: development/discord-dm-ledger.md
       - Live Discord Messages: development/live-discord-messages.md
+      - Team State Rollout: development/team-state-rollout.md
       - Pydantic to Zod: development/pydantic-zod.md
       - Theming Guide: THEMING-GUIDE.md
       - Demo Videos: ai/demo/index.md

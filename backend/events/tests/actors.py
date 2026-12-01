@@ -1,3 +1,3 @@
-from events.ledger import SignupActor
+from events.signups.ledger import SignupActor
 
 SYSTEM: SignupActor = SignupActor.system()

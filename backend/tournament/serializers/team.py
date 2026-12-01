@@ -5,7 +5,7 @@ from rest_framework import serializers
 from rest_framework.utils.serializer_helpers import ReturnList
 
 from app.models import CustomUser
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequestSerializer,
@@ -393,6 +393,9 @@ class TeamLogSerializer(serializers.ModelSerializer):
         source="target_user", read_only=True, allow_null=True
     )
     team_id = serializers.IntegerField(source="team_snapshot_id", read_only=True)
+    before_state_id = serializers.UUIDField(read_only=True, allow_null=True)
+    after_state_id = serializers.UUIDField(read_only=True, allow_null=True)
+    state_availability = serializers.SerializerMethodField()
 
     class Meta:
         model = TeamLog
@@ -408,8 +411,16 @@ class TeamLogSerializer(serializers.ModelSerializer):
             "team_name",
             "team_id",
             "created_at",
+            "before_state_id",
+            "after_state_id",
+            "state_availability",
         )
         read_only_fields = fields
+
+    def get_state_availability(self, row: TeamLog) -> str:
+        if row.before_state_id is None and row.after_state_id is None:
+            return "unavailable_pre_capture"
+        return "recorded"
 
 
 class TeamActionRequestSerializer(OverrideRequestSerializer):

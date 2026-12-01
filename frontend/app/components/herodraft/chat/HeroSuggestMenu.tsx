@@ -8,8 +8,8 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '~/components/ui/context-menu';
-import { getHeroIcon, getHeroName } from '~/lib/dota/heroes';
 import type { HeroSuggestionKind } from '~/store/heroDraftStore';
+import { useHeroDraftPresentation } from '../presentation';
 
 interface SuggestTarget {
   heroId: number;
@@ -35,6 +35,7 @@ export function HeroSuggestMenu({
   ownSuggestions,
   children,
 }: HeroSuggestMenuProps) {
+  const { catalog } = useHeroDraftPresentation();
   const [target, setTarget] = useState<SuggestTarget | null>(null);
   // Radix stays open through a disable; without this the old menu reappears.
   const [wasEnabled, setWasEnabled] = useState(enabled);
@@ -54,6 +55,7 @@ export function HeroSuggestMenu({
     setTarget({ heroId, available: el.dataset.heroAvailable === 'true' });
   };
 
+  const hero = target ? catalog.getHero(target.heroId) : undefined;
   const disabled = !target?.available;
   const mine =
     target && onUnsuggest && ownSuggestions
@@ -76,11 +78,11 @@ export function HeroSuggestMenu({
         >
           <ContextMenuLabel className="flex items-center gap-2">
             <img
-              src={getHeroIcon(target.heroId)}
+              src={hero?.iconUrl ?? '/placeholder-hero.png'}
               alt=""
               className="size-5 rounded-full object-cover"
             />
-            <span className="truncate">{getHeroName(target.heroId)}</span>
+            <span className="truncate">{hero?.name ?? 'Unknown Hero'}</span>
           </ContextMenuLabel>
           <ContextMenuSeparator />
           {mine.pick ? (

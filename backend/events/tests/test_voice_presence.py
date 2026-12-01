@@ -8,10 +8,9 @@ from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from app.redis_client import set_client_for_tests
-from app.redis_keys import namespaced_key
+from common.redis_client import set_client_for_tests
+from common.redis_keys import namespaced_key
 from events import voice_presence
-from events.capacity import lock_event
 from events.constants import (
     ActorRole,
     EventState,
@@ -34,6 +33,7 @@ from events.ready_check_constants import (
     ReadyCheckEntryState,
     ReadyCheckPhase,
 )
+from events.signups.capacity import lock_event
 from events.tests.base import EventTestCase
 from events.tests.test_ready_check_service import ReadyCheckServiceTestCase
 from events.tests.test_signup_post_lock import BrokenRedis, FakeRedis

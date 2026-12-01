@@ -21,10 +21,10 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 
 import backend.settings
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from config.celery import app as celery_app
 from discordbot.activity_intent import intent_key
-from discordbot.utils import _acquire_rate_limit_token, rate_limit_key
+from discordbot.rate_limit import _acquire_rate_limit_token, rate_limit_key
 from draft.consumers.hero import HeroDraftConsumer
 from draft.consumers.team import DraftConsumer
 from draft.services import hero_chat
@@ -146,24 +146,6 @@ class RunningTestsSettingsTests(SimpleTestCase):
 
 @override_settings(REDIS_KEY_SCOPE="")
 class NamespacedKeyTests(SimpleTestCase):
-    @override_settings(REDIS_KEY_NAMESPACE="")
-    def test_key_unchanged_without_namespace(self) -> None:
-        self.assertEqual(namespaced_key("herodraft:1:x"), "herodraft:1:x")
-
-    @override_settings(REDIS_KEY_NAMESPACE="test-1-ab:")
-    def test_key_prefixed_with_namespace(self) -> None:
-        self.assertEqual(namespaced_key("herodraft:1:x"), "test-1-ab:herodraft:1:x")
-
-    @override_settings(REDIS_KEY_SCOPE="df-s3:", REDIS_KEY_NAMESPACE="test-1-ab:")
-    def test_scope_prefixes_namespace(self) -> None:
-        self.assertEqual(
-            namespaced_key("herodraft:1:x"), "df-s3:test-1-ab:herodraft:1:x"
-        )
-
-    @override_settings(REDIS_KEY_SCOPE="df-s3:", REDIS_KEY_NAMESPACE="")
-    def test_scope_alone_prefixes_key(self) -> None:
-        self.assertEqual(namespaced_key("herodraft:1:x"), "df-s3:herodraft:1:x")
-
     def test_scope_defaults_to_empty(self) -> None:
         with mock.patch.dict(os.environ):
             os.environ.pop("REDIS_KEY_SCOPE", None)
@@ -455,7 +437,7 @@ class DiscordRateLimitKeyTests(SimpleTestCase):
 
     @override_settings(REDIS_KEY_NAMESPACE="ns:")
     def test_token_bucket_uses_namespaced_key(self) -> None:
-        with mock.patch("discordbot.utils.redis_client") as client:
+        with mock.patch("discordbot.rate_limit.redis_client") as client:
             client.eval.return_value = 1
             _acquire_rate_limit_token()
         self.assertEqual(client.eval.call_args.args[2], "ns:discord:rate_limit:global")

@@ -29,8 +29,8 @@ from discordbot.components import SignupButton
 from events.constants import EventState, SignupStatus
 from events.discord.handlers import handle_signup_button
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import resolve_or_create_org_user
 from events.tests.actors import SYSTEM
+from org.membership import resolve_or_create_org_user
 from org.models import Organization
 from org.models_profiles import PlayerDotaProfile
 
@@ -454,7 +454,7 @@ class RollbackPathTests(TransactionTestCase):
     def test_rollback_skips_embed_update_queued(self):
         from django.db import transaction
 
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         ledger_before = SignupLedgerEntry.objects.filter(event=self.event).count()
         with (

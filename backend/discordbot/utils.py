@@ -8,15 +8,13 @@ import time as _time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import redis as _redis
 import requests
 from django.conf import settings
 
 from app import internal_client
-from app.redis_keys import namespaced_key
 from telemetry.logging import get_logger
 
-from . import channel_routing
+from . import channel_routing, rate_limit
 from .delivery_types import (
     DeliveryFailure,
     FailureCategory,
@@ -38,6 +36,11 @@ from .http_evidence import (
     response_json,
 )
 from .payloads import build_channel_message_payload
+from .rate_limit import (
+    DiscordRateLimitTimeout,
+    rate_limit_key,  # noqa: F401
+    redis_client,
+)
 from .services.discord_members import DISCORD_HTTP_TIMEOUT_S
 
 if TYPE_CHECKING:
@@ -59,10 +62,6 @@ DISCORD_API_BASE = "https://discord.com/api/v10"
 DISCORD_CODE_UNKNOWN_MESSAGE = 10008
 
 
-class DiscordRateLimitTimeout(requests.RequestException, RuntimeError):
-    """No rate-limit token within max_wait; a RequestException so callers treat it as a failed send."""
-
-
 class DiscordAuthError(requests.HTTPError):
     """Discord rejected the bot token (401); never retried."""
 
@@ -78,69 +77,8 @@ class MessageDeletedError(Exception):
         )
 
 
-_REDIS_HOST = getattr(settings, "REDIS_HOST", "redis")
-redis_client = _redis.Redis(host=_REDIS_HOST, port=6379, db=2, socket_timeout=2)
-
-_TOKEN_BUCKET_LUA = """
-local key = KEYS[1]
-local rate = tonumber(ARGV[1])
-local burst = tonumber(ARGV[2])
-local now = tonumber(ARGV[3])
-local bucket = redis.call('hmget', key, 'tokens', 'last_refill')
-local tokens = tonumber(bucket[1])
-local last_refill = tonumber(bucket[2])
-if tokens == nil then
-    tokens = burst
-    last_refill = now
-end
-local elapsed = now - last_refill
-tokens = math.min(burst, tokens + elapsed * rate)
-if tokens >= 1 then
-    tokens = tokens - 1
-    redis.call('hmset', key, 'tokens', tokens, 'last_refill', now)
-    redis.call('expire', key, 10)
-    return 1
-else
-    redis.call('hmset', key, 'tokens', tokens, 'last_refill', now)
-    redis.call('expire', key, 10)
-    return 0
-end
-"""
-_RATE_LIMIT_KEY = "discord:rate_limit:global"
-
-
-def rate_limit_key() -> str:
-    return namespaced_key(_RATE_LIMIT_KEY)
-
-
 def _acquire_rate_limit_token(max_wait: float = 10.0) -> bool:
-    """Acquire a token from the Redis rate limit bucket.
-
-    Blocks up to max_wait seconds waiting for a token. Falls back to allowing
-    the request if Redis is unavailable.
-
-    Raises DiscordRateLimitTimeout if no token is acquired within max_wait.
-    """
-    rate = getattr(settings, "DISCORD_RATE_LIMIT", 40)
-    burst = getattr(settings, "DISCORD_RATE_LIMIT_BURST", 40)
-    deadline = _time.monotonic() + max_wait
-    while True:
-        try:
-            result = redis_client.eval(
-                _TOKEN_BUCKET_LUA, 1, rate_limit_key(), rate, burst, _time.time()
-            )
-            if result == 1:
-                return True
-        except _redis.RedisError:
-            log.warning(
-                "rate_limiter_redis_unavailable", system="discord", subsystem="utils"
-            )
-            return True
-        if _time.monotonic() >= deadline:
-            raise DiscordRateLimitTimeout(
-                f"Discord rate limit: no token within {max_wait}s"
-            )
-        _time.sleep(0.05)
+    return rate_limit._acquire_rate_limit_token(max_wait, client=redis_client)
 
 
 def _retry_after_seconds(response: requests.Response) -> float:
@@ -245,7 +183,7 @@ def _log_discord_message(
         if resp and resp.ok:
             return resp.json().get("id")
         if attempt == 0:
-            _time.sleep(1)  # Brief retry delay
+            _time.sleep(1)
 
     log.error(
         "message_log_failed",
@@ -911,10 +849,9 @@ def sync_edit_message(
             "PATCH", url, json=payload, headers=_get_headers()
         )
         if not (200 <= response.status_code < 300):
-            # Capture Discord's response body so 4xx errors (e.g. 404 Unknown
-            # Message — the channel/message pair the bot tries to edit no
-            # longer exists; this is the most likely "message got deleted"
-            # scenario) are visible in Grafana without a DB dive.
+            # Log Discord's response body for 4xx diagnosis in Grafana without DB
+            # lookups: 404 Unknown Message means the channel/message pair is gone,
+            # most likely because the message was deleted.
             body: Any = None
             try:
                 body = response.json()

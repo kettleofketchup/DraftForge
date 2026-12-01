@@ -218,7 +218,6 @@ export function makeConnectionRunColumns({
         <SecondaryButton
           type="button"
           size="sm"
-          className="min-h-11 sm:min-h-8"
           onClick={(e) => {
             e.stopPropagation();
             onView(row.original, e.currentTarget);

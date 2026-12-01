@@ -4,7 +4,6 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
-from django.db.models import F
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -24,7 +23,7 @@ from draft.serializers.team import DraftRoundSerializer
 from draft.services.hero_state import herodraft_state_queryset
 from events.eligibility import UNMET_LABELS, Unmet, unmet_codes
 from events.models import Event
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequired,
@@ -34,8 +33,15 @@ from org.models import Organization, OrgSettings, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from org.settings_constants import StaffOverridePolicy
 from org.settings_service import get_org_settings
+from tests.helpers.team_writes import save_team_fields
+from tests.legacy_team_data import (
+    legacy_deputy_is_captain,
+    legacy_remove_member,
+    legacy_set_captain,
+    legacy_set_deputy,
+)
 from tests.populate.utils import ensure_org_user
-from tournament.models import Game, Team, TeamLog, Tournament
+from tournament.models import Game, Team, TeamLog, TeamState, Tournament
 from tournament.models.team import LeadershipProblem
 from tournament.models.team_log import TeamLogAction, TeamLogVia
 from tournament.serializers.draft import (
@@ -62,6 +68,7 @@ from tournament.services.team_management import (
     sub_in,
 )
 from tournament.services.team_signals import TeamRosterChange, team_roster_changed
+from tournament.services.team_state_recording import team_state_change
 from tournament.state import tournament_state_queryset
 from user.tests.test_cacheops_integration import _redis_reachable
 
@@ -127,16 +134,35 @@ class TeamManagementFixture:
         self.o1 = self.make_user("roster_o1")
         self.outsider = self.make_user("roster_outsider")
         self.tournament.users.add(self.c, self.d, self.m1, self.m2, self.o1)
-        self.team = Team.objects.create(
-            tournament=self.tournament, name="Rostered", captain=self.c
-        )
-        self.team.members.add(self.c, self.d, self.m1, self.m2)
-        self.team.deputy_captain = self.d
-        self.team.save()
-        self.other = Team.objects.create(
-            tournament=self.tournament, name="Others", captain=self.o1
-        )
-        self.other.members.add(self.o1)
+        with team_state_change([]):
+            self.team = Team.objects.create(
+                tournament=self.tournament, name="Rostered", captain=self.c
+            )
+            self.team.members.add(self.c, self.d, self.m1, self.m2)
+            self.team.deputy_captain = self.d
+            self.team.save()
+            self.other = Team.objects.create(
+                tournament=self.tournament, name="Others", captain=self.o1
+            )
+            self.other.members.add(self.o1)
+        self.mark_operation()
+
+    def mark_operation(self) -> None:
+        self.log_marker = set(TeamLog.objects.values_list("pk", flat=True))
+        self.revision_marker = {
+            team.pk: TeamState.objects.filter(team_identity_id=team.pk)
+            .latest("revision")
+            .revision
+            for team in (self.team, self.other)
+        }
+
+    def set_fields(self, team: Team, **fields: Any) -> Team:
+        fresh = save_team_fields(team, **fields)
+        self.mark_operation()
+        return fresh
+
+    def operation_logs(self) -> Any:
+        return TeamLog.objects.exclude(pk__in=self.log_marker)
 
     def make_user(self, username: str) -> CustomUser:
         user = CustomUser.objects.create_user(username=username, password="test")
@@ -161,14 +187,14 @@ class TeamManagementFixture:
 
     def make_ghost_captain(self, team: Team, outsider: CustomUser) -> Team:
         assert not team.members.nocache().filter(pk=outsider.pk).exists()
-        Team.objects.filter(pk=team.pk).update(captain=outsider)
+        legacy_set_captain(team, outsider)
         team = self.refresh(team)
         assert _problems(team).get("captain") == LeadershipProblem.CAPTAIN_NOT_MEMBER
         return team
 
     def make_ghost_deputy(self, team: Team, outsider: CustomUser) -> Team:
         assert not team.members.nocache().filter(pk=outsider.pk).exists()
-        Team.objects.filter(pk=team.pk).update(deputy_captain=outsider)
+        legacy_set_deputy(team, outsider, require_non_member=True)
         team = self.refresh(team)
         assert (
             _problems(team).get("deputy_captain") == LeadershipProblem.DEPUTY_NOT_MEMBER
@@ -176,7 +202,7 @@ class TeamManagementFixture:
         return team
 
     def make_deputy_is_captain(self, team: Team) -> Team:
-        Team.objects.filter(pk=team.pk).update(deputy_captain=F("captain"))
+        legacy_deputy_is_captain(team)
         team = self.refresh(team)
         assert (
             _problems(team).get("deputy_captain") == LeadershipProblem.DEPUTY_IS_CAPTAIN
@@ -184,16 +210,14 @@ class TeamManagementFixture:
         return team
 
     def drop_member_silently(self, team: Team, user: CustomUser) -> Team:
-        Team.members.through.objects.filter(
-            team_id=team.pk, customuser_id=user.pk
-        ).delete()
+        legacy_remove_member(team, user)
         team = self.refresh(team)
         if user.pk in (team.captain_id, team.deputy_captain_id):
             assert _problems(team)
         return team
 
     def only_log(self) -> TeamLog:
-        rows = list(TeamLog.objects.filter(team_snapshot_id=self.team.pk))
+        rows = list(self.operation_logs().filter(team_snapshot_id=self.team.pk))
         self.assertEqual(len(rows), 1)
         return rows[0]
 
@@ -205,7 +229,7 @@ class FixtureHelperTests(TeamManagementFixture, TestCase):
     def test_helpers_produce_problems(self) -> None:
         team = self.make_deputy_is_captain(self.team)
         self.assertEqual(team.deputy_captain_id, self.c.pk)
-        Team.objects.filter(pk=team.pk).update(deputy_captain=None)
+        team = self.set_fields(team, deputy_captain=None)
         team = self.make_ghost_captain(team, self.outsider)
         team = self.make_ghost_deputy(team, self.o1)
         self.assertEqual(
@@ -215,7 +239,7 @@ class FixtureHelperTests(TeamManagementFixture, TestCase):
                 "deputy_captain": LeadershipProblem.DEPUTY_NOT_MEMBER,
             },
         )
-        self.assertEqual(TeamLog.objects.count(), 0)
+        self.assertEqual(self.operation_logs().count(), 0)
 
     def test_drop_member_silently_skips_succession(self) -> None:
         team = self.drop_member_silently(self.team, self.c)
@@ -310,7 +334,7 @@ class RenameTests(TeamManagementFixture, TestCase):
                 rename(
                     self.team, name, actor=self.actor, via=TeamLogVia.WEB, reason="x"
                 )
-        self.assertEqual(TeamLog.objects.count(), 0)
+        self.assertEqual(self.operation_logs().count(), 0)
 
     def test_system_via_needs_no_reason(self) -> None:
         rename(self.team, "Auto", actor=None, via=TeamLogVia.SYSTEM)
@@ -357,7 +381,7 @@ class SetDeputyTests(TeamManagementFixture, TestCase):
         self.assertEqual(self.only_log().target_user_id, self.d.pk)
 
     def test_set_deputy_none_without_deputy_refused(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=None)
+        self.set_fields(self.team, deputy_captain=None)
         with self.assertRaises(TeamManagementError) as ctx:
             set_deputy(
                 self.team, None, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -402,7 +426,7 @@ class SetDeputyTests(TeamManagementFixture, TestCase):
                 reason="r",
             )
         self.assertEqual(ctx.exception.code, "deputy_not_member")
-        self.assertEqual(TeamLog.objects.count(), 0)
+        self.assertEqual(self.operation_logs().count(), 0)
 
     def test_self_action_without_reason_ok(self) -> None:
         set_deputy(self.team, None, actor=self.d, via=TeamLogVia.WEB)
@@ -416,7 +440,13 @@ class SetDeputyTests(TeamManagementFixture, TestCase):
         set_deputy(team, None, actor=self.actor, via=TeamLogVia.WEB, reason="fix")
 
         self.assertEqual(_problems(team), {})
-        self.assertEqual(self.only_log().target_user_id, self.c.pk)
+        rows = list(self.operation_logs().order_by("pk"))
+        self.assertEqual(
+            [row.action for row in rows], ["capture_refresh", "set_deputy"]
+        )
+        self.assertEqual(rows[-1].target_user_id, self.c.pk)
+        self.assertEqual(rows[-1].before_state_id, rows[0].after_state_id)
+        self.assertEqual(rows[-1].after_state.payload["deputy_captain_id"], None)
 
     def test_ghost_deputy_replaced_by_member(self) -> None:
         team = self.make_ghost_deputy(self.team, self.outsider)
@@ -439,6 +469,7 @@ class StandinAndRestoreTests(TeamManagementFixture, TestCase):
     def test_remove_standin(self) -> None:
         self.team.dropin_members.add(self.outsider)
 
+        self.mark_operation()
         remove_standin(
             self.team, self.outsider, actor=self.actor, via=TeamLogVia.WEB, reason="r"
         )
@@ -462,6 +493,7 @@ class StandinAndRestoreTests(TeamManagementFixture, TestCase):
 
     def test_remove_standin_self_needs_no_reason(self) -> None:
         self.team.dropin_members.add(self.outsider)
+        self.mark_operation()
         remove_standin(
             self.team, self.outsider, actor=self.outsider, via=TeamLogVia.WEB
         )
@@ -471,6 +503,7 @@ class StandinAndRestoreTests(TeamManagementFixture, TestCase):
         self.team.left_members.add(self.outsider)
         tournament_users = set(self.tournament.users.values_list("pk", flat=True))
 
+        self.mark_operation()
         restore_member(
             self.team, self.outsider, actor=self.actor, via=TeamLogVia.WEB, reason="r"
         )
@@ -560,7 +593,7 @@ class InvariantTests(TeamManagementFixture, TestCase):
         team = self.refresh(self.team)
         self.assertEqual(team.deputy_captain_id, self.d.pk)
         self.assertEqual(team.name, "Rostered")
-        self.assertEqual(TeamLog.objects.count(), 0)
+        self.assertEqual(self.operation_logs().count(), 0)
 
     def test_invariant_problem_kind_change_refused(self) -> None:
         team = self.make_ghost_deputy(self.team, self.outsider)
@@ -692,6 +725,7 @@ class SetCaptainTests(TeamManagementFixture, TestCase):
         standin = CustomUser.objects.create_user(username="roster_s", password="t")
         self.team.dropin_members.add(standin)
 
+        self.mark_operation()
         self.captain(standin)
 
         team = self.refresh(self.team)
@@ -712,13 +746,13 @@ class SetCaptainTests(TeamManagementFixture, TestCase):
         with self.assertRaises(TeamManagementError) as ctx:
             self.captain(self.c)
         self.assertEqual(ctx.exception.code, "already_captain")
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_set_captain_non_member_refused(self) -> None:
         with self.assertRaises(TeamManagementError) as ctx:
             self.captain(self.outsider)
         self.assertEqual(ctx.exception.code, "captain_not_member")
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_reseat_ghost_captain(self) -> None:
         team = self.drop_member_silently(self.team, self.c)
@@ -744,9 +778,7 @@ class SetCaptainTests(TeamManagementFixture, TestCase):
 
     def test_reseat_refused_when_on_other_team(self) -> None:
         self.drop_member_silently(self.team, self.c)
-        Team.members.through.objects.create(
-            team_id=self.other.pk, customuser_id=self.c.pk
-        )
+        self.other.members.add(self.c)
 
         with self.assertRaises(TeamManagementError) as ctx:
             self.captain(self.c)
@@ -859,7 +891,7 @@ class CaptainDraftFollowUpTests(TeamManagementFixture, TestCase):
             DraftRound.objects.create(draft=draft, captain=None, pick_number=n)
             for n in (1, 2, 3)
         ]
-        Team.objects.filter(pk=self.team.pk).update(captain=None)
+        self.set_fields(self.team, captain=None)
 
         change = self.captain(self.m1)
 
@@ -1069,7 +1101,7 @@ class DropoutTests(TeamManagementFixture, TestCase):
         with self.assertRaises(TeamManagementError) as ctx:
             self.dropout(self.outsider)
         self.assertEqual(ctx.exception.code, "not_member")
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_dropout_last_member_refused(self) -> None:
         with self.assertRaises(TeamManagementError) as ctx:
@@ -1080,7 +1112,7 @@ class DropoutTests(TeamManagementFixture, TestCase):
         other = self.refresh(self.other)
         self.assertEqual(self.member_pks(other), {self.o1.pk})
         self.assertEqual(other.captain_id, self.o1.pk)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_dropout_deputy_clears_deputy(self) -> None:
         change = self.dropout(self.d)
@@ -1118,7 +1150,7 @@ class DropoutTests(TeamManagementFixture, TestCase):
         self.assertEqual(_problems(team), {})
 
     def test_dropout_captain_mmr_successor_added_to_tournament(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=None)
+        self.set_fields(self.team, deputy_captain=None)
         high = CustomUser.objects.create_user(username="roster_high", password="t")
         ensure_org_user(high, self.org, mmr=9000)
         self.team.members.add(high)
@@ -1153,7 +1185,7 @@ class DropoutTests(TeamManagementFixture, TestCase):
             change = self.dropout(self.c)
 
         spy.assert_called_once()
-        self.assertEqual(TeamLog.objects.count(), 1)
+        self.assertEqual(self.operation_logs().count(), 1)
         self.assertEqual(self.only_log().pk, change.log.pk)
         self.assertEqual(change.log.details["draft_rounds_updated"], 2)
         self.assertEqual(
@@ -1188,6 +1220,7 @@ class SubInTests(TeamManagementFixture, TestCase):
         super().setUp()
         self.standin = self.make_user("roster_standin")
         self.team.dropin_members.add(self.standin)
+        self.mark_operation()
 
     def sub(
         self, standin: CustomUser, replacing: CustomUser | None = None, **kwargs: Any
@@ -1255,7 +1288,7 @@ class SubInTests(TeamManagementFixture, TestCase):
         details = change.log.details
         self.assertEqual(details["succession"], "deputy")
         self.assertEqual(details["replacing_user_id"], self.c.pk)
-        self.assertEqual(TeamLog.objects.count(), 1)
+        self.assertEqual(self.operation_logs().count(), 1)
         self.assertEqual(_problems(team), {})
 
     def test_sub_in_replacing_last_member(self) -> None:
@@ -1280,7 +1313,7 @@ class SubInTests(TeamManagementFixture, TestCase):
             self.sub(self.outsider)
         self.assertEqual(ctx.exception.code, "not_standin")
         self.assertIn("add them as a stand-in first", ctx.exception.message)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_sub_in_replacing_non_member_refused(self) -> None:
         with self.assertRaises(TeamManagementError) as ctx:
@@ -1290,7 +1323,7 @@ class SubInTests(TeamManagementFixture, TestCase):
         self.assertTrue(
             team.dropin_members.nocache().filter(pk=self.standin.pk).exists()
         )
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_sub_in_reason_covers_replaced_player(self) -> None:
         with self.assertRaises(TeamManagementError) as ctx:
@@ -1314,6 +1347,7 @@ class AddStandinTests(TeamManagementFixture, TestCase):
     def fill_standins(self) -> None:
         for i in range(DEFAULT_MAX_STANDINS):
             self.team.dropin_members.add(self.make_user(f"roster_s{i}"))
+        self.mark_operation()
 
     def test_add_standin(self) -> None:
         change = self.add(self.outsider)
@@ -1335,15 +1369,14 @@ class AddStandinTests(TeamManagementFixture, TestCase):
     def test_add_standin_already_on_team_refused(self) -> None:
         self.team.dropin_members.add(self.o1)
         self.team.left_members.add(self.outsider)
-        Team.members.through.objects.filter(
-            team_id=self.other.pk, customuser_id=self.o1.pk
-        ).delete()
+        legacy_remove_member(self.other, self.o1)
+        self.mark_operation()
         for user in (self.m1, self.o1, self.outsider):
             with self.subTest(user=user.username):
                 with self.assertRaises(TeamManagementError) as ctx:
                     self.add(user)
                 self.assertEqual(ctx.exception.code, "already_on_team")
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_add_standin_on_other_team_refused(self) -> None:
         self.other.dropin_members.add(self.outsider)
@@ -1374,7 +1407,7 @@ class AddStandinTests(TeamManagementFixture, TestCase):
         self.assertIn(str(DEFAULT_MAX_STANDINS), violations[0].message)
         team = self.refresh(self.team)
         self.assertEqual(team.dropin_members.count(), DEFAULT_MAX_STANDINS)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_cap_comes_from_standin_cap(self) -> None:
         with patch.object(team_management, "standin_cap", return_value=0):
@@ -1417,7 +1450,7 @@ class AddStandinTests(TeamManagementFixture, TestCase):
         self.assertEqual(
             self.refresh(self.team).dropin_members.count(), DEFAULT_MAX_STANDINS
         )
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_silent_policy_still_raises(self) -> None:
         settings = get_org_settings(self.org)
@@ -1453,7 +1486,7 @@ class AddStandinTests(TeamManagementFixture, TestCase):
             self.assertEqual(v.category, "eligibility")
             self.assertEqual(v.rule, "staff-override")
             self.assertEqual(v.message, UNMET_LABELS[Unmet(v.code)])
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_eligibility_override_recorded(self) -> None:
         user = self.gate_event()
@@ -1581,7 +1614,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         self.assertIn(self.p1.pk, self.pool())
 
     def test_rounds_stay_when_old_captain_leads_another_team(self) -> None:
-        Team.objects.filter(pk=self.other.pk).update(captain=self.c)
+        legacy_set_captain(self.other, self.c)
         draft_round = DraftRound.objects.create(
             draft=self.draft, captain=self.c, pick_number=1
         )
@@ -1600,8 +1633,8 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         )
 
     def test_rounds_keep_team_when_old_captain_leads_another_team(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(draft_order=1)
-        Team.objects.filter(pk=self.other.pk).update(draft_order=2)
+        self.set_fields(self.team, draft_order=1)
+        self.set_fields(self.other, draft_order=2)
         self.draft.build_rounds()
         own = set(
             DraftRound.objects.nocache()
@@ -1609,7 +1642,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
             .values_list("pk", flat=True)
         )
         self.assertEqual(len(own), 4)
-        Team.objects.filter(pk=self.other.pk).update(captain=self.c)
+        legacy_set_captain(self.other, self.c)
 
         change = set_captain(
             self.team, self.m1, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -1625,8 +1658,8 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
                 self.assertEqual(team_pks, expected)
 
     def test_follow_captain_moves_other_teams_rounds_baseline(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(draft_order=1)
-        Team.objects.filter(pk=self.other.pk).update(draft_order=2)
+        self.set_fields(self.team, draft_order=1)
+        self.set_fields(self.other, draft_order=2)
         self.draft.build_rounds()
         others = set(
             DraftRound.objects.nocache()
@@ -1637,8 +1670,8 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         z = self.make_user("roster_z")
         self.tournament.users.add(z)
         self.other.members.add(z)
-        Team.objects.filter(pk=self.team.pk).update(captain=self.o1)
         self.team.members.add(self.o1)
+        self.set_fields(self.team, captain=self.o1)
 
         first = set_captain(
             self.other, z, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -1693,7 +1726,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
 class ReseatGhostDeputyTests(TeamManagementFixture, TestCase):
     def test_reseat_ghost_captain_who_is_also_deputy(self) -> None:
         team = self.drop_member_silently(self.team, self.c)
-        Team.objects.filter(pk=team.pk).update(deputy_captain=self.c)
+        legacy_set_deputy(team, self.c, require_non_member=True)
 
         change = set_captain(
             self.team, self.c, actor=self.actor, via=TeamLogVia.WEB, reason="r"
@@ -1775,7 +1808,7 @@ class TournamentCacheTests(TeamManagementFixture, TransactionTestCase):
 
 
 def eliminate(team: Team, placement: int) -> None:
-    Team.objects.filter(pk=team.pk).invalidated_update(placement=placement)
+    save_team_fields(team, placement=placement)
 
 
 class EliminatedTeamRuleTests(TeamManagementFixture, TestCase):
@@ -1989,8 +2022,8 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
             state=TeamDraftState.COMPLETED,
             draft_style="snake",
         )
-        Team.objects.filter(pk=self.team.pk).update(draft_order=1)
-        Team.objects.filter(pk=self.other.pk).update(draft_order=2)
+        self.set_fields(self.team, draft_order=1)
+        self.set_fields(self.other, draft_order=2)
         draft.build_rounds()
         rounds = DraftRound.objects.nocache().filter(draft=draft)
         own = set(rounds.filter(captain=self.c).values_list("pk", flat=True))
@@ -2017,13 +2050,17 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
 
         self.assertEqual(ctx.exception.code, "on_other_team")
         self.assertEqual(self.team_state(self.team), before)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_dropout_on_live_team_elsewhere_refused(self) -> None:
         self.team.left_members.add(self.o1)
+        self.mark_operation()
         for label, captain in (("ghost", self.outsider), ("none", None)):
             with self.subTest(captain=label):
-                Team.objects.filter(pk=self.team.pk).update(captain=captain)
+                if captain is None:
+                    self.set_fields(self.team, captain=None)
+                else:
+                    legacy_set_captain(self.team, captain)
                 before = self.team_state(self.team)
 
                 with self.assertRaises(TeamManagementError) as ctx:
@@ -2031,7 +2068,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
 
                 self.assertEqual(ctx.exception.code, "on_other_team")
                 self.assertEqual(self.team_state(self.team), before)
-        self.assertFalse(TeamLog.objects.exists())
+                self.assertFalse(self.operation_logs().exists())
 
     def test_deputy_promoted_clears_deputy(self) -> None:
         self.replace(self.d)
@@ -2054,7 +2091,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         with self.assertRaises(TeamManagementError) as ctx:
             self.replace(self.c)
         self.assertEqual(ctx.exception.code, "already_captain")
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_same_ghost_captain_reseated_as_member(self) -> None:
         self.drop_member_silently(self.team, self.c)
@@ -2069,7 +2106,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         self.assertNotIn("draft_rounds_updated", change.log.details)
 
     def test_no_captain_outgoing_none(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(captain=None)
+        self.set_fields(self.team, captain=None)
 
         change = self.replace(self.m1)
 
@@ -2094,7 +2131,8 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         solo = Team.objects.create(
             tournament=self.tournament, name="Solo", captain=self.m2
         )
-        Team.members.through.objects.filter(customuser_id=self.m2.pk).delete()
+        for team in Team.objects.nocache().filter(members=self.m2):
+            legacy_remove_member(team, self.m2)
         solo.members.add(self.m2)
         newcomer = self.make_user("roster_newcomer")
 
@@ -2138,7 +2176,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         self.assertEqual(_problems(team), {})
 
     def test_no_mmr_succession(self) -> None:
-        Team.objects.filter(pk=self.team.pk).update(deputy_captain=None)
+        self.set_fields(self.team, deputy_captain=None)
         ensure_org_user(self.m2, self.org, mmr=12000)
 
         change = self.replace(self.m1)
@@ -2154,7 +2192,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
         with self.assertRaises(OverrideRequired) as ctx:
             self.replace(user)
         self.assertCountEqual([v.code for v in ctx.exception.violations], codes)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
         self.assertEqual(self.refresh(self.team).captain_id, self.c.pk)
 
         change = self.replace(
@@ -2178,7 +2216,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
             self.replace(self.m1, reason="")
         self.assertEqual(ctx.exception.code, "reason_required")
         self.assertEqual(self.refresh(self.team).captain_id, self.c.pk)
-        self.assertFalse(TeamLog.objects.exists())
+        self.assertFalse(self.operation_logs().exists())
 
     def test_no_system_succession_rows(self) -> None:
         draft = Draft.objects.create(
@@ -2190,7 +2228,7 @@ class ReplaceCaptainTests(TeamManagementFixture, TestCase):
 
         change = self.replace(self.m1)
 
-        self.assertEqual(TeamLog.objects.count(), 1)
+        self.assertEqual(self.operation_logs().count(), 1)
         self.assertFalse(
             TeamLog.objects.filter(action=TeamLogAction.SYSTEM_SUCCESSION).exists()
         )

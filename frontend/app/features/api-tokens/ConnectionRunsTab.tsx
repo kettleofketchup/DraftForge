@@ -171,7 +171,6 @@ function RunDetail({
         <SecondaryButton
           type="button"
           size="sm"
-          className="min-h-11 sm:min-h-8"
           onClick={onClose}
           data-testid="api-connection-run-detail-close"
         >

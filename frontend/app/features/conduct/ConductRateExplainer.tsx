@@ -19,8 +19,7 @@ export function ConductRateExplainer() {
     <Popover>
       <PopoverTrigger asChild>
         <SecondaryButton
-          size="icon"
-          className="h-8 w-8"
+          size="icon-sm"
           aria-label="How the show rate works"
           data-testid="conduct-rate-explainer"
         >

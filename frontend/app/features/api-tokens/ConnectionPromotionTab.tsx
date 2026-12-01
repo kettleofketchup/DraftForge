@@ -181,7 +181,6 @@ export function ConnectionPromotionTab({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             disabled={
               testReason !== null || test.pending || !access.promotionEnabled
             }
@@ -420,7 +419,6 @@ function BindingEditor({
               type="button"
               size="sm"
               color="red"
-              className="min-h-11 sm:min-h-8"
               onClick={() => setRows((c) => c.filter((_, i) => i !== index))}
               aria-label={`Remove binding ${index + 1}`}
             >
@@ -438,7 +436,6 @@ function BindingEditor({
         <SecondaryButton
           type="button"
           size="sm"
-          className="min-h-11 sm:min-h-8"
           onClick={() =>
             setRows((c) => [...c, { event_id: '', occasion_id: '' }])
           }
@@ -449,7 +446,6 @@ function BindingEditor({
         <SecondaryButton
           type="button"
           size="sm"
-          className="min-h-11 sm:min-h-8"
           disabled={!valid || save.isPending}
           onClick={() => void submit()}
           data-testid="api-connection-binding-save"

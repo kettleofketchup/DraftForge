@@ -11,7 +11,7 @@ import {
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 
-type Source = 'active' | 'discord';
+type Source = 'all' | 'recent' | 'active' | 'discord';
 type Row = {
   user_pk: number | null;
   discordId: string;
@@ -89,6 +89,65 @@ async function visibleRows(page: Page, ids: string[]): Promise<void> {
   await expect.poll(() => renderedIds(page)).toEqual(ids);
 }
 
+function isDefaultRequest(p: URLSearchParams): boolean {
+  return (
+    p.get('source') === 'all' &&
+    p.get('n') === '3' &&
+    p.get('days') === '30' &&
+    p.get('hide_signed_up') === 'false' &&
+    p.get('hide_messaged') === 'false' &&
+    !p.has('q') &&
+    !p.has('min_mmr') &&
+    !p.has('max_mmr')
+  );
+}
+
+async function expectDefaultControls(page: Page): Promise<void> {
+  await expect(page.getByTestId('promo-source-all')).toHaveAttribute(
+    'data-state',
+    'on',
+  );
+  await expect(page.getByTestId('promo-pool-n')).toHaveCount(0);
+  await expect(page.getByTestId('promo-days')).toHaveCount(0);
+  await expect(page.getByTestId('promo-active-filter-window')).toHaveCount(0);
+  await expect(page.getByTestId('promo-candidate-search')).toHaveValue('');
+  await expect(page.getByTestId('promo-min-mmr')).toHaveValue('');
+  await expect(page.getByTestId('promo-max-mmr')).toHaveValue('');
+  await expect(page.getByTestId('promo-hide-signed-up')).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await expect(page.getByTestId('promo-active-filter-signed-up')).toHaveText(
+    'Showing signed up',
+  );
+  await expect(page.getByTestId('promo-active-filter-messaged')).toHaveText(
+    'Showing messaged',
+  );
+  await expect(page.getByTestId('promo-filters-reset')).toHaveCount(0);
+}
+
+async function toggle(
+  page: Page,
+  testId: 'promo-hide-signed-up' | 'promo-hide-messaged',
+  param: 'hide_signed_up' | 'hide_messaged',
+  value: boolean,
+): Promise<void> {
+  // Unhiding revisits a cached query, which may render without a request.
+  const response = value
+    ? candidateResponse(page, (p) => p.get(param) === String(value))
+    : null;
+  await page.getByTestId(testId).click();
+  await expect(page.getByTestId(testId)).toHaveAttribute(
+    'aria-checked',
+    String(value),
+  );
+  if (response) expect((await response).status()).toBe(200);
+}
+
 async function setMmr(
   page: Page,
   bound: 'min' | 'max',
@@ -117,17 +176,21 @@ test.describe('Promotion candidate audiences @cicd', () => {
     await resetOrgFeatures(request);
   });
 
-  async function open(page: Page): Promise<void> {
+  async function open(page: Page): Promise<Row[]> {
+    const initial = candidateResponse(page, isDefaultRequest);
     await visitAndWaitForHydration(
       page,
       `/organizations/${data.orgs.features.pk}?tab=promotion&event=${data.events.upcoming.pk}`,
     );
-    await expect(page.getByTestId('promo-source-recent')).toHaveAttribute(
+    const result = await initial;
+    expect(result.status()).toBe(200);
+    await expect(page.getByTestId('promo-source-all')).toHaveAttribute(
       'data-state',
       'on',
     );
-    await expect(page.getByTestId('promo-pool-n')).toBeVisible();
+    await expect(page.getByTestId('promo-pool-n')).toHaveCount(0);
     await expect(page.getByTestId('promo-candidate-table')).toBeVisible();
+    return (await result.json()).rows;
   }
 
   function template() {
@@ -135,6 +198,204 @@ test.describe('Promotion candidate audiences @cicd', () => {
       (t) => t.org_pk === data.orgs.features.pk && t.name === 'First invite',
     )!;
   }
+
+  // Server order for All is username, then pk.
+  const ALL_MEMBER_KEYS = [
+    'fresh',
+    'messaged',
+    'month',
+    'never_active',
+    'old',
+    'quarter',
+    'signed',
+    'week',
+  ] as const;
+
+  test('All org members is the default: every member, no activity cutoff, no narrowing', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgFeatures(context, 'promoter');
+    const rows = await open(page);
+    const refs = data.audiences!;
+    await expectDefaultControls(page);
+
+    const audienceIds = Object.values(refs).map(rowId);
+    const audienceRows = rows.filter((row) =>
+      Object.values(refs).some((ref) => ref.discord_id === row.discordId),
+    );
+    expect(audienceRows.map((row) => row.discordId)).toEqual(
+      ALL_MEMBER_KEYS.map((key) => refs[key].discord_id),
+    );
+    expect(rows.every((row) => row.user_pk !== null)).toBe(true);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ALL_MEMBER_KEYS.map((key) => rowId(refs[key])));
+    for (const key of ['declined', 'unlinked', 'bot', 'outsider']) {
+      await expect(page.getByTestId(`${ROW}${rowId(refs[key])}`)).toHaveCount(
+        0,
+      );
+    }
+    await expect(
+      page.getByTestId(`${ROW}${data.users.promoter.pk}`),
+    ).toHaveCount(0);
+
+    await expect(
+      page.getByTestId(`promo-candidate-badges-${rowId(refs.signed)}`),
+    ).toHaveText('Signed up');
+    await expect(
+      page.getByTestId(`promo-last-messaged-${refs.messaged.pk}`),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId(`promo-candidate-mmr-${rowId(refs.never_active)}`),
+    ).toHaveText('3,800');
+    await expect(
+      page.getByTestId(`promo-candidate-mmr-${rowId(refs.old)}`),
+    ).toHaveText('Unknown');
+  });
+
+  test('All org members: optional search, MMR and hide filters narrow, and Reset restores the defaults', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgFeatures(context, 'staff');
+    await open(page);
+    const refs = data.audiences!;
+    const audienceIds = Object.values(refs).map(rowId);
+    const ids = (keys: readonly string[]) => keys.map((k) => rowId(refs[k]));
+
+    // The outsider shares the global name but is not a member of this org.
+    for (const term of [
+      'Global never_active',
+      'Guild never_active',
+      'handle_never_active',
+    ]) {
+      await search(page, term);
+      await visibleRows(page, ids(['never_active']));
+    }
+    await search(page, 'outsider_never_active');
+    await visibleRows(page, []);
+    const listed = await orgFeaturesApi<{ rows: Row[] }>(
+      context,
+      'GET',
+      `/organizations/${data.orgs.features.pk}/promotion/events/${data.events.upcoming.pk}/candidates/?q=never_active`,
+    );
+    expect(listed.rows.map((r) => r.user_pk)).toEqual([refs.never_active.pk]);
+
+    await page.getByTestId('promo-candidate-search').fill('');
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(ALL_MEMBER_KEYS));
+
+    await setMmr(page, 'min', '3500', { min: '3500', max: null });
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(['fresh', 'never_active', 'quarter', 'signed']));
+    await setMmr(page, 'max', '4500', { min: '3500', max: '4500' });
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(['fresh', 'never_active', 'signed']));
+    await expect(page.getByTestId('promo-active-filter-mmr')).toHaveText(
+      'Dota 2 MMR 3500–4500',
+    );
+
+    await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', true);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(['fresh', 'never_active']));
+    await expect(page.getByTestId('promo-active-filter-signed-up')).toHaveText(
+      'Hiding signed up',
+    );
+    await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
+    await expect(page.getByTestId('promo-active-filter-messaged')).toHaveText(
+      'Hiding messaged',
+    );
+    await search(page, 'Global never_active');
+    await visibleRows(page, ids(['never_active']));
+
+    await page.getByTestId('promo-filters-reset').click();
+    await expectDefaultControls(page);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(ALL_MEMBER_KEYS));
+
+    // Reset returns to All even after selecting a legacy source.
+    await source(page, 'recent');
+    await expect(page.getByTestId('promo-pool-n')).toBeVisible();
+    await expect(
+      page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+    ).toHaveCount(0);
+    await search(page, 'never_active');
+    await page.getByTestId('promo-filters-reset').click();
+    await expectDefaultControls(page);
+    await expect(
+      page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+    ).toBeVisible();
+  });
+
+  test('a never-active member renders and records through the existing composer; a non-member cannot', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgFeatures(context, 'promoter');
+    await open(page);
+    const refs = data.audiences!;
+    const member = refs.never_active;
+    const base = `/organizations/${data.orgs.features.pk}/promotion/events/${data.events.upcoming.pk}`;
+    await search(page, 'Guild never_active');
+    await visibleRows(page, [rowId(member)]);
+
+    // The dialog renders its default template as soon as it opens.
+    const rendering = page.waitForResponse(
+      (r) =>
+        r.url().endsWith(`${base}/render/`) && r.request().method() === 'POST',
+    );
+    await page.getByTestId(`promo-candidate-message-${rowId(member)}`).click();
+    const dialog = page.getByTestId('promo-message-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading')).toHaveText(
+      /^Message \S+ never_active$/,
+    );
+    await expect(page.getByTestId('promo-dialog-description')).toContainText(
+      'Dota 2 MMR 3,800',
+    );
+    await page.getByTestId('promo-template-select').click();
+    await page.getByTestId(`promo-template-option-${template().pk}`).click();
+    expect((await rendering).status()).toBe(200);
+    await expect(page.getByTestId('promo-message-text')).toHaveValue(
+      /^Hey Guild never_active!/,
+    );
+    const sending = page.waitForResponse(
+      (r) =>
+        r.url().endsWith(`${base}/sends/`) && r.request().method() === 'POST',
+    );
+    await page.getByTestId('promo-mark-sent-btn').click();
+    const sent = await sending;
+    expect(sent.status()).toBe(201);
+    expect(sent.request().postDataJSON()).toMatchObject({
+      recipient_id: member.pk,
+    });
+    await expect(page.getByTestId('promo-sent-banner')).toBeVisible();
+    await page.getByTestId('promo-dialog-close').click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(page.getByTestId(`${ROW}${rowId(member)}`)).toBeVisible();
+    await expect(
+      page.getByTestId(`promo-last-messaged-${member.pk}`),
+    ).toBeVisible();
+    await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
+    await visibleRows(page, []);
+
+    for (const path of ['render/', 'sends/']) {
+      const refused = await postWithCsrf(context, `${API_URL}${base}/${path}`, {
+        template_id: template().pk,
+        recipient_id: refs.outsider.pk,
+        text: 'Hi there',
+      });
+      expect(refused.status()).toBe(400);
+      expect(await refused.json()).toHaveProperty('recipient_id');
+    }
+  });
 
   for (const audience of ['active', 'discord'] as const) {
     test(`${audience}: 7/14/30/90 day windows, newest first, active-only membership`, async ({
@@ -144,7 +405,17 @@ test.describe('Promotion candidate audiences @cicd', () => {
       await loginOrgFeatures(context, 'promoter');
       await open(page);
       const refs = data.audiences!;
-      for (const key of ['fresh', 'week', 'month', 'quarter']) {
+      await source(page, 'recent');
+      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', true);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
+      for (const key of [
+        'fresh',
+        'week',
+        'month',
+        'quarter',
+        'never_active',
+        'outsider',
+      ]) {
         await expect(page.getByTestId(`${ROW}${rowId(refs[key])}`)).toHaveCount(
           0,
         );
@@ -174,7 +445,15 @@ test.describe('Promotion candidate audiences @cicd', () => {
         await expect(page.getByTestId('promo-active-filter-window')).toHaveText(
           `Last ${window} days`,
         );
-        for (const key of ['old', 'signed', 'messaged', 'declined', 'bot']) {
+        for (const key of [
+          'old',
+          'signed',
+          'messaged',
+          'declined',
+          'bot',
+          'never_active',
+          'outsider',
+        ]) {
           await expect(
             page.getByTestId(`${ROW}${rowId(refs[key])}`),
           ).toHaveCount(0);
@@ -208,32 +487,33 @@ test.describe('Promotion candidate audiences @cicd', () => {
         }
       }
       await search(page, 'Guild signed');
-      await visibleRows(page, []);
-      await page.getByTestId('promo-hide-signed-up').click();
       await visibleRows(page, [rowId(refs.signed)]);
       await expect(
         page.getByTestId(`promo-candidate-badges-${rowId(refs.signed)}`),
       ).toHaveText('Signed up');
-      await page.getByTestId('promo-hide-signed-up').click();
+      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', true);
       await visibleRows(page, []);
+      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false);
+      await visibleRows(page, [rowId(refs.signed)]);
       await search(page, 'Guild messaged');
-      await page.getByTestId('promo-hide-messaged').click();
-      await expect(page.getByTestId('promo-active-filter-messaged')).toHaveText(
-        'Showing messaged',
-      );
       await visibleRows(page, [rowId(refs.messaged)]);
       await expect(
         page.getByTestId(`promo-last-messaged-${refs.messaged.pk}`),
       ).toBeVisible();
-      await page.getByTestId('promo-hide-messaged').click();
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
       await visibleRows(page, []);
-      await page.getByTestId('promo-hide-signed-up').click();
-      await page.getByTestId('promo-hide-messaged').click();
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
+      await visibleRows(page, [rowId(refs.messaged)]);
       await search(page, 'Guild declined');
       await visibleRows(page, []);
       await page.getByTestId('promo-filters-reset').click();
-      await expect(page.getByTestId('promo-candidate-search')).toHaveValue('');
-      await expect(page.getByTestId('promo-filters-reset')).toHaveCount(0);
+      await expectDefaultControls(page);
+      await expect(
+        page.getByTestId(`${ROW}${rowId(refs.fresh)}`),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+      ).toBeVisible();
     });
   }
 
@@ -310,6 +590,17 @@ test.describe('Promotion candidate audiences @cicd', () => {
     await expect(page.getByTestId(`${ROW}${rowId(refs.fresh)}`)).toBeVisible();
 
     await page.getByTestId('promo-filters-reset').click();
+    await expectDefaultControls(page);
+    await expect(
+      page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+    ).toBeVisible();
+    await expect(page.getByTestId(`${ROW}${rowId(refs.unlinked)}`)).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByTestId(`${ROW}${rowId(refs.never_active)}`),
+    ).toBeVisible();
+    await source(page, 'discord');
     await expect(
       page.getByTestId(`${ROW}${rowId(refs.unlinked)}`),
     ).toBeVisible();
@@ -365,8 +656,10 @@ test.describe('Promotion candidate audiences @cicd', () => {
       await page.reload();
       await source(page, 'discord');
       await search(page, 'Guild unlinked');
+      await visibleRows(page, [String(resolved.user_pk)]);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
       await visibleRows(page, []);
-      await page.getByTestId('promo-hide-messaged').click();
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
       await visibleRows(page, [String(resolved.user_pk)]);
       const again = await orgFeaturesApi<Row>(
         context,
@@ -377,7 +670,6 @@ test.describe('Promotion candidate audiences @cicd', () => {
       expect(again.user_pk).toBe(resolved.user_pk);
       await page.reload();
       await source(page, 'discord');
-      await page.getByTestId('promo-hide-messaged').click();
       await search(page, 'Guild unlinked');
       await visibleRows(page, [String(resolved.user_pk)]);
     });
@@ -511,7 +803,6 @@ test.describe('Promotion candidate audiences @cicd', () => {
     expect(await undone.json()).toHaveProperty('writeback');
     await expect(page.getByTestId('promo-sent-banner')).toHaveCount(0);
     await page.getByTestId('promo-dialog-close').click();
-    await page.getByTestId('promo-hide-messaged').click();
     await expect(page.getByTestId(`${ROW}${fresh.pk}`)).toBeVisible();
     await expect(
       page.getByTestId(`promo-last-messaged-${fresh.pk}`),
@@ -599,7 +890,7 @@ test.describe('Promotion candidate audiences @cicd', () => {
     }) => {
       await loginOrgFeatures(context, role);
       const base = `/organizations/${data.orgs.features.pk}/promotion/events/${data.events.upcoming.pk}`;
-      for (const audience of ['active', 'discord']) {
+      for (const audience of ['all', 'recent', 'active', 'discord']) {
         const response = await context.request.get(
           `${API_URL}${base}/candidates/?source=${audience}&days=90&min_mmr=1`,
         );

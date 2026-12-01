@@ -14,6 +14,7 @@ from draft.models import (
     HeroDraftRound,
     HeroDraftState,
 )
+from draft.rules import DOTA_RULES, get_draft_rules
 from draft.services.hero_chat import seed_draft_memberships
 from draft.services.heroes import ALL_HERO_IDS, get_available_heroes  # noqa: F401
 from draft.tasks.draft_tick import evaluate_client_pick_time
@@ -24,41 +25,7 @@ log = get_logger(__name__)
 tracer = trace.get_tracer(__name__)
 
 
-# Updated Captain's Mode sequence (2024 patch)
-# F = First pick team, S = Second pick team
-# Format: {round_number: (team_is_first, action_type)}
-CAPTAINS_MODE_SEQUENCE = {
-    # Ban Phase 1: F-F-S-S-F-S-S
-    1: (True, "ban"),
-    2: (True, "ban"),
-    3: (False, "ban"),
-    4: (False, "ban"),
-    5: (True, "ban"),
-    6: (False, "ban"),
-    7: (False, "ban"),
-    # Pick Phase 1: F-S
-    8: (True, "pick"),
-    9: (False, "pick"),
-    # Ban Phase 2: F-F-S
-    10: (True, "ban"),
-    11: (True, "ban"),
-    12: (False, "ban"),
-    # Pick Phase 2: S-F-F-S-S-F
-    13: (False, "pick"),
-    14: (True, "pick"),
-    15: (True, "pick"),
-    16: (False, "pick"),
-    17: (False, "pick"),
-    18: (True, "pick"),
-    # Ban Phase 3: F-S-F-S
-    19: (True, "ban"),
-    20: (False, "ban"),
-    21: (True, "ban"),
-    22: (False, "ban"),
-    # Pick Phase 3: F-S
-    23: (True, "pick"),
-    24: (False, "pick"),
-}
+CAPTAINS_MODE_SEQUENCE = dict(enumerate(DOTA_RULES.sequence, start=1))
 
 
 def new_herodraft_for_game(game: Game) -> HeroDraft:
@@ -77,17 +44,12 @@ def new_herodraft_for_game(game: Game) -> HeroDraft:
 def build_draft_rounds(
     draft: HeroDraft, first_team: DraftTeam, second_team: DraftTeam
 ) -> None:
-    """
-    Create all 24 HeroDraftRound objects for the draft.
+    """Create planned rounds from the draft's resolved rules."""
+    rounds_to_create: list[HeroDraftRound] = []
 
-    Args:
-        draft: The HeroDraft instance
-        first_team: DraftTeam with is_first_pick=True
-        second_team: DraftTeam with is_first_pick=False
-    """
-    rounds_to_create = []
-
-    for round_number, (is_first, action_type) in CAPTAINS_MODE_SEQUENCE.items():
+    for round_number, (is_first, action_type) in enumerate(
+        get_draft_rules(draft).sequence, start=1
+    ):
         team = first_team if is_first else second_team
         rounds_to_create.append(
             HeroDraftRound(
@@ -167,14 +129,12 @@ def submit_choice(
             },
         )
 
-        # Check if both choices have been made
         teams = list(draft.draft_teams.all())
         all_choices_made = all(
             t.is_first_pick is not None and t.is_radiant is not None for t in teams
         )
 
         if all_choices_made:
-            # Build the draft rounds now that we know who picks first
             first_team = next(t for t in teams if t.is_first_pick)
             second_team = next(t for t in teams if not t.is_first_pick)
             build_draft_rounds(draft, first_team, second_team)
@@ -182,7 +142,6 @@ def submit_choice(
             draft.state = HeroDraftState.DRAFTING
             draft.save()
 
-            # Activate first round
             first_round = draft.rounds.first()
             first_round.state = "active"
             first_round.started_at = timezone.now()
@@ -241,14 +200,12 @@ def submit_pick(
         if current_round.draft_team_id != team.id:
             raise ValueError("Not your turn")
 
-        # Check hero not already picked/banned
         used_heroes = draft.rounds.exclude(hero_id=None).values_list(
             "hero_id", flat=True
         )
         if hero_id in used_heroes:
             raise ValueError("Hero already picked or banned")
 
-        # Determine effective pick time + emit telemetry for any anomaly
         now = timezone.now()
         effective_pick_time, pick_time_source, pick_time_age_ms = (
             _evaluate_client_pick_time(now, client_picked_at, draft.id)
@@ -301,7 +258,6 @@ def submit_pick(
         team.reserve_time_remaining = max(0, reserve_before - reserve_used)
         team.save()
 
-        # Annotate the span so Tempo shows all the key values at a glance
         active_span.set_attribute("draft.round_number", current_round.round_number)
         active_span.set_attribute("draft.action_type", current_round.action_type)
         active_span.set_attribute("draft.elapsed_ms", elapsed_ms)
@@ -338,7 +294,6 @@ def submit_pick(
             pick_time_age_ms=pick_time_age_ms,
         )
 
-        # Complete the round
         current_round.hero_id = hero_id
         current_round.state = "completed"
         current_round.completed_at = now
@@ -364,7 +319,6 @@ def submit_pick(
             },
         )
 
-        # Activate next round or complete draft
         next_round = draft.rounds.filter(state="planned").first()
         if next_round:
             next_round.state = "active"
@@ -420,7 +374,6 @@ def auto_random_pick(draft: HeroDraft, team: DraftTeam) -> HeroDraftRound:
 
     hero_id = random.choice(available)
 
-    # Record timeout event
     HeroDraftEvent.objects.create(
         draft=draft,
         event_type="round_timeout",
@@ -428,5 +381,4 @@ def auto_random_pick(draft: HeroDraft, team: DraftTeam) -> HeroDraftRound:
         metadata={"auto_picked_hero": hero_id},
     )
 
-    # Submit the pick
     return submit_pick(draft, team, hero_id)

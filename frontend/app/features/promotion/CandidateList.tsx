@@ -26,7 +26,11 @@ import {
   undoToastDescription,
 } from './feedback';
 import { parseMmrBound, validateMmrRange } from './mmrFilter';
-import type { ComposeMode } from './promotionColumns';
+import {
+  ALL_MEMBERS_PROMOTION_COLUMNS,
+  DEFAULT_PROMOTION_COLUMNS,
+  type ComposeMode,
+} from './promotionColumns';
 import { PromotionTable } from './PromotionTable';
 import { useCandidates, useUndoPromoSend } from './queries';
 import {
@@ -49,6 +53,11 @@ const SOURCE_TABS: readonly {
   hint: string;
 }[] = [
   {
+    value: 'all',
+    label: 'All org members',
+    hint: 'Every member, no activity cutoff',
+  },
+  {
     value: 'recent',
     label: 'Recent players',
     hint: "Played in the org's latest tournaments",
@@ -66,6 +75,7 @@ const SOURCE_TABS: readonly {
 ];
 
 const EMPTY_MESSAGE: Record<CandidateSource, string> = {
+  all: 'No organization members match. Members without a linked Discord account are not listed.',
   recent:
     'No players match. Recent players without a linked Discord account are not listed.',
   active:
@@ -139,7 +149,8 @@ function activeFilterLabels(
   const labels: { key: string; label: string }[] = [];
   if (filters.source === 'recent')
     labels.push({ key: 'window', label: `Last ${filters.n} tournaments` });
-  else labels.push({ key: 'window', label: `Last ${filters.days} days` });
+  else if (filters.source !== 'all')
+    labels.push({ key: 'window', label: `Last ${filters.days} days` });
   if (filters.minMmr != null && filters.maxMmr != null)
     labels.push({
       key: 'mmr',
@@ -164,6 +175,7 @@ function activeFilterLabels(
 function isDefaultFilters(filters: CandidateFilters): boolean {
   const d = DEFAULT_CANDIDATE_FILTERS;
   return (
+    filters.source === d.source &&
     filters.n === d.n &&
     filters.days === d.days &&
     filters.hideSignedUp === d.hideSignedUp &&
@@ -230,7 +242,7 @@ export function CandidateList({
     setSearch('');
     setMinText('');
     setMaxText('');
-    onFiltersChange({ ...DEFAULT_CANDIDATE_FILTERS, source: filters.source });
+    onFiltersChange({ ...DEFAULT_CANDIDATE_FILTERS });
   };
 
   const copyDiscord = useCallback(async (username: string): Promise<void> => {
@@ -282,7 +294,7 @@ export function CandidateList({
             onFiltersChange({ ...filters, source: next as CandidateSource });
         }}
         aria-label="Audience"
-        className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3"
+        className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
         data-testid="promo-source"
       >
         {SOURCE_TABS.map((tab) => (
@@ -304,7 +316,7 @@ export function CandidateList({
         className="grid grid-cols-2 items-end gap-3 rounded-lg border border-border bg-base-900/40 p-3 sm:flex sm:flex-wrap"
         data-testid="promo-filters"
       >
-        {filters.source === 'recent' ? (
+        {filters.source === 'all' ? null : filters.source === 'recent' ? (
           <div className="flex flex-col gap-1">
             <Label htmlFor="promo-pool-n" className="text-xs">
               Recent tournaments
@@ -469,7 +481,6 @@ export function CandidateList({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             onClick={resetFilters}
             data-testid="promo-filters-reset"
           >
@@ -494,6 +505,11 @@ export function CandidateList({
       <PromotionTable
         rows={rows}
         source={filters.source}
+        columns={
+          filters.source === 'all'
+            ? ALL_MEMBERS_PROMOTION_COLUMNS
+            : DEFAULT_PROMOTION_COLUMNS
+        }
         poolN={data?.n ?? filters.n}
         previewOptions={previewOptions}
         onCompose={onCompose}
@@ -506,7 +522,7 @@ export function CandidateList({
           value: search,
           onChange: setSearch,
           label: 'Search players',
-          placeholder: 'Name, Discord or guild nickname',
+          placeholder: 'Optional: name, Discord or guild nickname',
         }}
         toolbarStart={
           <span data-testid="promo-candidate-count" aria-live="polite">
