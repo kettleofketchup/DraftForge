@@ -20,17 +20,12 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.models import (
-    PURGE_BATCH_SIZE,
-    Event,
-    EventSignup,
-    ReadyCheck,
-    SignupLedgerEntry,
-)
-from events.overrides import StaffReasonRequired
+from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
+from events.models.signups import PURGE_BATCH_SIZE
 from events.permissions import has_event_staff_access
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.schemas import SignupSnapshot
+from events.signups.overrides import StaffReasonRequired
 from org.models import OrgSettings
 from telemetry.logging import get_logger
 

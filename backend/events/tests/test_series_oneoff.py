@@ -12,8 +12,7 @@ from discordbot.models import DiscordEvent, DiscordMessageLog
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.discord.dispatch import notify_new_event
 from events.models import Event, EventRepeater
-from events.serializers import EventSerializer
-from events.services import (
+from events.repeater import (
     OccurrenceCollision,
     _get_next_occurrences,
     _today,
@@ -21,6 +20,7 @@ from events.services import (
     generate_events_for_repeater,
     sync_future_events,
 )
+from events.serializers import EventSerializer
 from events.tasks import send_new_event_notification
 from events.tests.base import EventTestCase
 from events.tests.test_discord_tasks import _configured_response, _DiscordTaskTestCase
@@ -51,8 +51,8 @@ class RepeaterCopyFieldsTest(EventTestCase):
         defaults.update(kwargs)
         return EventRepeater.objects.create(**defaults)
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_generation_inherits_discord_tournament_fields(self, _notify, _create):
         # Both fields default True on BOTH models, so the repeater must be set
         # away from the default or the assertion passes without the fix.
@@ -66,8 +66,8 @@ class RepeaterCopyFieldsTest(EventTestCase):
             self.assertFalse(event.discord_send_draft_link)
             self.assertFalse(event.discord_send_herodraft_link)
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_post_channel_fields_propagate_on_sync(
         self, _notify: MagicMock, _create: MagicMock
     ) -> None:
@@ -115,8 +115,8 @@ class SyncFutureEventsShieldTest(EventTestCase):
             is_off_schedule=True,
         )
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_realign_does_not_delete_off_schedule_event(self, _n, _c):
         self.repeater.day_of_week = 3
         self.repeater.save()
@@ -124,15 +124,15 @@ class SyncFutureEventsShieldTest(EventTestCase):
 
         self.assertTrue(Event.objects.filter(pk=self.extra.pk).exists())
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_cascade_does_not_revert_off_schedule_overrides(self, _n, _c):
         sync_future_events(self.repeater)
         self.extra.refresh_from_db()
         self.assertEqual(self.extra.name, "Holiday Special")
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_realign_skipped_for_inactive_repeater(self, _n, _c):
         on_schedule = Event.objects.create(
             organization=self.org,
@@ -150,8 +150,8 @@ class SyncFutureEventsShieldTest(EventTestCase):
         self.assertIsInstance(result, list)
         self.assertTrue(Event.objects.filter(pk=on_schedule.pk).exists())
 
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_cascade_still_runs_for_inactive_repeater(self, _n, _c):
         on_schedule = Event.objects.create(
             organization=self.org,
@@ -169,9 +169,9 @@ class SyncFutureEventsShieldTest(EventTestCase):
         on_schedule.refresh_from_db()
         self.assertEqual(on_schedule.name, "Renamed Series")
 
-    @patch("events.services.delete_discord_scheduled_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_realign_delete_tears_down_discord(
         self, _n: MagicMock, _c: MagicMock, mock_delete: MagicMock
     ) -> None:
@@ -216,10 +216,10 @@ class CreateOffScheduleEventTest(EventTestCase):
             discord_send_draft_link=False,
         )
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_creates_off_schedule_event_with_inherited_config(
         self, mock_notify, mock_discord_event, mock_tournament, mock_ensure
     ):
@@ -236,10 +236,10 @@ class CreateOffScheduleEventTest(EventTestCase):
         self.assertFalse(event.discord_send_draft_link)  # DiscordTournamentConfigMixin
         self.assertEqual(event.tournament_date, when)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_applies_overrides(self, *_mocks):
         event = create_off_schedule_event(
             self.repeater,
@@ -250,10 +250,10 @@ class CreateOffScheduleEventTest(EventTestCase):
         self.assertEqual(event.name, "Holiday Special")
         self.assertEqual(event.max_players, 10)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_dispatches_discord_notifications(
         self, mock_notify_new, mock_notify_create, *_mocks
     ):
@@ -269,10 +269,10 @@ class CreateOffScheduleEventTest(EventTestCase):
         mock_notify_new.assert_called_once_with(event)
         mock_notify_create.assert_called_once_with(event)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_rejects_collision_with_existing_row(self, *_mocks):
         when = tz.now() + timedelta(days=2, hours=5)
         Event.objects.create(
@@ -287,10 +287,10 @@ class CreateOffScheduleEventTest(EventTestCase):
                 self.repeater, scheduled_at=when, created_by=self.admin
             )
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_rejects_collision_with_future_occurrence(self, *_mocks):
         occurrences = _get_next_occurrences(
             self.repeater, _today(), _today() + timedelta(days=14)
@@ -322,10 +322,10 @@ class CreateEventEndpointTest(EventTestCase):
         self.url = f"/api/events/repeaters/{self.repeater.pk}/create-event/"
         self.when = (tz.now() + timedelta(days=2, hours=5)).isoformat()
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_staff_creates_off_schedule_event(self, *_mocks):
         self.client.force_authenticate(self.admin)
         resp = self.client.post(self.url, {"scheduled_at": self.when}, format="json")
@@ -333,10 +333,10 @@ class CreateEventEndpointTest(EventTestCase):
         self.assertTrue(resp.data["is_off_schedule"])
         self.assertEqual(resp.data["event_repeater"], self.repeater.pk)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_open_signups_flag_transitions_state(self, *_mocks):
         self.client.force_authenticate(self.admin)
         resp = self.client.post(
@@ -359,10 +359,10 @@ class CreateEventEndpointTest(EventTestCase):
         # downgrades NotAuthenticated to 403 — there is no 401 path here.
         self.assertEqual(resp.status_code, 403, resp.content)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_collision_returns_409(self, *_mocks):
         Event.objects.create(
             organization=self.org,
@@ -402,10 +402,10 @@ class CreateEventEndpointTest(EventTestCase):
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertFalse(Event.objects.filter(is_off_schedule=True).exists())
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_overrides_are_coerced_not_raw(self, *_mocks):
         self.client.force_authenticate(self.admin)
         resp = self.client.post(
@@ -437,10 +437,10 @@ class CreateEventEndpointTest(EventTestCase):
         self.assertEqual(resp.status_code, 400, resp.content)
 
     @patch("events.views.invalidate_after_commit")
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_invalidates_repeater_cache(self, _n, _c, _t, _e, mock_invalidate):
         self.client.force_authenticate(self.admin)
         self.client.post(self.url, {"scheduled_at": self.when}, format="json")
@@ -463,10 +463,10 @@ class ReactivateEndpointTest(EventTestCase):
         )
         self.url = f"/api/events/repeaters/{self.repeater.pk}/reactivate/"
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_reactivate_flips_flag_and_generates(self, *_mocks):
         self.client.force_authenticate(self.admin)
         resp = self.client.post(self.url)
@@ -486,10 +486,10 @@ class ReactivateEndpointTest(EventTestCase):
         self.repeater.refresh_from_db()
         self.assertFalse(self.repeater.is_active)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_ended_series_reports_zero(self, *_mocks):
         self.repeater.ends_at = tz.now().date() - timedelta(days=1)
         self.repeater.save(update_fields=["ends_at"])
@@ -499,10 +499,10 @@ class ReactivateEndpointTest(EventTestCase):
         self.assertEqual(resp.data["created_count"], 0)
         self.assertIn("end date", resp.data["detail"].lower())
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_reactivate_realigns_after_schedule_change(self, *_mocks):
         stale = Event.objects.create(
             organization=self.org,
@@ -530,10 +530,10 @@ class ReactivateEndpointTest(EventTestCase):
             self.assertEqual(event.name, "Renamed While Paused")
 
     @patch("events.views.invalidate_after_commit")
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_invalidates_repeater_cache(self, _n, _c, _t, _e, mock_invalidate):
         self.client.force_authenticate(self.admin)
         self.client.post(self.url)
@@ -554,7 +554,7 @@ class CancelDeletesDiscordEventTest(EventTestCase):
             discord_create_event=True,
         )
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_cancel_deletes_live_discord_scheduled_event(self, mock_delete):
         discord_event = DiscordEvent.objects.create(
             event=self.target,
@@ -576,7 +576,7 @@ class CancelDeletesDiscordEventTest(EventTestCase):
         discord_event.refresh_from_db()
         self.assertIsNone(discord_event.scheduled_event_id)
 
-    @patch("events.services.delete_discord_scheduled_event")
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_cancel_without_discord_event_is_noop(self, mock_delete):
         self.client.force_authenticate(self.admin)
         with self.captureOnCommitCallbacks(execute=True):
@@ -785,9 +785,9 @@ class NewEventProducerTest(_DiscordTaskTestCase):
         self.assertTrue(rows.first().success)
 
     @patch("discordbot.utils._rate_limited_request")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.ensure_discord_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.ensure_discord_event")
     def test_generated_event_posts_without_pre_day_announcement(
         self,
         _ensure: MagicMock,
@@ -804,9 +804,9 @@ class NewEventProducerTest(_DiscordTaskTestCase):
             self._assert_posted_once(event)
 
     @patch("discordbot.utils._rate_limited_request")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.ensure_discord_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.ensure_discord_event")
     def test_off_schedule_event_posts_without_pre_day_announcement(
         self,
         _ensure: MagicMock,
@@ -874,10 +874,10 @@ class OffSchedulePolicyTest(EventTestCase):
             signups_open_hours_before=48,
         )
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_off_schedule_inherits_and_override_wins(self, *_mocks: object) -> None:
         when = tz.now() + timedelta(days=3, hours=5)
         inherited = create_off_schedule_event(

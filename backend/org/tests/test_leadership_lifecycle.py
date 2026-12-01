@@ -7,9 +7,9 @@ from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
 from events.constants import EventState
+from events.event_lifecycle import teardown_event
 from events.models import Event
 from events.reopen import reopen_event
-from events.services import teardown_event
 from org.conduct.constants import Outcome
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature

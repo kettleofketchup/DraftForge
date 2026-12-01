@@ -13,8 +13,8 @@ from structlog.testing import capture_logs
 import app.internal_client as internal_client
 from app.models import CustomUser
 from events.constants import ActorRole, SignupAction, SignupMeans
-from events.ledger import event_snapshot, purge_expired
 from events.models import SignupLedgerEntry
+from events.signups.ledger import event_snapshot, purge_expired
 from events.tasks import purge_expired_signup_records
 from events.tests.base import EventTestCase
 from lobby.tests.test_beat_schedule import CONFIG, beat_schedule
@@ -89,7 +89,7 @@ class InternalPurgeEndpointTest(EventTestCase):
 
     def test_resume_org_id_passed_through(self) -> None:
         with mock.patch(
-            "events.views.records.purge_expired", wraps=purge_expired
+            "events.signups.views_records.purge_expired", wraps=purge_expired
         ) as spy:
             resp = self.client.post(
                 self.url,

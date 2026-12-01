@@ -15,8 +15,8 @@ from app.cache_utils import invalidate_obj
 from app.models import CustomUser
 from events.constants import EventState, RepeatFrequency
 from events.models import Event, EventRepeater
+from events.repeater import REPEATER_CREATE_COPY_FIELDS
 from events.serializers import ONE_OFF_OVERRIDE_FIELDS, EventSlimSerializer
-from events.services import REPEATER_CREATE_COPY_FIELDS
 from events.tests.base import EventTestCase
 from events.views import EventViewSet
 from org.contributions.kinds import ContributionKind
@@ -245,10 +245,10 @@ class OneOffEndsAtTest(EventTestCase):
         self.url = f"/api/events/repeaters/{self.repeater.pk}/create-event/"
         self.when = (tz.now() + timedelta(days=2, hours=5)).replace(microsecond=0)
 
-    @patch("events.services.ensure_discord_event")
-    @patch("events.services.create_tournament_for_event")
-    @patch("events.services.notify_create_discord_event")
-    @patch("events.services.notify_new_event")
+    @patch("events.repeater.ensure_discord_event")
+    @patch("events.repeater.create_tournament_for_event")
+    @patch("events.repeater.notify_create_discord_event")
+    @patch("events.repeater.notify_new_event")
     def test_one_off_create_stores_ends_at(self, *_mocks: Any) -> None:
         ends_at = self.when + timedelta(hours=3)
         self.client.force_authenticate(self.admin)

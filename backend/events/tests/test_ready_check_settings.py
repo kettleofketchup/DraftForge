@@ -12,8 +12,8 @@ from events.ready_check_settings import (
     AUTO_CONFIRM_MESSAGE,
     READY_CHECK_SETTINGS_FIELDS,
 )
+from events.repeater import generate_events_for_repeater
 from events.serializers import EventSlimSerializer
-from events.services import generate_events_for_repeater
 from events.tests.base import EventTestCase
 
 REFERENCE_PRESET: dict[str, Any] = {
@@ -124,8 +124,8 @@ def _writable(body: dict[str, Any], read_only: set[str]) -> dict[str, Any]:
     return {k: v for k, v in body.items() if k not in read_only}
 
 
-@patch("events.services.notify_create_discord_event", MagicMock())
-@patch("events.services.notify_new_event", MagicMock())
+@patch("events.repeater.notify_create_discord_event", MagicMock())
+@patch("events.repeater.notify_new_event", MagicMock())
 class ReadyCheckSettingsApiTests(EventTestCase):
     TARGETS = ("event", "series", "defaults", "one_off")
 

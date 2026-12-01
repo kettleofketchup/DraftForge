@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone as tz
 
+from common.game import GameType
 from events.constants import (
     EVENT_STATE_TRANSITIONS,
     EventState,
@@ -10,7 +11,7 @@ from events.constants import (
     SignupStatus,
     SignupType,
 )
-from events.models import GameType, RollCallMode
+from events.models import RollCallMode
 from events.tests.base import EventTestCase
 
 

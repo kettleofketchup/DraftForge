@@ -9,11 +9,11 @@ from django.conf import settings
 from django.db.models import Q
 from pydantic import ValidationError
 
-from events import ledger
 from events.constants import SignupAction, SignupStatus
-from events.ledger import LedgerEvent, RecordsWindow, resolve_ledger_events
 from events.models import SignupLedgerEntry
 from events.schemas import SignupSnapshot
+from events.signups import ledger
+from events.signups.ledger import LedgerEvent, RecordsWindow, resolve_ledger_events
 from telemetry.logging import get_logger
 
 __all__ = [

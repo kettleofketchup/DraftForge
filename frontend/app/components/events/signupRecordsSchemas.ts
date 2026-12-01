@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Mirrors backend/events/records.py record_to_json.
+// Mirrors backend/events/signups/records.py record_to_json.
 export const signupRecordOriginalSchema = z.object({
   signed_up_at: z.string(),
   commitment: z.string(),

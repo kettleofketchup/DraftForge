@@ -1,0 +1,1 @@
+- Voiding a withdrawn waitlist signup into a free roll-call seat now excuses its dropped ready-check entry after promotion, including held checks and restored signup links. Other members' ready-check entries are unchanged.

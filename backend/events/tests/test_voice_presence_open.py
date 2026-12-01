@@ -13,7 +13,6 @@ from events.constants import (
     SignupStatus,
     VoicePresenceSource,
 )
-from events.ledger import SignupActor, record_signup_change
 from events.models import Event, EventVoicePresence, RollCallMode
 from events.ready_check import (
     ConfirmResult,
@@ -26,6 +25,7 @@ from events.ready_check_constants import (
     ReadyCheckEntryState,
 )
 from events.ready_check_signals import ready_check_opened
+from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.test_ready_check_service import NOTIFY, ReadyCheckServiceTestCase
 
 VOICE_CHANNEL = "100000000000000532"

@@ -14,9 +14,9 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import RecordsWindow, event_snapshot, user_snapshot
 from events.models import Event, SignupLedgerEntry
-from events.records import (
+from events.signups.ledger import RecordsWindow, event_snapshot, user_snapshot
+from events.signups.records import (
     RECORD_COLUMNS,
     RecordsFilter,
     SignupRecord,
@@ -481,7 +481,7 @@ class SignupRecordsBuilderTest(EventTestCase):
         for event in events:
             self._row(event, self.user, T0, after=_after())
 
-        with patch("events.ledger.RESOLVE_CHUNK_SIZE", 2):
+        with patch("events.signups.ledger.RESOLVE_CHUNK_SIZE", 2):
             records = build_signup_records(self.org.pk, ALL)
 
         self.assertEqual([r.event_id for r in records], [e.pk for e in events])
