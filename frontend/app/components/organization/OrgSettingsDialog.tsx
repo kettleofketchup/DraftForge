@@ -19,6 +19,7 @@ import {
   type SettingsFormUnit,
 } from '~/components/patterns/settingsSaveBar';
 import { ConfirmDialog } from '~/components/ui/dialogs';
+import { SERVER_MANAGEMENT_SECTION_ID } from '~/features/discord-server-management';
 
 export interface OrgSettingsDialogProps {
   organization: OrganizationType;
@@ -43,12 +44,32 @@ export function OrgSettingsDialog({
   const sectionsRef = useRef<SettingsDialogHandle<string>>(null);
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const { canOpen, visibleSectionIds } = useOrgSettingsAccess(organization);
+  const { canOpen, isAdmin, visibleSectionIds } =
+    useOrgSettingsAccess(organization);
   const pk = organization.pk;
   const enabled = open && pk != null && canOpen;
 
-  const profile = useOrgProfileSections(organization, sectionsRef);
-  const activeId = section ?? profile.sections[0].value;
+  const profile = useOrgProfileSections(organization, sectionsRef, isAdmin);
+  const visibleIds = [
+    ...profile.sections.map((s) => s.value),
+    ...(isAdmin ? ['admins'] : []),
+    ...ORG_SETTINGS_SECTIONS.filter((s) =>
+      visibleSectionIds.includes(s.id),
+    ).map((s) => s.id),
+    ...(isAdmin
+      ? [
+          'defaults-event',
+          'defaults-tournament',
+          'defaults-lobby',
+          'defaults-discord',
+          'defaults-ready',
+        ]
+      : []),
+  ];
+  const activeId =
+    section && visibleIds.includes(section)
+      ? section
+      : (visibleIds[0] ?? SERVER_MANAGEMENT_SECTION_ID);
   const [visited, setVisited] = useState<ReadonlySet<string>>(
     () => new Set([activeId]),
   );
@@ -65,13 +86,13 @@ export function OrgSettingsDialog({
   const defaults = useOrgEventDefaultsSections(
     pk ?? 0,
     sectionsRef,
-    enabled && defaultsVisited,
+    enabled && isAdmin && defaultsVisited,
   );
 
   const units: SettingsFormUnit[] = [
-    profile.unit,
+    ...(isAdmin ? [profile.unit] : []),
     ...registry.flatMap((r) => (r.unit ? [r.unit] : [])),
-    defaults.unit,
+    ...(isAdmin ? [defaults.unit] : []),
   ];
   const { isDirty, isSaving, isSaveStuck, saveAll, discardAll, saveBar } =
     useSettingsSaveBar(units, {
@@ -111,15 +132,19 @@ export function OrgSettingsDialog({
 
   const sections: SettingsSection[] = [
     ...profile.sections,
-    {
-      value: 'admins',
-      label: 'Admin Team',
-      icon: ShieldCheck,
-      keywords: ['owner', 'admin', 'staff', 'promoter', 'roles'],
-      group: 'Organization',
-      lazy: true,
-      content: adminTeam,
-    },
+    ...(isAdmin
+      ? [
+          {
+            value: 'admins',
+            label: 'Admin Team',
+            icon: ShieldCheck,
+            keywords: ['owner', 'admin', 'staff', 'promoter', 'roles'],
+            group: 'Organization',
+            lazy: true,
+            content: adminTeam,
+          },
+        ]
+      : []),
     ...registry
       .filter((r) => visibleSectionIds.includes(r.section.id))
       .map(({ section: { id, label, icon, keywords, group }, content }) => ({
@@ -130,7 +155,7 @@ export function OrgSettingsDialog({
         group,
         content,
       })),
-    ...defaults.sections,
+    ...(isAdmin ? defaults.sections : []),
   ];
 
   const handleOpenChange = (next: boolean): void => {
@@ -146,7 +171,7 @@ export function OrgSettingsDialog({
         onOpenChange={handleOpenChange}
         title="Organization Settings"
         sections={sections}
-        section={section}
+        section={activeId}
         onSectionChange={onSectionChange}
         sectionRef={sectionsRef}
         testIdPrefix="org-settings"

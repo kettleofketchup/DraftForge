@@ -12,7 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
 import fixture from '../../../../../backend/discordbot/tests/permission_checks_fixture.json';
-import { getEventPermissionChecks, postOrgPermissionChecks } from '../api';
+import {
+  getEventPermissionChecks,
+  getOrgManagementChecks,
+  postOrgManagementChecks,
+  postOrgPermissionChecks,
+} from '../api';
 import { invalidatePermissionChecks } from '../lifecycle';
 import { usePermissionPreview, useSavedEventPermissions } from '../queries';
 import { discordPermissionKeys, normalizeDescriptors } from '../queryKeys';
@@ -23,6 +28,8 @@ import type {
 } from '../schemas';
 
 vi.mock('../api', () => ({
+  getOrgManagementChecks: vi.fn(),
+  postOrgManagementChecks: vi.fn(),
   postOrgPermissionChecks: vi.fn(),
   postEventPermissionChecks: vi.fn(),
   getEventPermissionChecks: vi.fn(),
@@ -177,6 +184,57 @@ it('a manual failure clears green and a later identical ordinary response recove
   });
   expect(result.current.state).toBe('ready');
   expect(result.current.results.size).toBe(1);
+});
+it('dispatches the org-management scope to the server-built checks', async () => {
+  vi.mocked(getOrgManagementChecks).mockResolvedValue(response());
+  vi.mocked(postOrgManagementChecks).mockResolvedValue(response());
+  const managementScope: PermissionScope = {
+    kind: 'org-management',
+    orgId: 7,
+    guildId: 'guild',
+  };
+  const { wrapper, client } = setup();
+  const saved = renderHook(
+    () =>
+      usePermissionPreview({
+        scope: managementScope,
+        descriptors: [],
+        enabled: true,
+      }),
+    { wrapper },
+  );
+  await waitFor(() => expect(saved.result.current.state).toBe('ready'));
+  expect(getOrgManagementChecks).toHaveBeenCalledWith(
+    7,
+    false,
+    expect.any(AbortSignal),
+  );
+  expect(postOrgPermissionChecks).not.toHaveBeenCalled();
+  const draft = { category_ids: ['900000000000000003'] };
+  const preview = renderHook(
+    () =>
+      usePermissionPreview({
+        scope: managementScope,
+        descriptors: [],
+        enabled: true,
+        managementDraft: draft,
+      }),
+    { wrapper },
+  );
+  await waitFor(() => expect(preview.result.current.state).toBe('ready'));
+  expect(postOrgManagementChecks).toHaveBeenCalledWith(
+    7,
+    draft,
+    false,
+    expect.any(AbortSignal),
+  );
+  const prefix = discordPermissionKeys.managementScope(1, 7, 'guild');
+  expect(
+    client
+      .getQueryCache()
+      .findAll({ queryKey: prefix })
+      .map((q) => q.queryKey.at(-1)),
+  ).toEqual([null, draft]);
 });
 it('does not request a missing org or viewer', async () => {
   const { wrapper } = setup();
