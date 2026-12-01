@@ -1,7 +1,7 @@
 import hashlib
 import secrets
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.db import transaction
@@ -167,6 +167,19 @@ def _admit(
         is_renewal=is_renewal,
         budgets=budgets,
     )
+    if is_renewal:
+        recent = (
+            current.consent_challenges.filter(
+                is_renewal=True, created_at__gt=now - timedelta(days=1)
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if recent is not None:
+            raise ConsentLimitError(
+                "consent_cooldown",
+                next_allowed_at=recent.created_at + timedelta(days=1),
+            )
     challenge = OrgApiConsentChallenge.objects.create(
         connection=current,
         organization_id=current.organization_id,

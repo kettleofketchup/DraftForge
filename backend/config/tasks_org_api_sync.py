@@ -100,3 +100,11 @@ def org_api_consent_reconcile(
 ) -> dict[str, object]:
     result = org_api_sync.reconcile_consent(connection_id, capabilities)
     return result or {"state": "unavailable"}
+
+
+@shared_task(ignore_result=True)
+def org_api_consent_renewal() -> dict[str, object]:
+    result = org_api_sync.consent_renewal()
+    if result is None or result.get("busy"):
+        return {"state": "unavailable"}
+    return result

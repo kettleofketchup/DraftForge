@@ -67,7 +67,7 @@ def connection_origin(connection: OrgApiConnection) -> str | None:
         return None
 
 
-def _deployment_origin() -> str | None:
+def deployment_origin() -> str | None:
     base_url = settings.PROMOTION_ADAPTOR.base_url
     if not base_url:
         return None
@@ -124,6 +124,7 @@ def revoke_consents(
     reason: RevocationReason,
     destination_only: bool = False,
     token: OrgApiToken | None = None,
+    capabilities: list[Capability] | None = None,
 ) -> None:
     current = _fresh(connection)
     if current is None:
@@ -133,6 +134,8 @@ def revoke_consents(
         rows = rows.filter(source=DESTINATION)
     if token is not None:
         rows = rows.filter(token=token)
+    if capabilities is not None:
+        rows = rows.filter(capability__in=capabilities)
     _revoke(connection, rows, reason)
 
 
@@ -161,7 +164,7 @@ def _invalid_reason(
             ).exists()
         ):
             return "adoption_changed"
-        if row.origin != _deployment_origin():
+        if row.origin != deployment_origin():
             return "deployment_origin_changed"
         return None
     if row.source != DESTINATION:

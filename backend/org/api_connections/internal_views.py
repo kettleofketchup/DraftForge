@@ -14,8 +14,14 @@ from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
 from org.api_connections.consent_challenges import expire_challenges
-from org.api_connections.consent_recovery import reconcile_consent
-from org.api_connections.consent_types import ConsentReconcileRequest
+from org.api_connections.consent_recovery import (
+    queue_consent_renewals,
+    reconcile_consent,
+)
+from org.api_connections.consent_types import (
+    ConsentReconcileRequest,
+    ConsentRenewalRequest,
+)
 from org.api_connections.orchestration import (
     claim_work,
     promotion_due,
@@ -138,3 +144,14 @@ def consent_reconcile(request: Request, connection_id: int) -> Response:
     except ValidationError:
         return _code("invalid_request", 400)
     return Response(reconcile_consent(connection_id, body.capabilities))
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def consent_renewal(request: Request) -> Response:
+    try:
+        ConsentRenewalRequest.model_validate(request.data)
+    except ValidationError:
+        return _code("invalid_request", 400)
+    return Response({"queued": queue_consent_renewals()})

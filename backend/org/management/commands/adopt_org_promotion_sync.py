@@ -12,7 +12,8 @@ from org.api_connections.promotion_config import (
 class Command(BaseCommand):
     help = (
         "Move a deployment-bound org's promotion contact sync onto one of its "
-        "API connections, using a per-org adaptor credential. Push stays off."
+        "API connections, using a per-org adaptor credential. Push stays off "
+        "and stays paused until destination consent or operator attestation."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -52,3 +53,8 @@ class Command(BaseCommand):
             else f"connection {connection.pk}"
         )
         self.stdout.write(f"org {options['org']} {verb} promotion stream on {target}")
+        self.stdout.write(
+            "promotion push stays paused until the destination answers a consent "
+            "challenge, or an operator runs attest_destination_consent for this "
+            "connection (deployment promotion origin only)"
+        )

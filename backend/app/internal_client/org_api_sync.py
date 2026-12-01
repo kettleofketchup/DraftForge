@@ -40,6 +40,10 @@ def cleanup() -> dict[str, Any] | None:
     return _post("/cleanup/", {})
 
 
+def consent_renewal() -> dict[str, Any] | None:
+    return _post("/consent-renewal/", {})
+
+
 def reconcile_consent(
     connection_id: int, capabilities: list[str]
 ) -> dict[str, Any] | None:

@@ -405,6 +405,10 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
   consent_origin_blocked: 'This destination is blocked by an operator.',
   consent_renewal_invalid:
     'Only currently consented capabilities can be renewed.',
+  attestation_invalid:
+    'Operator attestation needs promotion push and an audit reason.',
+  attestation_not_allowed:
+    'Operator attestation is only for the adopted deployment promotion destination.',
   consent_challenge_invalid:
     'The consent challenge is not valid. Request a new challenge.',
   consent_challenge_stale:

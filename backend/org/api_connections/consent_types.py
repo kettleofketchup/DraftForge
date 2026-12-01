@@ -135,3 +135,14 @@ ConsentMessage = Annotated[ConsentHello | ConsentWithdraw, Field(discriminator="
 
 class ConsentReconcileRequest(_Wire):
     capabilities: Capabilities
+
+
+class ConsentAttestation(_Wire):
+    capability: Literal["promotion_push"]
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ]
+
+
+class ConsentRenewalRequest(_Wire):
+    pass

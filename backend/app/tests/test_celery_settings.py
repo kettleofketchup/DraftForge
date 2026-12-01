@@ -171,7 +171,7 @@ class CelerySettingsBootTest(SimpleTestCase):
             "import json, sys\n"
             "from config.celery_light import app\n"
             "app.loader.import_default_modules()\n"
-            "names = sorted(n for n in app.tasks if 'org_api_sync' in n)\n"
+            "names = sorted(n for n in app.tasks if 'tasks_org_api_sync' in n)\n"
             "print(json.dumps([names, 'org.api_connections.orchestration' in sys.modules]))"
         )
         result = subprocess.run(
@@ -188,6 +188,7 @@ class CelerySettingsBootTest(SimpleTestCase):
             names,
             [
                 "config.tasks_org_api_sync.org_api_consent_reconcile",
+                "config.tasks_org_api_sync.org_api_consent_renewal",
                 "config.tasks_org_api_sync.org_api_sync_cleanup",
                 "config.tasks_org_api_sync.org_api_sync_promotion",
                 "config.tasks_org_api_sync.org_api_sync_step",
@@ -195,6 +196,18 @@ class CelerySettingsBootTest(SimpleTestCase):
             ],
         )
         self.assertFalse(loaded_orm_side)
+        for filename in ("celery.py", "celery_light.py"):
+            self.assertEqual(
+                beat_task_names(filename)["org-api-consent-renewal-daily"],
+                "config.tasks_org_api_sync.org_api_consent_renewal",
+            )
+        source = (BACKEND_DIR / "config" / "tasks_org_api_sync.py").read_text()
+        imported = {
+            node.module
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ImportFrom) and node.module
+        }
+        self.assertFalse({m for m in imported if m.startswith(("org", "app.models"))})
 
     def test_worker_boot_modules(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}

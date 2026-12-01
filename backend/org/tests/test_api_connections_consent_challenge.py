@@ -601,3 +601,24 @@ class ConsentAdmissionTests(TestCase):
             self.assertEqual(
                 budget.unanswered_by_org[str(self.connection.organization_id)], 4
             )
+
+    def test_failed_renewals_leave_live_consent_and_other_orgs_alone(self) -> None:
+        other, other_actor = make_connection()
+        consent_connection(self.connection, self.actor, ["mmr_push"])
+        consent_connection(other, other_actor, ["mmr_push"])
+        for state in ("opted_out", "unknown_connection", "undelivered", "expired"):
+            with self.subTest(state=state):
+                run = self.request(renewal=True)
+                row = self.connection.consent_challenges.get(pk=run.pk)
+                OrgApiConsentChallenge.objects.filter(pk=row.pk).update(state="sending")
+                row.refresh_from_db()
+                record_challenge_outcome(row, state=state, now=self.now)
+                OrgApiConsentChallenge.objects.filter(pk=row.pk).update(
+                    created_at=self.now - timedelta(days=1)
+                )
+                OrgApiConsentOriginBudget.objects.update(last_sent_at=None)
+                self.assertTrue(consent_is_valid(self.connection, "mmr_push"))
+                self.assertTrue(consent_is_valid(other, "mmr_push"))
+        request_consent(
+            other, ["mmr_push"], other_actor, config_version=1, is_renewal=True
+        )

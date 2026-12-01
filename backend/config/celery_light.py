@@ -82,7 +82,8 @@ _beat_schedule = {
         "schedule": 1800.0,
     },
     # Org API connection syncs: claim due pulls, tests and deliveries, and
-    # purge run history past its 90-day retention. Keep both files in step.
+    # purge run history past its 90-day retention, and queue consent renewals.
+    # Keep both files in step.
     "org-api-sync-sweep": {
         "task": "config.tasks_org_api_sync.org_api_sync_sweep",
         "schedule": 60.0,
@@ -90,6 +91,10 @@ _beat_schedule = {
     "org-api-sync-cleanup-daily": {
         "task": "config.tasks_org_api_sync.org_api_sync_cleanup",
         "schedule": crontab(hour=3, minute=30),
+    },
+    "org-api-consent-renewal-daily": {
+        "task": "config.tasks_org_api_sync.org_api_consent_renewal",
+        "schedule": crontab(hour=4, minute=45),
     },
 }
 
