@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from draft.models import HeroDraft
-from events.overrides import REASON_MAX_LENGTH
+from events.signups.overrides import REASON_MAX_LENGTH
 from lobby.models import GameLobby
 from telemetry.logging import get_logger
 from tournament.broadcast import bracket_changed_on_commit, tournament_changed_on_commit
@@ -33,6 +33,7 @@ from tournament.services.bracket_placement import (
 from tournament.services.bracket_version import bracket_version
 from tournament.services.team_audit import log_snapshot_fields, write_team_log
 from tournament.services.team_management import live_conflicts, roster_conflict_body
+from tournament.services.team_state_recording import team_state_change
 
 log = get_logger(__name__)
 
@@ -752,7 +753,7 @@ def set_team_placement(request: Request, tournament_id: int, team_id: int) -> Re
                 roster_conflict_body(team, conflicts),
                 status=status.HTTP_409_CONFLICT,
             )
-    with transaction.atomic():
+    with team_state_change([team.pk], actor_id=request.user.pk, reason=reason):
         team.placement = placement
         team.save()
         if placement != previous_placement:

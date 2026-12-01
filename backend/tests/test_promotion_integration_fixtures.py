@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 from django.conf import settings
+from django.db.models import Q
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory
 
@@ -21,6 +22,7 @@ from tests.populate.org_features import (
     populate_org_features_data,
     reset_org_features_data,
 )
+from tests.populate.promotion_audiences import OUTSIDER_PK as AUDIENCE_OUTSIDER_PK
 from tests.test_org_features import reset_org_features
 
 
@@ -113,7 +115,9 @@ class PromotionIntegrationFixtureTests(TestCase):
             # Seeding audiences adds its own linked accounts; receipts add none.
             self.assertEqual(
                 CustomUser.objects.count() - before_users,
-                CustomUser.objects.filter(username__startswith="audience_").count(),
+                CustomUser.objects.filter(
+                    Q(username__startswith="audience_") | Q(pk=AUDIENCE_OUTSIDER_PK)
+                ).count(),
             )
 
             recent = self._rows(event, CandidateSource.RECENT)

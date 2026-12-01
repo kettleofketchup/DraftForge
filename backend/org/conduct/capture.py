@@ -2,8 +2,8 @@ from datetime import datetime, timedelta
 
 from django.db import transaction
 
-from events.capacity import lock_event
 from events.models import EventSignup
+from events.signups.capacity import lock_event
 from org.conduct.constants import (
     PRE_CLOSE_STATES,
     Outcome,

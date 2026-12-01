@@ -13,11 +13,9 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone as tz
 
 from app.models import CustomUser
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from events.constants import EventState, SignupAction, VoicePresenceSource
-from events.ledger import SignupActor, snapshot
-from events.line import waitlist_rank
 from events.models import (
     Event,
     EventSignup,
@@ -39,7 +37,9 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
 )
 from events.ready_check_core import ACCEPTING_PHASES
-from events.services import _record_leaf
+from events.signups.ledger import SignupActor, snapshot
+from events.signups.line import waitlist_rank
+from events.signups.recording import _record_leaf
 from telemetry.logging import get_logger
 
 __all__ = [

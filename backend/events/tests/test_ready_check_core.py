@@ -14,7 +14,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import (
     Event,
     EventSignup,
@@ -39,8 +38,10 @@ from events.ready_check_core import (
     ready_check_population,
     ready_check_promotion_status,
 )
-from events.services import create_tournament_for_event
+from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
+from events.tests.test_signups_layout import top_level_imports
+from events.tournament_sync import create_tournament_for_event
 from tournament.models import Tournament
 
 
@@ -460,5 +461,35 @@ class CoreImportTests(EventTestCase):
                 modules.update(f"{node.module}.{alias.name}" for alias in node.names)
             elif isinstance(node, ast.Import):
                 modules.update(alias.name for alias in node.names)
-        for forbidden in ("events.services", "events.ready_check"):
-            self.assertNotIn(forbidden, modules)
+        base = Path(ready_check_core.__file__).parent
+        forbidden = {"events.ready_check"}
+        for file in base.rglob("*.py"):
+            if {"tests", "migrations"} & set(file.relative_to(base).parts):
+                continue
+            if "events.ready_check_core" in top_level_imports(file):
+                parts = file.relative_to(base.parent).with_suffix("").parts
+                if parts[-1] == "__init__":
+                    parts = parts[:-1]
+                forbidden.add(".".join(parts))
+        self.assertTrue(forbidden)
+        self.assertTrue(
+            {
+                "events.signups.lifecycle",
+                "events.signups.waitlist",
+                "events.signups.reinstate",
+                "events.signups.void",
+                "events.tournament_sync",
+                "events.event_lifecycle",
+                "events.ready_check",
+            }
+            <= forbidden,
+            forbidden,
+        )
+        for dependency in modules:
+            with self.subTest(dependency=dependency):
+                self.assertFalse(
+                    any(
+                        dependency == module or dependency.startswith(f"{module}.")
+                        for module in forbidden
+                    )
+                )

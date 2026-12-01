@@ -166,7 +166,6 @@ export function BracketToolbar({
         />
       )}
 
-      {/* Desktop: Save button */}
       {hasMatches && (
         <SubmitButton
           onClick={handleSave}
@@ -181,12 +180,11 @@ export function BracketToolbar({
         </SubmitButton>
       )}
 
-      {/* Desktop: Auto-Assign Matches */}
       {hasMatches && (
         <SecondaryButton
           {...autoAssignOpener()}
           onClick={() => setShowAutoAssign(true)}
-          className="hidden sm:inline-flex min-h-11"
+          className="hidden sm:inline-flex"
           data-testid="auto-assign-btn"
         >
           <Wand2 className="h-4 w-4 mr-1" />
@@ -194,7 +192,6 @@ export function BracketToolbar({
         </SecondaryButton>
       )}
 
-      {/* Desktop: Reset button */}
       {hasMatches && (
         <DestructiveButton
           {...resetOpener()}
@@ -214,12 +211,10 @@ export function BracketToolbar({
         onAssignComplete={handleAutoAssignComplete}
       />
 
-      {/* Team count indicator */}
       <span className="ml-auto text-sm text-muted-foreground">
         {teams.length} teams
       </span>
 
-      {/* Generate confirmation dialog */}
       <ConfirmDialog
         open={showGenerateConfirm}
         onOpenChange={setShowGenerateConfirm}
@@ -231,7 +226,6 @@ export function BracketToolbar({
         confirmTestId="regenerateBracketConfirmButton"
       />
 
-      {/* Reset confirmation dialog */}
       <ConfirmDialog
         open={showResetConfirm}
         onOpenChange={setShowResetConfirm}

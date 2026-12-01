@@ -17,6 +17,7 @@ services:
       - ./frontend/vitest.setup.ts:/app/vitest.setup.ts
       - ./frontend/react-router.config.ts:/app/react-router.config.ts
       - ./frontend/tsconfig.json:/app/tsconfig.json
+      - frontend-build:/run/df
 
   backend:
     # CI runs the backend as 1000:1000 to match the chmod the workflow applies

@@ -25,10 +25,11 @@ export interface AddDiscordBotButtonProps extends Omit<
 const AddDiscordBotButton = React.forwardRef<
   HTMLButtonElement,
   AddDiscordBotButtonProps
->(({ compact, tooltip, className, ...props }, ref) => {
+>(({ compact, tooltip, className, touch = true, ...props }, ref) => {
   const button = (
     <Button
       ref={ref}
+      touch={touch}
       variant="outline"
       className={cn(
         'border-discord/50 text-discord hover:bg-discord/10 hover:text-foreground',

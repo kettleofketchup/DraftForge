@@ -4,8 +4,8 @@ from unittest.mock import patch
 from rest_framework.test import APIRequestFactory
 
 from events.constants import SignupAction, SignupStatus
+from events.event_lifecycle import teardown_event
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import teardown_event
 from events.tests.base import EventTestCase
 from tests.populate.signup_records import (
     populate_signup_records_data,
@@ -17,7 +17,7 @@ from tests.test_signup_records import reset_signup_records, signup_records_data
 class SignupRecordsPopulateTest(EventTestCase):
     def setUp(self) -> None:
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = patch(target)

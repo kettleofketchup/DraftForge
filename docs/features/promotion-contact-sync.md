@@ -271,7 +271,17 @@ tick.
 - An imported contact has no undo. **Message** and **Mark as sent** are disabled for that
   player, with the reason in their tooltip, and the backend refuses a send with
   `409 contact_already_recorded`.
-- **Hide messaged** hides players with either a local send or an external contact.
+- **Hide messaged** is off by default, so eligible members with a local send or an
+  external contact remain visible. Turning it on hides both kinds of contact; it does
+  not change the imported-contact action restrictions above. **Hide signed up** is
+  also off by default.
+- The default audience is **All org members**, limited to memberships of the selected
+  organization with no activity or membership-age cutoff. Search and MMR bounds are
+  optional and start blank. **Reset filters** restores that audience, clears search
+  and both MMR bounds, and turns both hide switches off. Linked-Discord, sender and
+  declined-player exclusions still apply. The optional Recent, Active and New on
+  Discord shortcuts keep their existing audiences rather than becoming membership-only.
+  See [Sending a message](organization-locked-features.md#sending-a-message) for details.
 - A local send and an external contact show side by side. Undoing the local send leaves the
   external tick.
 - With the integration configured, the list shows *History may be incomplete* (the

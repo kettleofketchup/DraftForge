@@ -387,7 +387,6 @@ function ConnectionEditor({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 onClick={reapply}
                 disabled={
                   !latest ||
@@ -401,7 +400,6 @@ function ConnectionEditor({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 onClick={reload}
                 disabled={!latest}
                 data-testid="api-connection-reload"

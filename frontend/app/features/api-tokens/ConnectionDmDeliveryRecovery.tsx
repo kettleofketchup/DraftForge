@@ -197,7 +197,6 @@ export function ConnectionDmDeliveryRecovery({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={!counts.paused || resume.isPending}
                 onClick={() => void act(false)}
                 data-testid="api-connection-dm-resume"
@@ -208,7 +207,6 @@ export function ConnectionDmDeliveryRecovery({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={resume.isPending}
                   onClick={() => setConfirm(true)}
                   data-testid="api-connection-dm-rebind"
@@ -227,7 +225,6 @@ export function ConnectionDmDeliveryRecovery({
             <SecondaryButton
               type="button"
               size="sm"
-              className="min-h-11 sm:min-h-8"
               disabled={cursors.length === 1 || deliveries.isFetching}
               onClick={() => setCursors((pages) => pages.slice(0, -1))}
               data-testid="api-connection-dm-previous"
@@ -240,7 +237,6 @@ export function ConnectionDmDeliveryRecovery({
             <SecondaryButton
               type="button"
               size="sm"
-              className="min-h-11 sm:min-h-8"
               disabled={!deliveries.data?.next_cursor || deliveries.isFetching}
               onClick={() => {
                 const next = deliveries.data?.next_cursor;

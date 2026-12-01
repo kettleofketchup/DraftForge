@@ -82,9 +82,9 @@ R5_DM_MODULES: frozenset[str] = frozenset(
 # Files that read DiscordMessageLog / signup-post ids, never DM ids. Add an
 # entry only for non-DM ids, with the reason; fix every other R5 hit in code.
 R5_NON_DM_FILES: dict[str, str] = {
-    "events/tasks.py": "DiscordMessageLog ids of event announcement posts and scheduled events, not DMs",
+    "events/tasks/__init__.py": "DiscordMessageLog ids of event announcement posts and scheduled events, not DMs",
     "discordbot/internal_signup_views.py": "reaction payload ids of guild signup posts, not DMs",
-    "app/views/internal.py": "DiscordMessageLog listing of channel posts, not DMs",
+    "discordbot/internal_message_log_views.py": "DiscordMessageLog listing of channel posts, not DMs",
     "scripts/cleanup_discord_spam.py": "DiscordMessageLog channel posts being deleted, not DMs",
     "discordbot/test_utils.py": "DiscordMessageLog channel posts on the test stack, not DMs",
     "scripts/test_forum_thread.py": "DiscordMessageLog forum-thread post, not a DM",
@@ -373,7 +373,7 @@ def _flags(source: str, path: str = "discordbot/bad.py") -> set[str]:
 class RuleSelfTests(SimpleTestCase):
     def test_rule_R1_flags_url(self) -> None:
         source = "URL = 'https://discord.com/api/v10/users/@me/channels'\n"
-        self.assertIn("R1", _flags(source, "events/tasks.py"))
+        self.assertIn("R1", _flags(source, "events/tasks/__init__.py"))
         self.assertNotIn("R1", _flags(source, DM_MODULE))
 
     def test_rule_R2_flags_helpers(self) -> None:
@@ -384,7 +384,7 @@ class RuleSelfTests(SimpleTestCase):
             "from discordbot.dm import _open_dm_channel\n",
         ):
             with self.subTest(source=source):
-                self.assertIn("R2", _flags(source, "events/tasks.py"))
+                self.assertIn("R2", _flags(source, "events/tasks/__init__.py"))
         self.assertNotIn("R2", _flags("_open_dm_channel('1')\n", DM_MODULE))
         self.assertIn("R2", _flags("sync_send_dm('1')\n", DM_MODULE))
 
@@ -426,7 +426,10 @@ class RuleSelfTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertNotIn("R4", _flags(source))
         self.assertNotIn(
-            "R4", _flags("async def f(c):\n    await c.send('x')\n", "events/tasks.py")
+            "R4",
+            _flags(
+                "async def f(c):\n    await c.send('x')\n", "events/tasks/__init__.py"
+            ),
         )
         self.assertNotIn(
             "R4", _flags("async def f(c):\n    await c.send('x')\n", GATEWAY_DM_MODULE)
@@ -462,7 +465,7 @@ class RuleSelfTests(SimpleTestCase):
             "    return DiscordMessageLog.objects.get(pk=pk).discord_message_id\n"
         )
         self.assertIn("R5", _flags(source, "events/unlisted.py"))
-        self.assertNotIn("R5", _flags(source, "events/tasks.py"))
+        self.assertNotIn("R5", _flags(source, "events/tasks/__init__.py"))
 
     def test_r5_non_dm_entries_have_reasons(self) -> None:
         for path, reason in R5_NON_DM_FILES.items():
@@ -505,7 +508,7 @@ class RuleSelfTests(SimpleTestCase):
             "from discordbot.dm import DMRequest, send_dm\n"
             "def f(req):\n    return send_dm(req)\n"
         )
-        self.assertEqual(check_source("events/tasks.py", source), [])
+        self.assertEqual(check_source("events/tasks/__init__.py", source), [])
 
 
 class RepoGuardTests(SimpleTestCase):
@@ -515,6 +518,8 @@ class RepoGuardTests(SimpleTestCase):
         self.assertIn("discordbot/test_utils.py", files)
         self.assertIn("tests/test_events_discord.py", files)
         self.assertIn(DM_MODULE, files)
+        self.assertIn("events/tasks/__init__.py", files)
+        self.assertIn("events/tasks/logging.py", files)
         self.assertNotIn("discordbot/tests/test_dm_choke_point.py", files)
         self.assertNotIn("opsnotices/tests/test_discord_guard.py", files)
         self.assertFalse(any("/migrations/" in f for f in files))

@@ -210,7 +210,6 @@ export function makeApiConnectionColumns({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 onClick={(e) => {
                   e.stopPropagation();
                   onManage(row.original);

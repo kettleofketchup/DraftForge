@@ -51,7 +51,6 @@ export function SignupHistoryButton({
       <TooltipTrigger asChild>
         <SecondaryButton
           size="sm"
-          className="min-h-11 sm:min-h-8"
           aria-label={`View history for ${DisplayName(user)}`}
           data-testid={`signup-history-btn-user-${user.user_id}`}
           onClick={onClick}

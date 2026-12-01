@@ -4,8 +4,8 @@ from events.constants import (
     SignupMeans,
     VoicePresenceSource,
 )
-from events.ledger import SignupActor, record_signup_change
 from events.models import EventSignup, EventVoicePresence
+from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
 
 

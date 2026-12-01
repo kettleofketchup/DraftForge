@@ -47,7 +47,7 @@ Examples:
 - Sizing classes on icons inside a brand button wrapper (the wrapper handles it).
 - Missing `aria-hidden` on a decorative icon next to existing labeled text.
 - Comment narrating WHAT a className does (the className already does that).
-- Inconsistent button size choice (`size="sm"` where `size="default"` would match neighbors).
+- Inconsistent button size choice (`size="sm"` where `size="default"` would match neighbors). A class or inline height override is `block`.
 
 ## Output Format
 

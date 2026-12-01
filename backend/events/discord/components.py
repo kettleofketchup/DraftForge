@@ -4,7 +4,7 @@ Discord message component builders (buttons, action rows).
 
 from typing import TYPE_CHECKING, Any
 
-from events.admission import decline_offered, self_serve_offered
+from events.signups.admission import decline_offered, self_serve_offered
 
 if TYPE_CHECKING:
     from events.models import Event

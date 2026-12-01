@@ -17,3 +17,11 @@ def starts_in_future(scheduled_at: str | datetime, now: datetime | None = None) 
         return scheduled_at > (now or datetime.now(tz.utc))
     except (TypeError, ValueError):
         return False
+
+
+def _pk_or_none(pk: str | None) -> int | None:
+    """The URL pk as an int; the router accepts any non-slash text."""
+    try:
+        return int(pk) if pk is not None else None
+    except ValueError:
+        return None
