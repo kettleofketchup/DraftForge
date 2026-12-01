@@ -81,7 +81,8 @@ STAFF_PUT_OPEN_QUERIES = 22
 # delete and to the promotion release.
 # DSM role-sync cleanup adds five queries to Discord merges and three to claim merges, deletes and promotion release.
 MERGE_DISCORD_QUERIES = 274
-MERGE_CLAIM_QUERIES = 253
+# Persisted identity comparison adds one query to claim merges.
+MERGE_CLAIM_QUERIES = 254
 DELETE_API_QUERIES = 150
 DELETE_ADMIN_QUERIES = 206
 DELETE_ADMIN_CONFIRM_QUERIES = 58

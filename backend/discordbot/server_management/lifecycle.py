@@ -11,6 +11,7 @@ from discordbot.models_server_management import (
     DiscordRoleRevocation,
     DiscordServerManagement,
 )
+from discordbot.server_management.hooks import enqueue_revocations_on_commit
 from org.models import OrgLog
 from telemetry.logging import get_logger
 
@@ -33,6 +34,7 @@ _SWITCHED_CHANNEL_STATES = (
 _OPEN_REVOCATION_STATES = (
     DiscordRoleRevocation.State.PENDING,
     DiscordRoleRevocation.State.BLOCKED,
+    DiscordRoleRevocation.State.BOT_MISSING,
 )
 _SWITCH_ACTIONS: dict[SwitchReason, str] = {
     "guild_switch": "discord_management_guild_switch",
@@ -95,7 +97,10 @@ def enqueue_role_revocation(
     reason: DiscordRoleRevocation.Reason,
 ) -> DiscordRoleRevocation | None:
     with transaction.atomic():
-        return _revoke(_lock(management), which, reason)
+        revocation = _revoke(_lock(management), which, reason)
+        if revocation is not None:
+            enqueue_revocations_on_commit([revocation.pk])
+        return revocation
 
 
 def switch_management_guild(
@@ -146,6 +151,7 @@ def switch_management_guild(
                 "revocation_ids": revocation_ids,
             },
         )
+        enqueue_revocations_on_commit(revocation_ids)
     management.refresh_from_db()
     log.info(
         "dsm_guild_switched",
@@ -191,6 +197,7 @@ def revoke_for_org_deletion(org_id: int) -> list[int]:
             is not None
         ]
         channels_due = _move_channels_due(row)
+        enqueue_revocations_on_commit(r.pk for r in revocations)
     log.info(
         "dsm_org_deletion_revoked",
         system="discord",

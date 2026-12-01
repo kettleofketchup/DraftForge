@@ -2216,7 +2216,7 @@ They are not public organization-settings APIs.
 | POST | `orgs/{org_id}/sync-result/` | Store a validated result under the matching lease; report whether a newer generation requires requeue. |
 | DELETE | `orgs/{org_id}/pending/` | Clear the roster-change debounce marker before processing. |
 | GET | `revocations/{id}/` | Fetch a durable old-guild role revocation plan. |
-| POST | `revocations/{id}/lease/` | Acquire the org lease, or a detached guild/role lease after org deletion. |
+| POST | `revocations/{id}/lease/` | Acquire the original organization lease, even after org deletion; only revocations without an org ID use a guild/role lease. |
 | DELETE | `revocations/{id}/lease/{lease_id}/` | Release the matching revocation lease. |
 | POST | `revocations/{id}/result/` | Record the result; `done` requires a fresh zero-holder count. |
 
@@ -2227,6 +2227,11 @@ active and their current Discord ID matches a Discord OAuth account link.
 Organization owner and admins receive the admin role; staff receive the staff
 role only when not also admins. Unlinked, unverified and absent users are
 reported rather than assigned roles.
+
+A revocation waits while a sync for the same org holds its lease, so deleting an
+org cannot let revocation finish while an older sync is still writing. Bot-missing
+revocations stay retryable: beat retries them after 30 minutes, then backs off
+exponentially to a 12-hour cap. Any later non-missing result clears the backoff.
 
 The 30-minute beat task fans out sync and revocation work. Roster changes enqueue
 a debounced sync after commit; generation checks stop stale writes between batches.

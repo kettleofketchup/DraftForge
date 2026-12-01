@@ -1,3 +1,4 @@
+from datetime import timedelta
 from uuid import uuid4
 
 from django.core.cache import cache
@@ -35,7 +36,7 @@ from discordbot.server_management.internal_schemas import (
 )
 from discordbot.services.channels import invalidate_guild_channels
 from discordbot.services.roles import invalidate_guild_roles
-from org.models import Organization, OrgLog
+from org.models import OrgLog
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -45,10 +46,7 @@ SyncState = DiscordServerManagement.SyncState
 
 
 def revocation_lease_key(revocation: DiscordRoleRevocation) -> str:
-    if (
-        revocation.org_id is not None
-        and Organization.objects.nocache().filter(pk=revocation.org_id).exists()
-    ):
+    if revocation.org_id is not None:
         return org_lease_key(revocation.org_id)
     return f"dsm_lease:rev:{revocation.guild_id}:{revocation.role_id}"
 
@@ -297,6 +295,12 @@ def revocation_result(request: Request, revocation_id: int) -> Response:
         revocation.state = body.state
         revocation.attempts += 1
         revocation.last_error = body.error or {}
+        revocation.retry_after = (
+            timezone.now()
+            + timedelta(minutes=30 * min(2 ** min(revocation.attempts - 1, 5), 24))
+            if body.state == DiscordRoleRevocation.State.BOT_MISSING
+            else None
+        )
         if body.state == DiscordRoleRevocation.State.DONE:
             revocation.finished_at = timezone.now()
         revocation.save()

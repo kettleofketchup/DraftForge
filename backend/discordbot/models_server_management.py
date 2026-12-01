@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
@@ -63,8 +65,8 @@ class DiscordServerManagement(models.Model):
         blank=True,
         related_name="+",
     )
-    admin_role_id = _snowflake(null=True, blank=True)
-    staff_role_id = _snowflake(null=True, blank=True)
+    admin_role_id = _snowflake(null=True, blank=True, unique=True)
+    staff_role_id = _snowflake(null=True, blank=True, unique=True)
     admin_role_missing = models.BooleanField(default=False)
     staff_role_missing = models.BooleanField(default=False)
     admin_role_name = models.CharField(max_length=100, default="DF Admin")
@@ -106,6 +108,44 @@ class DiscordServerManagement(models.Model):
     class Meta:
         verbose_name = "Discord Server Management"
         verbose_name_plural = "Discord Server Management"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(admin_role_id__isnull=True)
+                | Q(staff_role_id__isnull=True)
+                | ~Q(admin_role_id=models.F("staff_role_id")),
+                name="dsm_distinct_role_slots",
+            ),
+        ]
+
+    def role_binding_conflicts(self) -> bool:
+        role_ids = {r for r in (self.admin_role_id, self.staff_role_id) if r}
+        if not role_ids:
+            return False
+        if self.admin_role_id == self.staff_role_id:
+            return True
+        return (
+            type(self)
+            .objects.exclude(pk=self.pk)
+            .filter(Q(admin_role_id__in=role_ids) | Q(staff_role_id__in=role_ids))
+            .exists()
+        )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        cross_slot = Q(pk__in=[])
+        if self.admin_role_id:
+            cross_slot |= Q(staff_role_id=self.admin_role_id)
+        if self.staff_role_id:
+            cross_slot |= Q(admin_role_id=self.staff_role_id)
+        if (self.admin_role_id or self.staff_role_id) and (
+            type(self).objects.exclude(pk=self.pk).filter(cross_slot).exists()
+        ):
+            raise ValidationError("Discord role is already bound to a management slot.")
+        super().save(*args, **kwargs)
+
+    def clean(self) -> None:
+        super().clean()
+        if self.role_binding_conflicts():
+            raise ValidationError("Discord role is already bound to a management slot.")
 
     def __str__(self) -> str:
         return f"Server management for org {self.organization_id} ({self.state})"
@@ -309,6 +349,7 @@ class DiscordRoleRevocation(models.Model):
     last_error = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    retry_after = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Discord Role Revocation"

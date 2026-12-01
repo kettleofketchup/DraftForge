@@ -279,3 +279,42 @@ class ManagementStatePayloadTests(TestCase):
         }
         self.assertEqual(after[org.pk], "enabled")
         self.assertEqual(after[missing.pk], "disabled")
+
+
+@override_settings(CACHES=LOCMEM)
+class RefreshBaselineTriggerTests(ManagementSyncTriggerTests):
+    def test_discord_id_change_back_after_refresh_enqueues(self) -> None:
+        self.org.staff.add(self.member)
+        original = self.member.discordId
+        user = CustomUser.objects.get(pk=self.member.pk)
+        CustomUser.objects.filter(pk=user.pk).update(discordId="500000000000000064")
+        user.refresh_from_db()
+        self._clear_pending()
+        with mock.patch(APPLY) as apply_async:
+            with self.captureOnCommitCallbacks(execute=True):
+                user.discordId = original
+                user.save(update_fields=["discordId"])
+        self._assert_enqueued(apply_async)
+
+    def test_owner_change_back_after_refresh_enqueues(self) -> None:
+        org = Organization.objects.get(pk=self.org.pk)
+        Organization.objects.filter(pk=org.pk).update(owner=self.admin)
+        org.refresh_from_db()
+        self._clear_pending()
+        with mock.patch(APPLY) as apply_async:
+            with self.captureOnCommitCallbacks(execute=True):
+                org.owner = self.owner
+                org.save(update_fields=["owner"])
+        self._assert_enqueued(apply_async)
+
+    def test_active_change_back_after_refresh_enqueues(self) -> None:
+        self.org.staff.add(self.member)
+        user = CustomUser.objects.get(pk=self.member.pk)
+        CustomUser.objects.filter(pk=user.pk).update(is_active=False)
+        user.refresh_from_db()
+        self._clear_pending()
+        with mock.patch(APPLY) as apply_async:
+            with self.captureOnCommitCallbacks(execute=True):
+                user.is_active = True
+                user.save(update_fields=["is_active"])
+        self._assert_enqueued(apply_async)

@@ -202,6 +202,34 @@ def _can_add(
     return not blockers
 
 
+def _unwanted_adopted_holders(
+    run: _OrgSync,
+    roles: dict[Slot, str | None],
+    origins: dict[Slot, str | None],
+    known: set[str],
+) -> set[str]:
+    adopted = {
+        slot: role_id
+        for slot, role_id in roles.items()
+        if role_id and origins[slot] == "adopted" and role_id not in known
+    }
+    if not adopted:
+        return set()
+    desired: dict[Slot, set[str]] = {
+        "admin": set(run.plan.desired_admin),
+        "staff": set(run.plan.desired_staff) - set(run.plan.desired_admin),
+    }
+    fresh = run.api.list_members(run.plan.guild_id or "")
+    unsafe: set[str] = set()
+    for slot, role_id in adopted.items():
+        if isinstance(fresh, Err) or _holders(fresh.value, role_id) - desired[slot]:
+            unsafe.add(role_id)
+            run.blockers.append(
+                {"code": "holder_removal_failed", "role_id": role_id, "slot": slot}
+            )
+    return unsafe
+
+
 def _failed_result(
     plan: SyncPlan, lease_id: str, started: datetime, reason: str, trigger: str
 ) -> SyncResult:
@@ -265,6 +293,7 @@ def _sync_under_lease(
     holders = {slot: _holders(read.members, roles[slot]) for slot in _SLOTS}
     slot_of = {role_id: slot for slot, role_id in roles.items() if role_id}
 
+    unsafe_roles: set[str] = set()
     for u, r in diff.remove:
         if run.write(
             f"member:{u}",
@@ -272,6 +301,14 @@ def _sync_under_lease(
         ):
             run.counts["removed"] += 1
             holders[slot_of[r]].discard(u)
+        else:
+            unsafe_roles.add(r)
+            run.blockers.append(
+                {"code": "holder_removal_failed", "role_id": r, "slot": slot_of[r]}
+            )
+
+    if enabled:
+        unsafe_roles |= _unwanted_adopted_holders(run, roles, origins, unsafe_roles)
 
     channels_by_id = {
         str(c["id"]): c
@@ -294,6 +331,7 @@ def _sync_under_lease(
             for slot, role_id in roles.items()
             if role_id
         }
+        role_bits = {r: bits for r, bits in role_bits.items() if r not in unsafe_roles}
         writes, issues = reconcile.plan_overwrites(
             read.bot_ctx, present_active, channels_by_id, role_bits
         )
@@ -316,7 +354,7 @@ def _sync_under_lease(
                 failed_channels.setdefault(w.channel_id, []).append(w.role_id)
 
         strays = reconcile.plan_stray_overwrites(
-            read.channels, managed, excluded, set(role_bits)
+            read.channels, managed, excluded, set(slot_of)
         )
         for c, r in strays:
             if run.write(
@@ -331,6 +369,8 @@ def _sync_under_lease(
 
         scope = managed | excluded
         for u, r in diff.add:
+            if r in unsafe_roles:
+                continue
             outside = set(reconcile.outside_overwrites(r, read.channels, scope))
             if outside & {c for c, role in remaining_strays if role == r}:
                 if not any(

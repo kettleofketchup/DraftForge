@@ -122,7 +122,14 @@ class FakeApi:
 
     def _write(self, key: str, *args: str) -> Any:
         self.writes.append((key, *args))
-        return self.errors.get(f"{key}:{args[-1]}") or self.errors.get(key) or Ok(None)
+        result = (
+            self.errors.get(f"{key}:{args[-1]}") or self.errors.get(key) or Ok(None)
+        )
+        if key == "remove_member_role" and isinstance(result, Ok):
+            for member in self.members:
+                if member["user"]["id"] == args[-1]:
+                    member["roles"] = [r for r in member["roles"] if r != args[1]]
+        return result
 
     def edit_role(self, g: str, r: str, *, reason: str, **fields: Any) -> Any:
         self.writes.append(("edit_role", g, r, str(fields)))
@@ -213,6 +220,58 @@ class OrgSyncTaskTests(SimpleTestCase):
         self.assertEqual(result.holders_remaining.admin, 1)
         self.assertEqual(result.categories[0].state, "applied")
         client.release_lease.assert_called_once_with(1, "lease-1")
+
+    def test_failed_adopted_holder_removal_blocks_only_that_roles_grants(
+        self,
+    ) -> None:
+        self.api.members.append(_member(U3, STAFF_ROLE))
+        for code in (
+            DiscordWriteError.missing_permissions,
+            DiscordWriteError.rate_limited,
+            DiscordWriteError.http_error,
+        ):
+            with self.subTest(code=code):
+                self.api.writes.clear()
+                self.api.errors = {f"remove_member_role:{U3}": Err(code)}
+                result, _ = self._run()
+                staff_puts = [
+                    w
+                    for w in self.api.writes
+                    if w[0] == "put_role_overwrite" and w[1] == STAFF_ROLE
+                ]
+                admin_puts = [
+                    w
+                    for w in self.api.writes
+                    if w[0] == "put_role_overwrite" and w[1] == ADMIN_ROLE
+                ]
+                self.assertEqual(staff_puts, [])
+                self.assertTrue(admin_puts)
+                self.assertIn(
+                    {
+                        "code": "holder_removal_failed",
+                        "role_id": STAFF_ROLE,
+                        "slot": "staff",
+                    },
+                    result.summary["blockers"],
+                )
+                self.assertEqual(result.state, "partial")
+
+    def test_fresh_adopted_holder_snapshot_blocks_unwanted_grants(self) -> None:
+        self.api.member_reads = [[_member(BOT, BOT_ROLE), _member(U3, STAFF_ROLE)]]
+        result, _ = self._run()
+        self.assertEqual(result.state, "partial")
+        self.assertFalse(
+            any(
+                w[0] == "put_role_overwrite" and w[1] == STAFF_ROLE
+                for w in self.api.writes
+            )
+        )
+        self.assertTrue(
+            any(
+                w[0] == "put_role_overwrite" and w[1] == ADMIN_ROLE
+                for w in self.api.writes
+            )
+        )
 
     def test_partial_failure_continues(self) -> None:
         self.api.errors[f"add_member_role:{U1}"] = Err(DiscordWriteError.http_error)

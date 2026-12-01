@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
-from django.db.models.signals import m2m_changed, post_init, post_save, pre_delete
+from django.db.models.signals import m2m_changed, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
 from discordbot.server_management import hooks as discord_management_hooks
@@ -100,16 +100,28 @@ def sync_discord_management_on_staff_change(
     _roster_changed(instance, action, reverse, pk_set, "staff_organizations")
 
 
-@receiver(post_init, sender=settings.AUTH_USER_MODEL, dispatch_uid="org_dsm_user_init")
+@receiver(
+    pre_save, sender=settings.AUTH_USER_MODEL, dispatch_uid="dsm_user_before_save"
+)
 def remember_discord_management_user_fields(
-    sender: type, instance: Any, **kwargs: object
+    sender: type,
+    instance: Any,
+    raw: bool = False,
+    update_fields: frozenset[str] | None = None,
+    **kwargs: object,
 ) -> None:
-    deferred = instance.get_deferred_fields()
-    instance._dsm_initial = {
-        name: getattr(instance, name)
-        for name in _DSM_USER_FIELDS
-        if name not in deferred
-    }
+    instance._dsm_user_changed = False
+    if raw or instance._state.adding:
+        return
+    fields = set(_DSM_USER_FIELDS) - instance.get_deferred_fields()
+    if update_fields is not None:
+        fields &= update_fields
+    if not fields:
+        return
+    previous = sender.objects.nocache().filter(pk=instance.pk).values(*fields).first()
+    instance._dsm_user_changed = previous is not None and any(
+        previous[name] != getattr(instance, name) for name in fields
+    )
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL, dispatch_uid="org_dsm_user_save")
@@ -120,17 +132,9 @@ def sync_discord_management_on_user_change(
     raw: bool = False,
     **kwargs: object,
 ) -> None:
-    initial: dict[str, Any] = getattr(instance, "_dsm_initial", {})
-    current = {
-        name: getattr(instance, name)
-        for name in _DSM_USER_FIELDS
-        if name not in instance.get_deferred_fields()
-    }
-    instance._dsm_initial = current
-    if raw or created:
+    if raw or created or not getattr(instance, "_dsm_user_changed", False):
         return
-    if all(initial.get(name, value) == value for name, value in current.items()):
-        return
+    instance._dsm_user_changed = False
     discord_management_hooks.enqueue_on_commit(
         discord_management_hooks.managed_org_ids_for_user(instance.pk),
         "user_changed",
@@ -149,10 +153,26 @@ def sync_discord_management_on_user_delete(
     )
 
 
-@receiver(post_init, sender="org.Organization", dispatch_uid="dsm_owner_init")
-def remember_owner(sender: type, instance: Organization, **kwargs: object) -> None:
-    if "owner_id" not in instance.get_deferred_fields():
-        instance._dsm_owner_id = instance.owner_id
+@receiver(pre_save, sender="org.Organization", dispatch_uid="dsm_owner_before_save")
+def remember_owner(
+    sender: type,
+    instance: Organization,
+    raw: bool = False,
+    update_fields: frozenset[str] | None = None,
+    **kwargs: object,
+) -> None:
+    instance._dsm_owner_changed = False
+    if raw or instance._state.adding or "owner_id" in instance.get_deferred_fields():
+        return
+    if update_fields is not None and {"owner", "owner_id"}.isdisjoint(update_fields):
+        return
+    previous = (
+        sender.objects.nocache()
+        .filter(pk=instance.pk)
+        .values_list("owner_id", flat=True)
+        .first()
+    )
+    instance._dsm_owner_changed = previous != instance.owner_id
 
 
 @receiver(post_save, sender="org.Organization", dispatch_uid="dsm_owner_save")
@@ -161,16 +181,10 @@ def sync_owner_change(
     instance: Organization,
     created: bool = False,
     raw: bool = False,
-    update_fields: frozenset[str] | None = None,
     **kwargs: object,
 ) -> None:
-    if "owner_id" in instance.get_deferred_fields():
-        return
-    previous = getattr(instance, "_dsm_owner_id", instance.owner_id)
-    if update_fields is not None and {"owner", "owner_id"}.isdisjoint(update_fields):
-        return
-    instance._dsm_owner_id = instance.owner_id
-    if not raw and not created and previous != instance.owner_id:
+    if not raw and not created and getattr(instance, "_dsm_owner_changed", False):
+        instance._dsm_owner_changed = False
         discord_management_hooks.enqueue_on_commit(
             [instance.pk], "ownership_transferred"
         )

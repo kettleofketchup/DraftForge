@@ -190,12 +190,21 @@ commits. While enabled or revoking, admin-team writes require an organization
 roster admin or owner; site-admin status alone cannot add privileged roster members.
 Organization responses include `discord_management_state` for consumers.
 
+A role can be bound to only one management slot across all organizations. The
+database rejects reuse in the same slot or both slots of one org; validation rejects
+cross-slot reuse, and sync plans refuse any conflicting configuration written outside
+model validation. If removing an unwanted holder from a role fails, or a fresh member
+read shows an unwanted holder on an adopted role, that role gets no new members or
+permission-expanding overwrites in that run. Other roles continue.
+
 Changing or clearing the configured server invalidates management verification and
 disables it. A successful base-tier install can switch servers, but management-tier
 upgrades remain locked to the configured server. Only a current roster admin/owner
 can verify management, including when reauthorizing through the base tier.
 
-Switch/reset and organization deletion preserve detached revocation records so old
+Server switches, resets, organization deletion and install-time guild switches
+dispatch their revocation tasks after commit; the beat sweep remains the recovery
+path. Switch/reset and organization deletion preserve detached revocation records so old
 roles can be cleaned up even after the organization disappears. Revocation removes
 holders and overwrites, deletes only roles created by the application, and records
 blocked or incomplete work for retry. A zero-holder count alone does not hide an

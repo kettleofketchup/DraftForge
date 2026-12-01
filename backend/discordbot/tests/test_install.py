@@ -13,7 +13,7 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from discordbot.install_schemas import DiscordBotStatus, DiscordInstallLink
-from discordbot.models import DiscordServerManagement
+from discordbot.models import DiscordRoleRevocation, DiscordServerManagement
 from discordbot.permissions.flags import BIT
 from discordbot.permissions.flags import PermissionFlag as F
 from discordbot.permissions.reader import snapshot_key, token_fingerprint
@@ -439,6 +439,21 @@ class DiscordInstallTierTest(TestCase):
         self.assertEqual(self._query(response)["reason"], ["server_mismatch"])
         self.assertFalse(
             DiscordServerManagement.objects.filter(organization=self.org).exists()
+        )
+
+    def test_base_install_switch_dispatches_revocations_after_commit(self) -> None:
+        self._bound_row()
+        with (
+            _discord(),
+            _exchange(OTHER_GUILD),
+            patch("discordbot.server_management.hooks.publish_task") as publish,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self._callback(self.admin, tier="base", guild_id=OTHER_GUILD, code="c")
+        revocations = list(DiscordRoleRevocation.objects.values_list("pk", flat=True))
+        self.assertEqual(len(revocations), 1)
+        self.assertEqual(
+            [call.args[1] for call in publish.call_args_list], [revocations]
         )
 
     def test_server_management_install_sets_verified_fields(self) -> None:

@@ -1,3 +1,5 @@
+from django.db.models import Q
+from django.utils import timezone
 from social_django.models import UserSocialAuth
 
 from app.models import CustomUser
@@ -23,6 +25,7 @@ PLAN_CATEGORY_STATES = (
 OPEN_REVOCATION_STATES = (
     DiscordRoleRevocation.State.PENDING,
     DiscordRoleRevocation.State.BLOCKED,
+    DiscordRoleRevocation.State.BOT_MISSING,
 )
 
 
@@ -61,6 +64,7 @@ def syncable_org_list() -> OrgList:
     ]
     revocation_ids = list(
         DiscordRoleRevocation.objects.filter(state__in=OPEN_REVOCATION_STATES)
+        .filter(Q(retry_after__isnull=True) | Q(retry_after__lte=timezone.now()))
         .order_by("pk")
         .values_list("pk", flat=True)
     )
@@ -111,7 +115,11 @@ def _resolve_discord_ids(
 
 def build_sync_plan(org_id: int) -> SyncPlan:
     row = management_for(org_id)
-    if row is None or not is_syncable(row, org_server_id(org_id)):
+    if (
+        row is None
+        or not is_syncable(row, org_server_id(org_id))
+        or row.role_binding_conflicts()
+    ):
         return SyncPlan(available=False)
     categories = [
         PlanCategory(

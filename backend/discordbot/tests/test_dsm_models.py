@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
@@ -22,6 +23,7 @@ from discordbot.server_management.constants import (
     mask_to_names,
     names_to_mask,
 )
+from discordbot.server_management.plan import build_sync_plan
 from events.models import Event, EventTeam
 from league.models import League
 from org.models import Organization
@@ -260,3 +262,55 @@ class ServerManagementModelTests(ServerManagementModelFixture, TestCase):
         self.assertEqual(revocation.state, DiscordRoleRevocation.State.PENDING)
         self.assertEqual(revocation.attempts, 0)
         self.assertEqual(revocation.last_error, {})
+
+
+class RoleBindingInvariantTests(TestCase):
+    def setUp(self) -> None:
+        self.first = DiscordServerManagement.objects.create(
+            organization=Organization.objects.create(name="Role Org 1"),
+            guild_id=GUILD,
+            admin_role_id="400000000000000101",
+            staff_role_id="400000000000000102",
+        )
+        self.second_org = Organization.objects.create(name="Role Org 2")
+
+    def test_same_slot_role_cannot_bind_twice(self) -> None:
+        for field, role in (
+            ("admin_role_id", "400000000000000101"),
+            ("staff_role_id", "400000000000000102"),
+        ):
+            with self.subTest(field=field):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    DiscordServerManagement.objects.create(
+                        organization=self.second_org, **{field: role}
+                    )
+
+    def test_one_row_cannot_bind_role_to_both_slots(self) -> None:
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            DiscordServerManagement.objects.create(
+                organization=self.second_org,
+                admin_role_id="400000000000000103",
+                staff_role_id="400000000000000103",
+            )
+
+    def test_cross_slot_conflict_rejected_by_validation_and_plan(self) -> None:
+        second = DiscordServerManagement(
+            organization=self.second_org,
+            state=DiscordServerManagement.State.ENABLED,
+            guild_id=GUILD,
+            verified_at=timezone.now(),
+            staff_role_id=self.first.admin_role_id,
+        )
+        with self.assertRaises(ValidationError):
+            second.full_clean()
+        with self.assertRaises(ValidationError):
+            second.save()
+        second.staff_role_id = None
+        second.save()
+        DiscordServerManagement.objects.filter(pk=second.pk).update(
+            staff_role_id=self.first.admin_role_id
+        )
+        Organization.objects.filter(pk=self.second_org.pk).update(
+            discord_server_id=GUILD
+        )
+        self.assertFalse(build_sync_plan(self.second_org.pk).available)

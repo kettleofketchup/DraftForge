@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -381,11 +381,57 @@ class InternalViewTests(TestCase):
         pending = self._revocation()
         blocked = self._revocation(state=DiscordRoleRevocation.State.BLOCKED)
         self._revocation(state=DiscordRoleRevocation.State.DONE)
-        self._revocation(state=DiscordRoleRevocation.State.BOT_MISSING)
+        missing_due = self._revocation(
+            state=DiscordRoleRevocation.State.BOT_MISSING,
+            retry_after=timezone.now() - timedelta(seconds=1),
+        )
+        self._revocation(
+            state=DiscordRoleRevocation.State.BOT_MISSING,
+            retry_after=timezone.now() + timedelta(hours=1),
+        )
         response = self._call("get", "internal_dsm_orgs")
         listing = OrgList.model_validate(response.json())
         self.assertEqual(listing.org_ids, [self.org.pk, revoking.pk])
-        self.assertEqual(listing.revocation_ids, [pending.pk, blocked.pk])
+        self.assertEqual(
+            listing.revocation_ids, [pending.pk, blocked.pk, missing_due.pk]
+        )
+
+    def test_bot_missing_result_backs_off_then_plan_is_retryable(self) -> None:
+        revocation = self._revocation()
+        expected = (timedelta(minutes=30), timedelta(hours=1), timedelta(hours=2))
+        for delay in expected:
+            lease_id = self._revocation_lease(revocation)
+            before = timezone.now()
+            response = self._call(
+                "post",
+                "internal_dsm_revocation_result",
+                {"lease_id": lease_id, "state": "bot_missing"},
+                revocation_id=revocation.pk,
+            )
+            self.assertEqual(response.status_code, 200)
+            revocation.refresh_from_db()
+            self.assertIsNotNone(revocation.retry_after)
+            assert revocation.retry_after is not None
+            self.assertGreaterEqual(revocation.retry_after, before + delay)
+            self.assertLess(
+                revocation.retry_after, before + delay + timedelta(minutes=1)
+            )
+            cache.delete(org_lease_key(self.org.pk))
+        plan = RevocationPlan.model_validate(
+            self._call(
+                "get", "internal_dsm_revocation", revocation_id=revocation.pk
+            ).json()
+        )
+        self.assertTrue(plan.available)
+        lease_id = self._revocation_lease(revocation)
+        self._call(
+            "post",
+            "internal_dsm_revocation_result",
+            {"lease_id": lease_id, "state": "pending", "holders_remaining": 1},
+            revocation_id=revocation.pk,
+        )
+        revocation.refresh_from_db()
+        self.assertIsNone(revocation.retry_after)
 
     def _revocation(self, **extra: Any) -> DiscordRoleRevocation:
         return DiscordRoleRevocation.objects.create(
@@ -439,9 +485,42 @@ class InternalViewTests(TestCase):
         cache.delete(org_lease_key(self.org.pk))
         self.assertNotEqual(self._revocation_lease(revocation), org_lease)
         self.assertIsNotNone(cache.get(org_lease_key(self.org.pk)))
-        orphan = self._revocation(org_id=999999)
+        orphan = self._revocation(org_id=None)
         self._revocation_lease(orphan)
         self.assertIsNotNone(cache.get(f"dsm_lease:rev:{OTHER_GUILD}:{ADMIN_ROLE}"))
+
+    def test_deleted_org_adopted_revocation_waits_for_running_sync(self) -> None:
+        sync_lease = self._lease()
+        revocation = self._revocation(
+            origin=DiscordRoleRevocation.Origin.ADOPTED, delete_role=False
+        )
+        Organization.objects.filter(pk=self.org.pk).delete()
+        held = self._call(
+            "post", "internal_dsm_revocation_lease", {}, revocation_id=revocation.pk
+        )
+        self.assertEqual(held.status_code, 409)
+        self.assertEqual(cache.get(org_lease_key(revocation.org_id)), sync_lease)
+        late = self._call(
+            "post",
+            "internal_dsm_sync_result",
+            {
+                "lease_id": sync_lease,
+                "generation": 4,
+                "started_at": timezone.now().isoformat(),
+                "finished_at": timezone.now().isoformat(),
+                "state": "ok",
+            },
+            org_id=revocation.org_id,
+        )
+        self.assertEqual(late.status_code, 404)
+        self._call(
+            "delete",
+            "internal_dsm_lease_release",
+            org_id=revocation.org_id,
+            lease_id=sync_lease,
+        )
+        revocation_lease = self._revocation_lease(revocation)
+        self.assertEqual(cache.get(org_lease_key(revocation.org_id)), revocation_lease)
 
     def test_revocation_result_done_bot_missing_blocked_persist(self) -> None:
         for state, holders in (("bot_missing", None), ("blocked", 2), ("done", 0)):

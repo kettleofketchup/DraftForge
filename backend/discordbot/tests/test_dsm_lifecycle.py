@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone
@@ -335,3 +336,43 @@ class LifecycleTests(TestCase):
             ),
             [ADMIN_ROLE],
         )
+
+
+PUBLISH = "discordbot.server_management.hooks.publish_task"
+
+
+class RevocationDispatchTests(LifecycleTests):
+    def _published(self, publish: mock.MagicMock) -> list[int]:
+        return sorted(call.args[1][0] for call in publish.call_args_list)
+
+    def test_switch_and_reset_dispatch_after_commit(self) -> None:
+        with mock.patch(PUBLISH) as publish:
+            with self.captureOnCommitCallbacks(execute=False) as callbacks:
+                ids = switch_management_guild(
+                    self.management, None, reason="reset", actor=self.actor
+                )
+            publish.assert_not_called()
+            for callback in callbacks:
+                callback()
+        self.assertEqual(self._published(publish), sorted(ids))
+        self.assertEqual(len(ids), 2)
+
+    def test_org_delete_dispatches_after_commit(self) -> None:
+        with mock.patch(PUBLISH) as publish:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.org.delete()
+        revocations = DiscordRoleRevocation.objects.filter(
+            reason=DiscordRoleRevocation.Reason.ORG_DELETED
+        ).values_list("pk", flat=True)
+        self.assertEqual(self._published(publish), sorted(revocations))
+
+    def test_server_edit_dispatches_after_commit(self) -> None:
+        with mock.patch(PUBLISH) as publish:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.org.discord_server_id = NEW_GUILD
+                self.org.save(update_fields=["discord_server_id"])
+        revocations = DiscordRoleRevocation.objects.filter(
+            reason=DiscordRoleRevocation.Reason.GUILD_SWITCH
+        ).values_list("pk", flat=True)
+        self.assertEqual(len(revocations), 2)
+        self.assertEqual(self._published(publish), sorted(revocations))
