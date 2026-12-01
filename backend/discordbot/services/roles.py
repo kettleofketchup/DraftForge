@@ -91,7 +91,7 @@ def _get_roles_cached(guild_id: str) -> list[dict[str, Any]]:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_discord_roles(request: Request, pk: int) -> Response:
-    """List mentionable roles for an organization's Discord server.
+    """List non-managed roles except @everyone for an organization's Discord server.
 
     GET /api/discord/organizations/<pk>/roles/
     Query params:

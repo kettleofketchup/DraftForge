@@ -54,7 +54,7 @@ def has_org_admin_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
 
 
 def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
-    """Check for site-admin, org owner, org admin or org staff access.
+    """Check org staff access for site admins, org owners, admins, or staff.
 
     Args:
         user: The user to check

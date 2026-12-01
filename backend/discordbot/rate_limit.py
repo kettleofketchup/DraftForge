@@ -1,8 +1,4 @@
-"""Global Discord REST token bucket, shared by utils and the celery-safe clients.
-
-Keep imports limited to `redis`, `requests`, `time`, `django.conf.settings`,
-`common.redis_keys` and `telemetry.logging`.
-"""
+"""Discord REST token bucket, safe to import in Celery workers."""
 
 import time as _time
 
@@ -20,8 +16,10 @@ class DiscordRateLimitTimeout(requests.RequestException, RuntimeError):
     """No rate-limit token within max_wait; a RequestException so callers treat it as a failed send."""
 
 
-_REDIS_HOST = getattr(settings, "REDIS_HOST", "redis")
-redis_client = _redis.Redis(host=_REDIS_HOST, port=6379, db=2, socket_timeout=2)
+_REDIS_HOST: str = getattr(settings, "REDIS_HOST", "redis")
+redis_client: _redis.Redis = _redis.Redis(
+    host=_REDIS_HOST, port=6379, db=2, socket_timeout=2
+)
 
 _TOKEN_BUCKET_LUA = """
 local key = KEYS[1]
@@ -55,7 +53,9 @@ def rate_limit_key() -> str:
     return namespaced_key(_RATE_LIMIT_KEY)
 
 
-def _acquire_rate_limit_token(max_wait: float = 10.0) -> bool:
+def _acquire_rate_limit_token(
+    max_wait: float = 10.0, *, client: _redis.Redis | None = None
+) -> bool:
     """Acquire a token from the Redis rate limit bucket.
 
     Blocks up to max_wait seconds waiting for a token. Falls back to allowing
@@ -63,12 +63,13 @@ def _acquire_rate_limit_token(max_wait: float = 10.0) -> bool:
 
     Raises DiscordRateLimitTimeout if no token is acquired within max_wait.
     """
+    bucket_client = redis_client if client is None else client
     rate = getattr(settings, "DISCORD_RATE_LIMIT", 40)
     burst = getattr(settings, "DISCORD_RATE_LIMIT_BURST", 40)
     deadline = _time.monotonic() + max_wait
     while True:
         try:
-            result = redis_client.eval(
+            result = bucket_client.eval(
                 _TOKEN_BUCKET_LUA, 1, rate_limit_key(), rate, burst, _time.time()
             )
             if result == 1:

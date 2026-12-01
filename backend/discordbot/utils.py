@@ -14,7 +14,7 @@ from django.conf import settings
 from app import internal_client
 from telemetry.logging import get_logger
 
-from . import channel_routing
+from . import channel_routing, rate_limit
 from .delivery_types import (
     DeliveryFailure,
     FailureCategory,
@@ -36,10 +36,9 @@ from .http_evidence import (
     response_json,
 )
 from .payloads import build_channel_message_payload
-from .rate_limit import (  # noqa: F401
+from .rate_limit import (
     DiscordRateLimitTimeout,
-    _acquire_rate_limit_token,
-    rate_limit_key,
+    rate_limit_key,  # noqa: F401
     redis_client,
 )
 from .services.discord_members import DISCORD_HTTP_TIMEOUT_S
@@ -76,6 +75,10 @@ class MessageDeletedError(Exception):
         super().__init__(
             f"Discord message {self.message_id} in channel {self.channel_id} was deleted"
         )
+
+
+def _acquire_rate_limit_token(max_wait: float = 10.0) -> bool:
+    return rate_limit._acquire_rate_limit_token(max_wait, client=redis_client)
 
 
 def _retry_after_seconds(response: requests.Response) -> float:

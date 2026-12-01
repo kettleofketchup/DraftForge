@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from discordbot.services.channels import invalidate_guild_channels
 from org.models import Organization
 
 GUILD = "424242"
@@ -159,3 +160,27 @@ class ChannelKindTest(TestCase):
         res = self._get(kind="voice")
         self.assertEqual(res.status_code, 403)
         mock_get.assert_not_called()
+
+    @patch("discordbot.services.channels.requests.get")
+    def test_invalidation_clears_every_kind_for_only_target_guild(
+        self, mock_get: MagicMock
+    ) -> None:
+        mock_get.return_value = _resp()
+        for kind in ("text", "voice", "category"):
+            self._get(kind=kind)
+        cache.set("discord_channels_other", [{"id": "other"}])
+        invalidate_guild_channels(GUILD)
+        for key in (
+            f"discord_channels_{GUILD}",
+            f"discord_channels_voice_{GUILD}",
+            f"discord_channels_category_{GUILD}",
+        ):
+            self.assertIsNone(cache.get(key))
+        self.assertEqual(cache.get("discord_channels_other"), [{"id": "other"}])
+
+    @patch("discordbot.services.channels.requests.get")
+    def test_refresh_clears_cached_categories(self, mock_get: MagicMock) -> None:
+        mock_get.return_value = _resp()
+        self._get(kind="category")
+        self._get(kind="text", refresh="true")
+        self.assertIsNone(cache.get(f"discord_channels_category_{GUILD}"))
