@@ -35,8 +35,7 @@ function parseDraft(raw: unknown, draftId?: number): HeroDraft {
     log.error('herodraft_response_contract_defect', { draft_id: draftId });
     const store = useHeroDraftStore.getState();
     if (draftId !== undefined && store._currentDraftId === draftId) {
-      store.revokeAcceptance('invalid_full_state');
-      useHeroDraftStore.setState({ recoveryRequested: true });
+      store.revokeAcceptance('invalid_full_state', { requestRecovery: true });
     }
     throw parsed.error;
   }

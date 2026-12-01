@@ -74,6 +74,19 @@ it('revokes on malformed current full frames and requests recovery without raw d
   expect(store().recoveryRequested).toBe(true);
   expect(store().draft).toBeNull();
 });
+it('publishes revocation and the recovery request in one store update', () => {
+  initial();
+  const observed: Array<[string, boolean]> = [];
+  const unsub = useHeroDraftStore.subscribe((s) =>
+    observed.push([s.compatibility.status, s.recoveryRequested]),
+  );
+  store().acceptDraftState({
+    ...fixture,
+    draft_config: { ...fixture.draft_config, game_type: 2 },
+  });
+  unsub();
+  expect(observed).toEqual([['unsupported', true]]);
+});
 it('quarantines invalid event state atomically and never replays its hero event on recovery', () => {
   initial();
   const observed: unknown[] = [];

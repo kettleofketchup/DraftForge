@@ -47,7 +47,7 @@ import { useHeroDraftStore } from '~/store/heroDraftStore';
 const original = useHeroDraftStore.getState();
 const store = () => useHeroDraftStore.getState();
 
-function renderConnected(embedded = false): void {
+function renderConnected(embedded = false, withActivityHeader = false): void {
   render(
     <MemoryRouter>
       <TooltipProvider>
@@ -56,6 +56,11 @@ function renderConnected(embedded = false): void {
             draftId={fixture.id}
             open
             embedded={embedded}
+            activityHeader={
+              withActivityHeader ? (
+                <div data-testid="activity-header-stub" />
+              ) : undefined
+            }
             onClose={() => {}}
           />
         </SharedPopoverProvider>
@@ -129,6 +134,37 @@ describe('HeroDraftModal shell recovery controls', () => {
     });
     expect(screen.getByTestId('herodraft-kicked-recover-btn')).toBeTruthy();
     expect(screen.queryByTestId('herodraft-kicked-close-btn')).toBeNull();
+  });
+
+  it('keeps Activity kick and reconnect overlays inside the content region below the header', () => {
+    renderConnected(true, true);
+    const header = screen.getByTestId('activity-header-stub');
+    const region = screen.getByTestId('herodraft-shell-region');
+    const modal = screen.getByTestId('herodraft-modal');
+    expect(header.parentElement).toBe(modal);
+    expect(region.parentElement).toBe(modal);
+    expect(region.className).toContain('relative');
+    expect(region.className).toContain('flex-1');
+    expect(region.contains(header)).toBe(false);
+
+    act(() => {
+      transport.state({
+        status: 'reconnecting',
+        error: null,
+        reconnectAttempts: 1,
+      });
+    });
+    const badge = screen.getByTestId('herodraft-reconnecting');
+    expect(region.contains(badge)).toBe(true);
+    expect(badge.parentElement).not.toBe(modal);
+
+    act(() => {
+      transport.emit({ type: 'herodraft_kicked', reason: 'replaced' });
+    });
+    const overlay = screen.getByTestId('herodraft-kicked-overlay');
+    expect(overlay.parentElement).toBe(region);
+    expect(overlay.contains(header)).toBe(false);
+    expect(screen.getByTestId('activity-header-stub')).toBe(header);
   });
 
   it('shows recovery controls before the first state arrives', () => {

@@ -673,240 +673,155 @@ function HeroDraftModalContent({
             </DialogDescription>
           </VisuallyHidden>
           {showActivityHeader && activityHeader}
-          {draft && (
-            <div
-              className={cn(
-                'flex flex-col w-full bg-background overflow-hidden',
-                showActivityHeader ? 'relative flex-1 min-h-0' : 'h-full',
-              )}
-              data-testid="herodraft-container"
-            >
-              {/* Top Bar */}
-              <DraftTopBar draft={draft} tick={tick} />
+          <div
+            className={cn(
+              'relative w-full',
+              showActivityHeader ? 'flex-1 min-h-0' : 'h-full',
+            )}
+            data-testid="herodraft-shell-region"
+          >
+            {draft && (
+              <div
+                className="flex flex-col w-full h-full bg-background overflow-hidden"
+                data-testid="herodraft-container"
+              >
+                {/* Top Bar */}
+                <DraftTopBar draft={draft} tick={tick} />
 
-              {/* Guest notice during the pre-draft (ready / roll / choose) phases:
+                {/* Guest notice during the pre-draft (ready / roll / choose) phases:
                   a logged-out captain would otherwise see no Ready button and no
                   hint as to why (#278). */}
-              {!isLoggedIn &&
-                (draft.state === 'waiting_for_captains' ||
-                  draft.state === 'rolling' ||
-                  draft.state === 'choosing') && (
+                {!isLoggedIn &&
+                  (draft.state === 'waiting_for_captains' ||
+                    draft.state === 'rolling' ||
+                    draft.state === 'choosing') && (
+                    <div
+                      className="shrink-0 border-b border-warning/50 bg-warning/10 px-3 py-2 text-center text-xs sm:text-sm text-warning"
+                      data-testid="herodraft-guest-notice"
+                    >
+                      You're not logged in — viewing as a guest. Log in to ready
+                      up and draft as a captain.
+                    </div>
+                  )}
+
+                {/* Pre-draft phases */}
+                {draft.state === 'waiting_for_captains' && (
                   <div
-                    className="shrink-0 border-b border-warning/50 bg-warning/10 px-3 py-2 text-center text-xs sm:text-sm text-warning"
-                    data-testid="herodraft-guest-notice"
+                    className="flex-1 flex items-center justify-center"
+                    data-testid="herodraft-waiting-phase"
                   >
-                    You're not logged in — viewing as a guest. Log in to ready
-                    up and draft as a captain.
+                    <div className="text-center space-y-4">
+                      <h2
+                        className="text-2xl font-bold"
+                        data-testid="herodraft-waiting-title"
+                      >
+                        Waiting for Captains
+                      </h2>
+                      <div
+                        className="flex gap-8"
+                        data-testid="herodraft-captain-status-list"
+                      >
+                        {draft.draft_teams.map((team) => (
+                          <div
+                            key={team.id}
+                            className="text-center"
+                            data-testid={`herodraft-captain-status-${team.id}`}
+                          >
+                            <p
+                              className="font-semibold"
+                              data-testid={`herodraft-captain-name-${team.id}`}
+                            >
+                              {team.captain
+                                ? DisplayName(team.captain)
+                                : 'Unknown'}
+                            </p>
+                            <p
+                              className={
+                                team.is_ready ? 'text-success' : 'text-warning'
+                              }
+                              data-testid={`herodraft-ready-status-${team.id}`}
+                            >
+                              {team.is_ready ? 'Ready' : 'Not Ready'}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                      {isCaptain && !myTeam?.is_ready && (
+                        <Button
+                          onClick={handleReady}
+                          disabled={isSubmitting}
+                          data-testid="herodraft-ready-button"
+                        >
+                          {isSubmitting ? 'Submitting...' : 'Ready'}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 )}
 
-              {/* Pre-draft phases */}
-              {draft.state === 'waiting_for_captains' && (
-                <div
-                  className="flex-1 flex items-center justify-center"
-                  data-testid="herodraft-waiting-phase"
-                >
-                  <div className="text-center space-y-4">
-                    <h2
-                      className="text-2xl font-bold"
-                      data-testid="herodraft-waiting-title"
-                    >
-                      Waiting for Captains
-                    </h2>
-                    <div
-                      className="flex gap-8"
-                      data-testid="herodraft-captain-status-list"
-                    >
-                      {draft.draft_teams.map((team) => (
-                        <div
-                          key={team.id}
-                          className="text-center"
-                          data-testid={`herodraft-captain-status-${team.id}`}
+                {draft.state === 'rolling' && (
+                  <div
+                    className="flex-1 flex items-center justify-center"
+                    data-testid="herodraft-rolling-phase"
+                  >
+                    <div className="text-center space-y-4">
+                      <h2
+                        className="text-2xl font-bold"
+                        data-testid="herodraft-rolling-title"
+                      >
+                        Both Captains Ready!
+                      </h2>
+                      <p data-testid="herodraft-rolling-instruction">
+                        Click to trigger the coin flip
+                      </p>
+                      {isCaptain && (
+                        <PrimaryButton
+                          onClick={handleTriggerRoll}
+                          disabled={isSubmitting}
+                          data-testid="herodraft-flip-coin-button"
                         >
-                          <p
-                            className="font-semibold"
-                            data-testid={`herodraft-captain-name-${team.id}`}
-                          >
-                            {team.captain
-                              ? DisplayName(team.captain)
-                              : 'Unknown'}
-                          </p>
-                          <p
-                            className={
-                              team.is_ready ? 'text-success' : 'text-warning'
-                            }
-                            data-testid={`herodraft-ready-status-${team.id}`}
-                          >
-                            {team.is_ready ? 'Ready' : 'Not Ready'}
-                          </p>
-                        </div>
-                      ))}
+                          {isSubmitting ? 'Flipping...' : 'Flip Coin'}
+                        </PrimaryButton>
+                      )}
                     </div>
-                    {isCaptain && !myTeam?.is_ready && (
-                      <Button
-                        onClick={handleReady}
-                        disabled={isSubmitting}
-                        data-testid="herodraft-ready-button"
-                      >
-                        {isSubmitting ? 'Submitting...' : 'Ready'}
-                      </Button>
-                    )}
                   </div>
-                </div>
-              )}
+                )}
 
-              {draft.state === 'rolling' && (
-                <div
-                  className="flex-1 flex items-center justify-center"
-                  data-testid="herodraft-rolling-phase"
-                >
-                  <div className="text-center space-y-4">
-                    <h2
-                      className="text-2xl font-bold"
-                      data-testid="herodraft-rolling-title"
-                    >
-                      Both Captains Ready!
-                    </h2>
-                    <p data-testid="herodraft-rolling-instruction">
-                      Click to trigger the coin flip
-                    </p>
-                    {isCaptain && (
-                      <PrimaryButton
-                        onClick={handleTriggerRoll}
-                        disabled={isSubmitting}
-                        data-testid="herodraft-flip-coin-button"
+                {draft.state === 'choosing' && (
+                  <div
+                    className="flex-1 flex items-center justify-center"
+                    data-testid="herodraft-choosing-phase"
+                  >
+                    <div className="text-center space-y-4">
+                      <h2
+                        className="text-2xl font-bold"
+                        data-testid="herodraft-flip-winner"
                       >
-                        {isSubmitting ? 'Flipping...' : 'Flip Coin'}
-                      </PrimaryButton>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {draft.state === 'choosing' && (
-                <div
-                  className="flex-1 flex items-center justify-center"
-                  data-testid="herodraft-choosing-phase"
-                >
-                  <div className="text-center space-y-4">
-                    <h2
-                      className="text-2xl font-bold"
-                      data-testid="herodraft-flip-winner"
-                    >
-                      {rollWinnerTeam?.captain
-                        ? DisplayName(rollWinnerTeam.captain)
-                        : 'Unknown'}{' '}
-                      won the flip!
-                    </h2>
-                    {isCaptain && myTeam && rollWinnerTeam?.id === myTeam.id ? (
-                      // Winner captain's turn - check if they already made their choice
-                      myTeam.is_first_pick !== null ||
-                      myTeam.is_radiant !== null ? (
-                        // Winner already made their choice, waiting for loser
-                        <p data-testid="herodraft-winner-waiting">
-                          Waiting for opponent to choose...
-                        </p>
-                      ) : (
-                        <div
-                          className="space-y-2"
-                          data-testid="herodraft-winner-choices"
-                        >
-                          <p>Choose your preference:</p>
-                          <div
-                            className="flex gap-4 justify-center"
-                            data-testid="herodraft-choice-buttons"
-                          >
-                            <SecondaryButton
-                              {...choiceOpener(
-                                pendingChoice?.type === 'pick_order' &&
-                                  pendingChoice.value === 'first',
-                              )}
-                              onClick={() =>
-                                setPendingChoice({
-                                  type: 'pick_order',
-                                  value: 'first',
-                                })
-                              }
-                              disabled={isSubmitting}
-                              data-testid="herodraft-choice-first-pick"
-                            >
-                              {isSubmitting ? '...' : 'First Pick'}
-                            </SecondaryButton>
-                            <SecondaryButton
-                              {...choiceOpener(
-                                pendingChoice?.type === 'pick_order' &&
-                                  pendingChoice.value === 'second',
-                              )}
-                              onClick={() =>
-                                setPendingChoice({
-                                  type: 'pick_order',
-                                  value: 'second',
-                                })
-                              }
-                              disabled={isSubmitting}
-                              data-testid="herodraft-choice-second-pick"
-                            >
-                              {isSubmitting ? '...' : 'Second Pick'}
-                            </SecondaryButton>
-                            <SecondaryButton
-                              {...choiceOpener(
-                                pendingChoice?.type === 'side' &&
-                                  pendingChoice.value === 'radiant',
-                              )}
-                              onClick={() =>
-                                setPendingChoice({
-                                  type: 'side',
-                                  value: 'radiant',
-                                })
-                              }
-                              disabled={isSubmitting}
-                              data-testid="herodraft-choice-radiant"
-                            >
-                              {isSubmitting ? '...' : sides.radiant.label}
-                            </SecondaryButton>
-                            <SecondaryButton
-                              {...choiceOpener(
-                                pendingChoice?.type === 'side' &&
-                                  pendingChoice.value === 'dire',
-                              )}
-                              onClick={() =>
-                                setPendingChoice({
-                                  type: 'side',
-                                  value: 'dire',
-                                })
-                              }
-                              disabled={isSubmitting}
-                              data-testid="herodraft-choice-dire"
-                            >
-                              {isSubmitting ? '...' : sides.dire.label}
-                            </SecondaryButton>
-                          </div>
-                        </div>
-                      )
-                    ) : isCaptain &&
-                      myTeam &&
-                      rollWinnerTeam?.is_first_pick === null &&
-                      rollWinnerTeam?.is_radiant === null ? (
-                      // Loser captain waits until winner makes their first choice
-                      <p data-testid="herodraft-waiting-for-winner">
-                        Waiting for{' '}
                         {rollWinnerTeam?.captain
                           ? DisplayName(rollWinnerTeam.captain)
-                          : 'winner'}{' '}
-                        to choose...
-                      </p>
-                    ) : isCaptain && myTeam ? (
-                      <div
-                        className="space-y-2"
-                        data-testid="herodraft-loser-choices"
-                      >
-                        <p>Choose the remaining option:</p>
-                        <div
-                          className="flex gap-4 justify-center"
-                          data-testid="herodraft-remaining-choice-buttons"
-                        >
-                          {rollWinnerTeam?.is_first_pick === null && (
-                            <>
+                          : 'Unknown'}{' '}
+                        won the flip!
+                      </h2>
+                      {isCaptain &&
+                      myTeam &&
+                      rollWinnerTeam?.id === myTeam.id ? (
+                        // Winner captain's turn - check if they already made their choice
+                        myTeam.is_first_pick !== null ||
+                        myTeam.is_radiant !== null ? (
+                          // Winner already made their choice, waiting for loser
+                          <p data-testid="herodraft-winner-waiting">
+                            Waiting for opponent to choose...
+                          </p>
+                        ) : (
+                          <div
+                            className="space-y-2"
+                            data-testid="herodraft-winner-choices"
+                          >
+                            <p>Choose your preference:</p>
+                            <div
+                              className="flex gap-4 justify-center"
+                              data-testid="herodraft-choice-buttons"
+                            >
                               <SecondaryButton
                                 {...choiceOpener(
                                   pendingChoice?.type === 'pick_order' &&
@@ -919,7 +834,7 @@ function HeroDraftModalContent({
                                   })
                                 }
                                 disabled={isSubmitting}
-                                data-testid="herodraft-remaining-first-pick"
+                                data-testid="herodraft-choice-first-pick"
                               >
                                 {isSubmitting ? '...' : 'First Pick'}
                               </SecondaryButton>
@@ -935,14 +850,10 @@ function HeroDraftModalContent({
                                   })
                                 }
                                 disabled={isSubmitting}
-                                data-testid="herodraft-remaining-second-pick"
+                                data-testid="herodraft-choice-second-pick"
                               >
                                 {isSubmitting ? '...' : 'Second Pick'}
                               </SecondaryButton>
-                            </>
-                          )}
-                          {rollWinnerTeam?.is_radiant === null && (
-                            <>
                               <SecondaryButton
                                 {...choiceOpener(
                                   pendingChoice?.type === 'side' &&
@@ -955,7 +866,7 @@ function HeroDraftModalContent({
                                   })
                                 }
                                 disabled={isSubmitting}
-                                data-testid="herodraft-remaining-radiant"
+                                data-testid="herodraft-choice-radiant"
                               >
                                 {isSubmitting ? '...' : sides.radiant.label}
                               </SecondaryButton>
@@ -971,308 +882,409 @@ function HeroDraftModalContent({
                                   })
                                 }
                                 disabled={isSubmitting}
-                                data-testid="herodraft-remaining-dire"
+                                data-testid="herodraft-choice-dire"
                               >
                                 {isSubmitting ? '...' : sides.dire.label}
                               </SecondaryButton>
+                            </div>
+                          </div>
+                        )
+                      ) : isCaptain &&
+                        myTeam &&
+                        rollWinnerTeam?.is_first_pick === null &&
+                        rollWinnerTeam?.is_radiant === null ? (
+                        // Loser captain waits until winner makes their first choice
+                        <p data-testid="herodraft-waiting-for-winner">
+                          Waiting for{' '}
+                          {rollWinnerTeam?.captain
+                            ? DisplayName(rollWinnerTeam.captain)
+                            : 'winner'}{' '}
+                          to choose...
+                        </p>
+                      ) : isCaptain && myTeam ? (
+                        <div
+                          className="space-y-2"
+                          data-testid="herodraft-loser-choices"
+                        >
+                          <p>Choose the remaining option:</p>
+                          <div
+                            className="flex gap-4 justify-center"
+                            data-testid="herodraft-remaining-choice-buttons"
+                          >
+                            {rollWinnerTeam?.is_first_pick === null && (
+                              <>
+                                <SecondaryButton
+                                  {...choiceOpener(
+                                    pendingChoice?.type === 'pick_order' &&
+                                      pendingChoice.value === 'first',
+                                  )}
+                                  onClick={() =>
+                                    setPendingChoice({
+                                      type: 'pick_order',
+                                      value: 'first',
+                                    })
+                                  }
+                                  disabled={isSubmitting}
+                                  data-testid="herodraft-remaining-first-pick"
+                                >
+                                  {isSubmitting ? '...' : 'First Pick'}
+                                </SecondaryButton>
+                                <SecondaryButton
+                                  {...choiceOpener(
+                                    pendingChoice?.type === 'pick_order' &&
+                                      pendingChoice.value === 'second',
+                                  )}
+                                  onClick={() =>
+                                    setPendingChoice({
+                                      type: 'pick_order',
+                                      value: 'second',
+                                    })
+                                  }
+                                  disabled={isSubmitting}
+                                  data-testid="herodraft-remaining-second-pick"
+                                >
+                                  {isSubmitting ? '...' : 'Second Pick'}
+                                </SecondaryButton>
+                              </>
+                            )}
+                            {rollWinnerTeam?.is_radiant === null && (
+                              <>
+                                <SecondaryButton
+                                  {...choiceOpener(
+                                    pendingChoice?.type === 'side' &&
+                                      pendingChoice.value === 'radiant',
+                                  )}
+                                  onClick={() =>
+                                    setPendingChoice({
+                                      type: 'side',
+                                      value: 'radiant',
+                                    })
+                                  }
+                                  disabled={isSubmitting}
+                                  data-testid="herodraft-remaining-radiant"
+                                >
+                                  {isSubmitting ? '...' : sides.radiant.label}
+                                </SecondaryButton>
+                                <SecondaryButton
+                                  {...choiceOpener(
+                                    pendingChoice?.type === 'side' &&
+                                      pendingChoice.value === 'dire',
+                                  )}
+                                  onClick={() =>
+                                    setPendingChoice({
+                                      type: 'side',
+                                      value: 'dire',
+                                    })
+                                  }
+                                  disabled={isSubmitting}
+                                  data-testid="herodraft-remaining-dire"
+                                >
+                                  {isSubmitting ? '...' : sides.dire.label}
+                                </SecondaryButton>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <WaitingForCaptain
+                          rollWinnerTeam={rollWinnerTeam}
+                          teams={draft.draft_teams}
+                          testId={
+                            isOnTeam
+                              ? 'herodraft-team-spectating'
+                              : 'herodraft-spectating'
+                          }
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Completed draft view - full screen display of teams (when not viewing full draft) */}
+                {draft.state === 'completed' && !showFullDraft && (
+                  <CompletedDraftView
+                    draft={draft}
+                    onViewFullDraft={() => setShowFullDraft(true)}
+                  />
+                )}
+
+                {/* Small screen message - shown below sm breakpoint for in-progress drafts */}
+                {(draft.state === 'drafting' ||
+                  draft.state === 'paused' ||
+                  draft.state === 'resuming') && (
+                  <div
+                    className="flex-1 flex sm:hidden items-start justify-start p-6"
+                    data-testid="herodraft-small-screen-message"
+                  >
+                    <div className="text-left space-y-2 max-w-xs">
+                      <div className="text-3xl">🚧</div>
+                      <h2 className="text-lg font-bold text-white">
+                        Mobile View Under Construction
+                      </h2>
+                      <p className="text-muted-foreground text-sm">
+                        The mobile draft view is coming soon. Please view this
+                        on a tablet or desktop browser for now.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Main draft area - hidden on small screens, side-by-side on sm+ */}
+                {/* Shows during drafting/paused/resuming, OR when viewing full draft in completed state */}
+                {(draft.state === 'drafting' ||
+                  draft.state === 'paused' ||
+                  draft.state === 'resuming' ||
+                  (draft.state === 'completed' && showFullDraft)) && (
+                  <div
+                    className="flex-1 hidden sm:flex flex-row overflow-hidden"
+                    data-testid="herodraft-main-area"
+                  >
+                    {/* Hero Grid - 50% sm/md, 58% lg, 80% xl */}
+                    <div
+                      className="basis-1/2 md:basis-1/2 lg:basis-7/12 xl:basis-4/5 h-full min-w-0 overflow-hidden"
+                      data-testid="herodraft-hero-grid-container"
+                    >
+                      <HeroGrid
+                        onHeroClick={handleHeroClick}
+                        disabled={
+                          !isMyCaptainTurn || draft.state !== 'drafting'
+                        }
+                        showActionButton={isCaptain ?? false}
+                        currentAction={
+                          draft.state === 'drafting' ? currentAction : undefined
+                        }
+                        isMyTurn={isMyTurn}
+                        canSuggest={
+                          chatViewerRole === 'member' &&
+                          draft.state === 'drafting'
+                        }
+                      />
+                    </div>
+
+                    {/* Draft Panel - 50% sm/md, 42% lg, 20% xl */}
+                    <div
+                      className="basis-1/2 md:basis-1/2 lg:basis-5/12 xl:basis-1/5 h-full min-w-0 overflow-auto border-l border-border"
+                      data-testid="herodraft-panel-container"
+                    >
+                      <DraftPanel
+                        draft={draft}
+                        currentRound={tick?.current_round ?? null}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Bottom toolbar with chat and controls */}
+                <div
+                  className="h-14 md:h-16 shrink-0 border-t border-border flex items-center px-2 sm:px-4 gap-2 sm:gap-4"
+                  data-testid="herodraft-bottom-toolbar"
+                >
+                  <HeroDraftChat
+                    key={draftId}
+                    draftState={draft.state}
+                    onSuggestionClick={handleChatSuggestionClick}
+                  />
+
+                  {/* Right side controls */}
+                  <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0">
+                    {/* Login button - shown to guests so they can authenticate and
+                      return straight back to this draft (#278). */}
+                    {!isLoggedIn && (
+                      <span data-testid="herodraft-login-btn">
+                        <LoginButton />
+                      </span>
+                    )}
+                    {/* Pause button - shown during drafting for captains/staff */}
+                    {draft.state === 'drafting' &&
+                      !pauseOverlayShown &&
+                      (isCaptain || canManage) && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <PrimaryButton
+                              size="sm"
+                              onClick={handlePause}
+                              disabled={isSubmitting}
+                              data-testid="herodraft-pause-btn"
+                              className="flex items-center text-xs sm:text-sm"
+                            >
+                              <Pause className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
+                              <span className="hidden sm:inline">Pause</span>
+                            </PrimaryButton>
+                          </TooltipTrigger>
+                          <TooltipContent>Pause the draft</TooltipContent>
+                        </Tooltip>
+                      )}
+                    {/* View Teams button - shown when viewing full draft on completed state */}
+                    {draft.state === 'completed' && showFullDraft && (
+                      <PrimaryButton
+                        size="sm"
+                        onClick={() => setShowFullDraft(false)}
+                        data-testid="herodraft-view-teams-btn"
+                        className="flex items-center text-xs sm:text-sm"
+                      >
+                        <Users className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
+                        <span className="hidden sm:inline">View Teams</span>
+                      </PrimaryButton>
+                    )}
+                    <HistoryButton
+                      data-testid="herodraft-history-btn"
+                      {...historyOpener()}
+                      onClick={() => setShowHistoryModal(true)}
+                      eventCount={
+                        draft.rounds.filter((r) => r.state === 'completed')
+                          .length
+                      }
+                      tooltipText="Draft History"
+                      size="sm"
+                    />
+                    {!embedded && (
+                      <PrimaryButton
+                        size="sm"
+                        onClick={handleClose}
+                        data-testid="herodraft-close-btn"
+                        className="flex items-center justify-start text-xs sm:text-sm"
+                      >
+                        <ArrowLeft className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
+                        <span className="hidden sm:inline">
+                          Back to Bracket
+                        </span>
+                      </PrimaryButton>
+                    )}
+                  </div>
+                </div>
+
+                {/* Paused/Resuming overlay - shows during pause and countdown */}
+                {(() => {
+                  // Use local countdown (not server ticks) to avoid latency issues
+                  const countdownValue = resumeCountdown;
+                  const showOverlay = pauseOverlayShown;
+
+                  const allCaptainsConnected = draft.draft_teams.every(
+                    (t) => t.is_connected,
+                  );
+                  const canResume = isCaptain || canManage;
+                  const isManualPause = draft.is_manual_pause;
+
+                  return (
+                    showOverlay && (
+                      <div
+                        className="absolute inset-x-0 top-0 bottom-12 sm:bottom-14 md:bottom-16 bg-black/70 flex items-center justify-center"
+                        data-testid="herodraft-paused-overlay"
+                      >
+                        <div className="text-center space-y-4">
+                          {countdownValue !== null && countdownValue > 0 ? (
+                            <>
+                              <h2
+                                className="text-3xl font-bold text-success"
+                                data-testid="herodraft-countdown-title"
+                              >
+                                Resuming in {countdownValue}...
+                              </h2>
+                              <p
+                                className="text-muted-foreground"
+                                data-testid="herodraft-countdown-message"
+                              >
+                                Get ready!
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <h2
+                                className="text-3xl font-bold text-warning"
+                                data-testid="herodraft-paused-title"
+                              >
+                                Draft Paused
+                              </h2>
+                              <p
+                                className="text-muted-foreground"
+                                data-testid="herodraft-paused-message"
+                              >
+                                {isManualPause
+                                  ? 'Paused by captain or staff'
+                                  : allCaptainsConnected
+                                    ? 'Click Resume to continue'
+                                    : (() => {
+                                        const disconnected =
+                                          draft.draft_teams.filter(
+                                            (t) => !t.is_connected,
+                                          );
+                                        if (disconnected.length === 0)
+                                          return 'Waiting for reconnect...';
+                                        const names = disconnected
+                                          .map((t) =>
+                                            t.captain
+                                              ? DisplayName(t.captain)
+                                              : 'captain',
+                                          )
+                                          .join(' & ');
+                                        return `Waiting for ${names} to reconnect...`;
+                                      })()}
+                              </p>
+                              <div className="flex flex-col gap-2 items-center">
+                                {canResume && allCaptainsConnected && (
+                                  <PrimaryButton
+                                    color="green"
+                                    onClick={handleResume}
+                                    disabled={isSubmitting}
+                                    data-testid="herodraft-resume-btn"
+                                  >
+                                    <Play className="h-4 w-4 mr-2" />
+                                    {isSubmitting
+                                      ? 'Resuming...'
+                                      : 'Resume Draft'}
+                                  </PrimaryButton>
+                                )}
+                                {!allCaptainsConnected && (
+                                  <SecondaryButton
+                                    onClick={reconnect}
+                                    data-testid="herodraft-reconnect-btn"
+                                  >
+                                    Reconnect
+                                  </SecondaryButton>
+                                )}
+                                {!embedded && (
+                                  <SecondaryButton
+                                    size="sm"
+                                    onClick={handleClose}
+                                    data-testid="herodraft-paused-close-btn"
+                                  >
+                                    <ArrowLeft className="h-4 w-4 mr-2" />
+                                    Back to Bracket
+                                  </SecondaryButton>
+                                )}
+                              </div>
                             </>
                           )}
                         </div>
                       </div>
-                    ) : (
-                      <WaitingForCaptain
-                        rollWinnerTeam={rollWinnerTeam}
-                        teams={draft.draft_teams}
-                        testId={
-                          isOnTeam
-                            ? 'herodraft-team-spectating'
-                            : 'herodraft-spectating'
-                        }
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Completed draft view - full screen display of teams (when not viewing full draft) */}
-              {draft.state === 'completed' && !showFullDraft && (
-                <CompletedDraftView
-                  draft={draft}
-                  onViewFullDraft={() => setShowFullDraft(true)}
-                />
-              )}
-
-              {/* Small screen message - shown below sm breakpoint for in-progress drafts */}
-              {(draft.state === 'drafting' ||
-                draft.state === 'paused' ||
-                draft.state === 'resuming') && (
-                <div
-                  className="flex-1 flex sm:hidden items-start justify-start p-6"
-                  data-testid="herodraft-small-screen-message"
-                >
-                  <div className="text-left space-y-2 max-w-xs">
-                    <div className="text-3xl">🚧</div>
-                    <h2 className="text-lg font-bold text-white">
-                      Mobile View Under Construction
-                    </h2>
-                    <p className="text-muted-foreground text-sm">
-                      The mobile draft view is coming soon. Please view this on
-                      a tablet or desktop browser for now.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Main draft area - hidden on small screens, side-by-side on sm+ */}
-              {/* Shows during drafting/paused/resuming, OR when viewing full draft in completed state */}
-              {(draft.state === 'drafting' ||
-                draft.state === 'paused' ||
-                draft.state === 'resuming' ||
-                (draft.state === 'completed' && showFullDraft)) && (
-                <div
-                  className="flex-1 hidden sm:flex flex-row overflow-hidden"
-                  data-testid="herodraft-main-area"
-                >
-                  {/* Hero Grid - 50% sm/md, 58% lg, 80% xl */}
-                  <div
-                    className="basis-1/2 md:basis-1/2 lg:basis-7/12 xl:basis-4/5 h-full min-w-0 overflow-hidden"
-                    data-testid="herodraft-hero-grid-container"
-                  >
-                    <HeroGrid
-                      onHeroClick={handleHeroClick}
-                      disabled={!isMyCaptainTurn || draft.state !== 'drafting'}
-                      showActionButton={isCaptain ?? false}
-                      currentAction={
-                        draft.state === 'drafting' ? currentAction : undefined
-                      }
-                      isMyTurn={isMyTurn}
-                      canSuggest={
-                        chatViewerRole === 'member' &&
-                        draft.state === 'drafting'
-                      }
-                    />
-                  </div>
-
-                  {/* Draft Panel - 50% sm/md, 42% lg, 20% xl */}
-                  <div
-                    className="basis-1/2 md:basis-1/2 lg:basis-5/12 xl:basis-1/5 h-full min-w-0 overflow-auto border-l border-border"
-                    data-testid="herodraft-panel-container"
-                  >
-                    <DraftPanel
-                      draft={draft}
-                      currentRound={tick?.current_round ?? null}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Bottom toolbar with chat and controls */}
-              <div
-                className="h-14 md:h-16 shrink-0 border-t border-border flex items-center px-2 sm:px-4 gap-2 sm:gap-4"
-                data-testid="herodraft-bottom-toolbar"
-              >
-                <HeroDraftChat
-                  key={draftId}
-                  draftState={draft.state}
-                  onSuggestionClick={handleChatSuggestionClick}
-                />
-
-                {/* Right side controls */}
-                <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0">
-                  {/* Login button - shown to guests so they can authenticate and
-                      return straight back to this draft (#278). */}
-                  {!isLoggedIn && (
-                    <span data-testid="herodraft-login-btn">
-                      <LoginButton />
-                    </span>
-                  )}
-                  {/* Pause button - shown during drafting for captains/staff */}
-                  {draft.state === 'drafting' &&
-                    !pauseOverlayShown &&
-                    (isCaptain || canManage) && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <PrimaryButton
-                            size="sm"
-                            onClick={handlePause}
-                            disabled={isSubmitting}
-                            data-testid="herodraft-pause-btn"
-                            className="flex items-center text-xs sm:text-sm"
-                          >
-                            <Pause className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
-                            <span className="hidden sm:inline">Pause</span>
-                          </PrimaryButton>
-                        </TooltipTrigger>
-                        <TooltipContent>Pause the draft</TooltipContent>
-                      </Tooltip>
-                    )}
-                  {/* View Teams button - shown when viewing full draft on completed state */}
-                  {draft.state === 'completed' && showFullDraft && (
-                    <PrimaryButton
-                      size="sm"
-                      onClick={() => setShowFullDraft(false)}
-                      data-testid="herodraft-view-teams-btn"
-                      className="flex items-center text-xs sm:text-sm"
-                    >
-                      <Users className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
-                      <span className="hidden sm:inline">View Teams</span>
-                    </PrimaryButton>
-                  )}
-                  <HistoryButton
-                    data-testid="herodraft-history-btn"
-                    {...historyOpener()}
-                    onClick={() => setShowHistoryModal(true)}
-                    eventCount={
-                      draft.rounds.filter((r) => r.state === 'completed').length
-                    }
-                    tooltipText="Draft History"
-                    size="sm"
-                  />
-                  {!embedded && (
-                    <PrimaryButton
-                      size="sm"
-                      onClick={handleClose}
-                      data-testid="herodraft-close-btn"
-                      className="flex items-center justify-start text-xs sm:text-sm"
-                    >
-                      <ArrowLeft className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
-                      <span className="hidden sm:inline">Back to Bracket</span>
-                    </PrimaryButton>
-                  )}
-                </div>
+                    )
+                  );
+                })()}
               </div>
+            )}
+            {wasKicked && (
+              <KickedOverlay embedded={embedded} onClose={handleClose} />
+            )}
 
-              {/* Paused/Resuming overlay - shows during pause and countdown */}
-              {(() => {
-                // Use local countdown (not server ticks) to avoid latency issues
-                const countdownValue = resumeCountdown;
-                const showOverlay = pauseOverlayShown;
-
-                const allCaptainsConnected = draft.draft_teams.every(
-                  (t) => t.is_connected,
-                );
-                const canResume = isCaptain || canManage;
-                const isManualPause = draft.is_manual_pause;
-
-                return (
-                  showOverlay && (
-                    <div
-                      className="absolute inset-x-0 top-0 bottom-12 sm:bottom-14 md:bottom-16 bg-black/70 flex items-center justify-center"
-                      data-testid="herodraft-paused-overlay"
-                    >
-                      <div className="text-center space-y-4">
-                        {countdownValue !== null && countdownValue > 0 ? (
-                          <>
-                            <h2
-                              className="text-3xl font-bold text-success"
-                              data-testid="herodraft-countdown-title"
-                            >
-                              Resuming in {countdownValue}...
-                            </h2>
-                            <p
-                              className="text-muted-foreground"
-                              data-testid="herodraft-countdown-message"
-                            >
-                              Get ready!
-                            </p>
-                          </>
-                        ) : (
-                          <>
-                            <h2
-                              className="text-3xl font-bold text-warning"
-                              data-testid="herodraft-paused-title"
-                            >
-                              Draft Paused
-                            </h2>
-                            <p
-                              className="text-muted-foreground"
-                              data-testid="herodraft-paused-message"
-                            >
-                              {isManualPause
-                                ? 'Paused by captain or staff'
-                                : allCaptainsConnected
-                                  ? 'Click Resume to continue'
-                                  : (() => {
-                                      const disconnected =
-                                        draft.draft_teams.filter(
-                                          (t) => !t.is_connected,
-                                        );
-                                      if (disconnected.length === 0)
-                                        return 'Waiting for reconnect...';
-                                      const names = disconnected
-                                        .map((t) =>
-                                          t.captain
-                                            ? DisplayName(t.captain)
-                                            : 'captain',
-                                        )
-                                        .join(' & ');
-                                      return `Waiting for ${names} to reconnect...`;
-                                    })()}
-                            </p>
-                            <div className="flex flex-col gap-2 items-center">
-                              {canResume && allCaptainsConnected && (
-                                <PrimaryButton
-                                  color="green"
-                                  onClick={handleResume}
-                                  disabled={isSubmitting}
-                                  data-testid="herodraft-resume-btn"
-                                >
-                                  <Play className="h-4 w-4 mr-2" />
-                                  {isSubmitting
-                                    ? 'Resuming...'
-                                    : 'Resume Draft'}
-                                </PrimaryButton>
-                              )}
-                              {!allCaptainsConnected && (
-                                <SecondaryButton
-                                  onClick={reconnect}
-                                  data-testid="herodraft-reconnect-btn"
-                                >
-                                  Reconnect
-                                </SecondaryButton>
-                              )}
-                              {!embedded && (
-                                <SecondaryButton
-                                  size="sm"
-                                  onClick={handleClose}
-                                  data-testid="herodraft-paused-close-btn"
-                                >
-                                  <ArrowLeft className="h-4 w-4 mr-2" />
-                                  Back to Bracket
-                                </SecondaryButton>
-                              )}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  )
-                );
-              })()}
-            </div>
-          )}
-          {wasKicked && (
-            <KickedOverlay embedded={embedded} onClose={handleClose} />
-          )}
-
-          {/* Connection status */}
-          {!isConnected && !wasKicked && (
-            <div
-              className="absolute top-2 right-2 bg-destructive/80 text-white px-3 py-2 rounded text-sm flex items-center gap-2"
-              data-testid="herodraft-reconnecting"
-            >
-              <span>{connectionError || 'Reconnecting...'}</span>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={reconnect}
-                className="hover:bg-destructive"
-                data-testid="herodraft-reconnect-inline-btn"
+            {/* Connection status */}
+            {!isConnected && !wasKicked && (
+              <div
+                className="absolute top-2 right-2 bg-destructive/80 text-white px-3 py-2 rounded text-sm flex items-center gap-2"
+                data-testid="herodraft-reconnecting"
               >
-                Retry
-              </Button>
-            </div>
-          )}
+                <span>{connectionError || 'Reconnecting...'}</span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={reconnect}
+                  className="hover:bg-destructive"
+                  data-testid="herodraft-reconnect-inline-btn"
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
 

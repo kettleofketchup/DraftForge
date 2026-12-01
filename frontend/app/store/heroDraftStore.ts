@@ -79,7 +79,10 @@ interface HeroDraftState {
   acceptDraftState: (raw: unknown, event?: HeroDraftEvent) => boolean;
   /** Checks a REST mutation response against the accepted identity without replacing WS-owned state. */
   confirmResponseState: (draft: HeroDraft) => boolean;
-  revokeAcceptance: (reason: string) => void;
+  revokeAcceptance: (
+    reason: string,
+    options?: { requestRecovery?: boolean },
+  ) => void;
   captureDispatchToken: () => DraftDispatchToken | null;
   isDispatchTokenCurrent: (token: DraftDispatchToken) => boolean;
   consumeLastEvent: (generation: number) => HeroDraftEvent | null;
@@ -165,8 +168,9 @@ const initialState = {
 export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
   ...initialState,
 
-  revokeAcceptance: (reason) =>
+  revokeAcceptance: (reason, options) =>
     set((state) => ({
+      ...(options?.requestRecovery ? { recoveryRequested: true } : {}),
       compatibility: { status: 'unsupported', reason },
       acceptanceGeneration: state.acceptanceGeneration + 1,
       draft: null,
@@ -183,8 +187,9 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
       log.error('herodraft_state_contract_defect', {
         draft_id: current._currentDraftId,
       });
-      current.revokeAcceptance('invalid_full_state');
-      set({ recoveryRequested: true });
+      current.revokeAcceptance('invalid_full_state', {
+        requestRecovery: true,
+      });
       return false;
     }
     const draft = parsed.data;
@@ -195,8 +200,7 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
       draft.id,
     );
     if (result.status !== 'supported') {
-      current.revokeAcceptance(result.reason);
-      set({ recoveryRequested: true });
+      current.revokeAcceptance(result.reason, { requestRecovery: true });
       return false;
     }
     const changed =
@@ -236,8 +240,8 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
       return true;
     current.revokeAcceptance(
       result.status === 'supported' ? 'configuration_changed' : result.reason,
+      { requestRecovery: true },
     );
-    set({ recoveryRequested: true });
     return false;
   },
 
@@ -357,8 +361,9 @@ export const useHeroDraftStore = create<HeroDraftState>((set, get) => ({
       if (!parseResult.success) {
         log.warn('herodraft_frame_contract_defect', { draft_id: draftId });
         if (isFullStateFrame(rawMessage)) {
-          get().revokeAcceptance('invalid_full_state');
-          set({ recoveryRequested: true });
+          get().revokeAcceptance('invalid_full_state', {
+            requestRecovery: true,
+          });
         }
         return;
       }
