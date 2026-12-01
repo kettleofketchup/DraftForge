@@ -12,6 +12,20 @@ never opens the modal sees no change.
 
 ---
 
+## Finding organization sections
+
+On desktop, the organization page has a **Search sections** sidebar below its header.
+On phones, tap **Sections: …** to open the searchable section drawer. Search matches
+section names and keywords: **members** finds **Users**, and **points** finds
+**Contributions** when you have access. It does not search people, events, or other
+records. Filtering keeps the current section open; Enter chooses the first match,
+and Escape clears the search before dismissing the phone drawer.
+
+**Org Settings** remains a separate header action. Its search finds settings and
+fields inside the modal, not organization page sections. Events' **Upcoming** and
+**Repeating** controls and each standing section's metric and period controls remain
+inside their sections.
+
 ## The settings modal
 
 An **Org Settings** button (cog icon) in the organization header opens the modal. The sidebar groups its sections

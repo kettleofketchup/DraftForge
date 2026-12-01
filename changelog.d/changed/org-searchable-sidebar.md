@@ -1,0 +1,1 @@
+- Organization sections now use a searchable desktop sidebar and a phone drawer with the current section visible, while keeping section links, permissions, and settings behavior unchanged.

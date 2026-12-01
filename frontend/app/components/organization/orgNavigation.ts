@@ -1,0 +1,121 @@
+import {
+  BadgeCheck,
+  Calendar,
+  ClipboardList,
+  Megaphone,
+  Users,
+} from 'lucide-react';
+import type { ComponentType } from 'react';
+import {
+  matchesSearch,
+  searchTerms,
+} from '~/components/patterns/navigationSearch';
+import { isStandingTabValue } from '~/features/standing/visibleTracks';
+
+export interface OrgSectionDescriptor {
+  value: string;
+  label: string;
+  icon?: ComponentType<{ className?: string }>;
+  keywords: readonly string[];
+  count?: number | string;
+  pendingCount?: number;
+}
+
+export interface OrgNavigationInput {
+  leaguesCount: number;
+  eventsCount: number;
+  userCountDisplay: number | string;
+  canViewMembers: boolean;
+  standingTabs: readonly {
+    value: string;
+    label: string;
+    icon?: OrgSectionDescriptor['icon'];
+  }[];
+  canUsePromotion: boolean;
+  canViewClaims: boolean;
+  canReviewMmr: boolean;
+  mmrPendingCount: number;
+  pendingClaimsCount?: number;
+}
+
+const standingKeywords: Record<string, readonly string[]> = {
+  contributions: ['contributions', 'points', 'entries'],
+  conduct: ['conduct', 'attendance'],
+  leadership: ['leadership', 'captains'],
+};
+
+export function buildOrgSections(
+  input: OrgNavigationInput,
+): OrgSectionDescriptor[] {
+  const sections: OrgSectionDescriptor[] = [
+    {
+      value: 'leagues',
+      label: 'Leagues',
+      keywords: ['league', 'competition'],
+      count: input.leaguesCount,
+    },
+    {
+      value: 'events',
+      label: 'Events',
+      icon: Calendar,
+      keywords: ['event', 'schedule', 'repeating'],
+      count: input.eventsCount,
+    },
+  ];
+  if (input.canViewMembers)
+    sections.push({
+      value: 'users',
+      label: 'Users',
+      icon: Users,
+      keywords: ['users', 'members', 'roster'],
+      count: input.userCountDisplay,
+    });
+  for (const tab of input.standingTabs) {
+    if (isStandingTabValue(tab.value))
+      sections.push({
+        ...tab,
+        keywords: standingKeywords[tab.value] ?? [tab.value],
+      });
+  }
+  if (input.canUsePromotion)
+    sections.push({
+      value: 'promotion',
+      label: 'Promotion',
+      icon: Megaphone,
+      keywords: ['promotion', 'promote'],
+    });
+  if (input.canViewClaims)
+    sections.push({
+      value: 'claims',
+      label: 'Claims',
+      icon: ClipboardList,
+      keywords: ['claims', 'signup', 'review'],
+      pendingCount: input.pendingClaimsCount,
+    });
+  if (input.canReviewMmr)
+    sections.push({
+      value: 'mmr-requests',
+      label: 'MMR requests',
+      icon: BadgeCheck,
+      keywords: ['mmr', 'rating', 'requests', 'review'],
+      pendingCount: input.mmrPendingCount,
+    });
+  return sections;
+}
+
+export function filterOrgSections(
+  sections: readonly OrgSectionDescriptor[],
+  query: string,
+  activeValue: string,
+): { matches: OrgSectionDescriptor[]; desktopItems: OrgSectionDescriptor[] } {
+  const terms = searchTerms(query);
+  const matches = sections.filter((section) =>
+    matchesSearch([section.label, ...section.keywords].join(' '), terms),
+  );
+  return {
+    matches,
+    desktopItems: sections.filter(
+      (section) => section.value === activeValue || matches.includes(section),
+    ),
+  };
+}

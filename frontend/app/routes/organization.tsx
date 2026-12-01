@@ -1,17 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  BadgeCheck,
   Building2,
-  Calendar,
   CalendarDays,
-  ClipboardList,
   ExternalLink,
-  Megaphone,
   Plus,
   Repeat,
   Settings,
   Upload,
-  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ShouldRevalidateFunctionArgs } from 'react-router';
@@ -36,10 +31,10 @@ import { organizationQueryKey } from '~/components/organization/hooks/useOrganiz
 import { useOrgSettingsParam } from '~/components/organization/hooks/useOrgSettingsParam';
 import { orgUsersQueryKey } from '~/components/organization/hooks/useOrgUsersQuery';
 import { OrganizationHeaderTitle } from '~/components/organization/OrganizationHeaderTitle';
-import { buildOrgPageNavOptions } from '~/components/organization/orgPageNavOptions';
+import { buildOrgSections } from '~/components/organization/orgNavigation';
+import { OrgSectionNavigation } from '~/components/organization/OrgSectionNavigation';
 import { OrgSettingsDialog } from '~/components/organization/OrgSettingsDialog';
 import { useOrgSettingsAccess } from '~/components/organization/tabs/orgSettings/useOrgSettingsAccess';
-import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import {
   EntityBreadcrumb,
@@ -56,7 +51,7 @@ import { UserList } from '~/components/user';
 import { AddUserModal } from '~/components/user/AddUserModal';
 import { CSVImportModal } from '~/components/user/CSVImportModal';
 import type { UserType } from '~/components/user/types';
-import { PendingClaimsBadge, usePendingClaimsCount } from '~/features/claims';
+import { usePendingClaimsCount } from '~/features/claims';
 import {
   useDiscordBotStatus,
   useDiscordConnectResult,
@@ -82,7 +77,6 @@ import {
 } from '~/hooks/useEvent';
 import { useMemberAccess } from '~/hooks/useMemberAccess';
 import { useOrgUsers } from '~/hooks/useOrgUsers';
-import { usePageNav } from '~/hooks/usePageNav';
 import {
   useIsOrganizationAdmin,
   useIsOrganizationOwner,
@@ -341,7 +335,6 @@ export default function OrganizationDetailPage() {
   const hasBotAccess = botStatus?.has_bot ?? null;
   useDiscordConnectResult(pk);
 
-  // Page nav options for mobile navbar dropdown
   const userCountDisplay = memberCountDisplay({
     entityId: pk,
     loadedForId: orgUsersEnabled && orgUsersLoaded ? pk : null,
@@ -349,9 +342,9 @@ export default function OrganizationDetailPage() {
     loadedCount: orgUserPks.length,
     fallbackCount: organization?.users_count,
   });
-  const pageNavOptions = useMemo(
+  const sections = useMemo(
     () =>
-      buildOrgPageNavOptions({
+      buildOrgSections({
         leaguesCount: leagues.length,
         eventsCount: events.length,
         userCountDisplay,
@@ -376,8 +369,6 @@ export default function OrganizationDetailPage() {
       pendingClaimsCount,
     ],
   );
-
-  usePageNav(organization ? pageNavOptions : null, activeTab, setActiveTab);
 
   const breadcrumbSegments = useMemo((): BreadcrumbSegment[] => {
     if (!organization) return [];
@@ -488,260 +479,251 @@ export default function OrganizationDetailPage() {
 
       {/* Tabs Section */}
       <div className="rounded-lg border border-border bg-base-200/50 p-4 md:p-6">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="hidden md:flex mb-4">
-            <TabsTrigger value="leagues" data-testid="org-tab-leagues">
-              Leagues ({leagues.length})
-            </TabsTrigger>
-            <TabsTrigger value="events" data-testid="org-tab-events">
-              <Calendar className="w-4 h-4 mr-2" />
-              Events ({events.length})
-            </TabsTrigger>
-            {canViewMembers && (
-              <TabsTrigger value="users" data-testid="org-tab-users">
-                <Users className="w-4 h-4 mr-2" />
-                Users ({userCountDisplay})
-              </TabsTrigger>
-            )}
-            {standingTabs.map(({ value, label, icon: Icon }) => (
-              <TabsTrigger
-                key={value}
-                value={value}
-                data-testid={`org-tab-${value}`}
-              >
-                <Icon className="w-4 h-4 mr-2" />
-                {label}
-              </TabsTrigger>
-            ))}
-            {canUsePromotion && (
-              <TabsTrigger value="promotion" data-testid="org-tab-promotion">
-                <Megaphone className="w-4 h-4 mr-2" />
-                Promotion
-              </TabsTrigger>
-            )}
-            {canViewClaims && (
-              <TabsTrigger value="claims" data-testid="org-tab-claims">
-                <ClipboardList className="w-4 h-4 mr-2" />
-                Claims
-                <PendingClaimsBadge
-                  count={pendingClaimsCount}
-                  testId="org-tab-claims-pending-count"
-                />
-              </TabsTrigger>
-            )}
-            {canReviewMmr && (
-              <TabsTrigger
-                value="mmr-requests"
-                data-testid="org-tab-mmr-requests"
-              >
-                <BadgeCheck className="w-4 h-4 mr-2" />
-                MMR requests
-                {mmrPendingCount > 0 && (
-                  <Badge
-                    variant="secondary"
-                    className="ml-2 text-xs"
-                    data-testid="org-tab-mmr-requests-count"
-                  >
-                    {mmrPendingCount}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            )}
-          </TabsList>
-
-          {/* Leagues Tab */}
-          <TabsContent value="leagues">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold">Leagues</h2>
-              {isOrgStaff && (
-                <PrimaryButton
-                  onClick={() => setCreateLeagueOpen(true)}
-                  data-testid="create-league-button"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Create League
-                </PrimaryButton>
-              )}
-            </div>
-
-            {leaguesLoading ? (
-              <div className="text-center py-8 text-muted-foreground">
-                Loading leagues...
-              </div>
-            ) : leagues.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                No leagues found
-              </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {leagues.map((league) => (
-                  <LeagueCard key={league.pk} league={league} />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          {/* Events Tab */}
-          <TabsContent value="events">
-            <div className="flex items-center justify-between mb-4">
-              <h2
-                className="text-xl font-semibold"
-                data-testid="org-events-heading"
-              >
-                Events
-              </h2>
-              <div className="flex items-center gap-2">
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          orientation="vertical"
+          className="w-full flex-col gap-4 md:flex-row md:items-start"
+        >
+          <OrgSectionNavigation
+            organizationId={pk!}
+            sections={sections}
+            activeValue={activeTab}
+            onValueChange={setActiveTab}
+          />
+          <div className="@container min-w-0 flex-1">
+            {/* Leagues Tab */}
+            <TabsContent
+              value="leagues"
+              aria-label="Leagues"
+              aria-labelledby={undefined}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-semibold">Leagues</h2>
                 {isOrgStaff && (
                   <PrimaryButton
-                    data-testid="create-event-btn"
-                    onClick={() => setCreateEventOpen(true)}
+                    onClick={() => setCreateLeagueOpen(true)}
+                    data-testid="create-league-button"
                   >
                     <Plus className="w-4 h-4 mr-2" />
-                    Create Event
+                    Create League
                   </PrimaryButton>
                 )}
               </div>
-            </div>
 
-            {/* Desktop: side-by-side columns */}
-            <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6">
-              <EventsList
-                events={events}
-                loading={eventsLoading}
-                onEdit={canEditEvents ? setEditingEvent : undefined}
-                onEditSeries={canEditEvents ? setEditingRepeaterId : undefined}
-              />
-              <RepeatersList
-                repeaters={repeaters}
-                loading={repeatersLoading}
-                onEdit={
-                  canEditEvents ? (r) => setEditingRepeaterId(r.id) : undefined
-                }
-              />
-            </div>
+              {leaguesLoading ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  Loading leagues...
+                </div>
+              ) : leagues.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No leagues found
+                </div>
+              ) : (
+                <div
+                  className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3"
+                  data-testid="org-league-grid"
+                >
+                  {leagues.map((league) => (
+                    <LeagueCard key={league.pk} league={league} />
+                  ))}
+                </div>
+              )}
+            </TabsContent>
 
-            {/* Mobile: sub-tabs */}
-            <div className="lg:hidden">
-              <Tabs defaultValue="upcoming">
-                <TabsList className="w-full mb-4">
-                  <TabsTrigger value="upcoming" className="flex-1 gap-1.5">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    Events ({events.length})
-                  </TabsTrigger>
-                  <TabsTrigger value="repeaters" className="flex-1 gap-1.5">
-                    <Repeat className="h-3.5 w-3.5" />
-                    Repeating ({repeaters.length})
-                  </TabsTrigger>
-                </TabsList>
-                <TabsContent value="upcoming">
-                  <EventsList
-                    events={events}
-                    loading={eventsLoading}
-                    onEdit={canEditEvents ? setEditingEvent : undefined}
-                    onEditSeries={
-                      canEditEvents ? setEditingRepeaterId : undefined
-                    }
-                  />
-                </TabsContent>
-                <TabsContent value="repeaters">
-                  <RepeatersList
-                    repeaters={repeaters}
-                    loading={repeatersLoading}
-                    onEdit={
-                      canEditEvents
-                        ? (r) => setEditingRepeaterId(r.id)
-                        : undefined
-                    }
-                  />
-                </TabsContent>
-              </Tabs>
-            </div>
-          </TabsContent>
-
-          {canViewMembers && (
-            <TabsContent value="users">
+            {/* Events Tab */}
+            <TabsContent
+              value="events"
+              aria-label="Events"
+              aria-labelledby={undefined}
+            >
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold">Organization Members</h2>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm text-muted-foreground">
-                    {orgUsers.length}{' '}
-                    {orgUsers.length === 1 ? 'member' : 'members'}
-                  </span>
-                  {canAddMembers && (
-                    <>
-                      <PrimaryButton
-                        size="sm"
-                        onClick={() => setShowCSVImport(true)}
-                        data-testid="org-csv-import-btn"
-                      >
-                        <Upload className="w-4 h-4 mr-2" />
-                        Import CSV
-                      </PrimaryButton>
-                      <PrimaryButton
-                        size="sm"
-                        onClick={() => setShowAddUser(true)}
-                        data-testid="org-add-member-btn"
-                      >
-                        <Plus className="w-4 h-4 mr-2" />
-                        Add Member
-                      </PrimaryButton>
-                    </>
+                <h2
+                  className="text-xl font-semibold"
+                  data-testid="org-events-heading"
+                >
+                  Events
+                </h2>
+                <div className="flex items-center gap-2">
+                  {isOrgStaff && (
+                    <PrimaryButton
+                      data-testid="create-event-btn"
+                      onClick={() => setCreateEventOpen(true)}
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Create Event
+                    </PrimaryButton>
                   )}
                 </div>
               </div>
 
-              <UserList
-                users={orgUsers}
-                isLoading={orgUsersLoading}
-                showSearch={orgUsers.length > 5}
-                searchPlaceholder="Search members..."
-                emptyMessage="No members in this organization"
-                organizationId={pk}
-              />
-            </TabsContent>
-          )}
+              {/* Desktop: side-by-side columns */}
+              <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6">
+                <EventsList
+                  events={events}
+                  loading={eventsLoading}
+                  onEdit={canEditEvents ? setEditingEvent : undefined}
+                  onEditSeries={
+                    canEditEvents ? setEditingRepeaterId : undefined
+                  }
+                />
+                <RepeatersList
+                  repeaters={repeaters}
+                  loading={repeatersLoading}
+                  onEdit={
+                    canEditEvents
+                      ? (r) => setEditingRepeaterId(r.id)
+                      : undefined
+                  }
+                />
+              </div>
 
-          {pk &&
-            standingTabs.map((t) => (
-              <TabsContent key={t.value} value={t.value}>
-                <TrackTab
+              {/* Mobile: sub-tabs */}
+              <div className="lg:hidden">
+                <Tabs defaultValue="upcoming">
+                  <TabsList className="w-full mb-4">
+                    <TabsTrigger value="upcoming" className="flex-1 gap-1.5">
+                      <CalendarDays className="h-3.5 w-3.5" />
+                      Events ({events.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="repeaters" className="flex-1 gap-1.5">
+                      <Repeat className="h-3.5 w-3.5" />
+                      Repeating ({repeaters.length})
+                    </TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="upcoming">
+                    <EventsList
+                      events={events}
+                      loading={eventsLoading}
+                      onEdit={canEditEvents ? setEditingEvent : undefined}
+                      onEditSeries={
+                        canEditEvents ? setEditingRepeaterId : undefined
+                      }
+                    />
+                  </TabsContent>
+                  <TabsContent value="repeaters">
+                    <RepeatersList
+                      repeaters={repeaters}
+                      loading={repeatersLoading}
+                      onEdit={
+                        canEditEvents
+                          ? (r) => setEditingRepeaterId(r.id)
+                          : undefined
+                      }
+                    />
+                  </TabsContent>
+                </Tabs>
+              </div>
+            </TabsContent>
+
+            {canViewMembers && (
+              <TabsContent
+                value="users"
+                aria-label="Users"
+                aria-labelledby={undefined}
+              >
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-xl font-semibold">
+                    Organization Members
+                  </h2>
+                  <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <span className="text-sm text-muted-foreground">
+                      {orgUsers.length}{' '}
+                      {orgUsers.length === 1 ? 'member' : 'members'}
+                    </span>
+                    {canAddMembers && (
+                      <>
+                        <PrimaryButton
+                          size="sm"
+                          onClick={() => setShowCSVImport(true)}
+                          data-testid="org-csv-import-btn"
+                        >
+                          <Upload className="w-4 h-4 mr-2" />
+                          Import CSV
+                        </PrimaryButton>
+                        <PrimaryButton
+                          size="sm"
+                          onClick={() => setShowAddUser(true)}
+                          data-testid="org-add-member-btn"
+                        >
+                          <Plus className="w-4 h-4 mr-2" />
+                          Add Member
+                        </PrimaryButton>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <UserList
+                  users={orgUsers}
+                  isLoading={orgUsersLoading}
+                  showSearch={orgUsers.length > 5}
+                  searchPlaceholder="Search members..."
+                  emptyMessage="No members in this organization"
+                  organizationId={pk}
+                />
+              </TabsContent>
+            )}
+
+            {pk &&
+              standingTabs.map((t) => (
+                <TabsContent
+                  key={t.value}
+                  value={t.value}
+                  aria-label={t.label}
+                  aria-labelledby={undefined}
+                >
+                  <TrackTab
+                    key={pk}
+                    orgId={pk}
+                    track={t.track}
+                    timeZone={organization.timezone}
+                    membersPrivate={organization.members_private ?? false}
+                    access={featureAccess}
+                  />
+                </TabsContent>
+              ))}
+
+            {canUsePromotion && pk && (
+              <TabsContent
+                value="promotion"
+                aria-label="Promotion"
+                aria-labelledby={undefined}
+              >
+                <PromotionTab
                   key={pk}
                   orgId={pk}
-                  track={t.track}
-                  timeZone={organization.timezone}
-                  membersPrivate={organization.members_private ?? false}
+                  org={{
+                    name: organization.name,
+                    discord_link: organization.discord_link,
+                  }}
+                  sender={currentUser}
                   access={featureAccess}
                 />
               </TabsContent>
-            ))}
+            )}
 
-          {canUsePromotion && pk && (
-            <TabsContent value="promotion">
-              <PromotionTab
-                key={pk}
-                orgId={pk}
-                org={{
-                  name: organization.name,
-                  discord_link: organization.discord_link,
-                }}
-                sender={currentUser}
-                access={featureAccess}
-              />
-            </TabsContent>
-          )}
+            {/* Claims Tab (Staff+) */}
+            {canViewClaims && pk && (
+              <TabsContent
+                value="claims"
+                aria-label="Claims"
+                aria-labelledby={undefined}
+              >
+                <ClaimsTab organizationId={pk} />
+              </TabsContent>
+            )}
 
-          {/* Claims Tab (Staff+) */}
-          {canViewClaims && pk && (
-            <TabsContent value="claims">
-              <ClaimsTab organizationId={pk} />
-            </TabsContent>
-          )}
-
-          {canReviewMmr && pk && (
-            <TabsContent value="mmr-requests">
-              <MmrRequestsTab scope={{ org: pk }} />
-            </TabsContent>
-          )}
+            {canReviewMmr && pk && (
+              <TabsContent
+                value="mmr-requests"
+                aria-label="MMR requests"
+                aria-labelledby={undefined}
+              >
+                <MmrRequestsTab scope={{ org: pk }} />
+              </TabsContent>
+            )}
+          </div>
         </Tabs>
       </div>
 
