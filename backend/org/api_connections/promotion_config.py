@@ -107,7 +107,10 @@ def resolve_promotion_config(org_id: int) -> ResolvedPromotionConfig:
         effective = {event.event_id: event.effective_at for event in row.events.all()}
         if guild is not None:
             binding = OrgPromotionBinding(
-                org_id=org_id, guild_id=guild, events=MappingProxyType(events)
+                org_id=org_id,
+                guild_id=guild,
+                events=MappingProxyType(events),
+                credit_mode=row.credit_mode,
             )
     live = (
         connection.archived_at is None
@@ -454,6 +457,7 @@ def adopt_legacy_promotion(
                 organization_id=org_id,
                 connection=connection,
                 guild_id=str(env.guild_id),
+                credit_mode=env.credit_mode,
             )
             OrgApiPromotionEventBinding.objects.bulk_create(
                 [

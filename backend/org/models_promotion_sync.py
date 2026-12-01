@@ -23,6 +23,8 @@ from typing import Any, ClassVar
 from django.db import models
 from django.utils import timezone
 
+from org.models_promotion_policy import CreditMode
+
 
 class ImmutableFieldError(ValueError):
     """An attempt to rewrite a field that is frozen once stored."""
@@ -186,6 +188,9 @@ HOLDING_STATUSES: tuple[str, ...] = (PointStatus.CREDITED, PointStatus.UNCREDITE
 
 # Set while ``ExternalPromotionReceipt.source_update()`` is active.
 _SOURCE_UPDATE: ContextVar[bool] = ContextVar("receipt_source_update", default=False)
+_CREDIT_MODE_UPDATE: ContextVar[bool] = ContextVar(
+    "receipt_credit_mode_update", default=False
+)
 
 
 class AssociationState(models.TextChoices):
@@ -305,6 +310,10 @@ class ExternalPromotionReceipt(models.Model):
     )
     association_updated_at = models.DateTimeField(null=True, blank=True)
 
+    credit_mode = models.CharField(
+        max_length=16, choices=CreditMode.choices, default=CreditMode.EVENT
+    )
+
     # Promotion-point state, written by org.integration.points.
     point_status = models.CharField(
         max_length=16,
@@ -327,13 +336,17 @@ class ExternalPromotionReceipt(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["organization", "event", "discord_id"],
-                condition=models.Q(holds_point=True),
+                condition=models.Q(
+                    holds_point=True,
+                    event__isnull=False,
+                    contact_reason=ContactReason.EVENT_INVITE,
+                ),
                 name="uniq_external_promo_point",
             ),
             models.CheckConstraint(
                 condition=(
-                    models.Q(occasion_id__isnull=False, event_date__isnull=True)
-                    | models.Q(occasion_id__isnull=True, event_date__isnull=False)
+                    models.Q(occasion_id__isnull=True)
+                    | models.Q(event_date__isnull=True)
                 ),
                 name="ck_ext_promo_rcpt_occasion_xor_date",
             ),
@@ -342,8 +355,16 @@ class ExternalPromotionReceipt(models.Model):
                 name="ck_ext_promo_rcpt_forced_occasion",
             ),
             models.CheckConstraint(
-                condition=models.Q(holds_point=False) | models.Q(event__isnull=False),
+                condition=(
+                    models.Q(holds_point=False)
+                    | models.Q(credit_mode=CreditMode.ORGANIZATION)
+                    | models.Q(event__isnull=False)
+                ),
                 name="ck_ext_promo_rcpt_point_has_event",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(credit_mode__in=CreditMode.values),
+                name="promotion_receipt_valid_mode",
             ),
             models.CheckConstraint(
                 condition=models.Q(
@@ -382,9 +403,22 @@ class ExternalPromotionReceipt(models.Model):
 
     @classmethod
     def frozen_field_names(cls) -> set[str]:
-        if _SOURCE_UPDATE.get():
-            return _model_fields(cls, cls.IMMUTABLE_FIELDS)
-        return _model_fields(cls, cls.IMMUTABLE_FIELDS + cls.SOURCE_FIELDS)
+        fields = cls.IMMUTABLE_FIELDS
+        if not _SOURCE_UPDATE.get():
+            fields += cls.SOURCE_FIELDS
+        if not _CREDIT_MODE_UPDATE.get():
+            fields += ("credit_mode",)
+        return _model_fields(cls, fields)
+
+    @staticmethod
+    @contextmanager
+    def credit_mode_update() -> Iterator[None]:
+        """Allow derived mode updates during locked policy reconciliation."""
+        token = _CREDIT_MODE_UPDATE.set(True)
+        try:
+            yield
+        finally:
+            _CREDIT_MODE_UPDATE.reset(token)
 
     @staticmethod
     @contextmanager
