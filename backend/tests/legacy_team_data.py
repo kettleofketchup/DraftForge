@@ -1,5 +1,8 @@
+import json
+
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from draft.models import DraftCheckpoint, DraftRound
 from tests.immutable_history import validate_test_connection
 from tournament.models import Team
 
@@ -71,3 +74,64 @@ def legacy_add_member(team: Team, user: CustomUser) -> None:
         "INSERT INTO app_team_members (team_id, customuser_id) VALUES (%s, %s)",
         [team.pk, user.pk],
     )
+
+
+_LEGACY_ROUND_COLUMNS: frozenset[str] = frozenset(
+    {
+        "captain_id",
+        "choice_id",
+        "drafting_team_id",
+        "pick_number",
+        "pick_phase",
+        "was_tie",
+        "tie_roll_data",
+    }
+)
+
+
+def legacy_round_facts(draft_round: DraftRound, **facts: object) -> None:
+    """Write round facts with no recorded history, as rows from before rollout."""
+    if not facts or not set(facts) <= _LEGACY_ROUND_COLUMNS:
+        raise ValueError("Unsupported legacy round facts.")
+    using = draft_round._state.db or "default"
+    connection = validate_test_connection(using)
+    if (
+        DraftRound.objects.using(using)
+        .nocache()
+        .filter(pk=draft_round.pk, committed_checkpoint__isnull=False)
+        .exists()
+        or DraftCheckpoint.objects.using(using).filter(round_id=draft_round.pk).exists()
+    ):
+        raise ValueError("Round is referenced by recorded draft history.")
+    columns = sorted(facts)
+    values = [
+        json.dumps(facts[c])
+        if c == "tie_roll_data" and facts[c] is not None
+        else facts[c]
+        for c in columns
+    ]
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE app_draftround SET "
+            + ", ".join(f"{connection.ops.quote_name(c)} = %s" for c in columns)
+            + " WHERE id = %s",
+            [*values, draft_round.pk],
+        )
+    for column in columns:
+        setattr(draft_round, column, facts[column])
+    draft_round._remember_loaded()
+    invalidate_obj(draft_round)
+    invalidate_model(DraftRound)
+
+
+def legacy_round_choice(draft_round: DraftRound, user: CustomUser | None) -> None:
+    legacy_round_facts(draft_round, choice_id=user.pk if user is not None else None)
+
+
+def legacy_round(**fields: object) -> DraftRound:
+    """Create a round; a ``choice`` is written as an uncaptured legacy pick."""
+    choice = fields.pop("choice", None)
+    draft_round = DraftRound.objects.create(**fields)
+    if choice is not None:
+        legacy_round_choice(draft_round, choice)
+    return draft_round

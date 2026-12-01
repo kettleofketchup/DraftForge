@@ -1651,6 +1651,45 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
 
+### Draft history
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/draft/{id}/history/` | Runs and a page of checkpoints |
+| GET | `/api/draft/{id}/checkpoints/{checkpoint_id}/` | One checkpoint |
+
+Both allow anonymous callers and are never cached. A run or checkpoint is readable from
+the scope it was recorded in, as for [recorded team states](#recorded-team-states).
+
+`history/` takes `run` (a run UUID; default the active run), `cursor` (a sequence number,
+0 or more; returns checkpoints after it) and `limit` (1 to 100, default 25; out of range
+is `400`, not clamped). It returns:
+
+- `runs`: up to the 100 newest readable runs, each `{id, origin, draft_style,
+  recorded_at, latest_sequence, is_active}`; `origin` is `new_run` or
+  `resumed_at_rollout`;
+- `run_id`, `checkpoints`, `states`, `people` and `next_cursor`.
+
+It still works after the live draft is deleted. A run from another draft or tournament,
+or one the caller may not read, is `404`.
+
+A checkpoint has `id`, `run_id`, `sequence`, `kind` (`initialized`, `pick_committed`,
+`pick_undone`, `pick_skipped`, `roster_rebuilt`), `recorded_at`, the round facts
+(`round_id`, `pick_number`, `pick_phase`, `picker_id`, `drafting_team_id`, `choice_id`,
+`tie_facts`), `draft_style`, `team_states` (team id to state id, `null` when that state
+is not readable), the recorded `rounds` (each with `history_availability`:
+`captured`, `unavailable_pre_capture` or `not_picked`), `previous_checkpoint_id`,
+`superseded_checkpoint_id` and `transition`. Actor ids, reasons and log details are
+never included.
+
+`checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
+
+Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+`history: {active_run_id, latest_sequence}`, and each round adds
+`committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
+carry the new sequence. The socket messages and channel groups are unchanged, and older
+checkpoints are only loaded over HTTP.
+
 ### Start or Restart Draft
 
 `POST /api/tournaments/init-draft` resets the tournament's teams in place and
