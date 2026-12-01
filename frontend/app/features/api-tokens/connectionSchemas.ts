@@ -13,6 +13,7 @@ import {
   pushFormValues,
   pushIssues,
 } from './connectionSyncSchemas';
+import { ConsentStateSchema } from './destinationConsent.generated';
 import {
   ApiUserRefSchema,
   OPERATION_LABELS,
@@ -20,6 +21,7 @@ import {
   operationLabel,
   type TokenFeature,
 } from './schemas';
+export { ConsentStateSchema } from './destinationConsent.generated';
 
 // Hand-written from backend/org/api_connections/types.py (ConnectionConfig).
 export const CONNECTION_OPERATION_VALUES = [
@@ -156,6 +158,7 @@ export const RunKindSchema = z.enum([
   'mmr_pull',
   'mmr_push',
   'promotion_push',
+  'consent_challenge',
 ]);
 
 const COUNTER_FIELDS = {
@@ -204,6 +207,7 @@ export type ConnectionCredential = z.infer<typeof ConnectionCredentialSchema>;
 
 // backend/org/api_connections/serializers.py (ConnectionSerializer).
 export const ConnectionSchema = z.object({
+  destination_consent: ConsentStateSchema,
   id: z.number(),
   config_version: z.number().int(),
   name: z.string(),
@@ -386,6 +390,41 @@ export type DeliveryPage = z.infer<typeof DeliveryPageSchema>;
 
 /** Fixed backend codes, as people read them. */
 export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
+  destination_consent_required:
+    'Outbound sync is paused until the destination consents.',
+  connection_disabled: 'Enable this connection before requesting consent.',
+  consent_requires_connection_key:
+    'Issue a dedicated connection key before requesting consent.',
+  consent_cooldown:
+    'Wait for the consent challenge cooldown before requesting another.',
+  consent_daily_limit: 'The daily consent challenge limit has been reached.',
+  consent_origin_limited:
+    'This destination has reached its consent challenge limit. Try again later.',
+  consent_origin_suppressed:
+    'Consent challenges for this destination are temporarily suppressed.',
+  consent_origin_blocked: 'This destination is blocked by an operator.',
+  consent_renewal_invalid:
+    'Only currently consented capabilities can be renewed.',
+  consent_challenge_invalid:
+    'The consent challenge is not valid. Request a new challenge.',
+  consent_challenge_stale:
+    'The connection changed after the consent challenge. Request a new challenge.',
+  consent_challenge_exhausted:
+    'The consent challenge attempt limit was reached.',
+  consent_challenge_expired:
+    'The consent challenge expired before it could be sent.',
+  consent_challenge_inflight: 'A consent challenge is already being sent.',
+  capability_not_requested:
+    'The destination answered for a capability that was not requested.',
+  feature_not_enabled:
+    'The requested capability is not enabled for this organization.',
+  invalid_payload: 'The consent request is not valid.',
+  duplicate_capability: 'Choose each capability only once.',
+  invalid_version: 'The consent protocol version is not supported.',
+  invalid_challenge_outcome:
+    'The consent challenge returned an unsupported outcome.',
+  org_busy:
+    'This organization is already running the maximum number of outbound requests.',
   configuration_changed:
     'Someone else saved this connection. Reload it before saving again.',
   connection_archived: 'This connection is archived and cannot be changed.',

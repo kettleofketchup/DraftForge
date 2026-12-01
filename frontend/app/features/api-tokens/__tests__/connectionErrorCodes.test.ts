@@ -22,7 +22,8 @@ function codes(source: string, patterns: readonly RegExp[]): Set<string> {
 }
 
 const CONNECTION_PATTERNS = [
-  /Error\("([a-z_]+)"/g,
+  /Error\(\s*"([a-z_]+)"/g,
+  /^\s+"([a-z_]+)": (?:400|403|409),$/gm,
   /_invalid\("([a-z_]+)"/g,
   /"code": "([a-z_]+)"/g,
   /error_code="([a-z_]+)"/g,

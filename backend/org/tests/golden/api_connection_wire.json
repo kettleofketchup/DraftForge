@@ -6,6 +6,36 @@
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": 2,
       "credential_present": false,
+      "destination_consent": {
+        "callback_path": "/api/organizations/2/integration/v1/consent/",
+        "capabilities": {
+          "mmr_pull": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          },
+          "mmr_push": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          },
+          "promotion_push": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          }
+        },
+        "challenge": null,
+        "challenge_path": "/.well-known/draftforge/consent",
+        "connection_ref": "dfconn_0123456789abcdef",
+        "origin": null
+      },
       "enabled": true,
       "game_type": null,
       "id": 1,
@@ -71,6 +101,36 @@
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": 2,
       "credential_present": false,
+      "destination_consent": {
+        "callback_path": "/api/organizations/2/integration/v1/consent/",
+        "capabilities": {
+          "mmr_pull": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          },
+          "mmr_push": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          },
+          "promotion_push": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          }
+        },
+        "challenge": null,
+        "challenge_path": "/.well-known/draftforge/consent",
+        "connection_ref": "dfconn_0123456789abcdef",
+        "origin": null
+      },
       "enabled": true,
       "game_type": null,
       "id": 1,
@@ -198,6 +258,36 @@
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": 2,
       "credential_present": false,
+      "destination_consent": {
+        "callback_path": "/api/organizations/2/integration/v1/consent/",
+        "capabilities": {
+          "mmr_pull": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          },
+          "mmr_push": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          },
+          "promotion_push": {
+            "expires_at": null,
+            "granted_at": null,
+            "reason": null,
+            "source": null,
+            "state": "none"
+          }
+        },
+        "challenge": null,
+        "challenge_path": "/.well-known/draftforge/consent",
+        "connection_ref": "dfconn_0123456789abcdef",
+        "origin": null
+      },
       "enabled": true,
       "game_type": null,
       "id": 1,

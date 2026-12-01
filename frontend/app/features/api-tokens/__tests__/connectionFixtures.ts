@@ -86,6 +86,36 @@ export function apiConnection(
     last_error_code: '',
     next_due_at: null,
     promotion_stream: false,
+    destination_consent: {
+      connection_ref: 'dfconn_0123456789abcdef',
+      origin: null,
+      capabilities: {
+        mmr_pull: {
+          state: 'none',
+          granted_at: null,
+          expires_at: null,
+          reason: null,
+          source: null,
+        },
+        mmr_push: {
+          state: 'none',
+          granted_at: null,
+          expires_at: null,
+          reason: null,
+          source: null,
+        },
+        promotion_push: {
+          state: 'none',
+          granted_at: null,
+          expires_at: null,
+          reason: null,
+          source: null,
+        },
+      },
+      challenge: null,
+      callback_path: '/api/organizations/1/integration/v1/consent/',
+      challenge_path: '/.well-known/draftforge/consent',
+    },
     ...overrides,
   };
 }

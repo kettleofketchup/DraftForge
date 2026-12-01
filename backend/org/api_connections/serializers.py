@@ -3,11 +3,19 @@ from typing import Any
 from rest_framework import serializers
 
 from org.api_connections.config import CONFIG_FIELDS
+from org.api_connections.consent import connection_origin, consent_state
+from org.api_connections.consent_types import (
+    CAPABILITIES,
+    CapabilityConsentState,
+    ConsentCapabilities,
+    ConsentState,
+)
 from org.api_connections.types import MmrPullConfig, MmrPushConfig
 from org.models import OrgApiConnection
 
 
 class ConnectionSerializer(serializers.ModelSerializer):
+    destination_consent = serializers.SerializerMethodField()
     credential_present = serializers.SerializerMethodField()
     inbound_credentials = serializers.SerializerMethodField()
     promotion_stream = serializers.SerializerMethodField()
@@ -24,6 +32,7 @@ class ConnectionSerializer(serializers.ModelSerializer):
             "archived_at",
             "created_by",
             "updated_by",
+            "destination_consent",
             "credential_present",
             "outbound_credential_owner",
             "outbound_authorizer",
@@ -48,6 +57,21 @@ class ConnectionSerializer(serializers.ModelSerializer):
             instance.mmr_pull_config or {}
         ).model_dump(mode="json")
         return data
+
+    def get_destination_consent(self, obj: OrgApiConnection) -> dict[str, Any]:
+        if getattr(obj, "has_consent_history", None) is False:
+            return ConsentState(
+                connection_ref=obj.public_ref,
+                origin=connection_origin(obj),
+                capabilities=ConsentCapabilities(
+                    **{
+                        key: CapabilityConsentState(state="none")
+                        for key in CAPABILITIES
+                    }
+                ),
+                callback_path=f"/api/organizations/{obj.organization_id}/integration/v1/consent/",
+            ).model_dump(mode="json")
+        return consent_state(obj).model_dump(mode="json")
 
     def get_credential_present(self, obj: OrgApiConnection) -> bool:
         return bool(obj.outbound_credential_ciphertext)

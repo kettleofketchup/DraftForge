@@ -11,6 +11,7 @@ from org.tests.test_api_tokens import ApiTokenBase
 WIRE_FIXTURE = Path(__file__).parent / "golden" / "api_connection_wire.json"
 STABLE: dict[str, object] = {
     "id": 1,
+    "connection_ref": "dfconn_0123456789abcdef",
     "user_id": 2,
     "issued_by_id": 2,
     "created_by": 2,

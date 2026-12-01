@@ -59,6 +59,12 @@ gen-message-types *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/lib/notifications/messageTypes.generated.ts")}} "$@"
 
+[group('py')]
+gen-org-consent-types *args:
+    {{quote(python)}} -I {{quote(backend / "org/management/commands/export_org_consent_types.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/api-tokens/destinationConsent.generated.ts")}} "$@"
+
 # Regenerate frontend/app/features/mmr-requests/summary.generated.ts from org/mmr_requests/schemas.py; --check fails instead of writing when stale
 [group('py')]
 gen-mmr-summary-types *args:

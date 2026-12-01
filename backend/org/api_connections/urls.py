@@ -6,6 +6,11 @@ urlpatterns = [
     path("", views.connections, name="org-api-connections"),
     path("<int:connection_id>/", views.connection_detail, name="org-api-connection"),
     path(
+        "<int:connection_id>/consent-challenge/",
+        views.connection_consent_challenge,
+        name="org-api-connection-consent-challenge",
+    ),
+    path(
         "promotion/",
         views.promotion_stream,
         name="org-api-connections-promotion",
