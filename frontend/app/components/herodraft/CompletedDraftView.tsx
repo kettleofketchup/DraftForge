@@ -60,7 +60,6 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
         </span>
       </div>
 
-      {/* Hero picks - 5 heroes in a row */}
       <div className="flex flex-wrap justify-center gap-2 md:gap-3">
         {picks.map((round, index) => {
           const heroId = round.hero_id;
@@ -110,12 +109,10 @@ export function CompletedDraftView({
   draft,
   onViewFullDraft,
 }: CompletedDraftViewProps) {
-  // Find radiant and dire teams
   const { radiantTeam, direTeam, radiantPicks, direPicks } = useMemo(() => {
     const radiant = draft.draft_teams.find((t) => t.is_radiant === true);
     const dire = draft.draft_teams.find((t) => t.is_radiant === false);
 
-    // Get picks (not bans) for each team, sorted by round number
     const radiantPickRounds = draft.rounds
       .filter((r) => r.action_type === 'pick' && r.draft_team === radiant?.id)
       .sort((a, b) => a.round_number - b.round_number);
@@ -160,7 +157,6 @@ export function CompletedDraftView({
         <TeamPicks team={direTeam} picks={direPicks} side="dire" />
       </div>
 
-      {/* View Full Draft button */}
       {onViewFullDraft && (
         <PrimaryButton
           size="lg"

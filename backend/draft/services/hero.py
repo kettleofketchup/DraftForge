@@ -129,14 +129,12 @@ def submit_choice(
             },
         )
 
-        # Check if both choices have been made
         teams = list(draft.draft_teams.all())
         all_choices_made = all(
             t.is_first_pick is not None and t.is_radiant is not None for t in teams
         )
 
         if all_choices_made:
-            # Build the draft rounds now that we know who picks first
             first_team = next(t for t in teams if t.is_first_pick)
             second_team = next(t for t in teams if not t.is_first_pick)
             build_draft_rounds(draft, first_team, second_team)
@@ -144,7 +142,6 @@ def submit_choice(
             draft.state = HeroDraftState.DRAFTING
             draft.save()
 
-            # Activate first round
             first_round = draft.rounds.first()
             first_round.state = "active"
             first_round.started_at = timezone.now()
@@ -203,14 +200,12 @@ def submit_pick(
         if current_round.draft_team_id != team.id:
             raise ValueError("Not your turn")
 
-        # Check hero not already picked/banned
         used_heroes = draft.rounds.exclude(hero_id=None).values_list(
             "hero_id", flat=True
         )
         if hero_id in used_heroes:
             raise ValueError("Hero already picked or banned")
 
-        # Determine effective pick time + emit telemetry for any anomaly
         now = timezone.now()
         effective_pick_time, pick_time_source, pick_time_age_ms = (
             _evaluate_client_pick_time(now, client_picked_at, draft.id)
@@ -263,7 +258,6 @@ def submit_pick(
         team.reserve_time_remaining = max(0, reserve_before - reserve_used)
         team.save()
 
-        # Annotate the span so Tempo shows all the key values at a glance
         active_span.set_attribute("draft.round_number", current_round.round_number)
         active_span.set_attribute("draft.action_type", current_round.action_type)
         active_span.set_attribute("draft.elapsed_ms", elapsed_ms)
@@ -300,7 +294,6 @@ def submit_pick(
             pick_time_age_ms=pick_time_age_ms,
         )
 
-        # Complete the round
         current_round.hero_id = hero_id
         current_round.state = "completed"
         current_round.completed_at = now
@@ -326,7 +319,6 @@ def submit_pick(
             },
         )
 
-        # Activate next round or complete draft
         next_round = draft.rounds.filter(state="planned").first()
         if next_round:
             next_round.state = "active"
@@ -382,7 +374,6 @@ def auto_random_pick(draft: HeroDraft, team: DraftTeam) -> HeroDraftRound:
 
     hero_id = random.choice(available)
 
-    # Record timeout event
     HeroDraftEvent.objects.create(
         draft=draft,
         event_type="round_timeout",
@@ -390,5 +381,4 @@ def auto_random_pick(draft: HeroDraft, team: DraftTeam) -> HeroDraftRound:
         metadata={"auto_picked_hero": hero_id},
     )
 
-    # Submit the pick
     return submit_pick(draft, team, hero_id)

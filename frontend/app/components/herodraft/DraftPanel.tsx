@@ -22,7 +22,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
   const activeRoundRef = useRef<HTMLDivElement>(null);
 
   // Order teams: first pick on left, second pick on right
-  // Falls back to array order when is_first_pick is null (pre-coin-flip)
+  // Falls back to side order, then array order, before pick order is chosen
   const { leftTeam, rightTeam } = useMemo(() => {
     const first = draft.draft_teams.find((t) => t.is_first_pick === true);
     const second = draft.draft_teams.find((t) => t.is_first_pick === false);
@@ -35,7 +35,6 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
     };
   }, [draft.draft_teams]);
 
-  // Sort rounds by round_number for proper order
   const sortedRounds = useMemo(() => {
     return [...draft.rounds].sort((a, b) => a.round_number - b.round_number);
   }, [draft.rounds]);
@@ -49,7 +48,6 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
     return activeRound?.round_number ?? null;
   }, [sortedRounds]);
 
-  // Autoscroll to active round when it changes
   useEffect(() => {
     if (activeRoundNumber !== null && activeRoundRef.current) {
       activeRoundRef.current.scrollIntoView({
@@ -113,7 +111,6 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
               : undefined;
             const heroImg = hero?.portraitUrl ?? null;
             const heroName = hero?.name ?? '';
-            // Highlight the first non-completed round (active or planned)
             const isActive = round.round_number === activeRoundNumber;
             const isPick = round.action_type === 'pick';
             const isBan = round.action_type === 'ban';
@@ -132,7 +129,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
             const octagonSquare =
               '[clip-path:polygon(30%_0%,70%_0%,100%_30%,100%_70%,70%_100%,30%_100%,0%_70%,0%_30%)]';
 
-            // Indicator on outer side: left for Radiant, right for Dire
+            // Indicator on the outer edge of the team slot
             const indicator =
               isCompleted &&
               (isBan ? (
@@ -152,7 +149,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                   !isLeft && 'flex-row-reverse',
                 )}
               >
-                {/* Indicator on outer side (left for Radiant, right for Dire) */}
+                {/* Indicator on the outer edge of the team slot */}
                 {indicator}
 
                 {/* Fixed-width container so bans and picks share the same center */}
@@ -267,7 +264,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                 data-round-active={isActive}
                 data-round-state={round.state}
               >
-                {/* Radiant side */}
+                {/* Left team slot */}
                 <div className="flex-1 flex justify-end items-center pr-0.5">
                   {isLeft && wrappedSlot}
                 </div>
@@ -321,7 +318,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                   </div>
                 </div>
 
-                {/* Dire side */}
+                {/* Right team slot */}
                 <div className="flex-1 flex justify-start items-center pl-0.5">
                   {!isLeft && wrappedSlot}
                 </div>

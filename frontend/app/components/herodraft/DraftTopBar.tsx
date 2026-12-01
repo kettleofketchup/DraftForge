@@ -64,7 +64,6 @@ function captainToUser(captain: {
 export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
   const { rosterDisplayLimit } = useHeroDraftPresentation();
   const memberDisplayLimit = Math.max(0, rosterDisplayLimit - 1);
-  // Get current user and isMyTurn from stores
   const { currentUser } = useUserStore();
   const isMyTurn = useHeroDraftStore((state) =>
     heroDraftSelectors.isMyTurn(state, currentUser?.pk),
@@ -86,7 +85,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
   const currentRound =
     currentRoundIndex !== null ? draft.rounds[currentRoundIndex] : null;
 
-  // Only show picking indicator during drafting state
   const activeTeamId =
     draft.state === 'drafting'
       ? (tick?.active_team_id ?? currentRound?.draft_team ?? null)
@@ -127,7 +125,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     tick?.active_team_id != null &&
     teamB?.id === tick.active_team_id;
 
-  // Get current action type from round data
   const currentAction = currentRound?.action_type ?? 'pick';
 
   // Memoize progress counts to avoid filtering on every tick update
@@ -147,7 +144,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     return { completed, total };
   }, [draft.rounds, teamB?.id]);
 
-  // Get non-captain members (filter out captain from members list)
   const teamAMembers = useMemo(() => {
     if (!teamA?.members) return [];
     return teamA.members
@@ -162,7 +158,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
       .slice(0, memberDisplayLimit);
   }, [teamB?.members, teamB?.captain?.pk, memberDisplayLimit]);
 
-  // Helper to render a player avatar with name underneath
   const renderPlayer = (
     player: NonNullable<DraftTeam['captain']>,
     isCaptain: boolean,
@@ -197,7 +192,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     </PlayerPopover>
   );
 
-  // Determine background color based on turn and action
   const getTopBarBackground = () => {
     if (!isMyTurn || draft.state !== 'drafting') {
       return 'bg-background';

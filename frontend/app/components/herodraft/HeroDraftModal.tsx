@@ -199,7 +199,6 @@ function HeroDraftModalContent({
   const { currentUser, currentUserStatus } = useUserStore();
   const showActivityHeader = embedded && activityHeader != null;
 
-  // WebSocket store - unified state and connection management
   const draft = useHeroDraftStore((state) => state.draft);
   const canManage = useCanManageTournament(draft);
   const tick = useHeroDraftStore((state) => state.tick);
@@ -228,7 +227,6 @@ function HeroDraftModalContent({
   const historyOpener = useDialogOpener(showHistoryModal);
   const choiceOpener = useDialogOpener(pendingChoice !== null);
 
-  // Close handler - navigates to bracket if tournament context exists, otherwise calls onClose
   const handleClose = useCallback(() => {
     // Leaving /activity drops the Activity credential and strands the iframe
     // on website routes that need cookie login.
@@ -242,7 +240,6 @@ function HeroDraftModalContent({
     }
   }, [embedded, draft?.tournament_id, draft?.game, navigate, onClose]);
 
-  // Connect/disconnect WebSocket based on modal open state
   useEffect(() => {
     if (!open || !draftId) return;
 
@@ -282,7 +279,6 @@ function HeroDraftModalContent({
     catalog.getHero(heroId),
   );
 
-  // Handle events from WebSocket - show toasts
   useEffect(() => {
     if (!lastEvent) return;
 
@@ -382,7 +378,6 @@ function HeroDraftModalContent({
     }
   }, [lastEvent]);
 
-  // Countdown timer effect - decrements every second
   useEffect(() => {
     if (resumeCountdown === null || resumeCountdown <= 0) return;
 
@@ -395,7 +390,6 @@ function HeroDraftModalContent({
     return () => clearTimeout(timer);
   }, [resumeCountdown]);
 
-  // Start heartbeat when connected as captain
   // Note: isCaptain check requires draft to be loaded, so we check both
   const isCaptainForHeartbeat = draft?.draft_teams.some(
     (t) => t.captain?.pk === currentUser?.pk,
@@ -413,7 +407,6 @@ function HeroDraftModalContent({
     setSelectedHeroId(null);
   }, [draft?.current_round, setSelectedHeroId]);
 
-  // Show toast when kicked
   useEffect(() => {
     if (wasKicked) {
       toast.error('Connection replaced - you opened this draft in another tab');
@@ -436,7 +429,6 @@ function HeroDraftModalContent({
         return;
       }
 
-      // Find current round from rounds array using current_round index
       const currentRound =
         draft.current_round !== null ? draft.rounds[draft.current_round] : null;
 
@@ -581,7 +573,6 @@ function HeroDraftModalContent({
     }
   };
 
-  // Helper to get readable choice labels
   const getChoiceLabel = (type: 'pick_order' | 'side', value: string) => {
     const labels: Record<string, string> = {
       first: 'First Pick',
@@ -592,20 +583,17 @@ function HeroDraftModalContent({
     return labels[value] || value;
   };
 
-  // Confirm pending choice - called when user confirms in dialog
   const confirmPendingChoice = async () => {
     if (!pendingChoice) return;
     await handleChoiceSubmit(pendingChoice.type, pendingChoice.value);
     setPendingChoice(null);
   };
 
-  // Find current round from rounds array
   const currentRoundData =
     draft && draft.current_round !== null
       ? draft.rounds[draft.current_round]
       : null;
 
-  // Check if it's my team's turn (either as captain or team member)
   const currentPickingTeam = currentRoundData
     ? draft?.draft_teams.find((t) => t.id === currentRoundData.draft_team)
     : null;
@@ -623,7 +611,6 @@ function HeroDraftModalContent({
     resumeCountdown !== null;
   // Captain-only turn check for hero grid (fixes #98 - team members shouldn't pick)
   const isMyCaptainTurn = currentPickingTeam?.captain?.pk === currentUser?.pk;
-  // Find my team - either as captain or as a member
   const myTeam = draft?.draft_teams.find(
     (t) =>
       t.captain?.pk === currentUser?.pk ||
@@ -634,7 +621,6 @@ function HeroDraftModalContent({
   // member check above silently resolves false and the UI looks identical to
   // an authenticated spectator. Surface the guest state explicitly (#278).
   const isLoggedIn = !!currentUser?.pk;
-  // roll_winner is already the full DraftTeam object from the backend
   const rollWinnerTeam = draft?.roll_winner ?? null;
 
   const currentAction = currentRoundData?.action_type;
@@ -1146,13 +1132,10 @@ function HeroDraftModalContent({
                 const countdownValue = resumeCountdown;
                 const showOverlay = pauseOverlayShown;
 
-                // Check if both captains are connected
                 const allCaptainsConnected = draft.draft_teams.every(
                   (t) => t.is_connected,
                 );
-                // Check if user can resume (captain or staff)
                 const canResume = isCaptain || canManage;
-                // Get pause reason message
                 const isManualPause = draft.is_manual_pause;
 
                 return (

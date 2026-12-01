@@ -24,7 +24,6 @@ export function HeroDraftHistoryModal({
   draftTeams,
 }: HeroDraftHistoryModalProps) {
   const { catalog } = useHeroDraftPresentation();
-  // Get team name by draft_team id
   const getTeamName = (draftTeamId: number): string => {
     const team = draftTeams.find((t) => t.id === draftTeamId);
     return team?.captain
@@ -32,7 +31,6 @@ export function HeroDraftHistoryModal({
       : team?.team_name || 'Unknown';
   };
 
-  // Sort rounds by round_number (completed first, then active, then planned)
   const sortedRounds = [...rounds].sort(
     (a, b) => a.round_number - b.round_number,
   );
