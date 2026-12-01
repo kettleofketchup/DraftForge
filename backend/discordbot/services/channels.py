@@ -22,6 +22,7 @@ CHANNELS_CACHE_TTL = 600  # 10 minutes
 CHANNEL_KINDS: Final[dict[str, dict[int, str]]] = {
     "text": {0: "text", 5: "announcement", 15: "forum"},
     "voice": {2: "voice", 13: "stage"},
+    "category": {4: "category"},
 }
 
 
@@ -38,6 +39,7 @@ def _fetch_guild_channels(guild_id: str, kind: str) -> list[dict[str, Any]]:
             "name": ch["name"],
             "type": ch["type"],
             "type_label": labels[ch["type"]],
+            "parent_id": ch.get("parent_id"),
         }
         for ch in response.json()
         if ch["type"] in labels
@@ -48,6 +50,10 @@ def _cache_key(guild_id: str, kind: str) -> str:
     if kind == "text":
         return f"discord_channels_{guild_id}"
     return f"discord_channels_{kind}_{guild_id}"
+
+
+def invalidate_guild_channels(guild_id: str) -> None:
+    cache.delete_many([_cache_key(guild_id, k) for k in CHANNEL_KINDS])
 
 
 def _get_channels_cached(guild_id: str, kind: str) -> list[dict[str, Any]]:
@@ -89,7 +95,7 @@ def get_discord_channels(request: Request, pk: int) -> Response:
         )
 
     if request.query_params.get("refresh") == "true":
-        cache.delete_many([_cache_key(org.discord_server_id, k) for k in CHANNEL_KINDS])
+        invalidate_guild_channels(org.discord_server_id)
         log.info(
             "channels_cache_refreshed",
             system="discord",

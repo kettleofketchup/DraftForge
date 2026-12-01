@@ -111,6 +111,19 @@ def get(path: str, params: dict | None = None) -> requests.Response | None:
         return None
 
 
+def delete(path: str) -> requests.Response | None:
+    """DELETE an internal endpoint. Returns response or None on network error."""
+    url = f"{INTERNAL_API_URL}{path}"
+    try:
+        resp = requests.delete(url, headers=headers(), timeout=TIMEOUT)
+        if not resp.ok:
+            log_http_error("DELETE", path, resp.status_code, resp.text[:200])
+        return resp
+    except requests.RequestException as exc:
+        log_network_error("DELETE", path, exc)
+        return None
+
+
 def api_get(path: str, params: dict | None = None) -> requests.Response | None:
     """GET from the public API (not /internal/). Uses same auth token."""
     url = f"{API_BASE_URL}{path}"

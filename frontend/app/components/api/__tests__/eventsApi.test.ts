@@ -17,6 +17,8 @@ import {
   cancelEvent,
   deleteEvent,
   EventSignupRecordsConflict,
+  getDiscordChannels,
+  getDiscordRoles,
   getEvent,
   getEvents,
 } from '../eventsAPI';
@@ -322,5 +324,87 @@ describe('cancelEvent', () => {
   it('rejects a malformed cancellation response', async () => {
     post.mockResolvedValue({ data: { ...detail, state: 'archived' } });
     await expect(cancelEvent(12)).rejects.toBeInstanceOf(ZodError);
+  });
+});
+
+describe('Discord listing metadata', () => {
+  it('parses category channels and their parent IDs', async () => {
+    const channels = [
+      {
+        id: '1',
+        name: 'Category',
+        type: 4,
+        type_label: 'category',
+        parent_id: null,
+      },
+      { id: '2', name: 'Voice', type: 2, type_label: 'voice', parent_id: '1' },
+    ];
+    get.mockResolvedValue({ data: { channels } });
+    expect(await getDiscordChannels(3, true, 'category')).toEqual(channels);
+    expect(get).toHaveBeenCalledWith(
+      '/discord/organizations/3/channels/?refresh=true&kind=category',
+    );
+  });
+
+  it('keeps legacy channel payloads valid', async () => {
+    const channels = [{ id: '1', name: 'Text', type: 0, type_label: 'text' }];
+    get.mockResolvedValue({ data: { channels } });
+    expect(await getDiscordChannels(3)).toEqual(channels);
+  });
+
+  it('preserves optional role permissions and hierarchy metadata', async () => {
+    const roles = [
+      {
+        id: '3',
+        name: 'Role',
+        color: 0,
+        mentionable: false,
+        position: 1,
+        permissions: '8',
+        above_bot: true,
+      },
+    ];
+    get.mockResolvedValue({ data: { roles } });
+    expect(await getDiscordRoles(3)).toEqual(roles);
+  });
+
+  it('keeps legacy role payloads valid', async () => {
+    const roles = [
+      { id: '3', name: 'Role', color: 0, mentionable: false, position: 1 },
+    ];
+    get.mockResolvedValue({ data: { roles } });
+    expect(await getDiscordRoles(3)).toEqual(roles);
+  });
+
+  it('rejects malformed channel parent IDs and role permission strings', async () => {
+    get.mockResolvedValue({
+      data: {
+        channels: [
+          {
+            id: '1',
+            name: 'Voice',
+            type: 2,
+            type_label: 'voice',
+            parent_id: 1,
+          },
+        ],
+      },
+    });
+    await expect(getDiscordChannels(3)).rejects.toThrow(ZodError);
+    get.mockResolvedValue({
+      data: {
+        roles: [
+          {
+            id: '3',
+            name: 'Role',
+            color: 0,
+            mentionable: false,
+            position: 1,
+            permissions: 8,
+          },
+        ],
+      },
+    });
+    await expect(getDiscordRoles(3)).rejects.toThrow(ZodError);
   });
 });
