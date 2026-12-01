@@ -229,6 +229,49 @@ class ConsentGateTests(ApiTokenBase):
         consent_connection(self.connection, self.admin, ["mmr_pull"])
         self.assertEqual(schedule_due_pulls(now=now, limit=10), 1)
 
+    def test_schedule_skips_oldest_paused_batch_without_starving_consented_pulls(
+        self,
+    ) -> None:
+        now = timezone.now()
+        paused_due = now - timedelta(minutes=2)
+        eligible_due = now - timedelta(minutes=1)
+        paused = [self.connection]
+        eligible: list[OrgApiConnection] = []
+        for index in range(5):
+            connection = OrgApiConnection.objects.create(
+                organization=self.org,
+                name=f"Scheduled consent {index}",
+                enabled=True,
+                mmr_pull_enabled=True,
+                interval_minutes=15,
+                next_due_at=paused_due if index < 2 else eligible_due,
+                outbound_base_url="https://sync.example.test/path",
+                outbound_auth="none",
+                outbound_authorizer=self.admin,
+            )
+            if index < 2:
+                paused.append(connection)
+            else:
+                consent_connection(connection, self.admin, ["mmr_pull"])
+                eligible.append(connection)
+        OrgApiConnection.objects.filter(pk=self.connection.pk).update(
+            interval_minutes=15, next_due_at=paused_due
+        )
+
+        for expected in (2, 1, 0):
+            self.assertEqual(schedule_due_pulls(now=now, limit=2), expected)
+            for connection in paused:
+                connection.refresh_from_db()
+                self.assertEqual(connection.next_due_at, paused_due)
+                self.assertEqual(connection.runs.count(), 0)
+                self.assertEqual(
+                    connection.last_error_code, "destination_consent_required"
+                )
+        for connection in eligible:
+            connection.refresh_from_db()
+            self.assertEqual(connection.next_due_at, now + timedelta(minutes=15))
+            self.assertEqual(connection.runs.count(), 1)
+
     def test_enable_requires_capability_but_disable_and_unrelated_edits_preserve_intent(
         self,
     ) -> None:

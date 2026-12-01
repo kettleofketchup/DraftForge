@@ -209,9 +209,11 @@ def schedule_due_pulls(
             next_due_at__lte=now,
         )
         .exclude(organization_id__in=skip_org_ids)
-        .order_by("next_due_at", "pk")[:limit]
+        .order_by("next_due_at", "pk")
     )
-    for connection in due:
+    for connection in due.iterator(chunk_size=100):
+        if scheduled >= limit:
+            break
         if not consent_is_valid(connection, "mmr_pull"):
             changed = (
                 OrgApiConnection.objects.filter(pk=connection.pk)
