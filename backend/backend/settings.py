@@ -475,7 +475,7 @@ CACHEOPS_PREFIX = lambda _query: _CACHE_KEY_PREFIX  # noqa: E731
 
 # Channel Layers for WebSocket support
 if env_bool("DISABLE_CACHE"):
-    # In-memory channel layer when Redis is unavailable (populate, local tests)
+    # In-memory channels when caching is disabled (populate, local tests).
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels.layers.InMemoryChannelLayer",
