@@ -65,6 +65,12 @@ class EventTaskSchema(BaseModel):
     description: str = ""
     state: str
     allow_user_signups: bool = True
+    ineligible_signup_handling: Literal["pending_approval", "refuse"] = (
+        "pending_approval"
+    )
+    refusal_fix_channel_id: str = ""
+    refusal_fix_label: str = "Ask an event host"
+    refusal_fix_host_fallback: bool = True
     scheduled_at: datetime
     ends_at: datetime | None = None
     signups_open_at: Optional[datetime] = None

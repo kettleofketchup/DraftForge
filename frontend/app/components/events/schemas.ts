@@ -136,6 +136,17 @@ export const SIGNUP_OPEN_DEFAULTS: z.input<typeof signupOpenSchema> = {
   signups_open_hours_before: 72,
 };
 
+export const signupAdmissionConfigSchema = z.object({
+  ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
+  refusal_fix_channel_id: z
+    .string()
+    .max(20)
+    .regex(/^(\d{17,20})?$/)
+    .optional(),
+  refusal_fix_label: z.string().trim().min(1).max(100).optional(),
+  refusal_fix_host_fallback: z.boolean().optional(),
+});
+
 export const eventSchema = z
   .object({
     id: z.number(),
@@ -233,6 +244,7 @@ export const eventSchema = z
     line_withdraw_forfeits: z.boolean().optional(),
     line_switch_restamps: z.boolean().optional(),
     staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+    ...signupAdmissionConfigSchema.shape,
     event_voice_channel_id: z.string().optional(),
     voice_presence_confirms: z.boolean().optional(),
     is_off_schedule: z.boolean().optional(),
@@ -354,6 +366,7 @@ export const eventResponseSchema = z.object({
   line_withdraw_forfeits: z.boolean().optional(),
   line_switch_restamps: z.boolean().optional(),
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+  ...signupAdmissionConfigSchema.shape,
   discord_create_event: z.boolean(),
   discord_sync_signups: z.boolean(),
   discord_event_title: z.string(),
@@ -802,7 +815,8 @@ export const discordConfigSchema = z
     require_profile_complete: z.boolean(),
   })
   .merge(signupRulesSchema)
-  .merge(signupLineSchema);
+  .merge(signupLineSchema)
+  .merge(signupAdmissionConfigSchema);
 
 export const DISCORD_CONFIG_DEFAULTS = {
   discord_create_event: false,

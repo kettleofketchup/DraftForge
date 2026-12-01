@@ -67,6 +67,29 @@ const baseDiscordConfig = {
   staff_reason_policy: 'optional',
 };
 
+describe('signup admission configuration', () => {
+  it('retains all four configured fields', () => {
+    const settings = {
+      ineligible_signup_handling: 'refuse',
+      refusal_fix_channel_id: '123456789012345678',
+      refusal_fix_label: 'Ask for help',
+      refusal_fix_host_fallback: false,
+    };
+    expect(
+      discordConfigSchema.parse({ ...baseDiscordConfig, ...settings }),
+    ).toMatchObject(settings);
+  });
+
+  it('rejects an unknown policy', () => {
+    expect(
+      discordConfigSchema.safeParse({
+        ...baseDiscordConfig,
+        ineligible_signup_handling: 'unknown',
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe('discord_subscriber_dm tolerance', () => {
   it('discordConfigSchema parses payload missing the dropped fields', () => {
     expect(() => discordConfigSchema.parse(baseDiscordConfig)).not.toThrow();
@@ -318,6 +341,10 @@ const DISCORD_KEYS = [
   'line_withdraw_forfeits',
   'line_switch_restamps',
   'staff_reason_policy',
+  'ineligible_signup_handling',
+  'refusal_fix_channel_id',
+  'refusal_fix_label',
+  'refusal_fix_host_fallback',
 ];
 const SIGNUP_OPEN_KEYS = ['signup_open_mode', 'signups_open_hours_before'];
 const LOBBY_KEYS = [
