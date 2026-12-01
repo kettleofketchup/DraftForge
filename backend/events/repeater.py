@@ -13,7 +13,10 @@ from django.utils import timezone
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from draft.services.configuration.registry import RegistrySubject, registry_for_subject
-from draft.services.configuration.resolution import validate_owner_configuration
+from draft.services.configuration.resolution import (
+    owner_configuration_values,
+    validate_owner_configuration,
+)
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.discord import notify_create_discord_event, notify_new_event
 from events.discord.gates import repeater_generates
@@ -38,7 +41,6 @@ from events.tournament_sync import (
     changed_draft_option_fields,
     create_tournament_for_event,
     event_draft_option_values,
-    owner_configuration_values,
     same_selection,
     sync_tournament_from_event,
     validate_tournament_sync,

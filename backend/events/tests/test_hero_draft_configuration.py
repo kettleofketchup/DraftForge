@@ -50,6 +50,98 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         bind_fixture_subject(subject, profile)
         self.addCleanup(unbind_fixture_subject, subject)
 
+    def test_repeater_name_patch_rejects_diverged_destination_without_writes(
+        self,
+    ) -> None:
+        repeater = EventRepeater.objects.create(
+            organization=self.org,
+            name="Legacy series",
+            frequency="weekly",
+            starts_at=date(2026, 12, 1),
+            time_of_day=time(12),
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=True,
+        )
+        event = self.make_event(
+            event_repeater=repeater,
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=False,
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        response = client.patch(
+            f"/api/events/repeaters/{repeater.pk}/", {"name": "Renamed"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(
+            response.data["hero_draft_config"][0].code, "hero_draft_preset_unavailable"
+        )
+        repeater.refresh_from_db()
+        event.refresh_from_db()
+        self.assertEqual(repeater.name, "Legacy series")
+        self.assertEqual(event.name, "Configuration fixture")
+        self.assertFalse(event.auto_create_hero_drafts)
+
+    def test_event_name_patch_rejects_diverged_tournament_without_writes(self) -> None:
+        event = self.make_event(
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=True,
+            hero_draft_config=SELECTION,
+        )
+        self.bind("event", event.pk)
+        tournament = create_tournament_for_event(event)
+        tournament.auto_create_hero_drafts = False
+        tournament.save(update_fields=["auto_create_hero_drafts"])
+        DraftOptions.objects.filter(tournament=tournament).update(
+            hero_draft_config=None
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        response = client.patch(
+            f"/api/events/{event.pk}/", {"name": "Renamed"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(
+            response.data["hero_draft_config"][0].code, "hero_draft_preset_unavailable"
+        )
+        event.refresh_from_db()
+        tournament.refresh_from_db()
+        self.assertEqual(event.name, "Configuration fixture")
+        self.assertFalse(tournament.auto_create_hero_drafts)
+        self.assertIsNone(tournament.get_draft_options().hero_draft_config)
+
+    def test_late_cascade_configuration_errors_roll_back_owner_updates(self) -> None:
+        repeater = EventRepeater.objects.create(
+            organization=self.org,
+            name="Series",
+            frequency="weekly",
+            starts_at=date(2026, 12, 1),
+            time_of_day=time(12),
+        )
+        event = self.make_event()
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        for owner, url, cascade in (
+            (repeater, f"/api/events/repeaters/{repeater.pk}/", "sync_future_events"),
+            (event, f"/api/events/{event.pk}/", "sync_tournament_from_event"),
+        ):
+            with self.subTest(cascade=cascade):
+                old_name = owner.name
+                with patch(
+                    f"events.views.{cascade}",
+                    side_effect=ConfigurationError(
+                        "hero_draft_preset_unavailable", "Unavailable"
+                    ),
+                ):
+                    response = client.patch(url, {"name": "Renamed"}, format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertEqual(response.data["code"], "hero_draft_preset_unavailable")
+                owner.refresh_from_db()
+                self.assertEqual(owner.name, old_name)
+
     def test_blocked_auto_create_is_field_error(self) -> None:
         event = self.make_event(game_type=2, auto_create_hero_drafts=False)
         serializer = EventSerializer(

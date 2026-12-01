@@ -10,7 +10,7 @@ from app.models import CustomUser
 from draft.catalogs.validation import canonical_digest
 from draft.services.configuration.registry import RegistrySubject, registry_for_subject
 from draft.services.configuration.resolution import (
-    OWNER_CONFIGURATION_FIELDS,
+    owner_configuration_values,
     tournament_configuration_values,
     validate_owner_configuration,
 )
@@ -85,10 +85,6 @@ EVENT_DRAFT_OPTIONS_FIELDS: dict[str, str] = {
 }
 
 _TOURNAMENT_OWNER_FIELDS = ("auto_create_hero_drafts", "game_type", "people_per_team")
-
-
-def owner_configuration_values(owner: object) -> dict[str, object]:
-    return {field: getattr(owner, field) for field in OWNER_CONFIGURATION_FIELDS}
 
 
 def same_selection(left: object, right: object) -> bool:

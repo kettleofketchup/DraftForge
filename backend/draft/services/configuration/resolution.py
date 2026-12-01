@@ -76,6 +76,7 @@ def configuration_status(
     game_type: int,
     selection: object | None,
     registry: CatalogRegistry | None = None,
+    people_per_team: int | None = None,
 ) -> ConfigurationStatus:
     registry = registry or get_registry()
     try:
@@ -87,8 +88,11 @@ def configuration_status(
                 state="unconfigured", code="deadlock_preset_required"
             )
         stored = validate_selection(selection)
-        config = _resolve_selection(
-            game_type=game_type, selection=stored, registry=registry
+        config = resolve_configuration(
+            game_type=game_type,
+            selection=selection,
+            registry=registry,
+            people_per_team=people_per_team,
         )
     except ConfigurationError as exc:
         state = "stale" if exc.code == "hero_draft_preset_stale" else "invalid"
@@ -115,7 +119,12 @@ def _plain_int(value: object) -> object:
     return value
 
 
-def _owner_values(values: Mapping[str, object]) -> dict[str, object]:
+def owner_configuration_values(owner: object) -> dict[str, object]:
+    values = (
+        owner
+        if isinstance(owner, Mapping)
+        else {field: getattr(owner, field) for field in OWNER_CONFIGURATION_FIELDS}
+    )
     return {
         "auto_create_hero_drafts": values.get("auto_create_hero_drafts"),
         "hero_draft_config": values.get("hero_draft_config"),
@@ -140,8 +149,8 @@ def validate_owner_configuration(
     registry: CatalogRegistry | None = None,
     require_active_selection: bool = False,
 ) -> None:
-    effective = _owner_values(effective)
-    before = None if before is None else _owner_values(before)
+    effective = owner_configuration_values(effective)
+    before = None if before is None else owner_configuration_values(before)
     if before is not None and _same_owner_values(before, effective):
         return
     selection = effective.get("hero_draft_config")
@@ -195,17 +204,14 @@ def owner_configuration_status(
         return configuration_status(game_type=game_type, selection=None)
     try:
         registry = registry_for_subject(subject)
-        resolve_configuration(
-            game_type=game_type,
-            selection=selection,
-            people_per_team=people_per_team,
-            registry=registry,
-        )
     except ConfigurationError as exc:
         state = "stale" if exc.code == "hero_draft_preset_stale" else "invalid"
         return ConfigurationStatus(state=state, code=exc.code)
     return configuration_status(
-        game_type=game_type, selection=selection, registry=registry
+        game_type=game_type,
+        selection=selection,
+        registry=registry,
+        people_per_team=people_per_team,
     )
 
 
@@ -257,11 +263,5 @@ def tournament_configuration_values(tournament: "Tournament") -> dict[str, objec
         field: getattr(tournament, field)
         for field in ("auto_create_hero_drafts", "game_type", "people_per_team")
     }
-    options = tournament._meta.get_field("draft_options").related_model
-    values["hero_draft_config"] = (
-        options.objects.nocache()
-        .filter(tournament_id=tournament.pk)
-        .values_list("hero_draft_config", flat=True)
-        .first()
-    )
-    return values
+    values["hero_draft_config"] = _owner_selection(tournament)
+    return owner_configuration_values(values)

@@ -514,6 +514,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
         repeater = serializer.save(created_by=self.request.user)
         invalidate_after_commit(repeater)
 
+    @transaction.atomic
     def perform_update(self, serializer: EventRepeaterSerializer) -> None:
         # A schedule change realigns occurrences; is_active is included so an
         # unpausing PATCH realigns like the reactivate button.
@@ -904,6 +905,9 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             )
             if changed_fields:
                 standing.on_event_changed(event, fields=changed_fields)
+            result = sync_tournament_from_event(
+                event, changed_draft_option_fields(previous_draft_options, event)
+            )
         invalidate_after_commit(event)
         if event.allow_user_signups != previous_allow_user_signups:
             transaction.on_commit(lambda: notify_signup_changed(event))
@@ -914,9 +918,6 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             transaction.on_commit(lambda: sync_event_roster(event))
         if event.dota_lobby_password != previous_password:
             log_lobby_password_changed(event, "event_update")
-        result = sync_tournament_from_event(
-            event, changed_draft_option_fields(previous_draft_options, event)
-        )
         self._cascade_warning = result.get("warning")
 
         # If Discord config is set but no announcement has been sent yet, send it now.

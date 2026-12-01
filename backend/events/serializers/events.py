@@ -13,6 +13,7 @@ from draft.services.configuration.resolution import (
     OWNER_CONFIGURATION_FIELDS,
     normalize_selection,
     owner_configuration_status,
+    owner_configuration_values,
     validate_owner_configuration,
 )
 from events.constants import EventState
@@ -46,7 +47,6 @@ from events.signup_schedule import (
     signup_policy_snapshot,
 )
 from events.tournament_sync import (
-    owner_configuration_values,
     same_selection,
     validate_tournament_sync,
 )
@@ -124,14 +124,12 @@ class HeroDraftOwnerMixin(serializers.Serializer):
             people_per_team=owner.people_per_team,
         ).model_dump(mode="json")
 
+    def _configuration_owner(self) -> Event | EventRepeater | OrgEventDefaults | None:
+        return self.instance
+
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         data = super().validate(data)
-        owner = self.instance
-        one_off = isinstance(self, OneOffEventCreateSerializer)
-        if one_off:
-            owner = self.context["repeater"]
-        if owner is not None and not data.keys() & set(OWNER_CONFIGURATION_FIELDS):
-            return data
+        owner = self._configuration_owner()
         subject = _subject(owner)
         if owner is None and data.get("event_repeater") is not None:
             subject = _subject(data["event_repeater"])
@@ -151,9 +149,9 @@ class HeroDraftOwnerMixin(serializers.Serializer):
                 registry=registry_for_subject(subject),
                 require_active_selection=True,
             )
-            if isinstance(owner, EventRepeater) and not one_off:
+            if isinstance(self.instance, EventRepeater):
                 validate_repeater_destinations(owner, effective)
-            if isinstance(owner, Event):
+            if isinstance(self.instance, Event):
                 validate_tournament_sync(
                     effective,
                     owner.tournament,
@@ -1074,6 +1072,9 @@ class OneOffEventCreateSerializer(
     so nothing here may carry a `default` — that would clobber the inherited value.
     Never call .save() on this serializer; the view calls create_off_schedule_event.
     """
+
+    def _configuration_owner(self) -> EventRepeater:
+        return self.context["repeater"]
 
     OVERRIDE_FIELDS = ONE_OFF_OVERRIDE_FIELDS
 
