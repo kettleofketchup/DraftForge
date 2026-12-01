@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -47,7 +47,37 @@ export interface ConnectionPromotionTabProps {
   orgId: number;
   access: OrgFeatureAccess;
   onRunStarted?: (runId: string) => void;
-  onBindingsDirtyChange?: (dirty: boolean) => void;
+  bindingDraft: BindingDraft | null;
+  onBindingDraftChange: (draft: BindingDraft | null) => void;
+}
+
+/** Unsaved event-binding rows and the server rows they were edited from. */
+export interface BindingDraft {
+  base: PromotionEventBinding[];
+  rows: PromotionEventBinding[];
+}
+
+function sameBindings(
+  a: readonly PromotionEventBinding[],
+  b: readonly PromotionEventBinding[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (row, i) =>
+        row.event_id === b[i].event_id && row.occasion_id === b[i].occasion_id,
+    )
+  );
+}
+
+export function isBindingDraftDirty(draft: BindingDraft | null): boolean {
+  return draft !== null && !sameBindings(draft.rows, draft.base);
+}
+
+function sameOperations(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every((op) => right.has(op));
 }
 
 export function promotionPushLockedReason(
@@ -70,7 +100,8 @@ export function ConnectionPromotionTab({
   orgId,
   access,
   onRunStarted,
-  onBindingsDirtyChange,
+  bindingDraft,
+  onBindingDraftChange,
 }: ConnectionPromotionTabProps) {
   const stream = usePromotionStream(orgId, access, access.promotionEnabled);
   const test = useConnectionTestAction(orgId, access, saved, onRunStarted);
@@ -79,6 +110,9 @@ export function ConnectionPromotionTab({
     (op) => op.feature === 'promotion',
   );
   const savedOps = saved?.operations ?? [];
+  const draftOps = form.watch('operations');
+  const opsChanged = saved !== null && !sameOperations(draftOps, savedOps);
+  const keptDraft = isBindingDraftDirty(bindingDraft) ? bindingDraft : null;
 
   return (
     <div
@@ -103,11 +137,19 @@ export function ConnectionPromotionTab({
           id="api-connection-promotion-grants"
           className="text-base font-semibold"
         >
-          Inbound promotion grants
+          Saved inbound grants
         </h3>
         <p className="text-xs text-muted-foreground">
           Change grants in Inbound access.
         </p>
+        {opsChanged && (
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid="api-connection-promotion-grants-unsaved"
+          >
+            Save to update this summary.
+          </p>
+        )}
         <ul
           className="flex flex-col gap-1 text-sm"
           data-testid="api-connection-promotion-grant-list"
@@ -141,9 +183,23 @@ export function ConnectionPromotionTab({
           Promotion stream
         </h3>
         {!access.promotionEnabled ? (
-          <p className="text-sm text-muted-foreground">
-            Promotion is locked for this organization.
-          </p>
+          <>
+            <p className="text-sm text-muted-foreground">
+              Promotion is locked for this organization.
+            </p>
+            {keptDraft && (
+              <div
+                className="flex flex-col gap-2"
+                data-testid="api-connection-binding-kept"
+              >
+                <p className="text-xs text-warning">
+                  Unsaved event bindings are kept until promotion is available
+                  again.
+                </p>
+                <BindingList events={keptDraft.rows} />
+              </div>
+            )}
+          </>
         ) : stream.isLoading ? (
           <Skeleton className="h-12 w-full" />
         ) : stream.isError ? (
@@ -158,7 +214,8 @@ export function ConnectionPromotionTab({
             readOnly={readOnly}
             orgId={orgId}
             access={access}
-            onBindingsDirtyChange={onBindingsDirtyChange}
+            bindingDraft={bindingDraft}
+            onBindingDraftChange={onBindingDraftChange}
           />
         ) : null}
       </section>
@@ -206,14 +263,16 @@ function StreamStatus({
   readOnly,
   orgId,
   access,
-  onBindingsDirtyChange,
+  bindingDraft,
+  onBindingDraftChange,
 }: {
   stream: PromotionStream;
   saved: ApiConnection | null;
   readOnly: boolean;
   orgId: number;
   access: OrgFeatureAccess;
-  onBindingsDirtyChange?: (dirty: boolean) => void;
+  bindingDraft: BindingDraft | null;
+  onBindingDraftChange: (draft: BindingDraft | null) => void;
 }) {
   if (stream.source === 'deployment' && !stream.adopted) {
     return (
@@ -229,7 +288,7 @@ function StreamStatus({
         <p className="text-xs text-muted-foreground">
           {TRANSPORT_LABELS[stream.transport]}
         </p>
-        <BindingList stream={stream} />
+        <BindingList events={stream.events} />
       </div>
     );
   }
@@ -262,12 +321,12 @@ function StreamStatus({
       )}
       {saved && !readOnly ? (
         <BindingEditor
-          key={JSON.stringify(stream.events)}
           stream={stream}
           connectionId={saved.id}
           orgId={orgId}
           access={access}
-          onDirtyChange={onBindingsDirtyChange}
+          draft={bindingDraft}
+          onDraftChange={onBindingDraftChange}
         />
       ) : (
         <>
@@ -276,15 +335,15 @@ function StreamStatus({
               Save the connection before binding events.
             </p>
           )}
-          <BindingList stream={stream} />
+          <BindingList events={stream.events} />
         </>
       )}
     </div>
   );
 }
 
-function BindingList({ stream }: { stream: PromotionStream }) {
-  if (stream.events.length === 0) {
+function BindingList({ events }: { events: PromotionEventBinding[] }) {
+  if (events.length === 0) {
     return <p className="text-xs text-muted-foreground">No events bound.</p>;
   }
   return (
@@ -292,8 +351,8 @@ function BindingList({ stream }: { stream: PromotionStream }) {
       className="flex flex-col gap-1 text-xs"
       data-testid="api-connection-promotion-events"
     >
-      {stream.events.map((e) => (
-        <li key={e.event_id}>
+      {events.map((e, i) => (
+        <li key={i}>
           Event {e.event_id} → occasion {e.occasion_id}
         </li>
       ))}
@@ -308,33 +367,30 @@ function BindingEditor({
   connectionId,
   orgId,
   access,
-  onDirtyChange,
+  draft,
+  onDraftChange,
 }: {
   stream: PromotionStream;
   connectionId: number;
   orgId: number;
   access: OrgFeatureAccess;
-  onDirtyChange?: (dirty: boolean) => void;
+  draft: BindingDraft | null;
+  onDraftChange: (draft: BindingDraft | null) => void;
 }) {
   const save = useSetPromotionBinding(orgId, access);
-  const [rows, setRows] = useState<PromotionEventBinding[]>(() =>
-    stream.events.map(({ event_id, occasion_id }) => ({
-      event_id,
-      occasion_id,
-    })),
-  );
+  const serverRows = stream.events.map(({ event_id, occasion_id }) => ({
+    event_id,
+    occasion_id,
+  }));
+  const rows = draft?.rows ?? serverRows;
   const [error, setError] = useState<string | null>(null);
-  const dirty =
-    rows.length !== stream.events.length ||
-    rows.some(
-      (row, i) =>
-        row.event_id !== stream.events[i].event_id ||
-        row.occasion_id !== stream.events[i].occasion_id,
-    );
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
-  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  const setRows = (
+    change: (current: PromotionEventBinding[]) => PromotionEventBinding[],
+  ): void => {
+    const base = draft?.base ?? serverRows;
+    const next = change(rows);
+    onDraftChange(sameBindings(next, base) ? null : { base, rows: next });
+  };
   const valid = rows.every(
     (r) => DIGITS.test(r.event_id.trim()) && DIGITS.test(r.occasion_id.trim()),
   );
@@ -353,6 +409,7 @@ function BindingEditor({
           occasion_id: r.occasion_id.trim(),
         })),
       });
+      onDraftChange(null);
       toast.success('Event bindings saved');
     } catch (err) {
       const code = connectionErrorCode(err);

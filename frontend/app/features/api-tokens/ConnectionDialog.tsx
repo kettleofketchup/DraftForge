@@ -41,7 +41,11 @@ import { ConnectionGeneralTab } from './ConnectionGeneralTab';
 import { ConnectionInboundTab } from './ConnectionInboundTab';
 import { ConnectionMmrPullTab } from './ConnectionMmrPullTab';
 import { ConnectionMmrPushTab } from './ConnectionMmrPushTab';
-import { ConnectionPromotionTab } from './ConnectionPromotionTab';
+import {
+  ConnectionPromotionTab,
+  isBindingDraftDirty,
+  type BindingDraft,
+} from './ConnectionPromotionTab';
 import { ConnectionRecoveryPanel } from './ConnectionRecoveryPanel';
 import { ConnectionRunsTab } from './ConnectionRunsTab';
 import { TokenSecret } from './TokenSecret';
@@ -257,7 +261,8 @@ function ConnectionEditor({
     defaultValues: connectionFormDefaults(),
   });
   const { isDirty: formDirty } = form.formState;
-  const [bindingsDirty, setBindingsDirty] = useState(false);
+  const [bindingDraft, setBindingDraft] = useState<BindingDraft | null>(null);
+  const bindingsDirty = isBindingDraftDirty(bindingDraft);
   const isDirty = formDirty || bindingsDirty;
 
   const adopt = useCallback(
@@ -547,7 +552,8 @@ function ConnectionEditor({
         orgId={orgId}
         access={access}
         onRunStarted={onRunStarted}
-        onBindingsDirtyChange={setBindingsDirty}
+        bindingDraft={bindingDraft}
+        onBindingDraftChange={setBindingDraft}
       />
     ),
     runs: latest && (
@@ -842,6 +848,7 @@ function ConnectionEditor({
         variant="destructive"
         onConfirm={() => {
           closingRef.current = true;
+          setBindingDraft(null);
           form.reset(
             base ? connectionFormValues(base) : connectionFormDefaults(),
           );

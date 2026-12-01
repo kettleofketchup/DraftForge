@@ -29,7 +29,10 @@ import {
   getConnection,
   getPromotionStream,
   issueConnectionKey,
+  listConnectionDeliveries,
+  listConnectionRuns,
   revokeConnectionKey,
+  setPromotionBinding,
   updateConnection,
 } from '../connectionApi';
 import { connectionKeys } from '../connectionQueryKeys';
@@ -53,6 +56,7 @@ vi.mock('../connectionApi', () => ({
   listConnectionRuns: vi.fn(),
   listConnections: vi.fn(),
   revokeConnectionKey: vi.fn(),
+  setPromotionBinding: vi.fn(),
   updateConnection: vi.fn(),
 }));
 vi.mock('../api', () => ({
@@ -171,6 +175,16 @@ function issuing(row: ApiConnection) {
 
 beforeEach(() => {
   vi.mocked(listApiTokens).mockResolvedValue([]);
+  vi.mocked(listConnectionRuns).mockResolvedValue({
+    items: [],
+    next_cursor: null,
+  });
+  vi.mocked(listConnectionDeliveries).mockResolvedValue({
+    counts: { pending: 0, retry: 0, paused: 0, in_flight: 0 },
+    reasons: { paused: {} },
+    items: [],
+    next_cursor: null,
+  });
   vi.mocked(getPromotionStream).mockResolvedValue({
     source: 'none',
     adopted: false,
@@ -184,6 +198,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   clearBrowserStorage();
 });
 
@@ -775,6 +790,244 @@ describe('ConnectionDialog', () => {
       await screen.findByTestId('api-connection-discard-confirm'),
     ).toBeVisible();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('binding draft survives a promotion-only feature lock and re-unlock refetch', async () => {
+    const row = apiConnection({ promotion_stream: true });
+    const stream = {
+      source: 'connection' as const,
+      adopted: true,
+      connection_id: 12,
+      guild_id: '42',
+      events: [{ event_id: '5', occasion_id: '10', effective_at: null }],
+      transport: 'held' as const,
+    };
+    vi.mocked(getConnection).mockResolvedValue(row);
+    vi.mocked(getPromotionStream).mockResolvedValue(stream);
+    const { rerender, onDirtyChange, onOpenChange } = setup();
+    await screen.findByTestId('api-connection-name');
+    const body = screen.getByTestId('api-connection-body');
+    openTab('promotion');
+    fireEvent.change(
+      await screen.findByTestId('api-connection-binding-occasion-0'),
+      {
+        target: { value: '99' },
+      },
+    );
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    expect(screen.getByTestId('api-connection-save')).toBeDisabled();
+
+    rerender({ access: { ...fullAccess, promotionEnabled: false } });
+    expect(
+      screen.getByText('Promotion is locked for this organization.'),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        'Unsaved event bindings are kept until promotion is available again.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByTestId('api-connection-promotion-events'),
+    ).toHaveTextContent('Event 5 → occasion 99');
+    expect(screen.queryByTestId('api-connection-binding-save')).toBeNull();
+    expect(screen.queryByTestId('api-connection-binding-add')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Remove binding 1' }),
+    ).toBeNull();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(screen.getByTestId('api-connection-dialog'), {
+      key: 'Escape',
+    });
+    expect(
+      await screen.findByTestId('api-connection-discard-confirm'),
+    ).toBeVisible();
+    fireEvent.click(screen.getByTestId('api-connection-discard-cancel'));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(setPromotionBinding).not.toHaveBeenCalled();
+
+    // A fresh server snapshot on re-unlock must not replace the local draft.
+    vi.mocked(getPromotionStream).mockResolvedValue({
+      ...stream,
+      events: [{ event_id: '5', occasion_id: '20', effective_at: null }],
+    });
+    rerender({ access: fullAccess });
+    await waitFor(() => expect(getPromotionStream).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('api-connection-binding-occasion-0'),
+      ).toHaveValue('99'),
+    );
+    expect(screen.getByTestId('api-connection-body')).toBe(body);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByTestId('api-connection-cancel'));
+    expect(
+      await screen.findByTestId('api-connection-discard-confirm'),
+    ).toBeVisible();
+  });
+
+  it('a successful binding save clears the draft and follows the server', async () => {
+    const saved = {
+      source: 'connection' as const,
+      adopted: true,
+      connection_id: 12,
+      guild_id: '42',
+      events: [{ event_id: '5', occasion_id: '70', effective_at: null }],
+      transport: 'held' as const,
+    };
+    vi.mocked(getConnection).mockResolvedValue(
+      apiConnection({ promotion_stream: true }),
+    );
+    vi.mocked(getPromotionStream).mockResolvedValue({ ...saved, events: [] });
+    vi.mocked(setPromotionBinding).mockResolvedValue(saved);
+    const { onDirtyChange } = setup();
+    await screen.findByTestId('api-connection-name');
+    openTab('promotion');
+    fireEvent.click(await screen.findByTestId('api-connection-binding-add'));
+    fireEvent.change(screen.getByTestId('api-connection-binding-event-0'), {
+      target: { value: '5' },
+    });
+    fireEvent.change(screen.getByTestId('api-connection-binding-occasion-0'), {
+      target: { value: '70' },
+    });
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    fireEvent.click(screen.getByTestId('api-connection-binding-save'));
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByTestId('api-connection-binding-occasion-0')).toHaveValue(
+      '70',
+    );
+    expect(screen.getByTestId('api-connection-cancel')).toHaveTextContent(
+      'Close',
+    );
+  });
+
+  it.each(['loading', 'error', 'readOnly'] as const)(
+    'binding draft survives the promotion %s branch',
+    async (branch) => {
+      const row = apiConnection({ promotion_stream: true });
+      const stream = {
+        source: 'connection' as const,
+        adopted: true,
+        connection_id: 12,
+        guild_id: '42',
+        events: [{ event_id: '5', occasion_id: '10', effective_at: null }],
+        transport: 'held' as const,
+      };
+      vi.mocked(getConnection).mockResolvedValue(row);
+      vi.mocked(getPromotionStream).mockResolvedValue(stream);
+      const { client, onDirtyChange } = setup();
+      await screen.findByTestId('api-connection-name');
+      openTab('promotion');
+      fireEvent.change(
+        await screen.findByTestId('api-connection-binding-occasion-0'),
+        {
+          target: { value: '99' },
+        },
+      );
+      const key = connectionKeys.promotionStream(ORG, 9);
+      const query = client.getQueryCache().find({ queryKey: key })!;
+      act(() => {
+        if (branch === 'readOnly') {
+          client.setQueryData(connectionKeys.detail(ORG, 9, 12), {
+            ...row,
+            archived_at: '2026-12-01T00:00:00Z',
+          });
+        } else {
+          query.setState({
+            data: undefined,
+            status: branch === 'loading' ? 'pending' : 'error',
+            fetchStatus: branch === 'loading' ? 'fetching' : 'idle',
+            error: branch === 'error' ? new Error('stream unavailable') : null,
+          });
+        }
+      });
+      await waitFor(() =>
+        expect(screen.queryByTestId('api-connection-binding-save')).toBeNull(),
+      );
+      expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+      expect(setPromotionBinding).not.toHaveBeenCalled();
+      act(() => {
+        client.setQueryData(key, {
+          ...stream,
+          events: [{ event_id: '5', occasion_id: '20', effective_at: null }],
+        });
+        if (branch === 'readOnly')
+          client.setQueryData(connectionKeys.detail(ORG, 9, 12), row);
+      });
+      expect(
+        await screen.findByTestId('api-connection-binding-occasion-0'),
+      ).toHaveValue('99');
+      expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    },
+  );
+
+  it('secret and binding draft survive navigation and breakpoint swaps', async () => {
+    let mobile = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return mobile && query === '(max-width: 767px)';
+      },
+      media: query,
+      addEventListener: (_: string, notify: () => void) =>
+        listeners.add(notify),
+      removeEventListener: (_: string, notify: () => void) =>
+        listeners.delete(notify),
+    }));
+    vi.mocked(getConnection).mockResolvedValue(keyed);
+    issuing(keyed);
+    const { onDirtyChange } = setup();
+    await screen.findByTestId('api-connection-name');
+    const body = screen.getByTestId('api-connection-body');
+    openTab('promotion');
+    fireEvent.click(await screen.findByTestId('api-connection-binding-add'));
+    const field = screen.getByTestId('api-connection-binding-event-0');
+    fireEvent.change(field, { target: { value: '5' } });
+    openTab('general');
+    openTab('promotion');
+    expect(screen.getByTestId('api-connection-binding-event-0')).toBe(field);
+    openTab('inbound');
+    fireEvent.click(screen.getByTestId('api-connection-key-rotate'));
+    fireEvent.click(screen.getByTestId('api-connection-rotate-confirm'));
+    const secret = await screen.findByTestId('api-connection-key-secret');
+    expect(secret).toHaveTextContent(RAW_KEY);
+    for (const next of [true, false]) {
+      act(() => {
+        mobile = next;
+        listeners.forEach((notify) => notify());
+      });
+      expect(screen.getByTestId('api-connection-body')).toBe(body);
+      expect(screen.getByTestId('api-connection-key-secret')).toBe(secret);
+      expect(secret).toHaveTextContent(RAW_KEY);
+      expect(screen.getByTestId('api-connection-binding-event-0')).toBe(field);
+      expect(field).toHaveValue('5');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    openTab('promotion');
+    expect(field).toBeVisible();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(screen.getByTestId('api-connection-save')).toBeDisabled();
+  });
+
+  it('leaving runs or recovery unmounts their query consumers', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    const { client } = setup();
+    await screen.findByTestId('api-connection-name');
+    for (const [section, testId, key] of [
+      ['runs', 'api-connection-runs-tab', connectionKeys.runs(ORG, 9, 12)],
+      [
+        'recovery',
+        'api-connection-recovery',
+        connectionKeys.deliveries(ORG, 9, 12, null),
+      ],
+    ] as const) {
+      openTab(section);
+      expect(await screen.findByTestId(testId)).toBeVisible();
+      const query = client.getQueryCache().find({ queryKey: key })!;
+      expect(query.getObserversCount()).toBeGreaterThan(0);
+      openTab('general');
+      expect(screen.queryByTestId(testId)).toBeNull();
+      expect(query.getObserversCount()).toBe(0);
+    }
   });
 
   it('test_cas_reload_and_dirty_refetch_preserve_draft', async () => {
