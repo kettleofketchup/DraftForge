@@ -74,6 +74,7 @@ __all__ = [
     "retract",
     "settle",
     "settle_after_merge",
+    "snapshot",
     "supersede",
     "unsettle",
     "void_local",
@@ -407,6 +408,37 @@ def unsettle(receipt: ExternalPromotionReceipt) -> None:
     _save_point(receipt, PointStatus.NOT_APPLICABLE, holds=False)
 
 
+def snapshot(receipt: ExternalPromotionReceipt) -> dict[str, Any]:
+    """Accounting facts an audit must keep before a receipt changes."""
+    key = invitation_key(receipt)
+    return {
+        "credit_mode": receipt.credit_mode,
+        "source_revision": receipt.source_revision,
+        "source_hash": receipt.source_hash,
+        "recorded_at": receipt.recorded_at.isoformat(),
+        "holds_point": receipt.holds_point,
+        "origin_send_id": receipt.origin_send_id,
+        "event_id": receipt.event_id,
+        "user_id": receipt.user_id,
+        "org_user_id": receipt.org_user_id,
+        "association_state": receipt.association_state,
+        "contact_reason": receipt.contact_reason,
+        "point_status": receipt.point_status,
+        # Audits carry no Discord IDs; the guard is frozen by its event.
+        "invitation_event_id": None if key is None else key[1],
+        "live_credit_ids": list(
+            ContributionEntry.objects.nocache()
+            .filter(
+                external_contact=receipt,
+                kind=ContributionKind.PROMO_MESSAGE.value,
+                voided=False,
+            )
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        ),
+    }
+
+
 def _changes(receipt: ExternalPromotionReceipt, values: dict[str, Any]) -> list[str]:
     changed = []
     for name, value in values.items():
@@ -419,7 +451,11 @@ def _changes(receipt: ExternalPromotionReceipt, values: dict[str, Any]) -> list[
 
 
 def supersede(
-    receipt: ExternalPromotionReceipt, new: ImportEntry, event: Event | None
+    receipt: ExternalPromotionReceipt,
+    new: ImportEntry,
+    event: Event | None,
+    *,
+    previous: dict[str, Any] | None = None,
 ) -> PointOutcome:
     """Replace the receipt's source facts and identity with ``new`` and
     settle again, releasing the old invitation key if it moved.
@@ -428,6 +464,7 @@ def supersede(
     """
     old_event_id, old_key = receipt.event_id, invitation_key(receipt)
     old_hash = receipt.source_hash
+    previous = snapshot(receipt) if previous is None else previous
     unsettle(receipt)
     values: dict[str, Any] = {
         "recorded_at": new.recorded_at,
@@ -461,6 +498,7 @@ def supersede(
             "changed": changed,
             "old_event_id": old_event_id,
             "new_event_id": receipt.event_id,
+            "previous": previous,
         },
     )
     outcome = settle(receipt)
@@ -511,10 +549,21 @@ def retract(receipt: ExternalPromotionReceipt) -> int:
     Returns the number of local points restored.
     """
     key = invitation_key(receipt)
+    previous = snapshot(receipt)
     unsettle(receipt)
     receipt.retracted_at = timezone.now()
     receipt.point_status = PointStatus.RETRACTED
     receipt.save(update_fields=["retracted_at", "point_status"])
+    _audit(
+        receipt,
+        "update_external_contact",
+        target=None,
+        details={
+            "trigger": "retracted",
+            "source_contact_id": receipt.source_contact_id,
+            "previous": previous,
+        },
+    )
     if key is None:
         return 0
     return resettle_key(key[1], key[2], released_by=receipt)

@@ -487,6 +487,7 @@ def _replay(
             "unchanged", points.PointOutcome(receipt.point_status), False, False
         )
     _observe(receipt, batch.scan_started_at)
+    previous = points.snapshot(receipt)
     association_updated = False
     quarantined = False
     if receipt.discord_id == entry.target_discord_id:
@@ -506,7 +507,7 @@ def _replay(
         receipt.save(update_fields=["retracted_at", "point_status"])
     changed = _differs(receipt, entry, event)
     if changed:
-        outcome = points.supersede(receipt, entry, event)
+        outcome = points.supersede(receipt, entry, event, previous=previous)
     else:
         # The promoter may have become matchable since the last import.
         outcome = points.settle(receipt)
