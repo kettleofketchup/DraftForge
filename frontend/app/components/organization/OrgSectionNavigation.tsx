@@ -1,5 +1,5 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { ChevronDown } from 'lucide-react';
+import { Building2, ChevronDown } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -21,11 +21,13 @@ import {
 import {
   Sidebar,
   SidebarContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  SidebarSeparator,
 } from '~/components/ui/sidebar';
 import { PendingClaimsBadge } from '~/features/claims';
 import { useMediaQuery } from '~/hooks/useMediaQuery';
@@ -76,11 +78,15 @@ function SectionLabel({
 
 export function OrgSectionNavigation({
   organizationId,
+  organizationName,
+  organizationLogo,
   sections,
   activeValue,
   onValueChange,
 }: {
   organizationId: number;
+  organizationName: string;
+  organizationLogo?: string | null;
   sections: readonly OrgSectionDescriptor[];
   activeValue: string;
   onValueChange(value: string): void;
@@ -149,7 +155,7 @@ export function OrgSectionNavigation({
 
   if (mobile)
     return (
-      <SidebarProvider keyboardShortcut={false} className="min-h-0 w-full">
+      <SidebarProvider keyboardShortcut={false} className="min-h-0 w-full px-4">
         <Sheet
           open={open}
           onOpenChange={(next) => {
@@ -207,6 +213,12 @@ export function OrgSectionNavigation({
               <SidebarMenu>
                 {matches.map((section) => (
                   <SidebarMenuItem key={section.value}>
+                    {section.group && (
+                      <>
+                        <SidebarSeparator className="mx-0 mt-4 w-full" />
+                        <SidebarGroupLabel>{section.group}</SidebarGroupLabel>
+                      </>
+                    )}
                     <SidebarMenuButton
                       type="button"
                       className="h-auto min-h-11"
@@ -231,19 +243,47 @@ export function OrgSectionNavigation({
   return (
     <SidebarProvider
       keyboardShortcut={false}
-      className="min-h-0 w-full md:w-60 md:shrink-0"
+      className="sticky top-0 hidden h-[var(--outlet-height,calc(100dvh-4rem))] min-h-0 w-full self-start md:col-start-1 md:row-start-1 md:row-span-3 md:flex"
+      data-testid="org-page-sidebar"
     >
       <Sidebar
         collapsible="none"
-        className="h-auto w-full rounded-lg border border-border bg-base-200/50"
+        className="h-full w-full border-r border-border bg-sidebar"
       >
-        <SidebarHeader>{search}</SidebarHeader>
-        <SidebarContent className="p-2">
+        <SidebarHeader className="gap-4 p-4">
+          <div
+            className="flex min-w-0 items-center gap-3"
+            data-testid="org-sidebar-identity"
+          >
+            {organizationLogo ? (
+              <img
+                src={organizationLogo}
+                alt=""
+                className="size-10 shrink-0 rounded-lg object-cover"
+              />
+            ) : (
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-base-300">
+                <Building2 className="size-6 text-muted-foreground" />
+              </div>
+            )}
+            <span className="min-w-0 break-words text-sm font-semibold">
+              {organizationName}
+            </span>
+          </div>
+          {search}
+        </SidebarHeader>
+        <SidebarContent className="scroll-gutter p-2">
           {empty}
           <TabsPrimitive.List aria-label="Organization sections" asChild>
             <SidebarMenu>
               {desktopItems.map((section) => (
                 <SidebarMenuItem key={section.value} role="none">
+                  {section.group && (
+                    <div role="presentation">
+                      <SidebarSeparator className="mx-0 mt-4 w-full" />
+                      <SidebarGroupLabel>{section.group}</SidebarGroupLabel>
+                    </div>
+                  )}
                   <TabsPrimitive.Trigger value={section.value} asChild>
                     <SidebarMenuButton
                       type="button"

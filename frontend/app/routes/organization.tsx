@@ -77,10 +77,12 @@ import {
 } from '~/hooks/useEvent';
 import { useMemberAccess } from '~/hooks/useMemberAccess';
 import { useOrgUsers } from '~/hooks/useOrgUsers';
+import { useOutletHeightVar } from '~/hooks/useOutletHeightVar';
 import {
   useIsOrganizationAdmin,
   useIsOrganizationOwner,
   useIsOrganizationStaff,
+  useIsSuperuser,
 } from '~/hooks/usePermissions';
 import { memberCountDisplay } from '~/lib/memberCountDisplay';
 import { generateMeta } from '~/lib/seo';
@@ -208,6 +210,8 @@ export default function OrganizationDetailPage() {
   const { organization, isLoading: orgLoading, refetch } = useOrganization(pk);
   const { leagues, isLoading: leaguesLoading } = useLeagues(pk);
   const currentUser = useUserStore((state) => state.currentUser);
+  const canManageFeatures = useIsSuperuser();
+  const layoutRef = useOutletHeightVar();
   const [createLeagueOpen, setCreateLeagueOpen] = useState(false);
   const [createEventOpen, setCreateEventOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventListItem | null>(null);
@@ -219,7 +223,11 @@ export default function OrganizationDetailPage() {
   const [showCSVImport, setShowCSVImport] = useState(false);
   const [urlTab, setActiveTab] = useUrlTabs('leagues');
   // Legacy ?tab=settings is rewritten to ?settings= by useOrgSettingsParam.
-  const activeTab = urlTab === 'settings' ? 'leagues' : urlTab;
+  const activeTab =
+    urlTab === 'settings' ||
+    (urlTab === 'locked-features' && !canManageFeatures)
+      ? 'leagues'
+      : urlTab;
 
   const { data: events = [], isLoading: eventsLoading } = useEvents(
     { organization: pk },
@@ -287,6 +295,14 @@ export default function OrganizationDetailPage() {
 
   const settingsAccess = useOrgSettingsAccess(organization ?? undefined);
   const settingsParam = useOrgSettingsParam(settingsAccess);
+  useEffect(() => {
+    if (
+      settingsAccess.settled &&
+      urlTab === 'locked-features' &&
+      !canManageFeatures
+    )
+      setActiveTab('leagues');
+  }, [settingsAccess.settled, urlTab, canManageFeatures, setActiveTab]);
 
   const isOwner = useIsOrganizationOwner(organization);
   const isOrgAdmin = useIsOrganizationAdmin(organization);
@@ -355,6 +371,7 @@ export default function OrganizationDetailPage() {
         canReviewMmr,
         mmrPendingCount,
         pendingClaimsCount,
+        canManageFeatures,
       }),
     [
       leagues.length,
@@ -367,6 +384,7 @@ export default function OrganizationDetailPage() {
       canReviewMmr,
       mmrPendingCount,
       pendingClaimsCount,
+      canManageFeatures,
     ],
   );
 
@@ -392,347 +410,358 @@ export default function OrganizationDetailPage() {
   }
 
   return (
-    <div className="container mx-auto p-4">
-      <EntityBreadcrumb segments={breadcrumbSegments} />
-      {/* Organization Header */}
-      <div className="bg-base-200 shadow-lg mb-8 p-8">
-        <div className="flex flex-col gap-2 p-6">
-          <div className="flex flex-col md:flex-row gap-6">
-            {/* Organization Logo */}
-            <div className="flex-shrink-0">
-              {organization.logo ? (
-                <img
-                  src={organization.logo}
-                  alt={organization.name}
-                  className="w-32 h-32 rounded-xl object-cover shadow-md"
-                />
-              ) : (
-                <div className="w-32 h-32 rounded-xl bg-base-300 flex items-center justify-center shadow-md">
-                  <Building2 className="w-16 h-16 text-muted-foreground" />
-                </div>
-              )}
-            </div>
-
-            {/* Organization Info */}
-            <div className="flex-1">
-              <OrganizationHeaderTitle
-                name={organization.name}
-                action={
-                  (settingsAccess.canOpen || canExportRecords) && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {canExportRecords && pk && (
-                        <ExportSignupRecordsButton orgId={pk} />
-                      )}
-                      {settingsAccess.canOpen && (
-                        <SecondaryButton
-                          size="sm"
-                          data-testid="org-settings-button"
-                          onClick={() => settingsParam.openSettings()}
-                        >
-                          <Settings className="h-4 w-4" />
-                          Org Settings
-                        </SecondaryButton>
-                      )}
+    <div className="w-full">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        orientation="vertical"
+        ref={layoutRef}
+        className="grid min-h-[var(--outlet-height,calc(100dvh-4rem))] grid-cols-1 content-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-x-0"
+      >
+        <div
+          className="min-w-0 px-4 pt-4 md:col-start-2 md:px-6"
+          data-testid="org-page-header"
+        >
+          <EntityBreadcrumb segments={breadcrumbSegments} />
+          {/* Organization Header */}
+          <div className="py-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col md:flex-row gap-6">
+                {/* Organization Logo */}
+                <div className="shrink-0 md:hidden">
+                  {organization.logo ? (
+                    <img
+                      src={organization.logo}
+                      alt={organization.name}
+                      className="size-20 rounded-xl object-cover shadow-md"
+                    />
+                  ) : (
+                    <div className="size-20 rounded-xl bg-base-300 flex items-center justify-center shadow-md">
+                      <Building2 className="size-10 text-muted-foreground" />
                     </div>
-                  )
-                }
-              />
-
-              {/* Discord Link + Bot Status */}
-              <div className="flex flex-wrap items-center gap-3 mb-4">
-                {organization.discord_link && (
-                  <a
-                    href={organization.discord_link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-discord hover:text-discord/80 transition-colors"
-                  >
-                    <DiscordIcon className="w-5 h-5" />
-                    <span>Join our Discord</span>
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                )}
-                {isOrgAdmin && hasBotAccess === false && (
-                  <SecondaryButton
-                    size="sm"
-                    onClick={() => settingsParam.openSettings('discord')}
-                    data-testid="org-connect-discord-button"
-                  >
-                    <DiscordIcon className="h-4 w-4" />
-                    {hasDiscordServer ? 'Add Discord bot' : 'Connect Discord'}
-                  </SecondaryButton>
-                )}
-              </div>
-
-              {/* Description */}
-              {organization.description && (
-                <div className="max-w-none">
-                  <p className="text-base-content/80 whitespace-pre-wrap">
-                    {organization.description}
-                  </p>
+                  )}
                 </div>
-              )}
+
+                {/* Organization Info */}
+                <div className="flex-1">
+                  <OrganizationHeaderTitle
+                    name={organization.name}
+                    action={
+                      (settingsAccess.canOpen || canExportRecords) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canExportRecords && pk && (
+                            <ExportSignupRecordsButton orgId={pk} />
+                          )}
+                          {settingsAccess.canOpen && (
+                            <SecondaryButton
+                              size="sm"
+                              data-testid="org-settings-button"
+                              onClick={() => settingsParam.openSettings()}
+                            >
+                              <Settings className="h-4 w-4" />
+                              Org Settings
+                            </SecondaryButton>
+                          )}
+                        </div>
+                      )
+                    }
+                  />
+
+                  {/* Discord Link + Bot Status */}
+                  <div className="flex flex-wrap items-center gap-3 mb-4">
+                    {organization.discord_link && (
+                      <a
+                        href={organization.discord_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 text-discord hover:text-discord/80 transition-colors"
+                      >
+                        <DiscordIcon className="w-5 h-5" />
+                        <span>Join our Discord</span>
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    )}
+                    {isOrgAdmin && hasBotAccess === false && (
+                      <SecondaryButton
+                        size="sm"
+                        onClick={() => settingsParam.openSettings('discord')}
+                        data-testid="org-connect-discord-button"
+                      >
+                        <DiscordIcon className="h-4 w-4" />
+                        {hasDiscordServer
+                          ? 'Add Discord bot'
+                          : 'Connect Discord'}
+                      </SecondaryButton>
+                    )}
+                  </div>
+
+                  {/* Description */}
+                  {organization.description && (
+                    <div className="max-w-none">
+                      <p className="text-base-content/80 whitespace-pre-wrap">
+                        {organization.description}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Tabs Section */}
-      <div className="rounded-lg border border-border bg-base-200/50 p-4 md:p-6">
-        <Tabs
-          value={activeTab}
+        <OrgSectionNavigation
+          organizationId={pk!}
+          organizationName={organization.name}
+          organizationLogo={organization.logo}
+          sections={sections}
+          activeValue={activeTab}
           onValueChange={setActiveTab}
-          orientation="vertical"
-          className="w-full flex-col gap-4 md:flex-row md:items-start"
+        />
+        <div
+          className="@container min-w-0 px-4 pb-4 md:col-start-2 md:row-start-2 md:px-6"
+          data-testid="org-page-content"
         >
-          <OrgSectionNavigation
-            organizationId={pk!}
-            sections={sections}
-            activeValue={activeTab}
-            onValueChange={setActiveTab}
-          />
-          <div className="@container min-w-0 flex-1">
-            {/* Leagues Tab */}
-            <TabsContent
-              value="leagues"
-              aria-label="Leagues"
-              aria-labelledby={undefined}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold">Leagues</h2>
+          {/* Leagues Tab */}
+          <TabsContent
+            value="leagues"
+            aria-label="Leagues"
+            aria-labelledby={undefined}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold">Leagues</h2>
+              {isOrgStaff && (
+                <PrimaryButton
+                  onClick={() => setCreateLeagueOpen(true)}
+                  data-testid="create-league-button"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create League
+                </PrimaryButton>
+              )}
+            </div>
+
+            {leaguesLoading ? (
+              <div className="text-center py-8 text-muted-foreground">
+                Loading leagues...
+              </div>
+            ) : leagues.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                No leagues found
+              </div>
+            ) : (
+              <div
+                className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3"
+                data-testid="org-league-grid"
+              >
+                {leagues.map((league) => (
+                  <LeagueCard key={league.pk} league={league} />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          {/* Events Tab */}
+          <TabsContent
+            value="events"
+            aria-label="Events"
+            aria-labelledby={undefined}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2
+                className="text-xl font-semibold"
+                data-testid="org-events-heading"
+              >
+                Events
+              </h2>
+              <div className="flex items-center gap-2">
                 {isOrgStaff && (
                   <PrimaryButton
-                    onClick={() => setCreateLeagueOpen(true)}
-                    data-testid="create-league-button"
+                    data-testid="create-event-btn"
+                    onClick={() => setCreateEventOpen(true)}
                   >
                     <Plus className="w-4 h-4 mr-2" />
-                    Create League
+                    Create Event
                   </PrimaryButton>
                 )}
               </div>
+            </div>
 
-              {leaguesLoading ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  Loading leagues...
-                </div>
-              ) : leagues.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  No leagues found
-                </div>
-              ) : (
-                <div
-                  className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3"
-                  data-testid="org-league-grid"
-                >
-                  {leagues.map((league) => (
-                    <LeagueCard key={league.pk} league={league} />
-                  ))}
-                </div>
-              )}
-            </TabsContent>
+            {/* Desktop: side-by-side columns */}
+            <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6">
+              <EventsList
+                events={events}
+                loading={eventsLoading}
+                onEdit={canEditEvents ? setEditingEvent : undefined}
+                onEditSeries={canEditEvents ? setEditingRepeaterId : undefined}
+              />
+              <RepeatersList
+                repeaters={repeaters}
+                loading={repeatersLoading}
+                onEdit={
+                  canEditEvents ? (r) => setEditingRepeaterId(r.id) : undefined
+                }
+              />
+            </div>
 
-            {/* Events Tab */}
+            {/* Mobile: sub-tabs */}
+            <div className="lg:hidden">
+              <Tabs defaultValue="upcoming">
+                <TabsList className="w-full mb-4">
+                  <TabsTrigger value="upcoming" className="flex-1 gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    Events ({events.length})
+                  </TabsTrigger>
+                  <TabsTrigger value="repeaters" className="flex-1 gap-1.5">
+                    <Repeat className="h-3.5 w-3.5" />
+                    Repeating ({repeaters.length})
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="upcoming">
+                  <EventsList
+                    events={events}
+                    loading={eventsLoading}
+                    onEdit={canEditEvents ? setEditingEvent : undefined}
+                    onEditSeries={
+                      canEditEvents ? setEditingRepeaterId : undefined
+                    }
+                  />
+                </TabsContent>
+                <TabsContent value="repeaters">
+                  <RepeatersList
+                    repeaters={repeaters}
+                    loading={repeatersLoading}
+                    onEdit={
+                      canEditEvents
+                        ? (r) => setEditingRepeaterId(r.id)
+                        : undefined
+                    }
+                  />
+                </TabsContent>
+              </Tabs>
+            </div>
+          </TabsContent>
+
+          {canViewMembers && (
             <TabsContent
-              value="events"
-              aria-label="Events"
+              value="users"
+              aria-label="Users"
               aria-labelledby={undefined}
             >
-              <div className="flex items-center justify-between mb-4">
-                <h2
-                  className="text-xl font-semibold"
-                  data-testid="org-events-heading"
-                >
-                  Events
-                </h2>
-                <div className="flex items-center gap-2">
-                  {isOrgStaff && (
-                    <PrimaryButton
-                      data-testid="create-event-btn"
-                      onClick={() => setCreateEventOpen(true)}
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Create Event
-                    </PrimaryButton>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-semibold">Organization Members</h2>
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                  <span className="text-sm text-muted-foreground">
+                    {orgUsers.length}{' '}
+                    {orgUsers.length === 1 ? 'member' : 'members'}
+                  </span>
+                  {canAddMembers && (
+                    <>
+                      <PrimaryButton
+                        size="sm"
+                        onClick={() => setShowCSVImport(true)}
+                        data-testid="org-csv-import-btn"
+                      >
+                        <Upload className="w-4 h-4 mr-2" />
+                        Import CSV
+                      </PrimaryButton>
+                      <PrimaryButton
+                        size="sm"
+                        onClick={() => setShowAddUser(true)}
+                        data-testid="org-add-member-btn"
+                      >
+                        <Plus className="w-4 h-4 mr-2" />
+                        Add Member
+                      </PrimaryButton>
+                    </>
                   )}
                 </div>
               </div>
 
-              {/* Desktop: side-by-side columns */}
-              <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6">
-                <EventsList
-                  events={events}
-                  loading={eventsLoading}
-                  onEdit={canEditEvents ? setEditingEvent : undefined}
-                  onEditSeries={
-                    canEditEvents ? setEditingRepeaterId : undefined
-                  }
-                />
-                <RepeatersList
-                  repeaters={repeaters}
-                  loading={repeatersLoading}
-                  onEdit={
-                    canEditEvents
-                      ? (r) => setEditingRepeaterId(r.id)
-                      : undefined
-                  }
-                />
-              </div>
-
-              {/* Mobile: sub-tabs */}
-              <div className="lg:hidden">
-                <Tabs defaultValue="upcoming">
-                  <TabsList className="w-full mb-4">
-                    <TabsTrigger value="upcoming" className="flex-1 gap-1.5">
-                      <CalendarDays className="h-3.5 w-3.5" />
-                      Events ({events.length})
-                    </TabsTrigger>
-                    <TabsTrigger value="repeaters" className="flex-1 gap-1.5">
-                      <Repeat className="h-3.5 w-3.5" />
-                      Repeating ({repeaters.length})
-                    </TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="upcoming">
-                    <EventsList
-                      events={events}
-                      loading={eventsLoading}
-                      onEdit={canEditEvents ? setEditingEvent : undefined}
-                      onEditSeries={
-                        canEditEvents ? setEditingRepeaterId : undefined
-                      }
-                    />
-                  </TabsContent>
-                  <TabsContent value="repeaters">
-                    <RepeatersList
-                      repeaters={repeaters}
-                      loading={repeatersLoading}
-                      onEdit={
-                        canEditEvents
-                          ? (r) => setEditingRepeaterId(r.id)
-                          : undefined
-                      }
-                    />
-                  </TabsContent>
-                </Tabs>
-              </div>
+              <UserList
+                users={orgUsers}
+                isLoading={orgUsersLoading}
+                showSearch={orgUsers.length > 5}
+                searchPlaceholder="Search members..."
+                searchTestId="org-member-search"
+                emptyMessage="No members in this organization"
+                organizationId={pk}
+              />
             </TabsContent>
+          )}
 
-            {canViewMembers && (
+          {pk &&
+            standingTabs.map((t) => (
               <TabsContent
-                value="users"
-                aria-label="Users"
+                key={t.value}
+                value={t.value}
+                aria-label={t.label}
                 aria-labelledby={undefined}
               >
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-semibold">
-                    Organization Members
-                  </h2>
-                  <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <span className="text-sm text-muted-foreground">
-                      {orgUsers.length}{' '}
-                      {orgUsers.length === 1 ? 'member' : 'members'}
-                    </span>
-                    {canAddMembers && (
-                      <>
-                        <PrimaryButton
-                          size="sm"
-                          onClick={() => setShowCSVImport(true)}
-                          data-testid="org-csv-import-btn"
-                        >
-                          <Upload className="w-4 h-4 mr-2" />
-                          Import CSV
-                        </PrimaryButton>
-                        <PrimaryButton
-                          size="sm"
-                          onClick={() => setShowAddUser(true)}
-                          data-testid="org-add-member-btn"
-                        >
-                          <Plus className="w-4 h-4 mr-2" />
-                          Add Member
-                        </PrimaryButton>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <UserList
-                  users={orgUsers}
-                  isLoading={orgUsersLoading}
-                  showSearch={orgUsers.length > 5}
-                  searchPlaceholder="Search members..."
-                  searchTestId="org-member-search"
-                  emptyMessage="No members in this organization"
-                  organizationId={pk}
-                />
-              </TabsContent>
-            )}
-
-            {pk &&
-              standingTabs.map((t) => (
-                <TabsContent
-                  key={t.value}
-                  value={t.value}
-                  aria-label={t.label}
-                  aria-labelledby={undefined}
-                >
-                  <TrackTab
-                    key={pk}
-                    orgId={pk}
-                    track={t.track}
-                    timeZone={organization.timezone}
-                    membersPrivate={organization.members_private ?? false}
-                    access={featureAccess}
-                  />
-                </TabsContent>
-              ))}
-
-            {canUsePromotion && pk && (
-              <TabsContent
-                value="promotion"
-                aria-label="Promotion"
-                aria-labelledby={undefined}
-              >
-                <PromotionTab
+                <TrackTab
                   key={pk}
                   orgId={pk}
-                  org={{
-                    name: organization.name,
-                    discord_link: organization.discord_link,
-                  }}
-                  sender={currentUser}
+                  track={t.track}
+                  timeZone={organization.timezone}
+                  membersPrivate={organization.members_private ?? false}
                   access={featureAccess}
                 />
               </TabsContent>
-            )}
+            ))}
 
-            {/* Claims Tab (Staff+) */}
-            {canViewClaims && pk && (
-              <TabsContent
-                value="claims"
-                aria-label="Claims"
-                aria-labelledby={undefined}
-              >
-                <ClaimsTab organizationId={pk} />
-              </TabsContent>
-            )}
+          {canUsePromotion && pk && (
+            <TabsContent
+              value="promotion"
+              aria-label="Promotion"
+              aria-labelledby={undefined}
+            >
+              <PromotionTab
+                key={pk}
+                orgId={pk}
+                org={{
+                  name: organization.name,
+                  discord_link: organization.discord_link,
+                }}
+                sender={currentUser}
+                access={featureAccess}
+              />
+            </TabsContent>
+          )}
 
-            {canReviewMmr && pk && (
-              <TabsContent
-                value="mmr-requests"
-                aria-label="MMR requests"
-                aria-labelledby={undefined}
-              >
-                <MmrRequestsTab scope={{ org: pk }} />
-              </TabsContent>
-            )}
+          {/* Claims Tab (Staff+) */}
+          {canViewClaims && pk && (
+            <TabsContent
+              value="claims"
+              aria-label="Claims"
+              aria-labelledby={undefined}
+            >
+              <ClaimsTab organizationId={pk} />
+            </TabsContent>
+          )}
+
+          {canReviewMmr && pk && (
+            <TabsContent
+              value="mmr-requests"
+              aria-label="MMR requests"
+              aria-labelledby={undefined}
+            >
+              <MmrRequestsTab scope={{ org: pk }} />
+            </TabsContent>
+          )}
+          {canManageFeatures && pk && (
+            <TabsContent
+              value="locked-features"
+              aria-label="Locked features"
+              aria-labelledby={undefined}
+            >
+              <LockedFeaturesPanel orgId={pk} />
+            </TabsContent>
+          )}
+        </div>
+        {organization && isOwner && (
+          <div className="min-w-0 px-4 pb-4 md:col-start-2 md:px-6">
+            <DeleteOrganizationDangerZone organization={organization} />
           </div>
-        </Tabs>
-      </div>
-
-      {organization && isOwner && (
-        <DeleteOrganizationDangerZone organization={organization} />
-      )}
-
-      {pk && <LockedFeaturesPanel orgId={pk} />}
+        )}
+      </Tabs>
 
       {pk && (
         <CreateLeagueModal

@@ -10,12 +10,15 @@ import {
 } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useOutletHeightVar } from '~/hooks/useOutletHeightVar';
 import { usePageNav } from '~/hooks/usePageNav';
 import { usePageNavStore } from '~/store/pageNavStore';
 import OrganizationDetailPage from '../organization';
 
 const state = vi.hoisted(() => ({
   staff: true,
+  superuser: false,
+  settled: true,
   member: true,
   leagues: [
     {
@@ -77,6 +80,7 @@ vi.mock('~/hooks/usePermissions', async (importOriginal) => ({
   useIsOrganizationOwner: () => false,
   useIsOrganizationAdmin: () => state.staff,
   useIsOrganizationStaff: () => state.staff,
+  useIsSuperuser: () => state.superuser,
 }));
 vi.mock('~/features/org-features', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -85,7 +89,7 @@ vi.mock('~/features/org-features', async (importOriginal) => ({
     standingTracks: [],
     canUsePromotion: false,
   }),
-  LockedFeaturesPanel: () => null,
+  LockedFeaturesPanel: () => <div data-testid="locked-features-panel" />,
 }));
 vi.mock('~/features/mmr-requests', () => ({
   useMmrPendingCount: () => ({ data: { count: 2 } }),
@@ -106,7 +110,7 @@ vi.mock(
   '~/components/organization/tabs/orgSettings/useOrgSettingsAccess',
   () => ({
     useOrgSettingsAccess: () => ({
-      settled: true,
+      settled: state.settled,
       canOpen: state.staff,
       visibleSectionIds: ['general'],
     }),
@@ -138,6 +142,8 @@ beforeEach(() => {
   mobile = false;
   mediaListeners = new Set();
   state.staff = true;
+  state.superuser = false;
+  state.settled = true;
   state.member = true;
   state.usersEnabled.mockClear();
   vi.stubGlobal('matchMedia', () => ({
@@ -296,4 +302,99 @@ it('follows external history in the phone launcher and recovers unsupported link
   });
   expect(launcher.textContent).toContain('Choose section');
   expect(launcher.textContent).not.toContain('unrecognized');
+});
+it('shows locked features only to site admins and strips direct links for others', async () => {
+  const { router } = setup([
+    '/organizations/80?tab=locked-features&sentinel=keep',
+  ]);
+  expect(screen.queryByTestId('org-tab-locked-features')).toBeNull();
+  expect(screen.queryByTestId('locked-features-panel')).toBeNull();
+  await waitFor(() =>
+    expect(new URLSearchParams(router.state.location.search).has('tab')).toBe(
+      false,
+    ),
+  );
+  expect(
+    new URLSearchParams(router.state.location.search).get('sentinel'),
+  ).toBe('keep');
+  fireEvent.change(screen.getByTestId('org-section-search-desktop'), {
+    target: { value: 'locked' },
+  });
+  expect(screen.getByRole('status').textContent).toContain('No sections match');
+});
+it('opens the locked features panel from site administration for site admins', async () => {
+  state.superuser = true;
+  const { router } = setup(['/organizations/80']);
+  fireEvent.change(screen.getByTestId('org-section-search-desktop'), {
+    target: { value: 'unlock' },
+  });
+  expect(screen.getByText('Site administration')).toBeTruthy();
+  fireEvent.mouseDown(screen.getByTestId('org-tab-locked-features'), {
+    button: 0,
+    ctrlKey: false,
+  });
+  await waitFor(() =>
+    expect(new URLSearchParams(router.state.location.search).get('tab')).toBe(
+      'locked-features',
+    ),
+  );
+  expect(
+    screen.getByRole('tabpanel', { name: 'Locked features' }),
+  ).toBeTruthy();
+  expect(screen.getByTestId('locked-features-panel')).toBeTruthy();
+});
+it('keeps a site-admin deep link while the viewer is still loading', async () => {
+  state.settled = false;
+  const { router } = setup(['/organizations/80?tab=locked-features']);
+  await act(async () => {});
+  expect(new URLSearchParams(router.state.location.search).get('tab')).toBe(
+    'locked-features',
+  );
+  state.superuser = true;
+  state.settled = true;
+  await act(async () => {
+    await router.navigate(
+      '/organizations/80?tab=locked-features&sentinel=keep',
+    );
+  });
+  expect(screen.getByTestId('locked-features-panel')).toBeTruthy();
+});
+
+function ViewportHeightHarness() {
+  const ref = useOutletHeightVar();
+  return <div ref={ref} data-testid="height-target" />;
+}
+it('tracks the app viewport height including banner and window resizes', () => {
+  const root = document.createElement('div');
+  root.id = 'outlet_root';
+  const viewport = document.createElement('div');
+  viewport.dataset.slot = 'scroll-area-viewport';
+  Object.defineProperty(viewport, 'clientHeight', {
+    value: 784,
+    configurable: true,
+  });
+  root.append(viewport);
+  document.body.append(root);
+  let notify: () => void = () => {};
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe = vi.fn();
+      disconnect = disconnect;
+    },
+  );
+  const view = render(<ViewportHeightHarness />);
+  const target = screen.getByTestId('height-target');
+  expect(target.style.getPropertyValue('--outlet-height')).toBe('784px');
+  Object.defineProperty(viewport, 'clientHeight', { value: 828 });
+  act(() => notify());
+  expect(target.style.getPropertyValue('--outlet-height')).toBe('828px');
+  view.unmount();
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(target.style.getPropertyValue('--outlet-height')).toBe('');
+  root.remove();
 });

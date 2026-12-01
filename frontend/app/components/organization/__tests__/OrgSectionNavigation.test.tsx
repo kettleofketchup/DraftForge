@@ -59,6 +59,7 @@ function Harness({
     <Tabs value={value} onValueChange={setValue} orientation="vertical">
       <OrgSectionNavigation
         organizationId={id}
+        organizationName="Navigation Test Org"
         sections={items}
         activeValue={value}
         onValueChange={(next) => {

@@ -2,7 +2,9 @@ import {
   BadgeCheck,
   Calendar,
   ClipboardList,
+  LockKeyhole,
   Megaphone,
+  Trophy,
   Users,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
@@ -19,6 +21,7 @@ export interface OrgSectionDescriptor {
   keywords: readonly string[];
   count?: number | string;
   pendingCount?: number;
+  group?: 'Site administration';
 }
 
 export interface OrgNavigationInput {
@@ -36,6 +39,7 @@ export interface OrgNavigationInput {
   canReviewMmr: boolean;
   mmrPendingCount: number;
   pendingClaimsCount?: number;
+  canManageFeatures?: boolean;
 }
 
 const standingKeywords: Record<string, readonly string[]> = {
@@ -51,6 +55,7 @@ export function buildOrgSections(
     {
       value: 'leagues',
       label: 'Leagues',
+      icon: Trophy,
       keywords: ['league', 'competition'],
       count: input.leaguesCount,
     },
@@ -99,6 +104,14 @@ export function buildOrgSections(
       icon: BadgeCheck,
       keywords: ['mmr', 'rating', 'requests', 'review'],
       pendingCount: input.mmrPendingCount,
+    });
+  if (input.canManageFeatures)
+    sections.push({
+      value: 'locked-features',
+      label: 'Locked features',
+      icon: LockKeyhole,
+      keywords: ['locked', 'unlock', 'features', 'site admin'],
+      group: 'Site administration',
     });
   return sections;
 }

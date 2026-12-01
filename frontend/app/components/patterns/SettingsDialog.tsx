@@ -725,7 +725,7 @@ function useSettingsLayout<V extends string>({
       hidden={active !== s.value}
       data-section={s.value}
       className={cn(
-        'mx-auto flex w-full max-w-4xl flex-col gap-4',
+        'flex w-full max-w-5xl flex-col gap-4',
         'data-[search-hit]:rounded-md data-[search-hit]:ring-2 data-[search-hit]:ring-ring data-[search-hit]:ring-offset-2 data-[search-hit]:ring-offset-background',
         '[&_[data-search-hit]]:rounded-md [&_[data-search-hit]]:ring-2 [&_[data-search-hit]]:ring-ring [&_[data-search-hit]]:ring-offset-2 [&_[data-search-hit]]:ring-offset-background',
       )}

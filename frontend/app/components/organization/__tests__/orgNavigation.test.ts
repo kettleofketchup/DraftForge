@@ -24,6 +24,21 @@ const input: OrgNavigationInput = {
   pendingClaimsCount: 4,
 };
 describe('authorized organization sections', () => {
+  it('only includes searchable site administration for site admins', () => {
+    expect(
+      buildOrgSections(input).some((s) => s.value === 'locked-features'),
+    ).toBe(false);
+    const sections = buildOrgSections({ ...input, canManageFeatures: true });
+    expect(sections.at(-1)).toMatchObject({
+      value: 'locked-features',
+      group: 'Site administration',
+    });
+    expect(
+      filterOrgSections(sections, 'unlock', 'leagues').matches.map(
+        (s) => s.value,
+      ),
+    ).toEqual(['locked-features']);
+  });
   it('orders sections and preserves dynamic labels icons and counts', () => {
     const sections = buildOrgSections(input);
     expect(sections.map((s) => s.value)).toEqual([

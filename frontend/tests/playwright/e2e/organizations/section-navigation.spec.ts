@@ -33,6 +33,37 @@ test.describe('Organization section navigation @cicd', () => {
     await loginAsUser(context, data.users.admin.pk);
   });
 
+  test('desktop sidebar is full-height at the left page edge', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await visitAndWaitForHydration(page, `/organizations/${data.org.pk}`);
+    const sidebar = page.getByTestId('org-page-sidebar');
+    await expectFits(page, sidebar);
+    const bounds = (await sidebar.boundingBox())!;
+    const navbar = (await page.locator('header').first().boundingBox())!;
+    expect(bounds.x).toBeLessThanOrEqual(1);
+    expect(bounds.y).toBeCloseTo(navbar.y + navbar.height, 0);
+    expect(bounds.y + bounds.height).toBeCloseTo(900, 0);
+    for (const testId of ['org-header-title', 'org-league-grid']) {
+      const content = (await page.getByTestId(testId).boundingBox())!;
+      expect(content.x).toBeGreaterThanOrEqual(bounds.x + bounds.width);
+    }
+    await page.getByTestId('org-tab-users').click();
+    await page.setViewportSize({ width: 1440, height: 560 });
+    const scrolled = await page
+      .locator('#outlet_root [data-slot="scroll-area-viewport"]')
+      .evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+    expect(scrolled).toBeGreaterThan(0);
+    const stuck = (await sidebar.boundingBox())!;
+    expect(stuck.y).toBeCloseTo(bounds.y, 0);
+    expect(stuck.y + stuck.height).toBeCloseTo(560, 0);
+    await expectFits(page, sidebar);
+  });
+
   test('desktop search keyboard and no extra fetches', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await visitAndWaitForHydration(
