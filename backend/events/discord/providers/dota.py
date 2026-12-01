@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     from app.models import CustomUser
     from org.models import OrgUser
 
-# events.services is imported function-local (see _shared.py) to avoid the
-# events.services -> events.discord(__init__) -> handlers import cycle.
+# events.signups.input is imported function-local (see _shared.py): signup
+# code imports events.discord, so these imports stay deferred to call time.
 
 log = get_logger(__name__)
 
@@ -99,7 +99,8 @@ class DotaHandler:
     def apply_modal_submit(
         self, event: Event, org_user: OrgUser, user: CustomUser, values: dict
     ) -> dict:
-        from events.services import apply_signup_input
+        # local: cycle: events.signups -> events.discord -> providers
+        from events.signups.input import apply_signup_input
 
         # NOTE: positions are collected in the follow-up PositionConfirmButton
         # flow, not in this modal.
@@ -145,7 +146,8 @@ class DotaHandler:
         self, event: Event, discord_user_id: str, rank_status: str
     ) -> None:
         """Save the rank status from the select menu to the Dota profile."""
-        from events.services import apply_signup_input
+        # local: cycle: events.signups -> events.discord -> providers
+        from events.signups.input import apply_signup_input
 
         org_user, _ = _get_org_user(event, discord_user_id)
         if not org_user:
@@ -166,7 +168,8 @@ class DotaHandler:
 
         Signup is deferred when a rank screenshot is still required.
         """
-        from events.services import apply_signup_input
+        # local: cycle: events.signups -> events.discord -> providers
+        from events.signups.input import apply_signup_input
 
         org_user, user = _get_org_user(event, discord_user_id)
         if org_user is not None:
@@ -215,7 +218,8 @@ class DotaHandler:
 
     def battle_cup_submit(self, event: Event, discord_user_id: str, tier: str) -> dict:
         """Handle battle cup modal submission. Saves tier and signs up."""
-        from events.services import apply_signup_input
+        # local: cycle: events.signups -> events.discord -> providers
+        from events.signups.input import apply_signup_input
 
         org_user, user = _get_org_user(event, discord_user_id)
         if org_user is not None:
@@ -279,7 +283,8 @@ class DotaHandler:
         attachment_url: str,
     ) -> dict:
         """Validate and save screenshot URL to PlayerDotaProfile, then sign up."""
-        from events.services import apply_signup_input
+        # local: cycle: events.signups -> events.discord -> providers
+        from events.signups.input import apply_signup_input
 
         if not attachment_url:
             return {"success": False, "message": "No file provided."}
@@ -348,7 +353,7 @@ class DotaHandler:
         """Save positions for the user's signup on this event.
 
         Used by the PositionConfirmButton flow. Invalidation happens via
-        events.services (apply_signup_input -> invalidate_after_commit), so this
+        events.signups.input (apply_signup_input -> invalidate_after_commit), so this
         path does NOT call invalidate_obj directly.
         """
         org_user, _ = _get_org_user(event, discord_user_id)
@@ -357,7 +362,8 @@ class DotaHandler:
         if not org_user:
             return {"action": "error", "message": "Could not find your account."}
 
-        from events.services import apply_signup_input
+        # local: cycle: events.signups -> events.discord -> providers
+        from events.signups.input import apply_signup_input
 
         try:
             apply_signup_input(

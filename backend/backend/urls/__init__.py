@@ -7,8 +7,8 @@ from app import views_main as app_views
 from app.views.ssr import EventSSRView
 from common.utils import isTestEnvironment
 from draft.views.team_api import DraftRoundView, DraftView
+from events.signups.views_records import OrgSignupLedgerView, OrgSignupRecordsView
 from events.views import fire_event_task, get_event_task_schedule
-from events.views.records import OrgSignupLedgerView, OrgSignupRecordsView
 from league.ssr import LeagueSSRView
 from league.views import LeagueView
 from league.views_admin_team import (

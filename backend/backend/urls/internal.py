@@ -36,7 +36,7 @@ from discordbot.internal_signup_delivery_views import (
     mark_signup_delivery_sending,
     signup_delivery_blocked,
 )
-from events.views.records import (
+from events.signups.views_records import (
     InternalSignupLedgerView,
     InternalSignupRecordsView,
     internal_signup_records_purge,

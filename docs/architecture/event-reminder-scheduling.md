@@ -114,7 +114,7 @@ The 60-second cadence keeps total worker-crash recovery latency below ~1.5 minut
 
 ## Realign-on-edit
 
-`backend/events/services.py:sync_future_events(repeater, *, realign_schedule=False)` propagates repeater changes to all `UPCOMING` events in the series. When `realign_schedule=True` it also deletes `UPCOMING` rows whose `scheduled_at` is no longer in the new occurrence set, then calls `generate_events_for_repeater` to fill any missing occurrences.
+`backend/events/repeater.py:sync_future_events(repeater, *, realign_schedule=False)` propagates repeater changes to all `UPCOMING` events in the series. When `realign_schedule=True` it also deletes `UPCOMING` rows whose `scheduled_at` is no longer in the new occurrence set, then calls `generate_events_for_repeater` to fill any missing occurrences.
 
 The caller — `EventRepeaterViewSet.perform_update` — snapshots the schedule fields before save and only requests realignment when one changed:
 
@@ -139,7 +139,7 @@ Rows with `Event.is_off_schedule = True` are excluded from **both** halves of `s
 
 Realign is also skipped wholesale when `repeater.is_active` is `False` — a paused series generates nothing, so realigning it would delete its remaining rows and put nothing back. The skip is logged as `realign_skipped_inactive_repeater`. The config cascade still runs for a paused series, so a rename while paused still reaches its upcoming events.
 
-Deletes performed by realign go through `services.teardown_event`, not a bare queryset `.delete()`, so a row removed by a schedule edit also has its Discord scheduled event, `DiscordEvent` and linked tournament torn down instead of being left behind as a ghost.
+Deletes performed by realign go through `events.event_lifecycle.teardown_event`, not a bare queryset `.delete()`, so a row removed by a schedule edit also has its Discord scheduled event, `DiscordEvent` and linked tournament torn down instead of being left behind as a ghost.
 
 ---
 
@@ -209,7 +209,7 @@ See `backend/config/celery.py` for the full schedule.
 | Claim/finalize internal endpoints | `backend/app/views/internal.py` |
 | Worker-side claim helpers | `backend/app/internal_client.py` |
 | Stale-lease sweeper | `backend/discordbot/tasks.py:sweep_stale_discord_leases` |
-| Realign-on-edit | `backend/events/services.py:sync_future_events`, `backend/events/views.py:EventRepeaterViewSet.perform_update` |
+| Realign-on-edit | `backend/events/repeater.py:sync_future_events`, `backend/events/views.py:EventRepeaterViewSet.perform_update` |
 | Backend signup-reminder gate | `backend/events/serializers.py:EventSerializer.validate` |
 | Frontend signup-reminder gate | `frontend/app/components/events/schemas.ts`, `DiscordConfigSection.tsx` |
 | CI guardrails | `backend/events/tests/test_scheduling_registry.py` |

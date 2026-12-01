@@ -364,7 +364,9 @@ class PullRouteTests(OrchestrationBase):
             self.api.post(f"{self.base}pull/", {}, format="json").status_code, 202
         )
 
-    def test_shared_minute_budget_and_daily_test_cap(self) -> None:
+    @patch("org.api_connections.views.timezone")
+    def test_shared_minute_budget_and_daily_test_cap(self, clock: MagicMock) -> None:
+        clock.now.return_value = timezone.now().replace(second=0, microsecond=0)
         cache.clear()
         statuses = []
         for index in range(6):
@@ -383,6 +385,28 @@ class PullRouteTests(OrchestrationBase):
         ):
             self.assertEqual(self.post_test().status_code, 202)
             self.assertEqual(self.post_test().status_code, 429)
+
+    @patch("org.api_connections.views.timezone")
+    def test_shared_minute_budget_resets_at_bucket_boundary(
+        self, clock: MagicMock
+    ) -> None:
+        before = timezone.now().replace(second=59, microsecond=999999)
+        clock.now.return_value = before
+        for index in range(5):
+            OrgApiSyncRun.objects.update(state="succeeded")
+            response = (
+                self.post_test()
+                if index % 2 == 0
+                else self.api.post(f"{self.base}pull/", {}, format="json")
+            )
+            self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(self.post_test().status_code, 429)
+        clock.now.return_value = before + timedelta(microseconds=1)
+        self.assertEqual(self.post_test().status_code, 202)
+        OrgApiSyncRun.objects.update(state="succeeded")
+        self.assertEqual(
+            self.api.post(f"{self.base}pull/", {}, format="json").status_code, 202
+        )
 
     def test_history_is_bounded_cursor_scoped_and_foreign_404(self) -> None:
         now = timezone.now()

@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 from datetime import timezone as dt_tz
 
 from events.models import Event, EventRepeater
-from events.services import apply_repeater_config_to_event
+from events.repeater import apply_repeater_config_to_event
 from events.tests.base import EventTestCase
 from events.tests.test_repeater_config_copy import (
     COPIED_UNCONDITIONALLY,

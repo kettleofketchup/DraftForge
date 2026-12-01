@@ -2,14 +2,14 @@ from django.test import TestCase
 from django.utils import timezone
 
 from events.constants import EventState, SignupAction, SignupStatus
-from events.ledger import (
+from events.models import Event, EventSignup, SignupLedgerEntry
+from events.signups.ledger import (
     ActorRole,
     SignupActor,
     SignupMeans,
     record_signup_change,
     snapshot,
 )
-from events.models import Event, EventSignup, SignupLedgerEntry
 from org.tests.test_claim_merge_game_mmrs import ClaimFixtures
 
 

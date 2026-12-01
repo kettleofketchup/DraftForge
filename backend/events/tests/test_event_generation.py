@@ -7,7 +7,7 @@ from events.constants import RepeatFrequency
 from events.models import EventRepeater
 from events.tests.base import EventTestCase
 
-PATCH_TODAY = "events.services._today"
+PATCH_TODAY = "events.repeater._today"
 
 
 class EventGenerationTests(EventTestCase):
@@ -32,7 +32,7 @@ class EventGenerationTests(EventTestCase):
 
     @patch(PATCH_TODAY, return_value=date(2026, 3, 2))
     def test_generate_weekly_event(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater()
         events = generate_events_for_repeater(repeater)
@@ -42,7 +42,7 @@ class EventGenerationTests(EventTestCase):
 
     @patch(PATCH_TODAY, return_value=date(2026, 3, 2))
     def test_no_duplicate_events(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater()
         events1 = generate_events_for_repeater(repeater)
@@ -51,20 +51,20 @@ class EventGenerationTests(EventTestCase):
         self.assertEqual(len(events2), 0)
 
     def test_inactive_repeater_generates_nothing(self):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(is_active=False)
         self.assertEqual(len(generate_events_for_repeater(repeater)), 0)
 
     def test_ended_repeater_generates_nothing(self):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(ends_at=date(2026, 1, 1))
         self.assertEqual(len(generate_events_for_repeater(repeater)), 0)
 
     @patch(PATCH_TODAY, return_value=date(2026, 3, 2))
     def test_daily_frequency(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(
             frequency=RepeatFrequency.DAILY,
@@ -76,7 +76,7 @@ class EventGenerationTests(EventTestCase):
 
     @patch(PATCH_TODAY, return_value=date(2026, 3, 2))
     def test_config_fields_copied(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(
             auto_approve=True,
@@ -93,7 +93,7 @@ class EventGenerationTests(EventTestCase):
 
     @patch(PATCH_TODAY, return_value=date(2026, 2, 27))
     def test_monthly_feb_31_clamps_to_last_day(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(
             frequency=RepeatFrequency.MONTHLY,
@@ -108,7 +108,7 @@ class EventGenerationTests(EventTestCase):
 
     @patch(PATCH_TODAY, return_value=date(2026, 3, 2))
     def test_every_two_weeks(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(
             frequency=RepeatFrequency.EVERY_TWO_WEEKS,
@@ -143,7 +143,7 @@ class WeekdayConventionTests(EventTestCase):
         return EventRepeater.objects.create(**defaults)
 
     def test_python_weekday_helper(self):
-        from events.services import _python_weekday
+        from events.repeater import _python_weekday
 
         # Sunday=0 → Python weekday 6
         self.assertEqual(_python_weekday(0), 6)
@@ -158,7 +158,7 @@ class WeekdayConventionTests(EventTestCase):
     def test_day_of_week_zero_generates_sunday(self, mock_today):
         from zoneinfo import ZoneInfo
 
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(day_of_week=0)
         events = generate_events_for_repeater(repeater)
@@ -172,7 +172,7 @@ class WeekdayConventionTests(EventTestCase):
     def test_day_of_week_two_generates_tuesday(self, mock_today):
         from zoneinfo import ZoneInfo
 
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = self._create_repeater(day_of_week=2)
         events = generate_events_for_repeater(repeater)
@@ -188,7 +188,7 @@ class DSTTests(EventTestCase):
 
     @patch(PATCH_TODAY, return_value=date(2026, 3, 7))
     def test_spring_forward_generates_correct_utc(self, mock_today):
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         repeater = EventRepeater.objects.create(
             organization=self.org,
@@ -229,7 +229,7 @@ class SignupOpenPolicyGenerationTests(EventTestCase):
     @patch(PATCH_TODAY, return_value=date(2026, 3, 2))
     def test_generation_per_mode(self, mock_today: object) -> None:
         from events.constants import SignupOpenMode
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         manual = generate_events_for_repeater(self._create_repeater())[0]
         self.assertIsNone(manual.signups_open_at)
