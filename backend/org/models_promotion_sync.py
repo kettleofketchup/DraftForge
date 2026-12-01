@@ -425,7 +425,8 @@ class ExternalPromotionReceipt(models.Model):
     def source_update() -> Iterator[None]:
         """Allow writes to ``SOURCE_FIELDS`` for the duration of the block.
 
-        Only the supersede path uses it, under the event lock. Identity
+        Only supersede and event-deletion detach use it, under the event
+        lock. Identity
         fields (``IMMUTABLE_FIELDS``) stay frozen even here.
         """
         token = _SOURCE_UPDATE.set(True)
