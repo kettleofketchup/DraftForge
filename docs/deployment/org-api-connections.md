@@ -195,8 +195,10 @@ success. `reconciliation_required` rows still need the operator procedure in
    `reencrypt_org_api_credentials --dry-run` (count 0 on a fresh install).
 3. Confirm the worker sweep runs: `org-api-sync-sweep` in beat logs, no
    `org_api_sync_claim_unavailable`.
-4. With one org: create a connection, save it disabled, run **Test configuration**,
-   then **Pull now** with `missing_only` and Mark verified off. Read the run report and
+4. With one org: create a connection, issue its key, request
+   [destination consent](#destination-consent-upgrade) and wait for the destination's
+   hello, then run **Test configuration** and **Pull now** with `missing_only` and Mark
+   verified off. Read the run report and
    the org log before turning on a schedule or push.
 5. Widen to more orgs. Turn promotion push on only after the section above.
 
@@ -244,6 +246,169 @@ all stay. Turning a connection back on does not resume paused deliveries; admins
 **Resume** or **Resync** on the Recovery tab. Rolling the code back to a release
 without connections leaves the new tables unused; legacy tokens keep working because
 their rows are unchanged apart from the added connection link.
+
+## Destination consent upgrade
+
+### Existing org connections
+
+Migration `0042_destination_consent` adds the consent/challenge/budget/suppression
+tables, backfills opaque connection references and initializes outbound generations.
+It creates no consent rows. Non-archived connections with any outbound direction on
+get `last_error_code="destination_consent_required"`. Direction flags stay on: they
+record admin intent, not permission to contact a destination.
+
+Deploying this release pauses **all org-configured outbound traffic** without a valid
+capability grant. This includes scheduled/manual pulls, MMR push, promotion writeback,
+retries, resync, backlog release and data-free health tests. Org-chosen URLs have no
+silent exemption. The single bounded challenge request is the only pre-consent egress.
+Existing inbound data endpoints keep their normal token/operation authorization.
+
+1. Back up the database and credential key ring; deploy and apply migrations normally.
+   Do not pre-populate consent rows or copy another connection's grant.
+2. Tell org admins that outbound directions are paused until their destination answers.
+   Arrange for each receiver to implement the
+   [receiver contract](../features/org-api-connections.md#receiving-the-challenge),
+   especially the out-of-band configured DraftForge address rule. Provision dedicated
+   connection keys securely; legacy/shared promotion keys cannot grant consent.
+3. Keep the connection and inbound access enabled, save destination settings, then
+   **Request consent** for each needed capability. Requests can be made with directions
+   off. A challenge run and pending card show delivery progress, not proof of consent.
+4. Confirm **Consented** per capability and check the org log. On grant, only work paused
+   for `destination_consent_required` automatically reconciles, and only while the
+   direction is still on. New MMR changes during a pause are retained/coalesced. Other
+   pause reasons, frozen old origins and held backlogs need their normal review.
+5. Test the now-consented configuration and supervise the first send/pull. Re-enable
+   directions only if intended. Turning a paused direction off is always allowed;
+   grant reconciliation must not restore that canceled intent.
+
+Scheduled pulls wait without advancing their due time or emitting repeated canceled
+runs. Send-time consent failures cancel pull/test runs and pause MMR/promotion rows
+without consuming send attempts. Histories and UI use the fixed
+`destination_consent_required` reason, not a remote response body. Neither retries nor
+admin recovery can bypass the central send check or the origin-bound transport permit.
+An already-open request may still complete when access is withdrawn.
+
+### Deployment-managed promotion and attestation
+
+**Unadopted deployment-managed promotion** is an explicit exemption. The operator
+chooses the deployment `PROMOTION_ADAPTOR` `BASE_URL` (environment
+`PROMOTION_ADAPTOR_BASE_URL`); org admins cannot choose that URL. Its separate deployment
+transport remains unchanged and does not require connection consent. This exemption
+is not available for an org-configured URL.
+
+**Adopted streams are gated**, including streams adopted before this release. Adoption
+never proves destination consent. `adopt_org_promotion_sync` prints the pause notice;
+there is no fallback to deployment dispatch after adoption. Prefer a dedicated
+connection key and destination hello for `promotion_push`.
+
+If an existing deployment receiver cannot yet implement hello, an operator may attest
+**only for the adopted connection** of that org (`OrgApiPromotionAdoption.connection_id`
+must equal the connection ID) and only for `promotion_push`. Its canonical origin must
+also equal the current deployment `PROMOTION_ADAPTOR` `BASE_URL` origin. Sharing that
+origin without adoption is insufficient. MMR pull/push cannot be attested.
+
+Run inside the Django backend; replace placeholders with reviewed local values:
+
+```bash
+python manage.py attest_destination_consent --connection <connection-id> \
+  --capability promotion_push --reason '<verified deployment receiver agreement>' \
+  --operator <superuser-username>
+```
+
+`--operator` is optional; if omitted the audit actor is null, never a fabricated user.
+The reason is required. This creates a **30-day** operator-attested grant, writes an
+org audit entry and structured log, and queues the same reconciliation as a hello.
+Monitor expiry and re-run the reviewed command before expiry, or move to destination
+hello. Automatic nonce renewal applies to destination-source consent, not attestation.
+
+Attestation remains bound to origin, outbound auth/generation, current adoption and
+current deployment origin at send time. Removing/changing adoption, changing the
+connection origin/credential/auth, changing the deployment origin, expiry or an
+operator block ends it. Inbound key rotation/revocation alone does not end attestation:
+a key was not its proof. This is a restricted deployment migration path, not a general
+way to approve arbitrary org destinations.
+
+### Renewal, budgets and suppressions
+
+Destination grants last 30 days. `org-api-consent-renewal-daily` calls the light task
+`config.tasks_org_api_sync.org_api_consent_renewal` daily (04:45 in the configured Beat
+time zone). It starts in the final seven days, only for enabled directions on enabled,
+non-archived connections, and uses the outbound principal as requester. One attempt per
+connection per day uses the same challenge/hello proof. The ordinary sweep sends it;
+the cleanup route expires unanswered/stuck challenges without resending. Expiry pauses
+work if no fresh proof arrives. Keep worker, Beat and the internal token/IP allowlist
+healthy; clearing a suppression never grants consent.
+
+Admission counts reservations atomically, including queued/failed challenges over the
+last 24 hours. Limits apply across all orgs using both the canonical origin and the
+**registrable domain** (eTLD+1). The bundled public-suffix list uses private suffixes
+with network fetching disabled, so unrelated private-suffix tenants do not share a
+domain budget. IP literals use the address as their domain key; an unknown suffix
+falls back to the final two host labels. Shared/CDN pinned IPs are not budget keys.
+
+| Scope | Limit |
+|-------|-------|
+| Connection | 1 open challenge, 10-minute cooldown after send, 6/day |
+| Org | 20/day; challenges also share the 2 concurrent outbound requests/org |
+| Origin **and** registrable domain, across all orgs | Shared spacing of 1/minute; first-time pool 30/day and 5 distinct orgs/day |
+| Renewal at origin **and** domain | Separate 60/day pool; shares minute spacing but not first-time/distinct-org caps |
+| Unanswered | 5 consecutive expired/undelivered/unknown-connection challenges per (destination key, org) suppress only that org for 7 days |
+| `410 Gone` | 30-day whole-origin suppression of new first-time challenges only; no sibling-domain suppression |
+
+Automatic unanswered/410 suppressions do not invalidate live consent. Renewals of live
+grants can continue under their separate pool even after a `410`; a receiver withdraws
+an existing capability through `draftforge.consent_withdraw`. `404`/`401`/`403` mean
+unknown connection and must never be interpreted as whole-origin opt-out.
+
+Operator blocks **do** invalidate matching grants and refuse new challenges before
+DNS. Set `ORG_API_CONSENT_BLOCKED_ORIGINS` as a comma-separated list of canonical HTTPS
+origins or exact registrable domains, for example
+`https://adapter.example:443,blocked.example`, and restart the backend after changing
+it. A domain block covers its subdomains; it is not a URL/path wildcard. Setting blocks
+and database operator suppressions both apply.
+
+```bash
+python manage.py org_api_origin_suppression --list
+python manage.py org_api_origin_suppression --add https://adapter.example:443 --days 7
+python manage.py org_api_origin_suppression --add blocked.example --org 123
+python manage.py org_api_origin_suppression --clear https://adapter.example:443
+python manage.py org_api_origin_suppression --clear blocked.example --org 123
+```
+
+Omit `--days` for an indefinite operator block. `--org` restricts the block to one org;
+omitting it makes the block global. `--clear` removes only the matching **operator**
+entries, never automatic opted-out/unanswered entries or setting blocks. With `--org`,
+clearing is restricted to that org; without it, clearing removes operator entries for
+that key across all org scopes, including global entries. Adding a block immediately revokes matching consent. Clearing it does
+not resurrect that consent: request a fresh hello or eligible attestation afterwards.
+
+Monitor consent expiry, paused reason counts and challenge outcomes. Consent audit
+entries use `api_connection_consent_requested`, `api_connection_consent_granted`,
+`api_connection_consent_revoked` and `api_connection_consent_attested`. Consent logs
+carry `system=org`, `subsystem=api_connections`; inbound rejection logs use
+`subsystem=integration`. Keep only IDs, capability, fixed reasons and coarse host/outcome
+metadata. Never record nonces, keys, credentials, response bodies or full URLs.
+
+### Residual risks and receiver checks
+
+- **T13 — public request-body echoes.** An origin that publishes bodies received at its
+  root well-known path leaks the proof and effectively delegates origin control. Do
+  not use request-bin style receivers. Restrict access to receiver logs and diagnostics;
+  never forward the nonce to an admin/browser. Short expiry and suppression reduce,
+  but cannot remove, this risk.
+- **T20 — cross-org onboarding delay.** A malicious entitled org can exhaust the shared
+  first-time allowance and delay another org's onboarding by up to a day. It cannot
+  revoke another org's live grant through unknown-connection responses or automatic
+  suppression. Renewals have a separate pool; investigate sustained first-time budget
+  exhaustion and use operator blocks where warranted.
+- **T21 — destination takeover.** A lapsed domain or dangling CNAME with a valid TLS
+  certificate can receive traffic until consent expires, at most 30 days without a
+  fresh hello. DNS pinning is not ownership continuity. Monitor domain/DNS ownership
+  and revoke/block promptly rather than waiting for expiry.
+
+A forged challenge must never choose the URL receiving a key. Require receivers to
+use only their preconfigured DraftForge address and return `404` for unknown tenants.
+Do not relax this rule to accommodate a receiver that follows challenge callback URLs.
 
 ## What has and has not been verified
 
