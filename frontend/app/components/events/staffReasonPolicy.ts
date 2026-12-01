@@ -25,7 +25,7 @@ export const LEDGER_ACTION_FOR: Record<StaffSignupAction, string> = {
   transfer: 'transferred_out',
 };
 
-// backend/events/ledger.py PLACEMENT_ACTIONS
+// backend/events/signups/ledger.py PLACEMENT_ACTIONS
 export const PLACEMENT_ACTIONS: ReadonlySet<string> = new Set([
   'staff_added',
   'demoted',

@@ -6,8 +6,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
-from events import admission
 from events.models import Event, EventSignup, EventState
+from events.signups import admission
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.models import Organization, OrgUser
@@ -253,8 +253,8 @@ class SignupEndpointRollbackTests(TransactionTestCase):
         client = APIClient()
         client.force_authenticate(user)
 
-        # Patch where services.py imports it, so on_commit-registered callback hits the spy.
-        with mock_patch("events.services.notify_signup_changed") as spy:
+        # The on_commit callback looks up the notifier on events.discord.
+        with mock_patch("events.discord.notify_signup_changed") as spy:
             resp = client.post(
                 f"/api/events/{event.pk}/signup/",
                 {"intent": "rsvp"},
@@ -275,7 +275,7 @@ class SignupEndpointRollbackTests(TransactionTestCase):
 
         from app.models import CustomUser, GameType
         from events.models import Event, EventSignup, EventState
-        from events.services import process_rsvp
+        from events.signups.lifecycle import process_rsvp
 
         org = Organization.objects.create(name="Org")
         event = Event.objects.create(
@@ -398,7 +398,7 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         ev = self.make_event()
         self.api.force_authenticate(self.make_user())
         with patch(
-            "events.admission.evaluate_signup", wraps=admission.evaluate_signup
+            "events.signups.admission.evaluate_signup", wraps=admission.evaluate_signup
         ) as evaluated:
             resp = self._post(ev, "rsvp")
         self.assertEqual(resp.status_code, 201, resp.content)
@@ -408,7 +408,7 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         ev = self.make_event()
         self.api.force_authenticate(self.make_user())
         with patch(
-            "events.admission.evaluate_signup", wraps=admission.evaluate_signup
+            "events.signups.admission.evaluate_signup", wraps=admission.evaluate_signup
         ) as evaluated:
             resp = self._post(ev, "tentative")
         self.assertEqual(resp.status_code, 201, resp.content)
@@ -418,9 +418,9 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         ev = self.make_event(state=EventState.CANCELLED)
         self.api.force_authenticate(self.make_user())
         with (
-            patch("events.views_signups.ensure_self_serve") as view_check,
+            patch("events.signups.views.ensure_self_serve") as view_check,
             patch(
-                "events.admission.self_serve_refusal",
+                "events.signups.admission.self_serve_refusal",
                 wraps=admission.self_serve_refusal,
             ) as refused,
         ):

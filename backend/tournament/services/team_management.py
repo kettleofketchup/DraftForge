@@ -24,7 +24,7 @@ from draft.services.hero_broadcast import broadcast_herodraft_state
 from draft.services.hero_chat import apply_captain_tenure
 from draft.services.team import emit_event
 from events.eligibility import unmet_codes, unmet_labels
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequired,

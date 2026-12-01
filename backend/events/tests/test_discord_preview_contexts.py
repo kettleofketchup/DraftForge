@@ -34,7 +34,7 @@ from events.discord.preview_schema import (
     SeriesOneOffContext,
 )
 from events.models import Event, EventRepeater
-from events.services import _today
+from events.repeater import _today
 from events.tests.test_discord_preview import ALL_KINDS, _PreviewTestCase
 from org.models import Organization
 

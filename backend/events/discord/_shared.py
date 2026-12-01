@@ -5,10 +5,11 @@ per-game handler providers (``events/discord/providers/``) share one copy of
 org-user resolution, event loading, logging, the dedupe check, and the
 direct-signup happy path.
 
-Load-bearing invariant: every ``from events.services import ...`` stays
-**function-local**. The package cycle
-``events.services -> events.discord(__init__) -> handlers`` is broken by
-deferring those imports to call time; a top-level import here re-introduces it.
+Load-bearing invariant: every ``from events.signups.lifecycle import ...``
+stays **function-local**. The package cycle
+``events.signups.lifecycle -> events.discord(__init__) -> handlers`` is broken
+by deferring those imports to call time; a top-level import here re-introduces
+it.
 """
 
 from __future__ import annotations
@@ -19,11 +20,11 @@ from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
 from discordbot.models import DiscordEventLog
-from events.admission import self_serve_refusal
 from events.constants import SignupStatus
 from events.eligibility import unmet_labels
-from events.ledger import SignupActor
 from events.models import Event, EventSignup
+from events.signups.admission import self_serve_refusal
+from events.signups.ledger import SignupActor
 from org.membership import resolve_or_create_org_user
 from telemetry.logging import get_logger
 from user.models import PositionsModel
@@ -222,8 +223,8 @@ def _direct_signup(event: Event, user: CustomUser) -> dict[str, object]:
     failure logging. notify_signup_changed is dispatched by _create_signup's
     on_commit hook — do NOT call it directly or the embed updates twice.
     """
-    # local: cycle: events.services -> events.discord -> _shared
-    from events.services import process_rsvp
+    # local: cycle: events.signups.lifecycle -> events.discord -> _shared
+    from events.signups.lifecycle import process_rsvp
 
     signup = process_rsvp(event, user, actor=SignupActor.discord(user))
     log.info(

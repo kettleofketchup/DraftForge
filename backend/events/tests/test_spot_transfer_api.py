@@ -8,9 +8,9 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from events.constants import ActorRole, SignupMeans, SignupStatus, StaffReasonPolicy
 from events.eligibility import EligibilityResult, Reason, ReasonCode, Rule, Severity
-from events.ledger import SignupActor
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import process_rsvp
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import process_rsvp
 from events.tests.base import EventTestCase
 
 CONDUCT_BLOCK = EligibilityResult(
@@ -30,8 +30,8 @@ class SpotTransferApiTests(EventTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.client = APIClient()
-        patch("events.services.notify_signup_changed").start()
-        patch("events.services.notify_mark_interested").start()
+        patch("events.signups.transfer.notify_signup_changed").start()
+        patch("events.signups.transfer.notify_mark_interested").start()
         self.addCleanup(patch.stopall)
 
     def transfer_event(self, **overrides: Any) -> Event:
@@ -215,7 +215,7 @@ class SpotTransferApiTests(EventTestCase):
         EventSignup.objects.filter(pk=giver.pk).delete()
 
         with patch(
-            "events.views_signups.EventSignupViewSet.get_object", return_value=stale
+            "events.signups.views.EventSignupViewSet.get_object", return_value=stale
         ):
             response = self.post(
                 giver, {"recipient_user_id": self.make_user().pk}, as_user=self.user
@@ -266,7 +266,9 @@ class SpotTransferApiTests(EventTestCase):
             )
             self.assertEqual(entry["severity"], "needs_approval")
 
-        with patch("events.services.evaluate_signup", return_value=CONDUCT_BLOCK):
+        with patch(
+            "events.signups.transfer.evaluate_signup", return_value=CONDUCT_BLOCK
+        ):
             response = self.post(
                 giver, {"recipient_user_id": self.make_user().pk}, as_user=self.user
             )

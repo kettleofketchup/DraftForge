@@ -5,7 +5,7 @@ from datetime import timezone as dt_tz
 from typing import Any
 
 from events.models import Event, EventRepeater
-from events.services import (
+from events.repeater import (
     DISCORD_CONFIG_FIELDS,
     DOTA_LOBBY_CONFIG_FIELDS,
     EVENT_CONFIG_FIELDS,

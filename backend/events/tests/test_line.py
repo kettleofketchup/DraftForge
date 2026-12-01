@@ -12,11 +12,13 @@ from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from events import line
 from events.constants import Commitment, EventState, RsvpClass, SignupStatus
 from events.exceptions import ImmutableFieldError
-from events.ledger import snapshot
-from events.line import (
+from events.models import Event, EventSignup
+from events.schemas import SignupSnapshot
+from events.signups import line
+from events.signups.ledger import snapshot
+from events.signups.line import (
     EventSignupQuerySet,
     forfeits_on_withdraw,
     line_order_by,
@@ -30,8 +32,6 @@ from events.line import (
     waitlist_rank,
     waitlist_ranks,
 )
-from events.models import Event, EventSignup
-from events.schemas import SignupSnapshot
 from events.tests.base import EventTestCase
 from org.models import Organization
 
@@ -401,7 +401,7 @@ class InsertStampAtomicTests(TransactionTestCase):
             return real(e)
 
         self.assertFalse(connection.in_atomic_block)
-        with mock.patch("events.line.next_line_seq", side_effect=recording):
+        with mock.patch("events.signups.line.next_line_seq", side_effect=recording):
             EventSignup.objects.create(event=event, user=owner)
         self.assertEqual(seen, [True])
 
@@ -420,7 +420,7 @@ class LineMutatorTests(LineTestBase):
             waitlist_position=2,
         )
         with (
-            mock.patch("events.line.invalidate_after_commit") as inv,
+            mock.patch("events.signups.line.invalidate_after_commit") as inv,
             capture_logs() as logs,
             self.captureOnCommitCallbacks(execute=True),
         ):
@@ -510,7 +510,7 @@ class LineMutatorTests(LineTestBase):
         b_seq, b_at = b.line_seq, b.signed_up_at
         self.assertEqual((a_seq, b_seq), (1, 2))
         with (
-            mock.patch("events.line.invalidate_after_commit") as inv,
+            mock.patch("events.signups.line.invalidate_after_commit") as inv,
             capture_logs() as logs,
             self.captureOnCommitCallbacks(execute=True),
         ):
@@ -536,7 +536,7 @@ class LineMutatorTests(LineTestBase):
         a = self.signup(0)
         b = self.signup(1, event=self.other_event)
         with (
-            mock.patch("events.line.invalidate_after_commit") as inv,
+            mock.patch("events.signups.line.invalidate_after_commit") as inv,
             capture_logs() as logs,
             self.captureOnCommitCallbacks(execute=True),
             self.assertRaises(ValueError),

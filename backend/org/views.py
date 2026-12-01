@@ -17,7 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
-from events.ledger import ActorRole, SignupActor, SignupMeans
+from events.signups.ledger import ActorRole, SignupActor, SignupMeans
 from org.models import OrgLog
 from org.permissions import IsOrgStaff
 from org.profile_merge import merge_profiles

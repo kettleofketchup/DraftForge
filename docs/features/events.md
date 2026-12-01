@@ -92,7 +92,7 @@ While a series is paused, realign is skipped entirely rather than run against a 
 
 ### Deleting a Series
 
-Deleting a series (`events.services.teardown_event_repeater`) processes its `upcoming`, `signups_open` and `roll_call` occurrences, including past-dated and off-schedule ones:
+Deleting a series (`events.event_lifecycle.teardown_event_repeater`) processes its `upcoming`, `signups_open` and `roll_call` occurrences, including past-dated and off-schedule ones:
 
 - Any occurrence with a signup (including only cancelled, rejected or dropped signups) or historical signup ledger entries is **cancelled and kept**. Its signups and history remain.
 - Genuinely empty occurrences, with neither signups nor ledger entries, are deleted.
@@ -150,7 +150,7 @@ The Discord section of the event, series and organization defaults forms is spli
 
 Each message toggle has a **Preview** button that shows exactly what Discord will receive for the values in the form, without sending or saving anything. See [Discord Message Preview](events/discord-message-preview.md).
 
-**Discord signup pipeline** (Dota events): clicking *Sign Up* either signs the user up directly (profile complete) or opens a modal with rank-status select → position select view → optional medal+star follow-up → optional screenshot upload. Each step routes through `events.services.apply_signup_input` — the **same service the web `/signup/` endpoint uses** — so the two paths converge on identical writes. Deadlock signups take a separate Discord-only branch that writes `PlayerDeadlockProfile.rank` directly.
+**Discord signup pipeline** (Dota events): clicking *Sign Up* either signs the user up directly (profile complete) or opens a modal with rank-status select → position select view → optional medal+star follow-up → optional screenshot upload. Each step routes through `events.signups.input.apply_signup_input` — the **same service the web `/signup/` endpoint uses** — so the two paths converge on identical writes. Deadlock signups take a separate Discord-only branch that writes `PlayerDeadlockProfile.rank` directly.
 
 #### Signup post delivery
 
@@ -237,13 +237,13 @@ Voiding never moves anyone else. Members promoted into the freed seat keep it. A
 
 When several warnings arrive at once, for example after voiding two rows quickly, they wait in turn and each names its member.
 
-**Restore** uses the same exact restore when the signup's withdrawal is on record, with these exceptions:
+**Restore** treats a recorded withdrawal differently by event state:
 
-- no recorded withdrawal: Restore works as before;
-- while signups are open and the event is full, a member whose restored status holds a seat goes to the back of the waitlist, whatever the Staff placement policy;
-- during roll call, when the restored status would hold a seat on a full event, Restore is refused: "Event is at capacity; use Void withdrawal to restore this member over capacity."
+- while signups are open, it restores the recorded line place, RSVP class and commitment where capacity permits, but checks current requirements and approval settings again. A member who no longer qualifies becomes pending instead of inheriting their old approval. History records `reinstated`, linked to the original withdrawal;
+- while signups are open and the event is full, a member whose restored status would hold a seat goes to the back of the waitlist, whatever the Staff placement policy;
+- during roll call, it delegates to the exact historical void when there is room. If the restored status would hold a seat on a full event, Restore is refused: "Event is at capacity; use Void withdrawal to restore this member over capacity."
 
-Restore never seats anyone over capacity and never asks to override; Void withdrawal is the only way to do that.
+Rows with no recorded withdrawal keep their existing reinstate behavior. The capacity guard above applies to history-backed restores; Restore never asks to override it. Explicit Void withdrawal is the over-capacity action and keeps its exact historical undo behavior.
 
 The **Void withdrawal** button shows only on rows the void would accept: staff see it when the event is open for signups or in roll call and the row's latest withdrawal is on record with nothing changed since. The signup list carries this as `can_void_withdrawal`, which is always `false` for anyone who is not event staff.
 

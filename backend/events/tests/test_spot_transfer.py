@@ -6,7 +6,6 @@ from django.utils import timezone
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from events.capacity import count_seats
 from events.constants import (
     ActorRole,
     Commitment,
@@ -19,7 +18,6 @@ from events.constants import (
 from events.eligibility import EligibilityResult, Reason, ReasonCode, Rule, Severity
 from events.eligibility.checks.requirements import MESSAGES
 from events.exceptions import SpotTransferRefused
-from events.ledger import SignupActor, latest_restorable_withdrawal
 from events.models import (
     Event,
     EventSignup,
@@ -28,11 +26,6 @@ from events.models import (
     RollCallMode,
     SignupLedgerEntry,
 )
-from events.overrides import (
-    OverrideReasonRequired,
-    OverrideRequired,
-    StaffReasonRequired,
-)
 from events.ready_check import ConfirmResult, _active_and_droppable, confirm_ready
 from events.ready_check_constants import (
     ReadyCheckConfirmVia,
@@ -40,17 +33,26 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
     ReadyCheckScope,
 )
-from events.services import (
-    TRANSFER_EVENT_STATES,
-    SpotTransferResult,
+from events.signups.capacity import count_seats
+from events.signups.ledger import SignupActor, latest_restorable_withdrawal
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
-    create_tournament_for_event,
     process_rsvp,
-    reinstate_signup,
+)
+from events.signups.overrides import (
+    OverrideReasonRequired,
+    OverrideRequired,
+    StaffReasonRequired,
+)
+from events.signups.reinstate import reinstate_signup
+from events.signups.transfer import (
+    TRANSFER_EVENT_STATES,
+    SpotTransferResult,
     transfer_spot,
 )
 from events.tests.base import EventTestCase
+from events.tournament_sync import create_tournament_for_event
 from org.conduct.constants import Outcome
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature
@@ -92,10 +94,10 @@ class _TransferFixtures(EventTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.notify_changed: MagicMock = patch(
-            "events.services.notify_signup_changed"
+            "events.signups.transfer.notify_signup_changed"
         ).start()
         self.notify_interested: MagicMock = patch(
-            "events.services.notify_mark_interested"
+            "events.signups.transfer.notify_mark_interested"
         ).start()
         self.addCleanup(patch.stopall)
         self.staff_actor = SignupActor(
@@ -183,7 +185,7 @@ class MemberTransferGuardTests(_TransferFixtures):
     def test_gate_distance_refused(self) -> None:
         event = self.transfer_event()
         giver = self.join(event)
-        with patch("events.services.same_gate_distance", return_value=False):
+        with patch("events.signups.transfer.same_gate_distance", return_value=False):
             self.assert_refused("gate_distance", giver, self.make_user())
 
     def test_recipient_removed_refused_for_member(self) -> None:
@@ -356,7 +358,7 @@ class MemberTransferTests(_TransferFixtures):
         self.assertEqual(gone.status, SignupStatus.CANCELLED)
         self.assertIsNone(latest_restorable_withdrawal(gone))
         with patch(
-            "events.ledger._PLACE_HANDOFF_ACTIONS",
+            "events.signups.ledger._PLACE_HANDOFF_ACTIONS",
             frozenset({SignupAction.MOVED_EVENT}),
         ):
             self.assertIsNotNone(latest_restorable_withdrawal(gone))
@@ -486,14 +488,14 @@ class MemberTransferEligibilityTests(_TransferFixtures):
         for outsider_reasons, member_reasons in pairs:
             with self.subTest(reasons=[str(r.code) for r in member_reasons]):
                 with patch(
-                    "events.services.evaluate_signup",
+                    "events.signups.transfer.evaluate_signup",
                     return_value=EligibilityResult(reasons=outsider_reasons),
                 ):
                     hidden = self.assert_refused(
                         "recipient_ineligible", giver, outsider
                     )
                 with patch(
-                    "events.services.evaluate_signup",
+                    "events.signups.transfer.evaluate_signup",
                     return_value=EligibilityResult(reasons=member_reasons),
                 ):
                     held = self.assert_refused(
@@ -518,7 +520,7 @@ class MemberTransferEligibilityTests(_TransferFixtures):
                 ),
             )
         )
-        with patch("events.services.evaluate_signup", return_value=blocked):
+        with patch("events.signups.transfer.evaluate_signup", return_value=blocked):
             exc = self.assert_refused("recipient_ineligible", giver, self.make_user())
         self.assertEqual(list(exc.reasons), [GENERIC])
 
@@ -883,7 +885,7 @@ class StaffTransferTests(_TransferFixtures):
         def evaluate(_event: Event, user: CustomUser, **_kw: Any) -> EligibilityResult:
             return STEAM_MISSING if user.pk == giver.user_id else EligibilityResult()
 
-        return patch("events.services.evaluate_signup", side_effect=evaluate)
+        return patch("events.signups.transfer.evaluate_signup", side_effect=evaluate)
 
     def test_staff_ineligible_requires_override(self) -> None:
         _event, giver = self.requiring_event()
