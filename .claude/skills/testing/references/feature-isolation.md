@@ -139,6 +139,8 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Users | 8000-8007 | Per-game org MMR: 8000-8004 read-only display, 8005 owned by `game-org-mmr` (b), 8006 by (a) (edit user), 8007 approve user (Deadlock rank "Phantom 4 (e2e)") |
 | Org | 60 | Signup history ("Signup History Org", no league). Created by the second-to-last step of `populate_all`; its "Signup History Event" (pk auto-assigned) gets real ledger entries through the events services |
 | Users | 9000-9006 | Signup history: 9000 org admin, 9001-9005 members, 9006 non-member outsider (Steam account IDs 309000000 + pk, Discord IDs 900000000000000000 + pk) |
+| Org | 63-64 | Organization promotion credit ("Org Promotion Credit" with guild 950000000000000001, one inbound `promotion:import` connection and an upcoming event; 64 is an untouched control org) |
+| Users | 9500-9503 | Organization promotion credit: 9500 admin, 9501 promoter, 9502 contact target, 9503 non-member outsider (Discord IDs 950000000000001000 + offset) |
 | Tournament | 950 | Discord Activity bracket ("Activity Bracket Test", DTX League, match ids 9000000601+). Created by the last `populate_all` step; `create_dyn_tournaments` skips it (`OWN_STEP_CONFIG_PKS`) |
 | Org / League | by name | dota_lobby: "Lobby Test Org" / "Lobby Test League" (steam=17940, the simulator's bots administer it). Created after every fixed-pk step in `populate_all` except tournament discovery, which runs last; pks auto-assigned |
 
