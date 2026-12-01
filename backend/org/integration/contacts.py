@@ -32,8 +32,9 @@ or a ``PromoSend``.
 The event comes only from DraftForge's own binding (occasion -> event of
 this org); date-linked contacts, unbound occasions and unlinked contacts
 have none. Settlement follows the org's persisted credit policy, never the
-wire: in ``event`` mode each entry needs an occasion or a date, in
-``organization`` mode it may have neither.
+wire. Either mode accepts an entry with neither an occasion nor a date; in
+``event`` mode it is stored with no event and earns nothing, like a
+date-linked contact.
 """
 
 from __future__ import annotations
@@ -623,8 +624,8 @@ def _apply_batch(
     }
 
 
-def _settlement_mode(org: Organization, batch: ImportBatch, desired: str) -> str:
-    """The persisted policy, checked against the binding and the whole batch.
+def _settlement_mode(org: Organization, desired: str) -> str:
+    """The persisted policy, checked against the binding.
 
     Runs under the org lock, before any write.
     """
@@ -639,13 +640,6 @@ def _settlement_mode(org: Organization, batch: ImportBatch, desired: str) -> str
             desired_mode=desired,
         )
         raise IntegrationError("credit_mode_mismatch", 409) from None
-    if mode == CreditMode.EVENT:
-        for index, entry in enumerate(batch.entries):
-            if entry.occasion_id is None and entry.event_date is None:
-                raise invalid(
-                    f"entries[{index}]",
-                    "must set one of occasion_id and event_date in event credit mode",
-                )
     return mode
 
 
@@ -689,7 +683,7 @@ def import_contact_receipts(
             raise IntegrationError("binding_mismatch", 403)
         if _bound_events(org, current) != events:
             raise _LockSetChanged
-        mode = _settlement_mode(org, batch, current.credit_mode)
+        mode = _settlement_mode(org, current.credit_mode)
         retained, candidates = _read(org, batch)
         if not _lock_set(batch, events, [*retained.values(), *candidates]) <= lock_ids:
             raise _LockSetChanged

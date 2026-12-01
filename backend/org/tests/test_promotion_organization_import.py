@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -148,12 +149,36 @@ class OrganizationImportTests(_ImportBase):
                 self.assertNoImportWrites()
                 self.assertFalse(PromotionCreditPolicy.objects.exists())
 
-    def test_event_mode_still_requires_one_linkage_before_any_writes(self) -> None:
-        self.configure(mode="event")
-        response = self.post([self.contact(1, occasion_id="88"), self.contact(2)])
-        self.assertError(response, 400, "invalid_request")
-        self.assertNoImportWrites()
-        self.assertFalse(PromotionCreditPolicy.objects.exists())
+    def test_event_mode_mixed_adapter_batch_keeps_linked_credit(self) -> None:
+        self.configure(mode="event", mapped=True)
+        fixture = Path(__file__).with_name("testdata") / "mixed_contact_import.json"
+        payload = json.loads(fixture.read_text())
+        entries = payload["entries"]
+        self.recipient.discordId = entries[0]["target_discord_id"]
+        self.recipient.save(update_fields=["discordId"])
+        self.promoter.discordId = entries[0]["promoter_discord_id"]
+        self.promoter.save(update_fields=["discordId"])
+        result = self.imported(entries, body=payload)
+        self.assertEqual(
+            [row["point"] for row in result["results"]],
+            ["credited", "not_applicable"],
+        )
+        unlinked = self.receipt(2)
+        self.assertEqual(unlinked.credit_mode, "event")
+        self.assertIsNone(unlinked.event_id)
+        self.assertFalse(unlinked.holds_point)
+        self.assertIsNone(unlinked.occasion_id)
+        self.assertIsNone(unlinked.event_date)
+        [credit] = ContributionEntry.objects.nocache().filter(kind="promo_message")
+        self.assertEqual(credit.external_contact_id, self.receipt(1).pk)
+        self.assertEqual(credit.event_id, self.event.pk)
+        self.assertEqual(credit.points, 7)
+        replay = self.imported(entries, body=payload)
+        self.assertEqual(replay["unchanged"], 2)
+        self.assertEqual(
+            list(ContributionEntry.objects.nocache().values_list("pk", flat=True)),
+            [credit.pk],
+        )
 
     def test_policy_mismatch_returns_stable_conflict_without_observing_replay(
         self,

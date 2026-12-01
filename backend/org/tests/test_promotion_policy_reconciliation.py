@@ -1,9 +1,11 @@
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from time import perf_counter
 from typing import Any
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
@@ -359,21 +361,22 @@ class PolicyReconciliationTests(_ReconciliationBase):
             old.points,
         )
 
-    def test_quarantined_identity_stays_frozen_and_earns_nothing(self) -> None:
+    def test_quarantined_identity_stays_frozen_and_settles_by_policy(self) -> None:
         receipt = self.contact(
             association_state=AssociationState.QUARANTINED,
             association_reason="discord_owner_changed",
             user=self.recipient,
         )
         plan = self.plan()
-        self.assertEqual(plan.counts["new_awards"], 0)
+        self.assertEqual(plan.counts["new_awards"], 1)
         self.apply(plan.digest)
         receipt.refresh_from_db()
         self.assertEqual(
             (receipt.user_id, receipt.association_state, receipt.point_status),
-            (self.recipient.pk, "quarantined", PointStatus.NOT_APPLICABLE),
+            (self.recipient.pk, "quarantined", PointStatus.CREDITED),
         )
-        self.assertEqual(self.credits(receipt), [])
+        [credit] = self.live(receipt)
+        self.assertEqual(credit.org_user.user_id, self.member.pk)
 
     def test_local_displacement_and_echo_survive_both_directions(self) -> None:
         send = self.send()
@@ -411,19 +414,61 @@ class PolicyReconciliationTests(_ReconciliationBase):
             self.assertEqual(echo.point_status, PointStatus.ECHO)
             self.assertEqual(len(self.live(receipt)), 1)
 
-    def test_released_mapped_guard_restores_local_point(self) -> None:
+    def test_quarantined_holder_replay_after_reconciliation_has_no_ledger_churn(
+        self,
+    ) -> None:
         send = self.send()
-        holder = self.contact(event=self.event, contact_reason="EVENT_INVITE")
-        local = self.entry_for(send)
+        entry = self.entry(1, self.recipient, promoter=self.member)
+        self.imported([entry])
+        holder = self.receipt(1)
         holder.association_state = AssociationState.QUARANTINED
-        holder.save(update_fields=["association_state"])
-        plan = self.plan()
-        self.assertEqual(plan.counts["restored_local"], 1)
-        self.apply(plan.digest)
-        local.refresh_from_db()
-        send.refresh_from_db()
-        self.assertFalse(local.voided)
-        self.assertTrue(send.earns_points)
+        holder.association_reason = "discord_owner_changed"
+        holder.save(update_fields=["association_state", "association_reason"])
+        frozen = (holder.user_id, holder.org_user_id, holder.association_reason)
+        local = self.entry_for(send)
+        for modes in (
+            {},
+            {
+                "expected_mode": "organization",
+                "expected_revision": 2,
+                "desired_mode": "event",
+            },
+        ):
+            with self.subTest(modes=modes):
+                plan = self.plan(**modes)
+                self.assertEqual(plan.counts["restored_local"], 0)
+                self.assertEqual(plan.counts["voided_local"], 0)
+                self.assertEqual(plan.counts["new_awards"], 1)
+                self.apply(plan.digest, **modes)
+                holder.refresh_from_db()
+                [credit] = self.live(holder)
+                self.assertTrue(holder.holds_point)
+                before = list(
+                    ContributionEntry.objects.nocache().order_by("pk").values()
+                )
+                binding = settings.PROMOTION_SYNC.for_org(self.org.pk)
+                assert binding is not None
+                config = PromotionSyncConfig(
+                    bindings=(replace(binding, credit_mode=plan.desired_mode),)
+                )
+                with override_settings(PROMOTION_SYNC=config):
+                    replay = self.imported([entry])
+                self.assertEqual(replay["results"][0]["status"], "quarantined")
+                self.assertEqual(replay["results"][0]["point"], "credited")
+                self.assertEqual(
+                    list(ContributionEntry.objects.nocache().order_by("pk").values()),
+                    before,
+                )
+                holder.refresh_from_db()
+                self.assertEqual(
+                    (holder.user_id, holder.org_user_id, holder.association_reason),
+                    frozen,
+                )
+                self.assertEqual(self.live(holder), [credit])
+                local.refresh_from_db()
+                send.refresh_from_db()
+                self.assertTrue(local.voided)
+                self.assertFalse(send.earns_points)
 
     def test_adopted_binding_mode_moves_with_policy(self) -> None:
         stream = OrgApiConnection.objects.create(organization=self.org, name="Stream")

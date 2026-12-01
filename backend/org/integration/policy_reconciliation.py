@@ -14,7 +14,9 @@ status counts must equal the plan, or everything rolls back.
 A requested mode equal to the current one is a no-op: nothing is written.
 More than ``MAX_RECEIPTS`` receipts or ``MAX_EVENTS`` affected events fail
 ``reconciliation_too_large`` before any write; there is no batching.
-Quarantined identities are never relinked and earn no new award.
+Quarantined identities are never relinked. Their receipts settle like any
+other, exactly as an unchanged import replay would, so a later rescan finds
+nothing to change.
 """
 
 from __future__ import annotations
@@ -53,7 +55,6 @@ from org.models import (
 from org.models_promotion_policy import CreditMode, PromotionCreditPolicy
 from org.models_promotion_sync import (
     HOLDING_STATUSES,
-    AssociationState,
     ExternalPromotionReceipt,
     OutboxState,
     PointStatus,
@@ -261,8 +262,6 @@ def _settled(snap: _Snapshot, mode: str) -> dict[int, str]:
         promoter = receipt.promoter_discord_id
         if receipt.retracted_at is not None:
             status = PointStatus.RETRACTED
-        elif receipt.association_state == AssociationState.QUARANTINED:
-            status = PointStatus.NOT_APPLICABLE
         elif not _eligible(receipt, mode):
             status = PointStatus.NOT_APPLICABLE
         elif receipt.source_contact_id in snap.echo_ids:
@@ -552,10 +551,7 @@ def _execute(
             receipt.credit_mode = plan.desired_mode
             receipt.save(update_fields=["credit_mode"])
     for receipt in receipts:
-        if (
-            receipt.retracted_at is None
-            and receipt.association_state != AssociationState.QUARANTINED
-        ):
+        if receipt.retracted_at is None:
             points.settle(receipt)
     for key, receipt in sorted(keys.items()):
         points.resettle_key(key[1], key[2], released_by=receipt)

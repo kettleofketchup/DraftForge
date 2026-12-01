@@ -46,8 +46,9 @@ org's timezone, not the operator's current month.
 ## Preconditions
 
 1. Deploy compatible policy storage, migrations and import validation first, including
-   organization-mode support for both-null occasion/date entries. Only then enable
-   guild-only exports from the adapter. Do not downgrade to an executable/schema that
+   support for both-null occasion/date entries. Both modes accept them; `event` mode
+   stores them with no event and no point, so legacy orgs keep importing their linked
+   rows. Only then enable guild-only exports from the adapter. Do not downgrade to an executable/schema that
    cannot understand persisted organization credits.
 2. Read the current mode and revision from the promotion stream in Org Settings. History
    locks ordinary mode edits (`credit_mode_locked`). Adoption preserves the desired mode;
@@ -101,7 +102,9 @@ A real mode change reverses live external credits, changes receipt modes and res
 in source order, atomically. It increments the policy revision and updates an adopted
 connection's binding mode. It writes per-receipt audits and an org-level
 `reconcile_promotion_credit_mode` audit with operator and report. Quarantined receipts
-are not relinked or newly credited. A request for the already-current mode makes no
+are not relinked, but they resettle under the new mode exactly as an import replay
+would: the external point belongs to their Discord ID, so a quarantined holder keeps its
+guard and its promoter's credit. The next rescan therefore changes nothing. A request for the already-current mode makes no
 ledger, revision or audit changes.
 
 ## Resume and reverse safely
