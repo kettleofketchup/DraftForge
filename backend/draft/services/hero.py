@@ -14,6 +14,7 @@ from draft.models import (
     HeroDraftRound,
     HeroDraftState,
 )
+from draft.rules import DOTA_RULES
 from draft.services.hero_chat import seed_draft_memberships
 from draft.services.heroes import ALL_HERO_IDS, get_available_heroes  # noqa: F401
 from draft.tasks.draft_tick import evaluate_client_pick_time
@@ -24,41 +25,7 @@ log = get_logger(__name__)
 tracer = trace.get_tracer(__name__)
 
 
-# Updated Captain's Mode sequence (2024 patch)
-# F = First pick team, S = Second pick team
-# Format: {round_number: (team_is_first, action_type)}
-CAPTAINS_MODE_SEQUENCE = {
-    # Ban Phase 1: F-F-S-S-F-S-S
-    1: (True, "ban"),
-    2: (True, "ban"),
-    3: (False, "ban"),
-    4: (False, "ban"),
-    5: (True, "ban"),
-    6: (False, "ban"),
-    7: (False, "ban"),
-    # Pick Phase 1: F-S
-    8: (True, "pick"),
-    9: (False, "pick"),
-    # Ban Phase 2: F-F-S
-    10: (True, "ban"),
-    11: (True, "ban"),
-    12: (False, "ban"),
-    # Pick Phase 2: S-F-F-S-S-F
-    13: (False, "pick"),
-    14: (True, "pick"),
-    15: (True, "pick"),
-    16: (False, "pick"),
-    17: (False, "pick"),
-    18: (True, "pick"),
-    # Ban Phase 3: F-S-F-S
-    19: (True, "ban"),
-    20: (False, "ban"),
-    21: (True, "ban"),
-    22: (False, "ban"),
-    # Pick Phase 3: F-S
-    23: (True, "pick"),
-    24: (False, "pick"),
-}
+CAPTAINS_MODE_SEQUENCE = dict(enumerate(DOTA_RULES.sequence, start=1))
 
 
 def new_herodraft_for_game(game: Game) -> HeroDraft:

@@ -1052,7 +1052,12 @@ class HeroesModuleIsLeafTest(SimpleTestCase):
                 for m in self.imports(services / "heroes.py")
                 if m.startswith(("app", "draft", "tournament"))
             },
-            {"draft.models", "draft.models.HeroDraft"},
+            {
+                "draft.models",
+                "draft.models.HeroDraft",
+                "draft.rules",
+                "draft.rules.DOTA_RULES",
+            },
         )
 
     def test_herodraft_reexports_moved_names(self) -> None:
