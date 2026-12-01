@@ -57,16 +57,19 @@ from user.models import ProfileClaimRequest
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
 # (one SELECT).
-CLOSE_ADMIN_COMPLETE_QUERIES = 46
-CLOSE_AUTO_CANCEL_QUERIES = 42
-CLOSE_ADMIN_CANCEL_QUERIES = 12
-CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 12
-REOPEN_QUERIES = 14
-PATCH_NAME_QUERIES = 21
-PATCH_UNRELATED_QUERIES = 15
-STAFF_PUT_QUERIES = 41
-STAFF_PUT_NOOP_QUERIES = 26
-STAFF_PUT_OPEN_QUERIES = 22
+# Team voice channels add one query to each close, reopen and event write:
+# close caps live channel deadlines (one UPDATE), reopen checks for live
+# channels (one EXISTS), and event responses read enabled management (one SELECT).
+CLOSE_ADMIN_COMPLETE_QUERIES = 47
+CLOSE_AUTO_CANCEL_QUERIES = 43
+CLOSE_ADMIN_CANCEL_QUERIES = 13
+CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
+REOPEN_QUERIES = 15
+PATCH_NAME_QUERIES = 22
+PATCH_UNRELATED_QUERIES = 16
+STAFF_PUT_QUERIES = 42
+STAFF_PUT_NOOP_QUERIES = 27
+STAFF_PUT_OPEN_QUERIES = 23
 # Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
 # seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
 # run requester, adoption actor, token issuer), and three membership cascades
@@ -172,6 +175,12 @@ class _ParityBase(TestCase):
             sum(q["sql"].startswith(live_update) for q in self.queries), live_updates
         )
         self.assertEqual(len(self.queries), expected + live_updates)
+        self.channel_queries = [
+            q["sql"].split()[0]
+            for q in self.queries
+            if "discordbot_discordmanagedchannel" in q["sql"]
+            or "discordbot_discordservermanagement" in q["sql"]
+        ]
         return result
 
     def assertDetails(self, action: str, expected: dict[str, Any]) -> None:
@@ -244,6 +253,7 @@ class CloseParityTest(_ParityBase):
         closed = one_log(logs, "event_closed")
         self.assertIs(closed["awarded"], True)
         self.assertEqual(closed["created"], 3)
+        self.assertEqual(self.channel_queries, ["UPDATE"])
         self.assertIsNotNone(
             Event.objects.nocache().get(pk=self.event.pk).contributions_awarded_at
         )
@@ -331,6 +341,7 @@ class ReopenParityTest(_ParityBase):
             if q["sql"].startswith('UPDATE "events_event"')
         ]
         self.assertEqual(len(updates), 1)
+        self.assertEqual(self.channel_queries, ["SELECT"])
         self.assertEqual(
             ledger(self.org),
             sorted(

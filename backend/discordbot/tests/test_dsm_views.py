@@ -629,7 +629,7 @@ class ExporterTest(SimpleTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         bundle = json.loads(result.stdout)
-        self.assertEqual(bundle["schema"]["title"], "DiscordServerManagementApi")
+        self.assertEqual(bundle["schema"]["title"], "DiscordTeamChannelsApi")
         self.assertTrue(
             {
                 "ServerManagementConfig",
@@ -638,6 +638,10 @@ class ExporterTest(SimpleTestCase):
                 "AddCategoryRequest",
                 "ServerManagementError",
                 "ConfirmRequired",
+                "TeamChannelsResponse",
+                "CreateTeamChannelsRequest",
+                "MoveRequest",
+                "JobStatus",
             }
             <= bundle["schema"]["$defs"].keys()
         )
