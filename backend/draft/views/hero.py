@@ -7,6 +7,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -14,8 +15,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
+from draft.catalogs.schemas import SubmitPickRequest
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftState
 from draft.serializers.hero import HeroDraftEventSerializer, HeroDraftSerializer
+from draft.services.configuration.errors import ConfigurationError, SubmissionError
 from draft.services.configuration.reset import reset_for_staff
 from draft.services.hero import (
     get_available_heroes,
@@ -454,18 +457,20 @@ def do_submit_pick(request: Request, draft_pk: int) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    hero_id = request.data.get("hero_id")
-    if hero_id is None:
-        return Response(
-            {"error": "hero_id is required"}, status=status.HTTP_400_BAD_REQUEST
-        )
-
     try:
-        hero_id = int(hero_id)
-    except (ValueError, TypeError):
+        body = SubmitPickRequest.model_validate(request.data)
+    except ValidationError as exc:
+        invalid_hero = any(error["loc"][:1] == ("hero_id",) for error in exc.errors())
         return Response(
-            {"error": "hero_id must be an integer"}, status=status.HTTP_400_BAD_REQUEST
+            {
+                "error": "hero_id must be an integer"
+                if invalid_hero
+                else "Invalid pick request",
+                "code": "invalid_hero_id" if invalid_hero else "invalid_pick_request",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
         )
+    hero_id = body.hero_id
 
     # Optional — submit_pick degrades to server-receive time if missing.
     # `parse_datetime` returns None for malformed input (doesn't raise) and
@@ -473,8 +478,8 @@ def do_submit_pick(request: Request, draft_pk: int) -> Response:
     # subtracting a naive value from `timezone.now()` raises TypeError, so
     # reject both up front.
     client_picked_at = None
-    raw = request.data.get("client_picked_at")
-    if isinstance(raw, str) and raw:
+    raw = body.client_picked_at
+    if raw:
         parsed = parse_datetime(raw)
         if parsed is not None and parsed.tzinfo is not None:
             client_picked_at = parsed
@@ -488,10 +493,20 @@ def do_submit_pick(request: Request, draft_pk: int) -> Response:
 
     try:
         completed_round = submit_pick(
-            draft, draft_team, hero_id, client_picked_at=client_picked_at
+            draft,
+            draft_team,
+            hero_id,
+            client_picked_at=client_picked_at,
+            actor_user_id=request.user.pk,
         )
-    except ValueError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except (SubmissionError, ConfigurationError) as exc:
+        forbidden = isinstance(exc, SubmissionError) and exc.forbidden
+        return Response(
+            {"error": exc.detail, "code": exc.code},
+            status=status.HTTP_403_FORBIDDEN
+            if forbidden
+            else status.HTTP_400_BAD_REQUEST,
+        )
 
     log.info(
         "herodraft_pick_submitted",

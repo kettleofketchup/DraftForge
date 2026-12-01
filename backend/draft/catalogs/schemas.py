@@ -230,3 +230,10 @@ class SupportedOptions(ResponseModel):
     blockers: tuple[Blocker, ...]
     catalogs: tuple[CatalogRecord, ...]
     presets: tuple[SupportedPreset, ...]
+
+
+class SubmitPickRequest(ValueModel):
+    hero_id: HeroId
+    client_picked_at: (
+        Annotated[str, StringConstraints(strict=True, max_length=64)] | None
+    ) = None
