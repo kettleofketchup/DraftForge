@@ -79,16 +79,17 @@ STAFF_PUT_OPEN_QUERIES = 22
 # Team-state recording and the owned deletion collector add their owner checks and
 # team lookups: 11 to the Discord merge, 10 to the claim merge, 6 to each user
 # delete and to the promotion release.
-MERGE_DISCORD_QUERIES = 269
-MERGE_CLAIM_QUERIES = 250
-DELETE_API_QUERIES = 147
-DELETE_ADMIN_QUERIES = 203
+# DSM role-sync cleanup adds five queries to Discord merges and three to claim merges, deletes and promotion release.
+MERGE_DISCORD_QUERIES = 274
+MERGE_CLAIM_QUERIES = 253
+DELETE_API_QUERIES = 150
+DELETE_ADMIN_QUERIES = 206
 DELETE_ADMIN_CONFIRM_QUERIES = 58
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 164
+PROMO_RELEASE_QUERIES = 167
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
