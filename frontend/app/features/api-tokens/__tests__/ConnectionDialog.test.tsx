@@ -186,6 +186,57 @@ const keyed = apiConnection({
 });
 
 describe('ConnectionDialog', () => {
+  for (const [tab, capability, flag] of [
+    ['pull', 'mmr_pull', 'mmr_pull_enabled'],
+    ['push', 'mmr_push', 'mmr_push_enabled'],
+    ['promotion', 'promotion_push', 'promotion_push_enabled'],
+  ] as const) {
+    it.each(['expired', 'withdrawn', 'none'] as const)(
+      `saves ${tab} off while consent is %s`,
+      async (reason) => {
+        const row = apiConnection({
+          enabled: true,
+          [flag]: true,
+          promotion_stream: tab === 'promotion',
+          outbound_base_url: 'https://ratings.example',
+          outbound_auth: 'bearer',
+          credential_present: true,
+          last_error_code: 'destination_consent_required',
+        });
+        Object.assign(row.destination_consent.capabilities[capability], {
+          state:
+            reason === 'none'
+              ? 'none'
+              : reason === 'expired'
+                ? 'expired'
+                : 'revoked',
+          reason: reason === 'none' ? null : reason,
+        });
+        vi.mocked(getConnection).mockResolvedValue(row);
+        vi.mocked(updateConnection).mockResolvedValue({
+          ...row,
+          [flag]: false,
+          config_version: 2,
+        });
+        setup();
+        await screen.findByTestId('api-connection-name');
+        openTab(tab);
+        const toggle = screen.getByTestId(
+          `api-connection-${flag.replaceAll('_', '-')}`,
+        );
+        expect(toggle).toBeEnabled();
+        fireEvent.click(toggle);
+        fireEvent.click(screen.getByTestId('api-connection-save'));
+        await waitFor(() =>
+          expect(updateConnection).toHaveBeenCalledWith(ORG, 12, {
+            config_version: 1,
+            [flag]: false,
+          }),
+        );
+      },
+    );
+  }
+
   it('test_create_save_issue_show_once_rotate_revoke', async () => {
     vi.mocked(createConnection).mockResolvedValue(apiConnection());
     const { client, rerender, onCreated } = setup({ connectionId: null });

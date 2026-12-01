@@ -101,7 +101,7 @@ export function ConnectionMmrPullTab({
   const test = useConnectionTestAction(orgId, access, saved, onRunStarted);
   const pull = usePullNow(orgId, access);
   const [pullError, setPullError] = useState<string | null>(null);
-  const testReason = testBlockedReason(saved, dirty);
+  const testReason = testBlockedReason(saved, dirty, 'mmr_pull');
   const pullReason = pullBlockedReason(saved, dirty);
   const lastRun =
     saved?.last_run_summary?.kind === 'mmr_pull'
@@ -137,6 +137,7 @@ export function ConnectionMmrPullTab({
         label="MMR pull"
         help="DraftForge fetches members' MMRs from the destination: on Pull now, and on the schedule below. Off by default."
         readOnly={readOnly}
+        saved={saved}
         lockedReason={featureLockReason(access, 'mmr_sync')}
       />
 

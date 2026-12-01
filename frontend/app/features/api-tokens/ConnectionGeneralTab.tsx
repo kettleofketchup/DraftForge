@@ -22,6 +22,8 @@ import { Label } from '~/components/ui/label';
 import { Switch } from '~/components/ui/switch';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { DisplayName } from '~/components/user/avatar';
+import type { OrgFeatureAccess } from '~/features/org-features';
+import { DestinationConsentCard } from './DestinationConsentCard';
 import { connectionStatus, lastSyncText } from './apiConnectionColumns';
 import { relativeTime } from './apiTokenColumns';
 import {
@@ -33,6 +35,7 @@ import {
   type ConnectionForm,
   type OutboundAuth,
 } from './connectionSchemas';
+import { canEnableDirection } from './destinationConsent';
 
 export interface ConnectionGeneralTabProps {
   form: UseFormReturn<ConnectionForm>;
@@ -41,6 +44,8 @@ export interface ConnectionGeneralTabProps {
   readOnly: boolean;
   onArchive?: () => void;
   archiving?: boolean;
+  orgId?: number;
+  access?: OrgFeatureAccess;
 }
 
 export function ConnectionGeneralTab({
@@ -49,6 +54,8 @@ export function ConnectionGeneralTab({
   readOnly,
   onArchive,
   archiving = false,
+  orgId,
+  access,
 }: ConnectionGeneralTabProps) {
   const auth = form.watch('outbound_auth');
   const action = form.watch('credential_action');
@@ -198,6 +205,15 @@ export function ConnectionGeneralTab({
           />
         )}
         <OutboundAuthority form={form} saved={saved} readOnly={readOnly} />
+        {saved && (
+          <DestinationConsentCard
+            connection={saved}
+            orgId={orgId}
+            access={access}
+            readOnly={readOnly}
+            dirty={form.formState.isDirty}
+          />
+        )}
         {credentialError && (
           <p
             role="alert"
@@ -333,9 +349,13 @@ function CredentialControls({
 }
 
 const OUTBOUND_DIRECTIONS = [
-  { name: 'mmr_pull_enabled', label: 'MMR pull' },
-  { name: 'mmr_push_enabled', label: 'MMR push' },
-  { name: 'promotion_push_enabled', label: 'promotion push' },
+  { name: 'mmr_pull_enabled', capability: 'mmr_pull', label: 'MMR pull' },
+  { name: 'mmr_push_enabled', capability: 'mmr_push', label: 'MMR push' },
+  {
+    name: 'promotion_push_enabled',
+    capability: 'promotion_push',
+    label: 'promotion push',
+  },
 ] as const;
 
 /** Who outbound work runs under, and the way back after that admin lost access. */
@@ -401,7 +421,8 @@ function OutboundAuthority({
             them no longer manages this organization.
             {auth === 'none'
               ? ' Turning a direction back on and saving makes you the authorizer.'
-              : ' Enter a new credential; saving makes you its owner.'}
+              : ' Enter a new credential; saving makes you its owner.'}{' '}
+            Directions can be turned back on after the destination consents.
           </p>
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
@@ -411,6 +432,7 @@ function OutboundAuthority({
                   type="button"
                   size="sm"
                   className="min-h-11 sm:min-h-8"
+                  disabled={!saved || !canEnableDirection(saved, d.capability)}
                   onClick={() => reenable(d.name)}
                   data-testid={`api-connection-reenable-${d.name}`}
                 >

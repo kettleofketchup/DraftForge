@@ -10,7 +10,6 @@ import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { ZodError } from 'zod';
 import { apiTokenKeys, type OrgFeatureAccess } from '~/features/org-features';
-import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
 import {
@@ -53,10 +52,7 @@ import type {
   RunState,
   TestDirection,
 } from './connectionSchemas';
-import {
-  connectionErrorCode,
-  connectionErrorMessage,
-} from './connectionSchemas';
+import { consentRequestErrorMessage } from './destinationConsent';
 
 const log = getLogger('api-tokens/consent');
 const CONSENT_POLL_MS = 5000;
@@ -584,13 +580,7 @@ export function useRequestDestinationConsent(
         );
         return;
       }
-      const code = connectionErrorCode(error);
-      toast.error(
-        code
-          ? connectionErrorMessage(code)
-          : (extractApiError(error) ??
-              'Could not request destination consent.'),
-      );
+      toast.error(consentRequestErrorMessage(error));
     },
   });
 }

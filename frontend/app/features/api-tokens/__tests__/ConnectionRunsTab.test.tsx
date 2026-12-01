@@ -84,6 +84,35 @@ function renderRuns(initial: {
 }
 
 describe('ConnectionRunsTab', () => {
+  it('renders challenge history and detail without player result counters', async () => {
+    const run = connectionRun({
+      id: 'run-consent',
+      kind: 'consent_challenge',
+      updated_count: 0,
+      unmatched_count: 0,
+    });
+    vi.mocked(listConnectionRuns).mockResolvedValue({
+      items: [run],
+      next_cursor: null,
+    });
+    vi.mocked(getConnectionRun).mockResolvedValue(run);
+    renderRuns({ runId: run.id });
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Destination consent challenge',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Destination consent challenge: no player or promotion data sent.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('api-connection-run-counters'),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText('1 challenge requests')).toBeInTheDocument();
+  });
+
   it('test_polling_stops_on_terminal_hidden_or_access_loss', async () => {
     for (const state of ['queued', 'running', 'partial'] as const) {
       expect(runPollInterval(connectionRun({ state }))).toBe(RUN_POLL_MS);

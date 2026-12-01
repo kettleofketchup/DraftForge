@@ -475,6 +475,8 @@ function ConnectionEditor({
                     <TabsContent value="general">
                       <ConnectionGeneralTab
                         form={form}
+                        orgId={orgId}
+                        access={access}
                         saved={latest}
                         readOnly={readOnly}
                         onArchive={

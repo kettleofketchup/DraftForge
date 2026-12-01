@@ -23,7 +23,9 @@ import {
   type PromotionOutbox,
 } from './connectionSchemas';
 
-const log = getLogger('ConnectionRecoveryPanel');
+import { canEnableDirection } from './destinationConsent';
+
+const log = getLogger('api-tokens/consent');
 
 export const PROMOTION_OPERATOR_DOCS = `${DOCS_BASE}/features/promotion-contact-sync/`;
 
@@ -81,7 +83,9 @@ export function ConnectionRecoveryPanel({
       setStatus(message);
       toast.success(message);
     } catch (err) {
-      log.error('Connection recovery failed', {
+      log.error('connection_recovery_failed', {
+        system: 'org',
+        subsystem: 'api_connections',
         orgId,
         connectionId: connection.id,
         action: label,
@@ -98,6 +102,8 @@ export function ConnectionRecoveryPanel({
   const held = outbox.data?.counts.backlog_held ?? 0;
   const version = connection.config_version;
   const locked = readOnly || Boolean(connection.archived_at);
+  const pushConsented = canEnableDirection(connection, 'mmr_push');
+  const promotionConsented = canEnableDirection(connection, 'promotion_push');
 
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-recovery">
@@ -177,7 +183,9 @@ export function ConnectionRecoveryPanel({
                   type="button"
                   size="sm"
                   className="min-h-11 sm:min-h-8"
-                  disabled={counts.paused === 0 || resume.isPending}
+                  disabled={
+                    !pushConsented || counts.paused === 0 || resume.isPending
+                  }
                   onClick={() =>
                     void act(
                       'resume_deliveries',
@@ -197,7 +205,7 @@ export function ConnectionRecoveryPanel({
                   type="button"
                   size="sm"
                   className="min-h-11 sm:min-h-8"
-                  disabled={resync.isPending}
+                  disabled={!pushConsented || resync.isPending}
                   onClick={() => setConfirm('resync')}
                   data-testid="api-connection-deliveries-resync"
                 >
@@ -205,7 +213,12 @@ export function ConnectionRecoveryPanel({
                 </SecondaryButton>
               </div>
             )}
-            {counts.paused > 0 && !originChanged && (
+            {!pushConsented && (
+              <p className="text-xs text-muted-foreground">
+                Resumes automatically when the destination consents.
+              </p>
+            )}
+            {pushConsented && counts.paused > 0 && !originChanged && (
               <p className="text-xs text-muted-foreground">
                 Fix the cause first: replace a rejected credential or correct
                 the push settings and save, then resume.
@@ -221,6 +234,7 @@ export function ConnectionRecoveryPanel({
           loading={outbox.isLoading}
           loadError={outbox.isError ? outbox.error : null}
           locked={locked}
+          consented={promotionConsented}
           resumePending={resumePromotion.isPending}
           backlogPending={sendBacklog.isPending}
           onResume={() =>
@@ -245,6 +259,7 @@ export function ConnectionRecoveryPanel({
         variant="warning"
         isLoading={resync.isPending}
         onConfirm={async () => {
+          if (locked || !pushConsented) return;
           await act(
             'resync_deliveries',
             () =>
@@ -270,6 +285,7 @@ export function ConnectionRecoveryPanel({
         variant="warning"
         isLoading={sendBacklog.isPending}
         onConfirm={async () => {
+          if (locked || !promotionConsented) return;
           await act(
             'send_backlog',
             () =>
@@ -300,6 +316,7 @@ function PromotionRecovery({
   loading,
   loadError,
   locked,
+  consented,
   resumePending,
   backlogPending,
   onResume,
@@ -309,6 +326,7 @@ function PromotionRecovery({
   loading: boolean;
   loadError: unknown;
   locked: boolean;
+  consented: boolean;
   resumePending: boolean;
   backlogPending: boolean;
   onResume: () => void;
@@ -375,7 +393,7 @@ function PromotionRecovery({
                 type="button"
                 size="sm"
                 className="min-h-11 sm:min-h-8"
-                disabled={counts.paused === 0 || resumePending}
+                disabled={!consented || counts.paused === 0 || resumePending}
                 onClick={onResume}
                 data-testid="api-connection-promotion-resume"
               >
@@ -385,13 +403,20 @@ function PromotionRecovery({
                 type="button"
                 size="sm"
                 className="min-h-11 sm:min-h-8"
-                disabled={counts.backlog_held === 0 || backlogPending}
+                disabled={
+                  !consented || counts.backlog_held === 0 || backlogPending
+                }
                 onClick={onSendBacklog}
                 data-testid="api-connection-promotion-send-backlog"
               >
                 Send backlog ({counts.backlog_held})
               </SecondaryButton>
             </div>
+          )}
+          {!consented && (
+            <p className="text-xs text-muted-foreground">
+              Resumes automatically when the destination consents.
+            </p>
           )}
           {reconciliation > 0 && (
             <p className="text-sm" data-testid="api-connection-reconciliation">

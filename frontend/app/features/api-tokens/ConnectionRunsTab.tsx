@@ -220,7 +220,14 @@ function RunBody({ run }: { run: ConnectionRun }) {
           contact data.
         </p>
       )}
-      <RunCounters run={run} />
+      {run.kind === 'consent_challenge' ? (
+        <p className="text-xs text-muted-foreground">
+          Destination consent challenge: no player or promotion data sent.
+          {run.error_code && ` ${connectionErrorMessage(run.error_code)}`}
+        </p>
+      ) : (
+        <RunCounters run={run} />
+      )}
       {run.issues && run.issues.length > 0 && (
         <div className="flex flex-col gap-1">
           <span className="text-sm font-medium">

@@ -371,6 +371,39 @@ describe('destination consent mutation', () => {
     );
   });
 
+  it.each([
+    { response: { data: { detail: 'secret-server-detail' } } },
+    {
+      response: {
+        data: { code: 'secret-unknown-code', detail: 'secret-server-detail' },
+      },
+    },
+  ])(
+    'never renders arbitrary consent refusal data in a toast',
+    async (error) => {
+      const { wrapper } = setup();
+      vi.mocked(requestDestinationConsent).mockRejectedValue(error);
+      const { result } = renderHook(
+        () => useRequestDestinationConsent(ORG, 12),
+        { wrapper },
+      );
+      await act(async () => {
+        await expect(
+          result.current.mutateAsync({
+            config_version: 1,
+            capabilities: ['mmr_pull'],
+          }),
+        ).rejects.toBeDefined();
+      });
+      expect(toast.error).toHaveBeenCalledWith(
+        'Could not request destination consent. Reload and try again.',
+      );
+      expect(JSON.stringify(vi.mocked(toast.error).mock.calls)).not.toContain(
+        'secret-',
+      );
+    },
+  );
+
   it('retains contract failures as ZodError and never caches their payload', async () => {
     const { client, wrapper } = setup();
     const err = new ZodError([]);

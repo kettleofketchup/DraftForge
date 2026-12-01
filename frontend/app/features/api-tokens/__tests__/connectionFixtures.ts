@@ -120,6 +120,28 @@ export function apiConnection(
   };
 }
 
+/** A row whose destination granted the given capabilities. */
+export function consentedConnection(
+  overrides: Partial<ApiConnection> = {},
+  capabilities: (keyof ApiConnection['destination_consent']['capabilities'])[] = [
+    'mmr_pull',
+    'mmr_push',
+    'promotion_push',
+  ],
+): ApiConnection {
+  const row = apiConnection(overrides);
+  for (const capability of capabilities) {
+    row.destination_consent.capabilities[capability] = {
+      state: 'granted',
+      granted_at: '2026-11-20T10:00:00Z',
+      expires_at: '2026-12-20T10:00:00Z',
+      reason: null,
+      source: 'destination',
+    };
+  }
+  return row;
+}
+
 /** The raw wire body, where an empty summary is `{}`. */
 export function apiConnectionWire(
   overrides: Partial<ApiConnection> = {},
