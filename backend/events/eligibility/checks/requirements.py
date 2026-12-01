@@ -52,21 +52,21 @@ RULES: dict[ReasonCode, str] = {
     ReasonCode.BELOW_MIN_MMR: Rule.DOTA_MIN_MMR,
 }
 
-_PROFILE_FIXABLE: frozenset[ReasonCode] = frozenset(
-    {ReasonCode.STEAM_ID_MISSING, ReasonCode.PROFILE_INCOMPLETE}
-)
-
 
 def profile_url() -> str:
     return f"{settings.SITE_URL}/profile"
 
 
 def requirement_reason(code: ReasonCode, **params: Any) -> Reason:
-    fix = (
-        FixAction(FixKind.UPDATE_PROFILE, url=profile_url())
-        if code in _PROFILE_FIXABLE
-        else None
-    )
+    fix: FixAction | None = None
+    if code == ReasonCode.STEAM_ID_MISSING:
+        fix = FixAction(
+            FixKind.LINK_STEAM,
+            url=f"{settings.SITE_URL.rstrip('/')}/edit-profile",
+            label="Add your Steam ID",
+        )
+    elif code == ReasonCode.PROFILE_INCOMPLETE:
+        fix = FixAction(FixKind.UPDATE_PROFILE, url=profile_url())
     return Reason(
         code=code,
         severity=Severity.NEEDS_APPROVAL,
