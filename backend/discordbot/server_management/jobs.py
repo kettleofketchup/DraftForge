@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from django.core.cache import cache
 
+from discordbot.models_server_management import DiscordServerManagement
 from discordbot.server_management.channels_service import Scope
 from discordbot.server_management.constants import scope_job_key
 from discordbot.server_management.internal_schemas_channels import JobUpdate
@@ -37,12 +38,20 @@ def create_job(
     kind: JobKind, org_id: int, user_id: int | None, *, scope: Scope | None = None
 ) -> str:
     job_id = str(uuid4())
+    epoch = (
+        DiscordServerManagement.objects.filter(organization_id=org_id)
+        .values("pk", "guild_id", "sync_generation")
+        .first()
+    )
     cache.set(
         job_key(job_id),
         {
             "job_id": job_id,
             "kind": kind,
             "org_id": org_id,
+            "management_id": epoch["pk"] if epoch else None,
+            "guild_id": epoch["guild_id"] if epoch else None,
+            "generation": epoch["sync_generation"] if epoch else None,
             "requested_by": user_id,
             "scope": list(scope) if scope else None,
             "state": "queued",

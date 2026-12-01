@@ -12,10 +12,14 @@ OwnerField = Literal["tournament", "team", "event", "event_team"]
 
 def mark_owner_channels_due(field: OwnerField, pk: int) -> int:
     count = DiscordManagedChannel.objects.filter(
-        **{f"{field}_id": pk, "state__in": LIVE_STATES}
+        **{
+            f"{field}_id": pk,
+            "state__in": (*LIVE_STATES, DiscordManagedChannel.State.PENDING_DELETE),
+        }
     ).update(
         state=DiscordManagedChannel.State.PENDING_DELETE,
         delete_after=timezone.now(),
+        last_error={"delete_intent": "owner"},
     )
     if count:
         log.info(

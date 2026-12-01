@@ -4,6 +4,7 @@ Celery-safe: no model imports. The plan comes from the internal API; every
 Discord call goes through ``discord_api``.
 """
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 from celery import shared_task
@@ -16,6 +17,7 @@ from discordbot.server_management.channel_tasks import (
     BotRead,
     post_job_update,
     read_bot,
+    write_allowed,
 )
 from discordbot.server_management.discord_api import DiscordWriteError, Err
 from discordbot.server_management.internal_schemas_channels import (
@@ -87,6 +89,7 @@ def _move_one(
     excluded: set[str],
     expected_parent: str | None,
     approved: set[str],
+    allowed: Callable[[list[str]], bool],
 ) -> tuple[MoveOutcomeValue, str | None]:
     state = api.get_voice_state(g, discord_id)
     if isinstance(state, Err):
@@ -132,6 +135,9 @@ def _move_one(
         missing = _missing_bits(bot, channel, needed)
         if missing:
             return "bot_cannot_move_here", _cannot_move(channel, missing)
+    parents = [str(source.get("parent_id") or ""), str(target.get("parent_id") or "")]
+    if not allowed(sorted(set(parents))):
+        return "failed", "authority_changed"
     moved = api.move_member(g, discord_id, target_id, _REASON[direction])
     if isinstance(moved, Err):
         if moved.code in _BOT_GONE:
@@ -142,6 +148,8 @@ def _move_one(
             return "not_in_voice", None
         return "failed", moved.code.value
     if direction == "to_lobby":
+        if not allowed(sorted(set(parents))):
+            return "moved", "unmute_failed"
         cleared = api.clear_server_mute(g, discord_id, "returned to lobby")
         if isinstance(cleared, Err):
             return "moved", "unmute_failed"
@@ -191,7 +199,9 @@ def run_move(
     if lease is None or not lease.acquired or lease.lease_id is None:
         return _finish(client, job_id, [], "sync_in_progress")
     try:
-        return _run_move(job_id, scope, direction, outcomes, client, api)
+        return _run_move(
+            job_id, scope, direction, outcomes, client, api, lease.lease_id
+        )
     except Exception:
         log.exception(
             "dsm_move_failed",
@@ -214,6 +224,7 @@ def _run_move(
     outcomes: list[MoveOutcome],
     client: TeamChannelsClient,
     api: DiscordApi,
+    lease_id: str,
 ) -> list[MoveOutcome]:
     post_job_update(client, job_id, JobUpdate(state="running"))
     scope_kind, scope_id = scope
@@ -262,6 +273,7 @@ def _run_move(
                     excluded,
                     parents.get(target_id) if direction == "to_teams" else category_id,
                     set(plan.approved_private_channel_ids),
+                    lambda ids: write_allowed(client, plan.epoch, lease_id, ids),
                 )
                 outcomes.append(
                     MoveOutcome(user_pk=member.user_pk, outcome=outcome, detail=detail)

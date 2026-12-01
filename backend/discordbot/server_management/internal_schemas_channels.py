@@ -47,11 +47,19 @@ class ChannelPlanRecord(_Response):
     user_limit: int = 0
     claimed_at: datetime | None = None
     creation_started: bool = False
+    delete_intent: Literal["manual", "owner"] | None = None
 
 
 class RoleOverwrite(_Response):
     role_id: str
     allow: int
+
+
+class ChannelEpoch(_Response):
+    org_id: int
+    management_id: int
+    guild_id: str
+    generation: int
 
 
 class ChannelPlan(_Response):
@@ -67,6 +75,7 @@ class ChannelPlan(_Response):
     approved_private_channel_ids: list[str] = Field(default_factory=list)
     recorded_channel_ids: list[str] = Field(default_factory=list)
     role_overwrites: list[RoleOverwrite] = Field(default_factory=list)
+    epoch: ChannelEpoch | None = None
 
 
 class RecordUpdate(_Request):
@@ -95,6 +104,7 @@ class DueCleanup(_Response):
     excluded_channel_ids: dict[str, list[str]] = Field(default_factory=dict)
     approved_private_channel_ids: dict[str, list[str]] = Field(default_factory=dict)
     lease_id: str | None = None
+    epochs: dict[int, ChannelEpoch] = Field(default_factory=dict)
 
 
 class OccupancyChannel(_Request):
@@ -129,3 +139,13 @@ class JobUpdate(_Request):
     report: list[dict[str, Any]] = Field(default_factory=list)
     error: str | None = None
     release_scope: bool = False
+
+
+class WriteFenceRequest(_Request):
+    epoch: ChannelEpoch
+    lease_id: str
+    category_ids: list[str] = Field(min_length=1, max_length=5)
+
+
+class WriteFenceResponse(_Response):
+    allowed: bool

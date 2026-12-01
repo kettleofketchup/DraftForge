@@ -9,6 +9,7 @@ from discordbot.server_management.internal_schemas_channels import (
     OccupancyEntry,
     RecordUpdate,
     RecordUpdateResponse,
+    WriteFenceRequest,
 )
 from discordbot.server_management.ports import DiscordApi as RoleDiscordApi
 
@@ -40,6 +41,8 @@ class TeamChannelsClient(Protocol):
     ) -> dict[str, OccupancyEntry | None] | None: ...
 
     def post_job(self, job_id: str, update: JobUpdate) -> bool: ...
+
+    def check_write_fence(self, request: WriteFenceRequest) -> bool: ...
 
 
 class DiscordApi(RoleDiscordApi, Protocol):

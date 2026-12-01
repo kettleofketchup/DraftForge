@@ -965,7 +965,7 @@ categories of the org's own verified server; request bodies cannot name a guild.
 | POST | `.../discord-channels/move/` | Body `{direction: to_teams\|to_lobby}`. Moves linked team members already in voice inside a managed category. `409 no_lobby` without a lobby. `202 {job_id}`. |
 | GET | `discord-jobs/{job_id}/` | Job status with a per-member move report or per-channel outcomes; the requester or org staff only. |
 
-One job runs per scope (`409 job_in_progress`). Workers hold the org's sync lease while
+One job runs per scope (`409 job_in_progress`). Jobs snapshot the management record, guild and sync generation; a reset, replacement, server switch or config change fails the job closed. Workers check that epoch, their org lease and the active categories before every Discord write. Workers hold the org's sync lease while
 creating, removing or moving, so role sync and channel writes never interleave. Only
 recorded channel IDs are ever deleted, and only after a live read shows the same voice
 channel in the same guild under its recorded managed category, not excluded and not
@@ -975,10 +975,10 @@ it empty. Unknown, stale or implausibly future occupancy defers deletion; worker
 cached occupancy; abrupt bot loss expires through the same freshness bound. Twelve
 failed attempts mark the record `abandoned`. Claims whose channel ID was never recorded are abandoned and
 never matched by name or creation time; a persisted create-attempt marker prevents a
-worker retry from creating a second channel after an uncertain result. Moves re-read the source and destination per
+worker retry from creating a second channel after an uncertain result. Timeouts and 5xx responses keep the claim live and unresolved, blocking a new claim for that team. Moves re-read the source and destination per
 member and refuse channels outside the managed categories, excluded channels and
 unapproved private channels. A member's Discord ID must match their Discord OAuth
-link. Queued jobs remain bound to their original organization and scope. The hourly `cleanup-due-team-channels` beat removes
+link. Queued jobs remain bound to their original organization and scope. Reopening or rescheduling reschedules occupied cleanup retries, but never cancels manual or owner-deletion intent. The hourly `cleanup-due-team-channels` beat removes
 records past their deadline (6 h after an event ends, at most 2 h after it closes or is
 cancelled, 6 h after a tournament is marked past, otherwise 24 h after its play date).
 Event and tournament payloads carry viewer flags `discord_management_enabled` and
@@ -2300,6 +2300,7 @@ They are not public organization-settings APIs.
 | GET | `channels/plan/?scope=&id=&category_id=` | Team channel plan for one scope, limited to records of the org's current management and guild. |
 | POST | `channels/record/` | Apply record state updates from a worker (at most 200). |
 | POST / DELETE | `channels/{scope}/{id}/lease/[{lease_id}/]` | Acquire or release the scope org's sync lease for channel work. |
+| POST | `channels/write-fence/` | Check, immediately before one Discord write, that the worker still owns the org lease and the job epoch still matches enabled management, guild, generation and active categories. |
 | GET | `channels/due-cleanup/` | Lease and list records due for cleanup with members, managed, excluded and approved private IDs. |
 | DELETE | `channels/due-cleanup/{lease_id}/` | Release cleanup scope and org leases. |
 | GET / POST | `occupancy/` | Bot reports or workers read voice occupancy for recorded channels (5 min TTL). |

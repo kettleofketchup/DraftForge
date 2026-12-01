@@ -135,3 +135,62 @@ class CleanupTimingTests(TestCase):
         fresh.save(update_fields=["name"])
         record.refresh_from_db()
         self.assertEqual(record.delete_after, before)
+
+
+class PendingCleanupTimingTests(CleanupTimingTests):
+    def test_event_reopen_reschedules_occupied_cleanup(self) -> None:
+        record = self.record(
+            event=self.event,
+            event_team=self.event_team,
+            state="pending_delete",
+            delete_after=timezone.now(),
+            last_error={"code": "occupied"},
+        )
+        close_event(self.event, new_state=EventState.COMPLETED, source="auto")
+        self.event.refresh_from_db()
+        reopen_event(self.event, actor=None)
+        record.refresh_from_db()
+        self.assertNear(record.delete_after, self.ends_at + timedelta(hours=6))
+
+    def test_tournament_reopen_reschedules_occupied_cleanup(self) -> None:
+        record = self.record(
+            tournament=self.tournament,
+            team=self.team,
+            state="pending_delete",
+            delete_after=timezone.now(),
+            last_error={"code": "occupied"},
+        )
+        self.tournament.state = "past"
+        self.tournament.save(update_fields=["state"])
+        self.tournament.state = "open"
+        self.tournament.save(update_fields=["state"])
+        record.refresh_from_db()
+        self.assertNear(record.delete_after, self.date_played + timedelta(hours=24))
+
+    def test_future_event_reschedule_preserves_manual_delete_intent(self) -> None:
+        record = self.record(
+            event=self.event,
+            event_team=self.event_team,
+            state="pending_delete",
+            delete_after=timezone.now(),
+            last_error={"code": "occupied", "delete_intent": "manual"},
+        )
+        before = record.delete_after
+        self.event.ends_at = self.ends_at + timedelta(days=1)
+        self.event.save(update_fields=["ends_at"])
+        record.refresh_from_db()
+        self.assertEqual(record.delete_after, before)
+
+    def test_future_event_reschedule_updates_occupied_cleanup(self) -> None:
+        record = self.record(
+            event=self.event,
+            event_team=self.event_team,
+            state="pending_delete",
+            delete_after=timezone.now(),
+            last_error={"code": "occupied"},
+        )
+        new_end = self.ends_at + timedelta(days=1)
+        self.event.ends_at = new_end
+        self.event.save(update_fields=["ends_at"])
+        record.refresh_from_db()
+        self.assertNear(record.delete_after, new_end + timedelta(hours=6))

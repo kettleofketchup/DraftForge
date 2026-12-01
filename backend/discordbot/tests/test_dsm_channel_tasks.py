@@ -13,6 +13,7 @@ from discordbot.server_management.constants import (
 from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
 from discordbot.server_management.internal_schemas import LeaseResponse
 from discordbot.server_management.internal_schemas_channels import (
+    ChannelEpoch,
     ChannelPlan,
     ChannelPlanMember,
     ChannelPlanRecord,
@@ -23,6 +24,7 @@ from discordbot.server_management.internal_schemas_channels import (
     RecordUpdate,
     RecordUpdateResponse,
     RoleOverwrite,
+    WriteFenceRequest,
 )
 
 GUILD = "100000000000000071"
@@ -152,6 +154,11 @@ class FakeApi:
 
 
 class FakeClient:
+    fence_allowed = True
+
+    def check_write_fence(self, request: WriteFenceRequest) -> bool:
+        return self.fence_allowed
+
     def acquire_scope_lease(self, kind: str, pk: int) -> LeaseResponse:
         return LeaseResponse(acquired=True, lease_id="test-lease")
 
@@ -197,6 +204,12 @@ class FakeClient:
             members=self.due_members,
             managed_category_ids=self.due_managed,
             lease_id="lease",
+            epochs={
+                r.id: ChannelEpoch(
+                    org_id=1, management_id=1, guild_id=GUILD, generation=0
+                )
+                for r in self.due
+            },
         )
 
     def release_cleanup(self, lease_id: str) -> None:
@@ -240,6 +253,7 @@ def _plan(**extra: Any) -> ChannelPlan:
         "category_id": CATEGORY,
         "scope_name": "Cup",
         "managed_category_ids": [CATEGORY],
+        "epoch": ChannelEpoch(org_id=1, management_id=1, guild_id=GUILD, generation=0),
     }
     values.update(extra)
     return ChannelPlan(**values)
@@ -545,9 +559,9 @@ class RemoveTests(_Base):
         self.assertEqual(
             [u.last_error for u in client.updates],
             [
-                {"code": "occupied"},
-                {"code": "occupancy_unknown"},
-                {"code": "occupancy_unknown"},
+                {"code": "occupied", "delete_intent": "manual"},
+                {"code": "occupancy_unknown", "delete_intent": "manual"},
+                {"code": "occupancy_unknown", "delete_intent": "manual"},
             ],
         )
         self.assertTrue(result.release_scope)
@@ -656,7 +670,10 @@ class RemoveTests(_Base):
             DiscordWriteError.missing_access, 403, 50001
         )
         self.remove(plan, client)
-        self.assertEqual(client.updates[0].last_error, {"code": "bot_missing"})
+        self.assertEqual(
+            client.updates[0].last_error,
+            {"code": "bot_missing", "delete_intent": "manual"},
+        )
         self.assertEqual(client.updates[0].state, "pending_delete")
 
 
@@ -823,7 +840,25 @@ class RemovalBoundaryTests(RemoveTests):
         client.fetch_occupancy = changed
         self.remove(plan, client)
         self.assertEqual(self.api.names("delete_channel"), [])
-        self.assertEqual(client.updates[-1].last_error, {"code": "occupied"})
+        self.assertEqual(
+            client.updates[-1].last_error,
+            {"code": "occupied", "delete_intent": "manual"},
+        )
+
+    def test_authority_change_after_live_channel_read_blocks_delete(self) -> None:
+        plan = _plan(records=[_active(1, self.ids[0])])
+        client = FakeClient(plan)
+        self.empty(client, self.ids[0])
+        original = self.api.get_channel
+
+        def invalidate(cid: str) -> Any:
+            result = original(cid)
+            client.fence_allowed = False
+            return result
+
+        self.api.get_channel = invalidate
+        self.remove(plan, client)
+        self.assertEqual(self.api.names("delete_channel"), [])
 
 
 class CreationBoundaryTests(_Base):
@@ -856,5 +891,5 @@ class AmbiguousCreationTests(_Base):
             _plan(teams=[_team(1, "A")], records=[record]), [11]
         )
         self.assertEqual(self.api.names("create_channel"), [])
-        self.assertEqual(client.updates[-1].state, "abandoned")
+        self.assertEqual(client.updates[-1].state, "creating")
         self.assertEqual(result.report[0]["outcome"], "ownership_unverified")

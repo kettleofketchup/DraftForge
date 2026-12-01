@@ -252,3 +252,86 @@ class InternalJobViewTests(TestCase):
         missing = self.post({"state": "done"}, "00000000-0000-4000-8000-000000000001")
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(self.post({"state": "nope"}).status_code, 400)
+
+
+@override_settings(INTERNAL_SERVICE_TOKEN=INTERNAL_TOKEN, CACHES=LOCMEM)
+class ReviewEpochTests(InternalChannelViewTests):
+    def test_job_cannot_follow_same_org_guild_switch_and_reverification(self) -> None:
+        scope = ("tournament", self.tournament.pk)
+        job_id = jobs.create_job("move_to_teams", self.org.pk, None, scope=scope)
+        other_guild = "100000000000000022"
+        Organization.objects.filter(pk=self.org.pk).update(
+            discord_server_id=other_guild
+        )
+        DiscordServerManagement.objects.filter(pk=self.management.pk).update(
+            guild_id=other_guild, verified_at=timezone.now(), sync_generation=1
+        )
+        response = self.api.get(
+            reverse("internal_dsm_channel_plan"),
+            {"scope": "tournament", "id": self.tournament.pk, "job_id": job_id},
+        )
+        self.assertFalse(response.json()["available"])
+
+    def test_job_cannot_follow_management_replacement(self) -> None:
+        scope = ("tournament", self.tournament.pk)
+        job_id = jobs.create_job("remove", self.org.pk, None, scope=scope)
+        self.management.delete()
+        DiscordServerManagement.objects.create(
+            organization=self.org,
+            guild_id=GUILD,
+            state="enabled",
+            verified_at=timezone.now(),
+        )
+        response = self.api.get(
+            reverse("internal_dsm_channel_plan"),
+            {"scope": "tournament", "id": self.tournament.pk, "job_id": job_id},
+        )
+        self.assertFalse(response.json()["available"])
+
+    def test_write_fence_rejects_authority_and_lease_changes(self) -> None:
+        self.api.post(
+            f"/api/internal/discord/server-management/channels/tournament/{self.tournament.pk}/lease/",
+            {},
+            format="json",
+        )
+        lease_id = cache.get(org_lease_key(self.org.pk))
+        body = {
+            "epoch": {
+                "org_id": self.org.pk,
+                "management_id": self.management.pk,
+                "guild_id": GUILD,
+                "generation": 0,
+            },
+            "lease_id": lease_id,
+            "category_ids": [CATEGORY],
+        }
+        url = "/api/internal/discord/server-management/channels/write-fence/"
+        self.assertEqual(
+            self.api.post(url, body, format="json").json(), {"allowed": True}
+        )
+        for fields in (
+            {"state": "disabled"},
+            {"sync_generation": 1},
+            {"guild_id": "100000000000000022"},
+        ):
+            with self.subTest(fields=fields):
+                DiscordServerManagement.objects.filter(pk=self.management.pk).update(
+                    **fields
+                )
+                self.assertEqual(
+                    self.api.post(url, body, format="json").json(), {"allowed": False}
+                )
+                DiscordServerManagement.objects.filter(pk=self.management.pk).update(
+                    state="enabled", sync_generation=0, guild_id=GUILD
+                )
+        self.category.state = "removing"
+        self.category.save(update_fields=["state"])
+        self.assertEqual(
+            self.api.post(url, body, format="json").json(), {"allowed": False}
+        )
+        self.category.state = "active"
+        self.category.save(update_fields=["state"])
+        cache.set(org_lease_key(self.org.pk), "new-worker")
+        self.assertEqual(
+            self.api.post(url, body, format="json").json(), {"allowed": False}
+        )

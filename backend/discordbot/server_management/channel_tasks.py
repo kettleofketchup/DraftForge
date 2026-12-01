@@ -22,6 +22,7 @@ from discordbot.server_management.constants import (
 )
 from discordbot.server_management.discord_api import DiscordWriteError, Err
 from discordbot.server_management.internal_schemas_channels import (
+    ChannelEpoch,
     ChannelPlan,
     ChannelPlanMember,
     ChannelPlanRecord,
@@ -30,6 +31,7 @@ from discordbot.server_management.internal_schemas_channels import (
     OccupancyEntry,
     RecordState,
     RecordUpdate,
+    WriteFenceRequest,
 )
 from discordbot.server_management.ports_channels import DiscordApi, TeamChannelsClient
 from telemetry.logging import get_logger
@@ -120,6 +122,19 @@ def _is_recoverable(record: ChannelPlanRecord, now: datetime) -> bool:
     )
 
 
+def write_allowed(
+    client: TeamChannelsClient,
+    epoch: ChannelEpoch | None,
+    lease_id: str | None,
+    category_ids: list[str],
+) -> bool:
+    if epoch is None or lease_id is None or not all(category_ids):
+        return False
+    return client.check_write_fence(
+        WriteFenceRequest(epoch=epoch, lease_id=lease_id, category_ids=category_ids)
+    )
+
+
 def _read_code(error: Err) -> str:
     return "bot_missing" if error.code in _BOT_GONE else error.code.value
 
@@ -156,6 +171,9 @@ class _Job:
     job_id: str | None
     client: TeamChannelsClient
     api: DiscordApi
+    lease_id: str | None = None
+    epoch: ChannelEpoch | None = None
+    epochs: dict[int, ChannelEpoch] = field(default_factory=dict)
     report: list[dict[str, Any]] = field(default_factory=list)
     done: int = 0
     total: int = 0
@@ -187,6 +205,10 @@ class _Job:
         post_job_update(self.client, self.job_id, update)
         return update
 
+    def allowed(self, category_ids: list[str], record_id: int | None = None) -> bool:
+        epoch = self.epochs.get(record_id) if record_id is not None else self.epoch
+        return write_allowed(self.client, epoch, self.lease_id, category_ids)
+
 
 def _team_name(plan: ChannelPlan, record: ChannelPlanRecord) -> str:
     for team in plan.teams:
@@ -214,6 +236,9 @@ def _apply_df_overwrites(
 ) -> None:
     for role in plan.role_overwrites:
         if _role_overwrite(channel, role.role_id) == (role.allow, 0):
+            continue
+        if not job.allowed([plan.category_id or ""]):
+            entry.setdefault("overwrite_skipped", []).append(role.role_id)
             continue
         if not reconcile.bot_can_write(bot_ctx, channel, role.allow).ok:
             entry.setdefault("overwrite_skipped", []).append(role.role_id)
@@ -252,6 +277,14 @@ def _create_one(
         job.failed += 1
         job.report.append(entry)
         return None
+    if not job.allowed([plan.category_id or ""]):
+        _record(
+            job.client,
+            RecordUpdate(
+                id=record.id, state="deleted", last_error={"code": "authority_changed"}
+            ),
+        )
+        return DiscordWriteError.auth
     created = job.api.create_channel(
         plan.guild_id or "",
         name=name,
@@ -264,10 +297,17 @@ def _create_one(
         entry.update(outcome=created.code.value, name=name)
         job.failed += 1
         job.report.append(entry)
+        ambiguous = created.code is DiscordWriteError.http_error and (
+            created.http_status is None or created.http_status >= 500
+        )
         _record(
             job.client,
             RecordUpdate(
-                id=record.id, state="deleted", last_error={"code": created.code.value}
+                id=record.id,
+                state="creating" if ambiguous else "deleted",
+                last_error={"code": CREATE_ATTEMPTED, "error": created.code.value}
+                if ambiguous
+                else {"code": created.code.value},
             ),
         )
         return created.code if created.code in _STOP_CREATE else None
@@ -322,7 +362,14 @@ def scope_locked(fn: Callable[..., JobUpdate]) -> Callable[..., JobUpdate]:
             return _Job(job_id, client, api).finish("sync_in_progress")
         try:
             return fn(
-                job_id, scope_kind, scope_id, *args, client=client, api=api, **kwargs
+                job_id,
+                scope_kind,
+                scope_id,
+                *args,
+                client=client,
+                api=api,
+                lease_id=lease.lease_id,
+                **kwargs,
             )
         finally:
             client.release_scope_lease(scope_kind, scope_id, lease.lease_id)
@@ -341,10 +388,12 @@ def run_create(
     *,
     client: TeamChannelsClient = internal_client,
     api: DiscordApi = discord_api,
+    lease_id: str | None = None,
 ) -> JobUpdate:
-    job = _Job(job_id, client, api)
+    job = _Job(job_id, client, api, lease_id=lease_id)
     post_job_update(client, job_id, JobUpdate(state="running"))
     plan = client.fetch_channel_plan(scope_kind, scope_id, category_id, job_id=job_id)
+    job.epoch = plan.epoch
     if not plan.available or not plan.guild_id or plan.category_id != category_id:
         return job.finish("plan_unavailable")
     now = _now()
@@ -388,8 +437,13 @@ def run_create(
                 client,
                 RecordUpdate(
                     id=record.id,
-                    state="abandoned" if record.creation_started else "creating",
-                    last_error={"code": "ownership_unverified"},
+                    state="creating",
+                    last_error={
+                        "code": CREATE_ATTEMPTED,
+                        "reason": "ownership_unverified",
+                    }
+                    if record.creation_started
+                    else {"code": "ownership_unverified"},
                 ),
             )
             job.report.append({**_owner_key(record), "outcome": "ownership_unverified"})
@@ -473,7 +527,10 @@ def _retry_update(
         state=state,
         delete_attempts=attempts,
         delete_after=now + DELETE_RETRY_AFTER,
-        last_error={"code": code},
+        last_error={
+            "code": code,
+            **({"delete_intent": record.delete_intent} if record.delete_intent else {}),
+        },
     )
 
 
@@ -485,6 +542,7 @@ def _clear_team_mutes(
     excluded: set[str],
     guild: _GuildChannels,
     entry: dict[str, Any],
+    record_id: int,
 ) -> None:
     if not members or not managed:
         return
@@ -500,6 +558,10 @@ def _clear_team_mutes(
         if not reconcile_channels.authorized_voice_channel(
             by_id.get(current), g, managed, excluded
         ):
+            continue
+        parent_id = str(by_id[current].get("parent_id") or "")
+        if not job.allowed([parent_id], record_id):
+            entry.setdefault("unmute_failed", []).append(member.user_pk)
             continue
         cleared = job.api.clear_server_mute(
             g, member.discord_id, "team channel removed"
@@ -521,6 +583,8 @@ def _remove_records(
     now = _now()
     by_guild: dict[str, list[ChannelPlanRecord]] = defaultdict(list)
     for record in records:
+        if manual:
+            record = record.model_copy(update={"delete_intent": "manual"})
         by_guild[record.guild_id].append(record)
     for g, group in sorted(by_guild.items()):
         guild = _GuildChannels(job.api, g)
@@ -577,8 +641,13 @@ def _remove_one(
             entry["outcome"] = "skipped"
             return None
         entry["outcome"] = "ownership_unverified"
+        unresolved = record.creation_started and record.state == "creating"
         return RecordUpdate(
-            id=record.id, state="abandoned", last_error={"code": "ownership_unverified"}
+            id=record.id,
+            state="creating" if unresolved else "abandoned",
+            last_error={"code": CREATE_ATTEMPTED, "reason": "ownership_unverified"}
+            if unresolved
+            else {"code": "ownership_unverified"},
         )
     entry["channel_id"] = channel_id
     fetched = job.api.get_channel(channel_id)
@@ -599,9 +668,12 @@ def _remove_one(
     if status != "empty":
         entry["outcome"] = status
         return _retry_update(record, attempts, status, now)
+    if not job.allowed([record.parent_id], record.id):
+        entry["outcome"] = "authority_changed"
+        return _retry_update(record, attempts, "authority_changed", now)
     if record.kind == "team_voice":
         _clear_team_mutes(
-            job, record.guild_id, members, managed, excluded, guild, entry
+            job, record.guild_id, members, managed, excluded, guild, entry, record.id
         )
     latest = job.client.fetch_occupancy([channel_id])
     checked_at = _now()
@@ -628,6 +700,9 @@ def _remove_one(
     ):
         entry["outcome"] = "channel_not_authorized"
         return _retry_update(record, attempts, "channel_not_authorized", checked_at)
+    if not job.allowed([record.parent_id], record.id):
+        entry["outcome"] = "authority_changed"
+        return _retry_update(record, attempts, "authority_changed", checked_at)
     deleted = job.api.delete_channel(channel_id, "team voice channel removed")
     if isinstance(deleted, Err) and deleted.code is not DiscordWriteError.not_found:
         entry["outcome"] = deleted.code.value
@@ -656,10 +731,12 @@ def run_remove(
     *,
     client: TeamChannelsClient = internal_client,
     api: DiscordApi = discord_api,
+    lease_id: str | None = None,
 ) -> JobUpdate:
-    job = _Job(job_id, client, api)
+    job = _Job(job_id, client, api, lease_id=lease_id)
     post_job_update(client, job_id, JobUpdate(state="running"))
     plan = client.fetch_channel_plan(scope_kind, scope_id, job_id=job_id)
+    job.epochs = {r.id: plan.epoch for r in plan.records if plan.epoch is not None}
     if not plan.available:
         return job.finish("plan_unavailable")
     now = _now()
@@ -703,7 +780,14 @@ def run_cleanup(
     if listing is None:
         log.warning("dsm_cleanup_listing_unavailable", **_LOG)
         return None
-    job = _Job(None, client, api, total=len(listing.records))
+    job = _Job(
+        None,
+        client,
+        api,
+        lease_id=listing.lease_id,
+        epochs=listing.epochs,
+        total=len(listing.records),
+    )
     try:
         _remove_records(
             job,

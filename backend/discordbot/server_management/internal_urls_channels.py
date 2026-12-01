@@ -4,6 +4,11 @@ from discordbot.server_management import internal_views_channels as views
 
 urlpatterns = [
     path(
+        "channels/write-fence/",
+        views.write_fence,
+        name="internal_dsm_channel_write_fence",
+    ),
+    path(
         "channels/<str:kind>/<int:pk>/lease/",
         views.scope_lease,
         name="internal_dsm_channel_lease",

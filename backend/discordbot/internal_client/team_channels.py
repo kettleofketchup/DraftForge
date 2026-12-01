@@ -12,6 +12,8 @@ from discordbot.server_management.internal_schemas_channels import (
     RecordUpdate,
     RecordUpdateResponse,
     RecordUpdates,
+    WriteFenceRequest,
+    WriteFenceResponse,
 )
 
 
@@ -82,3 +84,15 @@ def acquire_scope_lease(kind: str, pk: int) -> LeaseResponse | None:
 
 def release_scope_lease(kind: str, pk: int, lease_id: str) -> None:
     transport.delete(f"{_BASE}/channels/{kind}/{pk}/lease/{lease_id}/")
+
+
+def check_write_fence(request: WriteFenceRequest) -> bool:
+    parsed = _parse(
+        WriteFenceResponse,
+        _json(
+            transport.post(
+                f"{_BASE}/channels/write-fence/", request.model_dump(mode="json")
+            )
+        ),
+    )
+    return bool(parsed and parsed.allowed)

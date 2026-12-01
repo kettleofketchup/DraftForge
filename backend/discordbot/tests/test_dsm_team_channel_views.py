@@ -11,7 +11,7 @@ from social_django.models import UserSocialAuth
 
 from app.models import CustomUser
 from discordbot.models import DiscordManagedChannel, DiscordServerManagement
-from discordbot.server_management import channels_service, jobs
+from discordbot.server_management import channel_tasks, channels_service, jobs
 from discordbot.server_management.channel_tasks import (
     create_team_channels,
     remove_team_channels,
@@ -20,7 +20,15 @@ from discordbot.server_management.channels_service import (
     attach_event_channel_flags as _attach_discord_channel_flags,
 )
 from discordbot.server_management.constants import scope_job_key
-from discordbot.server_management.internal_schemas_channels import JobUpdate
+from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
+from discordbot.server_management.internal_schemas_channels import (
+    ChannelPlan,
+    DueCleanup,
+    JobUpdate,
+    RecordUpdate,
+    RecordUpdateResponse,
+    WriteFenceRequest,
+)
 from discordbot.server_management.move_tasks import move_players
 from discordbot.server_management.schemas_channels import (
     JobAccepted,
@@ -31,8 +39,15 @@ from discordbot.tests.dsm_view_support import (
     CATEGORY,
     VOICE,
     DsmViewTestCase,
+    G,
     channel,
     scenario,
+)
+from discordbot.tests.test_dsm_channel_tasks import (
+    FakeApi as ChannelFakeApi,
+)
+from discordbot.tests.test_dsm_channel_tasks import (
+    FakeClient as ChannelFakeClient,
 )
 from events.models import Event, EventTeam
 from league.models import League
@@ -609,3 +624,96 @@ class ScopeOrgTests(TeamChannelViewTestCase):
                 tournament.name,
             )
         self.assertEqual(channels_service.scope_org_id(cases[2]), self.org.pk)
+
+
+class ReviewCreationTests(TeamChannelViewTestCase):
+    def test_handled_timeout_does_not_release_claim_for_repeated_posts(self) -> None:
+        self._assert_ambiguous_create(Err(DiscordWriteError.http_error))
+
+    def test_server_error_does_not_release_claim_for_repeated_posts(self) -> None:
+        self._assert_ambiguous_create(Err(DiscordWriteError.http_error, 502))
+
+    def _assert_ambiguous_create(self, error: Err) -> None:
+        self.teams[1].delete()
+        self.enable()
+        api = ChannelFakeApi()
+        api.channels = [
+            {
+                "id": CATEGORY,
+                "guild_id": G,
+                "type": 4,
+                "name": "Category",
+                "parent_id": None,
+                "permission_overwrites": [],
+            }
+        ]
+        api.errors["create_channel"] = error
+        guild = api.get_guild(G).value
+        guild["roles"][0]["id"] = G
+        api.get_guild = lambda g: Ok(guild)
+
+        class Client(ChannelFakeClient):
+            def fetch_channel_plan(
+                self,
+                scope_kind: str,
+                scope_id: int,
+                category_id: str | None = None,
+                *,
+                job_id: str | None = None,
+            ) -> ChannelPlan:
+                return channels_service.channel_plan(
+                    (scope_kind, scope_id), category_id
+                )
+
+            def post_record_updates(
+                self, updates: list[RecordUpdate]
+            ) -> RecordUpdateResponse:
+                return channels_service.record_update(updates)
+
+            def fetch_due_cleanup(self) -> DueCleanup:
+                return channels_service.due_cleanup(timezone.now())
+
+            def release_cleanup(self, lease_id: str) -> None:
+                channels_service.release_cleanup(lease_id)
+
+            def post_job(self, job_id: str, update: JobUpdate) -> bool:
+                return jobs.update_job(job_id, update)
+
+            def check_write_fence(self, request: WriteFenceRequest) -> bool:
+                return True
+
+        client = Client(ChannelPlan(available=False))
+        for _ in range(2):
+            job_id = self.accepted(self.create())
+            ids = list(
+                DiscordManagedChannel.objects.filter(
+                    tournament=self.tournament
+                ).values_list("pk", flat=True)
+            )
+            result = channel_tasks.run_create(
+                job_id,
+                "tournament",
+                self.tournament.pk,
+                CATEGORY,
+                ids,
+                False,
+                client=client,
+                api=api,
+            )
+            self.assertEqual(result.error, None)
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).update(
+                claimed_at=timezone.now() - timedelta(hours=1)
+            )
+            channel_tasks.run_cleanup(client=client, api=api)
+        self.assertEqual(len(api.names("create_channel")), 1)
+        self.assertEqual(
+            DiscordManagedChannel.objects.filter(tournament=self.tournament).count(), 1
+        )
+        self.assertEqual(
+            set(
+                DiscordManagedChannel.objects.filter(
+                    tournament=self.tournament
+                ).values_list("state", flat=True)
+            ),
+            {"creating"},
+        )

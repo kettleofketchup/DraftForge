@@ -32,6 +32,7 @@ from discordbot.server_management.constants import (
     scope_job_key,
 )
 from discordbot.server_management.internal_schemas_channels import (
+    ChannelEpoch,
     ChannelPlan,
     ChannelPlanMember,
     ChannelPlanRecord,
@@ -297,6 +298,7 @@ def _plan_record(record: DiscordManagedChannel) -> ChannelPlanRecord:
         user_limit=record.user_limit,
         claimed_at=record.claimed_at,
         creation_started=(record.last_error or {}).get("code") == CREATE_ATTEMPTED,
+        delete_intent=(record.last_error or {}).get("delete_intent"),
     )
 
 
@@ -446,6 +448,7 @@ def channel_plan(scope: Scope, category_channel_id: str | None = None) -> Channe
         ),
         recorded_channel_ids=sorted(set(recorded.values_list("channel_id", flat=True))),
         role_overwrites=_role_overwrites(row, category),
+        epoch=management_epoch(row),
     )
 
 
@@ -627,6 +630,12 @@ def due_cleanup(now: datetime) -> DueCleanup:
             guilds, "approved_private_channel_ids"
         ),
         lease_id=lease_id,
+        epochs={
+            r.pk: epoch
+            for r in records
+            if r.management is not None
+            and (epoch := management_epoch(r.management)) is not None
+        },
     )
 
 
@@ -695,10 +704,16 @@ def watched_df_channels() -> list[tuple[str, str]]:
     )
 
 
+def _reschedulable() -> Q:
+    return Q(state__in=LIVE_STATES) | Q(
+        state=RecordState.PENDING_DELETE, last_error__delete_intent__isnull=True
+    )
+
+
 def _set_live_delete_after(filter_q: Q, delete_after: datetime) -> int:
-    return DiscordManagedChannel.objects.filter(
-        filter_q, state__in=(*LIVE_STATES, RecordState.PENDING_DELETE)
-    ).update(delete_after=delete_after)
+    return DiscordManagedChannel.objects.filter(filter_q, _reschedulable()).update(
+        delete_after=delete_after
+    )
 
 
 def on_tournament_state_change(tournament_id: int, old: str, new: str) -> None:
@@ -710,9 +725,7 @@ def on_tournament_state_change(tournament_id: int, old: str, new: str) -> None:
         delete_after = now + TOURNAMENT_PAST_GRACE
     else:
         delete_after = compute_delete_after(scope, now)
-    count = _set_live_delete_after(
-        Q(tournament_id=tournament_id, state__in=LIVE_STATES), delete_after
-    )
+    count = _set_live_delete_after(Q(tournament_id=tournament_id), delete_after)
     if count:
         log.info(
             "dsm_tournament_cleanup_rescheduled",
@@ -726,7 +739,7 @@ def on_tournament_state_change(tournament_id: int, old: str, new: str) -> None:
 
 def on_event_timing_change(event_id: int, *, closed: bool) -> None:
     records = DiscordManagedChannel.objects.filter(
-        event_id=event_id, tournament__isnull=True, state__in=LIVE_STATES
+        _reschedulable(), event_id=event_id, tournament__isnull=True
     )
     now = timezone.now()
     if closed:
@@ -893,3 +906,42 @@ def scope_lease_org_id(scope: Scope) -> int | None:
         return scope_org_id(scope_owner(scope))
     except (Tournament.DoesNotExist, Event.DoesNotExist):
         return None
+
+
+def management_epoch(row: DiscordServerManagement) -> ChannelEpoch | None:
+    if not row.guild_id:
+        return None
+    return ChannelEpoch(
+        org_id=row.organization_id,
+        management_id=row.pk,
+        guild_id=row.guild_id,
+        generation=row.sync_generation,
+    )
+
+
+def write_allowed(
+    epoch: ChannelEpoch, lease_id: str, category_ids: Collection[str]
+) -> bool:
+    if cache.get(org_lease_key(epoch.org_id)) != lease_id:
+        return False
+    row = (
+        DiscordServerManagement.objects.select_related("organization")
+        .filter(pk=epoch.management_id, organization_id=epoch.org_id)
+        .first()
+    )
+    if (
+        row is None
+        or row.state != DiscordServerManagement.State.ENABLED
+        or row.guild_id != epoch.guild_id
+        or row.sync_generation != epoch.generation
+        or not row.is_verified_fresh(row.organization.discord_server_id)
+    ):
+        return False
+    wanted = set(category_ids)
+    return wanted == set(
+        row.categories.filter(
+            channel_id__in=wanted,
+            guild_id=epoch.guild_id,
+            state=DiscordManagedCategory.State.ACTIVE,
+        ).values_list("channel_id", flat=True)
+    )

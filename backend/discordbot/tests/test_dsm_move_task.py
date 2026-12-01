@@ -11,11 +11,13 @@ from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
 from discordbot.server_management.discord_api import DiscordWriteError, Err, Ok
 from discordbot.server_management.internal_schemas import LeaseResponse
 from discordbot.server_management.internal_schemas_channels import (
+    ChannelEpoch,
     ChannelPlan,
     ChannelPlanMember,
     ChannelPlanRecord,
     ChannelPlanTeam,
     JobUpdate,
+    WriteFenceRequest,
 )
 from discordbot.server_management.schemas_channels import MoveOutcome
 
@@ -175,6 +177,7 @@ def _plan(lobby: str | None = LOBBY, **overrides: Any) -> ChannelPlan:
             _record(12, TEAM_B, team_pk=2),
         ],
         "managed_category_ids": [CATEGORY],
+        "epoch": ChannelEpoch(org_id=1, management_id=1, guild_id=GUILD, generation=0),
         "lobby_channel_id": lobby,
     }
     fields.update(overrides)
@@ -182,6 +185,11 @@ def _plan(lobby: str | None = LOBBY, **overrides: Any) -> ChannelPlan:
 
 
 class FakeClient:
+    fence_allowed = True
+
+    def check_write_fence(self, request: WriteFenceRequest) -> bool:
+        return self.fence_allowed
+
     def acquire_scope_lease(self, kind: str, pk: int) -> LeaseResponse:
         return LeaseResponse(acquired=True, lease_id="test-lease")
 
@@ -396,4 +404,17 @@ class MoveBoundaryTests(MoveTaskTests):
         self.api.get_voice_state = changed
         results = self.run_move()
         self.assertEqual(results[1].outcome, "outside_category")
+        self.assertEqual(self.api.named("move_member"), [])
+
+    def test_inflight_authority_or_lease_loss_blocks_member_write(self) -> None:
+        self.api.voice[U1] = LOBBY
+        original = self.api.get_voice_state
+
+        def invalidate(g: str, u: str) -> Any:
+            result = original(g, u)
+            self.client_.fence_allowed = False
+            return result
+
+        self.api.get_voice_state = invalidate
+        self.run_move()
         self.assertEqual(self.api.named("move_member"), [])

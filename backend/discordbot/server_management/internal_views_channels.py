@@ -21,6 +21,8 @@ from discordbot.server_management.internal_schemas_channels import (
     OccupancyReportResponse,
     OccupancyResponse,
     RecordUpdates,
+    WriteFenceRequest,
+    WriteFenceResponse,
 )
 from discordbot.server_management.internal_views import _acquire, _error, _ok, _release
 from telemetry.logging import get_logger
@@ -43,18 +45,22 @@ def channel_plan(request: Request) -> Response:
         return _error("invalid_request", 400)
     scope: channels_service.Scope = (kind, pk)
     job_id = request.query_params.get("job_id")
+    category_id = request.query_params.get("category_id") or None
+    plan = channels_service.channel_plan(scope, category_id)
     if job_id:
         entry = jobs.get_job(job_id)
-        row = channels_service.scope_management(scope)
+        epoch = plan.epoch
         if (
             entry is None
-            or row is None
-            or entry.get("org_id") != row.organization_id
+            or epoch is None
+            or entry.get("org_id") != epoch.org_id
+            or entry.get("management_id") != epoch.management_id
+            or entry.get("guild_id") != epoch.guild_id
+            or entry.get("generation") != epoch.generation
             or entry.get("scope") != list(scope)
         ):
             return _ok(ChannelPlan(available=False))
-    category_id = request.query_params.get("category_id") or None
-    return _ok(channels_service.channel_plan(scope, category_id))
+    return _ok(plan)
 
 
 @api_view(["POST"])
@@ -148,3 +154,17 @@ def scope_lease(
         ),
         status=200 if acquired else 409,
     )
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def write_fence(request: Request) -> Response:
+    try:
+        body = WriteFenceRequest.model_validate(request.data)
+    except ValidationError:
+        return _error("invalid_request", 400)
+    allowed = channels_service.write_allowed(
+        body.epoch, body.lease_id, body.category_ids
+    )
+    return _ok(WriteFenceResponse(allowed=allowed))
