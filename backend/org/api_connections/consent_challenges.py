@@ -387,12 +387,15 @@ def send_consent_challenge(run_id: UUID, fence: UUID) -> StepResult:
     finally:
         del request, payload
     if state == "delivered":
-        OrgApiConsentChallenge.objects.filter(pk=run_id, state="sending").update(
-            state=state, delivery_reason=reason
-        )
+        OrgApiConsentChallenge.objects.filter(
+            pk=run_id, state__in=["sending", "exhausted"]
+        ).update(state=state, delivery_reason=reason)
     else:
         record_challenge_outcome(
-            challenge, state=state, reason=reason, expected_state="sending"
+            challenge,
+            state=state,
+            reason=reason,
+            expected_states=("sending", "exhausted"),
         )
     challenge.refresh_from_db()
     success = challenge.state in {"delivered", "consumed"}
@@ -434,7 +437,8 @@ def expire_challenges(*, now: datetime | None = None) -> int:
             expired += 1
             _cancel_run(challenge_id, now)
     for challenge in OrgApiConsentChallenge.objects.filter(
-        state__in=["sending", "delivered", "undelivered"], expires_at__lte=now
+        state__in=["sending", "delivered", "undelivered", "exhausted"],
+        expires_at__lte=now,
     ).order_by("created_at"):
         if record_challenge_outcome(challenge, state="expired", now=now):
             expired += 1

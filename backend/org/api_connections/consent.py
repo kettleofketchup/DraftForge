@@ -343,6 +343,7 @@ def _hello_error(
     )
     if (
         challenge.state not in {"sending", "delivered", "undelivered"}
+        or challenge.failed_attempts >= PROOF_ATTEMPTS
         or challenge.sent_at is None
         or challenge.expires_at is None
         or challenge.expires_at <= now
@@ -389,10 +390,11 @@ def grant_consent(token: OrgApiToken, payload: ConsentHello) -> ConsentState:
                 challenge.failed_attempts = min(
                     PROOF_ATTEMPTS, challenge.failed_attempts + 1
                 )
-                if (
-                    challenge.failed_attempts >= PROOF_ATTEMPTS
-                    and challenge.state not in {"expired", "exhausted"}
-                ):
+                if challenge.failed_attempts >= PROOF_ATTEMPTS and challenge.state in {
+                    "queued",
+                    "sending",
+                    "delivered",
+                }:
                     challenge.state = "exhausted"
                     error = "consent_challenge_exhausted"
                 challenge.save(update_fields=["failed_attempts", "state"])

@@ -231,7 +231,7 @@ def record_challenge_outcome(
     *,
     state: str,
     now: datetime | None = None,
-    expected_state: str | None = None,
+    expected_states: tuple[str, ...] | None = None,
     reason: str = "",
 ) -> bool:
     if state not in UNANSWERED | {"opted_out", "consumed"}:
@@ -243,10 +243,12 @@ def record_challenge_outcome(
     origin, domain = destination_keys(challenge.origin)
     budgets = lock_destination_budgets(origin, domain)
     current = OrgApiConsentChallenge.objects.select_for_update().get(pk=challenge.pk)
-    if expected_state is not None and current.state != expected_state:
+    if expected_states is not None and current.state not in expected_states:
         return False
     previous = current.state
     allowed = set(OPEN_CHALLENGE_STATES)
+    if state != "consumed":
+        allowed.add("exhausted")
     if state in {"consumed", "expired"}:
         allowed.add("undelivered")
     if previous not in allowed:

@@ -90,7 +90,7 @@ class ConsentServiceTests(TestCase):
         self.token = self.row.tokens.get()
         self.now = timezone.now()
         self.clock = patch("django.utils.timezone.now", return_value=self.now)
-        self.clock.start()
+        self.clock_mock = self.clock.start()
         self.addCleanup(self.clock.stop)
         self.origin, self.domain = destination_keys(self.row.outbound_base_url)
         self.challenge = OrgApiConsentChallenge.objects.create(
@@ -208,6 +208,19 @@ class ConsentServiceTests(TestCase):
         self.refused("consent_challenge_invalid")
         self.assertFalse(OrgApiDestinationConsent.objects.exists())
 
+    def test_failed_hellos_preserve_already_accounted_outcomes(self) -> None:
+        for state in ("undelivered", "unknown_connection", "opted_out", "expired"):
+            with self.subTest(state=state):
+                self.challenge.state = state
+                self.challenge.failed_attempts = 0
+                self.challenge.save(update_fields=["state", "failed_attempts"])
+                for _ in range(6):
+                    self.refused(
+                        "consent_challenge_invalid", challenge="dfc_" + "x" * 43
+                    )
+                self.challenge.refresh_from_db()
+                self.assertEqual(self.challenge.state, state)
+
     def test_cross_connection_nonce_and_reference_are_rejected(self) -> None:
         other, _ = make_connection(origin="https://another.example.net")
         with self.assertRaises(ConsentLimitError) as caught:
@@ -270,7 +283,7 @@ class ConsentDeliveryTests(TransactionTestCase):
         self.token = self.row.tokens.get()
         self.now = timezone.now()
         self.clock = patch("django.utils.timezone.now", return_value=self.now)
-        self.clock.start()
+        self.clock_mock = self.clock.start()
         self.addCleanup(self.clock.stop)
         self.dns = patch(
             "common.safe_http.client.public_answers", return_value=["8.8.8.8"]
@@ -397,6 +410,124 @@ class ConsentDeliveryTests(TransactionTestCase):
             ),
         )
         self.assertEqual(state.capabilities.mmr_push.state, "granted")
+
+    def exhaust_proof(self) -> None:
+        for _ in range(5):
+            with self.assertRaises(ConsentLimitError):
+                consent.grant_consent(
+                    self.token,
+                    ConsentHello.model_validate(
+                        {
+                            "type": "draftforge.consent",
+                            "version": 1,
+                            "challenge": NONCE,
+                            "connection_ref": self.row.public_ref,
+                            "capabilities": ["mmr_push"],
+                        }
+                    ),
+                )
+
+    def test_exhaustion_during_delivery_preserves_outcome(self) -> None:
+        for status, expected in (
+            (410, "opted_out"),
+            (404, "unknown_connection"),
+            (204, "delivered"),
+            (None, "undelivered"),
+        ):
+            with self.subTest(status=status):
+                OrgApiConsentChallenge.objects.filter(pk=self.run.pk).update(
+                    state="queued", failed_attempts=0, sent_at=None, expires_at=None
+                )
+                OrgApiSyncRun.objects.filter(pk=self.run.pk).update(
+                    state="queued",
+                    request_count=0,
+                    lease_token=None,
+                    lease_expires_at=None,
+                )
+                self.fence = acquire_lease(self.run.pk)
+                answer = self.answer(status or 204)
+
+                def handle(
+                    request: SafeHttpRequest,
+                    *,
+                    permit: object,
+                    deadline: float,
+                    max_bytes: int,
+                ) -> SafeHttpRawResponse:
+                    response = answer(
+                        request, permit=permit, deadline=deadline, max_bytes=max_bytes
+                    )
+                    self.exhaust_proof()
+                    if status is None:
+                        raise SafeHttpError("deadline_exceeded")
+                    return response
+
+                self.send(handle)
+                self.challenge.refresh_from_db()
+                self.assertEqual(self.challenge.state, expected)
+                if status == 410:
+                    self.assertEqual(
+                        OrgApiOriginSuppression.objects.get(reason="opted_out").until,
+                        self.now + timedelta(days=30),
+                    )
+                if status == 204:
+                    with self.assertRaises(ConsentLimitError):
+                        consent.grant_consent(
+                            self.token,
+                            ConsentHello.model_validate(
+                                {
+                                    "type": "draftforge.consent",
+                                    "version": 1,
+                                    "challenge": self.nonce,
+                                    "connection_ref": self.row.public_ref,
+                                    "capabilities": ["mmr_push"],
+                                }
+                            ),
+                        )
+                OrgApiOriginSuppression.objects.all().delete()
+
+    def test_repeated_exhaustion_after_delivery_still_suppresses_unanswered(
+        self,
+    ) -> None:
+        for attempt in range(5):
+            self.send(self.answer())
+            self.exhaust_proof()
+            deadline = self.now + timedelta(minutes=15)
+            self.assertEqual(consent_challenges.expire_challenges(now=deadline), 1)
+            self.assertEqual(consent_challenges.expire_challenges(now=deadline), 0)
+            for budget in OrgApiConsentOriginBudget.objects.all():
+                self.assertEqual(
+                    budget.unanswered_by_org[str(self.row.organization_id)],
+                    (attempt + 1) % 5,
+                )
+            if attempt < 4:
+                self.now = deadline
+                self.clock_mock.return_value = self.now
+                self.run = consent_challenges.request_consent(
+                    self.row, ["mmr_push"], self.actor, config_version=1
+                )
+                self.fence = acquire_lease(self.run.pk)
+                self.challenge = OrgApiConsentChallenge.objects.get(pk=self.run.pk)
+        self.assertEqual(
+            OrgApiOriginSuppression.objects.filter(
+                reason="unanswered",
+                org=self.row.organization,
+                until=deadline + timedelta(days=7),
+            ).count(),
+            2,
+        )
+        with self.assertRaises(ConsentLimitError) as caught:
+            consent_challenges.request_consent(
+                self.row, ["mmr_push"], self.actor, config_version=1
+            )
+        self.assertEqual(caught.exception.code, "consent_origin_suppressed")
+
+    def test_exhausting_undelivered_proof_does_not_double_count_expiry(self) -> None:
+        self.send(self.answer(500))
+        self.exhaust_proof()
+        consent_challenges.expire_challenges(now=self.now + timedelta(minutes=15))
+        for budget in OrgApiConsentOriginBudget.objects.all():
+            self.assertEqual(budget.unanswered_by_org[str(self.row.organization_id)], 1)
 
     def test_statuses_are_coarse_and_never_retry(self) -> None:
         for status, state in (
