@@ -116,4 +116,7 @@ def org_api_sync_promotion(remaining: int = PROMOTION_CHAIN) -> dict[str, object
 @shared_task(ignore_result=True)
 def org_api_sync_cleanup() -> dict[str, object]:
     result = org_api_sync.cleanup()
-    return {"deleted": (result or {}).get("deleted", 0)}
+    deleted = (result or {}).get("deleted", 0)
+    if deleted >= 500:
+        org_api_sync_cleanup.delay()
+    return {"deleted": deleted}

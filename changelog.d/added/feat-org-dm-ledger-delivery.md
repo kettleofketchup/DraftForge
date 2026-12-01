@@ -1,0 +1,1 @@
+- Org admins can opt in to forwarding scoped Discord DM ledger outcomes to an API connection, with kind filters, redacted payloads, durable retries and explicit recovery. Adapter acknowledgements and monotonic ledger sequences prevent duplicate or older outcomes from replacing newer state.

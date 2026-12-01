@@ -157,6 +157,43 @@ beforeEach(() => {
 });
 
 describe('ConnectionRecoveryPanel', () => {
+  it('navigates all DM pages using signed cursors and returns to older rows', async () => {
+    const first = await vi.mocked(getDmDeliveries)(ORG, 12);
+    vi.mocked(getDmDeliveries).mockImplementation(
+      async (_org, _connection, options) =>
+        options?.cursor
+          ? {
+              ...first,
+              rows: [{ ...first.rows[0], display_name: 'Later member' }],
+              next_cursor: null,
+            }
+          : { ...first, next_cursor: 'signed-next-page' },
+    );
+    wrap(
+      <ConnectionRecoveryPanel
+        orgId={ORG}
+        access={access}
+        connection={connection()}
+        readOnly={false}
+      />,
+    );
+    await screen.findByText('Example member');
+    expect(screen.getByTestId('api-connection-dm-previous')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('api-connection-dm-next'));
+    await screen.findByText('Later member');
+    expect(getDmDeliveries).toHaveBeenCalledWith(
+      ORG,
+      12,
+      { cursor: 'signed-next-page' },
+      expect.any(AbortSignal),
+    );
+    expect(screen.queryByText('Example member')).toBeNull();
+    expect(screen.getByTestId('api-connection-dm-next')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('api-connection-dm-previous'));
+    await screen.findByText('Example member');
+    expect(screen.queryByText('Later member')).toBeNull();
+  });
+
   it('shows DM paused totals and resumes without rebinding the destination', async () => {
     wrap(
       <ConnectionRecoveryPanel

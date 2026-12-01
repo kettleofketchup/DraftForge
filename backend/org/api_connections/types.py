@@ -385,6 +385,9 @@ class DmDeliveryConfig(ConfigRecord):
 
     @model_validator(mode="after")
     def _unique_kinds_and_query_credential_slot(self) -> Self:
+        for value in self.query.values():
+            if isinstance(value, str) and value in PLACEHOLDERS - {"{{org.id}}"}:
+                reject()
         if len(set(self.kinds)) != len(self.kinds):
             reject()
         field = self.credential_field

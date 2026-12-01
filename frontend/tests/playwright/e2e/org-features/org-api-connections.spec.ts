@@ -172,6 +172,90 @@ test.describe('Org features: API connections @cicd', () => {
     data = await resetOrgApiConnections(request);
   });
 
+  test('admin persists DM delivery settings and forwards only a scoped member outcome @cicd', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await loginOrgApiConnections(context, 'admin');
+    const connection = await outbound(context, { name: 'DM outcome adapter' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, connection.id);
+    await tab(page, 'dm_delivery');
+    await expect(
+      page.getByTestId('api-connection-dm-delivery-enabled'),
+    ).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('api-connection-dm-delivery-enabled').click();
+    await page
+      .getByTestId('api-connection-dm-path')
+      .fill('/dm-events/{org_id}');
+    await tab(page, 'general');
+    await page.getByTestId('api-connection-enabled').click();
+    const saved = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'PATCH' &&
+        resp.url().endsWith(`/api-connections/${connection.id}/`),
+    );
+    await page.getByTestId('api-connection-save').click();
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await openConnection(page, connection.id);
+    await tab(page, 'dm_delivery');
+    await expect(
+      page.getByTestId('api-connection-dm-delivery-enabled'),
+    ).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('api-connection-dm-path')).toHaveValue(
+      '/dm-events/{org_id}',
+    );
+    const emitted: number[] = [];
+    for (const recipient of ['member', 'non_member']) {
+      const response = await request.post(
+        `${API_URL}/tests/org-api-connections/dm-outcomes/`,
+        { data: { recipient } },
+      );
+      expect(response.status()).toBe(200);
+      emitted.push((await response.json()).ledger_id);
+    }
+    await driveOrgApiConnections(request);
+    await driveOrgApiConnections(request);
+    const state = await orgApiConnectionsState(request);
+    const calls = state.calls as unknown as {
+      method: string;
+      path: string;
+      idempotency_key: string;
+      body: {
+        delivery_id: string;
+        organization_id: number;
+        dm: { ledger_id: number; status: string };
+      };
+    }[];
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      path: `/dm-events/${data.orgs.main.pk}`,
+      body: {
+        organization_id: data.orgs.main.pk,
+        dm: { ledger_id: emitted[0], status: 'sent' },
+      },
+    });
+    expect(calls[0].idempotency_key).toBe(calls[0].body.delivery_id);
+    expect(JSON.stringify(calls)).not.toContain(data.fake.good_credential);
+    await loginOrgApiConnections(context, 'staff');
+    await expect(
+      connectionApi(context, data.orgs.main.pk, 'PATCH', `${connection.id}/`, {
+        config_version: connection.config_version + 1,
+        dm_delivery_enabled: false,
+      }),
+    ).rejects.toThrow('403');
+    await loginOrgApiConnections(context, 'admin');
+    await openApiAccess(page, data.orgs.second.pk);
+    await openConnection(page, data.seeded_connection);
+    await tab(page, 'dm_delivery');
+    await expect(
+      page.getByTestId('api-connection-dm-delivery-enabled'),
+    ).toBeDisabled();
+  });
+
   test('admin creates a disabled connection, then issues a key shown once with only its grants @cicd', async ({
     page,
     context,

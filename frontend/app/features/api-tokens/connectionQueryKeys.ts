@@ -36,11 +36,13 @@ export const connectionKeys = {
     viewerPk: ViewerPk,
     connectionId: number,
     state: DeliveryState | null = null,
+    cursor: string | null = null,
   ) =>
     [
       ...connectionKeys.detail(orgId, viewerPk, connectionId),
       'dm-deliveries',
       state,
+      cursor,
     ] as const,
   deliveries: (
     orgId: number,

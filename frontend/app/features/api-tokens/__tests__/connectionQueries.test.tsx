@@ -141,7 +141,7 @@ describe('DM delivery queries', () => {
       expect.any(AbortSignal),
     );
     expect(
-      connectionKeys.dmDeliveries(ORG, 9, 12, 'paused').slice(0, -2),
+      connectionKeys.dmDeliveries(ORG, 9, 12, 'paused').slice(0, -3),
     ).toEqual(connectionKeys.detail(ORG, 9, 12));
   });
 

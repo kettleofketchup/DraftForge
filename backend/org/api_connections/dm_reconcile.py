@@ -76,5 +76,4 @@ def purge_dm_history(*, now: datetime, limit: int = 500) -> int:
             .values_list("pk", flat=True)[:limit]
         )
         OrgApiDmDelivery.objects.filter(pk__in=ids).delete()
-    remaining = limit - len(ids)
-    return len(ids) + purge_reconciled_outcomes(before=cutoff, limit=remaining)
+    return len(ids) + purge_reconciled_outcomes(before=cutoff, limit=limit)

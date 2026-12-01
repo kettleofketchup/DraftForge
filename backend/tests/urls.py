@@ -72,6 +72,7 @@ from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
 from .test_org_api_connections import (
     drive_org_api_connections,
+    emit_org_api_dm_outcome,
     login_org_api_connections,
     org_api_connections_state,
     reset_org_api_connections,
@@ -402,6 +403,11 @@ urlpatterns = [
         "org-api-connections/reset/",
         reset_org_api_connections,
         name="test-org-api-connections-reset",
+    ),
+    path(
+        "org-api-connections/dm-outcomes/",
+        emit_org_api_dm_outcome,
+        name="test-org-api-connections-dm-outcomes",
     ),
     path(
         "org-api-connections/drive/",

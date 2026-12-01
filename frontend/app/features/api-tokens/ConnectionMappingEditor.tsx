@@ -33,6 +33,12 @@ import {
 type Form = UseFormReturn<ConnectionForm>;
 type RowsName = 'push.query' | 'pull.query' | 'pull.body' | 'dm.query';
 
+function placeholdersFor(name: RowsName) {
+  return name === 'dm.query'
+    ? PLACEHOLDERS.filter((placeholder) => placeholder.value === '{{org.id}}')
+    : PLACEHOLDERS;
+}
+
 export interface TemplateFieldsEditorProps {
   form: Form;
   name: RowsName;
@@ -162,24 +168,26 @@ export function TemplateFieldsEditor({
             role="group"
             aria-label={`${legend} variables`}
           >
-            {PLACEHOLDERS.filter((p) => scopes.includes(p.scope)).map((p) => (
-              <SecondaryButton
-                key={p.value}
-                type="button"
-                size="sm"
-                className="min-h-11 sm:min-h-8"
-                onClick={() =>
-                  rows.append({
-                    key: p.field,
-                    kind: 'variable',
-                    value: p.value,
-                  })
-                }
-                data-testid={`${testId}-chip-${p.field}`}
-              >
-                {p.label}
-              </SecondaryButton>
-            ))}
+            {placeholdersFor(name)
+              .filter((p) => scopes.includes(p.scope))
+              .map((p) => (
+                <SecondaryButton
+                  key={p.value}
+                  type="button"
+                  size="sm"
+                  className="min-h-11 sm:min-h-8"
+                  onClick={() =>
+                    rows.append({
+                      key: p.field,
+                      kind: 'variable',
+                      value: p.value,
+                    })
+                  }
+                  data-testid={`${testId}-chip-${p.field}`}
+                >
+                  {p.label}
+                </SecondaryButton>
+              ))}
             <SecondaryButton
               type="button"
               size="sm"
@@ -236,7 +244,7 @@ function TemplateValueField({
               </FormControl>
               <BrandSelectContent>
                 {kind === 'variable'
-                  ? PLACEHOLDERS.map((p) => (
+                  ? placeholdersFor(name).map((p) => (
                       <BrandSelectItem key={p.value} value={p.value}>
                         {p.label}
                       </BrandSelectItem>

@@ -194,13 +194,23 @@ class DmOrchestrationTests(TestCase):
         DiscordDMOutcome.objects.exclude(dm__idempotency_key="paused").update(
             reconciled_at=old
         )
-        self.assertEqual(purge_dm_history(now=self.now, limit=2), 2)
-        self.assertEqual(purge_dm_history(now=self.now, limit=500), 5)
+        self.assertEqual(purge_dm_history(now=self.now, limit=2), 4)
+        self.assertEqual(purge_dm_history(now=self.now, limit=500), 3)
         self.assertEqual(
             set(OrgApiDmDelivery.objects.values_list("state", flat=True)),
             {"paused", "applied"},
         )
         self.assertEqual(DiscordDMOutcome.objects.count(), 1)
+
+    def test_cleanup_worker_schedules_batches_until_caught_up(self) -> None:
+        for deleted in (0, 499, 500, 1000, 1500):
+            with (
+                self.subTest(deleted=deleted),
+                patch.object(sync_client, "cleanup", return_value={"deleted": deleted}),
+                patch.object(tasks.org_api_sync_cleanup, "delay") as publish,
+            ):
+                self.assertEqual(tasks.org_api_sync_cleanup(), {"deleted": deleted})
+                self.assertEqual(publish.call_count, int(deleted >= 500))
 
     def test_burst_refill_cap_and_future_retry(self) -> None:
         for index in range(11):

@@ -140,6 +140,54 @@ when `operations` is left out. New connections start empty and off.
 Deployment promotion settings (`PROMOTION_SYNC_BINDINGS`, `PROMOTION_ADAPTOR_*`) keep
 working unchanged for every org that has not been adopted.
 
+### DM delivery upgrade
+
+Apply `org.0042_dm_ledger_delivery` and
+`discordbot.0022_dm_outcome_journal` with the normal backend migrations before
+running the updated backend and workers. Existing connections remain off for this
+direction; there is no migration-time replay or historical backfill. Unlock the
+organization's **DM ledger delivery** (`dm_delivery`) feature as a superuser, then
+have an org admin save the endpoint and enable the direction and master switch.
+The existing outbound credential and backend-only encryption key ring are reused;
+no new environment variable, inbound operation or dedicated worker is required.
+
+The existing sync sweep reconciles durable outcomes and claims DM outbox rows every
+60 seconds. Workers pass only IDs, fences and a bounded refill budget to
+`/api/internal/org-api-sync/dm-deliveries/{delivery_id}/step/`. Two outbound slots per
+org are shared with existing work; each initial DM claim may refill up to 50 attempts
+before yielding. Queue delay is additional. Reconciliation waits at least five
+seconds after an outcome is recorded and uses current configuration and membership.
+
+Daily cleanup starts a chain of bounded batches, with independent budgets of
+500 terminal DM outbox rows (`applied`, `superseded`, `canceled`) and 500 reconciled
+journal rows older than 30 days per request. Workers schedule another batch while
+at least one full batch may remain, so neither table starves behind the other.
+Unreconciled journal rows and pending, retrying or paused outbox rows are preserved.
+This does not purge the Discord DM ledger itself.
+
+Monitor the following events with `system="org"`, `subsystem="api_connections"`:
+
+| Event | Useful fields / action |
+|-------|------------------------|
+| `api_connection_dm_enqueue_failed` | `ledger_id`, `error_code`; reconciliation should recover the journal entry |
+| `api_connection_dm_enqueue_rejected` | `ledger_id`, `connection_id`, `reason`; check entitlement and authority |
+| `api_connection_dm_unverified` | `ledger_id`, `reason`; unresolved org or recipient is deliberately not forwarded |
+| `api_connection_dm_reconciled` | `marked`, `unreconciled`; alert on a growing count across sweeps |
+| `api_connection_dm_reconcile_failed` | `outcome_id`, `error_code`; investigate persistent failures |
+| `api_connection_dm_delivery` | `connection_id`, `delivery_id`, `ledger_id`, `state`, `reason`, `attempts`; watch paused counts |
+
+Recovery actions are recorded in the org audit log as `resume_dm_deliveries` or
+`rebind_dm_deliveries`, without message bodies or credentials. Use the admin-only
+DM delivery list's `counts.paused` and `paused_reasons` to distinguish an ACK mismatch
+from auth, origin or configuration problems. The adapter must return the matching
+UUID with `applied` or `unchanged`; a plain 200 is not an ACK. Contract and recovery
+examples are in [DM ledger delivery](../features/org-api-connections.md#dm-ledger-delivery).
+
+For rollback, disable `dm_delivery_enabled` (or the connection master switch) and
+leave these migrations applied. Do not reverse live journal/outbox migrations or
+delete history to stop delivery. Re-enabling is a new opt-in window; it does not
+replay the disabled period. Existing paused rows require deliberate recovery.
+
 ## Adopting legacy promotion sync
 
 An org whose promotion sync is configured in the deployment environment can move it to

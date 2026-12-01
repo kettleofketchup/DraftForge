@@ -172,6 +172,7 @@ export function useConnectionDmDeliveries(
   connectionId: number,
   state?: DeliveryState | null,
   enabled = true,
+  cursor: string | null = null,
 ): UseQueryResult<DmDeliveryList> {
   return useQuery({
     queryKey: connectionKeys.dmDeliveries(
@@ -179,9 +180,15 @@ export function useConnectionDmDeliveries(
       access.viewerPk,
       connectionId,
       state ?? null,
+      cursor,
     ),
     queryFn: ({ signal }) =>
-      getDmDeliveries(orgId, connectionId, state ? { state } : {}, signal),
+      getDmDeliveries(
+        orgId,
+        connectionId,
+        { ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) },
+        signal,
+      ),
     refetchInterval: 5000,
     enabled: enabled && canManageConnections(access),
   });

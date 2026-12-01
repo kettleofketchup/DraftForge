@@ -92,7 +92,15 @@ export function ConnectionDmDeliveryRecovery({
   connection,
   readOnly,
 }: ConnectionRecoveryPanelProps) {
-  const deliveries = useConnectionDmDeliveries(orgId, access, connection.id);
+  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const deliveries = useConnectionDmDeliveries(
+    orgId,
+    access,
+    connection.id,
+    null,
+    true,
+    cursors[cursors.length - 1],
+  );
   const resume = useResumeDmDeliveries(orgId, access, connection.id);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -211,12 +219,38 @@ export function ConnectionDmDeliveryRecovery({
             </div>
           )}
           <DmDeliveryTable rows={deliveries.data?.rows ?? []} />
-          {deliveries.data?.next_cursor && (
-            <p className="text-xs text-muted-foreground">
-              Showing the latest 50 DM deliveries. Counts include all
-              deliveries.
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            Outstanding DM deliveries, oldest first. Counts include all
+            deliveries.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <SecondaryButton
+              type="button"
+              size="sm"
+              className="min-h-11 sm:min-h-8"
+              disabled={cursors.length === 1 || deliveries.isFetching}
+              onClick={() => setCursors((pages) => pages.slice(0, -1))}
+              data-testid="api-connection-dm-previous"
+            >
+              Previous
+            </SecondaryButton>
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              Page {cursors.length}
+            </span>
+            <SecondaryButton
+              type="button"
+              size="sm"
+              className="min-h-11 sm:min-h-8"
+              disabled={!deliveries.data?.next_cursor || deliveries.isFetching}
+              onClick={() => {
+                const next = deliveries.data?.next_cursor;
+                if (next) setCursors((pages) => [...pages, next]);
+              }}
+              data-testid="api-connection-dm-next"
+            >
+              Next
+            </SecondaryButton>
+          </div>
         </>
       ) : null}
       <ConfirmDialog

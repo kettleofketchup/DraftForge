@@ -117,6 +117,20 @@ describe('ConnectionDmDeliveryTab', () => {
     expect(on).toHaveAttribute('aria-checked', 'false');
     expect(on).toBeDisabled();
   });
+  it('offers only the Org ID variable in DM query chips and choices', () => {
+    setup();
+    expect(
+      screen.queryByTestId('api-connection-dm-query-chip-game_type'),
+    ).toBeNull();
+    fireEvent.click(screen.getByTestId('api-connection-dm-query-chip-org_id'));
+    Element.prototype.scrollIntoView ??= () => undefined;
+    fireEvent.keyDown(screen.getByTestId('api-connection-dm-query-value-0'), {
+      key: 'ArrowDown',
+    });
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['Org ID']);
+  });
   it('offers only a query credential slot for API-key-field authentication', () => {
     setup({ auth: 'api_key_field' });
     expect(

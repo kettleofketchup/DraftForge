@@ -120,6 +120,27 @@ class ConfigValidationTests(SimpleTestCase):
             "query",
         )
 
+    def test_dm_query_rejects_variables_unavailable_to_delivery(self) -> None:
+        for variable in (
+            "game_type",
+            "players.steam_account_ids",
+            "players.steam64_ids",
+            "players.discord_ids",
+            "player.steam_account_id",
+            "player.steam64",
+            "player.discord_id",
+            "page",
+            "cursor",
+            "page_size",
+        ):
+            with self.subTest(variable=variable):
+                self.assert_invalid(
+                    {"dm_delivery_config": {"query": {"value": "{{" + variable + "}}"}}}
+                )
+        query = {"org": "{{org.id}}", "literal": "adapter", "count": 1}
+        config = validate_connection_config({"dm_delivery_config": {"query": query}})
+        self.assertEqual(config.dm_delivery_config.query, query)
+
     def test_defaults_are_disabled_and_typed(self) -> None:
         config = validate_connection_config({})
         self.assertFalse(config.enabled)
