@@ -5,7 +5,8 @@ from typing import Any
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from discordbot.models_server_management import DiscordServerManagement
@@ -134,3 +135,17 @@ def management_state(org_id: int) -> str:
         .first()
     )
     return state or DiscordServerManagement.State.DISABLED
+
+
+def management_states(org_ids: Iterable[int]) -> dict[int, str]:
+    return dict(
+        Organization.objects.nocache()
+        .filter(pk__in=list(org_ids))
+        .annotate(
+            management_state=Coalesce(
+                "discord_management__state",
+                Value(DiscordServerManagement.State.DISABLED),
+            )
+        )
+        .values_list("pk", "management_state")
+    )

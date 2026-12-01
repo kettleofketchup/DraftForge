@@ -1,7 +1,9 @@
 from unittest import mock
 
 from django.core.cache import cache
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -215,3 +217,65 @@ class ManagementSyncTriggerTests(TestCase):
                 )
         self.assertEqual(response.status_code, 200, response.content)
         self._assert_enqueued(publish)
+
+
+class ManagementStatePayloadTests(TestCase):
+    def _list_queries(self, path: str) -> int:
+        with CaptureQueriesContext(connection) as queries:
+            response = APIClient().get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            sum("discordbot_discordservermanagement" in q["sql"] for q in queries), 1
+        )
+        self.assertTrue(
+            all(
+                row["discord_management_state"] == "disabled" for row in response.json()
+            )
+        )
+        return len(queries)
+
+    def _org(self, name: str) -> Organization:
+        org = Organization.objects.create(name=name)
+        DiscordServerManagement.objects.create(organization=org)
+        return org
+
+    def test_list_query_count_does_not_grow_with_managed_orgs(self) -> None:
+        self._org("State Org 1")
+        one = self._list_queries("/api/organizations/?page_case=one")
+        for i in range(2, 6):
+            self._org(f"State Org {i}")
+        many = self._list_queries("/api/organizations/?page_case=many")
+        self.assertEqual(many, one)
+
+    def test_detail_state_is_fresh_after_cached_payload(self) -> None:
+        org = self._org("Fresh State Org")
+        path = f"/api/organizations/{org.pk}/"
+        self.assertEqual(
+            APIClient().get(path).json()["discord_management_state"], "disabled"
+        )
+        DiscordServerManagement.objects.filter(organization=org).update(
+            state=DiscordServerManagement.State.ENABLED
+        )
+        self.assertEqual(
+            APIClient().get(path).json()["discord_management_state"], "enabled"
+        )
+
+    def test_list_state_is_fresh_and_missing_management_defaults_disabled(self) -> None:
+        org = self._org("Changing List State")
+        missing = Organization.objects.create(name="No Management State")
+        path = "/api/organizations/?page_case=fresh"
+        before = {
+            row["pk"]: row["discord_management_state"]
+            for row in APIClient().get(path).json()
+        }
+        self.assertEqual(before[org.pk], "disabled")
+        self.assertEqual(before[missing.pk], "disabled")
+        DiscordServerManagement.objects.filter(organization=org).update(
+            state=DiscordServerManagement.State.ENABLED
+        )
+        after = {
+            row["pk"]: row["discord_management_state"]
+            for row in APIClient().get(path).json()
+        }
+        self.assertEqual(after[org.pk], "enabled")
+        self.assertEqual(after[missing.pk], "disabled")

@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
 from app.models import CustomUser
-from discordbot.server_management.hooks import management_state
+from discordbot.server_management.hooks import management_state, management_states
 from league.models import League
 from org.features import FeatureKey, active_features
 from org.membership import member_access
@@ -143,7 +143,10 @@ class OrganizationView(viewsets.ModelViewSet):
             return serializer.data
 
         data = get_data()
-        return Response(data)
+        states = management_states([row["pk"] for row in data])
+        return Response(
+            [{**row, "discord_management_state": states[row["pk"]]} for row in data]
+        )
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs.get("pk")
