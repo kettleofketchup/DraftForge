@@ -59,6 +59,8 @@ export default defineConfig({
     allowedHosts: [
       'localhost',
       'dota.kettle.sh',
+      'df.events',
+      'draftforge.events',
       'nginx',
       ...(process.env.VITE_EXTRA_ALLOWED_HOSTS ?? '')
         .split(',')
