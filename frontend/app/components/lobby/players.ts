@@ -5,7 +5,7 @@ import type { LobbyPlayer } from './schemas';
 
 // dota_lobby's player statuses, plus '' for a player the lobby has not
 // reported on yet (no lobby, or the roster changed since). Keys are spelled
-// out so i18next-parser can extract them.
+// out so i18next-cli can extract them.
 export const PLAYER_STATUSES = [
   '',
   'pending',

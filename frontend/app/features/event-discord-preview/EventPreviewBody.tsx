@@ -17,9 +17,9 @@ import type {
   PreviewDestination,
 } from './schemas';
 
-type T = TFunction<'discordPreview'>;
-
-function gateText(t: T): Record<GateCode, () => string> {
+function gateText(
+  t: TFunction<'discordPreview'>,
+): Record<GateCode, () => string> {
   return {
     toggle_off: () => t('gate.toggle_off'),
     no_channel: () => t('gate.no_channel'),
@@ -49,7 +49,7 @@ function formatIsoDate(iso: string | undefined, lang: string): string {
 }
 
 function noteText(
-  t: T,
+  t: TFunction<'discordPreview'>,
   lang: string,
 ): Record<NoteCode, (args: Record<string, string>) => string> {
   return {
@@ -80,7 +80,7 @@ function noteText(
   };
 }
 
-function missingText(t: T, field: string): string {
+function missingText(t: TFunction<'discordPreview'>, field: string): string {
   switch (field) {
     case 'name':
       return t('missing.name');
@@ -94,7 +94,7 @@ function missingText(t: T, field: string): string {
 }
 
 function channelLabel(
-  t: T,
+  t: TFunction<'discordPreview'>,
   id: string | null,
   resolve: DiscordResolver,
 ): string {
