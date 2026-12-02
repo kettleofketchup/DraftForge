@@ -280,6 +280,64 @@ class PlanOverwritesTests(SimpleTestCase):
         self.assertEqual(cut[0]["bits"], bits("MOVE_MEMBERS"))
         self.assertEqual(cut[0]["role_id"], STAFF_ROLE)
 
+    def test_new_or_moved_private_child_not_managed(self) -> None:
+        channels = self.channels(
+            channel(PRIVATE, overwrites=[ow(GUILD, deny=bits("VIEW_CHANNEL"))]),
+            channel(OUTSIDE),
+        )
+        writes, _ = plan_overwrites(
+            bot_ctx(is_admin=True), [plan()], channels, ROLE_BITS
+        )
+        targets = {w.channel_id for w in writes}
+        self.assertNotIn(PRIVATE, targets)
+        self.assertIn(OUTSIDE, targets)
+        self.assertNotIn(PRIVATE, managed_target_ids([plan()], list(channels.values())))
+
+    def test_public_child_becoming_private_or_moving_in_stays_unapproved(self) -> None:
+        child = channel(PRIVATE, parent=OTHER_CATEGORY)
+        channels = self.channels(child)
+        self.assertNotIn(PRIVATE, managed_target_ids([plan()], list(channels.values())))
+        child["parent_id"] = CATEGORY
+        child["permission_overwrites"] = [ow(GUILD, deny=bits("VIEW_CHANNEL"))]
+        self.assertNotIn(PRIVATE, managed_target_ids([plan()], list(channels.values())))
+        child["permission_overwrites"] = []
+        self.assertIn(PRIVATE, managed_target_ids([plan()], list(channels.values())))
+        child["permission_overwrites"] = [ow(GUILD, deny=bits("VIEW_CHANNEL"))]
+        self.assertNotIn(PRIVATE, managed_target_ids([plan()], list(channels.values())))
+
+    def test_unapproved_private_child_gets_stale_role_overwrites_removed(self) -> None:
+        channels = self.channels(
+            channel(
+                PRIVATE,
+                overwrites=[
+                    ow(GUILD, deny=bits("VIEW_CHANNEL")),
+                    ow(ADMIN_ROLE, allow=bits("VIEW_CHANNEL")),
+                ],
+            )
+        )
+        managed = managed_target_ids([plan()], list(channels.values()))
+        strays = plan_stray_overwrites(
+            list(channels.values()), managed, set(), {ADMIN_ROLE}
+        )
+        self.assertIn((PRIVATE, ADMIN_ROLE), strays)
+
+    def test_explicit_private_child_approval_allows_target(self) -> None:
+        channels = self.channels(
+            channel(PRIVATE, overwrites=[ow(GUILD, deny=bits("VIEW_CHANNEL"))])
+        )
+        approved = CategoryPlan(
+            CATEGORY,
+            "active",
+            DEFAULT_ADMIN_ALLOW,
+            frozenset(),
+            None,
+            approved_private_channel_ids=frozenset({PRIVATE}),
+        )
+        writes, _ = plan_overwrites(
+            bot_ctx(is_admin=True), [approved], channels, ROLE_BITS
+        )
+        self.assertIn(PRIVATE, {w.channel_id for w in writes})
+
     def test_excluded_children_never_targets(self) -> None:
         channels = self.channels(channel(PRIVATE))
         writes, _ = plan_overwrites(

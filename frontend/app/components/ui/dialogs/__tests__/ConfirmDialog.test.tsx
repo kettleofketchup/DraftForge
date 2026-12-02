@@ -2,10 +2,30 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type { ConfirmButtonProps } from '~/components/ui/buttons/ConfirmButton';
 import { Input } from '~/components/ui/input';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { DeleteDialog } from '../DeleteDialog';
+
+const h = vi.hoisted(() => ({ caught: vi.fn() }));
+
+vi.mock('~/components/ui/buttons', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('~/components/ui/buttons')>();
+  return {
+    ...actual,
+    ConfirmButton: (props: ConfirmButtonProps) => (
+      <actual.ConfirmButton
+        {...props}
+        onClick={(event) => {
+          // Observe rejected async handlers without leaking an unhandled rejection.
+          Promise.resolve(props.onClick?.(event)).catch(h.caught);
+        }}
+      />
+    ),
+  };
+});
 
 // NOTE: This file uses @testing-library/react instead of the project's
 // usual react-dom/server + renderToStaticMarkup convention (see
@@ -84,6 +104,62 @@ describe('ConfirmDialog additive props', () => {
       { wrapper: Wrapper },
     );
     expect(screen.getByTestId('cd-confirm')).toBeDisabled();
+  });
+});
+
+describe('ConfirmDialog closing after confirm', () => {
+  it.each([
+    ['resolves', () => undefined],
+    [
+      'rejects',
+      () => {
+        throw new Error('refused');
+      },
+    ],
+  ])('closes by default when onConfirm %s', async (_label, impl) => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onConfirm = vi.fn(async () => impl());
+    h.caught.mockClear();
+    render(
+      <ConfirmDialog
+        open
+        title="t"
+        description="d"
+        onConfirm={onConfirm}
+        onOpenChange={onOpenChange}
+        confirmTestId="confirm"
+      />,
+      { wrapper: Wrapper },
+    );
+    await user.click(screen.getByTestId('confirm'));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(h.caught).toHaveBeenCalledTimes(_label === 'rejects' ? 1 : 0);
+  });
+
+  it('leaves closing to the caller when closeOnConfirm is false', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="t"
+        description="d"
+        onConfirm={onConfirm}
+        onOpenChange={onOpenChange}
+        closeOnConfirm={false}
+        confirmTestId="confirm"
+        cancelTestId="cancel"
+      />,
+      { wrapper: Wrapper },
+    );
+    await user.click(screen.getByTestId('confirm'));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('cancel'));
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 });
 

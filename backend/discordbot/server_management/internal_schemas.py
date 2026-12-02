@@ -38,6 +38,7 @@ class PlanCategory(_Response):
     state: Literal["active", "removing"]
     authorized_mask: int
     excluded_channel_ids: list[str] = Field(default_factory=list)
+    approved_private_channel_ids: list[str] = Field(default_factory=list)
     lobby_channel_id: str | None = None
 
 

@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from .activity import activity_session
 from .activity_config import activity_config
@@ -21,6 +21,10 @@ from .services.users import (
 from .views import discord_interactions
 
 urlpatterns = [
+    path(
+        "organizations/<int:pk>/server-management/",
+        include("discordbot.server_management.urls"),
+    ),
     path(
         "organizations/<int:pk>/permission-checks/",
         organization_permission_checks,

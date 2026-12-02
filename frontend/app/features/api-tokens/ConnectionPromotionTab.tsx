@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -50,7 +50,51 @@ export interface ConnectionPromotionTabProps {
   orgId: number;
   access: OrgFeatureAccess;
   onRunStarted?: (runId: string) => void;
-  onBindingsDirtyChange?: (dirty: boolean) => void;
+  bindingDraft: BindingDraft | null;
+  onBindingDraftChange: (draft: BindingDraft | null) => void;
+}
+
+/** Unsaved promotion binding edits and the server state they were edited from. */
+export interface BindingDraft {
+  base: PromotionEventBinding[];
+  rows: PromotionEventBinding[];
+  baseMode: PromotionCreditMode;
+  mode: PromotionCreditMode;
+  basePolicy: string;
+}
+
+function policyKey(stream: PromotionStream): string {
+  return JSON.stringify([
+    stream.credit_mode,
+    stream.credit_policy_revision,
+    stream.credit_mode_locked,
+  ]);
+}
+
+function sameBindings(
+  a: readonly PromotionEventBinding[],
+  b: readonly PromotionEventBinding[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (row, i) =>
+        row.event_id === b[i].event_id && row.occasion_id === b[i].occasion_id,
+    )
+  );
+}
+
+export function isBindingDraftDirty(draft: BindingDraft | null): boolean {
+  return (
+    draft !== null &&
+    (draft.mode !== draft.baseMode || !sameBindings(draft.rows, draft.base))
+  );
+}
+
+function sameOperations(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every((op) => right.has(op));
 }
 
 export function promotionPushLockedReason(
@@ -73,7 +117,8 @@ export function ConnectionPromotionTab({
   orgId,
   access,
   onRunStarted,
-  onBindingsDirtyChange,
+  bindingDraft,
+  onBindingDraftChange,
 }: ConnectionPromotionTabProps) {
   const stream = usePromotionStream(orgId, access, access.promotionEnabled);
   const test = useConnectionTestAction(orgId, access, saved, onRunStarted);
@@ -82,12 +127,16 @@ export function ConnectionPromotionTab({
     (op) => op.feature === 'promotion',
   );
   const savedOps = saved?.operations ?? [];
+  const draftOps = form.watch('operations');
+  const opsChanged = saved !== null && !sameOperations(draftOps, savedOps);
+  const keptDraft = isBindingDraftDirty(bindingDraft) ? bindingDraft : null;
 
   return (
     <div
       className="flex flex-col gap-6"
       data-testid="api-connection-promotion-tab"
     >
+      <h3 className="text-base font-semibold">Promotion push</h3>
       <DirectionSwitch
         form={form}
         name="promotion_push_enabled"
@@ -105,11 +154,19 @@ export function ConnectionPromotionTab({
           id="api-connection-promotion-grants"
           className="text-base font-semibold"
         >
-          Inbound promotion grants
+          Saved inbound grants
         </h3>
         <p className="text-xs text-muted-foreground">
-          Change grants on the Inbound key tab.
+          Change grants in Inbound access.
         </p>
+        {opsChanged && (
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid="api-connection-promotion-grants-unsaved"
+          >
+            Save to update this summary.
+          </p>
+        )}
         <ul
           className="flex flex-col gap-1 text-sm"
           data-testid="api-connection-promotion-grant-list"
@@ -143,9 +200,23 @@ export function ConnectionPromotionTab({
           Promotion stream
         </h3>
         {!access.promotionEnabled ? (
-          <p className="text-sm text-muted-foreground">
-            Promotion is locked for this organization.
-          </p>
+          <>
+            <p className="text-sm text-muted-foreground">
+              Promotion is locked for this organization.
+            </p>
+            {keptDraft && (
+              <div
+                className="flex flex-col gap-2"
+                data-testid="api-connection-binding-kept"
+              >
+                <p className="text-xs text-warning">
+                  Unsaved event bindings are kept until promotion is available
+                  again.
+                </p>
+                <BindingList events={keptDraft.rows} />
+              </div>
+            )}
+          </>
         ) : stream.isLoading ? (
           <div role="status">
             <span className="sr-only">Loading promotion stream</span>
@@ -176,7 +247,8 @@ export function ConnectionPromotionTab({
                 readOnly={readOnly}
                 orgId={orgId}
                 access={access}
-                onBindingsDirtyChange={onBindingsDirtyChange}
+                bindingDraft={bindingDraft}
+                onBindingDraftChange={onBindingDraftChange}
               />
             )}
           </>
@@ -226,14 +298,16 @@ function StreamStatus({
   readOnly,
   orgId,
   access,
-  onBindingsDirtyChange,
+  bindingDraft,
+  onBindingDraftChange,
 }: {
   stream: PromotionStream;
   saved: ApiConnection | null;
   readOnly: boolean;
   orgId: number;
   access: OrgFeatureAccess;
-  onBindingsDirtyChange?: (dirty: boolean) => void;
+  bindingDraft: BindingDraft | null;
+  onBindingDraftChange: (draft: BindingDraft | null) => void;
 }) {
   if (stream.source === 'deployment' && !stream.adopted) {
     return (
@@ -250,7 +324,7 @@ function StreamStatus({
           {TRANSPORT_LABELS[stream.transport]}
         </p>
         <CreditPolicySummary stream={stream} />
-        <BindingList stream={stream} />
+        <BindingList events={stream.events} />
       </div>
     );
   }
@@ -291,7 +365,8 @@ function StreamStatus({
           connectionId={saved.id}
           orgId={orgId}
           access={access}
-          onDirtyChange={onBindingsDirtyChange}
+          draft={bindingDraft}
+          onDraftChange={onBindingDraftChange}
         />
       ) : (
         <>
@@ -301,7 +376,7 @@ function StreamStatus({
             </p>
           )}
           <CreditPolicySummary stream={stream} />
-          <BindingList stream={stream} />
+          <BindingList events={stream.events} />
         </>
       )}
     </div>
@@ -333,8 +408,8 @@ function CreditPolicySummary({ stream }: { stream: PromotionStream }) {
   );
 }
 
-function BindingList({ stream }: { stream: PromotionStream }) {
-  if (stream.events.length === 0) {
+function BindingList({ events }: { events: PromotionEventBinding[] }) {
+  if (events.length === 0) {
     return <p className="text-xs text-muted-foreground">No events bound.</p>;
   }
   return (
@@ -342,8 +417,8 @@ function BindingList({ stream }: { stream: PromotionStream }) {
       className="flex flex-col gap-1 text-xs"
       data-testid="api-connection-promotion-events"
     >
-      {stream.events.map((e) => (
-        <li key={e.event_id}>
+      {events.map((e, i) => (
+        <li key={i}>
           Event {e.event_id} → occasion {e.occasion_id}
         </li>
       ))}
@@ -359,64 +434,54 @@ function BindingEditor({
   configVersion,
   orgId,
   access,
-  onDirtyChange,
+  draft,
+  onDraftChange,
 }: {
   stream: PromotionStream;
   connectionId: number;
   configVersion: number;
   orgId: number;
   access: OrgFeatureAccess;
-  onDirtyChange?: (dirty: boolean) => void;
+  draft: BindingDraft | null;
+  onDraftChange: (draft: BindingDraft | null) => void;
 }) {
   const save = useSetPromotionBinding(orgId, access);
-  const [rows, setRows] = useState<PromotionEventBinding[]>(() =>
-    stream.events.map(({ event_id, occasion_id }) => ({
-      event_id,
-      occasion_id,
-    })),
-  );
-  const [mode, setMode] = useState<PromotionCreditMode>(stream.credit_mode);
+  const serverRows = stream.events.map(({ event_id, occasion_id }) => ({
+    event_id,
+    occasion_id,
+  }));
+  const serverPolicy = policyKey(stream);
+  const rows = draft?.rows ?? serverRows;
+  const mode = draft?.mode ?? stream.credit_mode;
+  const stale =
+    draft !== null &&
+    (draft.basePolicy !== serverPolicy ||
+      !sameBindings(draft.base, serverRows));
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [savedVersion, setSavedVersion] = useState(configVersion);
-  const identity = JSON.stringify([
-    configVersion,
-    stream.source,
-    stream.connection_id,
-    stream.adopted,
-    stream.guild_id,
-    stream.credit_mode,
-    stream.credit_policy_revision,
-    stream.credit_mode_locked,
-    stream.events,
-  ]);
-  // Reset unsaved edits when the saved policy or bindings change, not on unrelated refetches.
-  const [seen, setSeen] = useState(identity);
-  if (seen !== identity) {
-    setSeen(identity);
-    setRows(
-      stream.events.map(({ event_id, occasion_id }) => ({
-        event_id,
-        occasion_id,
-      })),
-    );
-    setMode(stream.credit_mode);
-    setError(null);
-    if (configVersion !== savedVersion) setSuccess(false);
+  if (savedVersion !== configVersion) {
     setSavedVersion(configVersion);
+    setSuccess(false);
+    setError(null);
   }
-  const dirty =
-    mode !== stream.credit_mode ||
-    rows.length !== stream.events.length ||
-    rows.some(
-      (row, i) =>
-        row.event_id !== stream.events[i].event_id ||
-        row.occasion_id !== stream.events[i].occasion_id,
-    );
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
-  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  const edit = (patch: {
+    rows?: PromotionEventBinding[];
+    mode?: PromotionCreditMode;
+  }): void => {
+    setSuccess(false);
+    const next: BindingDraft = {
+      base: draft?.base ?? serverRows,
+      baseMode: draft?.baseMode ?? stream.credit_mode,
+      basePolicy: draft?.basePolicy ?? serverPolicy,
+      rows: patch.rows ?? rows,
+      mode: patch.mode ?? mode,
+    };
+    onDraftChange(isBindingDraftDirty(next) ? next : null);
+  };
+  const setRows = (
+    change: (current: PromotionEventBinding[]) => PromotionEventBinding[],
+  ): void => edit({ rows: change(rows) });
   const valid = rows.every(
     (r) => DIGITS.test(r.event_id.trim()) && DIGITS.test(r.occasion_id.trim()),
   );
@@ -424,14 +489,13 @@ function BindingEditor({
     index: number,
     patch: Partial<PromotionEventBinding>,
   ): void => {
-    setSuccess(false);
     setRows((current) =>
       current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     );
   };
 
   const submit = async (): Promise<void> => {
-    if (!valid || save.isPending) return;
+    if (!valid || stale || save.isPending) return;
     setError(null);
     setSuccess(false);
     try {
@@ -443,6 +507,7 @@ function BindingEditor({
           occasion_id: r.occasion_id.trim(),
         })),
       });
+      onDraftChange(null);
       setSuccess(true);
       toast.success('Promotion binding saved');
     } catch (err) {
@@ -479,8 +544,7 @@ function BindingEditor({
           aria-label="Contribution credit"
           aria-describedby="api-connection-credit-help"
           onValueChange={(value) => {
-            setMode(value as PromotionCreditMode);
-            setSuccess(false);
+            edit({ mode: value as PromotionCreditMode });
           }}
         >
           {(['event', 'organization'] as const).map((value) => (
@@ -531,6 +595,45 @@ function BindingEditor({
         imported contacts cannot change. Outbound event receipt creation still
         requires a real mapped event.
       </p>
+      {stale && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-md border border-warning/40 p-3 text-sm sm:flex-row sm:items-center"
+          data-testid="api-connection-binding-conflict"
+        >
+          <span className="flex-1">
+            Someone else changed the event bindings or contribution credit. Load
+            the latest binding, or keep your edits and review them before saving
+            over theirs.
+          </span>
+          <SecondaryButton
+            type="button"
+            size="sm"
+            onClick={() => {
+              const kept: BindingDraft = {
+                base: serverRows,
+                baseMode: stream.credit_mode,
+                basePolicy: serverPolicy,
+                rows,
+                mode:
+                  stream.credit_mode_locked !== false
+                    ? stream.credit_mode
+                    : mode,
+              };
+              onDraftChange(isBindingDraftDirty(kept) ? kept : null);
+            }}
+          >
+            Keep my rows
+          </SecondaryButton>
+          <SecondaryButton
+            type="button"
+            size="sm"
+            onClick={() => onDraftChange(null)}
+          >
+            Load latest bindings
+          </SecondaryButton>
+        </div>
+      )}
       <ul className="flex flex-col gap-2">
         {rows.map((row, index) => (
           <li
@@ -573,10 +676,7 @@ function BindingEditor({
               type="button"
               size="sm"
               color="red"
-              onClick={() => {
-                setSuccess(false);
-                setRows((c) => c.filter((_, i) => i !== index));
-              }}
+              onClick={() => setRows((c) => c.filter((_, i) => i !== index))}
               disabled={save.isPending}
               aria-label={`Remove binding ${index + 1}`}
             >
@@ -595,10 +695,9 @@ function BindingEditor({
           type="button"
           size="sm"
           disabled={save.isPending}
-          onClick={() => {
-            setSuccess(false);
-            setRows((c) => [...c, { event_id: '', occasion_id: '' }]);
-          }}
+          onClick={() =>
+            setRows((c) => [...c, { event_id: '', occasion_id: '' }])
+          }
           data-testid="api-connection-binding-add"
         >
           Add event
@@ -606,7 +705,7 @@ function BindingEditor({
         <SecondaryButton
           type="button"
           size="sm"
-          disabled={!valid || save.isPending}
+          disabled={!valid || stale || save.isPending}
           onClick={() => void submit()}
           data-testid="api-connection-binding-save"
         >

@@ -8,13 +8,18 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { useForm } from 'react-hook-form';
+import { useEffect, useState } from 'react';
+import { useForm, type UseFormReturn } from 'react-hook-form';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Form } from '~/components/ui/form';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { OrgFeatureAccess } from '~/features/org-features';
 import { makeOrgFeatureAccess } from '~/features/org-features/__tests__/makeOrgFeatureAccess';
-import { ConnectionPromotionTab } from '../ConnectionPromotionTab';
+import {
+  ConnectionPromotionTab,
+  isBindingDraftDirty,
+  type BindingDraft,
+} from '../ConnectionPromotionTab';
 import { getPromotionStream, setPromotionBinding } from '../connectionApi';
 import { connectionKeys } from '../connectionQueryKeys';
 import {
@@ -69,6 +74,10 @@ function setup(
     const form = useForm<ConnectionForm>({
       defaultValues: connectionFormValues(saved),
     });
+    const [draft, setDraft] = useState<BindingDraft | null>(null);
+    useEffect(() => {
+      onDirty(isBindingDraftDirty(draft));
+    }, [draft, onDirty]);
     return (
       <QueryClientProvider client={client}>
         <TooltipProvider>
@@ -81,7 +90,8 @@ function setup(
                 readOnly={options.readOnly ?? false}
                 orgId={ORG}
                 access={options.access ?? access}
-                onBindingsDirtyChange={onDirty}
+                bindingDraft={draft}
+                onBindingDraftChange={setDraft}
               />
             </form>
           </Form>
@@ -164,7 +174,7 @@ describe('contribution credit settings', () => {
     expect(screen.queryByText(/reconciliation succeeded/i)).toBeNull();
   });
 
-  it('retains dirty mode and rows on transport-only refetch, but resets on policy revision change', async () => {
+  it('retains dirty mode and rows on transport-only refetch, and flags a policy revision change before reloading', async () => {
     const { client, onDirty } = setup();
     fireEvent.click(organization());
     fireEvent.click(screen.getByRole('button', { name: 'Add event' }));
@@ -181,9 +191,16 @@ describe('contribution credit settings', () => {
     expect((screen.getByLabelText('Event ID') as HTMLInputElement).value).toBe(
       '5',
     );
+    expect(screen.queryByTestId('api-connection-binding-conflict')).toBeNull();
     await act(async () => {
       client.setQueryData(key, promotionStream({ credit_policy_revision: 2 }));
     });
+    expect(screen.getByTestId('api-connection-binding-conflict')).toBeTruthy();
+    expect(organization().getAttribute('aria-checked')).toBe('true');
+    expect(save().hasAttribute('disabled')).toBe(true);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load latest bindings' }),
+    );
     await waitFor(() =>
       expect(event().getAttribute('aria-checked')).toBe('true'),
     );
@@ -191,13 +208,11 @@ describe('contribution credit settings', () => {
     expect(onDirty).toHaveBeenLastCalledWith(false);
   });
 
-  it('resets an unsaved choice when the saved connection version changes', async () => {
+  it('keeps an unsaved choice when only the connection settings are saved', () => {
     const { rerender, Harness } = setup();
     fireEvent.click(organization());
     rerender(<Harness saved={apiConnection({ config_version: 2 })} />);
-    await waitFor(() =>
-      expect(event().getAttribute('aria-checked')).toBe('true'),
-    );
+    expect(organization().getAttribute('aria-checked')).toBe('true');
   });
 
   it('locks historical policy without disabling unrelated event mapping saves', async () => {
@@ -351,4 +366,84 @@ it('clears stale success when the saved connection version changes', async () =>
   await waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
   rerender(<Harness saved={apiConnection({ config_version: 2 })} />);
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+const grantsAccess = makeOrgFeatureAccess({
+  viewerPk: 9,
+  promotionEnabled: true,
+  mmrSyncEnabled: true,
+  canUseApiTokens: true,
+});
+
+describe('ConnectionPromotionTab', () => {
+  it('saved inbound grants note tracks unsaved operation changes', async () => {
+    vi.mocked(getPromotionStream).mockResolvedValue(
+      promotionStream({
+        source: 'none',
+        adopted: false,
+        connection_id: null,
+        guild_id: '42',
+        transport: 'none',
+      }),
+    );
+    const row = apiConnection({
+      operations: ['promotion:read', 'promotion:write'],
+    });
+    let form!: UseFormReturn<ConnectionForm>;
+    function Harness({ saved }: { saved: ApiConnection | null }) {
+      form = useForm<ConnectionForm>({
+        defaultValues: connectionFormValues(row),
+      });
+      return (
+        <Form {...form}>
+          <ConnectionPromotionTab
+            form={form}
+            saved={saved}
+            dirty={form.formState.isDirty}
+            readOnly={false}
+            orgId={7}
+            access={grantsAccess}
+            bindingDraft={null}
+            onBindingDraftChange={vi.fn()}
+          />
+        </Form>
+      );
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const view = (saved: ApiConnection | null) => (
+      <QueryClientProvider client={client}>
+        <Harness saved={saved} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(row));
+    expect(
+      screen.getByRole('heading', { name: 'Saved inbound grants' }),
+    ).toBeVisible();
+    expect(screen.queryByText('Save to update this summary.')).toBeNull();
+    act(() =>
+      form.setValue('operations', ['promotion:write', 'promotion:read']),
+    );
+    expect(screen.queryByText('Save to update this summary.')).toBeNull();
+    act(() =>
+      form.setValue('operations', ['promotion:read'], { shouldDirty: true }),
+    );
+    expect(screen.getByText('Save to update this summary.')).toBeVisible();
+    // The summary still describes the saved grants, not the unsaved selection.
+    expect(
+      screen.getByTestId('api-connection-promotion-grant-list'),
+    ).toHaveTextContent('Write contact receipts and promotion points: granted');
+    const saved = {
+      ...row,
+      operations: ['promotion:read'] as ApiConnection['operations'],
+    };
+    act(() => form.reset(connectionFormValues(saved)));
+    rerender(view(saved));
+    expect(screen.queryByText('Save to update this summary.')).toBeNull();
+    act(() => form.setValue('operations', []));
+    expect(screen.getByText('Save to update this summary.')).toBeVisible();
+    rerender(view(null));
+    expect(screen.queryByText('Save to update this summary.')).toBeNull();
+  });
 });

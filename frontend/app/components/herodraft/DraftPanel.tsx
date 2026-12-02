@@ -8,8 +8,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
-import { DisplayName } from '~/components/user/avatar';
 import { cn } from '~/lib/utils';
+import { draftTeamLabel } from './pinnedTeam';
 import { useHeroDraftPresentation } from './presentation';
 
 interface DraftPanelProps {
@@ -76,7 +76,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
             ].label.toUpperCase()}
           </h3>
           <p className="text-[9px] text-muted-foreground truncate">
-            {leftTeam?.captain ? DisplayName(leftTeam.captain) : ''}
+            {draftTeamLabel(leftTeam)}
           </p>
         </div>
         <div className="w-6 sm:w-8 md:w-10 lg:w-12 shrink-0" />{' '}
@@ -93,7 +93,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
             ].label.toUpperCase()}
           </h3>
           <p className="text-[9px] text-muted-foreground truncate">
-            {rightTeam?.captain ? DisplayName(rightTeam.captain) : ''}
+            {draftTeamLabel(rightTeam)}
           </p>
         </div>
       </div>

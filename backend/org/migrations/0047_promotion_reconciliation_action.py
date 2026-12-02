@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("org", "0045_org_promotion_credit_policy"),
+        ("org", "0046_org_promotion_credit_policy"),
     ]
 
     operations = [
@@ -71,6 +71,16 @@ class Migration(migrations.Migration):
                     ("discord_management_verified", "Verify Discord Server"),
                     ("discord_management_guild_switch", "Switch Discord Server"),
                     ("discord_sync_failed", "Discord Sync Failed"),
+                    ("discord_management_enable", "Enable Discord Server Management"),
+                    ("discord_management_disable", "Disable Discord Server Management"),
+                    ("discord_management_update", "Update Discord Server Management"),
+                    ("discord_role_create", "Create Discord Role"),
+                    ("discord_role_adopt", "Adopt Discord Role"),
+                    ("discord_role_replace", "Replace Discord Role"),
+                    ("discord_category_add", "Add Discord Category"),
+                    ("discord_category_remove", "Remove Discord Category"),
+                    ("discord_category_include", "Include Discord Channel"),
+                    ("discord_permissions_authorized", "Authorize Discord Permissions"),
                     ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
                 ],
                 max_length=50,
