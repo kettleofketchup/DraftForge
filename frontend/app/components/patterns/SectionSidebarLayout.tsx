@@ -765,7 +765,9 @@ export function useSectionSidebarLayout<V extends string>({
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="flex w-[85vw] max-w-xs flex-col gap-0 p-0 pt-12"
+        // Close without the exit slide: while it animates the drawer still
+        // owns focus and Escape, so keys meant for the dialog are swallowed.
+        className="flex w-[85vw] max-w-xs flex-col gap-0 p-0 pt-12 data-[state=closed]:animate-none!"
         onOpenAutoFocus={(e) => {
           if (!focusSearchOnOpen.current) return;
           focusSearchOnOpen.current = false;
