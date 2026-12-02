@@ -20,6 +20,7 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { cn } from '~/lib/utils';
 import { heroDraftSelectors, useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
+import { useHeroDraftPresentation } from './presentation';
 
 interface DraftTopBarProps {
   draft: HeroDraft;
@@ -65,7 +66,8 @@ function captainToUser(captain: {
 }
 
 export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
-  // Get current user and isMyTurn from stores
+  const { rosterDisplayLimit } = useHeroDraftPresentation();
+  const memberDisplayLimit = Math.max(0, rosterDisplayLimit - 1);
   const { currentUser } = useUserStore();
   const isMyTurn = useHeroDraftStore((state) =>
     heroDraftSelectors.isMyTurn(state, currentUser?.pk),
@@ -87,7 +89,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
   const currentRound =
     currentRoundIndex !== null ? draft.rounds[currentRoundIndex] : null;
 
-  // Only show picking indicator during drafting state
   const activeTeamId =
     draft.state === 'drafting'
       ? (tick?.active_team_id ?? currentRound?.draft_team ?? null)
@@ -128,7 +129,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     tick?.active_team_id != null &&
     teamB?.id === tick.active_team_id;
 
-  // Get current action type from round data
   const currentAction = currentRound?.action_type ?? 'pick';
 
   // Memoize progress counts to avoid filtering on every tick update
@@ -155,19 +155,18 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     () =>
       displayMembers(teamA)
         .filter((m) => m.pk !== teamACaptain?.pk)
-        .slice(0, 4),
-    [teamA, teamACaptain?.pk],
+        .slice(0, memberDisplayLimit),
+    [teamA, teamACaptain?.pk, memberDisplayLimit],
   );
 
   const teamBMembers = useMemo(
     () =>
       displayMembers(teamB)
         .filter((m) => m.pk !== teamBCaptain?.pk)
-        .slice(0, 4),
-    [teamB, teamBCaptain?.pk],
+        .slice(0, memberDisplayLimit),
+    [teamB, teamBCaptain?.pk, memberDisplayLimit],
   );
 
-  // Helper to render a player avatar with name underneath
   const renderPlayer = (
     player: NonNullable<DraftTeam['captain']>,
     isCaptain: boolean,
@@ -202,7 +201,6 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     </PlayerPopover>
   );
 
-  // Determine background color based on turn and action
   const getTopBarBackground = () => {
     if (!isMyTurn || draft.state !== 'drafting') {
       return 'bg-background';

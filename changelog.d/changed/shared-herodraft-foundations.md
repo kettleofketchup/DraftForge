@@ -1,0 +1,1 @@
+- Extract reusable hero-draft catalog, rules and chat-suggestion presentation while preserving existing Dota draft behavior.

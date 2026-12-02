@@ -11,7 +11,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 from app.models import CustomUser
 from common.game import GameType
 from events.models import Event
-from events.services import create_tournament_for_event
+from events.tournament_sync import create_tournament_for_event
 from league.models import League
 from org.models import Organization, OrgUser, OrgUserGameMmr
 from tournament.models import Team, TeamLog, TeamState, Tournament

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Mirrors backend/events/serializers.py SignupLedgerEntrySerializer.
+// Mirrors backend/events/signups/serializers.py SignupLedgerEntrySerializer.
 export const SIGNUP_LEDGER_ACTIONS = [
   'backfilled',
   'signed_up',

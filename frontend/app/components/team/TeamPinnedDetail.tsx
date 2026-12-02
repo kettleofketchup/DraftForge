@@ -137,7 +137,6 @@ export function TeamPinnedDetail({
           <div>
             <SecondaryButton
               size="sm"
-              className="min-h-11 sm:min-h-8"
               disabled={!currentTeam}
               onClick={() => currentTeam && onViewCurrent(currentTeam)}
               data-testid="pinned-view-current"

@@ -61,17 +61,12 @@ export function VoidReviewDialog({
           )}
         </div>
         <DialogFooter>
-          <CancelButton
-            className="min-h-11 sm:min-h-9"
-            onClick={() => onOpenChange(false)}
-            disabled={pending}
-          >
+          <CancelButton onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
           </CancelButton>
           <ConfirmButton
             variant="destructive"
             loadingText="Voiding..."
-            className="min-h-11 sm:min-h-9"
             data-testid="leadership-void-confirm"
             disabled={!parsed.success}
             loading={pending}

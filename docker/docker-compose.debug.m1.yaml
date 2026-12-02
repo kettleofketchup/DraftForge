@@ -11,6 +11,7 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules/
+      - frontend-build:/run/df
     restart: always
 
   backend:
@@ -43,6 +44,7 @@ services:
       - ./nginx/data/ssl/cert.crt:/etc/letsencrypt/live/dota.kettle.sh/fullchain.pem
       - ./nginx/data/ssl/cert.key:/etc/letsencrypt/live/dota.kettle.sh/privkey.pem
       - ./nginx/data/user_conf.d:/etc/nginx/user_conf.d
+      - frontend-build:/run/df:ro
     depends_on:
       - frontend
       - backend
@@ -85,3 +87,7 @@ services:
       - redis
       - backend
     restart: always
+
+volumes:
+  # frontend build id for nginx's SSR cache key (nginx/entrypoint.sh)
+  frontend-build:

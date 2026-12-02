@@ -1,4 +1,5 @@
 import {
+  Archive,
   ClipboardCheck,
   Crown,
   KeyRound,
@@ -15,6 +16,7 @@ import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 import { useApiAccessSection } from './ApiAccessSection';
 import { useConductSection } from './ConductSection';
 import { useLeadershipSection } from './LeadershipSection';
+import { useSignupRecordsRetentionSection } from './SignupRecordsRetentionSection';
 import { useStaffPlacementSection } from './StaffPlacementSection';
 
 export interface OrgSettingsSection {
@@ -59,6 +61,15 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     useVisible: useIsOrganizationAdmin,
   },
   {
+    id: 'signup-records',
+    label: 'Sign-up records',
+    icon: Archive,
+    keywords: ['retention', 'records', 'purge', 'rsvp', 'sign-up'],
+    group: 'Organization',
+    useSection: useSignupRecordsRetentionSection,
+    useVisible: useIsOrganizationAdmin,
+  },
+  {
     id: 'conduct',
     label: 'Conduct',
     icon: ClipboardCheck,
@@ -84,10 +95,15 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
   },
   {
     id: 'api-access',
-    label: 'API access',
+    label: 'API connections',
     icon: KeyRound,
     keywords: [
       'api',
+      'access',
+      'connection',
+      'key',
+      'pull',
+      'push',
       'token',
       'mmr',
       'sync',

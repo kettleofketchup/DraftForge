@@ -80,11 +80,13 @@ export function GameLineupHistory({
             <li key={revision.id}>
               <Button
                 variant="ghost"
+                size="content"
+                touch
                 onClick={() => onSelect(revision.id)}
                 aria-current={isSelected ? 'true' : undefined}
                 data-testid={`lineup-version-${revision.id}`}
                 className={cn(
-                  'h-auto w-full min-h-11 flex-col items-start gap-0.5 whitespace-normal border px-3 py-2 text-left font-normal',
+                  'w-full flex-col items-start gap-0.5 border px-3 text-left font-normal',
                   isSelected ? 'border-primary bg-primary/10' : 'border-border',
                 )}
               >

@@ -187,6 +187,7 @@ just prod::down          # Stop prod environment
 just helm::plugins            # Install the pinned helm-unittest plugin
 just helm::lint               # Lint the default and preview profiles
 just helm::template preview   # Render a profile (default or preview)
+just helm::validate           # kubeconform both renders (K8s + pinned CRD schemas); pre-commit hook
 just helm::test               # Unit tests, budget, render-safety, kubeconform, script tests
 
 # Database Migrations
@@ -374,12 +375,12 @@ just test::run 'python manage.py test app.tests -v 2'
 ### Test Stack Slots (one test stack per worktree)
 
 Each worktree gets its own test stack. The first `just test::up|upd|setup` in a
-worktree allocates a **slot** (0-9) and writes `docker/.env.slot`:
+worktree allocates a **slot** (0-11) and writes `docker/.env.slot`:
 
 | Slot | Compose project | URL |
 |------|-----------------|-----|
 | 0 | `df` | `https://localhost` (ports 80/443) |
-| N ≥ 1 | `df-sN` | `https://localhost:1N443` (HTTPS only) |
+| N ≥ 1 | `df-sN` | `https://localhost:<10443+N*1000>` (HTTPS only; 11443 ... 21443) |
 
 The dev stack is separate (project `df-dev`, one per machine).
 

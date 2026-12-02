@@ -106,9 +106,8 @@ class ClaimRepointTests(RepointFixture, TestCase):
         captained, _ = self.rounds_of(target.pk)
         claimer = self.new_account("rp_failing_claimer")
         with (
-            patch.object(
-                ClaimRequestViewSet,
-                "_merge_profile_records",
+            patch(
+                "org.profile_merge._merge_profile_records",
                 side_effect=RuntimeError("merge failed"),
             ),
             self.assertRaises(RuntimeError),

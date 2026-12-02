@@ -47,6 +47,16 @@ from tests.populate.steam import populate_bracket_games_for_tournament
 from tests.populate.tournaments import create_dynamic_tournament
 from tests.populate.utils import ensure_org_user
 
+# Match cards for this league must show both radiant and dire winners.
+COMPLETED_BRACKET_RADIANT_WINS: tuple[bool, ...] = (
+    True,
+    False,
+    True,
+    False,
+    True,
+    True,
+)
+
 
 def populate_auth_matrix_data(force=False):
     """Create the auth-matrix org, league, users, and bracket tournaments."""
@@ -147,7 +157,7 @@ def populate_auth_matrix_data(force=False):
     return org, league
 
 
-def _create_auth_matrix_tournaments(league, force=False):
+def _create_auth_matrix_tournaments(league: League, force: bool = False) -> None:
     """Spawn the three bracket tournaments under the Auth Matrix League.
 
     The no-bracket tournament gets nothing extra. The pending and
@@ -178,10 +188,15 @@ def _create_auth_matrix_tournaments(league, force=False):
             continue
         if config is AUTH_MATRIX_NO_BRACKET_CONFIG:
             continue
-        # Pending/completed get bracket Game rows + Match data.
+        # Pending gets bracket Game rows only; completed also gets Match data.
         populate_bracket_games_for_tournament(
             tournament,
             config,
             bracket_structure,
             steam_league_id=league.steam_league_id,
+            radiant_win_pattern=(
+                COMPLETED_BRACKET_RADIANT_WINS
+                if config is AUTH_MATRIX_COMPLETED_BRACKET_CONFIG
+                else None
+            ),
         )

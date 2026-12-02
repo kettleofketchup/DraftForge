@@ -22,7 +22,7 @@ export function displayMembers(
   team: DraftTeam | null | undefined,
 ): NonNullable<Captain>[] {
   if (!team) return [];
-  if (team.team_state_id == null) return team.members;
+  if (team.team_state_id == null) return team.members ?? [];
   return team.pinned_members ?? [];
 }
 

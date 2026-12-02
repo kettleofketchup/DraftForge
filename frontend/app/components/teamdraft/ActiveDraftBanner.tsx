@@ -61,7 +61,7 @@ export const ActiveDraftBanner: React.FC = () => {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-white hover:bg-white/10 h-7 px-2"
+                className="text-white hover:bg-white/10"
               >
                 Select <ChevronDown className="ml-1 h-4 w-4" />
               </Button>

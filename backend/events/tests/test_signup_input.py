@@ -11,8 +11,9 @@ from rest_framework.test import APIClient
 from app.models import CustomUser, GameType
 from events.models import Event, EventState
 from events.schemas import SignupInputPatch
-from events.services import apply_signup_input, resolve_or_create_org_user
+from events.signups.input import apply_signup_input
 from events.tests.base import EventTestCase
+from org.membership import resolve_or_create_org_user
 from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from user.models import PositionsModel
@@ -284,7 +285,7 @@ class ApplySignupInputTests(TestCase):
         # (not wrapped in transaction.on_commit). With the function patched, the
         # spy receives the call directly under the `with patch(...)` block — no
         # captureOnCommitCallbacks needed.
-        with mock_patch("events.services.invalidate_after_commit") as spy:
+        with mock_patch("events.signups.input.invalidate_after_commit") as spy:
             apply_signup_input(
                 org_user=self.org_user,
                 event=self.event,

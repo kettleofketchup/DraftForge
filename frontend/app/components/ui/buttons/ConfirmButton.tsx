@@ -59,6 +59,7 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       variant = 'default',
       depth = true,
       loadingText,
+      touch = true,
       ...props
     },
     ref,
@@ -93,8 +94,9 @@ const ConfirmButton = React.forwardRef<HTMLButtonElement, ConfirmButtonProps>(
     return (
       <Button
         ref={ref}
+        touch={touch}
         disabled={disabled || loading}
-        className={cn('min-h-11', variantStyles[variant], className)}
+        className={cn(variantStyles[variant], className)}
         {...props}
       >
         {inner}

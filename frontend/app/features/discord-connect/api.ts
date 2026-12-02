@@ -4,6 +4,7 @@ import {
   DiscordInstallLinkSchema,
   type DiscordBotStatus,
   type DiscordInstallLink,
+  type InstallTier,
 } from './schemas';
 
 export async function getDiscordBotStatus(
@@ -15,9 +16,11 @@ export async function getDiscordBotStatus(
 
 export async function getDiscordInstallLink(
   orgId: number,
+  tier: InstallTier = 'base',
 ): Promise<DiscordInstallLink> {
   const response = await api.get(
     `/discord/organizations/${orgId}/install-link/`,
+    tier === 'base' ? undefined : { params: { tier } },
   );
   return DiscordInstallLinkSchema.parse(response.data);
 }

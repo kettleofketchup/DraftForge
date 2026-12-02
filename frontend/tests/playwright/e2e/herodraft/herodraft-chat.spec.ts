@@ -46,6 +46,9 @@ interface ChatFrame {
 }
 
 const AVAILABLE_HERO = 1;
+const AVAILABLE_HERO_NAME = 'Anti-Mage';
+const AVAILABLE_HERO_ICON =
+  'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/icons/antimage.png?';
 const DESKTOP = { width: 1440, height: 900 };
 const BANNED_HERO = 2;
 
@@ -410,13 +413,16 @@ test.describe('@cicd HeroDraft chat', () => {
 
   test('right-click suggestion stays on the team', async ({ browser }) => {
     test.setTimeout(120000);
-    await setUp(browser);
+    await setUp(browser, DESKTOP);
 
     await rightClickHero(memberA.page, AVAILABLE_HERO);
     const menu = memberA.page.getByTestId('herodraft-hero-suggest-menu');
     await expect(menu).toBeVisible();
     await memberA.page.getByTestId('herodraft-hero-suggest-ban').click();
     await expect(menu).toBeHidden();
+    const preview = memberA.page.getByTestId('herodraft-chat-preview-line');
+    await expect(preview).toContainText(AVAILABLE_HERO_NAME);
+    await expect(preview).toContainText('BAN');
 
     await openChatPanel(captainA.page);
     const suggestion = captainA.page.locator(
@@ -426,6 +432,32 @@ test.describe('@cicd HeroDraft chat', () => {
     await expect(
       suggestion.locator('[data-testid^="herodraft-chat-suggestion-"]'),
     ).toContainText('BAN');
+    await expect(suggestion).toContainText(AVAILABLE_HERO_NAME);
+    await expect(
+      suggestionChip(captainA.page, AVAILABLE_HERO, 'ban').locator('img'),
+    ).toHaveAttribute('src', AVAILABLE_HERO_ICON);
+    await expect(
+      suggesters(captainA.page, AVAILABLE_HERO, 'ban'),
+    ).toHaveAttribute('data-count', '1');
+
+    await rightClickHero(memberA.page, AVAILABLE_HERO);
+    await memberA.page.getByTestId('herodraft-hero-unsuggest-ban').click();
+    await expect(menu).toBeHidden();
+    const withdrawal = captainA.page.locator(
+      `[data-testid^="herodraft-chat-message-"][data-kind="unsuggest_ban"][data-hero-id="${AVAILABLE_HERO}"]`,
+    );
+    await expect(withdrawal).toContainText('removed');
+    await expect(withdrawal).toContainText('BAN');
+    await expect(withdrawal.locator('.line-through')).toHaveText(
+      AVAILABLE_HERO_NAME,
+    );
+    for (const actor of [captainA, memberA]) {
+      await expect(suggesters(actor.page, AVAILABLE_HERO, 'ban')).toHaveCount(
+        0,
+      );
+    }
+    await expect(preview.filter({ hasText: 'removed' })).toHaveCount(0);
+    await expect(preview).toHaveCount(0, { timeout: 10000 });
 
     await allChatBarrier(memberA, [captainB, spectator]);
     for (const outsider of [captainB, spectator]) {
@@ -437,6 +469,7 @@ test.describe('@cicd HeroDraft chat', () => {
       ).toHaveCount(0);
       expectNoSuggestionFrames(outsider);
       expectNoFrameContains(outsider, 'suggest_');
+      expectNoFrameContains(outsider, 'unsuggest_');
     }
   });
 
@@ -857,6 +890,12 @@ test.describe('@cicd HeroDraft chat', () => {
     await expect(page.getByTestId('herodraft-confirm-title')).toHaveText(
       'Ban this hero?',
     );
+    const confirmedHero = page.getByTestId('herodraft-confirm-hero');
+    await expect(confirmedHero).toHaveText(AVAILABLE_HERO_NAME);
+    await expect(confirmedHero.locator('img')).toHaveAttribute(
+      'src',
+      AVAILABLE_HERO_ICON,
+    );
     await firstCaptain.draftPage.confirmHeroSelection();
     await expect(dialog).toBeHidden();
     await firstCaptain.draftPage.assertRoundCompleted(1);
@@ -878,6 +917,17 @@ test.describe('@cicd HeroDraft chat', () => {
     await firstCaptain.draftPage.assertRoundActive(2);
     await firstCaptain.draftPage.assertHeroAvailable(OTHER_HERO);
     await expect(page.getByTestId('herodraft-chat-panel')).toBeVisible();
+
+    await page.getByTestId('herodraft-history-btn').click();
+    const history = page
+      .getByRole('dialog')
+      .filter({ hasText: 'Draft History' });
+    await expect(history).toBeVisible();
+    await expect(history).toContainText(`Ban 1: ${AVAILABLE_HERO_NAME}`);
+    await expect(history.locator('img')).toHaveAttribute(
+      'src',
+      AVAILABLE_HERO_ICON,
+    );
   });
 
   test('chat suggestion only selects the hero for viewers not on turn', async ({

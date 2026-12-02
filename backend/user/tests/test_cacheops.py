@@ -101,7 +101,7 @@ SCAN_TARGETS = [
     REPO_ROOT / "backend" / "tournament" / "views" / "game.py",
     REPO_ROOT / "backend" / "draft" / "views" / "team_setup.py",
     REPO_ROOT / "backend" / "draft" / "views" / "team_api.py",
-    REPO_ROOT / "backend" / "events" / "views.py",
+    REPO_ROOT / "backend" / "events" / "views" / "__init__.py",
     REPO_ROOT / "backend" / "league" / "views.py",
     REPO_ROOT / "backend" / "org" / "views_organization.py",
 ]

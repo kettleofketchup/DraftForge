@@ -26,6 +26,7 @@ from tests.data.tournaments import (
     BRACKET_UNSET_WINNER_TOURNAMENT,
     PLACEMENT_REOPEN_CONFLICT_TOURNAMENT,
 )
+from tests.helpers.dates import aware_midnight
 from tournament.models import Game, Team, Tournament
 from tournament.services.bracket_placement import (
     apply_bracket_placements,
@@ -133,7 +134,7 @@ def populate_bracket_linking_scenario(force: bool = False) -> Tournament | None:
     # Create tournament with DTX league
     tournament = Tournament.objects.create(
         name=TOURNAMENT_NAME,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=dtx_league,
@@ -368,7 +369,7 @@ def populate_bracket_linking_scenario(force: bool = False) -> Tournament | None:
     return tournament
 
 
-def populate_bracket_unset_winner_tournament(force=False):
+def populate_bracket_unset_winner_tournament(force: bool = False) -> Tournament | None:
     """
     Create dedicated tournament for bracket unset winner E2E test.
 
@@ -412,7 +413,7 @@ def populate_bracket_unset_winner_tournament(force=False):
     # Create tournament using config data
     tournament = Tournament.objects.create(
         name=tournament_config.name,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state=tournament_config.state,
         tournament_type=tournament_config.tournament_type,
         league=dtx_league,
@@ -553,7 +554,7 @@ def _create_placement_tournament(
 
     tournament = Tournament.objects.create(
         name=config.name,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state=config.state,
         tournament_type=config.tournament_type,
         league=league,

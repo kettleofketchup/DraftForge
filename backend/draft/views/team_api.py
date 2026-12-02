@@ -1,4 +1,4 @@
-"""Team draft REST viewsets and create views (routers stay in backend/urls.py)."""
+"""Team draft REST viewsets and create views (routers stay in backend/urls/__init__.py)."""
 
 from __future__ import annotations
 

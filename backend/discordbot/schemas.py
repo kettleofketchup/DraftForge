@@ -53,7 +53,7 @@ class SyncDiscordStateSchema(BaseModel):
 
 
 class MessageLogSchema(BaseModel):
-    """Validates: search_message_logs() (app/views/internal.py)"""
+    """Validates: search_message_logs() (discordbot/internal_message_log_views.py)"""
 
     id: int
     channel_id: str = ""

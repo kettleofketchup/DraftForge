@@ -11,6 +11,7 @@ from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
     REAPER_SERVICE,
     REAPER_TIMER,
+    SLOT_COUNT,
     SLOT_FILE_REL,
     SlotError,
     done_stale_after_s,
@@ -110,6 +111,25 @@ def test_idle_stack_is_downed_with_scoped_project(
     fake_host.container_active["df-s3"] = NOW - 13 * H
     assert _sweep(fake_host, me) == [3]
     assert fake_host.compose_calls == [DOWN_S3]
+
+
+@pytest.mark.parametrize("n", [10, 11])
+@pytest.mark.parametrize("active", [False, True])
+def test_two_digit_slot_sweep_respects_activity(
+    fake_host: FakeHost, make_worktree: MakeWt, n: int, active: bool
+) -> None:
+    me, other = make_worktree("me"), make_worktree("other")
+    reserve(_reg(fake_host), n, other, "t", int(NOW - 13 * H))
+    project = f"df-s{n}"
+    fake_host.projects[project] = [owner(project=project, wd=other)]
+    fake_host.container_active[project] = NOW - (H if active else 13 * H)
+    assert _sweep(fake_host, me) == ([] if active else [n])
+    assert (_reg(fake_host) / f"slot-{n}").exists() is active
+    assert fake_host.compose_calls == (
+        []
+        if active
+        else [["docker", "compose", "-p", project, "down", "-v", "--remove-orphans"]]
+    )
 
 
 def test_recently_started_container_protects_slot(
@@ -246,7 +266,7 @@ def test_ensure_reaps_stale_slot_before_allocating(
     fake_host: FakeHost, make_worktree: MakeWt, capsys: pytest.CaptureFixture[str]
 ) -> None:
     me = make_worktree("me")
-    for n in range(10):
+    for n in range(SLOT_COUNT):
         age = 13 * H if n == 6 else H
         reserve(_reg(fake_host), n, make_worktree(f"o{n}"), "t", int(NOW - age))
     env = ensure_slot(me, fake_host)

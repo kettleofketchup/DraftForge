@@ -140,7 +140,7 @@ The Zod binding is generated from `backend/app/steam_verification_schemas.py` wi
 
 **Open signups:** a tournament's signups are open when one of its source events
 (`Event.tournament`) is in state `signups_open` with `allow_user_signups` on. That is
-the self-serve admission rule in `events/admission.py`, the same one the signup
+the self-serve admission rule in `events/signups/admission.py`, the same one the signup
 endpoint, `process_rsvp`, `create_tentative_signup` and a member's own
 `signups/<id>/reinstate/` apply; `signups_open_at` and
 `signup_deadline_hours` do not change it. With `allow_user_signups` off, members get a
@@ -933,21 +933,77 @@ Guide and error codes: [MMR update requests](../features/mmr-update-requests.md#
 
 ## Organization Settings
 
-Guide: [Organization Settings](../features/organization-settings.md).
+Guide: [Organization Settings](../features/organization-settings.md). Sign-up records: [Signup Ledger: Records API](../features/events/signup-ledger.md#records-api).
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| GET | `/api/organizations/{id}/settings/` | `{organization, staff_override_policy, staff_override_warning_codes, available_warning_codes: [{code, label}], updated_at}`. Creates the row with defaults on first read. | Org admin |
-| PATCH | `/api/organizations/{id}/settings/` | Partial body with `staff_override_policy` (`silent` \| `confirm` \| `block`) and/or `staff_override_warning_codes` (list of codes; duplicates removed, stored in canonical order, empty list allowed). Logs an `OrgLog` `update` entry when something changed. Returns the row. | Org admin |
+| GET | `/api/organizations/{id}/settings/` | `{organization, staff_override_policy, staff_override_warning_codes, available_warning_codes: [{code, label}], signup_record_retention_days, signup_record_min_retention_days, updated_at}`. Creates the row with defaults on first read. | Org admin |
+| PATCH | `/api/organizations/{id}/settings/` | Partial body with `staff_override_policy` (`silent` \| `confirm` \| `block`), `staff_override_warning_codes` (list of codes; duplicates removed, stored in canonical order, empty list allowed) and/or `signup_record_retention_days` (`null` to keep forever, or whole days from `signup_record_min_retention_days` to 36500). Logs an `OrgLog` `update` entry when something changed. Returns the row. | Org admin |
+| GET | `/api/organizations/{id}/signup-records/` | One sign-up record per event and member, `{organization, count, results}`. Filters `since`, `until`, `series`, `event`, `user`; `format=csv` downloads the CSV. 400 `too_many_records` above `SIGNUP_RECORDS_MAX_ROWS`. Session login only, 10 requests a minute. | Org staff |
+| GET | `/api/organizations/{id}/signup-ledger/` | Raw ledger entries, oldest first, in the cursor envelope (`cursor`, `page_size`) with the same filters. Session login only, shares the records throttle. | Org staff |
+| GET | `/api/internal/signup-records/?organization={id}` | Same as the org records endpoint, for BI tools. | Internal token |
+| GET | `/api/internal/signup-ledger/?organization={id}` | Same as the org ledger endpoint. | Internal token |
+| POST | `/api/internal/signup-records/purge/` | One purge pass over the organizations with a retention period, from the optional body `{"resume_org_id": <id>}` on; at most 20 seconds of deletion, and at least one batch when anything has expired. Returns `{purged, organizations, events, skipped_unknown_end, per_org, more, resume_org_id}`. Called by the nightly beat task. | Internal token |
 
-"Org admin" means org admin, org owner or site admin. Other callers get `403` with
+"Org admin" means org admin, org owner or site admin; "Org staff" on the sign-up records rows adds org staff, but not league staff. Other callers get `403` with
 `{"code": "not_permitted", "detail": ...}` and anonymous callers the usual uncoded
 authentication error; a denied request never creates the row. An unknown organization is
 `404`. An unknown policy, a non-list or non-string code entry, or an unknown code is
 `400`, for example
-`{"staff_override_warning_codes": ["Unknown warning code(s): x, y"]}`. Read-only and
+`{"staff_override_warning_codes": ["Unknown warning code(s): x, y"]}`. A retention value below the minimum or above 36500 is `400`. Read-only and
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
+
+## Discord Install Tiers and Permission Diagnostics
+
+Discord IDs and permission bitmasks are decimal strings.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` requests management permissions and requires an organization roster admin or owner to generate the DraftForge link. Site-admin status alone does not pass this gate. Unknown tier: 400 `invalid_tier`; missing matching OAuth credentials: 503 `install_configuration`. |
+| GET | `/api/discord/install/callback/` | Exchanges the authorization code with Discord and binds only the returned guild. A conflicting query `guild_id` is rejected. For an already connected org, the management tier locks the selected server and rejects a different exchanged guild with `server_mismatch`; the base tier still permits intentional switching. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
+| GET | `/api/discord/organizations/{id}/roles/` | Role metadata includes `permissions` (decimal string) and `above_bot`. Unknown bot hierarchy is conservatively marked above the bot. `?refresh=true` refreshes roles and hierarchy snapshots. |
+| POST | `/api/discord/organizations/{id}/permission-checks/` | Organization staff event-preview checks. Management action kinds are rejected. |
+| GET / POST | `/api/events/{id}/permission-checks/` | Saved or draft event checks. Management action kinds are rejected. |
+
+Successful installs clear the cached guild name, bot access and permission snapshots.
+The management tier requests Discord permissions; completing authorization does not
+prove every requested permission was granted. Users can edit the external authorization
+URL or decline permission bits in Discord, so the roster gate controls DraftForge's
+management-link generation, not Discord's consent UI. Recheck effective permissions;
+never trust the callback's unsigned `permissions` query parameter.
+
+For a known guild, the link also requests the current bot integration role's observed
+non-Administrator permissions, to reduce accidental removal during reauthorization.
+A bounded snapshot identifies that role by `tags.bot_id`; arbitrary member roles and
+roles belonging to other bots are not copied. Missing or failed observations add no
+bits, and preservation never introduces Administrator. This describes the request,
+not a guarantee that Discord adds to or preserves existing permissions. The callback
+invalidates permission snapshots so later diagnostics observe actual server state.
+
+The tier does not configure roles, synchronize rosters or enable channel management.
+There is no public management-checks endpoint in this release. See [permission diagnostics](../features/events/discord-permissions.md)
+for supported actions and internal management profiles.
+
+### Bot OAuth configuration prerequisite
+
+Register the exact `/api/discord/install/callback/` redirect URI (including the site
+scheme and host) on the bot application. Enable **Requires OAuth2 Code Grant** for
+that application to ensure a guild-bearing code exchange. Discord documents this in
+[Advanced Bot Authorization](https://docs.discord.com/developers/topics/oauth2#advanced-bot-authorization);
+behavior with the setting disabled has not been validated live.
+
+When login and bot use different applications, set the optional
+`DISCORD_BOT_CLIENT_SECRET` environment setting to the bot application's OAuth secret.
+The bot application ID comes from Discord's bot-authenticated `/applications/@me`
+metadata, not from a decoded token or a user-provided ID. If the dedicated setting is
+absent, login credentials are used only when that application ID equals
+`SOCIAL_AUTH_DISCORD_KEY` (the existing `client_id` environment setting).
+Otherwise the install-link endpoint refuses to redirect with `install_configuration`.
+A rejected dedicated secret never falls back to unrelated login credentials.
+The exchange is one bounded HTTP request without bot-global rate limiting or retries;
+a rate limit or network failure redirects as `exchange_failed`, allowing a fresh attempt.
+
 
 ## Organization Locked Features
 
@@ -1083,6 +1139,31 @@ Both methods require event operator access (organization or league staff, host o
 See [Voice presence](../features/events/roll-call.md#voice-presence) for confirmation and manual-pin rules.
 
 ### Internal
+
+Every `/api/internal/` route requires `X-Internal-Token` and a caller address in
+`INTERNAL_SERVICE_ALLOWED_IPS` (default: loopback and the RFC 1918 ranges).
+
+The caller address is the TCP peer, unless the peer is in
+`INTERNAL_SERVICE_TRUSTED_PROXIES` (comma-separated IPs/CIDRs, default: the same loopback
+and RFC 1918 ranges, which cover the nginx container and Traefik pods). From a trusted
+proxy, the backend walks `X-Forwarded-For` from the right, skips trusted entries and uses
+the first one left; if every entry is trusted, it uses the right-most. Clients can put
+anything in their own `X-Forwarded-For`, but nginx (`$proxy_add_x_forwarded_for`) and
+Traefik append the peer they saw, so a spoofed left-most `127.0.0.1` is ignored. Leaving
+the variable empty keeps the defaults: trusting no proxy would make every request through
+nginx look like it came from nginx's private address.
+
+Production runs behind Cloudflare, so nginx's peer is a Cloudflare edge, not the caller.
+`nginx/default.template.conf` lists Cloudflare's published ranges in `set_real_ip_from` and
+sets `real_ip_header CF-Connecting-IP`, which Cloudflare always overwrites. For requests
+from those edges nginx replaces `$remote_addr` with the real caller before appending it, so
+an external caller such as dota_lobby is matched by its public egress address. Without
+that, the right-most entry would be the edge and every external call would get `403`.
+Do not add Cloudflare's ranges to `INTERNAL_SERVICE_TRUSTED_PROXIES` instead: a Cloudflare
+Worker connects from those ranges with an `X-Forwarded-For` of its choosing. When
+Cloudflare publishes new ranges (<https://www.cloudflare.com/ips/>), update the nginx list.
+A CDN or load balancer in front of Traefik needs the same treatment there; otherwise block
+`/api/internal` at the edge (the Helm chart's `ingress.blockInternalApi`).
 
 Voice feed routes require `X-Internal-Token` and an allowed source IP. Logical outcomes are 200; invalid payloads are 400, unauthorized calls are 401/403. IDs are strings of 1–20 digits.
 
@@ -2045,10 +2126,31 @@ Errors use their own envelope, not `{"detail"}`:
 
 | Method | Endpoint | Description | Operation |
 |--------|----------|-------------|-----------|
-| POST | `contact-receipts/` | Import a range of the bound guild's external contacts, store or update each one and settle its promotion point (below). | `promotion:import` |
+| POST | `contact-receipts/` | Import a range of the bound guild's external contacts, store or update each one and settle its promotion point (below). | `promotion:import` or `promotion:write` |
+| GET | `contact-receipts/?event_id={id}&cursor=&limit=` | Page through one bound event's current receipt history (below). | `promotion:read` |
 
-`promotion:import` records external contacts and awards and voids promotion points.
+`promotion:import` and `promotion:write` record external contacts and award and void
+promotion points; a request needing either consumes one rate-budget unit.
 There is no recipients read and no contribution-totals export.
+
+### GET contact-receipts/
+
+`event_id` is required; `limit` is 1–100 (default 100); `cursor` is the previous
+page's `next_cursor`, valid only for the same org, event and limit. Other query
+parameters are rejected. The event must belong to the org and be bound.
+
+```json
+{"schema_version": 1,
+ "items": [{"receipt_id": "91", "source_contact_id": "5512", "event_id": "720",
+            "discord_id": "123456789012345678", "contact_method": "dm",
+            "contact_reason": "invite", "recorded_at": "2026-11-20T18:04:00Z",
+            "retracted_at": null, "source_revision": 2, "point_status": "holder"}],
+ "next_cursor": null}
+```
+
+Items are ordered by receipt ID and include retracted receipts. This is current
+history, not a change feed: edits to receipts already paged past appear only on a
+re-read from the start.
 
 ### POST contact-receipts/
 
@@ -2119,6 +2221,51 @@ Response `200`:
 
 Token management (`/api/organizations/{id}/api-tokens/`, session auth) accepts
 `operations` on create; see [MMR sync API](../features/org-mmr-sync-api.md#token-operations).
+
+## Org API connections
+
+Guide: [Org API connections](../features/org-api-connections.md). Paths below are relative to
+`/api/organizations/{id}/`, session auth with CSRF, org admins only.
+Another org's connection IDs are `404`. Errors are `{"code", "detail"}` with a fixed
+code; `409` for `configuration_changed` and other conflicts.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `api-connections/` | List connections (redacted: no key, hash or credential; `credential_present` instead). |
+| POST | `api-connections/` | Create a connection. Everything is off and no key is issued. `201` with the row. |
+| GET, PATCH | `api-connections/{cid}/` | Read or edit. PATCH needs `config_version`; a stale one is `409 configuration_changed`. `outbound_credential` (string) replaces the credential, `clear_outbound_credential: true` clears it; omit both to keep it. Changing the origin with a stored credential needs one of them (`credential_required_for_new_origin`). |
+| DELETE | `api-connections/{cid}/` | Archive: turn everything off, revoke the key, clear the credential, cancel queued runs. History stays. |
+| POST | `api-connections/{cid}/issue-key/`, `api-connections/{cid}/rotate-key/` | Body `{}` or `{"confirmed_operations": [...]}`. `201 {"connection", "credential": {"id", "prefix", "token"}}` with `Cache-Control: no-store`; the token is shown only here. `409 grant_confirmation_required` (with `operations`) when legacy keys would be consolidated. |
+| POST | `api-connections/{cid}/revoke-key/` | Revoke the inbound key; outbound directions are unaffected. |
+| POST | `api-connections/{cid}/test/` | Body `{"direction": "mmr_pull" \| "mmr_push" \| "promotion_push"}`. `202 {"run_id", "state"}`. Works on saved disabled connections; never writes domain data. |
+| POST | `api-connections/{cid}/pull/` | Body `{}`. Queue a pull with the saved configuration; returns the active run if one exists. `202` with the run. |
+| GET | `api-connections/{cid}/runs/?cursor=`, `api-connections/{cid}/runs/{run_id}/` | Run history (50 per page, opaque cursor) and one run's counters and redacted issues. |
+| GET | `api-connections/{cid}/deliveries/?state=pending\|retry\|paused&cursor=` | Unsent MMR deliveries (50 per page) and `reasons.paused` totals over all paused deliveries. |
+| POST | `api-connections/{cid}/deliveries/resume/` | Body `{"config_version"}`. Retry up to 500 paused deliveries whose reason is fixed under the current configuration. |
+| POST | `api-connections/{cid}/deliveries/resync/` | Body `{"config_version", "confirm": true}`. Cancel unsent deliveries and queue the current value of every member at new revisions. |
+| GET | `api-connections/promotion/` | The org's promotion stream: deployment-managed or adopted, and its bindings. |
+| PUT | `api-connections/{cid}/promotion-binding/` | Body `{"events": [{"event_id", "occasion_id"}]}`. Edit the adopted stream's event bindings. |
+| GET | `api-connections/{cid}/promotion/outbox/` | Promotion receipt counts by state and reason. |
+| POST | `api-connections/{cid}/promotion/resume/`, `api-connections/{cid}/promotion/send-backlog/` | Resume paused receipts; release `backlog_held` receipts (body `{"confirmed_count"}` matching the current count). |
+
+Create, edit, enable, issue and rotate share a budget of 30 per minute per org and per
+admin; pull and test 5 per minute, and tests 100 per day per org. Reads, revoke,
+archive and disable-only PATCHes are not limited.
+
+### Internal org API sync routes
+
+Used by the light Celery worker; `X-Internal-Token` and an allowed source IP. Responses
+carry only IDs, lease tokens, states and fixed codes.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/internal/org-api-sync/claim/` | Body `{"limit": 1-50}`. Queue due scheduled pulls and lease due runs and deliveries: `{"claims": [{"kind", "id", "fence"}], "promotion_due"}`. |
+| POST | `/api/internal/org-api-sync/runs/{run_id}/step/` | Body `{"fence"}`. One bounded step; returns `state`, `continuation`, `error_code` and the next `fence`. |
+| POST | `/api/internal/org-api-sync/deliveries/{delivery_id}/step/` | Body `{"fence"}`. One MMR push attempt. |
+| POST | `/api/internal/org-api-sync/promotion/step/` | Send one due promotion receipt for adopted orgs. |
+| POST | `/api/internal/org-api-sync/cleanup/` | Purge runs past 90 days. |
+
+Steps answer `429 busy` when the backend process already runs 4 steps.
 
 ## Response Format
 

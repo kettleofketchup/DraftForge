@@ -24,7 +24,7 @@ from draft.services.hero_chat import apply_captain_tenure
 from draft.services.team import emit_event
 from draft.services.team_history import follow_team_round_captain
 from events.eligibility import unmet_codes, unmet_labels
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequired,

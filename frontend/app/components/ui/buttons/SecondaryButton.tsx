@@ -59,7 +59,7 @@ const colorStyles: Record<SecondaryColor, string> = {
 const SecondaryButton = React.forwardRef<
   HTMLButtonElement,
   SecondaryButtonProps
->(({ color, className, children, depth, ...props }, ref) => {
+>(({ color, className, children, depth, touch = true, ...props }, ref) => {
   const useDepth = depth ?? !!color;
   const styles = color
     ? colorStyles[color]
@@ -70,6 +70,7 @@ const SecondaryButton = React.forwardRef<
   return (
     <Button
       ref={ref}
+      touch={touch}
       // No variant prop — brand styles fully control appearance via className.
       // Passing variant="secondary" introduces shadcn classes that override brand bg.
       className={cn(
