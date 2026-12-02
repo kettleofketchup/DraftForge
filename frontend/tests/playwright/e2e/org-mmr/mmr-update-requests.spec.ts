@@ -229,6 +229,8 @@ test.describe('MMR update requests (@cicd)', () => {
     try {
       await visitAndWaitForHydration(s.page, `/organizations/${orgPk}`);
       await s.page.getByTestId('org-tab-users').click();
+      await s.page.getByTestId('org-member-search').fill(member.username);
+      await expect(s.page.getByTestId('edit-user-btn')).toHaveCount(1);
       const userCard = s.page.getByTestId(`usercard-${member.username}`);
       await expect(userCard).toBeVisible({ timeout: 15000 });
       await openEditModal(s.page, userCard);

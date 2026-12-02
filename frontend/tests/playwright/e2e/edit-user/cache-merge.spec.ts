@@ -91,6 +91,7 @@ test.describe('User cache merge after org PATCH (@cicd)', () => {
     //    those fields.
     await visitAndWaitForHydration(page, `/organizations/${orgPk}`);
     await page.locator('[data-testid="org-tab-users"]').click();
+    await page.getByTestId('org-member-search').fill(TARGET_USERNAME);
     const card = page.locator(`[data-testid="usercard-${TARGET_USERNAME}"]`);
     await expect(card).toBeVisible({ timeout: 10000 });
     await openEditModal(page, card);

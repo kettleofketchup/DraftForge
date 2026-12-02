@@ -9,7 +9,7 @@ Full page: `docs/development/test-stack-slots.md`. Source: `scripts/slots.py`,
 | Slot | Project | Containers | URL |
 |---|---|---|---|
 | 0 | `df` | `frontend`, `backend`, `redis`, `nginx` | `https://localhost` (80/443) |
-| N (1-9) | `df-sN` | `frontend-sN`, `backend-sN`, ... | `https://localhost:<10443+N*1000>` (HTTPS only) |
+| N (1-11) | `df-sN` | `frontend-sN`, `backend-sN`, ... | `https://localhost:<10443+N*1000>` (HTTPS only) |
 | dev | `df-dev` | `frontend-dev`, `backend-dev`, ... | `https://localhost` (80/443; not with slot 0) |
 
 ```bash
