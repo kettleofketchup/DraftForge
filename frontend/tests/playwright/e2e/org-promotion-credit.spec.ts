@@ -378,8 +378,15 @@ test.describe('Organization promotion credit @cicd', () => {
       after: '4',
       through: '5',
     });
-    expect(eventless.status()).toBe(400);
-    expect(await ledger(context)).toEqual(state);
+    expect(eventless.status()).toBe(200);
+    const afterEventless = await ledger(context);
+    expect(afterEventless.total).toBe(state.total);
+    expect(afterEventless.entries).toEqual(state.entries);
+    expect(afterEventless.receipts).toHaveLength(5);
+    expect(afterEventless.receipts[4]).toMatchObject({
+      point_status: 'not_applicable',
+      event_id: null,
+    });
 
     await openPromoterBreakdown(page, context, 7);
     await expect(breakdownEntries(page)).toHaveCount(1);
