@@ -1,1 +1,0 @@
-- The org API connection editor is now a larger dialog with a sidebar that groups its sections, shows whether each direction is on, off, locked or failing, and hides sections an org cannot use.
