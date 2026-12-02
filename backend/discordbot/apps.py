@@ -7,6 +7,6 @@ class DiscordbotConfig(AppConfig):
 
     def ready(self) -> None:
         from discordbot.live_signals import connect_live_signals
-        from discordbot.server_management import signals  # noqa: F401
+        from discordbot.server_management import signals, signals_channels  # noqa: F401
 
         connect_live_signals()
