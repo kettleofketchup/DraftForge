@@ -17,10 +17,11 @@ import {
   selectDraftTeams,
   unreadableTeamIds,
   type DraftDisplayContext,
+  type PinnedContext,
   type UnavailableReason,
 } from './selection';
 
-export type PinnedContext = Extract<DraftDisplayContext, { mode: 'pinned' }>;
+export type { PinnedContext };
 
 const MAX_RECORDED_PICKS = 8;
 

@@ -15,7 +15,7 @@ import {
   seedCheckpointFromPage,
   useDraftHistory,
 } from './queries';
-import type { DraftCheckpoint, DraftHistoryPage, DraftRun } from './schemas';
+import type { DraftHistoryPage, DraftRun, PageCheckpoint } from './schemas';
 import {
   boundPin,
   checkpointLabel,
@@ -77,7 +77,7 @@ export function DraftHistoryNavigation() {
   ).data;
 
   const choose = useCallback(
-    (checkpoint: DraftCheckpoint, source: DraftHistoryPage) => {
+    (checkpoint: PageCheckpoint, source: DraftHistoryPage) => {
       if (tournamentId == null || draftId == null) return;
       seedCheckpointFromPage(queryClient, draftId, source, checkpoint);
       setAutoAdvance(false);

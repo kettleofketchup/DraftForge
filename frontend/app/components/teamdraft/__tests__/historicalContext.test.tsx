@@ -16,7 +16,7 @@ import {
   detail,
 } from '~/features/draft-history/__tests__/fixtures';
 import { draftHistoryKeys } from '~/features/draft-history/queries';
-import type { DraftCheckpoint } from '~/features/draft-history/schemas';
+import type { DetailCheckpoint } from '~/features/draft-history/schemas';
 import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
 import { CompletedTeamDraftView } from '../CompletedTeamDraftView';
@@ -118,7 +118,7 @@ function setLive(style = 'snake') {
 
 let client: QueryClient;
 
-function pin(cp: DraftCheckpoint = checkpoint(2)) {
+function pin(cp: DetailCheckpoint = checkpoint(2)) {
   client.setQueryData(draftHistoryKeys.checkpoint(DRAFT, cp.id), detail(cp));
   useTournamentStore.getState().selectDraftHistory({
     tournamentId: TOURNAMENT,

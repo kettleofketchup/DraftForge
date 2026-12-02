@@ -5,16 +5,19 @@ import {
   type PinnedTeamReference,
   type TeamHistorySelection,
   type TeamState,
+  type TeamStateEnvelope,
   type TeamStatePeople,
   type TeamViewReference,
 } from '~/features/team-states/schemas';
+import { formatRating } from '~/features/team-states/view';
 import type { UserRef } from '~/lib/userDisplayName';
 import { HISTORY_PAGE_SIZE } from './api';
 import type {
+  CachedCheckpointDetail,
   CheckpointRound,
   DraftCheckpoint,
-  DraftCheckpointDetail,
   HistoryAvailability,
+  PoolBasis,
 } from './schemas';
 
 export const MAX_TEAM_SIZE = 5;
@@ -45,6 +48,8 @@ export type DraftDisplayContext =
     }
   | { mode: 'loading' };
 
+export type PinnedContext = Extract<DraftDisplayContext, { mode: 'pinned' }>;
+
 export function boundPin(
   pin: DraftHistoryPin | null,
   tournamentId: number | null | undefined,
@@ -59,7 +64,7 @@ export function resolveDisplayContext(args: {
   pin: DraftHistoryPin | null;
   tournamentId: number | null | undefined;
   draftId: number | null | undefined;
-  detail: DraftCheckpointDetail | null | undefined;
+  detail: CachedCheckpointDetail | null | undefined;
 }): DraftDisplayContext {
   const pin = boundPin(args.pin, args.tournamentId, args.draftId);
   if (!pin) return { mode: 'live', tournamentId: args.tournamentId ?? null };
@@ -313,4 +318,108 @@ export function recordedShuffleOrder(
   for (const status of statuses)
     status.pickOrder = status.isMaxed ? 0 : ++order;
   return statuses;
+}
+
+export interface RecordedPoolRow {
+  userId: number;
+  name: string;
+  available: boolean;
+  draftMmr: number;
+  rating: string;
+  picked: boolean;
+}
+
+export type RecordedPoolView =
+  | {
+      status: 'recorded';
+      basis: PoolBasis;
+      organizationId: number | null;
+      leagueId: number | null;
+      rows: RecordedPoolRow[];
+    }
+  | { status: 'loading' }
+  | { status: 'not_recorded' };
+
+/** The frozen available pool, highest recorded rating first; loading while only a page summary is cached. */
+export function recordedPool(context: PinnedContext): RecordedPoolView {
+  const pool = context.checkpoint.available_pool;
+  if (pool.status === 'not_recorded') return { status: 'not_recorded' };
+  if (pool.status === 'recorded_summary') return { status: 'loading' };
+  const { organization_id: organizationId, league_id: leagueId } =
+    pool.rating_context;
+  const rows = pool.players.map((player) => ({
+    userId: player.user_id,
+    name: personName(context.people, player.user_id),
+    available: context.people[String(player.user_id)]?.available === true,
+    draftMmr: player.draft_mmr,
+    rating: organizationId == null ? 'N/A' : formatRating(player.draft_mmr),
+    picked: player.user_id === context.checkpoint.choice_id,
+  }));
+  rows.sort(
+    (a, b) =>
+      b.draftMmr - a.draftMmr ||
+      a.name.localeCompare(b.name) ||
+      a.userId - b.userId,
+  );
+  return {
+    status: 'recorded',
+    basis: pool.basis,
+    organizationId,
+    leagueId,
+    rows,
+  };
+}
+
+export interface RecordedPickLogRow {
+  pickNumber: number;
+  phase: number;
+  teamId: number | null;
+  teamName: string;
+  captainId: number | null;
+  choiceId: number;
+  wasTie: boolean;
+  checkpointId: string | null;
+  current: boolean;
+}
+
+function recordedTeamName(
+  checkpoint: DraftCheckpoint,
+  states: Record<string, TeamStateEnvelope>,
+  people: TeamStatePeople,
+  teamId: number | null,
+): string {
+  if (teamId == null) return 'No team';
+  const stateId = checkpoint.team_states[String(teamId)];
+  const payload = stateId ? states[stateId]?.payload : undefined;
+  if (!payload) return `Team #${teamId}`;
+  if (payload.name.trim()) return payload.name;
+  return payload.captain_id == null
+    ? 'Team'
+    : `${personName(people, payload.captain_id)}'s Team`;
+}
+
+/** Picks made by this checkpoint, in pick order, each linked to its own committed checkpoint when recorded. */
+export function recordedPickLog(
+  checkpoint: DraftCheckpoint,
+  states: Record<string, TeamStateEnvelope>,
+  people: TeamStatePeople,
+): RecordedPickLogRow[] {
+  return checkpoint.rounds
+    .filter(
+      (round): round is CheckpointRound & { choice_id: number } =>
+        round.choice_id != null,
+    )
+    .sort((a, b) => (a.pick_number ?? 0) - (b.pick_number ?? 0))
+    .map((round) => ({
+      pickNumber: round.pick_number ?? 0,
+      phase: round.pick_phase ?? 0,
+      teamId: round.team_id,
+      teamName: recordedTeamName(checkpoint, states, people, round.team_id),
+      captainId: round.captain_id,
+      choiceId: round.choice_id,
+      wasTie: round.was_tie,
+      checkpointId: round.committed_checkpoint_id,
+      current:
+        checkpoint.round_id != null && round.round_id === checkpoint.round_id,
+    }));
 }
