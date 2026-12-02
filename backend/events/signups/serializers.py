@@ -521,3 +521,7 @@ class OrgSignupLedgerEntrySerializer(SignupLedgerEntrySerializer):
                 else None
             ),
         }
+
+
+class SpotTransferRequestSerializer(serializers.Serializer):
+    recipient_user_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
