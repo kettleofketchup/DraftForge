@@ -4,6 +4,7 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
+from django.apps.registry import Apps
 from django.db import connection, connections
 from django.db.migrations.executor import MigrationExecutor
 from django.db.utils import ConnectionHandler
@@ -22,6 +23,14 @@ NEW = [
     ("draft", "0004_hero_draft_configuration"),
     ("events", "0050_hero_draft_configuration"),
 ]
+
+
+def _state_apps(executor: MigrationExecutor, targets: list[tuple[str, str]]) -> Apps:
+    pinned = {app for app, _ in targets}
+    nodes = [
+        node for node in executor.loader.graph.leaf_nodes() if node[0] not in pinned
+    ]
+    return executor.loader.project_state(nodes + targets).apps
 
 
 class ConfigurationMigrationTests(SimpleTestCase):
@@ -70,7 +79,7 @@ class ConfigurationMigrationTests(SimpleTestCase):
                 connection.connection.backup(db.connection)
                 executor = MigrationExecutor(db)
                 executor.migrate(OLD)
-                old_apps = executor.loader.project_state(OLD).apps
+                old_apps = _state_apps(executor, OLD)
                 Tournament = old_apps.get_model("tournament", "Tournament")
                 Game = old_apps.get_model("tournament", "Game")
                 HeroDraft = old_apps.get_model("draft", "HeroDraft")
@@ -178,7 +187,7 @@ class ConfigurationMigrationTests(SimpleTestCase):
                 executor = MigrationExecutor(db)
                 with CaptureQueriesContext(db) as queries:
                     executor.migrate(NEW)
-                new_apps = executor.loader.project_state(NEW).apps
+                new_apps = _state_apps(executor, NEW)
                 rows = list(
                     new_apps.get_model("draft", "HeroDraft")
                     .objects.using(ALIAS)
