@@ -875,6 +875,57 @@ authentication error; a denied request never creates the row. An unknown organiz
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
 
+## Discord Install Tiers and Permission Diagnostics
+
+Discord IDs and permission bitmasks are decimal strings.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` requests management permissions and requires an organization roster admin or owner to generate the DraftForge link. Site-admin status alone does not pass this gate. Unknown tier: 400 `invalid_tier`; missing matching OAuth credentials: 503 `install_configuration`. |
+| GET | `/api/discord/install/callback/` | Exchanges the authorization code with Discord and binds only the returned guild. A conflicting query `guild_id` is rejected. For an already connected org, the management tier locks the selected server and rejects a different exchanged guild with `server_mismatch`; the base tier still permits intentional switching. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
+| GET | `/api/discord/organizations/{id}/roles/` | Role metadata includes `permissions` (decimal string) and `above_bot`. Unknown bot hierarchy is conservatively marked above the bot. `?refresh=true` refreshes roles and hierarchy snapshots. |
+| POST | `/api/discord/organizations/{id}/permission-checks/` | Organization staff event-preview checks. Management action kinds are rejected. |
+| GET / POST | `/api/events/{id}/permission-checks/` | Saved or draft event checks. Management action kinds are rejected. |
+
+Successful installs clear the cached guild name, bot access and permission snapshots.
+The management tier requests Discord permissions; completing authorization does not
+prove every requested permission was granted. Users can edit the external authorization
+URL or decline permission bits in Discord, so the roster gate controls DraftForge's
+management-link generation, not Discord's consent UI. Recheck effective permissions;
+never trust the callback's unsigned `permissions` query parameter.
+
+For a known guild, the link also requests the current bot integration role's observed
+non-Administrator permissions, to reduce accidental removal during reauthorization.
+A bounded snapshot identifies that role by `tags.bot_id`; arbitrary member roles and
+roles belonging to other bots are not copied. Missing or failed observations add no
+bits, and preservation never introduces Administrator. This describes the request,
+not a guarantee that Discord adds to or preserves existing permissions. The callback
+invalidates permission snapshots so later diagnostics observe actual server state.
+
+The tier does not configure roles, synchronize rosters or enable channel management.
+There is no public management-checks endpoint in this release. See [permission diagnostics](../features/events/discord-permissions.md)
+for supported actions and internal management profiles.
+
+### Bot OAuth configuration prerequisite
+
+Register the exact `/api/discord/install/callback/` redirect URI (including the site
+scheme and host) on the bot application. Enable **Requires OAuth2 Code Grant** for
+that application to ensure a guild-bearing code exchange. Discord documents this in
+[Advanced Bot Authorization](https://docs.discord.com/developers/topics/oauth2#advanced-bot-authorization);
+behavior with the setting disabled has not been validated live.
+
+When login and bot use different applications, set the optional
+`DISCORD_BOT_CLIENT_SECRET` environment setting to the bot application's OAuth secret.
+The bot application ID comes from Discord's bot-authenticated `/applications/@me`
+metadata, not from a decoded token or a user-provided ID. If the dedicated setting is
+absent, login credentials are used only when that application ID equals
+`SOCIAL_AUTH_DISCORD_KEY` (the existing `client_id` environment setting).
+Otherwise the install-link endpoint refuses to redirect with `install_configuration`.
+A rejected dedicated secret never falls back to unrelated login credentials.
+The exchange is one bounded HTTP request without bot-global rate limiting or retries;
+a rate limit or network failure redirects as `exchange_failed`, allowing a fresh attempt.
+
+
 ## Organization Locked Features
 
 Guide: [Organization Locked Features](../features/organization-locked-features.md).
@@ -1599,6 +1650,45 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 | POST | `/api/tournaments/draft-rebuild` | Rebuild team rosters from the draft rounds; `409 team_changes_logged` when staff changed a team (audit log) and rounds exist |
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
+
+### Draft history
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/draft/{id}/history/` | Runs and a page of checkpoints |
+| GET | `/api/draft/{id}/checkpoints/{checkpoint_id}/` | One checkpoint |
+
+Both allow anonymous callers and are never cached. A run or checkpoint is readable from
+the scope it was recorded in, as for [recorded team states](#recorded-team-states).
+
+`history/` takes `run` (a run UUID; default the active run), `cursor` (a sequence number,
+0 or more; returns checkpoints after it) and `limit` (1 to 100, default 25; out of range
+is `400`, not clamped). It returns:
+
+- `runs`: up to the 100 newest readable runs, each `{id, origin, draft_style,
+  recorded_at, latest_sequence, is_active}`; `origin` is `new_run` or
+  `resumed_at_rollout`;
+- `run_id`, `checkpoints`, `states`, `people` and `next_cursor`.
+
+It still works after the live draft is deleted. A run from another draft or tournament,
+or one the caller may not read, is `404`.
+
+A checkpoint has `id`, `run_id`, `sequence`, `kind` (`initialized`, `pick_committed`,
+`pick_undone`, `pick_skipped`, `roster_rebuilt`), `recorded_at`, the round facts
+(`round_id`, `pick_number`, `pick_phase`, `picker_id`, `drafting_team_id`, `choice_id`,
+`tie_facts`), `draft_style`, `team_states` (team id to state id, `null` when that state
+is not readable), the recorded `rounds` (each with `history_availability`:
+`captured`, `unavailable_pre_capture` or `not_picked`), `previous_checkpoint_id`,
+`superseded_checkpoint_id` and `transition`. Actor ids, reasons and log details are
+never included.
+
+`checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
+
+Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+`history: {active_run_id, latest_sequence}`, and each round adds
+`committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
+carry the new sequence. The socket messages and channel groups are unchanged, and older
+checkpoints are only loaded over HTTP.
 
 ### Start or Restart Draft
 

@@ -59,7 +59,7 @@ export function LockedFeaturesPanel({ orgId }: LockedFeaturesPanelProps) {
   return (
     <section
       data-testid="locked-features-panel"
-      className="mt-12 rounded-lg border border-primary/40 bg-base-900/40 p-6"
+      className="rounded-lg border border-primary/40 bg-base-900/40 p-6"
     >
       <h2 className="text-lg font-semibold">Locked features</h2>
       <p className="mt-2 text-sm text-muted-foreground">

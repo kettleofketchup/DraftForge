@@ -153,6 +153,7 @@ interface UserListProps {
   showSearch?: boolean;
   /** Placeholder text for search input */
   searchPlaceholder?: string;
+  searchTestId?: string;
   /** Empty state message */
   emptyMessage?: string;
   /** Column count per breakpoint. Defaults to 1/2/3/4 (mobile/md/lg/xl). */
@@ -181,6 +182,7 @@ export function UserList({
   searchQuery: externalSearchQuery = '',
   showSearch = false,
   searchPlaceholder = 'Search by name...',
+  searchTestId,
   emptyMessage = 'No members found',
   cols,
   compact,
@@ -217,6 +219,7 @@ export function UserList({
             value={internalQuery}
             onChange={setInternalQuery}
             placeholder={searchPlaceholder}
+            data-testid={searchTestId}
             className="mb-4"
           />
         )}
@@ -236,6 +239,7 @@ export function UserList({
             value={internalQuery}
             onChange={setInternalQuery}
             placeholder={searchPlaceholder}
+            data-testid={searchTestId}
           />
         </div>
       )}

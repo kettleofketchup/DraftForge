@@ -60,7 +60,7 @@ describe('DiscordConnectionCard', () => {
         'https://discord.com/oauth2/authorize?x=1',
       ),
     );
-    expect(getDiscordInstallLink).toHaveBeenCalledWith(4);
+    expect(getDiscordInstallLink).toHaveBeenCalledWith(4, 'base');
   });
 
   it('shows the connected server name and offers to switch', async () => {

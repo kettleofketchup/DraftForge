@@ -7,6 +7,7 @@ from django.db import transaction
 from app.models import CustomUser
 from common.game import GameType
 from draft.models import Draft, DraftOptions, DraftRound
+from draft.services.team_history import import_uncaptured_rounds
 from telemetry.logging import get_logger
 from tournament.management.prod_payload import (
     TeamLookup,
@@ -227,18 +228,21 @@ class Command(BaseCommand):
             draft_style=draft_data.get("draft_style", "snake"),
         )
 
+        rows = []
         for round_data in draft_data.get("draft_rounds", []):
             captain = self._find_local_user(round_data.get("captain"))
             choice = self._find_local_user(round_data.get("choice"))
 
             if captain:
-                DraftRound.objects.create(
-                    draft=draft,
-                    captain=captain,
-                    choice=choice,
-                    pick_number=round_data.get("pick_number", 1),
-                    pick_phase=round_data.get("pick_phase", 1),
+                rows.append(
+                    {
+                        "captain": captain,
+                        "choice": choice,
+                        "pick_number": round_data.get("pick_number", 1),
+                        "pick_phase": round_data.get("pick_phase", 1),
+                    }
                 )
+        import_uncaptured_rounds(draft, rows)
 
         draft.state = draft.derive_legacy_state()
         draft.save(update_fields=["state"])
