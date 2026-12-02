@@ -30,6 +30,10 @@ app.autodiscover_tasks(["config"], related_name="tasks_org_api_sync")
 
 # Beat schedule — copied from config/celery.py
 _beat_schedule = {
+    "dispatch-due-survey-exports": {
+        "task": "surveys.tasks.dispatch_due_exports",
+        "schedule": 60.0,
+    },
     "dispatch-due-surveys": {
         "task": "surveys.tasks.dispatch_due_surveys",
         "schedule": 60.0,
