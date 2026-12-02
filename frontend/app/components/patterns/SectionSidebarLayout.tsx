@@ -92,6 +92,7 @@ const SEARCHABLE = 'label, h3, h4';
 const FOCUSABLE =
   'input:not([type=hidden]), select, textarea, button, [tabindex]:not([tabindex="-1"])';
 const HIGHLIGHT_MS = 1600;
+const REVEAL_WAIT_FRAMES = 60;
 
 const attr = (value: string) => value.replace(/["\\]/g, '\\$&');
 const fieldRow = (field: string) => `[data-field="${attr(field)}"]`;
@@ -405,9 +406,15 @@ export function useSectionSidebarLayout<V extends string>({
       if (hit.el && !hit.el.isConnected) return;
       selectSection(hit.section);
       cancelAnimationFrame(rafRef.current);
-      const reveal = () => {
+      const reveal = (framesLeft = REVEAL_WAIT_FRAMES) => {
         rafRef.current = requestAnimationFrame(() => {
           const panel = panelEls.current.get(hit.section);
+          // A controlled `value` (e.g. a URL param) can commit after the
+          // drawer closes; hidden fields can't take focus, so wait for it.
+          if (panel?.hidden && framesLeft > 0) {
+            reveal(framesLeft - 1);
+            return;
+          }
           const row = hit.field
             ? panel?.querySelector<HTMLElement>(fieldRow(hit.field))
             : null;
