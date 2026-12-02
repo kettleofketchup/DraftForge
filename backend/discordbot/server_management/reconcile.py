@@ -47,6 +47,7 @@ class CategoryPlan:
     authorized_mask: int
     excluded_channel_ids: frozenset[str]
     lobby_channel_id: str | None
+    approved_private_channel_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -182,6 +183,15 @@ def _targets(category: CategoryPlan, channels: list[Channel]) -> list[Channel]:
         c
         for c in _children(category.channel_id, channels)
         if str(c["id"]) not in category.excluded_channel_ids
+        and (
+            str(c["id"]) in category.approved_private_channel_ids
+            or not any(
+                str(o.get("id")) == str(c["guild_id"])
+                and _int(o.get("type")) == 0
+                and _int(o.get("deny")) & _VIEW
+                for o in _overwrites(c)
+            )
+        )
     ]
 
 
