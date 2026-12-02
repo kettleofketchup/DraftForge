@@ -3,8 +3,8 @@ import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
-import { getHeroIcon, getHeroName } from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
+import { useHeroDraftPresentation } from '../presentation';
 import type { ChatMessage } from '../types';
 import { isWithdrawal } from './suggestions';
 
@@ -36,7 +36,9 @@ function SuggestionBody({
   onHeroClick?: (heroId: number) => void;
 }) {
   const isPick = message.kind === 'suggest_pick';
-  const heroName = getHeroName(message.hero_id);
+  const { catalog } = useHeroDraftPresentation();
+  const hero = catalog.getHero(message.hero_id);
+  const heroName = hero?.name ?? 'Unknown Hero';
   return (
     <SecondaryButton
       size="xs"
@@ -54,7 +56,7 @@ function SuggestionBody({
         {isPick ? 'PICK' : 'BAN'}
       </Badge>
       <img
-        src={getHeroIcon(message.hero_id)}
+        src={hero?.iconUrl ?? '/placeholder-hero.png'}
         alt=""
         className="size-5 rounded-sm object-cover"
       />
@@ -68,6 +70,7 @@ function WithdrawalBody({
 }: {
   message: ChatMessage & { hero_id: number };
 }) {
+  const { catalog } = useHeroDraftPresentation();
   const isPick = message.kind === 'unsuggest_pick';
   return (
     <span
@@ -83,7 +86,9 @@ function WithdrawalBody({
       >
         {isPick ? 'PICK' : 'BAN'}
       </Badge>
-      <span className="line-through">{getHeroName(message.hero_id)}</span>
+      <span className="line-through">
+        {catalog.getHero(message.hero_id)?.name ?? 'Unknown Hero'}
+      </span>
     </span>
   );
 }

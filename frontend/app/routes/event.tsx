@@ -60,6 +60,7 @@ import {
   SignupHistorySheet,
 } from '~/components/events/SignupHistorySheet';
 import { SubscriberList } from '~/components/events/SubscriberList';
+import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import { canCompleteEvent } from '~/components/events/eventCompletion';
 import {
   eventTabOptions,
@@ -145,6 +146,10 @@ export default function EventPage() {
   const [showRollCallConfirm, setShowRollCallConfirm] = useState(false);
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [showCancelRsvpConfirm, setShowCancelRsvpConfirm] = useState(false);
+  const [showTransferDialog, setShowTransferDialog] = useState(false);
+  const [transferGiver, setTransferGiver] = useState<EventSignupType | null>(
+    null,
+  );
   const [showEditModal, setShowEditModal] = useState(false);
   const [signupModal, setSignupModal] = useState<{
     open: boolean;
@@ -364,6 +369,14 @@ export default function EventPage() {
     );
   }
 
+  const transferOpen =
+    !!event.allow_spot_transfer &&
+    (event.state === EventState.SIGNUPS_OPEN ||
+      event.state === EventState.ROLL_CALL);
+  const spotTransfer = transferOpen
+    ? { event, signups: signups ?? [] }
+    : undefined;
+
   const scheduledDate = new Date(event.scheduled_at);
   const formattedDate = scheduledDate.toLocaleDateString(undefined, {
     weekday: 'long',
@@ -480,7 +493,9 @@ export default function EventPage() {
         {/* Row 3: Admin button group (left) + Subscribe/RSVP (right) */}
         {(isAdmin ||
           canPromoteEvent(event, eventOrgAccess) ||
-          (currentUser && event.state === EventState.SIGNUPS_OPEN && signups) ||
+          (currentUser &&
+            (event.state === EventState.SIGNUPS_OPEN || transferOpen) &&
+            signups) ||
           (currentUser && event.event_repeater)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             {/* Admin actions — left side */}
@@ -573,8 +588,14 @@ export default function EventPage() {
                   allowUserSignups={event.allow_user_signups}
                   signupDisabled={!profileLoaded || signupMutation.isPending}
                   cancelPending={signupActions.cancel.isPending}
+                  transferOpen={transferOpen && event.allow_user_signups}
                   onSignup={trySignup}
                   onCancel={() => setShowCancelRsvpConfirm(true)}
+                  onTransfer={() => {
+                    if (!mySignup) return;
+                    setTransferGiver(mySignup);
+                    setShowTransferDialog(true);
+                  }}
                 />
               )}
             </div>
@@ -649,6 +670,7 @@ export default function EventPage() {
           <TabsContent value="signups">
             <EventSignupsTab
               signups={activeSignups}
+              spotTransfer={spotTransfer}
               autoApprove={event.auto_approve}
               isAdmin={isAdmin}
               signupActions={signupActions}
@@ -668,6 +690,7 @@ export default function EventPage() {
           <TabsContent value="tentative">
             <EventSignupsTab
               signups={tentativeSignups}
+              spotTransfer={spotTransfer}
               isAdmin={isAdmin}
               signupActions={signupActions}
               organization={eventOrg}
@@ -683,6 +706,7 @@ export default function EventPage() {
           <TabsContent value="waitlist">
             <EventSignupsTab
               signups={waitlistedSignups}
+              spotTransfer={spotTransfer}
               isAdmin={isAdmin}
               signupActions={signupActions}
               organization={eventOrg}
@@ -768,6 +792,20 @@ export default function EventPage() {
         }}
         confirmTestId="event-rollcall-dialog-confirm"
       />
+
+      {transferGiver && (
+        <TransferSpotDialog
+          open={showTransferDialog}
+          onOpenChange={setShowTransferDialog}
+          signup={
+            signups?.find((s) => s.id === transferGiver.id) ?? transferGiver
+          }
+          event={event}
+          signups={signups ?? []}
+          mode="member"
+          transfer={signupActions.transfer}
+        />
+      )}
 
       <ConfirmDialog
         open={showCancelRsvpConfirm}

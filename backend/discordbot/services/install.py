@@ -19,7 +19,16 @@ from discordbot.install_schemas import (
     DiscordBotStatus,
     DiscordConnectError,
     DiscordInstallLink,
+    InstallTier,
 )
+from discordbot.permissions.flags import BIT, PermissionFlag
+from discordbot.permissions.reader import (
+    SnapshotReader,
+    invalidate_guild_snapshots,
+    source_for,
+)
+from discordbot.server_management import discord_api
+from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
 from discordbot.services.discord_members import DISCORD_HTTP_TIMEOUT_S
 from discordbot.services.users import (
     BOT_ACCESS_CACHE_TTL,
@@ -27,7 +36,11 @@ from discordbot.services.users import (
     check_bot_guild_access,
 )
 from org.models import Organization
-from org.permissions import has_org_admin_access, has_org_staff_access
+from org.permissions import (
+    has_org_admin_access,
+    has_org_staff_access,
+    is_org_roster_admin,
+)
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -117,18 +130,58 @@ def fetch_bot_guild(guild_id: str) -> dict[str, Any] | None:
     return response.json()
 
 
-def build_install_url(org: Organization, user_pk: int, params: InstallParams) -> str:
-    state = signing.dumps({"org": org.pk, "user": user_pk}, salt=STATE_SALT)
+def integration_role_bits(guild_id: str | None) -> int:
+    """Known non-Administrator permissions of the bot integration role."""
+    if not guild_id or not GUILD_ID_RE.match(guild_id):
+        return 0
+    try:
+        bundle = SnapshotReader(source_for(guild_id), budget_s=5.0).guild_bundle(
+            guild_id, True
+        )
+    except ValueError:
+        return 0
+    guild, member = bundle.guild, bundle.member
+    if bundle.error or guild is None or member is None:
+        return 0
+    bits = 0
+    for role_id in member.role_ids:
+        role = guild.roles.get(role_id)
+        if role is not None and role.managed and role.bot_id == member.user_id:
+            bits |= role.permissions
+    return bits & ~BIT[PermissionFlag.ADMINISTRATOR]
+
+
+def tier_permissions(
+    params: InstallParams, tier: InstallTier, preserved: int = 0
+) -> str:
+    requested = int(params["permissions"]) | preserved
+    if tier == InstallTier.SERVER_MANAGEMENT:
+        requested |= SERVER_MANAGEMENT_BITS
+    return str(requested)
+
+
+def build_install_url(
+    org: Organization,
+    user_pk: int,
+    params: InstallParams,
+    tier: InstallTier = InstallTier.BASE,
+    preserved: int = 0,
+) -> str:
+    state = signing.dumps(
+        {"org": org.pk, "user": user_pk, "tier": tier.value}, salt=STATE_SALT
+    )
     query: dict[str, str] = {
         "client_id": params["app_id"],
         "scope": " ".join(params["scopes"]),
-        "permissions": params["permissions"],
+        "permissions": tier_permissions(params, tier, preserved),
         "response_type": "code",
         "redirect_uri": callback_url(),
         "state": state,
     }
     if org.discord_server_id:
         query["guild_id"] = org.discord_server_id
+        if tier == InstallTier.SERVER_MANAGEMENT:
+            query["disable_guild_select"] = "true"
     return f"https://discord.com/oauth2/authorize?{urlencode(query)}"
 
 
@@ -166,9 +219,26 @@ def check_discord_bot_status(request: Request, pk: int) -> JsonResponse:
 @permission_classes([IsAuthenticated])
 def discord_install_link(request: Request, pk: int) -> JsonResponse:
     org = get_object_or_404(Organization, pk=pk)
+    try:
+        tier = InstallTier(request.GET.get("tier", InstallTier.BASE.value))
+    except ValueError:
+        return JsonResponse(
+            {"error": "Unknown install tier.", "code": "invalid_tier"}, status=400
+        )
     if not has_org_admin_access(request.user, org):
         return JsonResponse(
             {"error": "Only organization admins can connect Discord."}, status=403
+        )
+    if tier == InstallTier.SERVER_MANAGEMENT and not is_org_roster_admin(
+        request.user, org
+    ):
+        return JsonResponse(
+            {
+                "error": "Only the organization's owner and admins can grant "
+                "server management.",
+                "code": "not_permitted",
+            },
+            status=403,
         )
     params = install_params()
     if params is None:
@@ -176,12 +246,27 @@ def discord_install_link(request: Request, pk: int) -> JsonResponse:
             {"error": "Discord is unavailable right now. Try again shortly."},
             status=503,
         )
-    link = DiscordInstallLink(url=build_install_url(org, request.user.pk, params))
+    if discord_api.install_client_secret(params["app_id"]) is None:
+        return JsonResponse(
+            {
+                "error": "Discord bot OAuth credentials are not configured for this "
+                "application. Configure DISCORD_BOT_CLIENT_SECRET or use matching "
+                "login application credentials.",
+                "code": "install_configuration",
+            },
+            status=503,
+        )
+    preserved = integration_role_bits(org.discord_server_id)
+    link = DiscordInstallLink(
+        url=build_install_url(org, request.user.pk, params, tier, preserved)
+    )
     return JsonResponse(link.model_dump(mode="json"))
 
 
 def _redirect(
-    org_pk: int | None, error: DiscordConnectError | None = None
+    org_pk: int | None,
+    error: DiscordConnectError | None = None,
+    tier: InstallTier = InstallTier.BASE,
 ) -> HttpResponseRedirect:
     if org_pk is None:
         return HttpResponseRedirect(
@@ -190,22 +275,54 @@ def _redirect(
     query: dict[str, str] = {"settings": "discord"}
     if error is None:
         query["discord"] = "connected"
+        if tier != InstallTier.BASE:
+            query["tier"] = tier.value
     else:
         query["discord"] = "error"
         query["reason"] = error.value
     return HttpResponseRedirect(f"/organizations/{org_pk}?{urlencode(query)}")
 
 
+def _state_tier(state: dict[str, Any]) -> InstallTier:
+    try:
+        return InstallTier(state.get("tier", InstallTier.BASE.value))
+    except ValueError:
+        return InstallTier.BASE
+
+
+def _exchanged_guild_id(code: str) -> str | None:
+    params = install_params()
+    if not code or params is None:
+        return None
+    result = discord_api.exchange_install_code(code, callback_url(), params["app_id"])
+    if isinstance(result, discord_api.Err):
+        log.warning(
+            "install_exchange_failed",
+            system="discord",
+            subsystem="install",
+            error=result.code.value,
+            http_status=result.http_status,
+        )
+        return None
+    token_response = result.value
+    guild = token_response.get("guild") if isinstance(token_response, dict) else None
+    guild_id = guild.get("id") if isinstance(guild, dict) else None
+    if not isinstance(guild_id, str) or not GUILD_ID_RE.match(guild_id):
+        return None
+    return guild_id
+
+
 @require_GET
 def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
     """Discord redirects here after the bot is added (or the prompt is cancelled)."""
     try:
-        state: dict[str, int] = signing.loads(
+        state: dict[str, Any] = signing.loads(
             request.GET.get("state", ""), salt=STATE_SALT, max_age=STATE_MAX_AGE_S
         )
         org_pk = int(state["org"])
         user_pk = int(state["user"])
-    except (signing.BadSignature, KeyError, TypeError, ValueError):
+        tier = _state_tier(state)
+    except (signing.BadSignature, KeyError, TypeError, ValueError, AttributeError):
         return _redirect(None, DiscordConnectError.EXPIRED)
 
     if request.GET.get("error"):
@@ -219,10 +336,42 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
         or not has_org_admin_access(request.user, org)
     ):
         return _redirect(org_pk, DiscordConnectError.FORBIDDEN)
+    if tier == InstallTier.SERVER_MANAGEMENT and not is_org_roster_admin(
+        request.user, org
+    ):
+        return _redirect(org_pk, DiscordConnectError.FORBIDDEN)
 
-    guild_id = request.GET.get("guild_id", "")
-    if not GUILD_ID_RE.match(guild_id):
+    query_guild_id = request.GET.get("guild_id", "")
+    if query_guild_id and not GUILD_ID_RE.match(query_guild_id):
         return _redirect(org_pk, DiscordConnectError.INVALID_SERVER)
+
+    guild_id = _exchanged_guild_id(request.GET.get("code", ""))
+    if guild_id is None:
+        return _redirect(org_pk, DiscordConnectError.EXCHANGE_FAILED)
+    if query_guild_id and query_guild_id != guild_id:
+        log.warning(
+            "install_guild_mismatch",
+            system="discord",
+            subsystem="install",
+            org_id=org_pk,
+            guild_id=guild_id,
+            query_guild_id=query_guild_id,
+        )
+        return _redirect(org_pk, DiscordConnectError.INVALID_SERVER)
+    if (
+        tier == InstallTier.SERVER_MANAGEMENT
+        and org.discord_server_id
+        and org.discord_server_id != guild_id
+    ):
+        log.warning(
+            "install_management_server_mismatch",
+            system="discord",
+            subsystem="install",
+            org_id=org_pk,
+            guild_id=guild_id,
+            configured_guild_id=org.discord_server_id,
+        )
+        return _redirect(org_pk, DiscordConnectError.SERVER_MISMATCH)
 
     if fetch_bot_guild(guild_id) is None:
         log.warning(
@@ -237,7 +386,10 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
     previous = org.discord_server_id
     org.discord_server_id = guild_id
     org.save(update_fields=["discord_server_id"])
-    cache.delete(bot_access_cache_key(guild_id))
+    cache.delete_many(
+        [bot_access_cache_key(guild_id), f"discord_bot_guild_name_{guild_id}"]
+    )
+    invalidate_guild_snapshots(guild_id)
     log.info(
         "install_connected",
         system="discord",
@@ -246,5 +398,6 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
         guild_id=guild_id,
         previous_guild_id=previous,
         user_id=user_pk,
+        tier=tier.value,
     )
-    return _redirect(org_pk)
+    return _redirect(org_pk, tier=tier)

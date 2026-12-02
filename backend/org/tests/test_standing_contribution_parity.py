@@ -56,7 +56,12 @@ from user.models import ProfileClaimRequest
 # An undo takes the event lock the import uses, then reads the event, and
 # deleting the send cascades to its merged external keys (one DELETE). A
 # merge reads which points imported contacts hold for the two Discord IDs
-# (one SELECT).
+# (one SELECT). Team state recording adds, per user delete, one affected-team
+# lookup, one owner check per user roster table (three) and one per nulled
+# team leadership column (two); a merge also locks and captures the people's
+# teams before moving their memberships. A merge first moves the dropped
+# account's draft rounds inside its own savepoint: one round lookup replaces the
+# claim's round UPDATE and the Discord merge's two reverse round reads.
 # Empty-survey hooks add one EXISTS per close/reopen, and two on completion
 # (enrolled-only finalization plus configured-template/enrolled-instance check).
 CLOSE_ADMIN_COMPLETE_QUERIES = 48
@@ -79,14 +84,14 @@ STAFF_PUT_OPEN_QUERIES = 22
 # account is locked and again when deferred identity changes publish; deletion
 # also looks for MMR rows the user verified (one SELECT).
 # Team-state recording and the owned deletion collector add their owner checks and
-# team lookups: 11 to the Discord merge, 10 to the claim merge, 6 to each user
+# team lookups: 12 to the Discord merge, 12 to the claim merge, 6 to each user
 # delete and to the promotion release.
 # Invitation -> draft cascades require one collector SELECT, even when empty.
 # Discord merge also reads invitations to repoint; admin deletion collects twice
 # (confirmation and deletion), while confirmation alone collects once.
 # Identity merge/cleanup adds one invitation EXISTS to avoid empty-survey writes.
-MERGE_DISCORD_QUERIES = 272
-MERGE_CLAIM_QUERIES = 252
+MERGE_DISCORD_QUERIES = 273
+MERGE_CLAIM_QUERIES = 254
 DELETE_API_QUERIES = 149
 DELETE_ADMIN_QUERIES = 206
 DELETE_ADMIN_CONFIRM_QUERIES = 59

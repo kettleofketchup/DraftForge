@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from django.apps import apps
 from django.db import connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
-from django.db.models import Model, Q
+from django.db.models import Model, OuterRef, Q, Subquery
 
 from app.cache_utils import invalidate_after_commit
 from tournament.models.team_state import TeamState
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 class ObservedTeam:
     identity_id: int
     tournament_id: int | None
+    organization_id: int | None
     payload: TeamStatePayload
 
 
@@ -54,14 +55,8 @@ class TeamStateChange:
             .filter(pk__in=ids)
             .order_by("pk")
         )
-        payloads = capture_payloads(teams, self.using)
         self.before.update({team_id: None for team_id in ids})
-        self.before.update(
-            {
-                team.pk: ObservedTeam(team.pk, team.tournament_id, payloads[team.pk])
-                for team in teams
-            }
-        )
+        self.before.update(observe_teams(teams, self.using))
 
 
 # tournament.models.team imports this module, so live models resolve lazily.
@@ -108,11 +103,20 @@ def recording_owner(using: str = "default") -> TeamStateChange | None:
     return owner
 
 
-def capture_payloads(teams: list[Team], using: str) -> dict[int, TeamStatePayload]:
+def observe_teams(teams: list[Team], using: str) -> dict[int, ObservedTeam]:
     # Payload capture imports Team; resolve it after model loading.
-    return import_module(
+    captured = import_module(
         "tournament.services.team_state_payload"
-    ).capture_team_payloads(teams, using=using)
+    ).capture_scoped_payloads(teams, using=using)
+    return {
+        team.pk: ObservedTeam(
+            team.pk,
+            team.tournament_id,
+            captured[team.pk].organization_id,
+            captured[team.pk].payload,
+        )
+        for team in teams
+    }
 
 
 def _latest(identity_id: int, using: str) -> TeamState | None:
@@ -128,6 +132,7 @@ def _matches(state: TeamState, observation: ObservedTeam) -> bool:
     return (
         state.payload == observation.payload
         and state.tournament_id == observation.tournament_id
+        and state.organization_id == observation.organization_id
     )
 
 
@@ -137,7 +142,7 @@ def _append_state(observation: ObservedTeam, origin: str, using: str) -> TeamSta
         team_identity_id=observation.identity_id,
         revision=latest.revision + 1 if latest else 1,
         origin=origin,
-        organization_id=observation.payload["rating_context"]["organization_id"],
+        organization_id=observation.organization_id,
         league_id=observation.payload["rating_context"]["league_id"],
         tournament_id=observation.tournament_id,
         payload=observation.payload,
@@ -230,6 +235,7 @@ def _continues_creation(
         previous is None
         or previous.origin != "creation"
         or previous.tournament_id != after.tournament_id
+        or previous.organization_id != after.organization_id
     ):
         return False
     if (
@@ -264,7 +270,7 @@ def _finalize(owner: TeamStateChange) -> None:
         .filter(pk__in=owner.before)
         .order_by("pk")
     }
-    payloads = capture_payloads(list(teams.values()), owner.using)
+    observed = observe_teams(list(teams.values()), owner.using)
     for team_id, before in sorted(owner.before.items()):
         previous = (
             _ensure_observation(before, "capture_refresh", owner.using)
@@ -284,7 +290,7 @@ def _finalize(owner: TeamStateChange) -> None:
             elif previous is not None:
                 _record_deletion_log(before, previous, owner)
             continue
-        after = ObservedTeam(team_id, team.tournament_id, payloads[team_id])
+        after = observed[team_id]
         if previous is not None and _matches(previous, after):
             logs.update(before_state=previous, after_state=previous)
             continue
@@ -379,3 +385,48 @@ def ensure_current_team_state(
         if observation is None:
             raise ValueError("Cannot capture a missing team.")
         return _ensure_observation(observation, origin, using)
+
+
+def ensure_current_team_states(
+    teams: Collection[Team],
+    *,
+    using: str = "default",
+    action: str = "capture_refresh",
+) -> dict[int, TeamState]:
+    """Latest state per team, recording a refresh only where the capture differs."""
+    if recording_owner(using) is not None:
+        raise RuntimeError("Capture current states after team recording settles.")
+    ordered = sorted(teams, key=lambda team: team.pk)
+    if not ordered:
+        return {}
+    with transaction.atomic(using=using, savepoint=False):
+        observed = observe_teams(ordered, using)
+        newest = (
+            TeamState.objects.using(using)
+            .filter(team_identity_id=OuterRef("team_identity_id"))
+            .order_by("-revision")
+            .values("revision")[:1]
+        )
+        latest = {
+            state.team_identity_id: state
+            for state in TeamState.objects.using(using).filter(
+                team_identity_id__in=observed, revision=Subquery(newest)
+            )
+        }
+        current: dict[int, TeamState] = {}
+        for team_id, observation in observed.items():
+            previous = latest.get(team_id)
+            if previous is not None and _matches(previous, observation):
+                current[team_id] = previous
+                continue
+            origin = "rollout_baseline" if previous is None else "capture_refresh"
+            state = _append_state(observation, origin, using)
+            _record_log(
+                observation,
+                previous,
+                state,
+                origin if previous is None else action,
+                using,
+            )
+            current[team_id] = state
+        return current

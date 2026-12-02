@@ -24,7 +24,7 @@ from draft.services.hero import (
     trigger_roll,
 )
 from draft.services.hero_broadcast import broadcast_herodraft_event
-from draft.services.hero_chat import reconcile_draft_memberships
+from draft.services.hero_reset import reset_herodraft
 from draft.tasks import hero_tick
 from events.discord.tournament_dispatch import notify_herodraft_created
 from telemetry.logging import get_logger
@@ -617,26 +617,7 @@ def reset_draft(request: Request, draft_pk: int) -> Response:
         404: Draft not found
     """
     draft = get_object_or_404(HeroDraft, pk=draft_pk)
-
-    draft.rounds.all().delete()
-
-    draft.events.all().delete()
-
-    reserve = draft.snapshot_timer_options(draft.game.tournament)
-    for team in draft.draft_teams.all():
-        team.is_ready = False
-        team.is_connected = False
-        team.is_first_pick = None
-        team.is_radiant = None
-        team.reserve_time_remaining = reserve
-        team.save()
-
-    draft.state = HeroDraftState.WAITING_FOR_CAPTAINS
-    draft.roll_winner = None
-    draft.paused_at = None
-    draft.is_manual_pause = False
-    draft.save()
-    reconcile_draft_memberships(draft.pk)
+    reset_herodraft(draft)
 
     log.info(
         "herodraft_reset",

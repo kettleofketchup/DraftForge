@@ -1,11 +1,12 @@
 import { Badge } from '~/components/ui/badge';
 import { DisplayName } from '~/components/user/avatar';
-import { getHeroName } from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
+import { useHeroDraftPresentation } from '../presentation';
 import { ChannelBadge } from './ChatMessageRow';
 import { PREVIEW_FADE_MS, type PreviewLine } from './chatPreview';
 
 function PreviewBody({ line }: { line: PreviewLine }) {
+  const { catalog } = useHeroDraftPresentation();
   const { message } = line;
   if (message.kind === 'text' || message.hero_id === null) {
     return <>: {message.body}</>;
@@ -23,7 +24,7 @@ function PreviewBody({ line }: { line: PreviewLine }) {
       >
         {isPick ? 'PICK' : 'BAN'}
       </Badge>{' '}
-      {getHeroName(message.hero_id)}
+      {catalog.getHero(message.hero_id)?.name ?? 'Unknown Hero'}
     </>
   );
 }

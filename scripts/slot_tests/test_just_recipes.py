@@ -60,7 +60,7 @@ if [[ " $* " == *" compose ps --services --status running backend celery-worker 
     exit 0
 fi
 if [[ "${{1-}} ${{2-}}" == "-m scripts.slots" && " $* " == *" ensure "* && -n "${{DF_FAKE_ENSURE_FAIL-}}" ]]; then
-    echo "all 10 slots are held" >&2
+    echo "all 12 slots are held" >&2
     exit 1
 fi
 if [[ "$(basename "$0")" == npx && -n "${{DF_FAKE_NPX_EXITS-}}" ]]; then
@@ -977,6 +977,8 @@ def test_release_pulls_then_stops_migrates_and_starts() -> None:
         text.index("makemigrations --check --dry-run"),
         text.index("compose --stack release down"),
         text.index("db::migrate-env release"),
+        text.index("db::baseline-team-states release --batch-size 100"),
+        text.index("uncaptured=0"),
         text.index("compose --stack release up -d"),
     ]
     assert order == sorted(order)
@@ -1041,7 +1043,7 @@ def test_dev_up_gives_up_waiting_and_still_syncs(run: Runner) -> None:
 def test_setup_stops_cleanly_when_no_slot_is_free(run: Runner) -> None:
     result = run("test::setup", DF_FAKE_ENSURE_FAIL="1")
     assert result.returncode == 1
-    assert "all 10 slots are held" in result.stderr
+    assert "all 12 slots are held" in result.stderr
     calls = run.calls()
     assert [c.argv[-1] for c in calls] == ["ensure"]
 

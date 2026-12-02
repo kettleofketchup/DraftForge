@@ -9,6 +9,18 @@ from django.db.backends.base.base import BaseDatabaseWrapper
 
 IMMUTABLE_TRIGGERS: dict[str, tuple[str, ...]] = {
     "tournament_teamstate": ("teamstate_no_update", "teamstate_no_delete"),
+    "tournament_gamelineuprevision": (
+        "gamelineuprevision_no_update",
+        "gamelineuprevision_no_delete",
+    ),
+    "draft_drafthistoryrun": (
+        "drafthistoryrun_no_update",
+        "drafthistoryrun_no_delete",
+    ),
+    "draft_draftcheckpoint": (
+        "draftcheckpoint_no_update",
+        "draftcheckpoint_no_delete",
+    ),
 }
 _RUNNER_DATABASES: dict[str, Path] = {}
 
