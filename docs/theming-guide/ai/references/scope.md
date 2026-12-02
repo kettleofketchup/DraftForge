@@ -51,7 +51,7 @@ A raw `<Button>` with `onClick` that performs a user-facing action is a `block`.
 | Dialog kind | `DialogContent` width | Examples |
 |---|---|---|
 | Form-heavy (edit/signup/create with multiple sections) | `sm:max-w-2xl` | `EditProfileModal`, `EventSignupModal`, `CreateEventModal` |
-| Decision (single question, two buttons; or destructive with typed-name gate) | *default* (`sm:max-w-md`) — no override | `ConfirmDialog`, `DeleteDialog`. `DeleteDialog` composes `ConfirmDialog` and inherits the width. |
+| Decision (single question, two buttons; or destructive with typed-name gate) | `sm:max-w-md`, owned by the wrapper | `ConfirmDialog`, `DeleteDialog`. `DeleteDialog` composes `ConfirmDialog` and inherits the width. |
 | Wide picker / table / chart (rare) | `sm:max-w-3xl` or larger, only with a justification comment | bracket pickers, large team rosters |
 
 A form-heavy `DialogContent` that ships with no `sm:max-w-*` override defaults to the shadcn `sm:max-w-lg` — too narrow for multi-field forms. The content then wraps awkwardly or spawns a horizontal scrollbar inside the modal. Reviewers should flag this as `warn`.
@@ -62,4 +62,4 @@ Long forms inside `DialogContent` MUST scroll via `<ScrollArea>` (from `~/compon
 
 The brand uses **semantic tokens** (`bg-primary`, `bg-base-900`, `text-foreground`, `text-success`) that map to oklch values in `app.css` / `tailwind.config.js`. Raw Tailwind color classes (`bg-violet-500`, `text-slate-100`) bypass the token layer.
 
-Exception: error surface containers explicitly use raw `red-900` / `violet-900` per `THEMING-GUIDE.md` §"Status Colors" — that's intentional, not drift. The semantic `--error` token (`rose-500`) is for inline accents only.
+Error containers use `brandErrorBg` / `brandErrorCard` from `ui/buttons/styles.ts`, built from low-opacity `error` / `selection` tokens. Opaque status dialogs use `bg-error-surface` / `bg-warning-surface` / `bg-success-surface` per `THEMING-GUIDE.md` §"Status Colors". Raw `red-900` / `violet-900` recipes are stale, not exceptions.

@@ -57,7 +57,7 @@ just test::pw::headless    # Playwright headless mode
 ```
 
 Each git worktree runs its own test stack in a slot: `https://localhost` on slot 0,
-`https://localhost:1N443` on slot N. The dev stack and test slot 0 both use ports
+`https://localhost:<10443+N*1000>` on slot N. The dev stack and test slot 0 both use ports
 80/443, so stop one before starting the other. See
 [Test Stack Slots](../development/test-stack-slots.md).
 

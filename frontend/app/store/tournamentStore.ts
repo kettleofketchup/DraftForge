@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { getDraftStyleMMRs } from '~/components/api/api';
 import type { DraftStyleMMRsAPIReturn } from '~/components/api/types';
+import type { DraftHistoryPin } from '~/features/draft-history/selection';
 export interface TournamentState {
   live: boolean;
   setLive: (live: boolean) => void;
@@ -21,6 +22,10 @@ export interface TournamentState {
   // Deep-linking support: matchId to auto-open from URL
   pendingMatchId: string | null;
   setPendingMatchId: (matchId: string | null) => void;
+  // Selected draft history, bound to its tournament and draft; never changed by live updates.
+  draftHistory: DraftHistoryPin | null;
+  selectDraftHistory: (pin: DraftHistoryPin) => void;
+  clearDraftHistory: () => void;
 }
 
 export const useTournamentStore = create<TournamentState>((set, get) => ({
@@ -52,4 +57,8 @@ export const useTournamentStore = create<TournamentState>((set, get) => ({
   pendingMatchId: null,
   setPendingMatchId: (matchId: string | null) =>
     set({ pendingMatchId: matchId }),
+  draftHistory: null,
+  selectDraftHistory: (pin: DraftHistoryPin) =>
+    set({ draftHistory: pin.selection.mode === 'live' ? null : pin }),
+  clearDraftHistory: () => set({ draftHistory: null }),
 }));

@@ -19,7 +19,11 @@ from draft.models import Draft, DraftEvent, DraftRound, TeamDraftState
 from league.models import League
 from org.models import Organization
 from tests.helpers.team_writes import save_team_fields
-from tests.legacy_team_data import legacy_remove_member, legacy_set_deputy
+from tests.legacy_team_data import (
+    legacy_remove_member,
+    legacy_round,
+    legacy_set_deputy,
+)
 from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction
@@ -589,7 +593,7 @@ class SuccessionAuditTests(TestCase):
         draft = Draft.objects.create(
             tournament=self.tournament, state=TeamDraftState.DRAFTING
         )
-        picked = DraftRound.objects.create(
+        picked = legacy_round(
             draft=draft, captain=captain, pick_number=1, choice=self.users[2]
         )
         unpicked = DraftRound.objects.create(

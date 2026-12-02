@@ -31,6 +31,7 @@ SIGNUP_MODULES = frozenset(
         "requirements",
         "reread",
         "serializers",
+        "transfer",
         "views",
         "views_records",
         "void",
@@ -184,6 +185,7 @@ class SignupsLayoutTests(SimpleTestCase):
             "events.signups.waitlist": ("_promote_from_waitlist",),
             "events.signups.void": ("void_withdrawal",),
             "events.signups.reinstate": ("reinstate_signup",),
+            "events.signups.transfer": ("transfer_spot", "SpotTransferResult"),
             "events.signups.input": ("apply_signup_input",),
             "events.tournament_sync": ("create_tournament_for_event",),
             "events.event_lifecycle": ("teardown_event",),
@@ -193,6 +195,7 @@ class SignupsLayoutTests(SimpleTestCase):
             "events.signups.serializers": (
                 "EventSignupSerializer",
                 "SignupLedgerEntrySerializer",
+                "SpotTransferRequestSerializer",
             ),
             "events.models.signups": ("EventSignup", "SignupLedgerEntry"),
         }

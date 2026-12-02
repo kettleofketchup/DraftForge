@@ -42,6 +42,7 @@ from draft.tests.ws_helpers import (
     disconnect_and_wait,
     read_until_type,
 )
+from tests.legacy_team_data import legacy_round_choice
 from tests.test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 from tournament.models import Team
 
@@ -200,8 +201,7 @@ class LifecycleHelperTests(TestCase):
         nxt = self.fx.round(2)
         nxt.timed_out_at = timezone.now()
         nxt.save()
-        rnd.choice = self.fx.players[0]
-        rnd.save()
+        legacy_round_choice(rnd, self.fx.players[0])
         self.fx.draft.state = TeamDraftState.PAUSED
         self.fx.draft.save()
         with self.captureOnCommitCallbacks(execute=True):
