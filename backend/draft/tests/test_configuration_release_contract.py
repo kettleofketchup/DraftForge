@@ -62,7 +62,7 @@ SUBJECTS = tuple(
     for kind in ("defaults", "repeater", "event", "tournament", "game", "draft")
 )
 FROZEN_DOTA_V1: dict[str, Any] = importlib.import_module(
-    "draft.migrations.0003_hero_draft_configuration"
+    "draft.migrations.0004_hero_draft_configuration"
 ).FROZEN_DOTA_V1
 
 

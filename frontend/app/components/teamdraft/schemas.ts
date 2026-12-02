@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  DraftHistoryMetaSchema,
+  HistoryAvailabilitySchema,
+} from '~/features/draft-history/schemas';
 import { TickEnvelopeSchema } from '~/lib/draftClock';
 import { ConfigurationStatusSchema as HeroDraftConfigStatusSchema } from '../herodraft/configuration/schemas.generated';
 import { TeamSchema } from '../team/schemas';
@@ -284,6 +288,8 @@ export const TeamDraftRoundSchema = z.object({
   pick_duration_ms: z.number().nullable().optional(),
   reserve_used_ms: z.number().nullable().optional(),
   skip_count: z.number().optional(),
+  committed_checkpoint_id: z.uuid().nullable().optional(),
+  history_availability: HistoryAvailabilitySchema.optional(),
 });
 
 // Use z.lazy() to avoid circular dependency with TournamentSchema
@@ -306,6 +312,7 @@ export const TeamDraftSchema = z.object({
   resuming_until: z.string().nullable().optional(),
   is_manual_pause: z.boolean().optional(),
   draft_options: DraftOptionsSchema.optional(),
+  history: DraftHistoryMetaSchema.optional(),
 });
 
 TeamDraftRoundSchema.extend({ draft: TeamDraftSchema.nullable() });

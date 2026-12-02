@@ -118,6 +118,11 @@ def reset_for_staff(draft_id: int) -> HeroDraft:
         return _reset(draft, game, config)
 
 
+def reset_for_lineup_correction(draft: HeroDraft, game: "Game") -> HeroDraft:
+    """Caller holds the draft lock; the catalog snapshot is kept."""
+    return _reset(draft, game, None)
+
+
 def reset_for_slot_change(game: "Game") -> HeroDraft | None:
     """Caller holds the Game transaction and lock; pre_save sees the old slots."""
     using = game._state.db or "default"

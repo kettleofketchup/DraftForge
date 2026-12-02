@@ -6,9 +6,12 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from bracket.models import BracketSlot, TournamentBracket
+from discordbot.models import DiscordManagedChannel
 from draft.models import Draft, DraftOptions, DraftRound, DraftTeam, HeroDraft
+from draft.services.team_reset import reset_draft_teams
 from league.models import League
 from org.models import Organization
+from tests.legacy_team_data import legacy_round_facts
 from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
@@ -87,6 +90,32 @@ class TeamReferencesTests(TeamReferencesFixture, TestCase):
 
         self.assertEqual(team_references(Team.objects.filter(pk=self.team.pk)), {})
 
+    def test_managed_channel_is_not_a_reference(self) -> None:
+        self.assertNotIn("discordbot.DiscordManagedChannel.team", all_reference_keys())
+        self.team.members.set([self.x])
+        self.team.captain = self.x
+        self.team.save()
+        for channel_id, state in (
+            ("300000000000000001", DiscordManagedChannel.State.DELETED),
+            ("300000000000000002", DiscordManagedChannel.State.ACTIVE),
+        ):
+            DiscordManagedChannel.objects.create(
+                guild_id="100000000000000001",
+                channel_id=channel_id,
+                parent_id="200000000000000001",
+                kind=DiscordManagedChannel.Kind.TEAM_VOICE,
+                tournament=self.tournament,
+                team=self.team,
+                name="Team 1 Voice",
+                user_limit=5,
+                state=state,
+            )
+
+        self.assertEqual(team_references(Team.objects.filter(pk=self.team.pk)), {})
+        self.assertEqual(team_usage([self.team]), [])
+        report = reset_draft_teams(self.tournament, force=False)
+        self.assertEqual([t.pk for t in report.reset_teams], [self.team.pk])
+
 
 class DraftRestartWithLinkedRoundsTests(TestCase):
     def setUp(self) -> None:
@@ -133,9 +162,10 @@ class DraftRestartWithLinkedRoundsTests(TestCase):
         self.assertEqual(self.init_draft().status_code, 201)
         draft = Draft.objects.nocache().get(tournament=self.tournament)
         for team in self.teams:
-            DraftRound.objects.filter(draft=draft, captain=team.captain).update(
-                drafting_team=team
-            )
+            for draft_round in DraftRound.objects.nocache().filter(
+                draft=draft, captain=team.captain
+            ):
+                legacy_round_facts(draft_round, drafting_team_id=team.pk)
         self.assertTrue(
             DraftRound.objects.nocache()
             .filter(draft=draft, drafting_team__isnull=False)

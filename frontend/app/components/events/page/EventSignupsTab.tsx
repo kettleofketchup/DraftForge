@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   CheckCircle2,
   RotateCcw,
   Undo2,
@@ -22,6 +23,7 @@ import {
 } from '~/components/events/SignupHistorySheet';
 import { SignupInLineSince } from '~/components/events/SignupInLineSince';
 import { StaffReasonDialog } from '~/components/events/StaffReasonDialog';
+import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import type {
   EventSignupType,
   EventType,
@@ -61,6 +63,12 @@ import { useSignupActionMutations } from '~/hooks/useEvent';
 import { useContextGameType } from '~/hooks/useGameType';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 
+interface SpotTransferContext {
+  event: EventType;
+  signups: EventSignupType[];
+}
+
+/** Signups tab showing participants and admin actions */
 export function EventSignupsTab({
   signups,
   isAdmin,
@@ -76,8 +84,10 @@ export function EventSignupsTab({
   currentUserId,
   staffReasonPolicy,
   organization,
+  spotTransfer,
 }: {
   organization?: OrganizationType | null;
+  spotTransfer?: SpotTransferContext;
   currentUserId: number | undefined;
   staffReasonPolicy: StaffReasonPolicy | undefined;
   conductMemberFor?: ConductMemberLookup;
@@ -103,11 +113,16 @@ export function EventSignupsTab({
     name: string;
   } | null>(null);
   const [addUserOpen, setAddUserOpen] = useState(false);
-  const { run, collect, dialogProps } = useStaffAction({
+  const staffAction = useStaffAction({
     policy: staffReasonPolicy,
     currentUserId,
   });
+  const { run, collect, dialogProps } = staffAction;
   const signupOverride = useSignupOverride(signupActions);
+  const [transferSignup, setTransferSignup] = useState<EventSignupType | null>(
+    null,
+  );
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const reasonMode = (
     action: Parameters<typeof staffReasonMode>[1],
     signup: EventSignupType | null,
@@ -421,6 +436,28 @@ export function EventSignupsTab({
                   </TooltipContent>
                 </Tooltip>
               )}
+              {spotTransfer && !isRemovedSignup(signup.status) && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <SecondaryButton
+                      size="sm"
+                      aria-label="Transfer place"
+                      data-testid="signup-transfer-btn"
+                      onClick={() => {
+                        setTransferSignup(signup);
+                        setTransferDialogOpen(true);
+                      }}
+                      disabled={signupActions.transfer.isPending}
+                    >
+                      <ArrowLeftRight className="size-3.5" aria-hidden />
+                      <span className="hidden lg:inline ml-1">Transfer</span>
+                    </SecondaryButton>
+                  </TooltipTrigger>
+                  <TooltipContent className="lg:hidden">
+                    Transfer place
+                  </TooltipContent>
+                </Tooltip>
+              )}
               {onShowHistory && (
                 <SignupHistoryButton
                   user={historySubjectFor(signup, user)}
@@ -628,6 +665,23 @@ export function EventSignupsTab({
           return success;
         }}
       />
+      {spotTransfer && transferSignup && (
+        <TransferSpotDialog
+          open={transferDialogOpen}
+          onOpenChange={setTransferDialogOpen}
+          signup={
+            spotTransfer.signups.find((s) => s.id === transferSignup.id) ??
+            transferSignup
+          }
+          event={spotTransfer.event}
+          signups={spotTransfer.signups}
+          mode={transferSignup.user === currentUserId ? 'member' : 'staff'}
+          orgId={spotTransfer.event.organization}
+          transfer={signupActions.transfer}
+          staffAction={staffAction}
+          signupOverride={signupOverride}
+        />
+      )}
       <StaffReasonDialog {...dialogProps} />
       <OverrideWarningDialog
         {...signupOverride.dialogProps}

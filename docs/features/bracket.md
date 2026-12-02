@@ -122,6 +122,78 @@ stays until a result change moves that team.
 - Spectator view for tournament followers
 - Match result notifications
 
+## Game lineups
+
+A game's **lineup** records its two intended teams. Once locked, it does not follow
+later roster, captain or team-name changes. The two sides are recorded together as
+one numbered version, each side pointing at a
+[recorded team state](team-management.md#recorded-team-states).
+
+### When a lineup is locked
+
+| What happens | Lineup |
+|--------------|--------|
+| Teams assigned, game pending | Live preview: the game shows the current teams and nothing is recorded |
+| Staff choose **Lock lineup** | Version 1 is recorded from both teams' current states |
+| A lobby is created | Locked before invitations go out, so the invitation and the lineup agree |
+| The game goes live without a lock | Locked at game start |
+| A result is entered for a game that never went live | Locked at result, marked as not proof that the players played |
+| Result cleared, Steam match unlinked, lobby abandoned | The lock is kept; nothing is re-recorded |
+| A bye or a game with one team | Marked as having no complete lineup; no two-sided version is invented |
+
+A later match only holds the teams that earlier results moved into it. When staff
+clear or change an earlier result, its team is taken back out of a later match that is
+still pending, and that match's lock is released so it shows a live preview again. The
+released version stays in the history and the next lock follows it. If the later match
+is already live or completed, the earlier result cannot be cleared or changed
+(`409 downstream_match_live` or `409 downstream_match_completed`, with
+`details.downstream_game_id`); finish that match and clear its result first.
+
+A lineup records who was **meant** to play. Who actually played stays on the linked
+Steam match. When Steam links a result, it compares the match players with the locked
+lineup's players, not today's roster, and a mismatch is left for manual resolution
+rather than guessed from current teams.
+
+### Corrections
+
+Changing a locked lineup needs a correction. Staff open the match details dialog and
+choose **Correct lineup**, give a reason (up to 500 characters) and
+optionally pick different teams. A correction with no team change records both teams'
+current states again. Each correction adds a new version; earlier versions stay in the
+history. Corrections:
+
+- need tournament staff; a captain's roster permissions are not enough;
+- are refused (`409 stale_lineup_version`) if someone else changed the lineup since it
+  was loaded; the dialog says "This lineup changed since you opened it", reloads the
+  current version and asks staff to review it and submit again;
+- need the result cleared first when they change a team (`lineup_result_must_be_unset`);
+- are refused (`lineup_active_lobby`) while an open lobby already past its pregame
+  stage uses the old lineup; close the lobby first;
+- are refused (`409 lineup_herodraft_in_progress`) while the game's hero draft is under
+  way, and reset a hero draft that has not started if the correction changes a side's
+  captain.
+
+Saving the bracket (for example after **Regenerate bracket**) counts as a staff
+correction for every locked game whose teams it changes: it adds a **Bracket save**
+version for the new teams. If it leaves a side empty, no version is added: the lock is
+released, and a live or completed game is marked as having no complete lineup. The
+open-lobby and hero-draft refusals above still apply.
+
+**Lock lineup** and **Correct lineup** are disabled while the bracket has unsaved edits.
+
+### Viewing lineups
+
+Match cards and bracket nodes use the locked sides rather than today's assigned
+teams. People's names and avatars remain current. In the match details dialog,
+**Lineup history** lists every version you may read with its number,
+kind and time; selecting one shows that version's two teams and adds `?lineup_revision=<revision id>` to the URL. **View active
+lineup** goes back to the current version. The reason and the staff member are only
+shown to staff of the organization the lineup was recorded under.
+
+Games that were already live or completed before lineup history existed show
+**Current teams** with the note "Teams shown are current, not as played." Staff can
+record their lineup now with a correction; nothing is locked for them automatically.
+
 ## Data Models
 
 ### Bracket

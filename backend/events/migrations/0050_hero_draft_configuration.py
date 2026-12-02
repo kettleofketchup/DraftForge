@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0048_signupledgerentry_ledger_org_event_idx"),
+        ("events", "0049_allow_spot_transfer"),
     ]
 
     operations = [

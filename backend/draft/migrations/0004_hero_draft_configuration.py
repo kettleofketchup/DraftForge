@@ -188,7 +188,7 @@ def backfill_dota_v1(apps: StateApps, schema_editor: BaseDatabaseSchemaEditor) -
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("draft", "0002_squashed_0_24_0"),
+        ("draft", "0003_team_history"),
     ]
 
     operations = [

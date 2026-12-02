@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from draft.models import Draft, DraftOptions, DraftRound
+from draft.models import Draft, DraftOptions, DraftRound, round_history_availability
 from draft.services.configuration.registry import RegistrySubject
 from draft.services.configuration.resolution import owner_configuration_status
 from tournament.models import Tournament
@@ -33,6 +33,25 @@ def users_remaining_pks(draft: Draft) -> list[int]:
         .distinct()
     )
     return [u.pk for u in remaining]
+
+
+def draft_history_metadata(draft: Draft) -> dict[str, str | int | None]:
+    run_id = draft.active_run_id
+    return {
+        "active_run_id": str(run_id) if run_id else None,
+        "latest_sequence": draft.history_sequence if run_id else None,
+    }
+
+
+def round_checkpoint_id(draft_round: DraftRound) -> str | None:
+    checkpoint_id = draft_round.committed_checkpoint_id
+    return str(checkpoint_id) if checkpoint_id else None
+
+
+def round_availability(draft_round: DraftRound) -> str:
+    return round_history_availability(
+        draft_round.choice_id, draft_round.committed_checkpoint_id is not None
+    )
 
 
 def _shared_draft_options(
@@ -72,6 +91,8 @@ class DraftRoundForDraftSerializer(serializers.ModelSerializer):
 
     choice = serializers.SerializerMethodField()
     team = TeamSerializerForTournament(many=False, read_only=True)
+    committed_checkpoint_id = serializers.SerializerMethodField()
+    history_availability = serializers.SerializerMethodField()
 
     def get_captain(self, draft_round: DraftRound) -> dict | None:
         return serialize_user_with_mmr(
@@ -80,6 +101,12 @@ class DraftRoundForDraftSerializer(serializers.ModelSerializer):
 
     def get_choice(self, draft_round: DraftRound) -> dict | None:
         return serialize_user_with_mmr(draft_round.choice, draft_round.draft.tournament)
+
+    def get_committed_checkpoint_id(self, draft_round: DraftRound) -> str | None:
+        return round_checkpoint_id(draft_round)
+
+    def get_history_availability(self, draft_round: DraftRound) -> str:
+        return round_availability(draft_round)
 
     class Meta:
         model = DraftRound
@@ -97,6 +124,8 @@ class DraftRoundForDraftSerializer(serializers.ModelSerializer):
             "pick_duration_ms",
             "reserve_used_ms",
             "skip_count",
+            "committed_checkpoint_id",
+            "history_availability",
         )
 
 
@@ -179,10 +208,14 @@ class DraftSerializerForTournament(serializers.ModelSerializer):
     resuming_until = serializers.DateTimeField(read_only=True)
     is_manual_pause = serializers.BooleanField(read_only=True)
     draft_options = serializers.SerializerMethodField()
+    history = serializers.SerializerMethodField()
 
     def get_users_remaining(self, draft: Draft) -> list[int]:
         """Return user PKs only — full data provided via _users dict."""
         return users_remaining_pks(draft)
+
+    def get_history(self, draft: Draft) -> dict[str, str | int | None]:
+        return draft_history_metadata(draft)
 
     def get_clock_armed(self, draft: Draft) -> bool:
         return draft.is_clock_armed(
@@ -210,6 +243,7 @@ class DraftSerializerForTournament(serializers.ModelSerializer):
             "resuming_until",
             "is_manual_pause",
             "draft_options",
+            "history",
         )
 
 

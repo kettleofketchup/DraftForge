@@ -1,1 +1,1 @@
-0003_hero_draft_configuration
+0004_hero_draft_configuration

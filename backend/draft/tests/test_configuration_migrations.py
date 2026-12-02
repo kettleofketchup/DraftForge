@@ -15,12 +15,12 @@ from draft.catalogs.registry import get_registry
 
 ALIAS = "draft_configuration_migration"
 OLD = [
-    ("draft", "0002_squashed_0_24_0"),
-    ("events", "0048_signupledgerentry_ledger_org_event_idx"),
+    ("draft", "0003_team_history"),
+    ("events", "0049_allow_spot_transfer"),
 ]
 NEW = [
-    ("draft", "0003_hero_draft_configuration"),
-    ("events", "0049_hero_draft_configuration"),
+    ("draft", "0004_hero_draft_configuration"),
+    ("events", "0050_hero_draft_configuration"),
 ]
 
 
@@ -31,7 +31,7 @@ class ConfigurationMigrationTests(SimpleTestCase):
         self,
     ) -> None:
         module = importlib.import_module(
-            "draft.migrations.0003_hero_draft_configuration"
+            "draft.migrations.0004_hero_draft_configuration"
         )
         tree = ast.parse(Path(module.__file__).read_text())
         imports = [
@@ -151,7 +151,7 @@ class ConfigurationMigrationTests(SimpleTestCase):
                         joined_at=now,
                     )
                 module = importlib.import_module(
-                    "draft.migrations.0003_hero_draft_configuration"
+                    "draft.migrations.0004_hero_draft_configuration"
                 )
                 extra_games = Game.objects.using(ALIAS).bulk_create(
                     [Game() for _ in range(module.BATCH_SIZE * 2 + 1)]

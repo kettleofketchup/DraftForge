@@ -2,13 +2,21 @@
 
 Every change to a team now writes an immutable **team state**: a numbered, read-only copy
 of the team's name, captain, deputy, roster, draft order, points, placement and draft MMR.
-This page covers what operators need to know to deploy it and keep it healthy.
+Draft history checkpoints and game lineups point at these states, so a past pick or a
+played game keeps the teams it had at the time. This page covers what operators need to
+know to deploy it and keep it healthy. The user-facing behaviour is in
+[Managing a Team](../features/team-management.md#recorded-team-states),
+[Draft history](../features/draft.md#draft-history) and
+[Game lineups](../features/bracket.md#game-lineups).
 
 ## What is stored
 
 | Table | App | Written when |
 |-------|-----|--------------|
 | `TeamState` | tournament | A team is created, changed or deleted, or the baseline command runs |
+| `DraftHistoryRun` | draft | A draft is initialised, restarted, or first touched after rollout |
+| `DraftCheckpoint` | draft | Draft initialised, pick committed, undone, skipped by timeout, roster rebuilt |
+| `GameLineupRevision` | tournament | A lineup is locked or corrected, or a game starts or finishes without one |
 
 `TeamLog` rows gain `before_state` and `after_state` links. A team's deletion row links
 its last state and has no after state.
@@ -23,11 +31,11 @@ looked like before that time.
 
 ## Immutability
 
-`TeamState` rows are never updated or deleted by the application:
+Rows in these four tables are never updated or deleted by the application:
 
 - Model `save()` and `delete()` and the querysets' `update()`, `bulk_update()` and
   `delete()` raise.
-- SQLite triggers reject `UPDATE` and `DELETE` on the table, so raw SQL and the Django
+- SQLite triggers reject `UPDATE` and `DELETE` on the tables, so raw SQL and the Django
   admin cannot change them either. The admin pages are read-only.
 - `python manage.py check --deploy` fails with `tournament.E001` on any database other
   than SQLite. A different database needs equivalent triggers before it can be used.
@@ -83,6 +91,13 @@ re-run to resume.` Teams already baselined keep their state. Fix the cause and r
 
 Nothing recorded before the baseline is invented afterwards:
 
+- Draft rounds picked before rollout show the heading "Historical team state
+  unavailable". A draft that was running during the deploy gets a `resumed_at_rollout`
+  run at its next pick, undo, skip or rebuild, and only later picks have checkpoints.
+- Games that were live or completed before rollout have lineup status
+  `unknown_pre_rollout`. They show the current teams labelled **Current teams** until
+  staff record a lineup with a correction. Pending games are live previews and lock
+  normally.
 - Team history rows written before rollout show **No addressable state recorded**.
 
 ## Rolling back
@@ -91,12 +106,13 @@ Rolling back to a release without this feature leaves the tables in place, but t
 changes made while the old release runs are not recorded. History then has a gap that
 cannot be filled in. When this feature is deployed again, the baseline command only
 covers teams that never had a state. A team changed during the gap gets a new state
-(`capture_refresh`) the next time it changes; that
+(`capture_refresh`) the next time it changes or a pick or lineup lock captures it; that
 state is dated when it is recorded, not when the change happened. Do not describe
 history across a rollback as continuous.
 
 ## Growth
 
-Every team change adds a state. There is no automatic pruning. History reads are
+Every team change adds a state, every pick adds a checkpoint, and every lock or
+correction adds a lineup revision. There is no automatic pruning. History reads are
 paginated (25 per page, at most 100) and load states and people in batches, so read
 cost does not grow with the size of the archive.
