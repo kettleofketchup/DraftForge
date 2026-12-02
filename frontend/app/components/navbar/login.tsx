@@ -118,7 +118,7 @@ export const ProfileButton: React.FC = () => {
         <DropdownMenuContent>
           <DropdownMenuLabel>
             <Link to="/profile">
-              <Button className="min-h-11" data-testid="navbarProfileButton">
+              <Button touch data-testid="navbarProfileButton">
                 <UserPenIcon />
                 {t('profile')}
               </Button>
@@ -161,7 +161,7 @@ export const LoginButton: React.FC = () => {
       asChild
       data-testid="navbarLoginButton"
       aria-label={t('login')}
-      className="h-11 flex-col gap-0.5 px-2 has-[>svg]:px-2 sm:h-9 sm:flex-row sm:gap-2 sm:has-[>svg]:px-3"
+      className="flex-col gap-0.5 px-2 has-[>svg]:px-2 sm:flex-row sm:gap-2 sm:has-[>svg]:px-3"
     >
       <a href={loginUrl}>
         <DiscordIcon className="h-5 w-5" />

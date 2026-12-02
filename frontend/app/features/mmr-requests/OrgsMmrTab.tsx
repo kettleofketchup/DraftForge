@@ -161,8 +161,7 @@ function MmrRow({
       {isOwnProfile && onRequest && !pending && (
         <SecondaryButton
           type="button"
-          size="sm"
-          className="min-h-11 self-start sm:min-h-9"
+          className="self-start"
           onClick={onRequest}
           data-testid={requestTestId}
         >

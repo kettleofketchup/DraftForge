@@ -22,8 +22,8 @@ from asgiref.sync import ThreadSensitiveContext, sync_to_async
 from channels.db import database_sync_to_async
 from opentelemetry import trace
 
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

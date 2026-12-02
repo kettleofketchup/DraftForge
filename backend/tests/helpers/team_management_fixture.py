@@ -10,6 +10,7 @@ from app.models import CustomUser
 from draft.models import Draft, TeamDraftState
 from draft.services.team_history import commit_draft_pick
 from league.models import League
+from tests.helpers.dates import aware_midnight
 from tests.populate.constants import DTX_STEAM_LEAGUE_ID
 from tournament.models import Team, Tournament
 
@@ -58,7 +59,7 @@ def populate_team_management_tournament(
 
     tournament = Tournament.objects.create(
         name=name,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,

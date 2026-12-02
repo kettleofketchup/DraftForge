@@ -44,9 +44,7 @@ def headers() -> dict[str, str]:
 
 
 def log_http_error(method: str, path: str, status_code: int, body_excerpt: str) -> None:
-    # 4xx: server is healthy, request was rejected as expected business logic
-    # (validation, "not yet parsed", duplicate-locked, etc.). 5xx: actual server
-    # bug. Splitting severity keeps dashboards / alerts honest.
+    # Keep client rejections out of server-error alerts.
     log_fn = log.warning if 400 <= status_code < 500 else log.error
     log_fn(
         "internal_http_error",
@@ -70,11 +68,13 @@ def log_network_error(method: str, path: str, exc: BaseException) -> None:
     )
 
 
-def post(path: str, data: dict) -> requests.Response | None:
+def post(
+    path: str, data: dict, *, timeout: float = TIMEOUT
+) -> requests.Response | None:
     """POST to an internal endpoint. Returns response or None on network error."""
     url = f"{INTERNAL_API_URL}{path}"
     try:
-        resp = requests.post(url, json=data, headers=headers(), timeout=TIMEOUT)
+        resp = requests.post(url, json=data, headers=headers(), timeout=timeout)
         if not resp.ok:
             log_http_error("POST", path, resp.status_code, resp.text[:200])
         return resp
@@ -106,6 +106,19 @@ def get(path: str, params: dict | None = None) -> requests.Response | None:
         return resp
     except requests.RequestException as exc:
         log_network_error("GET", path, exc)
+        return None
+
+
+def delete(path: str) -> requests.Response | None:
+    """DELETE an internal endpoint. Returns response or None on network error."""
+    url = f"{INTERNAL_API_URL}{path}"
+    try:
+        resp = requests.delete(url, headers=headers(), timeout=TIMEOUT)
+        if not resp.ok:
+            log_http_error("DELETE", path, resp.status_code, resp.text[:200])
+        return resp
+    except requests.RequestException as exc:
+        log_network_error("DELETE", path, exc)
         return None
 
 

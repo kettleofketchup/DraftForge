@@ -116,10 +116,13 @@ def _resolve(host: str, deadline: float) -> tuple[str, ...]:
     return tuple(answers)
 
 
+def public_answers(host: str, deadline: float) -> frozenset[str]:
+    return frozenset(public_address(answer) for answer in _resolve(host, deadline))
+
+
 def pinned_address(host: str, deadline: float) -> str:
     """Every answer must be public; one validated address is dialled, never the name."""
-    addresses = frozenset(public_address(answer) for answer in _resolve(host, deadline))
-    return sorted(addresses)[0]
+    return sorted(public_answers(host, deadline))[0]
 
 
 class _QuietHTTPSConnection(HTTPSConnection):

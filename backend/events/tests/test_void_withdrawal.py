@@ -7,7 +7,6 @@ from django.test import RequestFactory
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
-from events.admission import NOT_ACCEPTING_MESSAGE
 from events.constants import (
     ActorRole,
     Commitment,
@@ -17,15 +16,6 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.ledger import (
-    REMOVED_STATUS_FOR,
-    RESTORABLE_ACTIONS,
-    SignupActor,
-    latest_restorable_withdrawal,
-    record_signup_change,
-    snapshot,
-)
-from events.line import waitlist_rank
 from events.models import (
     Event,
     EventSignup,
@@ -33,34 +23,50 @@ from events.models import (
     ReadyCheckEntry,
     SignupLedgerEntry,
 )
-from events.overrides import (
+from events.ready_check_constants import (
+    ReadyCheckEntryState,
+    ReadyCheckPhase,
+    ReadyCheckScope,
+)
+from events.schemas import SignupSnapshot
+from events.signups.admission import NOT_ACCEPTING_MESSAGE
+from events.signups.ledger import (
+    REMOVED_STATUS_FOR,
+    RESTORABLE_ACTIONS,
+    SignupActor,
+    latest_restorable_withdrawal,
+    record_signup_change,
+    snapshot,
+)
+from events.signups.lifecycle import (
+    cancel_signup,
+    create_tentative_signup,
+    decline_signup,
+    process_rsvp,
+    reject_signup,
+)
+from events.signups.line import waitlist_rank
+from events.signups.overrides import (
     OverrideReasonRequired,
     OverrideRequired,
     StaffReasonRequired,
 )
-from events.ready_check_constants import ReadyCheckEntryState
-from events.schemas import SignupSnapshot
-from events.services import (
+from events.signups.void import (
     VOID_NO_HISTORY_MESSAGE,
     VOID_NOT_REMOVED_MESSAGE,
     VOID_OVER_CAPACITY_MESSAGE,
-    _next_waitlist_position,
-    cancel_signup,
-    create_tentative_signup,
-    create_tournament_for_event,
-    decline_signup,
-    process_rsvp,
-    reject_signup,
     void_withdrawal,
 )
+from events.signups.waitlist import _next_waitlist_position
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
+from events.tournament_sync import create_tournament_for_event
 from org.settings_constants import StaffOverridePolicy
 from tests.helpers.override_policy import set_org_override_policy
 from tournament.models import Team, Tournament
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class RestorableLookupTests(LedgerContractMixin, EventTestCase):
     def _row(self, signup: EventSignup) -> EventSignup:
         return EventSignup.objects.nocache().get(pk=signup.pk)
@@ -257,7 +263,7 @@ class RestorableLookupTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(entry.action, SignupAction.REJECTED)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class VoidWithdrawalCoreTests(LedgerContractMixin, EventTestCase):
     def _row(self, signup: EventSignup) -> EventSignup:
         return EventSignup.objects.nocache().get(pk=signup.pk)
@@ -578,7 +584,7 @@ class _VoidFixtures(LedgerContractMixin, EventTestCase):
         set_org_override_policy(self.org, policy, codes)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class VoidCapacityTests(_VoidFixtures):
     def setUp(self) -> None:
         super().setUp()
@@ -727,8 +733,8 @@ class VoidCapacityTests(_VoidFixtures):
         self.assertIs(record["blocked"], False)
 
 
-@patch("events.services.notify_mark_interested")
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_mark_interested")
+@patch("events.discord.notify_signup_changed")
 class VoidEligibilityRosterTests(_VoidFixtures):
     def _require_steam_id(self, event: Event) -> None:
         Event.objects.filter(pk=event.pk).update(require_steam_id=True)
@@ -865,6 +871,106 @@ class VoidEligibilityRosterTests(_VoidFixtures):
 
         entry = check.entries.get(user_id=signup.user_id)
         self.assertEqual(entry.state, ReadyCheckEntryState.EXCUSED)
+
+    def test_waitlisted_void_promoted_in_same_call_excuses_dropped_entry(
+        self, *_mocks: Any
+    ) -> None:
+        event = self.make_event(max_players=1)
+        seated = self._join(event)
+        signup = self._join(event, self.subject)
+        bystander = self._join(event)
+        self.assertEqual(self._row(signup).status, SignupStatus.WAITLISTED)
+        Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
+        check = ReadyCheck.objects.create(
+            event=event,
+            phase=ReadyCheckPhase.OPEN,
+            settings_snapshot={
+                "ready_check_scope": ReadyCheckScope.MAIN_AND_FILL,
+                "effective_mode": "manual",
+            },
+        )
+        ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=signup,
+            user_id=signup.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        bystander_entry = ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=bystander,
+            user_id=bystander.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        self._withdraw(signup)
+        self._withdraw(bystander)
+        self._withdraw(seated)
+
+        void_withdrawal(self._row(signup), actor=self.staff_actor)
+
+        self.assertEqual(self._row(signup).status, SignupStatus.APPROVED)
+        entry = check.entries.get(user_id=signup.user_id)
+        self.assertEqual(entry.state, ReadyCheckEntryState.EXCUSED)
+        bystander_entry.refresh_from_db()
+        self.assertEqual(bystander_entry.state, ReadyCheckEntryState.DROPPED)
+
+    def test_promoted_void_in_held_check_excuses_unlinked_dropped_entry(
+        self, *_mocks: Any
+    ) -> None:
+        event = self.make_event(max_players=1)
+        seated = self._join(event)
+        signup = self._join(event, self.subject)
+        Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
+        check = ReadyCheck.objects.create(
+            event=event,
+            phase=ReadyCheckPhase.HELD,
+            settings_snapshot={
+                "ready_check_scope": ReadyCheckScope.MAIN_AND_FILL,
+                "effective_mode": "manual",
+            },
+        )
+        ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=None,
+            user_id=signup.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        self._withdraw(signup)
+        self._withdraw(seated)
+
+        void_withdrawal(self._row(signup), actor=self.staff_actor)
+
+        self.assertEqual(self._row(signup).status, SignupStatus.APPROVED)
+        entry = check.entries.get(user_id=signup.user_id)
+        self.assertEqual(entry.signup_id, signup.pk)
+        self.assertEqual(entry.state, ReadyCheckEntryState.EXCUSED)
+
+    def test_waitlisted_void_left_waitlisted_keeps_dropped_entry(
+        self, *_mocks: Any
+    ) -> None:
+        event = self.make_event(max_players=1)
+        self._join(event)
+        signup = self._join(event, self.subject)
+        Event.objects.filter(pk=event.pk).update(state=EventState.ROLL_CALL)
+        check = ReadyCheck.objects.create(
+            event=event,
+            settings_snapshot={
+                "ready_check_scope": ReadyCheckScope.MAIN_AND_FILL,
+                "effective_mode": "manual",
+            },
+        )
+        ReadyCheckEntry.objects.create(
+            ready_check=check,
+            signup=signup,
+            user_id=signup.user_id,
+            state=ReadyCheckEntryState.DROPPED,
+        )
+        self._withdraw(signup)
+
+        void_withdrawal(self._row(signup), actor=self.staff_actor)
+
+        self.assertEqual(self._row(signup).status, SignupStatus.WAITLISTED)
+        entry = check.entries.get(user_id=signup.user_id)
+        self.assertEqual(entry.state, ReadyCheckEntryState.DROPPED)
 
     def test_no_ready_check_leaves_correlation_empty(self, *_mocks: Any) -> None:
         signup = self._join(self.make_event(), self.subject)

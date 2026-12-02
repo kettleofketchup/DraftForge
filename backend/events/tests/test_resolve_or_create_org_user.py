@@ -1,8 +1,8 @@
 from django.test import TestCase
 
-import events.services
+import events.signups.lifecycle
 from app.models import CustomUser
-from events.services import resolve_or_create_org_user
+from org.membership import resolve_or_create_org_user
 from org.membership import resolve_or_create_org_user as membership_fn
 from org.models import Organization, OrgUser
 
@@ -33,4 +33,6 @@ class ResolveOrCreateOrgUserTests(TestCase):
         )
 
     def test_is_the_membership_function(self) -> None:
-        self.assertIs(events.services.resolve_or_create_org_user, membership_fn)
+        self.assertIs(
+            events.signups.lifecycle.resolve_or_create_org_user, membership_fn
+        )

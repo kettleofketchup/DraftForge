@@ -5,6 +5,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from discordbot.permissions.flags import PermissionFlag
+
 
 @dataclass(frozen=True)
 class RoleSnap:
@@ -12,6 +14,9 @@ class RoleSnap:
     permissions: int
     mentionable: bool
     managed: bool
+    position: int = 0
+    name: str = ""
+    bot_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +86,11 @@ class ActionKind(StrEnum):
     TOURNAMENT_DM = "tournament_dm"
     TEMPLATE_POST = "template_post"
     ADMIN_CHANNEL_POST = "admin_channel_post"
+    SERVER_MANAGE_ROLES = "server_manage_roles"
+    SERVER_MANAGE_CHANNELS = "server_manage_channels"
+    SERVER_MOVE_MEMBERS = "server_move_members"
+    CATEGORY_MANAGE = "category_manage"
+    VOICE_CHANNEL_MANAGE = "voice_channel_manage"
 
 
 CheckStatus = Literal[
@@ -114,6 +124,13 @@ BlockerCode = Literal[
     "thread_archived",
     "thread_locked",
     "private_thread_access",
+    "role_above_bot",
+    "role_managed_by_integration",
+    "role_has_permissions",
+    "role_has_overwrites",
+    "bot_cannot_edit_channel",
+    "manage_permissions_requires_overwrite",
+    "category_overwrites_exceed_bot",
 ]
 Snowflake = Annotated[str, Field(pattern=r"^[0-9]{17,20}$")]
 
@@ -163,6 +180,9 @@ class Blocker(Response):
     detail: str | None = None
     role_id: str | None = None
     missing: list[str] = Field(default_factory=list)
+    role_name: str | None = None
+    bot_role_name: str | None = None
+    channels: list[str] = Field(default_factory=list)
 
 
 class PermissionCheckResult(Response):
@@ -204,6 +224,8 @@ class ResolvedCheckInput:
     reference_present: bool | None = None
     message_id: str | None = None
     scheduled_event_id: str | None = None
+    extra_required: tuple[PermissionFlag, ...] = ()
+    extra_blockers: tuple[Blocker, ...] = ()
 
 
 class PermissionChecksApi(BaseModel):

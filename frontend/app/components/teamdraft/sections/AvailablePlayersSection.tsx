@@ -439,11 +439,10 @@ const LiveAvailablePlayersSection = memo(() => {
               {(Object.keys(POSITION_LABELS) as PositionFilter[]).map((pos) => (
                 <Button
                   key={pos}
-                  size="sm"
+                  size="xs"
                   variant={positionFilter === pos ? 'default' : 'outline'}
                   onClick={() => setPositionFilter(pos)}
                   className={cn(
-                    'text-xs px-2 py-0.5 h-6',
                     positionFilter === pos &&
                       `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
                   )}
@@ -460,11 +459,10 @@ const LiveAvailablePlayersSection = memo(() => {
                 (filter) => (
                   <Button
                     key={filter}
-                    size="sm"
+                    size="xs"
                     variant={pickOrderFilter === filter ? 'default' : 'outline'}
                     onClick={() => setPickOrderFilter(filter)}
                     className={cn(
-                      'text-xs px-2 py-0.5 h-6',
                       pickOrderFilter === filter &&
                         `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
                     )}
@@ -483,13 +481,12 @@ const LiveAvailablePlayersSection = memo(() => {
                 (filter) => (
                   <Button
                     key={filter}
-                    size="sm"
+                    size="xs"
                     variant={
                       leagueStatsFilter === filter ? 'default' : 'outline'
                     }
                     onClick={() => setLeagueStatsFilter(filter)}
                     className={cn(
-                      'text-xs px-2 py-0.5 h-6',
                       leagueStatsFilter === filter &&
                         `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
                     )}

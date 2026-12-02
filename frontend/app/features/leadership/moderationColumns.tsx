@@ -79,8 +79,6 @@ function ReviewAction({
   if (r.void_kind === 'moderated') {
     return (
       <SecondaryButton
-        size="sm"
-        className="min-h-11 sm:min-h-9"
         data-testid={`leadership-unvoid-${r.pk}`}
         aria-label={`Restore review by ${name}`}
         disabled={pendingPk !== null}
@@ -96,8 +94,6 @@ function ReviewAction({
   if (r.voided_at !== null) return null;
   return (
     <DestructiveButton
-      size="sm"
-      className="min-h-11 sm:min-h-9"
       data-testid={`leadership-void-${r.pk}`}
       aria-label={`Void review by ${name}`}
       disabled={pendingPk !== null}

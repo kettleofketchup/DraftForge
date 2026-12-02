@@ -165,7 +165,8 @@ build on it.
 ### TeamLog
 
 `tournament.TeamLog` records one row per team change. It is read-only in the Django admin, not
-cached, and the app never deletes rows (the retention purge, #499, will).
+cached, and the app never deletes rows. A retention purge for it is a follow-up; #499's
+nightly purge deletes sign-up ledger entries only.
 
 | Field | Description |
 |-------|-------------|
@@ -218,7 +219,7 @@ Rules:
   (`team_standin_cap`, rule `override-warning`) or failing the source event's eligibility
   requirements (rule `staff-override`) needs a staff override: the actor acknowledges the
   codes and gives a reason, and the codes are stored in `override_rules`. The override
-  check is the shared #585 contract (`events/overrides.py`); team codes are outside the
+  check is the shared #585 contract (`events/signups/overrides.py`); team codes are outside the
   org's warning codes, so the staff override policy does not change them.
 - A captain change moves that captain's draft rounds in the tournament, picked and
   unpicked, to the new captain. Rounds find their team through the captain, so leaving

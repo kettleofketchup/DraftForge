@@ -50,26 +50,27 @@ from django.db.models import Max  # noqa: E402
 
 from app.cache_utils import invalidate_after_commit  # noqa: E402
 from discordbot.models import DiscordEvent  # noqa: E402
-from events.capacity import (  # noqa: E402
-    has_free_seat,
-    lock_event,
-    seat_holding_statuses,
-)
 from events.constants import EventState, SignupAction, SignupStatus  # noqa: E402
-from events.ledger import SignupActor, record_signup_change, snapshot  # noqa: E402
-from events.line import waitlist_ranks  # noqa: E402
+from events.event_lifecycle import cancel_event  # noqa: E402
 from events.models import (  # noqa: E402
     Event,
     EventRepeater,
     EventSignup,
     SignupLedgerEntry,
 )
-from events.services import (  # noqa: E402
-    _promote_from_waitlist,
-    _python_weekday,
-    cancel_event,
-    generate_events_for_repeater,
+from events.repeater import _python_weekday, generate_events_for_repeater  # noqa: E402
+from events.signups.capacity import (  # noqa: E402
+    has_free_seat,
+    lock_event,
+    seat_holding_statuses,
 )
+from events.signups.ledger import (  # noqa: E402
+    SignupActor,
+    record_signup_change,
+    snapshot,
+)
+from events.signups.line import waitlist_ranks  # noqa: E402
+from events.signups.waitlist import _promote_from_waitlist  # noqa: E402
 
 STALE_STATES = [EventState.UPCOMING, EventState.SIGNUPS_OPEN]
 TARGET_STATES = [EventState.UPCOMING, EventState.SIGNUPS_OPEN, EventState.ROLL_CALL]

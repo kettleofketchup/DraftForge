@@ -17,7 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
-from events.overrides import REASON_MAX_LENGTH
+from events.signups.overrides import REASON_MAX_LENGTH
 from tournament.models import Game, GameLineupRevision
 from tournament.permissions import can_edit_tournament, can_manage_game
 from tournament.serializers.game import BracketGameSerializer

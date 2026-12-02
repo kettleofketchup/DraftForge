@@ -6,7 +6,7 @@ from zoneinfo import available_timezones
 from rest_framework import serializers
 
 from events.models import Event, EventRepeater
-from events.services import DISCORD_CONFIG_FIELDS
+from events.repeater import DISCORD_CONFIG_FIELDS
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
 
 MAX_ROLE_IDS = 25

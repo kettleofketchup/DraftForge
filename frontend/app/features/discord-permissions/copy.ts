@@ -1,4 +1,4 @@
-import type { PermissionCheckResult } from './schemas';
+import type { Blocker, PermissionCheckResult } from './schemas';
 
 export type ReasonCode = NonNullable<PermissionCheckResult['reason']>;
 
@@ -14,6 +14,18 @@ export const PERMISSION_LABELS: Record<string, string> = {
   MANAGE_EVENTS: 'Manage Events',
   ATTACH_FILES: 'Attach Files',
   ADMINISTRATOR: 'Server-wide permission bypass',
+  CONNECT: 'Connect',
+  SPEAK: 'Speak',
+  MOVE_MEMBERS: 'Move Members',
+  MUTE_MEMBERS: 'Mute Members',
+  DEAFEN_MEMBERS: 'Deafen Members',
+  MANAGE_CHANNELS: 'Manage Channels',
+  MANAGE_ROLES: 'Manage Roles / Permissions',
+  server_manage_roles: 'Manage DraftForge roles',
+  server_manage_channels: 'Manage channels',
+  server_move_members: 'Move members',
+  category_manage: 'Manage category permissions',
+  voice_channel_manage: 'Manage voice channel permissions',
 };
 
 export function permissionLabel(flag: string): string {
@@ -74,7 +86,36 @@ export const BLOCKER_TEXT: Record<
     'This thread is locked. Its current lifecycle does not permit verification.',
   private_thread_access:
     'The bot’s access to this private thread could not be confirmed.',
+  role_above_bot:
+    "This role sits above the bot's top role. In Server Settings → Roles, drag the bot's role above it.",
+  role_managed_by_integration:
+    'This role is managed by an integration and cannot be assigned. Pick or create another role.',
+  role_has_permissions:
+    'This role has server-wide permissions. In Server Settings → Roles → this role → Permissions, click Clear permissions.',
+  role_has_overwrites:
+    "This role has overrides on channels outside the managed categories. Remove this role's overrides on those channels in Discord first.",
+  bot_cannot_edit_channel:
+    "The bot cannot edit this channel's permissions. It needs View Channel and Manage Permissions there, plus Connect on voice channels.",
+  manage_permissions_requires_overwrite:
+    "Add the bot's role with Manage Permissions allowed on this category and on each listed channel, or untick Manage permissions for DF Admin. Do not use Sync Permissions on channels that have their own settings: it discards them.",
+  category_overwrites_exceed_bot:
+    "DraftForge cannot create channels here: Discord copies this category's settings to new channels and the bot lacks some of those permissions. Remove them from the override, or grant them to the bot.",
 };
+
+export function blockerText(blocker: Blocker): string {
+  const role = blocker.role_name ?? 'this role';
+  const bits = blocker.missing.map(permissionLabel).join(', ');
+  switch (blocker.code) {
+    case 'role_above_bot':
+      return `Drag ${blocker.bot_role_name ?? "the bot's top role"} above ${role} in Server Settings → Roles.`;
+    case 'role_has_permissions':
+      return `${role} has server-wide permissions${bits ? ` (${bits})` : ''}. In Server Settings → Roles → ${role} → Permissions, click Clear permissions, then try again.`;
+    case 'category_overwrites_exceed_bot':
+      return `DraftForge cannot create channels here: Discord copies this category's settings to new channels and the bot lacks ${bits || 'some permissions'}. Remove those bits from the ${blocker.role_name ?? 'listed'} override, or grant them to the bot.`;
+    default:
+      return BLOCKER_TEXT[blocker.code];
+  }
+}
 
 export const VERIFICATION_LIMITATION =
   'A verified check means the bot has the needed permissions now; it does not guarantee delivery.';

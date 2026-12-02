@@ -11,8 +11,8 @@ import time
 import redis
 from django.conf import settings
 
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from config.signup_post import SignupPostConfig
 from telemetry.logging import get_logger
 

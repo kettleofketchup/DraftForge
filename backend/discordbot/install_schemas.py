@@ -19,6 +19,13 @@ class DiscordConnectError(StrEnum):
     FORBIDDEN = "forbidden"
     INVALID_SERVER = "invalid_server"
     BOT_MISSING = "bot_missing"
+    EXCHANGE_FAILED = "exchange_failed"
+    SERVER_MISMATCH = "server_mismatch"
+
+
+class InstallTier(StrEnum):
+    BASE = "base"
+    SERVER_MANAGEMENT = "server_management"
 
 
 class DiscordInstallLink(Response):
@@ -35,3 +42,4 @@ class DiscordConnectApi(BaseModel):
     install_link: DiscordInstallLink
     bot_status: DiscordBotStatus
     connect_error: DiscordConnectError
+    install_tier: InstallTier

@@ -1,0 +1,1 @@
+- While signups are open, staff Restore now applies current eligibility and approval settings while retaining the recorded line place where capacity permits. History records a reinstatement linked to the original withdrawal; explicit Void withdrawal keeps its exact historical undo behavior.

@@ -20,24 +20,23 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import (
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
     _create_action,
     _create_signup,
-    _promote_from_waitlist,
     approve_signup,
     cancel_signup,
     confirm_signup,
     create_tentative_signup,
     decline_signup,
-    demote_to_waitlist,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
     staff_add_signup,
     unconfirm_signup,
 )
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.mmr import game_for_event
@@ -157,7 +156,7 @@ class LedgerContractMixin:
         return entry
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class LeafMutationLedgerTests(LedgerContractMixin, EventTestCase):
     def _signup(
         self, event: Event, status: str, *, user: CustomUser | None = None
@@ -366,7 +365,7 @@ class LeafMutationLedgerTests(LedgerContractMixin, EventTestCase):
         )
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
     def _seated_event(self, *, waitlisted: int) -> tuple[Event, EventSignup]:
         event = self.make_event(max_players=1)
@@ -520,7 +519,7 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
         for name, actor, expected in rows:
             with self.subTest(actor=name):
                 event, seated = self._seated_event(waitlisted=0)
-                with patch("events.services.standing.on_signup_withdrawn") as withdrawn:
+                with patch("org.standing.api.on_signup_withdrawn") as withdrawn:
                     cancel_signup(seated, actor=actor)
                 withdrawn.assert_called_once()
                 self.assertIs(withdrawn.call_args.kwargs["by_member"], expected)
@@ -576,7 +575,7 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
         event, seated = self._seated_event(waitlisted=2)
         before = {s.pk: s.status for s in EventSignup.objects.filter(event=event)}
         with patch(
-            "events.services.record_signup_change",
+            "events.signups.recording.record_signup_change",
             side_effect=RuntimeError("ledger down"),
         ):
             with self.assertRaises(RuntimeError):
@@ -588,7 +587,7 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(SignupLedgerEntry.objects.filter(event=event).count(), 0)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class CreatePathLedgerTests(LedgerContractMixin, EventTestCase):
     def _cancelled_after_signup(self, event: Event) -> EventSignup:
         signup = EventSignup.objects.create(
@@ -780,7 +779,7 @@ class CreatePathLedgerTests(LedgerContractMixin, EventTestCase):
                 )
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class TentativeDeclineLedgerTests(LedgerContractMixin, EventTestCase):
     def _row(self, event: Event, status: str) -> EventSignup:
         return EventSignup.objects.create(event=event, user=self.subject, status=status)
@@ -972,7 +971,7 @@ class TentativeDeclineLedgerTests(LedgerContractMixin, EventTestCase):
             with self.subTest(fn=name):
                 event = self.make_event()
                 self._row(event, SignupStatus.APPROVED)
-                with patch("events.services.standing.on_signup_withdrawn") as withdrawn:
+                with patch("org.standing.api.on_signup_withdrawn") as withdrawn:
                     call(event)
                 withdrawn.assert_called_once()
                 self.assertIs(withdrawn.call_args.kwargs["by_member"], True)

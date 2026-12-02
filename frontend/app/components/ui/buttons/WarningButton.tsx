@@ -34,22 +34,18 @@ const WarningButton = React.forwardRef<HTMLButtonElement, WarningButtonProps>(
       className,
       depth = true,
       size,
+      touch = true,
       ...props
     },
     ref,
   ) => {
-    // min-h-11 is the 44px touch target for dialog footers, but it would override
-    // an explicit size="sm"/"icon" and leave this button taller than the
-    // Primary/Secondary siblings it sits beside in compact action rows.
-    const touchTarget =
-      size === 'sm' || size === 'icon' ? undefined : 'min-h-11';
     return (
       <Button
         ref={ref}
         disabled={disabled || loading}
         size={size}
+        touch={touch}
         className={cn(
-          touchTarget,
           depth
             ? brandButtonVariants.warning
             : 'bg-warning text-warning-foreground hover:bg-warning/90',

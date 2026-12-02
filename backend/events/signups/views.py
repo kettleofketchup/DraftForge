@@ -1,0 +1,611 @@
+"""Signup REST endpoints: the signup viewset and the signup actions on events."""
+
+from typing import Any
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.db.models import QuerySet
+from django.http import QueryDict
+from pydantic import ValidationError as PydanticValidationError
+from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from app.models import CustomUser
+from events.constants import Commitment, SignupAction
+from events.discord.state import signup_list_queryset
+from events.eligibility import (
+    EligibilityResult,
+    evaluate_signup,
+    has_registered_steam_id,
+    precheck_friend_id,
+    recheck_signup,
+)
+from events.exceptions import SpotTransferRefused
+from events.models import Event, EventSignup
+from events.permissions import has_event_staff_access
+from events.ready_check import staff_confirm_signup
+from events.schemas import SignupInputPatch
+from events.signups.admission import SignupRefused, ensure_self_serve
+from events.signups.history import (
+    HISTORY_MAX_PAGE_SIZE,
+    HISTORY_PAGE_SIZE,
+    MAX_DB_INT,
+    HistoryCursor,
+    decode_history_cursor,
+    history_after_q,
+    signup_history_queryset,
+)
+from events.signups.input import apply_signup_input
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import (
+    approve_signup,
+    cancel_signup,
+    create_tentative_signup,
+    process_rsvp,
+    reject_signup,
+    staff_add_signup,
+    unconfirm_signup,
+)
+from events.signups.overrides import parse_override_request, parse_staff_reason
+from events.signups.reinstate import reinstate_signup
+from events.signups.serializers import (
+    EventSignupSerializer,
+    SignupLedgerEntrySerializer,
+    SpotTransferRequestSerializer,
+)
+from events.signups.transfer import TRANSFER_REFUSAL_MESSAGES, transfer_spot
+from events.signups.void import void_withdrawal as void_withdrawal_service
+from events.signups.waitlist import demote_to_waitlist
+from events.utils import _pk_or_none
+from org.display_names import guild_nicknames
+from org.membership import resolve_or_create_org_user
+from org.mmr import OrgMmrError, game_for_event, validate_org_mmr
+from telemetry.logging import get_logger
+from tournament.listing import build_cursor_envelope
+
+logger = get_logger(__name__)
+
+
+def _bounded_int(text: str, low: int, high: int) -> int | None:
+    try:
+        value = int(text)
+    except ValueError:
+        return None
+    return value if low <= value <= high else None
+
+
+def _history_params(
+    params: QueryDict,
+) -> tuple[dict[str, Any], dict[str, list[str]]]:
+    parsed: dict[str, Any] = {
+        "user_id": None,
+        "action": None,
+        "cursor": None,
+        "page_size": HISTORY_PAGE_SIZE,
+    }
+    errors: dict[str, list[str]] = {}
+    if user := params.get("user"):
+        parsed["user_id"] = _bounded_int(user, 1, MAX_DB_INT)
+        if parsed["user_id"] is None:
+            errors["user"] = ["Invalid user."]
+    if action_value := params.get("action"):
+        if action_value in SignupAction.values:
+            parsed["action"] = action_value
+        else:
+            errors["action"] = ["Invalid action."]
+    if token := params.get("cursor"):
+        try:
+            parsed["cursor"] = decode_history_cursor(token)
+        except ValueError:
+            errors["cursor"] = ["Invalid cursor."]
+    if size := params.get("page_size"):
+        parsed["page_size"] = _bounded_int(size, 1, HISTORY_MAX_PAGE_SIZE)
+        if parsed["page_size"] is None:
+            errors["page_size"] = ["Invalid page size."]
+    return parsed, errors
+
+
+_SIGNUP_INTENT_COMMITMENT: dict[str, Commitment] = {
+    "rsvp": Commitment.MAIN,
+    "tentative": Commitment.MAYBE,
+}
+
+
+def _intent_commitment(intent: object) -> Commitment:
+    if isinstance(intent, str):
+        return _SIGNUP_INTENT_COMMITMENT.get(intent, Commitment.MAIN)
+    return Commitment.MAIN
+
+
+def _signup_refusal(
+    event: Event,
+    user: CustomUser,
+    intent: object,
+    error: str,
+    result: EligibilityResult | None = None,
+) -> Response:
+    if result is None:
+        result = evaluate_signup(event, user, intent=_intent_commitment(intent))
+    return Response(
+        {"error": error, "reasons": result.as_dicts()},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+class EventSignupActionsMixin:
+    """Signup actions served under an event: /api/events/<pk>/<action>/."""
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="signup-history",
+        permission_classes=[permissions.AllowAny],
+    )
+    def signup_history(self, request: Request, pk: str | None = None) -> Response:
+        """Staff-only signup ledger for the event, newest first (keyset paged)."""
+        event = (
+            Event.objects.nocache()
+            .select_related("organization", "tournament_league")
+            .filter(pk=_pk_or_none(pk))
+            .first()
+        )
+        if event is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not has_event_staff_access(request.user, event):
+            logger.info(
+                "signup_history_denied",
+                system="events",
+                subsystem="ledger",
+                event_id=event.pk,
+                user_id=request.user.pk,
+            )
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        params, errors = _history_params(request.query_params)
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+        size: int = params["page_size"]
+        cursor: HistoryCursor | None = params["cursor"]
+        qs = signup_history_queryset(
+            event, user_id=params["user_id"], action=params["action"]
+        )
+        count = qs.count()
+        if cursor is not None:
+            qs = qs.filter(history_after_q(cursor))
+        rows = list(qs[: size + 1])
+        next_token = (
+            HistoryCursor(rows[size - 1].occurred_at, rows[size - 1].pk).token
+            if len(rows) > size
+            else None
+        )
+        rows = rows[:size]
+        user_ids = {
+            uid
+            for row in rows
+            for uid in (row.subject_user_id, row.actor_user_id)
+            if uid
+        }
+        serializer = SignupLedgerEntrySerializer(
+            rows,
+            many=True,
+            context={
+                "request": request,
+                "_history_guild_nicknames": guild_nicknames(
+                    event.organization_id, user_ids
+                ),
+            },
+        )
+        logger.info(
+            "signup_history_viewed",
+            system="events",
+            subsystem="ledger",
+            event_id=event.pk,
+            user_id=request.user.pk,
+            filter_user=params["user_id"],
+            filter_action=params["action"],
+            page_size=size,
+            has_cursor=cursor is not None,
+        )
+        return Response(
+            build_cursor_envelope(
+                request, count=count, next_cursor=next_token, results=serializer.data
+            )
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def signup(self, request: Request, pk: str | None = None) -> Response:
+        """Single canonical signup endpoint accepting an intent + optional profile patch.
+
+        Body: {"intent": "rsvp" | "tentative", "profile": {...}}
+        """
+        event = self.get_object()
+        body = request.data or {}
+        intent = body.get("intent")
+        if not isinstance(intent, str) or intent not in _SIGNUP_INTENT_COMMITMENT:
+            return _signup_refusal(
+                event, request.user, intent, "intent must be 'rsvp' or 'tentative'"
+            )
+
+        try:
+            patch = SignupInputPatch(**(body.get("profile") or {}))
+        except PydanticValidationError as exc:
+            first = exc.errors()[0] if exc.errors() else {}
+            msg = first.get("msg") or str(exc)
+            return _signup_refusal(event, request.user, intent, msg)
+
+        try:
+            precheck_friend_id(patch.steam_account_id, request.user)
+        except DjangoValidationError as exc:
+            return _signup_refusal(event, request.user, intent, exc.messages[0])
+
+        try:
+            with transaction.atomic():
+                org_user = resolve_or_create_org_user(request.user, event.organization)
+                apply_signup_input(org_user=org_user, event=event, patch=patch)
+                if intent == "rsvp":
+                    signup = process_rsvp(
+                        event, request.user, actor=SignupActor.from_request(request)
+                    )
+                else:
+                    signup = create_tentative_signup(
+                        event, request.user, actor=SignupActor.from_request(request)
+                    )
+        except SignupRefused as exc:
+            return _signup_refusal(event, request.user, intent, str(exc), exc.result)
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if hasattr(exc, "messages") else str(exc)
+            return _signup_refusal(event, request.user, intent, msg)
+        except ValueError as exc:
+            return _signup_refusal(event, request.user, intent, str(exc))
+
+        return Response(
+            EventSignupSerializer(signup, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def eligibility(self, request: Request, pk: str | None = None) -> Response:
+        """GET /api/events/<pk>/eligibility/?intent=main|maybe for the request
+        user. Never creates an OrgUser."""
+        event = self.get_object()
+        intent = request.query_params.get("intent", Commitment.MAIN)
+        if intent not in Commitment.values:
+            return Response(
+                {"error": "intent must be 'main' or 'maybe'"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        result = evaluate_signup(event, request.user, intent=intent)
+        return Response(
+            {
+                "admissible": result.admissible,
+                "reasons": result.as_dicts(),
+                "has_registered_steam_id": has_registered_steam_id(request.user),
+            }
+        )
+
+    @action(detail=True, methods=["post"], url_path="admin-signup")
+    def admin_signup(self, request: Request, pk: str | None = None) -> Response:
+        """Admin adds a user to the event signup list.
+        POST /api/events/<pk>/admin-signup/ {"user_id": <pk>, "reason"?: str}
+        """
+        event = self.get_object()
+        if not has_event_staff_access(request.user, event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        user_id = request.data.get("user_id")
+        if not user_id:
+            return Response(
+                {"error": "user_id is required"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            user = CustomUser.objects.get(pk=user_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"}, status=status.HTTP_404_NOT_FOUND
+            )
+        try:
+            signup = staff_add_signup(
+                event,
+                user,
+                actor=SignupActor.for_request_on(request, user, event, staff_only=True),
+                reason=reason,
+            )
+            return Response(
+                EventSignupSerializer(signup, context={"request": request}).data,
+                status=status.HTTP_201_CREATED,
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = EventSignupSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def get_queryset(self) -> QuerySet[EventSignup]:
+        return signup_list_queryset(
+            self.request.query_params.get("event"), for_list=self.action == "list"
+        )
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+
+        mmr_override = None
+        game_type = game_for_event(signup.event)
+        if request.data:
+            raw_mmr = request.data.get("mmr")
+            if raw_mmr is not None:
+                try:
+                    mmr_override = int(raw_mmr)
+                except (TypeError, ValueError):
+                    return Response(
+                        {"error": "mmr must be an integer."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                try:
+                    validate_org_mmr(game_type, mmr_override)
+                except OrgMmrError as e:
+                    return Response(
+                        {"error": str(e)}, status=status.HTTP_400_BAD_REQUEST
+                    )
+
+        try:
+            with transaction.atomic():
+                result = approve_signup(
+                    signup,
+                    mmr_override=mmr_override,
+                    actor=SignupActor.for_request_on(
+                        request, signup.user, signup.event, staff_only=True
+                    ),
+                    reason=reason,
+                )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            EventSignupSerializer(result, context={"request": request}).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def recheck(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        with transaction.atomic():
+            recheck_signup(signup)
+        return Response(
+            EventSignupSerializer(signup, context={"request": request}).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        try:
+            return Response(
+                EventSignupSerializer(
+                    reject_signup(
+                        signup,
+                        actor=SignupActor.for_request_on(
+                            request, signup.user, signup.event, staff_only=True
+                        ),
+                        reason=reason,
+                    ),
+                    context={"request": request},
+                ).data
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        try:
+            confirmed = staff_confirm_signup(
+                signup,
+                actor=SignupActor.for_request_on(
+                    request, signup.user, signup.event, staff_only=True
+                ),
+                reason=reason,
+            )
+            return Response(
+                EventSignupSerializer(confirmed, context={"request": request}).data
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=["post"])
+    def cancel_signup(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        is_staff_action = signup.user_id != request.user.pk
+        if is_staff_action and not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        actor = SignupActor.for_request_on(request, signup.user, signup.event)
+        try:
+            return Response(
+                EventSignupSerializer(
+                    cancel_signup(signup, actor=actor, reason=reason),
+                    context={"request": request},
+                ).data
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=["post"])
+    def unconfirm(self, request: Request, pk: str | None = None) -> Response:
+        """Revert a confirmed signup back to approved."""
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        try:
+            return Response(
+                EventSignupSerializer(
+                    unconfirm_signup(
+                        signup,
+                        actor=SignupActor.for_request_on(
+                            request, signup.user, signup.event, staff_only=True
+                        ),
+                        reason=reason,
+                    ),
+                    context={"request": request},
+                ).data
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=["post"])
+    def demote(self, request: Request, pk: str | None = None) -> Response:
+        """Move an active signup to the end of the waitlist."""
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        try:
+            return Response(
+                EventSignupSerializer(
+                    demote_to_waitlist(
+                        signup,
+                        actor=SignupActor.for_request_on(
+                            request, signup.user, signup.event, staff_only=True
+                        ),
+                        reason=reason,
+                    ),
+                    context={"request": request},
+                ).data
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=["post"])
+    def reinstate(self, request: Request, pk: str | None = None) -> Response:
+        """Reinstate a removed signup.
+
+        Staff may always reinstate; the owner only when self-serve is open.
+        """
+        signup = self.get_object()
+        is_staff = has_event_staff_access(request.user, signup.event)
+        if signup.user != request.user and not is_staff:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        try:
+            if not is_staff:
+                ensure_self_serve(signup.event, request.user)
+            return Response(
+                EventSignupSerializer(
+                    reinstate_signup(
+                        signup,
+                        actor=SignupActor.for_request_on(
+                            request, signup.user, signup.event, staff_only=is_staff
+                        ),
+                        for_staff_placement=is_staff,
+                        reason=reason,
+                    ),
+                    context={"request": request},
+                ).data
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=["post"], url_path="void-withdrawal")
+    def void_withdrawal(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        override = parse_override_request(request.data)
+        reason = parse_staff_reason(request.data)
+        try:
+            restored = void_withdrawal_service(
+                signup,
+                actor=SignupActor.for_request_on(
+                    request, signup.user, signup.event, staff_only=True
+                ),
+                reason=reason,
+                acknowledged_codes=override.acknowledged_codes,
+            )
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            EventSignupSerializer(restored, context={"request": request}).data
+        )
+
+    @action(detail=True, methods=["post"], url_path="transfer")
+    def transfer(self, request: Request, pk: str | None = None) -> Response:
+        signup = self.get_object()
+        if not request.user.is_authenticated:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        is_owner = signup.user_id == request.user.pk
+        if not is_owner and not has_event_staff_access(request.user, signup.event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        reason = parse_staff_reason(request.data)
+        acknowledged = (
+            [] if is_owner else parse_override_request(request.data).acknowledged_codes
+        )
+        recipient = _transfer_recipient(request.data)
+        if recipient is None:
+            return _transfer_refusal_response(
+                SpotTransferRefused(
+                    "recipient_not_found",
+                    TRANSFER_REFUSAL_MESSAGES["recipient_not_found"],
+                )
+            )
+        try:
+            result = transfer_spot(
+                signup,
+                recipient,
+                actor=SignupActor.for_request_on(
+                    request, signup.user, signup.event, staff_only=not is_owner
+                ),
+                reason=reason,
+                acknowledged=acknowledged,
+            )
+        except SpotTransferRefused as e:
+            return _transfer_refusal_response(e)
+        context = {"request": request}
+        return Response(
+            {
+                "mode": result.mode,
+                "correlation_id": result.correlation_id,
+                "giver": EventSignupSerializer(result.giver, context=context).data,
+                "recipient": EventSignupSerializer(
+                    result.recipient, context=context
+                ).data,
+            }
+        )
+
+
+def _transfer_recipient(data: Any) -> CustomUser | None:
+    serializer = SpotTransferRequestSerializer(data=data)
+    if not serializer.is_valid():
+        return None
+    return (
+        CustomUser.objects.nocache()
+        .filter(pk=serializer.validated_data["recipient_user_id"])
+        .first()
+    )
+
+
+def _transfer_refusal_response(exc: SpotTransferRefused) -> Response:
+    body: dict[str, object] = {"code": exc.code, "error": exc.message}
+    if exc.reasons:
+        body["reasons"] = list(exc.reasons)
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)
