@@ -167,43 +167,33 @@ describe('useSectionSidebarLayout', () => {
     expect(screen.getByTestId('fixture-tab-details').tabIndex).toBe(-1);
   });
 
-  it('gives each mobile strip one trigger focus stop', () => {
-    mobile = true;
-    renderLayout<Value | 'runs'>({
-      sections: [
-        ...sections,
-        {
-          value: 'runs',
-          label: 'Runs',
-          group: 'Activity',
-          content: <p>Runs content</p>,
-        },
-      ],
-      searchable: false,
-    });
-    for (const list of screen.getAllByRole('tablist')) {
-      expect(list.tabIndex).toBe(-1);
-    }
-    expect(screen.getByTestId('fixture-tab-general').tabIndex).toBe(0);
-    expect(screen.getByTestId('fixture-tab-details').tabIndex).toBe(-1);
-    expect(screen.getByTestId('fixture-tab-runs').tabIndex).toBe(0);
-  });
-
-  it('labels the searchless mobile navigation', () => {
+  it('opens phone sections from a drawer named by navLabel', () => {
     mobile = true;
     renderLayout<Value>({
       sections,
       searchable: false,
       navLabel: 'Connection sections',
     });
-    expect(
-      screen.getByRole('navigation', { name: 'Connection sections' }),
-    ).toBeTruthy();
+    const toggle = screen.getByTestId('fixture-nav-toggle');
+    expect(toggle.getAttribute('aria-label')).toBe(
+      'Connection sections, showing General',
+    );
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: 'General' })).toBeTruthy();
+
+    fireEvent.click(toggle);
+    const list = screen.getByRole('tablist', { name: 'Connection sections' });
+    expect(list.tabIndex).toBe(-1);
+    expect(screen.getByTestId('fixture-tab-general').tabIndex).toBe(0);
+    expect(screen.getByTestId('fixture-tab-details').tabIndex).toBe(-1);
     expect(screen.queryByRole('searchbox')).toBeNull();
+
     selectTab('details');
+    expect(screen.queryByRole('tablist')).toBeNull();
     expect(
-      screen.getByTestId('fixture-tab-details').getAttribute('data-state'),
-    ).toBe('active');
+      screen.getByTestId('fixture-nav-toggle').getAttribute('aria-label'),
+    ).toBe('Connection sections, showing Details');
+    expect(screen.getByRole('tabpanel', { name: 'Details' })).toBeTruthy();
   });
 
   it('uses navLabel for ungrouped sections and keeps search by default', () => {
@@ -330,10 +320,11 @@ describe('useSectionSidebarLayout', () => {
       expect(screen.queryByTestId('fixture-tab-details-status')).toBeNull();
 
       setMobile(true);
-      const compact = screen.getByTestId('fixture-tab-general-status');
-      expect(compact.getAttribute('data-status')).toBe(tone);
-      expect(compact.querySelector('[data-status-dot]')).toBeTruthy();
-      expect(compact.textContent).toContain(label);
+      expect(screen.queryByTestId('fixture-tab-general-status')).toBeNull();
+      fireEvent.click(screen.getByTestId('fixture-nav-toggle'));
+      const drawer = screen.getByTestId('fixture-tab-general-status');
+      expect(drawer.getAttribute('data-status')).toBe(tone);
+      expect(drawer.textContent).toContain(label);
     },
   );
 

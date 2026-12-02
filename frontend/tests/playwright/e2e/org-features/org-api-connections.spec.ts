@@ -63,6 +63,8 @@ async function openConnection(page: Page, id: number): Promise<void> {
 }
 
 async function tab(page: Page, name: string): Promise<void> {
+  const toggle = page.getByTestId('api-connection-nav-toggle');
+  if (await toggle.isVisible()) await toggle.click();
   await page.getByTestId(`api-connection-tab-${name}`).click();
 }
 
@@ -1062,7 +1064,7 @@ test.describe('Org features: API connections @cicd', () => {
       .toBeLessThanOrEqual(1);
   });
 
-  test('on a phone every connection tab stays within the visible tab strip @cicd', async ({
+  test('on a phone every connection section opens from the drawer @cicd', async ({
     page,
     context,
   }) => {
@@ -1072,6 +1074,8 @@ test.describe('Org features: API connections @cicd', () => {
     await openApiAccess(page, data.orgs.main.pk);
     await openConnection(page, row.id);
 
+    const toggle = page.getByTestId('api-connection-nav-toggle');
+    const sidebar = page.getByTestId('api-connection-sidebar');
     for (const name of [
       'general',
       'inbound',
@@ -1081,25 +1085,15 @@ test.describe('Org features: API connections @cicd', () => {
       'runs',
       'recovery',
     ]) {
+      await tab(page, name);
+      await expect(sidebar).toHaveCount(0);
+      await toggle.click();
       const trigger = page.getByTestId(`api-connection-tab-${name}`);
-      await expect
-        .poll(() =>
-          trigger.evaluate((el) => {
-            const strip = el.closest('[role="tablist"]');
-            if (!strip) throw new Error('Missing connection tab strip');
-            const item = el.getBoundingClientRect();
-            const list = strip.getBoundingClientRect();
-            return Math.max(
-              list.top - item.top,
-              item.bottom - list.bottom,
-              list.left - item.left,
-              item.right - list.right,
-            );
-          }),
-        )
-        .toBeLessThanOrEqual(1);
-      await trigger.click();
+      await expect(trigger).toBeInViewport();
       await expect(trigger).toHaveAttribute('data-state', 'active');
+      await page.keyboard.press('Escape');
+      await expect(sidebar).toHaveCount(0);
+      await expect(page.getByTestId('api-connection-dialog')).toBeVisible();
     }
   });
 

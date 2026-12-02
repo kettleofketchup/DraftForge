@@ -31,9 +31,10 @@ export interface SettingsDialogProps<V extends string = string> extends Omit<
 }
 
 /**
- * Full-screen settings form: a searchable category sidebar (a tab strip on
- * phones) beside the active category's fields. Search matches category names,
- * keywords and the labels and headings rendered in each mounted category.
+ * Full-screen settings form: a searchable category sidebar beside the active
+ * category's fields; on phones the sidebar opens as a drawer from a bar above
+ * them. Search matches category names, keywords and the labels and headings
+ * rendered in each mounted category.
  */
 export function SettingsDialog<V extends string>({
   open,

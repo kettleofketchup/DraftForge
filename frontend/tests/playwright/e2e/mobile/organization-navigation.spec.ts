@@ -23,9 +23,12 @@ test('phone organization drawer and searchable settings save persist @cicd', asy
   await expect(page.getByTestId('org-section-drawer')).toHaveCount(0);
 
   await page.getByTestId('org-settings-button').click();
+  await page.getByTestId('org-settings-nav-toggle').click();
   const search = page.getByTestId('org-settings-search');
   await search.fill('description');
   await page.getByTestId('org-settings-search-hit').first().click();
+  await expect(page.getByTestId('org-settings-sidebar')).toHaveCount(0);
+  await expect(page.getByTestId('org-description-input')).toBeFocused();
   await expect(page.getByTestId('org-description-input')).toBeInViewport();
   const text = 'Saved from a touch-device settings search';
   await page.getByTestId('org-description-input').fill(text);

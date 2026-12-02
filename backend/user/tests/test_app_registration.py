@@ -61,6 +61,7 @@ class UserAppRegistrationTests(SimpleTestCase):
                 "draft_herodraftchatmessage",
                 "app_customuser",
                 "tournament_teamstate",
+                "tournament_gamelineuprevision",
                 "tournament_teamlog",
                 "events_eventrepeater",
                 "events_event",

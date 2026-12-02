@@ -595,6 +595,85 @@ A successful Save returns the new `version`. A Save without `version` is not che
 | POST | `/api/games/` | Create game |
 | GET | `/api/games/{id}/` | Get game |
 
+Game, tournament and bracket responses include a `lineup` block next to the live
+`radiant_team`/`dire_team` ids, which stay live for editing and bracket progression:
+
+```json
+{
+  "status": "locked",
+  "version": 2,
+  "active_revision_id": "0d2e...",
+  "kind": "correction",
+  "recorded_at": "2026-11-27T19:00:00Z",
+  "available": true,
+  "radiant": {"state_id": "6f1c...", "team_identity_id": 42, "name": "Team North", "captain_id": 10},
+  "dire": {"state_id": "9a8b...", "team_identity_id": 43, "name": "Team South", "captain_id": 20},
+  "winner_side": "radiant"
+}
+```
+
+`status` is `live_preview` (pending, not locked), `locked`, `unknown_pre_rollout` (live
+or completed before lineup history existed) or `no_complete_lineup` (a bye or a game
+with one team). `available` is `false`, with null sides, when the caller may not read
+the locked revision. A side the caller may not read is `null`.
+
+### Game lineups
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/game/{id}/lineup/lock/` | Lock the current pair of teams |
+| POST | `/api/game/{id}/lineup/correct/` | Record a new lineup version |
+| GET | `/api/game/{id}/lineup/history/` | Lineup versions, newest first |
+| GET | `/api/game/{id}/lineup/revisions/{revision_id}/` | One lineup version |
+
+**Lock** takes `{"expected_version": N}`, where `N` is the game's `lineup.version`.
+**Correct** takes `{"expected_version": N, "reason": "...", "radiant_team_id": 1,
+"dire_team_id": 2}`; the team ids are optional, and a side left out is recorded from the
+team assigned now. The server picks the states; clients never post state ids. Both
+need tournament staff (`403` otherwise) and return `{"lineup": <revision>, "game":
+<bracket game>}`. Locking a game that already has a matching lock returns that lock.
+
+| Status | `code` | When |
+|--------|--------|------|
+| 409 | `stale_lineup_version` | `expected_version` is not the current version; `details.current_version` has it |
+| 400 | `lineup_requires_both_teams` | A side has no team, or both sides are the same team |
+| 400 | `lineup_correction_required` | Lock on a game that started, is `unknown_pre_rollout`, or whose lock differs from its teams |
+| 400 | `lineup_reason_required` | Missing reason, or longer than 500 characters |
+| 400 | `lineup_result_must_be_unset` | A correction changes a team while the game has a result |
+| 400 | `team_not_in_tournament` | A correction names a team from another tournament |
+| 400 | `team_not_in_league` | On a game without a tournament, a team is not in a tournament of the game's league |
+| 400 | `lineup_scope_required` | A correction changes a team on a game with no tournament or league |
+| 400 | `lineup_active_lobby` | An open lobby past pregame uses the current lineup |
+| 409 | `lineup_herodraft_in_progress` | The game's hero draft is under way |
+
+Errors use `{"error": "...", "code": "...", "details": {...}}`.
+
+**History** takes `limit` (1 to 100, default 25) and an opaque `cursor` from the
+previous page's `next_cursor`. It returns `{game_id, revisions, states, people,
+active_revision_id, active_version, next_cursor}`. **Revision detail** returns
+`{game_id, revision, states, people, active_revision_id, active_version}`. A revision:
+
+```json
+{
+  "id": "0d2e...", "game_id": 12, "version": 2, "kind": "correction",
+  "recorded_at": "2026-11-27T19:00:00Z",
+  "scope": {"organization_id": 2, "league_id": 3, "tournament_id": 7},
+  "previous_revision_id": "51aa...", "previous_revision_unavailable": false,
+  "radiant_team_identity_id": 42, "radiant_state_id": "6f1c...",
+  "dire_team_identity_id": 43, "dire_state_id": "9a8b..."
+}
+```
+
+`kind` is `explicit_lock`, `lobby_lock`, `automatic_start`, `unplayed_result`,
+`correction` or `bracket_save`. `actor_id` and `reason` are added only for staff of the
+recorded scope.
+Each revision and each state is checked against the scope it was recorded in, as for
+[recorded team states](#recorded-team-states): unreadable revisions are left out without
+a count, an unreadable state id is `null`, and an unreadable previous revision sets
+`previous_revision_unavailable`. A game with nothing readable, or an unknown revision,
+is `404`. After a game is deleted, only staff of the recorded scope can still read its
+lineup history.
+
 ## Steam / League Stats
 
 Endpoints for Steam integration and league statistics.
