@@ -14,6 +14,7 @@ A tournament management platform for Dota 2 gaming communities.
 - [Screenshots](#screenshots)
 - [Demo Videos](#demo-videos)
 - [Development](#development)
+- [License](#license)
 
 ## Features
 
@@ -148,3 +149,24 @@ Full development documentation is available at [kettleofketchup.github.io/DraftF
 - [Draft System](https://kettleofketchup.github.io/DraftForge/features/draft/)
 - [Hero Draft](https://kettleofketchup.github.io/DraftForge/features/herodraft/)
 - [Telemetry](https://kettleofketchup.github.io/DraftForge/dev/telemetry/)
+
+## License
+
+DraftForge is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+See [NOTICE](NOTICE) for the required copyright notice. This is a noncommercial
+license, not an open-source license.
+
+Noncommercial use and the other purposes expressly permitted by the license are
+allowed. Commercial use outside those permitted purposes, including operating
+commercial paid tournaments or selling hosted access to DraftForge, requires a
+separate commercial license from the copyright holder. Contact the repository
+owner to discuss commercial licensing.
+
+Charging an entry fee, receiving sponsorship, or awarding prizes does not by
+itself determine whether an event is permitted. The full license controls,
+including its permissions for specified noncommercial organizations regardless
+of funding. This summary does not add restrictions to the license.
+
+This change applies to this version and subsequent versions unless otherwise
+specified. It does not revoke GPLv3 rights granted for previously released
+copies. Third-party dependencies and assets retain their respective licenses.

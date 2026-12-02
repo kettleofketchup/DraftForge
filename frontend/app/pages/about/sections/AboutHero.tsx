@@ -16,7 +16,7 @@ export function AboutHero() {
       <div className="relative max-w-4xl mx-auto text-center">
         <Badge className="mb-6 bg-success/10 text-success border-success/20 px-4 py-1">
           <Code2 className="w-3 h-3 mr-1" />
-          100% Open Source
+          PolyForm Noncommercial
         </Badge>
         <h1 className="text-5xl md:text-6xl font-bold mb-6">
           <span className="bg-gradient-to-r from-primary via-accent to-primary bg-clip-text text-transparent">

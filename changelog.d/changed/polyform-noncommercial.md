@@ -1,0 +1,1 @@
+- License DraftForge under PolyForm Noncommercial 1.0.0 instead of GPLv3 for this and subsequent versions, unless otherwise specified. Commercial uses outside the license's permitted purposes require a separate license; prior GPL grants and third-party licenses remain unchanged.

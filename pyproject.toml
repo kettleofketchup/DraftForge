@@ -6,6 +6,7 @@ authors = [
     {name = "kettleofketchup@gmail.com",email = "kettleofketchup@gmail.com"}
 ]
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.12,<4"
 
 package-mode = false
