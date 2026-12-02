@@ -1,4 +1,5 @@
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.test import TestCase
@@ -167,28 +168,34 @@ class InstanceExportBindingTests(TestCase):
         self.connection_a.config_version += 1
         self.connection_a.save()
 
-        self.publish(connection)
-        self.assertFalse(SurveyExport.objects.exists())
-        existing.refresh_from_db()
-        self.assertEqual(existing.current_revision_id, original_revision)
-        self.assertEqual(existing.export_connection_id, self.connection_a.pk)
-        self.assertEqual(existing.export_destination, original_destination)
-        future = self.materialize()
-        self.assertEqual(
-            future.export_connection_id, connection.pk if connection else None
-        )
-        response = self.submit(existing, configured=True)
-        export = self.assert_export(
-            response, self.connection_a, "https://receiver-a.example:443"
-        )
-        self.assertEqual(export.last_reason, "destination_changed")
-        self.assertIsNone(export.due_at)
-        self.assertEqual(export.attempts, 0)
-        response = self.submit(future, configured=connection is not None)
-        if connection is None:
-            self.assertFalse(SurveyExport.objects.filter(response=response).exists())
-        else:
-            self.assert_export(response, connection, "https://receiver-b.example:443")
+        with patch("surveys.delivery.export.request_bytes") as transport:
+            self.publish(connection)
+            self.assertFalse(SurveyExport.objects.exists())
+            existing.refresh_from_db()
+            self.assertEqual(existing.current_revision_id, original_revision)
+            self.assertEqual(existing.export_connection_id, self.connection_a.pk)
+            self.assertEqual(existing.export_destination, original_destination)
+            future = self.materialize()
+            self.assertEqual(
+                future.export_connection_id, connection.pk if connection else None
+            )
+            response = self.submit(existing, configured=True)
+            export = self.assert_export(
+                response, self.connection_a, "https://receiver-a.example:443"
+            )
+            self.assertEqual(export.last_reason, "destination_changed")
+            self.assertIsNone(export.due_at)
+            self.assertEqual(export.attempts, 0)
+            response = self.submit(future, configured=connection is not None)
+            if connection is None:
+                self.assertFalse(
+                    SurveyExport.objects.filter(response=response).exists()
+                )
+            else:
+                self.assert_export(
+                    response, connection, "https://receiver-b.example:443"
+                )
+            transport.assert_not_called()
 
     def test_replacing_binding_after_origin_drift_preserves_instance_snapshot(
         self,

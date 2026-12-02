@@ -241,6 +241,11 @@ class AdminApiTests(RespondentFixture):
                 ),
                 ("close/", "post", {}),
                 ("invitations/", "patch", {"enabled": False}),
+                (
+                    f"deliveries/{uuid4()}/resume/",
+                    "post",
+                    {"expected_config_version": 1},
+                ),
             ):
                 self.assertEqual(
                     getattr(self.client, method)(
