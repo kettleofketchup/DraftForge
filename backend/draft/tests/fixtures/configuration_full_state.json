@@ -264,5 +264,16 @@
     ]
   },
   "configuration_revision": 1,
-  "configuration_error": null
+  "configuration_error": null,
+  "lineup": {
+    "active_revision_id": null,
+    "available": false,
+    "dire": null,
+    "kind": null,
+    "radiant": null,
+    "recorded_at": null,
+    "status": "live_preview",
+    "version": 0,
+    "winner_side": null
+  }
 }
