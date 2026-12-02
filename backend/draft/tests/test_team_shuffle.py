@@ -18,6 +18,7 @@ from draft.services.shuffle import (
 )
 from league.models import League
 from org.models import Organization
+from tests.legacy_team_data import legacy_round_choice, legacy_round_facts
 from tests.populate.utils import ensure_org_user
 from tournament.models import Team, Tournament
 
@@ -322,8 +323,7 @@ class AssignNextShuffleCaptainTest(TestCase):
         self.assertEqual(first_round.captain.pk, self.captain2.pk)
 
         # Simulate pick - add player to team2
-        first_round.choice = self.player
-        first_round.save()
+        legacy_round_choice(first_round, self.player)
         self.team2.members.add(self.player)
 
         # Now team2 has 7000 MMR, team1 has 5000 MMR
@@ -338,8 +338,7 @@ class AssignNextShuffleCaptainTest(TestCase):
         """Returns None when all rounds have captains."""
         # Assign captains to all rounds
         for draft_round in self.draft.draft_rounds.all():
-            draft_round.captain = self.captain1
-            draft_round.save()
+            legacy_round_facts(draft_round, captain_id=self.captain1.pk)
 
         result = assign_next_shuffle_captain(self.draft)
 
@@ -762,14 +761,15 @@ class UndoClearsNextCaptainTest(TestCase):
         second_round = self.draft.draft_rounds.order_by("pick_number")[1]
 
         # Manually set tie data on second round (simulating a tie resolution)
-        second_round.captain = self.captain1
-        second_round.was_tie = True
-        second_round.tie_roll_data = {"test": "data"}
-        second_round.save()
+        legacy_round_facts(
+            second_round,
+            captain_id=self.captain1.pk,
+            was_tie=True,
+            tie_roll_data={"test": "data"},
+        )
 
         # Make a pick on first round
-        first_round.choice = self.player1
-        first_round.save()
+        legacy_round_choice(first_round, self.player1)
         self.team2.members.add(self.player1)
 
         # Undo the pick
@@ -868,8 +868,7 @@ class DraftRestartTest(TestCase):
         self.assertEqual(first_round.captain.pk, self.captain1.pk)
 
         # Make a pick - team1 picks high_mmr_player
-        first_round.choice = self.high_mmr_player
-        first_round.save()
+        legacy_round_choice(first_round, self.high_mmr_player)
         self.team1.members.add(self.high_mmr_player)
 
         # Now team1 has 4000 + 6000 = 10000 total MMR

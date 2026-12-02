@@ -80,17 +80,17 @@ class DraftRoundTeamAccessorTests(TestCase):
         rnd.captain = None
         self.assertIsNone(rnd.team)
 
-    def test_editing_round_captain_moves_the_round_to_their_team(self) -> None:
+    def test_editing_round_captain_requires_a_draft_action(self) -> None:
         rnd = self.make_round(self.cap_a, self.team_a)
         serializer = DraftRoundSerializer(
             rnd, data={"captain_id": self.cap_b.pk}, partial=True
         )
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        serializer.save()
+        self.assertFalse(serializer.is_valid())
+        self.assertEqual(serializer.errors["code"][0], "use_draft_action")
 
         rnd = self.fresh(rnd)
-        self.assertEqual(rnd.captain_id, self.cap_b.pk)
-        self.assertEqual(rnd.drafting_team_id, self.team_b.pk)
+        self.assertEqual(rnd.captain_id, self.cap_a.pk)
+        self.assertEqual(rnd.drafting_team_id, self.team_a.pk)
 
     def test_stale_stored_pk_prefetched_falls_back_to_captain_lookup(self) -> None:
         stale_pk = Team.objects.aggregate(m=Max("pk"))["m"] + 1000

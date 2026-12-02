@@ -375,16 +375,13 @@ test.describe('Events - Create Event (@cicd)', () => {
   test('league combobox: mobile renders a Select fallback with clear sentinel', async ({
     page,
   }) => {
-    // Set mobile viewport before navigation so the page renders its mobile-nav
-    // layout (a `MobileNavDropdown` instead of a horizontal tablist).
+    // Open organization sections through the phone drawer.
     await page.setViewportSize({ width: 375, height: 812 }); // iPhone 13-ish
 
     await visitAndWaitForHydration(page, `/organizations/${eventInfo.orgPk}`);
 
-    // The desktop `org-tab-events` button is hidden by `md:block`/`md:hidden`
-    // at this width — switch tabs via the mobile dropdown instead.
-    await page.getByTestId('page-nav-trigger').click();
-    await page.getByTestId('page-nav-events').click();
+    await page.getByTestId('org-section-launcher').click();
+    await page.getByTestId('org-section-mobile-events').click();
     await page.getByTestId('create-event-btn').click();
     await openTab(page, 'tournament');
 

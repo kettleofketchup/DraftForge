@@ -23,6 +23,7 @@ from league.models import League
 from org.models import Organization
 from tests.data.users import REGULAR_USER
 from tests.helpers.tournament_config import TEST_TOURNAMENTS, TestTournamentConfig
+from tests.legacy_team_data import legacy_round_choice, legacy_round_facts
 from tournament.management.commands import import_prod_tournament, sync_prod_tournaments
 from tournament.models import Team, Tournament
 from tournament.serializers.draft import DraftSerializerSlim
@@ -149,12 +150,15 @@ class DraftStateTests(TestCase):
         draft = Draft.objects.create(tournament=t, draft_style="normal")
         draft.build_rounds()
         first = draft.draft_rounds.get(pick_number=1)
-        first.choice = t.users.exclude(
-            pk__in=t.teams.values_list("captain_id", flat=True)
-        ).first()
-        first.save()
+        legacy_round_choice(
+            first,
+            t.users.exclude(
+                pk__in=t.teams.values_list("captain_id", flat=True)
+            ).first(),
+        )
         self.assertEqual(draft.active_round.pick_number, 2)
-        DraftRound.objects.filter(draft=draft).update(choice=first.choice)
+        for draft_round in DraftRound.objects.nocache().filter(draft=draft):
+            legacy_round_choice(draft_round, first.choice)
         self.assertIsNone(draft.active_round)
 
     def test_lock_active_round_ignores_cached_property(self):
@@ -178,7 +182,8 @@ class LegacyStateDerivationTests(TestCase):
         self.assertEqual(draft.derive_legacy_state(), TeamDraftState.PENDING)
         draft.build_rounds()
         self.assertEqual(draft.derive_legacy_state(), TeamDraftState.DRAFTING)
-        DraftRound.objects.filter(draft=draft).update(choice=t.users.first())
+        for draft_round in DraftRound.objects.nocache().filter(draft=draft):
+            legacy_round_choice(draft_round, t.users.first())
         self.assertEqual(draft.derive_legacy_state(), TeamDraftState.COMPLETED)
 
     def _sync_rounds(self, t: Tournament, picked: bool) -> list[dict]:
@@ -628,8 +633,7 @@ class FixtureConfigTests(TestCase):
             t = config.create()
         first = t.draft.draft_rounds.order_by("pick_number").first()
         test_captain_id = t.teams.get(draft_order=1).captain_id
-        first.captain_id = test_captain_id
-        first.save(update_fields=["captain"])
+        legacy_round_facts(first, captain_id=test_captain_id)
         with transaction.atomic():
             skip_turn(t.draft, first)
         first.refresh_from_db()

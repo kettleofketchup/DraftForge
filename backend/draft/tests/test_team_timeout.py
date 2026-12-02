@@ -19,6 +19,7 @@ from draft.services.team_timeout import (
 )
 from draft.tasks import team_tick as teamdraft_tick
 from draft.tests.team_fixtures import TimedDraftFixture
+from tests.legacy_team_data import legacy_round_choice, legacy_round_facts
 from tournament.models import Team
 
 CAPTAIN_MMRS = [
@@ -36,9 +37,7 @@ class ReassignRoundCaptainTests(TestCase):
     def test_reassigns_lowest_eligible_excluding_given_team_with_reason(self):
         rnd = self.fx.round(1)
         self.assertEqual(rnd.captain, self.fx.teams[0].captain)
-        rnd.was_tie = True
-        rnd.tie_roll_data = {"x": 1}
-        rnd.save()
+        legacy_round_facts(rnd, was_tie=True, tie_roll_data={"x": 1})
         with (
             patch("draft.services.team_broadcast.broadcast_event") as mock_bc,
             self.captureOnCommitCallbacks(execute=True),
@@ -221,8 +220,8 @@ class SkipTurnSnakeTests(TestCase):
 
     def test_staff_picked_later_round_is_skipped_over(self):
         rnd2 = self.fx.round(2)
-        rnd2.choice = self.fx.players[0]
-        rnd2.save()  # models a round picked before the clock was armed
+        # models a round picked before the clock was armed
+        legacy_round_choice(rnd2, self.fx.players[0])
         rnd1 = self.fx.round(1)
         expire(rnd1)
         with self.captureOnCommitCallbacks(execute=True):
@@ -255,9 +254,7 @@ class SkipTurnSnakeTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 self.fx.pick(self.fx.draft.active_round, self.fx.staff)
         for n in range(6, 17):
-            r = self.fx.round(n)
-            r.choice = self.fx.players[n - 1]
-            r.save()
+            legacy_round_choice(self.fx.round(n), self.fx.players[n - 1])
         rnd4 = self.fx.draft.active_round
         self.assertIsNone(find_swap_target(self.fx.draft, rnd4))
         expire(rnd4)

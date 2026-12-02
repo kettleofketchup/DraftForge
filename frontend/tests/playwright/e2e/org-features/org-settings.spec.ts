@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { devices, type Page } from '@playwright/test';
 
 import {
   expect,
@@ -10,10 +10,9 @@ import {
 } from '../../fixtures';
 
 async function expectNoSettingsAccess(page: Page): Promise<void> {
-  await expect(page.getByTestId('org-tab-leagues')).toHaveAttribute(
-    'data-state',
-    'active',
-  );
+  await expect(
+    page.getByRole('tabpanel', { name: 'Leagues', exact: true }),
+  ).toBeVisible();
   await expect(page).not.toHaveURL(/settings=/);
   await expect(page.getByTestId('org-settings-button')).toHaveCount(0);
   await expect(page.getByTestId('org-settings-modal')).toHaveCount(0);
@@ -76,6 +75,7 @@ test.describe('Org features: settings modal @cicd', () => {
     page,
   }) => {
     const pk = data.orgs.features.pk;
+    await page.setViewportSize({ width: 1920, height: 1080 });
     await visitAndWaitForHydration(page, `/organizations/${pk}`);
     // The cog opens the settings modal on the General section.
     await page.getByTestId('org-settings-button').click();
@@ -86,6 +86,18 @@ test.describe('Org features: settings modal @cicd', () => {
     );
 
     const description = page.getByTestId('org-description-input');
+    for (const width of [1920, 1440]) {
+      await page.setViewportSize({ width, height: 1080 });
+      const sidebar = (await page
+        .getByTestId('org-settings-sidebar')
+        .boundingBox())!;
+      const field = (await description.boundingBox())!;
+      const gutter = field.x - (sidebar.x + sidebar.width);
+      expect(gutter).toBeGreaterThanOrEqual(16);
+      expect(gutter).toBeLessThanOrEqual(40);
+      expect(field.width).toBeGreaterThanOrEqual(900);
+      expect(field.width).toBeLessThanOrEqual(1024);
+    }
     const text = `Profile edited ${Date.now()}`;
     await description.fill(text);
     const saved = page.waitForResponse(
@@ -127,7 +139,72 @@ test.describe('Org features: settings modal @cicd', () => {
   });
 
   test.describe('mobile @cicd', () => {
-    test.use({ viewport: { width: 390, height: 844 } });
+    const { defaultBrowserType: _browser, ...phone } = devices['iPhone 13'];
+    test.use(phone);
+
+    test('admin searches, switches and saves settings on a phone @cicd', async ({
+      page,
+    }) => {
+      const pk = data.orgs.features.pk;
+      await visitAndWaitForHydration(page, `/organizations/${pk}`);
+      await page.getByTestId('org-settings-button').click();
+      await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+      const toggle = page.getByTestId('org-settings-nav-toggle');
+      const drawer = page.getByTestId('org-settings-sidebar');
+      await expect(drawer).toHaveCount(0);
+
+      await toggle.click();
+      const search = page.getByTestId('org-settings-search');
+      await search.fill('placement');
+      await expect(page.getByTestId('org-settings-tab-members')).toHaveCount(0);
+      await page.getByTestId('org-settings-tab-staff-placement').click();
+      await expect(drawer).toHaveCount(0);
+      await expect(toggle).toContainText('Staff placement');
+      const policy = page.getByTestId('org-settings-policy-select');
+      await policy.click();
+      await page.getByTestId('org-settings-policy-option-confirm').click();
+      await expect(policy).toHaveText('Confirm');
+
+      await toggle.click();
+      await search.fill('');
+      await page.getByTestId('org-settings-tab-general').click();
+      await expect(drawer).toHaveCount(0);
+      await expect(toggle).toContainText('General');
+      const text = `Phone edit ${Date.now()}`;
+      await page.getByTestId('org-description-input').fill(text);
+
+      const saves = Promise.all([
+        page.waitForResponse(
+          (resp) =>
+            resp.request().method() === 'PATCH' &&
+            resp.url().endsWith(`/organizations/${pk}/`),
+        ),
+        page.waitForResponse(
+          (resp) =>
+            resp.request().method() === 'PATCH' &&
+            resp.url().includes(`/organizations/${pk}/settings/`),
+        ),
+      ]);
+      await page.getByTestId('org-settings-save').click();
+      for (const resp of await saves) expect(resp.ok()).toBe(true);
+      await expect(page.getByTestId('org-settings-save-bar')).toHaveCount(0);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+
+      await page.reload();
+      await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+      await expect(page.getByTestId('org-description-input')).toHaveValue(text);
+      await toggle.click();
+      await page.getByTestId('org-settings-tab-staff-placement').click();
+      await expect(page.getByTestId('org-settings-policy-select')).toHaveText(
+        'Confirm',
+      );
+    });
 
     test('admin sees the settings cog @cicd', async ({ page }) => {
       await visitAndWaitForHydration(

@@ -23,9 +23,8 @@ import {
 } from '~/components/events/schemas';
 import { signupLineFrom } from '~/components/events/signupLine';
 
-// A complete discordConfigSchema payload that intentionally omits the
-// dropped `discord_subscriber_dm` and `discord_subscriber_dm_hours`
-// fields. After PR-0 loosens those fields to optional, this should parse.
+// A complete discordConfigSchema payload that omits the dropped
+// `discord_subscriber_dm` and `discord_subscriber_dm_hours` fields; it must still parse.
 const baseDiscordConfig = {
   discord_create_event: false,
   discord_sync_signups: false,
@@ -65,6 +64,7 @@ const baseDiscordConfig = {
   line_withdraw_forfeits: true,
   line_switch_restamps: true,
   staff_reason_policy: 'optional',
+  allow_spot_transfer: false,
 };
 
 describe('discord_subscriber_dm tolerance', () => {
@@ -261,7 +261,7 @@ describe('eventSchema leadership viewer flags', () => {
   });
 });
 
-// Pre-refactor key lists: the fragment composition must keep them exact.
+// Fixed key lists the fragment composition must reproduce exactly.
 const TEMPLATE_KEYS = [
   'name',
   'description',
@@ -318,6 +318,7 @@ const DISCORD_KEYS = [
   'line_withdraw_forfeits',
   'line_switch_restamps',
   'staff_reason_policy',
+  'allow_spot_transfer',
 ];
 const SIGNUP_OPEN_KEYS = ['signup_open_mode', 'signups_open_hours_before'];
 const LOBBY_KEYS = [
@@ -531,6 +532,7 @@ describe('signup line rules', () => {
       line_withdraw_forfeits: true,
       line_switch_restamps: true,
       staff_reason_policy: 'optional',
+      allow_spot_transfer: false,
     });
     expect(DISCORD_CONFIG_DEFAULTS).toMatchObject(SIGNUP_LINE_DEFAULTS);
   });
@@ -541,6 +543,7 @@ describe('signup line rules', () => {
         line_withdraw_forfeits: 'yes',
         line_switch_restamps: true,
         staff_reason_policy: 'optional',
+        allow_spot_transfer: false,
       }).success,
     ).toBe(false);
     expect(
@@ -577,12 +580,39 @@ describe('signup line rules', () => {
         line_withdraw_forfeits: false,
         line_switch_restamps: true,
         staff_reason_policy: 'placements',
+        allow_spot_transfer: true,
       }),
     ).toEqual({
       line_withdraw_forfeits: false,
       line_switch_restamps: true,
       staff_reason_policy: 'placements',
+      allow_spot_transfer: true,
     });
+  });
+
+  it('signupLineFrom defaults spot transfer off', () => {
+    expect(signupLineFrom({}).allow_spot_transfer).toBe(false);
+    expect(
+      signupLineFrom({ allow_spot_transfer: true }).allow_spot_transfer,
+    ).toBe(true);
+  });
+
+  it('rejects a non-boolean spot transfer setting', () => {
+    expect(
+      signupLineSchema.safeParse({
+        ...SIGNUP_LINE_DEFAULTS,
+        allow_spot_transfer: 'yes',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('tolerates event payloads without the spot transfer setting', () => {
+    expect(eventSchema.shape.allow_spot_transfer.parse(undefined)).toBe(
+      undefined,
+    );
+    expect(eventResponseSchema.shape.allow_spot_transfer.parse(true)).toBe(
+      true,
+    );
   });
 
   it('signupLineFrom defaults a missing staff reason policy to optional', () => {

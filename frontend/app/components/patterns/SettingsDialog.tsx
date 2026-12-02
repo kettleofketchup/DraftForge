@@ -1,5 +1,5 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { Menu, Search } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import * as React from 'react';
 import {
   InvalidDot,
@@ -7,7 +7,6 @@ import {
 } from '~/components/patterns/FormTabsList';
 import { Button } from '~/components/ui/button';
 import { FormDialog, type FormDialogProps } from '~/components/ui/dialogs';
-import { Input } from '~/components/ui/input';
 import { Kbd } from '~/components/ui/kbd';
 import {
   Sheet,
@@ -31,6 +30,11 @@ import {
 import { Tabs, TabsContent } from '~/components/ui/tabs';
 import { useMediaQuery } from '~/hooks/useMediaQuery';
 import { cn } from '~/lib/utils';
+import { NavigationSearchField } from './NavigationSearchField';
+import {
+  matchesSearch as matches,
+  searchTerms as terms,
+} from './navigationSearch';
 
 export interface SettingsFieldInfo {
   label: string;
@@ -101,15 +105,6 @@ const SEARCHABLE = 'label, h3, h4';
 const FOCUSABLE =
   'input:not([type=hidden]), select, textarea, button, [tabindex]:not([tabindex="-1"])';
 const HIGHLIGHT_MS = 1600;
-
-function terms(query: string): string[] {
-  return query.toLowerCase().split(/\s+/).filter(Boolean);
-}
-
-function matches(text: string, q: string[]): boolean {
-  const t = text.toLowerCase();
-  return q.every((term) => t.includes(term));
-}
 
 const attr = (value: string) => value.replace(/["\\]/g, '\\$&');
 const fieldRow = (field: string) => `[data-field="${attr(field)}"]`;
@@ -558,35 +553,30 @@ function useSettingsLayout<V extends string>({
       : `${hits.length} matching ${hits.length === 1 ? 'setting' : 'settings'}`;
 
   const search = (
-    <div className="relative">
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        ref={searchRef}
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={onSearchKeyDown}
-        placeholder={searchPlaceholder}
-        aria-label={searchPlaceholder}
-        aria-describedby={statusId}
-        aria-keyshortcuts="/ Control+K Meta+K"
-        aria-controls={hits.length > 0 ? `${hitIdPrefix}-list` : undefined}
-        aria-activedescendant={
-          hits.length > 0 ? `${hitIdPrefix}-${cursor}` : undefined
-        }
-        data-escape-clears=""
-        data-testid={`${testIdPrefix}-search`}
-        className="h-9 pr-8 pl-8"
-      />
-      {!query && (
-        <Kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
-          /
-        </Kbd>
-      )}
-      <p id={statusId} role="status" className="sr-only">
-        {status}
-      </p>
-    </div>
+    <NavigationSearchField
+      ref={searchRef}
+      value={query}
+      onValueChange={setQuery}
+      onKeyDown={onSearchKeyDown}
+      placeholder={searchPlaceholder}
+      label={searchPlaceholder}
+      status={status}
+      statusId={statusId}
+      aria-keyshortcuts="/ Control+K Meta+K"
+      aria-controls={hits.length > 0 ? `${hitIdPrefix}-list` : undefined}
+      aria-activedescendant={
+        hits.length > 0 ? `${hitIdPrefix}-${cursor}` : undefined
+      }
+      data-escape-clears=""
+      data-testid={`${testIdPrefix}-search`}
+      shortcutHint={
+        !query && (
+          <Kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
+            /
+          </Kbd>
+        )
+      }
+    />
   );
 
   const emptyState = noMatches && (
@@ -820,7 +810,7 @@ function useSettingsLayout<V extends string>({
       })}
       data-section={s.value}
       className={cn(
-        'mx-auto flex w-full max-w-4xl flex-col gap-4',
+        'flex w-full max-w-5xl flex-col gap-4',
         'data-[search-hit]:rounded-md data-[search-hit]:ring-2 data-[search-hit]:ring-ring data-[search-hit]:ring-offset-2 data-[search-hit]:ring-offset-background',
         '[&_[data-search-hit]]:rounded-md [&_[data-search-hit]]:ring-2 [&_[data-search-hit]]:ring-ring [&_[data-search-hit]]:ring-offset-2 [&_[data-search-hit]]:ring-offset-background',
       )}

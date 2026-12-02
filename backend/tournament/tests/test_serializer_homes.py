@@ -93,6 +93,7 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
         "draft_options",
         "draft_rounds",
         "draft_style",
+        "history",
         "is_manual_pause",
         "latest_round",
         "paused_at",
@@ -105,8 +106,10 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
     "draft.draft_rounds": [
         "captain",
         "choice",
+        "committed_checkpoint_id",
         "completed_at",
         "grace_time_ms",
+        "history_availability",
         "pick_duration_ms",
         "pick_number",
         "pick_phase",

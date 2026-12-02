@@ -27,6 +27,7 @@ populate_imports=(
     backend/common/game.py
     backend/config/promotion_sync.py
     backend/discordbot/permissions/flags.py
+    backend/draft/services/team_history.py
     backend/discordbot/services/users.py
     backend/events/constants.py
     backend/events/event_lifecycle.py
@@ -55,6 +56,7 @@ populate_imports=(
     backend/org/conduct/constants.py
     backend/org/contributions/kinds.py
     backend/org/contributions/services.py
+    backend/org/feature_keys.py
     backend/org/features.py
     backend/org/integration/contacts.py
     backend/org/integration/receipts.py
@@ -63,6 +65,7 @@ populate_imports=(
     backend/org/leadership/traits.py
     backend/org/mmr.py
     backend/org/standing/api.py
+    backend/org/standing/registry.py
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
     backend/tests/dota_lobby_sim.py

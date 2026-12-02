@@ -6,6 +6,14 @@ from draft.models.hero import (
     HeroDraftState,
 )
 from draft.models.hero_chat import HeroDraftChatMembership, HeroDraftChatMessage
+from draft.models.history import (
+    CheckpointKind,
+    DraftCheckpoint,
+    DraftHistoryRun,
+    DraftRunOrigin,
+    HistoryAvailability,
+    round_history_availability,
+)
 from draft.models.team import (
     Draft,
     DraftEvent,
@@ -16,6 +24,11 @@ from draft.models.team import (
 )
 
 __all__ = [
+    "CheckpointKind",
+    "DraftCheckpoint",
+    "DraftHistoryRun",
+    "HistoryAvailability",
+    "DraftRunOrigin",
     "Draft",
     "DraftEvent",
     "DraftOptions",
@@ -29,4 +42,5 @@ __all__ = [
     "HeroDraftState",
     "TeamDraftState",
     "TimeoutAction",
+    "round_history_availability",
 ]
