@@ -70,16 +70,16 @@ test.describe('League Page - Matches Tab (e2e) (@cicd)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    await page.waitForLoadState('networkidle');
+    // The heading renders in the same commit as the cards or the empty state.
+    await expect(
+      page.locator('[data-testid="league-matches-heading"]'),
+    ).toBeVisible({ timeout: 10000 });
 
-    // Either matches are shown or empty state is shown
-    const matchCardCount = await leaguePage.getMatchCardCount();
-    const hasEmptyState = await page
-      .locator('[data-testid="league-matches-empty-state"]')
-      .isVisible()
-      .catch(() => false);
-
-    expect(matchCardCount > 0 || hasEmptyState).toBe(true);
+    await expect(
+      leaguePage.matchCards
+        .first()
+        .or(page.locator('[data-testid="league-matches-empty-state"]')),
+    ).toBeVisible();
   });
 
   test('should load matches via API', async ({ page }) => {
