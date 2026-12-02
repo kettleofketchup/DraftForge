@@ -206,6 +206,7 @@ test.describe('Immutable team history: draft checkpoints (@cicd)', () => {
     await expect(unavailable).toContainText('predates team-state capture');
     await expect(unavailable).not.toContainText('View current teams');
     await expect(page.getByTestId('pinned-draft-teams')).toHaveCount(0);
+    await expect(page.getByTestId('draft-round-top')).toHaveCount(0);
     await expect(page.getByTestId('draft-header-history')).toContainText(
       'History · Pick 2 not recorded',
     );

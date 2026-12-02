@@ -48,6 +48,10 @@ function makeLogColumns(
       id: 'team',
       header: 'Team',
       enableSorting: false,
+      meta: {
+        headClassName: 'w-[36%] md:w-auto',
+        cellClassName: 'w-[36%] md:w-auto',
+      },
       cell: ({ row }) => (
         <span className={nameClass}>{row.original.teamName}</span>
       ),
@@ -99,8 +103,8 @@ function makeLogColumns(
       header: () => <span className="sr-only">Action</span>,
       enableSorting: false,
       meta: {
-        headClassName: 'w-24 md:w-28',
-        cellClassName: 'w-24 md:w-28 text-right',
+        headClassName: 'w-20 md:w-28',
+        cellClassName: 'w-20 md:w-28 text-right',
       },
       cell: ({ row }) =>
         row.original.checkpointId ? (
