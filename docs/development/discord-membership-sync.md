@@ -47,8 +47,14 @@ advances the source observation revision and triggers a **fresh REST check**, no
 trusted instruction to remove a member. This also handles uncached removals and bans.
 A delayed remove hint after a rejoin checks the person's current presence.
 
-The feed bounds queued hint deliveries at 512 and retries transient internal errors.
-Periodic repair recovers missed events; the in-memory queue is not the authority.
+The feed bounds queued hint deliveries at 512 (`HINT_QUEUE_MAX`) and retries
+transient internal errors. A hint dropped on overflow, or rejected by the backend while
+the guild is connected, sets `hints_dropped` on the guild's next heartbeat. An accepted
+heartbeat with that flag advances the source revision (stale in-flight runs), marks each
+synced organization `degraded` with `repair_incomplete` and makes a repair due now. A
+retired or superseded epoch's heartbeat is rejected and changes nothing. The flag stays
+set until a heartbeat carrying it is accepted. Periodic repair still recovers missed
+events; the in-memory queue is not the authority.
 
 ## Dispatcher, repair and budgets
 

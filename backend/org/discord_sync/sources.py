@@ -11,6 +11,7 @@ from django.utils import timezone
 from app.models import CustomUser
 from discordbot.membership_limits import AVAILABILITY_LEASE_S, MAX_HINT_DELIVERIES
 from discordbot.models import DiscordMembershipSource
+from org.discord_sync.failures import mark_failure
 from org.discord_sync.fence import membership_fence
 from org.discord_sync.gates import request_member_check
 from org.models import (
@@ -112,6 +113,16 @@ def _refresh_orgs(guild_id: str, now: datetime, retired_epoch: UUID | None) -> N
             sync.save(update_fields=["current_run", "next_reconcile_at", "updated_at"])
 
 
+def _request_repair(guild_id: str, now: datetime) -> None:
+    for org_id in _enabled_org_ids(guild_id):
+        with membership_fence(org_id) as sync:
+            if sync.guild_id != guild_id or not sync.enabled or sync.state == "blocked":
+                continue
+            mark_failure(sync, "repair_incomplete", now)
+            sync.next_reconcile_at = now
+            sync.save(update_fields=["next_reconcile_at", "updated_at"])
+
+
 @transaction.atomic
 def claim(
     guild_id: str, *, producer_label: str, current_owner_token: str | None
@@ -163,7 +174,14 @@ def claim(
 
 
 @transaction.atomic
-def heartbeat(guild_id: str, *, epoch: UUID, owner_token: str, available: bool) -> bool:
+def heartbeat(
+    guild_id: str,
+    *,
+    epoch: UUID,
+    owner_token: str,
+    available: bool,
+    hints_dropped: bool = False,
+) -> bool:
     source = (
         DiscordMembershipSource.objects.nocache()
         .select_for_update()
@@ -186,11 +204,23 @@ def heartbeat(guild_id: str, *, epoch: UUID, owner_token: str, available: bool) 
     if available:
         source.available_until = now + timedelta(seconds=AVAILABILITY_LEASE_S)
         source.owner_lease_expires_at = source.available_until
+        if hints_dropped:
+            source.observation_revision += 1
     else:
         source.available_until = None
         source.retired_at = now
         source.observation_revision += 1
     source.save()
+    if available and hints_dropped:
+        _request_repair(guild_id, now)
+        log.warning(
+            "membership_source_hints_dropped",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            epoch=str(epoch),
+            revision=source.observation_revision,
+        )
     if not available:
         _refresh_orgs(guild_id, now, epoch)
         log.info(

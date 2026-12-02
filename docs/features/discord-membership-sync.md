@@ -121,7 +121,7 @@ uses a common paused message rather than displaying every code.
 | `rate_limited` | Allow the bounded retry/backoff to run; avoid repeated manual repairs. |
 | `fetch_failed` | Retry after the network or Discord API recovers. |
 | `invalid_roster` | Ask an operator to investigate a malformed or inconsistent response. |
-| `repair_incomplete` | Inspect partial results and operator budgets before retrying. |
+| `repair_incomplete` | A repair hit a budget, or live updates were missed and a repair is due. Inspect partial results and operator budgets before retrying. |
 | `source_stale` | Ask an operator to check the bot gateway connection and heartbeats. |
 | `worker_stale` | Ask an operator to check Celery beat, the worker and internal API connectivity. |
 

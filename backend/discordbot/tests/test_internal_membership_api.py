@@ -366,6 +366,25 @@ class MembershipAPITests(TestCase):
             200,
         )
 
+    def test_heartbeat_hints_dropped_is_strict_and_applied(self) -> None:
+        source = self.claim_source()
+        body = {
+            "guild_id": GUILD,
+            "epoch": source["epoch"],
+            "owner_token": source["owner_token"],
+            "available": True,
+        }
+        for value in ("yes", 1, None):
+            with self.subTest(value=value):
+                response = self.post(
+                    "sources/heartbeat", {**body, "hints_dropped": value}
+                )
+                self.assertEqual(response.status_code, 400)
+        response = self.post("sources/heartbeat", {**body, "hints_dropped": True})
+        self.assertEqual(response.status_code, 200)
+        sync = OrgDiscordMembershipSync.objects.get(organization=self.org)
+        self.assertEqual((sync.state, sync.reason), ("degraded", "repair_incomplete"))
+
     def test_numeric_naive_proof_rejected(self) -> None:
         for checked_at in [
             1234567890,

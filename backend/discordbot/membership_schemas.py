@@ -119,6 +119,7 @@ class SourceHeartbeatRequest(MembershipModel):
     epoch: UUID
     owner_token: Token
     available: StrictBool
+    hints_dropped: StrictBool = False
 
 
 class AcceptedResponse(MembershipModel):

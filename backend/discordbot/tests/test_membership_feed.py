@@ -13,6 +13,7 @@ from asgiref.sync import sync_to_async
 from django.test import TransactionTestCase, override_settings
 
 from app.models import CustomUser
+from discordbot import membership_limits as limits
 from discordbot import membership_schemas as s
 from discordbot.bot import KettleBot
 from discordbot.internal_client.membership_sync import (
@@ -178,7 +179,52 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
                 SimpleNamespace(guild=self.guild, id=int(USER) + 1, bot=False)
             )
         self.assertEqual(self.feed.queue.qsize(), 1)
-        self.assertEqual(log.warning.call_args.args[0], "membership_feed_overflow")
+        self.assertEqual(log.warning.call_args.args[0], "membership_feed_hint_dropped")
+
+    def heartbeat_flags(self) -> list[bool]:
+        return [
+            c.args[0].hints_dropped
+            for c in self.client.heartbeat_source.call_args_list
+            if c.args[0].available
+        ]
+
+    async def test_overflow_flags_next_heartbeat_until_accepted(self) -> None:
+        await self.feed.on_ready()
+        for offset in range(2):
+            self.feed.on_member_join(
+                SimpleNamespace(guild=self.guild, id=int(USER) + offset, bot=False)
+            )
+        self.client.heartbeat_source.side_effect = [
+            s.AcceptedResponse(accepted=False),
+            *[s.AcceptedResponse(accepted=True)] * 3,
+        ]
+        for _ in range(4):
+            await self.feed.heartbeat_once()
+        self.assertEqual(self.heartbeat_flags(), [True, True, False])
+
+    async def test_rejected_hint_flags_next_heartbeat(self) -> None:
+        await self.feed.on_ready()
+        self.client.hint.side_effect = MembershipTransportError(400, "invalid_request")
+        self.feed.on_member_join(
+            SimpleNamespace(guild=self.guild, id=int(USER), bot=False)
+        )
+        await self.feed.drain_once()
+        await self.feed.heartbeat_once()
+        await self.feed.heartbeat_once()
+        self.assertEqual(self.heartbeat_flags(), [True, False])
+
+    async def test_delivered_hint_leaves_heartbeat_clean(self) -> None:
+        await self.feed.on_ready()
+        self.feed.on_member_join(
+            SimpleNamespace(guild=self.guild, id=int(USER), bot=False)
+        )
+        await self.feed.drain_once()
+        await self.feed.heartbeat_once()
+        self.assertEqual(self.heartbeat_flags(), [False])
+
+    def test_default_queue_bound_matches_limit(self) -> None:
+        feed = MembershipFeed(self.bot, self.client)
+        self.assertEqual(feed.queue.maxsize, limits.HINT_QUEUE_MAX)
 
     async def test_backend_timeout_retries_with_backoff(self) -> None:
         await self.feed.on_ready()

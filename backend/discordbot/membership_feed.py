@@ -20,7 +20,11 @@ Result = TypeVar("Result")
 
 class MembershipFeed:
     def __init__(
-        self, bot: Any, client: MembershipSyncClient, *, queue_max: int = 1000
+        self,
+        bot: Any,
+        client: MembershipSyncClient,
+        *,
+        queue_max: int = limits.HINT_QUEUE_MAX,
     ) -> None:
         self.bot: Any = bot
         self.client: MembershipSyncClient = client
@@ -29,6 +33,7 @@ class MembershipFeed:
             maxsize=queue_max
         )
         self.pending: set[tuple[str, str]] = set()
+        self.dropped: dict[str, int] = {}
         self.connected: bool = False
         self.available: set[str] = set()
         self.producer_id: str = f"gateway-{uuid4()}"
@@ -137,15 +142,23 @@ class MembershipFeed:
                 if not self.connected or guild_id not in self.available:
                     continue
                 source = self.sources[guild_id]
+                dropped = self.dropped.get(guild_id, 0)
                 body = s.SourceHeartbeatRequest(
                     guild_id=guild_id,
                     epoch=source.epoch,
                     owner_token=source.owner_token,
                     available=True,
+                    hints_dropped=dropped > 0,
                 )
                 result = await self._retry(
                     lambda: self.client.heartbeat_source(body), guild_id
                 )
+                if dropped and result is not None and result.accepted:
+                    remaining = self.dropped.get(guild_id, 0) - dropped
+                    if remaining > 0:
+                        self.dropped[guild_id] = remaining
+                    else:
+                        self.dropped.pop(guild_id, None)
                 if (
                     (result is None or not result.accepted)
                     and self.connected
@@ -158,6 +171,17 @@ class MembershipFeed:
             await asyncio.sleep(limits.HEARTBEAT_S)
             await self.heartbeat_once()
 
+    def _drop(self, guild_id: str, discord_id: str, reason: str) -> None:
+        self.dropped[guild_id] = self.dropped.get(guild_id, 0) + 1
+        log.warning(
+            "membership_feed_hint_dropped",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            discord_id=discord_id,
+            reason=reason,
+        )
+
     def _enqueue(self, guild_id: str, user: Any) -> None:
         if user.bot:
             return
@@ -167,13 +191,7 @@ class MembershipFeed:
         try:
             self.queue.put_nowait((*key, str(uuid4())))
         except asyncio.QueueFull:
-            log.warning(
-                "membership_feed_overflow",
-                system="discord",
-                subsystem="members",
-                guild_id=guild_id,
-                discord_id=key[1],
-            )
+            self._drop(guild_id, key[1], "overflow")
             return
         self.pending.add(key)
 
@@ -202,7 +220,10 @@ class MembershipFeed:
                 delivery_id=delivery_id,
             )
             accepted = await self._retry(lambda: self.client.hint(hint), guild_id)
-            if accepted is None or not self.connected or guild_id not in self.available:
+            if not self.connected or guild_id not in self.available:
+                return
+            if accepted is None:
+                self._drop(guild_id, discord_id, "rejected")
                 return
             checks = await self._retry(
                 lambda: self.client.claim_checks(s.ClaimChecksRequest(scope="pending")),

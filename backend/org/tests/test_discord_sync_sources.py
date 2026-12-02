@@ -9,7 +9,12 @@ from django.utils import timezone
 from discordbot.models import DiscordMembershipSource
 from org.discord_sync import health, sources
 from org.discord_sync.gates import request_member_check
-from org.models import Organization, OrgDiscordMembershipCheck, OrgDiscordMembershipSync
+from org.models import (
+    Organization,
+    OrgDiscordMembershipCheck,
+    OrgDiscordMembershipSync,
+    OrgLog,
+)
 
 GUILD = "900000000000000070"
 
@@ -111,6 +116,66 @@ class SourceTests(TestCase):
                 GUILD, epoch=claim.epoch, owner_token="wrong", available=True
             )
         )
+
+    def test_dropped_hints_degrade_and_request_repair(self) -> None:
+        claim = self.claim()
+        now = timezone.now()
+        OrgDiscordMembershipSync.objects.filter(pk=self.sync.pk).update(
+            state="healthy",
+            last_attempt_at=now,
+            last_success_at=now,
+            next_reconcile_at=now + timedelta(hours=1),
+        )
+        revision = DiscordMembershipSource.objects.get().observation_revision
+        self.assertTrue(
+            sources.heartbeat(
+                GUILD,
+                epoch=claim.epoch,
+                owner_token=claim.owner_token,
+                available=True,
+                hints_dropped=True,
+            )
+        )
+        self.sync.refresh_from_db()
+        source = DiscordMembershipSource.objects.get()
+        self.assertEqual(source.observation_revision, revision + 1)
+        self.assertLessEqual(self.sync.next_reconcile_at, timezone.now())
+        self.assertEqual(
+            health.derive(self.sync, source, timezone.now()),
+            ("degraded", "repair_incomplete"),
+        )
+        self.assertTrue(
+            OrgLog.objects.filter(
+                organization=self.org,
+                action="discord_sync_failed",
+                details__reason="repair_incomplete",
+            ).exists()
+        )
+
+    def test_retired_epoch_dropped_hints_heartbeat_is_ignored(self) -> None:
+        claim = self.claim()
+        sources.heartbeat(
+            GUILD, epoch=claim.epoch, owner_token=claim.owner_token, available=False
+        )
+        OrgDiscordMembershipSync.objects.filter(pk=self.sync.pk).update(
+            state="healthy", reason=None
+        )
+        revision = DiscordMembershipSource.objects.get().observation_revision
+        self.assertFalse(
+            sources.heartbeat(
+                GUILD,
+                epoch=claim.epoch,
+                owner_token=claim.owner_token,
+                available=True,
+                hints_dropped=True,
+            )
+        )
+        self.sync.refresh_from_db()
+        source = DiscordMembershipSource.objects.get()
+        self.assertEqual((self.sync.state, self.sync.reason), ("healthy", None))
+        self.assertEqual(source.observation_revision, revision)
+        self.assertIsNotNone(source.retired_at)
+        self.assertFalse(source.available)
 
     def test_hint_increments_revision_and_enqueues_per_enabled_org_only(self) -> None:
         other = Organization.objects.create(name="Disabled", discord_server_id=GUILD)
