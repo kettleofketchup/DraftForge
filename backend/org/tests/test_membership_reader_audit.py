@@ -13,6 +13,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/signups/lifecycle.py": "I",
     "events/views/__init__.py": "I",
     "events/signups/views.py": "I",
+    "events/signups/transfer.py": "A",  # Recipient must be a current member; override never reactivates.
     "league/views_admin_team.py": "G",
     "league/views.py": "H",  # Count belongs to retained LeagueUser memberships.
     "org/accounts.py": "H",  # Account deletion locks all historical memberships.

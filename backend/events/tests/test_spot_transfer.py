@@ -473,6 +473,19 @@ class MemberTransferEligibilityTests(_TransferFixtures):
         self.assertEqual(list(exc.reasons), [GENERIC])
         refused = [e for e in logs if e["event"] == "signup_spot_transfer_refused"]
         self.assertEqual([e["code"] for e in refused], ["not_org_member"])
+
+    def test_departed_member_refused_as_non_member(self) -> None:
+        event = self.transfer_event()
+        giver = self.join(event)
+        departed = self.make_user()
+        OrgUser.objects.filter(user=departed, organization=self.org).update(
+            is_active=False
+        )
+        with capture_logs() as logs:
+            exc = self.assert_refused("recipient_ineligible", giver, departed)
+        self.assertEqual(list(exc.reasons), [GENERIC])
+        refused = [e for e in logs if e["event"] == "signup_spot_transfer_refused"]
+        self.assertEqual([e["code"] for e in refused], ["not_org_member"])
         self.assertEqual(refused[0]["log_level"], "warning")
 
     def test_non_member_indistinguishable_from_ineligible_member(self) -> None:
@@ -957,6 +970,25 @@ class StaffTransferTests(_TransferFixtures):
 
         self.assertTrue(
             OrgUser.objects.filter(user=outsider, organization=self.org).exists()
+        )
+
+    def test_staff_override_for_departed_member_keeps_departure(self) -> None:
+        event = self.transfer_event()
+        giver = self.join(event)
+        departed = self.make_user()
+        OrgUser.objects.filter(user=departed, organization=self.org).update(
+            is_active=False
+        )
+
+        exc = self.assert_staff_raises(OverrideRequired, giver, departed)
+        assert isinstance(exc, OverrideRequired)
+        self.assertIn("not_org_member", [v.code for v in exc.violations])
+
+        self.staff_give(
+            giver, departed, acknowledged=["not_org_member"], reason="returning"
+        )
+        self.assertFalse(
+            OrgUser.objects.get(user=departed, organization=self.org).is_active
         )
 
     def test_staff_override_logged(self) -> None:

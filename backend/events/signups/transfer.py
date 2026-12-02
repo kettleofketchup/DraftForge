@@ -274,6 +274,7 @@ def _is_org_member(event: Event, user: CustomUser) -> bool:
     return (
         event.organization_id is None
         or OrgUser.objects.nocache()
+        .active()
         .filter(user=user, organization_id=event.organization_id)
         .exists()
     )
