@@ -4,6 +4,10 @@ from datetime import datetime
 from typing import Literal
 
 from events.models import Event
+from surveys.services.identity import (
+    forget_invitation_identity,
+    merge_invitation_identity,
+)
 from surveys.services.lifecycle import (
     close_event_surveys,
     pause_event,
@@ -28,3 +32,11 @@ def closed(
 
 def attendance_finalized(event_id: int, now: datetime) -> None:
     reconcile_enrolled_event(event_id=event_id, now=now)
+
+
+def identity_merged(drop_user_id: int, keep_user_id: int) -> None:
+    merge_invitation_identity(drop_user_id=drop_user_id, keep_user_id=keep_user_id)
+
+
+def identity_forgotten(user_id: int) -> None:
+    forget_invitation_identity(user_id=user_id)

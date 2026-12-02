@@ -3,7 +3,8 @@ from typing import Any
 from rest_framework import serializers
 
 from org.api_connections.config import CONFIG_FIELDS
-from org.api_connections.types import MmrPullConfig, MmrPushConfig
+from org.api_connections.survey_capability import survey_export_available
+from org.api_connections.types import MmrPullConfig, MmrPushConfig, SurveyPushConfig
 from org.models import OrgApiConnection
 
 
@@ -12,6 +13,7 @@ class ConnectionSerializer(serializers.ModelSerializer):
     inbound_credentials = serializers.SerializerMethodField()
     promotion_stream = serializers.SerializerMethodField()
     outbound_principal = serializers.SerializerMethodField()
+    survey_export_available = serializers.SerializerMethodField()
 
     class Meta:
         model = OrgApiConnection
@@ -36,6 +38,7 @@ class ConnectionSerializer(serializers.ModelSerializer):
             "last_error_code",
             "next_due_at",
             "promotion_stream",
+            "survey_export_available",
         )
         read_only_fields = fields
 
@@ -47,7 +50,13 @@ class ConnectionSerializer(serializers.ModelSerializer):
         data["mmr_pull_config"] = MmrPullConfig.model_validate(
             instance.mmr_pull_config or {}
         ).model_dump(mode="json")
+        data["survey_push_config"] = SurveyPushConfig.model_validate(
+            instance.survey_push_config or {}
+        ).model_dump(mode="json")
         return data
+
+    def get_survey_export_available(self, obj: OrgApiConnection) -> bool:
+        return survey_export_available()
 
     def get_credential_present(self, obj: OrgApiConnection) -> bool:
         return bool(obj.outbound_credential_ciphertext)
