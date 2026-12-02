@@ -57,6 +57,12 @@ async function renderTab() {
 }
 
 describe('MmrRequestsTab', () => {
+  it('wraps status filters within a sidebar-narrowed content panel', async () => {
+    await renderTab();
+    const filter = screen.getByTestId('mmr-queue-status-filter');
+    expect(filter).toHaveClass('w-full', 'flex-wrap', 'justify-start');
+  });
+
   it('loads pending requests and switches status', async () => {
     await renderTab();
     expect(api.fetchMmrQueue).toHaveBeenCalledWith(SCOPE, 'pending');

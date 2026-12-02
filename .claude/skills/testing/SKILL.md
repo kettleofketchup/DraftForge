@@ -69,7 +69,7 @@ just db::populate::all
 ## Test Stack Slots (which port, two worktrees)
 
 Every worktree runs its own test stack in a slot: slot 0 is project `df` on
-`https://localhost`, slot N ≥ 1 is `df-sN` on `https://localhost:1N443`.
+`https://localhost`, slot N (1-11) is `df-sN` on `https://localhost:<10443+N*1000>` (11443 ... 21443).
 
 - Run `just test::slots` (read-only) or `just test::slot` to find the URL. **Never hardcode `https://localhost`** in tests, fixtures or commands; Playwright imports `BASE_URL` / `API_URL` from `fixtures/base-url.ts`.
 - Use `just test::compose <args>` for any compose command, never raw `docker compose` or `docker exec <name>`.

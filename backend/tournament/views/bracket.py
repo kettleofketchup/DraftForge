@@ -1,5 +1,7 @@
 """Bracket API views for tournament bracket management."""
 
+from typing import Any
+
 from django.db import transaction
 from django.db.models import Prefetch
 from rest_framework import status
@@ -31,6 +33,10 @@ from tournament.services.bracket_placement import (
     tournament_bracket_placements,
 )
 from tournament.services.bracket_version import bracket_version
+from tournament.services.game_lifecycle import (
+    release_pending_lineup,
+    staff_bracket_save,
+)
 from tournament.services.team_audit import log_snapshot_fields, write_team_log
 from tournament.services.team_management import live_conflicts, roster_conflict_body
 from tournament.services.team_state_recording import team_state_change
@@ -61,7 +67,13 @@ def get_bracket(request: Request, tournament_id: int) -> Response:
         Game.objects.nocache()
         .filter(tournament=tournament)
         .select_related(
-            "radiant_team", "dire_team", "winning_team", "next_game", "loser_next_game"
+            "radiant_team",
+            "dire_team",
+            "winning_team",
+            "next_game",
+            "loser_next_game",
+            "active_lineup__radiant_state",
+            "active_lineup__dire_state",
         )
         .prefetch_related(
             Prefetch(
@@ -329,7 +341,8 @@ def save_bracket(request: Request, tournament_id: int) -> Response:
         # Clear next_game/loser_next_game before pass 2 rewires them
         game.next_game = None
         game.loser_next_game = None
-        game.save()
+        with staff_bracket_save(request.user.pk):
+            game.save()
         id_to_game[match["id"]] = game
 
     deleted_count = 0
@@ -401,7 +414,13 @@ def save_bracket(request: Request, tournament_id: int) -> Response:
     )
 
     saved_games = Game.objects.filter(tournament=tournament).select_related(
-        "radiant_team", "dire_team", "winning_team", "next_game", "loser_next_game"
+        "radiant_team",
+        "dire_team",
+        "winning_team",
+        "next_game",
+        "loser_next_game",
+        "active_lineup__radiant_state",
+        "active_lineup__dire_state",
     )
     result_serializer = BracketGameSerializer(saved_games, many=True)
 
@@ -417,12 +436,65 @@ def save_bracket(request: Request, tournament_id: int) -> Response:
     )
 
 
+def _bracket_game_data(game_id: int) -> dict[str, Any]:
+    game = (
+        Game.objects.nocache()
+        .select_related(
+            "radiant_team",
+            "dire_team",
+            "winning_team",
+            "herodraft",
+            "active_lineup__radiant_state",
+            "active_lineup__dire_state",
+        )
+        .get(pk=game_id)
+    )
+    return BracketGameSerializer(game).data
+
+
 def calculate_placement(game: Game) -> int | None:
     """Placement for a team eliminated from this game, or None if it isn't out."""
     return placement_for_game(game)
 
 
-def _unset_winner(game: Game) -> Response:
+def _downstream_started(game: Game, target: Game) -> Response | None:
+    """409 when a later match holding a team that would move has started."""
+    if target.status not in ("live", "completed"):
+        return None
+    completed = target.status == "completed"
+    code = "downstream_match_completed" if completed else "downstream_match_live"
+    log.warning(
+        "bracket_advance_blocked_downstream_started",
+        system="bracket",
+        subsystem="advance",
+        game_id=game.pk,
+        downstream_game_id=target.pk,
+        downstream_status=target.status,
+    )
+    return Response(
+        {
+            "error": (
+                "A later match with this team is already completed; unset it first"
+                if completed
+                else "A later match with this team is live; finish it and unset its result first"
+            ),
+            "code": code,
+            "details": {"downstream_game_id": target.pk},
+        },
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def _move_downstream_team(
+    target: Game, slot: str, team: Team | None, *, actor_id: int | None, cause: str
+) -> None:
+    if getattr(target, f"{slot}_team_id") != (team.pk if team else None):
+        release_pending_lineup(target, actor_id=actor_id, cause=cause)
+    setattr(target, f"{slot}_team", team)
+    target.save()
+
+
+def _unset_winner(game: Game, actor_id: int | None) -> Response:
     """Clear a game's result and pull its advanced teams back out of downstream slots."""
     winning_team = game.winning_team
     losing_team: Team | None = None
@@ -464,28 +536,16 @@ def _unset_winner(game: Game) -> Response:
             continue
         if getattr(target, f"{slot}_team_id") != team.pk:
             continue
-        if target.status == "completed":
-            log.warning(
-                "bracket_unset_blocked_downstream_completed",
-                system="bracket",
-                subsystem="advance",
-                game_id=game.pk,
-                downstream_game_id=target.pk,
-            )
-            return Response(
-                {
-                    "error": "A later match with this team is already completed; unset it first",
-                    "code": "downstream_match_completed",
-                    "details": {"downstream_game_id": target.pk},
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
+        blocked = _downstream_started(game, target)
+        if blocked is not None:
+            return blocked
         to_clear.append((target, slot))
 
     placements_before = tournament_bracket_placements(game.tournament_id)
     for target, slot in to_clear:
-        setattr(target, f"{slot}_team", None)
-        target.save()
+        _move_downstream_team(
+            target, slot, None, actor_id=actor_id, cause="upstream_result_unset"
+        )
 
     game.winning_team = None
     game.status = "pending"
@@ -509,7 +569,7 @@ def _unset_winner(game: Game) -> Response:
         *([game.tournament] if game.tournament else []),
     )
     bracket_changed_on_commit(game.tournament_id, game.pk)
-    return Response(BracketGameSerializer(game).data)
+    return Response(_bracket_game_data(game.pk))
 
 
 @api_view(["POST"])
@@ -537,7 +597,7 @@ def advance_winner(request: Request, game_id: int) -> Response:
     winner = request.data.get("winner")
 
     if winner is None:
-        return _unset_winner(game)
+        return _unset_winner(game, request.user.pk)
 
     winner_slot = winner
     if winner_slot not in ["radiant", "dire"]:
@@ -597,6 +657,22 @@ def advance_winner(request: Request, game_id: int) -> Response:
         winning_team = game.dire_team
         losing_team = game.radiant_team
 
+    moves: list[tuple[Game, str, Team]] = []
+    if game.next_game and game.next_game_slot in ("radiant", "dire"):
+        moves.append((game.next_game, game.next_game_slot, winning_team))
+    if (
+        losing_team
+        and game.elimination_type == "double"
+        and game.loser_next_game
+        and game.loser_next_game_slot in ("radiant", "dire")
+    ):
+        moves.append((game.loser_next_game, game.loser_next_game_slot, losing_team))
+    for target, slot, team in moves:
+        if getattr(target, f"{slot}_team_id") != team.pk:
+            blocked = _downstream_started(game, target)
+            if blocked is not None:
+                return blocked
+
     placements_before = tournament_bracket_placements(game.tournament_id)
     game.winning_team = winning_team
     game.status = "completed"
@@ -605,11 +681,13 @@ def advance_winner(request: Request, game_id: int) -> Response:
     winner_advanced_to = None
     if game.next_game and game.next_game_slot:
         next_game = game.next_game
-        if game.next_game_slot == "radiant":
-            next_game.radiant_team = winning_team
-        else:
-            next_game.dire_team = winning_team
-        next_game.save()
+        _move_downstream_team(
+            next_game,
+            game.next_game_slot,
+            winning_team,
+            actor_id=request.user.pk,
+            cause="upstream_result_changed",
+        )
         winner_advanced_to = next_game.pk
     elif game.next_game and not game.next_game_slot:
         log.warning(
@@ -628,11 +706,13 @@ def advance_winner(request: Request, game_id: int) -> Response:
             and game.loser_next_game_slot
         ):
             loser_game = game.loser_next_game
-            if game.loser_next_game_slot == "radiant":
-                loser_game.radiant_team = losing_team
-            else:
-                loser_game.dire_team = losing_team
-            loser_game.save()
+            _move_downstream_team(
+                loser_game,
+                game.loser_next_game_slot,
+                losing_team,
+                actor_id=request.user.pk,
+                cause="upstream_result_changed",
+            )
             loser_advanced_to = loser_game.pk
         elif (
             game.elimination_type == "double"
@@ -676,7 +756,7 @@ def advance_winner(request: Request, game_id: int) -> Response:
     invalidate_after_commit(*objs_to_invalidate)
     bracket_changed_on_commit(game.tournament_id, game.pk)
 
-    return Response(BracketGameSerializer(game).data)
+    return Response(_bracket_game_data(game.pk))
 
 
 @api_view(["PATCH"])
