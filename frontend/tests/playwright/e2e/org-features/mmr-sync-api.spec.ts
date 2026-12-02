@@ -70,8 +70,9 @@ test.describe('Org features: MMR sync API @cicd', () => {
 
     await loginAdmin(context);
     await visitAndWaitForHydration(page, `/organizations/${pk}`);
+    await page.getByTestId('org-tab-locked-features').click();
+    await expect(page).toHaveURL(/tab=locked-features/);
     const row = page.getByTestId('locked-feature-row-mmr_sync');
-    await row.scrollIntoViewIfNeeded();
     await expect(row).toContainText('MMR sync API');
     const toggle = page.getByTestId('locked-feature-switch-mmr_sync');
     await expect(toggle).toHaveAttribute('aria-checked', 'false');

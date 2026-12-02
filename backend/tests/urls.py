@@ -84,6 +84,7 @@ from .test_org_features import (
     repair_discord_membership,
     reset_org_features,
 )
+from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -94,6 +95,10 @@ from .test_steam import create_test_match
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
+    path(
+        "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
     path(
         "discord-membership-sync/repair/",
         repair_discord_membership,

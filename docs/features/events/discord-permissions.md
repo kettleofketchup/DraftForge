@@ -67,6 +67,45 @@ These are effective permissions after the bot's roles, channel overwrites and im
 | `template_post` | Reusable checker profile for text/announcement embeds: **View Channel**, **Send Messages**, **Embed Links**. RSVP reactions additionally need **Read Message History** and **Add Reactions**. |
 | `admin_channel_post` | Internal checker profile: text/announcement **View Channel**, **Send Messages**, **Embed Links**. Not exposed by public previews. |
 
+### Install authorization and permission evidence
+
+The management install tier's owner/admin restriction applies to generating its
+DraftForge link, not to Discord's external consent screen. A successful callback means
+that Discord identified the installed server, not that every requested permission was
+accepted. Its message is **Server management authorization completed; check permissions**.
+Use fresh effective-permission diagnostics before assuming the bot can perform an action;
+unsigned callback permission parameters are not evidence. See
+[bot OAuth prerequisites](../../api/endpoints.md#bot-oauth-configuration-prerequisite).
+
+### Internal management permission profiles
+
+These profiles support permission and hierarchy detection. They are not accepted by
+organization previews or event endpoints; no public management-checks endpoint is
+available yet.
+
+| Profile | Requirements |
+|---|---|
+| `server_manage_roles` | Guild **Manage Roles**. Selected roles must be below the bot's top role, have no server-wide permissions and not be integration-managed. |
+| `server_manage_channels` | Guild **Manage Channels**. |
+| `server_move_members` | Guild **Move Members**. |
+| `category_manage` | **View Channel**, **Manage Channels**, **Manage Roles / Permissions**, plus any additional requested permission bits. |
+| `voice_channel_manage` | The category profile plus **Connect**, on voice or stage channels. |
+
+Administrator does not bypass role hierarchy. Equal-position roles rank the lower
+snowflake above the higher one. A bot that owns the server bypasses hierarchy; missing bot-role metadata
+never establishes authority. Channel checks still require channel access, including
+Connect on voice channels. When an internal check explicitly requests Manage Roles in
+its additional permissions, a non-Administrator bot needs an explicit allow overwrite
+on the channel for one of its roles or its member ID.
+
+Management diagnostics can report `role_above_bot`, `role_managed_by_integration`,
+`role_has_permissions`, `role_has_overwrites`, `bot_cannot_edit_channel`,
+`manage_permissions_requires_overwrite` and `category_overwrites_exceed_bot`.
+Blockers may include `role_name`, `bot_role_name`, `channels` and missing permission
+labels. Hierarchy remediation names the roles to move in **Server Settings → Roles**.
+Some blockers describe evidence supplied by internal callers, not scans performed by
+the generic permission evaluator. These profiles do not synchronize or change Discord.
+
 ### Role mentions
 
 For signup and announcement payloads that ping configured roles, a role already marked mentionable needs no extra mention permission. For a non-mentionable role, either make that role mentionable (the narrower remedy) or allow **Mention Everyone**. A deleted configured role must be replaced. Fallback signup messages do not inherit role-ping requirements they do not use.

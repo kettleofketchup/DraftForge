@@ -72,6 +72,8 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
         "dire_team",
         "gameid",
         "herodraft_id",
+        "lineup",
+        "live_team_ids",
         "pk",
         "radiant_team",
         "round",

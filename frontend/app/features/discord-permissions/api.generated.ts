@@ -21,6 +21,11 @@ export const ActionKindSchema = z.enum([
   'tournament_dm',
   'template_post',
   'admin_channel_post',
+  'server_manage_roles',
+  'server_manage_channels',
+  'server_move_members',
+  'category_manage',
+  'voice_channel_manage',
 ]);
 export type ActionKind = z.infer<typeof ActionKindSchema>;
 
@@ -34,10 +39,20 @@ export const BlockerSchema = z.object({
     'thread_archived',
     'thread_locked',
     'private_thread_access',
+    'role_above_bot',
+    'role_managed_by_integration',
+    'role_has_permissions',
+    'role_has_overwrites',
+    'bot_cannot_edit_channel',
+    'manage_permissions_requires_overwrite',
+    'category_overwrites_exceed_bot',
   ]),
   detail: z.union([z.string(), z.null()]),
   role_id: z.union([z.string(), z.null()]),
   missing: z.array(z.string()),
+  role_name: z.union([z.string(), z.null()]),
+  bot_role_name: z.union([z.string(), z.null()]),
+  channels: z.array(z.string()),
 });
 export type Blocker = z.infer<typeof BlockerSchema>;
 

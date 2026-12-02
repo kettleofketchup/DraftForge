@@ -388,7 +388,10 @@ def ensure_current_team_state(
 
 
 def ensure_current_team_states(
-    teams: Collection[Team], *, using: str = "default"
+    teams: Collection[Team],
+    *,
+    using: str = "default",
+    action: str = "capture_refresh",
 ) -> dict[int, TeamState]:
     """Latest state per team, recording a refresh only where the capture differs."""
     if recording_owner(using) is not None:
@@ -416,8 +419,14 @@ def ensure_current_team_states(
             if previous is not None and _matches(previous, observation):
                 current[team_id] = previous
                 continue
-            action = "rollout_baseline" if previous is None else "capture_refresh"
-            state = _append_state(observation, action, using)
-            _record_log(observation, previous, state, action, using)
+            origin = "rollout_baseline" if previous is None else "capture_refresh"
+            state = _append_state(observation, origin, using)
+            _record_log(
+                observation,
+                previous,
+                state,
+                origin if previous is None else action,
+                using,
+            )
             current[team_id] = state
         return current

@@ -22,11 +22,25 @@ import {
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 
-/** Fields are split across sections; inactive panels are hidden. */
-async function openTab(page: Page, tab: 'event' | 'tournament' | 'lobby') {
+const TAB_LABELS = {
+  event: 'Event',
+  tournament: 'Tournament',
+  lobby: 'Lobby',
+} as const;
+
+/** Fields are split across sections; phones open them from the drawer. */
+async function openTab(page: Page, tab: keyof typeof TAB_LABELS) {
+  const navToggle = page.getByTestId('event-modal-nav-toggle');
+  const mobile = await navToggle.isVisible();
+  if (mobile) await navToggle.click();
   const trigger = page.getByTestId(`event-modal-tab-${tab}`);
   await trigger.click();
-  await expect(trigger).toHaveAttribute('data-state', 'active');
+  if (mobile) {
+    await expect(page.getByTestId('event-modal-sidebar')).toHaveCount(0);
+    await expect(navToggle).toContainText(TAB_LABELS[tab]);
+  } else {
+    await expect(trigger).toHaveAttribute('data-state', 'active');
+  }
 }
 
 let eventInfo: EventInfo;
@@ -361,16 +375,13 @@ test.describe('Events - Create Event (@cicd)', () => {
   test('league combobox: mobile renders a Select fallback with clear sentinel', async ({
     page,
   }) => {
-    // Set mobile viewport before navigation so the page renders its mobile-nav
-    // layout (a `MobileNavDropdown` instead of a horizontal tablist).
+    // Open organization sections through the phone drawer.
     await page.setViewportSize({ width: 375, height: 812 }); // iPhone 13-ish
 
     await visitAndWaitForHydration(page, `/organizations/${eventInfo.orgPk}`);
 
-    // The desktop `org-tab-events` button is hidden by `md:block`/`md:hidden`
-    // at this width — switch tabs via the mobile dropdown instead.
-    await page.getByTestId('page-nav-trigger').click();
-    await page.getByTestId('page-nav-events').click();
+    await page.getByTestId('org-section-launcher').click();
+    await page.getByTestId('org-section-mobile-events').click();
     await page.getByTestId('create-event-btn').click();
     await openTab(page, 'tournament');
 
