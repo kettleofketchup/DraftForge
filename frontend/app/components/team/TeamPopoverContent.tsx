@@ -15,6 +15,7 @@ import { DisplayName } from '~/components/user/avatar';
 import { RolePositions } from '~/components/user/positions';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { RecordedStateLabel } from '~/features/team-states/RecordedStateLabel';
 import type { PinnedTeamReference } from '~/features/team-states/schemas';
 import {
   formatRating,
@@ -22,7 +23,6 @@ import {
   pinnedTeamName,
   toDisplayTeam,
 } from '~/features/team-states/view';
-import { RecordedStateLabel } from './TeamPinnedDetail';
 
 // Memoized player row for team popover
 const TeamMemberRow = memo(
