@@ -1,15 +1,21 @@
 """The shared remaining-pool builder matches every live pool path."""
 
-from datetime import date
+import itertools
+from datetime import date, timedelta
+from unittest.mock import patch
 
-from django.db import router
+from django.db import router, transaction
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from draft.models import Draft, DraftCheckpoint, DraftHistoryRun
+from draft.models import Draft, DraftCheckpoint, DraftHistoryRun, DraftRound
+from draft.models.history import PoolBasis
 from draft.services.pool import locked_user_ids, remaining_pool_queryset
+from draft.services.team_history import commit_draft_pick, draft_action
 from draft.services.team_state import build_draft_state, draft_state_queryset
+from draft.services.team_timeout import skip_turn
 from draft.tests.team_fixtures import TimedDraftFixture
 from draft.tests.test_team_history_transitions import (
     HistoryFixtureMixin,
@@ -18,6 +24,7 @@ from draft.tests.test_team_history_transitions import (
 )
 from events.models import Event
 from org.models import GameType, Organization, OrgUser, OrgUserGameMmr
+from tests.legacy_team_data import legacy_round_choice
 from tests.populate.utils import ensure_org_user
 from tournament.models import Team, Tournament
 from tournament.serializers.draft import users_remaining_pks
@@ -300,3 +307,144 @@ class PoolCaptureTests(HistoryFixtureMixin, TestCase):
         picked = checkpoints(fx.draft)[-1]
         self.assertEqual(picked.choice_id, fx.players[0].pk)
         self.assertEqual(pool_mmrs(picked)[negative.pk], -250)
+
+
+class CapturePathTests(HistoryFixtureMixin, TestCase):
+    def remaining_ids(self, fx: TimedDraftFixture) -> set[int]:
+        return {
+            u.pk for u in Draft.objects.nocache().get(pk=fx.draft.pk).users_remaining
+        }
+
+    def assert_v2_pool(
+        self, fx: TimedDraftFixture, checkpoint: DraftCheckpoint, kind: str
+    ) -> None:
+        self.assertEqual(checkpoint.kind, kind)
+        self.assertEqual(checkpoint.schema_version, 2)
+        pool = checkpoint.available_pool
+        self.assertIsNotNone(pool)
+        expected = self.remaining_ids(fx)
+        if kind == "pick_committed":
+            self.assertEqual(pool["basis"], PoolBasis.BEFORE_PICK)
+            expected |= {checkpoint.choice_id}
+        else:
+            self.assertEqual(pool["basis"], PoolBasis.AT_CHECKPOINT)
+        self.assertTrue(expected)
+        self.assertEqual(pool_ids(checkpoint), expected)
+
+    def api(self, fx: TimedDraftFixture, url: str) -> None:
+        client = APIClient()
+        client.force_authenticate(fx.staff)
+        response = client.post(url, {"tournament_pk": fx.tournament.pk}, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def locked_pick(self, fx: TimedDraftFixture) -> None:
+        self.pick(1, fx.players[0])
+
+    def draft_pick(self, fx: TimedDraftFixture) -> None:
+        commit_draft_pick(fx.round(1).pk, fx.players[0].pk)
+
+    def undo(self, fx: TimedDraftFixture) -> None:
+        self.pick(1, fx.players[0])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(fx.undo(fx.staff).status_code, 200)
+
+    def timeout(self, fx: TimedDraftFixture) -> None:
+        fx.start()
+        rnd = fx.round(1)
+        DraftRound.objects.filter(pk=rnd.pk).update(
+            started_at=timezone.now() - timedelta(minutes=5),
+            timed_out_at=timezone.now(),
+        )
+        draft = Draft.objects.nocache().get(pk=fx.draft.pk)
+        with transaction.atomic(), self.captureOnCommitCallbacks(execute=True):
+            self.assertIsNotNone(
+                skip_turn(draft, DraftRound.objects.nocache().get(pk=rnd.pk))
+            )
+
+    def rebuild(self, fx: TimedDraftFixture) -> None:
+        self.pick(1, fx.players[0])
+        self.api(fx, "/api/tournaments/draft-rebuild")
+
+    def rollout(self, fx: TimedDraftFixture) -> None:
+        Draft.objects.filter(pk=fx.draft.pk).delete()
+        draft = Draft.objects.create(tournament=fx.tournament, draft_style="snake")
+        with draft_action():
+            draft._build_rounds()
+        fx.draft = Draft.objects.nocache().get(pk=draft.pk)
+        legacy_round_choice(fx.round(1), fx.players[0])
+        Team.objects.get(pk=fx.teams[0].pk).members.add(fx.players[0])
+        self.pick(2, fx.players[1])
+        run_id = Draft.objects.nocache().get(pk=draft.pk).active_run_id
+        self.assertEqual(
+            DraftHistoryRun.objects.get(pk=run_id).origin, "resumed_at_rollout"
+        )
+
+    def restart(self, fx: TimedDraftFixture) -> None:
+        self.pick(1, fx.players[0])
+        self.api(fx, "/api/tournaments/init-draft")
+
+    def test_every_capture_path_writes_v2_with_a_pool(self) -> None:
+        paths = [
+            ("build_rounds", lambda fx: fx.draft.build_rounds(), "initialized", False),
+            ("commit_locked_pick", self.locked_pick, "pick_committed", False),
+            ("commit_draft_pick", self.draft_pick, "pick_committed", False),
+            ("undo", self.undo, "pick_undone", False),
+            ("timeout", self.timeout, "pick_skipped", True),
+            ("rebuild", self.rebuild, "roster_rebuilt", False),
+            ("rollout", self.rollout, "pick_committed", False),
+            ("restart", self.restart, "initialized", False),
+        ]
+        for name, action, kind, timed in paths:
+            with self.subTest(path=name):
+                fx = self.make(
+                    captain_mmrs=MMRS, timer_enabled=timed, prefix=f"cp{name}"
+                )
+                for player in fx.players:
+                    ensure_org_user(player, fx.tournament.league.organization, mmr=1700)
+                action(fx)
+                newest = checkpoints(fx.draft)[-1]
+                self.assert_v2_pool(fx, newest, kind)
+                self.assertTrue(
+                    all(
+                        r["draft_mmr"] == 1700 for r in newest.available_pool["players"]
+                    )
+                )
+
+    def test_undo_pool_contains_returned_player(self) -> None:
+        fx = self.make(captain_mmrs=MMRS)
+        returned = fx.players[0]
+        self.pick(1, returned)
+        picked = checkpoints(fx.draft)[-1]
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(fx.undo(fx.staff).status_code, 200)
+        undone = checkpoints(fx.draft)[-1]
+        self.assertEqual(undone.kind, "pick_undone")
+        self.assertEqual(undone.available_pool["basis"], PoolBasis.AT_CHECKPOINT)
+        self.assertIn(returned.pk, pool_ids(undone))
+        self.assertEqual(pool_ids(undone), pool_ids(picked))
+        self.assertEqual(pool_ids(undone), self.remaining_ids(fx))
+
+    def test_shuffle_tie_checkpoint_has_pool_independent_of_next_captain(
+        self,
+    ) -> None:
+        recorded: list[tuple[int, set[int]]] = []
+        for prefix, rolls in (("tiea", [6, 1]), ("tieb", [1, 6])):
+            fx = self.make(
+                style="shuffle", captain_mmrs=[1000, 2000, 2000, 3000], prefix=prefix
+            )
+            ensure_org_user(fx.players[0], fx.tournament.league.organization, mmr=2500)
+            with patch("random.randint", side_effect=itertools.cycle(rolls)):
+                self.pick(1, fx.players[0])
+            picked = checkpoints(fx.draft)[-1]
+            nxt = picked.context["rounds"][1]
+            self.assertTrue(nxt["was_tie"])
+            self.assertEqual(picked.available_pool["basis"], PoolBasis.BEFORE_PICK)
+            self.assertEqual(
+                pool_ids(picked) - {fx.players[0].pk}, self.remaining_ids(fx)
+            )
+            index = {u.pk: i for i, u in enumerate(fx.players)}
+            team_index = [t.pk for t in fx.teams].index(nxt["team_id"])
+            recorded.append((team_index, {index[pk] for pk in pool_ids(picked)}))
+        (first_team, first_pool), (second_team, second_pool) = recorded
+        self.assertNotEqual(first_team, second_team)
+        self.assertEqual(first_pool, second_pool)

@@ -22,10 +22,18 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.consumers.team import DraftConsumer
-from draft.models import Draft, DraftEvent, DraftRound, TeamDraftState
+from draft.models import (
+    CheckpointKind,
+    Draft,
+    DraftCheckpoint,
+    DraftEvent,
+    DraftRound,
+    TeamDraftState,
+)
 from draft.services import team_broadcast as broadcast
 from draft.services import team_state as team_state_module
 from draft.services.team_broadcast import atomic_sharing_draft_state, broadcast_event
+from draft.services.team_history import capture_draft_checkpoint
 from draft.services.team_state import (
     build_draft_state,
     draft_state_queryset,
@@ -45,6 +53,7 @@ from events.models import Event
 from league.models import LeagueUser
 from org.models import Organization, OrgUser
 from tests.legacy_team_data import legacy_round_facts
+from tests.populate.utils import ensure_org_user
 from tournament.functions import serialize_tournament
 from tournament.models import Team, Tournament
 from tournament.serializers.draft import DraftSerializerSlim
@@ -89,6 +98,27 @@ RESUME_ENDPOINT_QUERIES: int = 56
 # pick, without the superseded lookup: the round's pointer names it).
 # The available pool adds 2: pool ids and their league ratings.
 UNDO_ENDPOINT_QUERIES: int = 67 + 69 + 15 + 2
+
+
+def sized_pool_fixture(prefix: str, pool_size: int) -> TimedDraftFixture:
+    """Mid-draft 4-team fixture whose remaining pool is cut to ``pool_size``."""
+    fx = mid_draft_fixture(4, prefix)
+    draft = Draft.objects.nocache().get(pk=fx.draft.pk)
+    deputy = fx.teams[0].deputy_captain_id
+    remaining = sorted(u.pk for u in draft.users_remaining)
+    kept = [deputy, *[pk for pk in remaining if pk != deputy][: pool_size - 1]]
+    fx.tournament.users.remove(*[pk for pk in remaining if pk not in kept])
+    org = fx.tournament.league.organization
+    for user in CustomUser.objects.filter(pk__in=kept):
+        ensure_org_user(user, org, mmr=2200)
+    fx.draft = Draft.objects.nocache().get(pk=fx.draft.pk)
+    return fx
+
+
+def latest_pool_size(fx: TimedDraftFixture) -> int:
+    run_id = Draft.objects.nocache().get(pk=fx.draft.pk).active_run_id
+    checkpoint = DraftCheckpoint.objects.filter(run_id=run_id).latest("sequence")
+    return len(checkpoint.available_pool["players"])
 
 
 def organization_pk(tournament: Tournament) -> int | None:
@@ -306,6 +336,34 @@ class DraftStateQueryCountTests(TestCase):
         self.assertEqual(counts[0], counts[1])
         self.assertEqual(counts[0], UNDO_ENDPOINT_QUERIES)
 
+    def test_undo_queries_do_not_grow_with_pool_size(self) -> None:
+        counts = []
+        for pool_size in (4, 12):
+            fx = sized_pool_fixture(f"qu{pool_size}", pool_size)
+            with patch(
+                "draft.tasks.draft_tick.start_tick_broadcaster", return_value=True
+            ):
+                counts.append(self.count(lambda f=fx: self.undo_with_commit(f)))
+            self.assertEqual(latest_pool_size(fx), pool_size + 1)
+        self.assertEqual(counts[0], counts[1])
+        self.assertEqual(counts[0], UNDO_ENDPOINT_QUERIES)
+
+    def test_capture_query_count_independent_of_loaded_tournament(self) -> None:
+        def capture(draft: Draft) -> int:
+            return self.count(
+                lambda: capture_draft_checkpoint(
+                    draft, kind=CheckpointKind.ROSTER_REBUILT
+                )
+            )
+
+        pk = self.small.draft.pk
+        capture(Draft.objects.nocache().get(pk=pk))
+        cold = Draft.objects.nocache().get(pk=pk)
+        cold_count = capture(cold)
+        self.assertFalse(Draft.tournament.is_cached(cold))
+        warm = Draft.objects.nocache().select_related("tournament").get(pk=pk)
+        self.assertEqual(capture(warm), cold_count)
+
     def post_with_commit(self, client: APIClient, url: str) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             response = client.post(url, {}, format="json")
@@ -434,8 +492,13 @@ class ReadyEndpointQueryTests(TestCase):
 
 
 class PickHelpers(TransactionTestCase):
-    def armed_fixture(self, num_teams: int) -> TimedDraftFixture:
-        fx = mid_draft_fixture(num_teams, f"pick{num_teams}")
+    def armed_fixture(
+        self, num_teams: int, pool_size: int | None = None
+    ) -> TimedDraftFixture:
+        if pool_size is None:
+            fx = mid_draft_fixture(num_teams, f"pick{num_teams}")
+        else:
+            fx = sized_pool_fixture(f"pickpool{pool_size}", pool_size)
         Draft.objects.filter(pk=fx.draft.pk).update(
             state=TeamDraftState.DRAFTING, paused_at=None, is_manual_pause=False
         )
@@ -485,6 +548,15 @@ class PickEndpointQueryTests(PickHelpers):
             self.assertEqual(types, ["player_picked", "round_started"])
             states = {dumps(m["draft_state"]) for m in layer.messages}
             self.assertEqual(len(states), 1)
+
+    def test_pick_queries_do_not_grow_with_pool_size(self) -> None:
+        counts = []
+        for pool_size in (4, 12):
+            fx = self.armed_fixture(4, pool_size)
+            counts.append(self.pick(fx)[0])
+            self.assertEqual(latest_pool_size(fx), pool_size)
+        self.assertEqual(counts[0], counts[1])
+        self.assertEqual(counts[0], PICK_QUERIES)
 
     def test_pick_builds_the_draft_state_once(self) -> None:
         self.assert_pick_builds_the_draft_state_once()
