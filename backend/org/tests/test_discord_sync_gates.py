@@ -24,6 +24,7 @@ from org.models import (
     Organization,
     OrgDiscordMembershipCheck,
     OrgDiscordMembershipSync,
+    OrgLog,
     OrgUser,
 )
 from org.views import ClaimRequestViewSet
@@ -355,3 +356,55 @@ class MembershipGateTests(TransactionTestCase):
                     if keep_member.is_active:
                         self.assertIsNone(keep_member.deactivated_at)
                         self.assertEqual(keep_member.deactivation_reason, "")
+
+    def _merge(self, kind: str, keep: CustomUser, drop: CustomUser) -> None:
+        if kind == "discord":
+            merge_discord_accounts(keep, drop)
+            return
+        with transaction.atomic():
+            ClaimRequestViewSet()._merge_profiles(
+                keep, drop, actor=SignupActor.system()
+            )
+
+    def test_merge_into_departed_discord_member_requests_check(self) -> None:
+        for kind in ("discord", "claim"):
+            with self.subTest(kind=kind):
+                OrgUser.objects.filter(user=self.user).delete()
+                OrgDiscordMembershipCheck.objects.all().delete()
+                member = self.inactive()
+                drop = CustomUser.objects.create(username=f"departed_drop_{kind}")
+                OrgUser.objects.create(organization=self.org, user=drop)
+                self.org.promoters.add(drop)
+                self._merge(kind, self.user, drop)
+                member.refresh_from_db()
+                self.assertFalse(member.is_active)
+                self.assertEqual(member.deactivation_reason, "discord_departure")
+                self.assertFalse(self.org.promoters.filter(pk=self.user.pk).exists())
+                check = OrgDiscordMembershipCheck.objects.get(
+                    organization=self.org, state="pending"
+                )
+                self.assertEqual(check.origin, "grant")
+                self.assertEqual(check.user_id, self.user.pk)
+                self.assertEqual(check.discord_id, self.user.discordId)
+
+    def test_merge_reactivation_is_audited(self) -> None:
+        self.sync.enabled = False
+        self.sync.save(update_fields=["enabled"])
+        for kind in ("discord", "claim"):
+            with self.subTest(kind=kind):
+                OrgUser.objects.filter(user=self.user).delete()
+                member = self.inactive()
+                drop = CustomUser.objects.create(username=f"audited_drop_{kind}")
+                OrgUser.objects.create(organization=self.org, user=drop)
+                self._merge(kind, self.user, drop)
+                member.refresh_from_db()
+                self.assertTrue(member.is_active)
+                self.assertTrue(
+                    OrgLog.objects.filter(
+                        organization=self.org,
+                        target_user=self.user,
+                        action="discord_sync_reactivated",
+                        details__origin="merge",
+                    ).exists()
+                )
+                self.assertFalse(OrgDiscordMembershipCheck.objects.exists())

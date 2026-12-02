@@ -3,9 +3,11 @@ from collections.abc import Iterable
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q
 
-from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from league.models import League
+from org.discord_sync.fence import membership_fence
+from org.discord_sync.gates import request_member_check, sync_enabled_for
+from org.discord_sync.lifecycle import DEPARTURE_REASON, activate_membership
 from org.models import Organization, OrgUser
 
 
@@ -67,9 +69,19 @@ def member_access(
 
 
 def preserve_merged_membership(drop: OrgUser, keep: OrgUser) -> None:
-    if drop.is_active and not keep.is_active:
-        keep.is_active = True
-        keep.deactivated_at = None
-        keep.deactivation_reason = ""
-        keep.save(update_fields=["is_active", "deactivated_at", "deactivation_reason"])
-        invalidate_after_commit(keep)
+    if not drop.is_active or keep.is_active:
+        return
+    org = keep.organization
+    user = CustomUser.objects.nocache().get(pk=keep.user_id)
+    with membership_fence(org.pk):
+        if (
+            keep.deactivation_reason == DEPARTURE_REASON
+            and user.discordId
+            and sync_enabled_for(org.pk)
+        ):
+            request_member_check(org, user, origin="grant")
+        else:
+            activate_membership(org, user, origin="merge")
+    keep.refresh_from_db(
+        fields=["is_active", "deactivated_at", "deactivation_reason", "guild_nickname"]
+    )

@@ -21,6 +21,7 @@ from org.accounts import (
 )
 from org.api_connections.identity import batch_identity_changes
 from org.api_connections.lifecycle import handle_credential_owner_loss
+from org.discord_sync.access import is_departed_org_member
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
 from org.membership import preserve_merged_membership
@@ -221,7 +222,8 @@ def _merge_profile_records(
     promotion_points.settle_after_merge(claimer, merged_discord_ids)
 
     for org in list(target_user.promoter_organizations.all()):
-        org.promoters.add(claimer)
+        if not is_departed_org_member(claimer, org.pk):
+            org.promoters.add(claimer)
         org.promoters.remove(target_user)
         invalidate_after_commit(org)
 
