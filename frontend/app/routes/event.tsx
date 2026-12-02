@@ -104,6 +104,8 @@ import {
   useOrgFeatureAccess,
 } from '~/features/org-features';
 import { canPromoteEvent, PromoteEventButton } from '~/features/promotion';
+import { useSurveyAccess } from '~/features/surveys/access';
+import { EventSurveySelection } from '~/features/surveys/components/EventSurveySelection';
 import {
   removeSignupHistoryQueries,
   useEvent,
@@ -164,6 +166,7 @@ export default function EventPage() {
   // Permission check uses backend-derived flag (covers org staff AND league staff).
   const isAdmin = event?.user_can_manage ?? false;
   const eventOrgAccess = useOrgFeatureAccess(eventOrg ?? undefined);
+  const surveyAccess = useSurveyAccess(eventOrg, event?.organization);
   const isEventOrgAdmin = useIsOrganizationAdmin(eventOrg);
   const isEventOrgStaff = useIsOrganizationStaff(eventOrg);
   const canComplete = canCompleteEvent(event, eventOrgAccess);
@@ -645,6 +648,7 @@ export default function EventPage() {
               access={eventOrgAccess}
             />
             <EventLeadershipSection event={event} access={eventOrgAccess} />
+            <EventSurveySelection eventId={event.id} access={surveyAccess} />
             <EventDetailsTab
               event={event}
               signedIn={!!currentUser?.pk}
