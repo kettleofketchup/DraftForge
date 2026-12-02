@@ -6,8 +6,10 @@
  * - `draft`: a snake draft whose picks 1-2 were imported without history and
  *   picks 3-4 were captured. Afterwards Alpha was renamed and swapped
  *   captain/deputy, Charlie subbed a stand-in for its pick 3 player, Delta's
- *   pick 4 player dropped out, a Bravo rating went up and a Bravo member was
- *   deleted. A second tournament holds a restarted draft with two runs.
+ *   pick 4 player dropped out, a Bravo rating went up, a player still in the
+ *   pool at pick 4 was re-rated and a Bravo member was deleted. Delta and its
+ *   captain have long names to exercise wrapping. A second tournament holds a
+ *   restarted draft with two runs.
  * - `lineups`: a game locked as lineup v1 before Alpha was renamed and got a
  *   new captain and a Bravo member was deleted, plus a completed game
  *   imported as unknown before rollout.
@@ -37,6 +39,10 @@ export interface TeamHistoryData {
   rated_pk: number;
   original_mmr: number;
   current_mmr: number;
+  pool_rated_pk: number;
+  pool_original_mmr: number;
+  pool_current_mmr: number;
+  long_names: { team: string; captain: string; captain_pk: number };
   substituted_out_pk: number;
   substitute_pk: number;
   dropped_out_pk: number;

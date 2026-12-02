@@ -4,6 +4,7 @@
  * Fixture `immutable-team-history` (draft part, fixtures/team-history.ts):
  * picks 1-2 predate capture, picks 3-4 were captured, then teams were
  * renamed, re-led, substituted, dropped, re-rated and a member was deleted.
+ * Each captured pick also froze the pool of players still available.
  * The restart tournament holds a draft with two runs; this spec undoes and
  * re-picks its first pick through the real endpoints.
  */
@@ -36,6 +37,21 @@ function member(scope: Locator, pk: number): Locator {
 async function browseLatest(page: Page): Promise<void> {
   await page.getByTestId('browse-draft-history').click();
   await expect(page.getByTestId('draft-history-navigation')).toBeVisible();
+}
+
+function pickLogRow(page: Page, pickNumber: number): Locator {
+  return page
+    .getByTestId('recorded-pick-log')
+    .getByTestId(`recorded-pick-log-row-${pickNumber}`);
+}
+
+async function openPinned(page: Page, checkpointId: string): Promise<void> {
+  await page.goto(
+    `/tournament/${data.tournament_pk}/teams/draft?history_run=${data.run_id}&checkpoint=${checkpointId}`,
+  );
+  await expect(page.getByTestId('draft-history-navigation')).toBeVisible({
+    timeout: 15_000,
+  });
 }
 
 async function asUser(
@@ -184,11 +200,144 @@ test.describe('Immutable team history: draft checkpoints (@cicd)', () => {
     await prevRound.click();
     await expect(current).toContainText('Pick 3');
     await prevRound.click();
-    const unavailable = page.getByTestId('history-unavailable').first();
-    await expect(unavailable).toBeVisible();
+    const unavailable = page.getByTestId('history-unavailable');
+    await expect(unavailable).toHaveCount(1);
     await expect(unavailable).toContainText('Pick 2');
     await expect(unavailable).toContainText('predates team-state capture');
+    await expect(unavailable).not.toContainText('View current teams');
     await expect(page.getByTestId('pinned-draft-teams')).toHaveCount(0);
+    await expect(page.getByTestId('draft-header-history')).toContainText(
+      'History · Pick 2 not recorded',
+    );
+
+    await unavailable.getByTestId('draft-history-first-recorded').click();
+    await expect(current).toContainText('Pick 3');
+    await expect(page.getByTestId('history-unavailable')).toHaveCount(0);
+    await expect(page.getByTestId('recorded-pool')).toBeVisible();
+  });
+
+  test('a recorded pick shows its frozen pool, pick log and history header', async ({
+    context,
+    page,
+  }) => {
+    await asUser(context, data.viewer_pk);
+    await openPinned(page, data.checkpoints.pick_4);
+    const dialog = page.getByRole('dialog');
+
+    const header = page.getByTestId('draft-header-history');
+    await expect(header).toHaveText('Recorded pick 4 of 16');
+    await expect(
+      dialog.getByRole('button', { name: 'Live', exact: true }),
+    ).toHaveCount(0);
+
+    const summary = page.getByTestId('recorded-pick-summary');
+    await expect(summary).toContainText('Pick 4');
+    await expect(summary).toContainText(data.long_names.captain);
+    await expect(summary).toContainText(data.long_names.team);
+
+    const pool = page.getByTestId('recorded-pool');
+    await expect(pool).toContainText(
+      'Available players before pick 4 (recorded)',
+    );
+    const rated = pool.getByTestId(`recorded-pool-row-${data.pool_rated_pk}`);
+    await expect(rated).toContainText(formatMmr(data.pool_original_mmr));
+    await expect(rated).not.toContainText(formatMmr(data.pool_current_mmr));
+    await expect(rated).not.toContainText('Picked');
+    await expect(
+      pool.getByTestId(`recorded-pool-row-${data.dropped_out_pk}`),
+    ).toContainText('Picked');
+    await expect(pool.getByText('Picked', { exact: true })).toHaveCount(1);
+
+    const log = page.getByTestId('recorded-pick-log');
+    await expect(log).toContainText('Picks so far');
+    await expect(
+      log.locator('[data-testid^="recorded-pick-log-row-"]'),
+    ).toHaveCount(4);
+    for (const [pick, name] of [
+      [1, 'TH Player 1'],
+      [2, 'TH Player 2'],
+    ] as const) {
+      const row = pickLogRow(page, pick);
+      await expect(row).toContainText(name);
+      await expect(row).toContainText('No snapshot');
+      await expect(row.getByRole('button', { name: /view/i })).toHaveCount(0);
+    }
+    await expect(pickLogRow(page, 3)).toContainText('TH Player 3');
+    await expect(pickLogRow(page, 4)).toHaveAttribute('aria-current', 'true');
+    const longCaptain = pickLogRow(page, 4).getByText(data.long_names.captain, {
+      exact: true,
+    });
+    await expect(longCaptain).toBeVisible();
+    await expect(longCaptain).not.toHaveClass(/truncate/);
+
+    await pickLogRow(page, 3)
+      .getByRole('button', { name: 'View pick 3' })
+      .click();
+    await expect(page.getByTestId('draft-history-current')).toContainText(
+      'Pick 3',
+    );
+    await expect(page).toHaveURL(new RegExp(data.checkpoints.pick_3));
+    await expect(header).toHaveText('Recorded pick 3 of 16');
+    await expect(pickLogRow(page, 3)).toHaveAttribute('aria-current', 'true');
+    await expect(pickLogRow(page, 4)).toHaveCount(0);
+    await expect(
+      page
+        .getByTestId('recorded-pool')
+        .getByTestId(`recorded-pool-row-${data.dropped_out_pk}`),
+    ).not.toContainText('Picked');
+
+    await page.getByTestId('draft-history-return-live').click();
+    await expect(page.getByTestId('draft-header-history')).toHaveCount(0);
+    await expect(
+      dialog.getByRole('button', { name: 'Live', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('recorded history wraps long names inside its tables at 375px', async ({
+    context,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await asUser(context, data.viewer_pk);
+    await openPinned(page, data.checkpoints.pick_4);
+    await expect(page.getByTestId('recorded-pool')).toBeVisible();
+
+    const table = page.getByTestId('recorded-pick-log-table');
+    await table.scrollIntoViewIfNeeded();
+    const longTeam = pickLogRow(page, 4).getByText(data.long_names.team, {
+      exact: true,
+    });
+    await expect(longTeam).toBeVisible();
+    const tableBox = await table.boundingBox();
+    const nameBox = await longTeam.boundingBox();
+    expect(tableBox).not.toBeNull();
+    expect(nameBox).not.toBeNull();
+    if (tableBox && nameBox) {
+      expect(nameBox.x).toBeGreaterThanOrEqual(tableBox.x);
+      expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(
+        tableBox.x + tableBox.width + 1,
+      );
+      expect(tableBox.x + tableBox.width).toBeLessThanOrEqual(375 + 1);
+    }
+
+    const overflow = await page.evaluate(() => {
+      const ids = ['recorded-pool-table', 'recorded-pick-log-table'];
+      const tables = ids.map((id) => {
+        const frame = document.querySelector<HTMLElement>(
+          `[data-testid="${id}"]`,
+        )?.parentElement;
+        return frame ? frame.scrollWidth - frame.clientWidth : -1;
+      });
+      return {
+        page: document.documentElement.scrollWidth - window.innerWidth,
+        tables,
+      };
+    });
+    expect(overflow.page).toBeLessThanOrEqual(0);
+    for (const extra of overflow.tables) {
+      expect(extra).toBeGreaterThanOrEqual(0);
+      expect(extra).toBeLessThanOrEqual(1);
+    }
   });
 
   test('a checkpoint still loading for one tournament never pins another', async ({
