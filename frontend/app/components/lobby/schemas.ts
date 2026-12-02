@@ -36,7 +36,7 @@ export const JOINABLE_LOBBY_STATES: readonly string[] = ['waiting', 'ready'];
 // Unknown states (a newer dota_lobby) are kept as strings, not rejected.
 const LobbyStateSchema = z.string();
 
-/** A list the backend may send as null: parsed as an empty list. */
+/** A list the backend may send as null or omit: parsed as an empty list. */
 const nullableList = <T extends z.ZodType>(item: T) =>
   z
     .array(item)
