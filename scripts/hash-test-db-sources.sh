@@ -25,6 +25,7 @@ cd "${1:-$(git -C "$(dirname "${BASH_SOURCE[0]}")/.." rev-parse --show-toplevel)
 
 populate_imports=(
     backend/common/game.py
+    backend/common/utils.py
     backend/config/promotion_sync.py
     backend/discordbot/permissions/flags.py
     backend/draft/services/team_history.py
@@ -34,6 +35,7 @@ populate_imports=(
     backend/events/lobby_password.py
     backend/events/ready_check_constants.py
     backend/events/repeater.py
+    backend/events/reopen.py
     backend/events/roster.py
     backend/events/signups/capacity.py
     backend/events/signups/input.py
@@ -54,6 +56,7 @@ populate_imports=(
     backend/lobby/states.py
     backend/org/api_connections/runs.py
     backend/org/conduct/constants.py
+    backend/org/conduct/finalize.py
     backend/org/contributions/kinds.py
     backend/org/contributions/services.py
     backend/org/feature_keys.py
@@ -68,6 +71,9 @@ populate_imports=(
     backend/org/standing/registry.py
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
+    backend/surveys/schemas.py
+    backend/surveys/services/lifecycle.py
+    backend/surveys/services/templates.py
     backend/tests/dota_lobby_sim.py
     backend/tests/helpers/dates.py
     backend/tests/helpers/steam_match.py
