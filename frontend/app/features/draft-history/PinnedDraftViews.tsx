@@ -1,10 +1,11 @@
-import { History, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TeamPopover } from '~/components/team';
 import { TeamTable } from '~/components/team/teamTable/teamTable';
 import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { RecordedStateLabel } from '~/features/team-states/RecordedStateLabel';
 import { pinnedTeamName, toDisplayTeam } from '~/features/team-states/view';
 import { cn } from '~/lib/utils';
 import { useReturnToLive } from './context';
@@ -102,15 +103,6 @@ export function HistoricalFallback({
   );
 }
 
-function RevisionBadge({ revision }: { revision: number }) {
-  return (
-    <Badge variant="outline" className="text-[10px]">
-      <History className="mr-1 h-3 w-3" aria-hidden />
-      Historical · state {revision}
-    </Badge>
-  );
-}
-
 export function PinnedCurrentTeam({ context }: { context: PinnedContext }) {
   const checkpoint = context.checkpoint;
   const ref = pinnedTeamFor(context, checkpoint.drafting_team_id);
@@ -124,7 +116,7 @@ export function PinnedCurrentTeam({ context }: { context: PinnedContext }) {
         <h3 className="text-xs md:text-sm font-medium text-muted-foreground">
           {team ? pinnedTeamName(team) : 'No drafting team at this checkpoint'}
         </h3>
-        {team && <RevisionBadge revision={team.revision} />}
+        {team && <RecordedStateLabel team={team} />}
       </div>
       {checkpoint.picker_id != null && (
         <p className="text-xs text-muted-foreground text-center lg:text-left">
@@ -216,9 +208,20 @@ function CaptainFace({
   );
 }
 
+export function PickOrderName({ name }: { name: string }) {
+  return (
+    <span
+      className="min-w-0 text-[10px] font-medium break-words [overflow-wrap:anywhere] md:text-center"
+      title={name}
+    >
+      {name}
+    </span>
+  );
+}
+
 const cardClass = (current: boolean, muted = false) =>
   cn(
-    'flex flex-row md:flex-col items-center p-1 md:p-1.5 rounded-lg transition-all gap-1.5 md:gap-0 md:min-w-[70px]',
+    'flex min-w-0 flex-row md:flex-col items-center p-1 md:p-1.5 rounded-lg transition-all gap-1.5 md:gap-0 md:min-w-[96px] md:max-w-[160px]',
     muted
       ? 'bg-muted/20 border border-muted/50 opacity-50'
       : current
@@ -260,9 +263,7 @@ export function PinnedPickOrder({ context }: { context: PinnedContext }) {
                       captainId={team.captain?.pk ?? null}
                       current={status.isPicking}
                     />
-                    <span className="text-[10px] font-medium truncate max-w-[65px]">
-                      {pinnedTeamName(team)}
-                    </span>
+                    <PickOrderName name={pinnedTeamName(team)} />
                     <span className="text-xs text-muted-foreground">
                       {status.totalMmr.toLocaleString()} · {status.picksMade}{' '}
                       picks
@@ -302,9 +303,9 @@ export function PinnedPickOrder({ context }: { context: PinnedContext }) {
                 captainId={pick.round.captain_id}
                 current={pick.isThisPick}
               />
-              <span className="text-[10px] font-medium truncate max-w-[65px]">
-                {personName(context.people, pick.round.captain_id)}
-              </span>
+              <PickOrderName
+                name={personName(context.people, pick.round.captain_id)}
+              />
               <span className="text-xs text-muted-foreground">
                 {team
                   ? `${team.totalDraftMmr?.toLocaleString() ?? 'N/A'} · ${Math.max(team.roster.length - 1, 0)}/4`

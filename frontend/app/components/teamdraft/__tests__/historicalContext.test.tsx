@@ -316,6 +316,85 @@ describe('historical draft context', () => {
     );
   });
 
+  it('labels the pinned drafting team with the shared revision wording', () => {
+    pin();
+    show(<CurrentTeamSection />);
+    const section = screen.getByTestId('pinned-current-team');
+    expect(within(section).getByText(/Historical · Revision 3/)).toBeVisible();
+    expect(within(section).queryByText(/state 3/)).toBeNull();
+  });
+
+  describe('long names in the recorded pick order', () => {
+    const LONG = 'Captain '.padEnd(60, 'x');
+
+    function pinLong(cp: DetailCheckpoint) {
+      const base = detail(cp);
+      const south = base.states[SOUTH_STATE]!;
+      client.setQueryData(draftHistoryKeys.checkpoint(DRAFT, cp.id), {
+        ...base,
+        states: {
+          ...base.states,
+          [SOUTH_STATE]: {
+            ...south,
+            payload: { ...south.payload, name: LONG },
+          },
+        },
+        people: {
+          ...base.people,
+          '20': { ...base.people['20']!, username: LONG },
+        },
+      });
+      useTournamentStore.getState().selectDraftHistory({
+        tournamentId: TOURNAMENT,
+        draftId: DRAFT,
+        runId: RUN_ID,
+        pickNumber: cp.pick_number,
+        selection: { mode: 'pinned', checkpointId: cp.id },
+      });
+    }
+
+    const expectFull = (els: HTMLElement[]) => {
+      expect(els.length).toBeGreaterThan(0);
+      for (const el of els) {
+        expect(el).toHaveTextContent(LONG);
+        expect(el).toHaveAttribute('title', LONG);
+        expect(el.className).not.toMatch(/\btruncate\b/);
+      }
+    };
+
+    it('shows full captain names in the recorded snake order', () => {
+      pinLong(checkpoint(2));
+      show(<PickOrderSection />);
+      expectFull(screen.getAllByText(LONG));
+    });
+
+    it('shows full team names in the recorded shuffle order', () => {
+      setLive('shuffle');
+      pinLong(checkpoint(2, { draft_style: 'shuffle' }));
+      show(<PickOrderSection />);
+      expectFull(screen.getAllByText(LONG));
+    });
+
+    function setLongLive(style: string) {
+      setLive(style);
+      const longCaptain = { ...user(2), username: LONG, nickname: LONG };
+      const teams = liveTeams.map((t) =>
+        t.pk === 1 ? { ...t, captain: longCaptain, members: [longCaptain] } : t,
+      );
+      const { tournament } = useUserStore.getState();
+      useUserStore.setState({ tournament: { ...tournament, teams } as never });
+    }
+
+    it.each(['snake', 'shuffle'])(
+      'shows full captain names in the live %s order',
+      (style) => {
+        setLongLive(style);
+        show(<PickOrderSection />);
+        expectFull(screen.getAllByText(LONG));
+      },
+    );
+  });
+
   it('labels the completed summary as live', () => {
     show(
       <CompletedTeamDraftView
