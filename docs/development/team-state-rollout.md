@@ -4,7 +4,9 @@ Every change to a team now writes an immutable **team state**: a numbered, read-
 of the team's name, captain, deputy, roster, draft order, points, placement and draft MMR.
 Draft history checkpoints and game lineups point at these states, so a past pick or a
 played game keeps the teams it had at the time. This page covers what operators need to
-know to deploy it and keep it healthy.
+know to deploy it and keep it healthy. The user-facing behaviour is in
+[Managing a Team](../features/team-management.md#recorded-team-states) and
+[Draft history](../features/draft.md#draft-history).
 
 ## What is stored
 

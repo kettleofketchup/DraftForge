@@ -25,6 +25,10 @@ from social_django.models import UserSocialAuth
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from discordbot.server_management.hooks import (
+    enqueue_on_commit,
+    managed_org_ids_for_user,
+)
 from draft.models import DraftRound
 from draft.services.hero_chat import repoint_chat_attribution
 from draft.services.team_history import repoint_draft_identity
@@ -191,6 +195,10 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
     # Both Discord IDs, before the merge rewrites either account, for the
     # promotion points settled once the sends have moved.
     merged_discord_ids = {keep.discordId or "", drop.discordId or ""}
+    management_org_ids = [
+        *managed_org_ids_for_user(keep.pk),
+        *managed_org_ids_for_user(drop.pk),
+    ]
 
     # All-or-nothing: a failure mid-loop must not leave a half-merged state
     # (some relations moved, both accounts still alive). (select_for_update is
@@ -266,6 +274,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                 for obj in list(manager.all()):
                     _repoint(obj, field_name)
 
+            enqueue_on_commit(management_org_ids, "accounts_merged")
             dedupe_host_helpers(keep)
             promotion_points.settle_after_merge(keep, merged_discord_ids)
 
