@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from django.apps import apps
 from django.db import connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
-from django.db.models import Model, Q
+from django.db.models import Model, OuterRef, Q, Subquery
 
 from app.cache_utils import invalidate_after_commit
 from tournament.models.team_state import TeamState
@@ -385,3 +385,39 @@ def ensure_current_team_state(
         if observation is None:
             raise ValueError("Cannot capture a missing team.")
         return _ensure_observation(observation, origin, using)
+
+
+def ensure_current_team_states(
+    teams: Collection[Team], *, using: str = "default"
+) -> dict[int, TeamState]:
+    """Latest state per team, recording a refresh only where the capture differs."""
+    if recording_owner(using) is not None:
+        raise RuntimeError("Capture current states after team recording settles.")
+    ordered = sorted(teams, key=lambda team: team.pk)
+    if not ordered:
+        return {}
+    with transaction.atomic(using=using, savepoint=False):
+        observed = observe_teams(ordered, using)
+        newest = (
+            TeamState.objects.using(using)
+            .filter(team_identity_id=OuterRef("team_identity_id"))
+            .order_by("-revision")
+            .values("revision")[:1]
+        )
+        latest = {
+            state.team_identity_id: state
+            for state in TeamState.objects.using(using).filter(
+                team_identity_id__in=observed, revision=Subquery(newest)
+            )
+        }
+        current: dict[int, TeamState] = {}
+        for team_id, observation in observed.items():
+            previous = latest.get(team_id)
+            if previous is not None and _matches(previous, observation):
+                current[team_id] = previous
+                continue
+            action = "rollout_baseline" if previous is None else "capture_refresh"
+            state = _append_state(observation, action, using)
+            _record_log(observation, previous, state, action, using)
+            current[team_id] = state
+        return current

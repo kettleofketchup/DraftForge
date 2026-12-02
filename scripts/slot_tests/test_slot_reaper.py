@@ -514,6 +514,21 @@ def test_install_warns_when_no_df_containers_but_reservations(
     assert reaper_installed()
 
 
+def test_install_warning_counts_two_digit_slots(
+    main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
+) -> None:
+    main, host = main_host
+    reg = host.common / "df-slots"
+    reserve(reg, 10, main / ".worktrees" / "a", "t10", 1)
+    reserve(reg, 11, main / ".worktrees" / "b", "t11", 1)
+    _queue(host, main)
+    install(main, host, ENV, which=SYSTEMCTL)
+    assert (
+        "warning: docker here shows no df containers but 2 slots are reserved"
+        in capsys.readouterr().err
+    )
+
+
 def test_install_no_warning_with_one_reservation_or_containers(
     main_host: tuple[Path, FakeHost], capsys: pytest.CaptureFixture[str]
 ) -> None:
