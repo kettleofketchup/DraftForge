@@ -171,11 +171,15 @@ describe('DraftHistoryNavigation', () => {
       ),
     );
     expect(useTournamentStore.getState().autoAdvance).toBe(false);
-    expect(screen.getByTestId('search')).toHaveTextContent(
-      `checkpoint=${cpId(4)}`,
+    await waitFor(() =>
+      expect(screen.getByTestId('search')).toHaveTextContent(
+        `checkpoint=${cpId(4)}`,
+      ),
     );
-    expect(screen.getByTestId('search')).toHaveTextContent(
-      `history_run=${RUN_ID}`,
+    await waitFor(() =>
+      expect(screen.getByTestId('search')).toHaveTextContent(
+        `history_run=${RUN_ID}`,
+      ),
     );
   });
 
