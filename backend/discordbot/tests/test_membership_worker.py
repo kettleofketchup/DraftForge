@@ -121,7 +121,7 @@ class MembershipWorkerIntegrationTest(DjangoTestCase):
         self.client: MembershipSyncClient = MembershipSyncClient(
             LocalMembershipTransport()
         )
-        self.client.claim_source(
+        self.source: s.SourceClaimResponse = self.client.claim_source(
             s.SourceClaimRequest(guild_id=GUILD, producer_id="worker-test")
         )
 
@@ -195,6 +195,82 @@ class MembershipWorkerIntegrationTest(DjangoTestCase):
         fetch.assert_not_called()
         self.assertEqual(OrgDiscordMembershipRun.objects.get().pk, old.run_id)
         self.assertEqual(OrgDiscordMembershipRun.objects.get().state, "completed")
+
+    def test_stale_run_does_not_starve_other_guilds(self) -> None:
+        departed = CustomUser.objects.create(
+            username="worker-other-departed", discordId="900000000000000006"
+        )
+        other_org = Organization.objects.create(
+            name="Worker other", owner=self.owner, discord_server_id=OTHER
+        )
+        other_membership = OrgUser.objects.create(organization=other_org, user=departed)
+        config.set_enabled(
+            other_org, enabled=True, expected_generation=0, actor=self.owner
+        )
+        self.client.claim_source(
+            s.SourceClaimRequest(guild_id=OTHER, producer_id="worker-test")
+        )
+        source = self.source
+        stage_page = self.client.stage_page
+        hinted: list[bool] = []
+
+        def hint_then_stage(
+            run_id: Any, body: s.StagePageRequest
+        ) -> s.StagePageResponse:
+            run = OrgDiscordMembershipRun.objects.get(pk=run_id)
+            if run.guild_id == GUILD and not hinted:
+                hinted.append(True)
+                self.client.hint(
+                    s.HintRequest(
+                        guild_id=GUILD,
+                        epoch=source.epoch,
+                        owner_token=source.owner_token,
+                        discord_id="900000000000000005",
+                        kind="member_changed",
+                        delivery_id=str(uuid4()),
+                    )
+                )
+            return stage_page(run_id, body)
+
+        present = [s.DiscordMemberPayload(discord_id=USER, username="kept", bot=False)]
+
+        def roster(guild: str, **kwargs: Any) -> RosterSnapshot:
+            members = present if guild == GUILD else []
+            return RosterSnapshot(
+                BOT, len(members) + 1, members, worker_roster_digest(members), 1
+            )
+
+        with (
+            patch.object(
+                worker,
+                "fetch_roster_strict",
+                side_effect=roster,
+            ),
+            patch.object(
+                worker,
+                "verify_guild_access",
+                side_effect=lambda guild, **kw: AccessProof(
+                    BOT, guild, datetime.now(UTC)
+                ),
+            ),
+            patch.object(worker, "fetch_member", return_value=Absent()),
+            patch.object(self.client, "stage_page", side_effect=hint_then_stage),
+            patch.object(self.client, "fail") as fail,
+        ):
+            report = worker.dispatch(self.client, token="synthetic")
+        self.assertTrue(hinted)
+        fail.assert_not_called()
+        self.assertEqual(report.failed, 0)
+        self.assertEqual(report.finished, 1)
+        guild_runs = OrgDiscordMembershipRun.objects.filter(organization=self.org)
+        self.assertIn("stale", set(guild_runs.values_list("state", flat=True)))
+        self.assertFalse(guild_runs.filter(state="failed").exists())
+        self.assertEqual(
+            OrgDiscordMembershipRun.objects.get(organization=other_org).state,
+            "completed",
+        )
+        other_membership.refresh_from_db()
+        self.assertFalse(other_membership.is_active)
 
 
 class MembershipWorkerTest(TestCase):
@@ -528,6 +604,106 @@ class MembershipWorkerTest(TestCase):
         with self.assertRaises(RuntimeError):
             worker.dispatch(client, token="bot")
         self.assertEqual(client.release.call_count, 2)
+
+    def test_aborted_stage_drops_run_without_failing_and_continues(self) -> None:
+        member = s.DiscordMemberPayload(discord_id=USER, username="human", bot=False)
+        self.fetch.return_value = RosterSnapshot(BOT, 2, [member], "a" * 64, 1)
+        stale, other = handle(), handle(guild=OTHER)
+        client = client_for([stale, other])
+        client.claim_due.side_effect = [
+            s.ClaimRunsResponse(runs=[stale]),
+            s.ClaimRunsResponse(runs=[]),
+            s.ClaimRunsResponse(runs=[other]),
+            s.ClaimRunsResponse(runs=[]),
+        ]
+        client.stage_page.side_effect = [
+            s.StagePageResponse(status="aborted"),
+            s.StagePageResponse(status="stored"),
+        ]
+        report = worker.dispatch(client, token="bot")
+        client.fail.assert_not_called()
+        self.assertEqual(report.finished, 1)
+        self.assertEqual(report.failed, 0)
+        client.release.assert_not_called()
+
+    def test_run_conflicts_drop_only_that_run(self) -> None:
+        for method in ("finalize", "advance", "claim_checks", "finish"):
+            with self.subTest(method=method):
+                stale, other = handle(), handle(guild=OTHER)
+                client = client_for([stale, other])
+                client.claim_due.side_effect = [
+                    s.ClaimRunsResponse(runs=[stale]),
+                    s.ClaimRunsResponse(runs=[]),
+                    s.ClaimRunsResponse(runs=[other]),
+                    s.ClaimRunsResponse(runs=[]),
+                ]
+                original = getattr(client, method)
+                fallback = original.return_value
+
+                def reject(
+                    run_or_body: Any, *args: Any, _fallback: Any = fallback
+                ) -> Any:
+                    run_id = getattr(run_or_body, "run_id", run_or_body)
+                    if run_id == stale.run_id:
+                        raise MembershipTransportError(409, "stale_lease")
+                    return _fallback
+
+                original.side_effect = reject
+                report = worker.dispatch(client, token="bot")
+                self.assertEqual(report.finished, 1)
+                client.fail.assert_not_called()
+                client.release.assert_not_called()
+
+    def test_fail_conflict_does_not_abort_dispatch(self) -> None:
+        self.fetch.side_effect = [
+            MembershipFetchError("missing_access"),
+            RosterSnapshot(BOT, 1, [], "a" * 64, 1),
+        ]
+        failing, other = handle(), handle(guild=OTHER)
+        client = client_for([failing, other])
+        client.claim_due.side_effect = [
+            s.ClaimRunsResponse(runs=[failing]),
+            s.ClaimRunsResponse(runs=[]),
+            s.ClaimRunsResponse(runs=[other]),
+            s.ClaimRunsResponse(runs=[]),
+        ]
+        client.fail.side_effect = MembershipTransportError(409, "stale_lease")
+        report = worker.dispatch(client, token="bot")
+        self.assertEqual(report.failed, 1)
+        self.assertEqual(report.finished, 1)
+
+    def test_renew_conflict_drops_run_and_continues(self) -> None:
+        clock = [0.0]
+
+        def slow_fetch(*args: Any, **kwargs: Any) -> RosterSnapshot:
+            clock[0] += 60.0
+            return RosterSnapshot(BOT, 1, [], "a" * 64, 1)
+
+        self.fetch.side_effect = slow_fetch
+        client = client_for([handle()])
+        client.renew.side_effect = MembershipTransportError(409, "stale_lease")
+        client.stage_page.return_value = s.StagePageResponse(status="aborted")
+        report = worker.dispatch(client, token="bot", clock=lambda: clock[0])
+        self.assertEqual(report.failed, 0)
+        client.fail.assert_not_called()
+        client.release.assert_not_called()
+        client.claim_checks.assert_called()
+
+    def test_target_transport_error_still_drains_pending_checks(self) -> None:
+        client = client_for([handle()])
+        client.claim_due.side_effect = MembershipTransportError(503, "unavailable")
+        with self.assertRaises(MembershipTransportError):
+            worker.dispatch(client, token="bot")
+        self.assertEqual(
+            [c.args[0].scope for c in client.claim_checks.call_args_list], ["pending"]
+        )
+
+    def test_unexpected_run_error_still_propagates(self) -> None:
+        client = client_for([handle()])
+        client.finalize.side_effect = MembershipTransportError(400, "invalid_request")
+        with self.assertRaises(MembershipTransportError):
+            worker.dispatch(client, token="bot")
+        self.assertEqual(client.release.call_count, 1)
 
     def test_uploads_roster_in_pages_of_250(self) -> None:
         member = s.DiscordMemberPayload(discord_id=USER, username="human", bot=False)
