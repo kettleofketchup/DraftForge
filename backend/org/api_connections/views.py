@@ -174,16 +174,21 @@ def _check_patch(connection: OrgApiConnection, patch: dict[str, Any]) -> None:
             required.add(FeatureKey.MMR_SYNC)
         if config.promotion_push_enabled:
             required.add(FeatureKey.PROMOTION)
+        if config.dm_delivery_enabled:
+            required.add(FeatureKey.DM_DELIVERY)
     if config.mmr_push_enabled and not connection.mmr_push_enabled:
         required.add(FeatureKey.MMR_SYNC)
     if config.promotion_push_enabled and not connection.promotion_push_enabled:
         required.add(FeatureKey.PROMOTION)
+    if config.dm_delivery_enabled and not connection.dm_delivery_enabled:
+        required.add(FeatureKey.DM_DELIVERY)
     for feature in required:
         require_feature(connection.organization, feature)
     if config.outbound_auth != "none" and (
         config.mmr_push_enabled
         or config.mmr_pull_enabled
         or config.promotion_push_enabled
+        or config.dm_delivery_enabled
     ):
         if not patch.get("outbound_credential") and (
             not connection.outbound_credential_ciphertext
@@ -257,6 +262,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
         "mmr_push_enabled",
         "mmr_pull_enabled",
         "promotion_push_enabled",
+        "dm_delivery_enabled",
     }
     disable_only = (
         type(request.data) is dict
@@ -284,6 +290,17 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
                     current.mmr_push_enabled = current.mmr_pull_enabled = (
                         current.promotion_push_enabled
                     ) = False
+                    current.dm_delivery_enabled = False
+                    current.dm_delivery_enabled_at = None
+                    current.dm_deliveries.filter(
+                        state__in=["pending", "in_flight", "retry", "paused"]
+                    ).update(
+                        state="canceled",
+                        last_reason="connection_archived",
+                        lease_token=None,
+                        lease_expires_at=None,
+                        updated_at=timezone.now(),
+                    )
                     current.outbound_credential_ciphertext = (
                         current.outbound_credential_key_id
                     ) = ""
@@ -327,6 +344,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
                         "mmr_push_enabled",
                         "mmr_pull_enabled",
                         "promotion_push_enabled",
+                        "dm_delivery_enabled",
                     )
                     if field in patch and patch[field] != getattr(current, field)
                 }

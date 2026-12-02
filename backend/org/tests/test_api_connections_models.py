@@ -142,6 +142,61 @@ class ConnectionModelsTests(TestCase):
         self.assertFalse(connections.OrgApiMmrPullTarget.objects.exists())
         self.assertFalse(connections.OrgMmrSyncState.objects.exists())
 
+    def test_dm_delivery_outbox_defaults_unique_and_member_cancel(self) -> None:
+        self.assertFalse(self.connection.dm_delivery_enabled)
+        self.assertEqual(self.connection.dm_delivery_config, {})
+        self.assertIsNone(self.connection.dm_delivery_enabled_at)
+        delivery = connections.OrgApiDmDelivery.objects.create(
+            connection=self.connection,
+            org_user=self.member,
+            dm_id=41,
+            sequence=5,
+            outcome_id=7,
+            dm_status="sent",
+            payload={"ledger_id": 41},
+        )
+        self.assertEqual(delivery.state, "pending")
+        self.assertEqual(delivery.attempts, 0)
+        self.assertIsNotNone(delivery.delivery_id)
+        self.assertEqual(list(self.connection.dm_deliveries.all()), [delivery])
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            connections.OrgApiDmDelivery.objects.create(
+                connection=self.connection,
+                org_user=self.member,
+                dm_id=41,
+                sequence=5,
+                outcome_id=8,
+                dm_status="sent",
+            )
+        connections.OrgApiDmDelivery.objects.create(
+            connection=self.connection,
+            org_user=self.member,
+            dm_id=41,
+            sequence=6,
+            outcome_id=9,
+            dm_status="sent",
+        )
+        applied = connections.OrgApiDmDelivery.objects.create(
+            connection=self.connection,
+            org_user=self.member,
+            dm_id=42,
+            sequence=5,
+            outcome_id=10,
+            dm_status="sent",
+            state="applied",
+        )
+        self.member.delete()
+        delivery.refresh_from_db()
+        applied.refresh_from_db()
+        self.assertEqual(delivery.state, "canceled")
+        self.assertEqual(delivery.last_reason, "membership_removed")
+        self.assertIsNone(delivery.org_user_id)
+        self.assertEqual(delivery.payload, {"ledger_id": 41})
+        self.assertEqual(applied.state, "applied")
+        self.assertIsNone(applied.org_user_id)
+        self.connection.delete()
+        self.assertFalse(connections.OrgApiDmDelivery.objects.exists())
+
     def test_org_delete_cascades_connections_tokens_and_ledgers(self) -> None:
         self.connection.legacy_multi_credential = True
         self.connection.save(update_fields=["legacy_multi_credential"])

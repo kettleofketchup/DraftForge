@@ -22,6 +22,9 @@ from org.api_connections.authority import (
     denial_code,
 )
 from org.api_connections.crypto import CredentialError, open_credential
+from org.api_connections.dm_push import acquire_dm_delivery_lease
+from org.api_connections.dm_push import step_dm_delivery as send_dm_delivery
+from org.api_connections.dm_reconcile import reconcile_dm_outcomes
 from org.api_connections.limits import (
     OUTBOUND_REQUESTS_PER_ORG,
     PAGE_BYTES,
@@ -67,6 +70,7 @@ from org.integration.dispatch import candidates as promotion_candidates
 from org.integration.dispatch import dispatch_due
 from org.models import (
     OrgApiConnection,
+    OrgApiDmDelivery,
     OrgApiMmrDelivery,
     OrgApiPromotionAdoption,
     OrgApiRunCheckpoint,
@@ -87,7 +91,7 @@ PURGE_BATCHES = 20
 HEALTH_PATH = "/health"
 HEALTH_BYTES = 4096
 ABANDON_SECONDS = 6 * RUN_SECONDS
-TEST_DIRECTIONS = ("mmr_pull", "mmr_push", "promotion_push")
+TEST_DIRECTIONS = ("mmr_pull", "mmr_push", "promotion_push", "dm_delivery")
 TERMINAL_STATES = ("succeeded", "failed", "canceled")
 Kind = OrgApiSyncRun.Kind
 RunState = OrgApiSyncRun.State
@@ -277,6 +281,14 @@ def claim_work(
     *, now: datetime, limit: int = 20, skip_org_ids: Collection[int] = ()
 ) -> list[WorkClaim]:
     abandon_stale_runs(now=now)
+    try:
+        reconcile_dm_outcomes(now=now)
+    except Exception:
+        log.exception(
+            "api_connection_dm_reconcile_sweep_failed",
+            system="org",
+            subsystem="api_connections",
+        )
     if settings.ORG_API_SCHEDULED_PULLS:
         try:
             schedule_due_pulls(now=now, limit=limit, skip_org_ids=skip_org_ids)
@@ -317,6 +329,24 @@ def claim_work(
             claims.append(
                 WorkClaim(run_id=delivery_id, fence=fence, kind="mmr_delivery")
             )
+    if len(claims) >= limit:
+        return claims
+    dm_ids = list(
+        OrgApiDmDelivery.objects.filter(
+            Q(state__in=("pending", "retry"), due_at__lte=now)
+            | Q(state="in_flight", lease_expires_at__lte=now)
+            | Q(state="in_flight", lease_expires_at__isnull=True)
+        )
+        .exclude(connection__organization_id__in=skip_org_ids)
+        .order_by("due_at", "pk")
+        .values_list("delivery_id", flat=True)[: limit * 2]
+    )
+    for delivery_id in dm_ids:
+        if len(claims) >= limit:
+            break
+        fence = acquire_dm_delivery_lease(delivery_id, now=now)
+        if fence is not None:
+            claims.append(WorkClaim(delivery_id, fence, kind="dm_delivery"))
     return claims
 
 
@@ -358,6 +388,25 @@ def step_delivery(delivery_id: UUID, *, fence: UUID) -> StepResult:
     ).update(lease_token=following):
         return StepResult(delivery.state, False, "stale_fence")
     return replace(step_mmr_delivery(delivery_id, fence=following), fence=None)
+
+
+def step_dm_delivery(
+    delivery_id: UUID, *, fence: UUID, refill_remaining: int = 0
+) -> StepResult:
+    delivery = OrgApiDmDelivery.objects.filter(delivery_id=delivery_id).first()
+    if delivery is None:
+        return StepResult("missing", False, "not_found")
+    following = uuid4()
+    if not OrgApiDmDelivery.objects.filter(
+        pk=delivery.pk,
+        lease_token=fence,
+        state="in_flight",
+        lease_expires_at__gt=timezone.now(),
+    ).update(lease_token=following):
+        return StepResult(delivery.state, False, "stale_fence")
+    return send_dm_delivery(
+        delivery_id, fence=following, refill_remaining=refill_remaining
+    )
 
 
 def _promotion_orgs(now: datetime, skip_org_ids: Collection[int] = ()) -> list[int]:
@@ -576,6 +625,8 @@ def _test_request(
         if direction == "mmr_push" and config.outbound_auth == "api_key_field"
         else None
     )
+    if direction == "dm_delivery" and config.outbound_auth == "api_key_field":
+        field = config.dm_delivery_config.credential_field
     if config.outbound_auth == "api_key_field" and (
         field is None or field.location != "query"
     ):

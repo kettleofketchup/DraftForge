@@ -3,6 +3,7 @@ import json
 from django.contrib import admin
 from django.db import transaction
 from django.test import RequestFactory, override_settings
+from django.utils import timezone
 from structlog.testing import capture_logs
 
 from app.models import CustomUser
@@ -14,12 +15,19 @@ from org.api_connections.authority import (
 from org.api_connections.config import apply_config_patch
 from org.api_connections.lifecycle import (
     ConnectionConflict,
+    disable_orphaned_outbound,
     handle_credential_owner_loss,
     issue_connection_key,
 )
 from org.api_connections.schemas import ConnectionConfigError
 from org.api_tokens.tokens import issue_token, lookup_token
-from org.models import OrgApiConnection, OrgApiSyncRun, OrgApiToken, OrgLog
+from org.models import (
+    OrgApiConnection,
+    OrgApiDmDelivery,
+    OrgApiSyncRun,
+    OrgApiToken,
+    OrgLog,
+)
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_tokens import ApiTokenBase
 from org.views import ClaimRequestViewSet
@@ -58,6 +66,126 @@ class ConnectionLifecycleTests(ApiTokenBase):
         self.assertEqual(self.bearer(raw).get(self.sync_url()).status_code, 200)
         connection.refresh_from_db()
         self.assertFalse(connection.legacy_multi_credential)
+
+    def dm_connection(self, **fields: object) -> OrgApiConnection:
+        return OrgApiConnection.objects.create(
+            organization=self.org,
+            name="DM",
+            enabled=True,
+            dm_delivery_enabled=True,
+            dm_delivery_enabled_at=timezone.now(),
+            outbound_base_url="https://adapter.example",
+            outbound_authorizer=self.admin,
+            **fields,
+        )
+
+    def dm_rows(self, connection: OrgApiConnection) -> dict[str, OrgApiDmDelivery]:
+        return {
+            state: OrgApiDmDelivery.objects.create(
+                connection=connection,
+                org_user=self.ou_alice,
+                dm_id=index + 1,
+                sequence=5,
+                outcome_id=index + 1,
+                dm_status="sent",
+                state=state,
+            )
+            for index, state in enumerate(
+                ("pending", "in_flight", "retry", "paused", "applied")
+            )
+        }
+
+    def test_dm_effective_gate_tracks_disabled_intervals(self) -> None:
+        connection = OrgApiConnection.objects.create(organization=self.org, name="Gate")
+
+        def patch(**fields: object) -> OrgApiConnection:
+            return apply_config_patch(
+                connection,
+                actor=self.admin,
+                patch=fields,
+                expected_version=connection.config_version,
+            )
+
+        connection = patch(
+            outbound_base_url="https://adapter.example", dm_delivery_enabled=True
+        )
+        self.assertIsNone(connection.dm_delivery_enabled_at)
+        before = timezone.now()
+        connection = patch(enabled=True)
+        first = connection.dm_delivery_enabled_at
+        self.assertIsNotNone(first)
+        self.assertGreaterEqual(first, before)
+        connection = patch(name="Renamed", dm_delivery_config={"include_unsent": True})
+        self.assertEqual(connection.dm_delivery_enabled_at, first)
+        with self.assertRaises(ConnectionConfigError) as stale:
+            apply_config_patch(
+                connection,
+                actor=self.admin,
+                patch={"dm_delivery_enabled": False},
+                expected_version=connection.config_version - 1,
+            )
+        self.assertEqual(stale.exception.code, "configuration_changed")
+        connection = patch(dm_delivery_enabled=False)
+        self.assertIsNone(connection.dm_delivery_enabled_at)
+        connection = patch(dm_delivery_enabled=True)
+        second = connection.dm_delivery_enabled_at
+        self.assertIsNotNone(second)
+        self.assertGreater(second, first)
+        connection = patch(enabled=False)
+        self.assertIsNone(connection.dm_delivery_enabled_at)
+        connection = patch(enabled=True)
+        self.assertGreater(connection.dm_delivery_enabled_at, second)
+
+    def test_dm_lifecycle_keeps_history_except_archive(self) -> None:
+        lost = self.dm_connection()
+        lost_rows = self.dm_rows(lost)
+        self.org.admins.remove(self.admin)
+        handle_credential_owner_loss(self.admin, organization_id=self.org.pk)
+        lost.refresh_from_db()
+        self.assertFalse(lost.dm_delivery_enabled)
+        self.assertIsNone(lost.dm_delivery_enabled_at)
+        self.assertEqual(lost.last_error_code, "authority_lost")
+        for state, row in lost_rows.items():
+            row.refresh_from_db()
+            self.assertEqual(row.state, state)
+
+        orphan = self.dm_connection()
+        OrgApiConnection.objects.filter(pk=orphan.pk).update(outbound_authorizer=None)
+        orphan_rows = self.dm_rows(orphan)
+        disable_orphaned_outbound(orphan.pk)
+        orphan.refresh_from_db()
+        self.assertFalse(orphan.dm_delivery_enabled)
+        self.assertIsNone(orphan.dm_delivery_enabled_at)
+        for state, row in orphan_rows.items():
+            row.refresh_from_db()
+            self.assertEqual(row.state, state)
+
+        self.org.admins.add(self.admin)
+        kept = self.dm_connection()
+        kept_rows = self.dm_rows(kept)
+        self.client.force_authenticate(self.admin)
+        url = f"/api/organizations/{self.org.pk}/api-connections/{kept.pk}/"
+        renamed = self.client.patch(
+            url,
+            {"config_version": kept.config_version, "name": "Edited"},
+            format="json",
+        )
+        self.assertEqual(renamed.status_code, 200, renamed.data)
+        for state, row in kept_rows.items():
+            row.refresh_from_db()
+            self.assertEqual(row.state, state)
+        archived = self.client.delete(url)
+        self.assertEqual(archived.status_code, 200, archived.data)
+        kept.refresh_from_db()
+        self.assertFalse(kept.dm_delivery_enabled)
+        self.assertIsNone(kept.dm_delivery_enabled_at)
+        for state, row in kept_rows.items():
+            row.refresh_from_db()
+            if state == "applied":
+                self.assertEqual(row.state, "applied")
+            else:
+                self.assertEqual(row.state, "canceled")
+                self.assertEqual(row.last_reason, "connection_archived")
 
     def test_delete_and_merge_scrub_authority(self) -> None:
         for mode in ("delete", "merge"):

@@ -684,6 +684,30 @@ class DiscordDM(models.Model):
         raise LedgerImmutableError("DiscordDM rows are never deleted")
 
 
+class DiscordDMOutcome(models.Model):
+    """Immutable terminal outcome of a DM ledger row, appended by dm_ledger only."""
+
+    dm = models.ForeignKey(DiscordDM, on_delete=models.PROTECT, related_name="outcomes")
+    sequence = models.PositiveIntegerField()
+    status = models.CharField(max_length=24, choices=DMStatus.choices)
+    attempt = models.PositiveSmallIntegerField()
+    recorded_at = models.DateTimeField()
+    verified_organization_id = models.BigIntegerField(null=True, blank=True)
+    verified_recipient_id = models.BigIntegerField(null=True, blank=True)
+    snapshot = models.JSONField()
+    reconciled_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dm", "sequence"], name="discord_dm_outcome_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"DMOutcome({self.dm_id}#{self.sequence}) {self.status}"
+
+
 class LiveMessageState(models.TextChoices):
     ACTIVE = "active"
     MISSING = "missing"

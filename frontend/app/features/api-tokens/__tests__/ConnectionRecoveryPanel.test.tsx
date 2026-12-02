@@ -2,6 +2,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -33,10 +34,12 @@ import {
   PROMOTION_OPERATOR_DOCS,
 } from '../ConnectionRecoveryPanel';
 import {
+  getDmDeliveries,
   getPromotionOutbox,
   getPromotionStream,
   listConnectionDeliveries,
   resumeConnectionDeliveries,
+  resumeDmDeliveries,
   resyncConnectionDeliveries,
   sendPromotionBacklog,
   setPromotionBinding,
@@ -44,6 +47,8 @@ import {
 import { apiConnection } from './connectionFixtures';
 
 vi.mock('../connectionApi', () => ({
+  getDmDeliveries: vi.fn(),
+  resumeDmDeliveries: vi.fn(),
   getPromotionOutbox: vi.fn(),
   getPromotionStream: vi.fn(),
   listConnectionDeliveries: vi.fn(),
@@ -125,6 +130,27 @@ function wrap(node: ReactNode) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getDmDeliveries).mockResolvedValue({
+    counts: { paused: 2, pending: 0 },
+    paused_reasons: { auth_failed: 1, origin_changed: 1 },
+    rows: [
+      {
+        delivery_id: '00000000-0000-4000-8000-000000000001',
+        ledger_id: 42,
+        kind: 'lobby_info',
+        dm_status: 'sent',
+        org_user_id: 3,
+        display_name: 'Example member',
+        state: 'paused',
+        attempts: 2,
+        last_reason: 'origin_changed',
+        created_at: '2026-11-30T10:00:00Z',
+        due_at: '2026-11-30T10:00:00Z',
+      },
+    ],
+    next_cursor: null,
+  });
+  vi.mocked(resumeDmDeliveries).mockResolvedValue({ resumed: 1 });
   vi.mocked(listConnectionDeliveries).mockResolvedValue({
     counts: { pending: 0, retry: 0, paused: 0, in_flight: 0 },
     reasons: { paused: {} },
@@ -134,6 +160,164 @@ beforeEach(() => {
 });
 
 describe('ConnectionRecoveryPanel', () => {
+  it('navigates all DM pages using signed cursors and returns to older rows', async () => {
+    const first = await vi.mocked(getDmDeliveries)(ORG, 12);
+    vi.mocked(getDmDeliveries).mockImplementation(
+      async (_org, _connection, options) =>
+        options?.cursor
+          ? {
+              ...first,
+              rows: [{ ...first.rows[0], display_name: 'Later member' }],
+              next_cursor: null,
+            }
+          : { ...first, next_cursor: 'signed-next-page' },
+    );
+    wrap(
+      <ConnectionRecoveryPanel
+        orgId={ORG}
+        access={access}
+        connection={connection()}
+        readOnly={false}
+      />,
+    );
+    await screen.findByText('Example member');
+    expect(screen.getByTestId('api-connection-dm-previous')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('api-connection-dm-next'));
+    await screen.findByText('Later member');
+    expect(getDmDeliveries).toHaveBeenCalledWith(
+      ORG,
+      12,
+      { cursor: 'signed-next-page' },
+      expect.any(AbortSignal),
+    );
+    expect(screen.queryByText('Example member')).toBeNull();
+    expect(screen.getByTestId('api-connection-dm-next')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('api-connection-dm-previous'));
+    await screen.findByText('Example member');
+    expect(screen.queryByText('Later member')).toBeNull();
+  });
+
+  it('shows DM paused totals and resumes without rebinding the destination', async () => {
+    wrap(
+      <ConnectionRecoveryPanel
+        orgId={ORG}
+        access={access}
+        connection={connection()}
+        readOnly={false}
+      />,
+    );
+    const dm = await screen.findByTestId('api-connection-dm-recovery');
+    await waitFor(() => expect(dm).toHaveTextContent('Example member'));
+    expect(
+      within(dm).getByTestId('api-connection-dm-count-paused'),
+    ).toHaveTextContent('2');
+    expect(dm).toHaveTextContent('1 paused: The destination changed');
+    fireEvent.click(within(dm).getByTestId('api-connection-dm-resume'));
+    await waitFor(() =>
+      expect(resumeDmDeliveries).toHaveBeenCalledWith(ORG, 12, {
+        config_version: 5,
+      }),
+    );
+  });
+
+  it('requires confirmation to send historical DM events to the new destination', async () => {
+    wrap(
+      <ConnectionRecoveryPanel
+        orgId={ORG}
+        access={access}
+        connection={connection()}
+        readOnly={false}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId('api-connection-dm-rebind'));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'https://ratings.example',
+    );
+    expect(resumeDmDeliveries).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('api-connection-dm-rebind-cancel'));
+    expect(resumeDmDeliveries).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('api-connection-dm-rebind'));
+    fireEvent.click(screen.getByTestId('api-connection-dm-rebind-confirm'));
+    await waitFor(() =>
+      expect(resumeDmDeliveries).toHaveBeenCalledWith(ORG, 12, {
+        config_version: 5,
+        rebind_origin: true,
+      }),
+    );
+  });
+
+  it('disables duplicate DM recovery while pending and surfaces errors', async () => {
+    let reject!: (reason: unknown) => void;
+    vi.mocked(resumeDmDeliveries).mockReturnValue(
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+    );
+    wrap(
+      <ConnectionRecoveryPanel
+        orgId={ORG}
+        access={access}
+        connection={connection()}
+        readOnly={false}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId('api-connection-dm-resume'));
+    await waitFor(() =>
+      expect(screen.getByTestId('api-connection-dm-resume')).toBeDisabled(),
+    );
+    expect(screen.getByTestId('api-connection-dm-rebind')).toBeDisabled();
+    reject({ response: { data: { code: 'configuration_changed' } } });
+    expect(
+      await screen.findByTestId('api-connection-dm-recovery-error'),
+    ).toHaveTextContent(/Reload it before saving again/);
+  });
+
+  it('polls DM delivery state while recovery is open and stops on unmount', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = wrap(
+        <ConnectionRecoveryPanel
+          orgId={ORG}
+          access={access}
+          connection={connection()}
+          readOnly={false}
+        />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(getDmDeliveries).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(getDmDeliveries).toHaveBeenCalledTimes(2);
+      view.unmount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(getDmDeliveries).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows DM listing failures and prevents read-only recovery', async () => {
+    vi.mocked(getDmDeliveries).mockRejectedValue(new Error('offline'));
+    wrap(
+      <ConnectionRecoveryPanel
+        orgId={ORG}
+        access={access}
+        connection={connection()}
+        readOnly
+      />,
+    );
+    const dm = await screen.findByTestId('api-connection-dm-recovery');
+    await waitFor(() =>
+      expect(dm).toHaveTextContent('Failed to load DM deliveries'),
+    );
+    expect(within(dm).queryByTestId('api-connection-dm-resume')).toBeNull();
+  });
+
   it('test_error_repair_resume_and_origin_resync', async () => {
     vi.mocked(listConnectionDeliveries).mockResolvedValue({
       counts: { pending: 1, retry: 0, paused: 2, in_flight: 0 },

@@ -39,13 +39,16 @@ from common.safe_http.types import (
     SafeHttpResponse,
 )
 from common.utils import isTestEnvironment
-from org.api_connections import internal_views, orchestration, pull, push
+from org.api_connections import dm_push, internal_views, orchestration, pull, push
+from org.api_connections.dm_push import acquire_dm_delivery_lease
 from org.api_connections.orchestration import step_delivery, step_run
 from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.runs import ACTIVE_STATES, acquire_lease
+from org.api_connections.types import DmDeliveryPayload
 from org.integration import adaptor_client
 from org.mmr import set_org_mmr
 from org.models import (
+    OrgApiDmDelivery,
     OrgApiMmrDelivery,
     OrgApiRunCheckpoint,
     OrgApiSyncRun,
@@ -65,6 +68,7 @@ CALL_LOG_LIMIT: Final[int] = 200
 _TARGETS: Final[tuple[tuple[ModuleType, str], ...]] = (
     (pull, "request_json"),
     (push, "request_json"),
+    (dm_push, "request_json"),
     (orchestration, "request_json"),
     (orchestration, "request_bytes"),
     (adaptor_client, "request_bytes"),
@@ -112,6 +116,16 @@ def _record(request: SafeHttpRequest, url: str, status: int) -> dict[str, Any]:
         "path": urlsplit(url).path,
         "status": status,
     }
+    if (
+        request.body is not None
+        and request.method == "POST"
+        and request.body.get("type") == "discord_dm"
+    ):
+        payload = DmDeliveryPayload.model_validate(request.body)
+        if payload.organization_id not in FIXTURE_ORG_IDS:
+            raise FakeTransportUnavailable("DM capture is fixture-only")
+        entry["body"] = payload.model_dump(mode="json")
+        entry["idempotency_key"] = request.idempotency_key
     if request.body is not None and request.method == "POST":
         entries = request.body.get("entries")
         if isinstance(entries, list):
@@ -133,6 +147,15 @@ def _answer(request: SafeHttpRequest, url: str) -> tuple[int, Any]:
         return 200, {"status": "ok"}
     if request.method == "GET" and path == FAKE_PULL_PATH:
         return 200, {"players": [dict(row) for row in FAKE_PULL_ROWS]}
+    if (
+        request.method == "POST"
+        and request.body is not None
+        and request.body.get("type") == "discord_dm"
+    ):
+        payload = DmDeliveryPayload.model_validate(request.body)
+        if payload.organization_id not in FIXTURE_ORG_IDS:
+            raise FakeTransportUnavailable("DM destination is fixture-only")
+        return 200, {"delivery_id": request.idempotency_key, "status": "applied"}
     if request.method == "POST" and path.startswith("/api/v1/organizations/"):
         return 200, {"delivery_id": request.idempotency_key, "status": "applied"}
     return 404, {"error": "not_found"}
@@ -237,6 +260,8 @@ def drive_connection_work(
     reports a deterministic revision conflict.
     """
     _require_test_environment()
+    if not set(org_ids).issubset(FIXTURE_ORG_IDS):
+        raise ValueError("Only fixture organizations may be driven")
     install_fake_transport()
     steps = 0
     runs: dict[str, str] = {}
@@ -289,6 +314,32 @@ def drive_connection_work(
             steps += 1
             progressed = True
             deliveries[str(delivery_id)] = result.state
+        dm_ids = list(
+            OrgApiDmDelivery.objects.filter(connection__organization_id__in=org_ids)
+            .filter(
+                Q(state__in=("pending", "retry"), due_at__lte=now)
+                | Q(state="in_flight", lease_expires_at__lte=now)
+            )
+            .order_by("due_at", "pk")
+            .values_list("delivery_id", flat=True)
+        )
+        for delivery_id in dm_ids:
+            if steps >= max_steps:
+                break
+            fence = acquire_dm_delivery_lease(delivery_id, now=now)
+            while fence is not None and steps < max_steps:
+                result = orchestration.step_dm_delivery(
+                    delivery_id,
+                    fence=fence,
+                    refill_remaining=min(9, max_steps - steps - 1),
+                )
+                steps += 1
+                progressed = True
+                deliveries[str(delivery_id)] = result.state
+                following = result.next_claim
+                if following is None:
+                    break
+                delivery_id, fence = following.run_id, following.fence
         if not progressed:
             break
     return {"steps": steps, "runs": runs, "deliveries": deliveries}

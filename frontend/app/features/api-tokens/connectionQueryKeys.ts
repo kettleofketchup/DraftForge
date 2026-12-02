@@ -31,6 +31,19 @@ export const connectionKeys = {
       ...connectionKeys.detail(orgId, viewerPk, connectionId),
       'promotion-outbox',
     ] as const,
+  dmDeliveries: (
+    orgId: number,
+    viewerPk: ViewerPk,
+    connectionId: number,
+    state: DeliveryState | null = null,
+    cursor: string | null = null,
+  ) =>
+    [
+      ...connectionKeys.detail(orgId, viewerPk, connectionId),
+      'dm-deliveries',
+      state,
+      cursor,
+    ] as const,
   deliveries: (
     orgId: number,
     viewerPk: ViewerPk,

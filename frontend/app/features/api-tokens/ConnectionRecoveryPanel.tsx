@@ -8,6 +8,7 @@ import { Skeleton } from '~/components/ui/skeleton';
 import type { OrgFeatureAccess } from '~/features/org-features';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
+import { ConnectionDmDeliveryRecovery } from './ConnectionDmDeliveryRecovery';
 import {
   useConnectionDeliveries,
   usePromotionOutbox,
@@ -213,6 +214,13 @@ export function ConnectionRecoveryPanel({
           </>
         ) : null}
       </section>
+
+      <ConnectionDmDeliveryRecovery
+        orgId={orgId}
+        access={access}
+        connection={connection}
+        readOnly={readOnly}
+      />
 
       {connection.promotion_stream && (
         <PromotionRecovery
