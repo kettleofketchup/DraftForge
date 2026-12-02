@@ -289,9 +289,12 @@ function ConnectionEditor({
   }, [isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  // Our own save caches the new row before `save` adopts it; a real
+  // concurrent edit comes back as `configuration_changed` instead.
   const stale =
     rejected ||
-    (base !== null &&
+    (!update.isPending &&
+      base !== null &&
       latest !== null &&
       latest.config_version !== base.config_version);
   const readOnly = Boolean(latest?.archived_at);

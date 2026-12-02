@@ -697,6 +697,24 @@ describe('ConnectionDialog', () => {
     expect(hostSubmit).not.toHaveBeenCalled();
   });
 
+  it('does not flag its own in-flight save as someone else’s', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    vi.mocked(updateConnection).mockResolvedValue(
+      apiConnection({ config_version: 2, name: 'Renamed' }),
+    );
+    setup();
+    const name = await screen.findByTestId('api-connection-name');
+    await waitFor(() => expect(listApiTokens).toHaveBeenCalled());
+    // Hold the post-save key refetch so the save stays pending after the
+    // saved row is already cached.
+    vi.mocked(listApiTokens).mockImplementation(() => new Promise(() => {}));
+    fireEvent.change(name, { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    await waitFor(() => expect(updateConnection).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listApiTokens).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('api-connection-conflict')).toBeNull();
+  });
+
   it('test_secret_cleared_on_close_org_and_viewer_change', async () => {
     vi.mocked(getConnection).mockResolvedValue(
       apiConnection({
