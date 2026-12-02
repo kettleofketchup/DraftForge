@@ -84,16 +84,19 @@ STAFF_PUT_OPEN_QUERIES = 22
 # Team-state recording and the owned deletion collector add their owner checks and
 # team lookups: 12 to the Discord merge, 12 to the claim merge, 6 to each user
 # delete and to the promotion release.
-MERGE_DISCORD_QUERIES = 270
-MERGE_CLAIM_QUERIES = 252
-DELETE_API_QUERIES = 147
-DELETE_ADMIN_QUERIES = 203
-DELETE_ADMIN_CONFIRM_QUERIES = 58
+# Invitation -> draft cascades require one collector SELECT, even when empty.
+# Discord merge also reads invitations to repoint; admin deletion collects twice
+# (confirmation and deletion), while confirmation alone collects once.
+MERGE_DISCORD_QUERIES = 272
+MERGE_CLAIM_QUERIES = 253
+DELETE_API_QUERIES = 148
+DELETE_ADMIN_QUERIES = 205
+DELETE_ADMIN_CONFIRM_QUERIES = 59
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 164
+PROMO_RELEASE_QUERIES = 165
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

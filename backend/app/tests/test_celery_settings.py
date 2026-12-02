@@ -53,6 +53,26 @@ class BeatScheduleParityTest(SimpleTestCase):
 
 
 class CelerySettingsBootTest(SimpleTestCase):
+    def test_surveys_models_register_without_services_or_database(self) -> None:
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
+        code = (
+            "import django, sys; django.setup()\n"
+            "from django.apps import apps\n"
+            "from django.conf import settings\n"
+            "assert all(db['ENGINE'] == 'django.db.backends.dummy' for db in settings.DATABASES.values())\n"
+            "assert apps.get_model('surveys', 'SurveyResponse') is not None\n"
+            "assert not any(n.startswith(('surveys.services.', 'surveys.delivery.')) for n in sys.modules)\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+
     def test_celery_light_imports_under_settings_celery(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
         result = subprocess.run(
