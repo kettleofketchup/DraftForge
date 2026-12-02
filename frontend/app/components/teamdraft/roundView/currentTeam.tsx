@@ -1,5 +1,10 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { TeamTable } from '~/components/team/teamTable/teamTable';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import {
+  HistoricalFallback,
+  PinnedCurrentTeam,
+} from '~/features/draft-history/PinnedDraftViews';
 import type { DraftRoundType, TournamentType } from '~/index';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
@@ -7,6 +12,13 @@ import { Spinner } from '../helpers/spinner';
 const log = getLogger('CurrentTeamView');
 interface CurrentTeamViewProps {}
 export const CurrentTeamView: React.FC<CurrentTeamViewProps> = () => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned') return <PinnedCurrentTeam context={context} />;
+  if (context.mode !== 'live') return <HistoricalFallback context={context} />;
+  return <LiveCurrentTeamView />;
+};
+
+const LiveCurrentTeamView: React.FC = () => {
   const curRound: DraftRoundType = useUserStore((state) => state.curDraftRound);
   const tournament: TournamentType = useUserStore((state) => state.tournament);
   const [updating, setUpdating] = useState(false);

@@ -17,6 +17,7 @@ from tournament.management.prod_payload import (
     resolve_user,
 )
 from tournament.models import Game, Team, Tournament
+from tournament.models.game_lineup import LineupStatus
 from tournament.services.team_state_recording import (
     PROD_IMPORT_REASON,
     delete_recorded_teams,
@@ -257,4 +258,5 @@ class Command(BaseCommand):
             radiant_team=self.teams.get(game_data.get("radiant_team")),
             dire_team=self.teams.get(game_data.get("dire_team")),
             winning_team=self.teams.get(game_data.get("winning_team")),
+            historical_lineup_status=LineupStatus.UNKNOWN_PRE_ROLLOUT,
         )
