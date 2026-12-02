@@ -46,9 +46,9 @@ from org.accounts import (
 from org.api_connections.identity import batch_identity_changes
 from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.discord_sync.access import is_departed_org_member
+from org.discord_sync.lifecycle import preserve_merged_membership
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
-from org.membership import preserve_merged_membership
 from org.mmr import merge_org_mmrs
 from org.mmr_requests.services import repoint_mmr_requests
 from org.models import Organization, OrgUser

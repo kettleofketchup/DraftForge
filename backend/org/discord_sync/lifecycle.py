@@ -6,7 +6,8 @@ from django.utils import timezone
 
 from app.models import CustomUser
 from org.discord_sync.downstream import after_membership_change
-from org.discord_sync.fence import require_membership_fence
+from org.discord_sync.fence import membership_fence, require_membership_fence
+from org.discord_sync.gates import request_member_check, sync_enabled_for
 from org.models import Organization, OrgLog, OrgUser
 from telemetry.logging import get_logger
 
@@ -168,3 +169,22 @@ def ensure_active_for_protected(org: Organization, user: CustomUser) -> Transiti
         return "unchanged"
     _, transition = activate_membership(org, user, origin="protected")
     return transition
+
+
+def preserve_merged_membership(drop: OrgUser, keep: OrgUser) -> None:
+    if not drop.is_active or keep.is_active:
+        return
+    org = keep.organization
+    user = CustomUser.objects.nocache().get(pk=keep.user_id)
+    with membership_fence(org.pk):
+        if (
+            keep.deactivation_reason == DEPARTURE_REASON
+            and user.discordId
+            and sync_enabled_for(org.pk)
+        ):
+            request_member_check(org, user, origin="grant")
+        else:
+            activate_membership(org, user, origin="merge")
+    keep.refresh_from_db(
+        fields=["is_active", "deactivated_at", "deactivation_reason", "guild_nickname"]
+    )
