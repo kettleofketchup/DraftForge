@@ -1,9 +1,11 @@
 from collections.abc import Mapping
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from discordbot.models import DMKind
+from surveys.schemas import MessagePurpose
 
 
 class _Context(BaseModel):
@@ -39,6 +41,11 @@ class LeadershipReviewContext(_Context):
     trait_ids: list[int]
 
 
+class SurveyDMContext(_Context):
+    survey_id: UUID
+    purpose: MessagePurpose
+
+
 class EmptyContext(_Context):
     pass
 
@@ -48,6 +55,7 @@ class _BackfillContext(_Context):
 
 
 CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
+    DMKind.POST_EVENT_SURVEY: SurveyDMContext,
     DMKind.SIGNUP_REMINDER: SignupReminderContext,
     DMKind.TOURNAMENT_DRAFT_LINK: TournamentLinkContext,
     DMKind.TOURNAMENT_HERODRAFT_LINK: TournamentLinkContext,
@@ -71,6 +79,6 @@ def validate_context(
     else:
         model = CONTEXT_MODELS[DMKind(kind)]
     try:
-        return model.model_validate(payload).model_dump(exclude_unset=True)
+        return model.model_validate(payload).model_dump(mode="json", exclude_unset=True)
     except ValidationError as exc:
         raise ValueError(f"invalid {kind} DM context: {exc}") from exc

@@ -10,7 +10,7 @@ import requests
 from pydantic import ValidationError
 
 from app.internal_client import transport
-from discordbot.dm_ledger import ClaimResult
+from discordbot.dm_types import ClaimResult
 from discordbot.models import DMStatus
 from discordbot.schemas import (
     DMClaimBody,

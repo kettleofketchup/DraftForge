@@ -52,6 +52,7 @@ def _claim(body: DMClaimBody) -> dm_ledger.DMClaim:
         context=body.context,
         has_components=body.has_components,
         initial_status=DMStatus(body.initial_status) if body.initial_status else None,
+        survey_claim=body.survey_claim,
     )
 
 
