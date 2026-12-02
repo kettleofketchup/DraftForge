@@ -1,4 +1,5 @@
 import { type NodeProps, Position } from '@xyflow/react';
+import { UsersRound } from 'lucide-react';
 import { memo } from 'react';
 import {
   LOBBY_DOT_BASE,
@@ -115,18 +116,23 @@ export const MatchNode = memo(
 
         {/* Header with round label and status */}
         <BaseNodeHeader className={cn('border-b pb-2', bracketStyle.headerBg)}>
-          <BaseNodeHeaderTitle className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+          <BaseNodeHeaderTitle
+            className="min-w-0 truncate text-xs text-muted-foreground"
+            title={roundLabel}
+          >
             {roundLabel}
           </BaseNodeHeaderTitle>
-          <span className="flex min-w-0 items-center gap-1">
+          <span className="flex shrink-0 items-center gap-1">
             {lineupKey === 'unknown' && (
               <Badge
                 variant="outline"
-                className="min-w-0 px-1 text-[10px] text-muted-foreground"
-                title={UNKNOWN_LINEUP_HINT}
+                role="img"
+                className="px-1 text-muted-foreground"
+                title={`${UNKNOWN_LINEUP_BADGE}: ${UNKNOWN_LINEUP_HINT}`}
+                aria-label={`${UNKNOWN_LINEUP_BADGE}: ${UNKNOWN_LINEUP_HINT}`}
                 data-testid="match-current-teams"
               >
-                {UNKNOWN_LINEUP_BADGE}
+                <UsersRound aria-hidden="true" />
               </Badge>
             )}
             {showLobbyDot(data.lobbyState) && (

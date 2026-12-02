@@ -38,9 +38,17 @@ describe('MatchNode lineup marker', () => {
         }),
       }) as MatchNodeData,
     );
-    expect(screen.getByTestId('match-current-teams')).toHaveTextContent(
-      'Current teams',
+    const marker = screen.getByTestId('match-current-teams');
+    expect(marker).toHaveAttribute('role', 'img');
+    expect(marker).toHaveAccessibleName(
+      'Current teams: Teams shown are current, not as played.',
     );
+    expect(marker.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(marker.textContent).toBe('');
+    const title = screen.getByRole('heading');
+    expect(title).toHaveAttribute('title', title.textContent);
+    expect(title).toHaveClass('min-w-0', 'truncate');
+    expect(title).not.toHaveClass('shrink-0');
   });
 
   it('adds no marker to a locked game', () => {
