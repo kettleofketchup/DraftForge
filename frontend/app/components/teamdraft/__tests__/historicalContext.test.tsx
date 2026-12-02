@@ -351,6 +351,29 @@ describe('historical draft context', () => {
     expect(within(grid).getByText(/Team South/)).toBeInTheDocument();
   });
 
+  it('orders the pinned view: summary and pick order, teams, pool, pick log', () => {
+    pin();
+    show(<DraftRoundView />);
+    const order = [
+      'recorded-pick-summary',
+      'pinned-draft-teams',
+      'recorded-pool',
+      'recorded-pick-log',
+    ].map((id) => screen.getByTestId(id));
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.getAllByTestId('recorded-pick-log')).toHaveLength(1);
+  });
+
+  it('renders no pick log in the live view', () => {
+    show(<DraftRoundView />);
+    expect(screen.queryByTestId('recorded-pick-log')).toBeNull();
+  });
+
   it('labels the pinned drafting team with the shared revision wording', () => {
     pin();
     show(<CurrentTeamSection />);

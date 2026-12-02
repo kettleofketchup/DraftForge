@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { Card } from '~/components/ui/card';
 import { useDraftDisplayContext } from '~/features/draft-history/context';
 import { PinnedDraftTeams } from '~/features/draft-history/PinnedDraftViews';
+import { RecordedPickLog } from '~/features/draft-history/RecordedPickLog';
 import {
   draftWsSelectors,
   useDraftWebSocketStore,
@@ -120,6 +121,8 @@ export const DraftRoundView: React.FC = memo(() => {
 
       {/* Bottom Section: Available Players */}
       <AvailablePlayersSection />
+
+      {context.mode === 'pinned' && <RecordedPickLog context={context} />}
     </div>
   );
 });
