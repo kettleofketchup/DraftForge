@@ -525,3 +525,21 @@ describe('usage helpers', () => {
     expect(todayRequests(row, '2026-11-01')).toBe(0);
   });
 });
+
+describe('connection launch focus', () => {
+  it.each(['api-connection-manage-12', 'api-connection-create'])(
+    'captures the clicked %s opener without relying on activeElement',
+    async (testId) => {
+      vi.mocked(listConnections).mockResolvedValue([apiConnection()]);
+      vi.mocked(getConnection).mockResolvedValue(apiConnection());
+      renderPanel(access);
+      const opener = await screen.findByTestId(testId);
+      expect(opener).not.toHaveFocus();
+      fireEvent.click(opener);
+      await screen.findByTestId('api-connection-name');
+      fireEvent.click(screen.getByTestId('api-connection-cancel'));
+      await waitFor(() => expect(opener).toHaveFocus());
+      expect(opener.isConnected).toBe(true);
+    },
+  );
+});
