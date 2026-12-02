@@ -18,6 +18,7 @@ import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { SharedPopoverRenderer } from '~/components/ui/shared-popover-renderer';
 import { Toaster } from '~/components/ui/sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { bindSurveyQueryHygiene } from '~/features/surveys/queries';
 import { activityEntryPath } from '~/lib/activity-entry';
 import {
   notifyDisplayOrgRoute,
@@ -121,6 +122,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const loaderData = useLoaderData<typeof loader>();
   const { pathname, search } = useLocation();
   useLayoutEffect(notifyDisplayOrgRoute, [pathname]);
+  useEffect(() => bindSurveyQueryHygiene(queryClient), []);
   const isActivity =
     pathname === '/activity' || activityEntryPath(pathname, search) !== null;
   const locale = loaderData?.locale ?? 'en';
