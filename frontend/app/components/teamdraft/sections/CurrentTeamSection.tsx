@@ -1,6 +1,11 @@
 import { memo, useMemo } from 'react';
 import { TeamTable } from '~/components/team/teamTable/teamTable';
 import { DisplayName } from '~/components/user/avatar';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import {
+  HistoricalFallback,
+  PinnedCurrentTeam,
+} from '~/features/draft-history/PinnedDraftViews';
 import { useUserStore } from '~/store/userStore';
 import { TeamPositionCoverageRow } from '../TeamPositionCoverage';
 
@@ -18,6 +23,20 @@ const selectOrganizationPk = (
 ) => state.tournament?.organization_pk;
 
 export const CurrentTeamSection = memo(() => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned') return <PinnedCurrentTeam context={context} />;
+  if (context.mode !== 'live')
+    return (
+      <div className="flex-1">
+        <HistoricalFallback context={context} />
+      </div>
+    );
+  return <LiveCurrentTeamSection />;
+});
+
+CurrentTeamSection.displayName = 'CurrentTeamSection';
+
+const LiveCurrentTeamSection = memo(() => {
   const teams = useUserStore(selectTeams);
   const curDraftRoundCaptainPk = useUserStore(selectCurDraftRoundCaptainPk);
   const curDraftRoundCaptain = useUserStore(selectCurDraftRoundCaptain);
@@ -57,4 +76,4 @@ export const CurrentTeamSection = memo(() => {
   );
 });
 
-CurrentTeamSection.displayName = 'CurrentTeamSection';
+LiveCurrentTeamSection.displayName = 'LiveCurrentTeamSection';
