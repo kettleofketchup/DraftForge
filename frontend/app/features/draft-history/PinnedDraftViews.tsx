@@ -3,12 +3,10 @@ import type { ReactNode } from 'react';
 import { TeamPopover } from '~/components/team';
 import { TeamTable } from '~/components/team/teamTable/teamTable';
 import { Badge } from '~/components/ui/badge';
-import { SecondaryButton } from '~/components/ui/buttons';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { RecordedStateLabel } from '~/features/team-states/RecordedStateLabel';
 import { pinnedTeamName, toDisplayTeam } from '~/features/team-states/view';
 import { cn } from '~/lib/utils';
-import { useReturnToLive } from './context';
 import {
   personName,
   personRef,
@@ -21,8 +19,6 @@ import {
   type PinnedContext,
   type UnavailableReason,
 } from './selection';
-
-export type { PinnedContext };
 
 const MAX_RECORDED_PICKS = 8;
 
@@ -55,11 +51,12 @@ export function HistoryLoadingNotice() {
 export function HistoricalUnavailableNotice({
   reason,
   pickNumber,
+  children,
 }: {
   reason: UnavailableReason;
   pickNumber: number | null;
+  children?: ReactNode;
 }) {
-  const returnToLive = useReturnToLive();
   const heading =
     pickNumber != null
       ? `Pick ${pickNumber} · Historical team state unavailable`
@@ -76,31 +73,18 @@ export function HistoricalUnavailableNotice({
           ? "This pick predates team-state capture. Today's roster is not its history."
           : 'This recorded draft state is not available to you.'}
       </p>
-      <SecondaryButton size="sm" onClick={returnToLive}>
-        View current teams
-      </SecondaryButton>
+      {children}
     </div>
   );
 }
 
-/** Shared notice for loading or unavailable draft history. */
+/** Loading notice for a draft section; the history navigation owns the unavailable notice. */
 export function HistoricalFallback({
   context,
-  children,
 }: {
   context: Exclude<DraftDisplayContext, { mode: 'live' | 'pinned' }>;
-  children?: ReactNode;
 }) {
-  if (context.mode === 'loading') return <HistoryLoadingNotice />;
-  return (
-    <>
-      <HistoricalUnavailableNotice
-        reason={context.reason}
-        pickNumber={context.pickNumber}
-      />
-      {children}
-    </>
-  );
+  return context.mode === 'loading' ? <HistoryLoadingNotice /> : null;
 }
 
 export function PinnedCurrentTeam({ context }: { context: PinnedContext }) {

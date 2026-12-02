@@ -8,6 +8,7 @@ import {
 } from '../schemas';
 import {
   checkpointLabel,
+  firstRecordedCheckpoint,
   pageCursorFor,
   personName,
   recordedPickLog,
@@ -524,5 +525,31 @@ describe('recordedPickLog', () => {
         (r) => r.teamName,
       ),
     ).toEqual(['Team North', 'Team #2']);
+  });
+});
+
+describe('firstRecordedCheckpoint', () => {
+  const started = pageCheckpoint(
+    checkpoint(1, { kind: 'initialized', pick_number: null }),
+  );
+  const firstPick = pageCheckpoint(checkpoint(2));
+  const undo = pageCheckpoint(checkpoint(3, { kind: 'pick_undone' }));
+  const laterPick = pageCheckpoint(checkpoint(4));
+
+  it('picks the earliest committed pick regardless of page order', () => {
+    expect(
+      firstRecordedCheckpoint([laterPick, undo, firstPick, started])?.id,
+    ).toBe(firstPick.id);
+  });
+
+  it('falls back to the initialized checkpoint when no pick is recorded', () => {
+    const rebuilt = pageCheckpoint(
+      checkpoint(2, { kind: 'roster_rebuilt', pick_number: null }),
+    );
+    expect(firstRecordedCheckpoint([rebuilt, started])?.id).toBe(started.id);
+  });
+
+  it('is undefined without checkpoints', () => {
+    expect(firstRecordedCheckpoint([])).toBeUndefined();
   });
 });

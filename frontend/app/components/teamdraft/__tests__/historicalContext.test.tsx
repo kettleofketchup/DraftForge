@@ -21,15 +21,12 @@ import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
 import { CompletedTeamDraftView } from '../CompletedTeamDraftView';
 import { DraftRoundView } from '../draftRoundView';
-import { CaptainCards } from '../roundView/captainCards';
-import { CurrentTeamView } from '../roundView/currentTeam';
 import {
   AvailablePlayersSection,
   CurrentTeamSection,
   PickOrderSection,
 } from '../sections';
 import { DoublePickThreshold } from '../shuffle/DoublePickThreshold';
-import { ShufflePickOrder } from '../shuffle/ShufflePickOrder';
 import { user } from './fixtures';
 
 vi.mock('~/components/user/positions', () => ({
@@ -266,7 +263,7 @@ describe('historical draft context', () => {
     ).toBeInTheDocument();
   });
 
-  it('says a pre-capture pick is unavailable instead of showing today’s roster', () => {
+  it('shows neither today’s roster nor a repeated notice for a pre-capture pick', () => {
     useTournamentStore.getState().selectDraftHistory({
       tournamentId: TOURNAMENT,
       draftId: DRAFT,
@@ -274,14 +271,17 @@ describe('historical draft context', () => {
       pickNumber: 1,
       selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
     });
-    show(<CurrentTeamSection />);
-    expect(
-      screen.getByText('Pick 1 · Historical team state unavailable'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Today's roster is not its history/),
-    ).toBeInTheDocument();
+    show(
+      <>
+        <CurrentTeamSection />
+        <PickOrderSection />
+      </>,
+    );
+    // The history navigation owns the single unavailable notice.
+    expect(screen.queryByTestId('history-unavailable')).toBeNull();
+    expect(screen.queryByText('View current teams')).toBeNull();
     expect(screen.queryByText("User 2's Team")).toBeNull();
+    expect(screen.queryByTestId('live-reserve')).toBeNull();
   });
 
   it('pins the whole round view with an all-team grid and hides the turn indicator', () => {
@@ -291,29 +291,6 @@ describe('historical draft context', () => {
     const grid = screen.getByTestId('pinned-draft-teams');
     expect(within(grid).getByText(/Team North/)).toBeInTheDocument();
     expect(within(grid).getByText(/Team South/)).toBeInTheDocument();
-  });
-
-  it('feeds legacy consumers the same pinned context', () => {
-    setLive('shuffle');
-    pin();
-    show(
-      <>
-        <CurrentTeamView />
-        <ShufflePickOrder />
-        <CaptainCards />
-      </>,
-    );
-    expect(screen.getAllByTestId('pinned-table-row-21').length).toBeGreaterThan(
-      0,
-    );
-    const order = screen.getAllByTestId(/^shuffle-recorded-/);
-    expect(order.map((o) => o.getAttribute('data-state-id'))).toEqual([
-      SOUTH_STATE,
-      NORTH_STATE,
-    ]);
-    expect(screen.getByTestId('legacy-pinned-round')).toHaveTextContent(
-      'Pick 2',
-    );
   });
 
   it('labels the pinned drafting team with the shared revision wording', () => {

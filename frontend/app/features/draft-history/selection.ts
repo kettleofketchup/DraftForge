@@ -17,6 +17,7 @@ import type {
   CheckpointRound,
   DraftCheckpoint,
   HistoryAvailability,
+  PageCheckpoint,
   PoolBasis,
 } from './schemas';
 
@@ -177,6 +178,17 @@ export function supersededIds(
       .map((c) => c.superseded_checkpoint_id)
       .filter((id): id is string => id != null),
   );
+}
+
+/** The run's earliest committed pick, else its initialized checkpoint. */
+export function firstRecordedCheckpoint(
+  checkpoints: ReadonlyArray<PageCheckpoint>,
+): PageCheckpoint | undefined {
+  const earliest = (kind: PageCheckpoint['kind']) =>
+    checkpoints
+      .filter((c) => c.kind === kind)
+      .sort((a, b) => a.sequence - b.sequence)[0];
+  return earliest('pick_committed') ?? earliest('initialized');
 }
 
 export function checkpointLabel(
