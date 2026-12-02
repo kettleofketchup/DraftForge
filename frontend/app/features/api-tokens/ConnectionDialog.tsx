@@ -35,6 +35,7 @@ import { ConnectionMmrPushTab } from './ConnectionMmrPushTab';
 import { ConnectionPromotionTab } from './ConnectionPromotionTab';
 import { ConnectionRecoveryPanel } from './ConnectionRecoveryPanel';
 import { ConnectionRunsTab } from './ConnectionRunsTab';
+import { ConnectionSurveyPushTab } from './ConnectionSurveyPushTab';
 import { TokenSecret } from './TokenSecret';
 import {
   canManageConnections,
@@ -424,7 +425,7 @@ function ConnectionEditor({
                 className="flex min-h-0 flex-1 flex-col"
               >
                 <FormTabsList
-                  className="shrink-0"
+                  className="shrink-0 sm:flex-wrap sm:justify-start"
                   testIdPrefix="api-connection"
                   tabs={[
                     {
@@ -460,6 +461,13 @@ function ConnectionEditor({
                       label: 'Promotion',
                       invalid: Boolean(errors.promotion_push_enabled),
                     },
+                    {
+                      value: 'surveys',
+                      label: 'Surveys',
+                      invalid: Boolean(
+                        errors.survey_push_enabled || errors.survey_push_config,
+                      ),
+                    },
                     ...(creating
                       ? []
                       : [
@@ -479,6 +487,13 @@ function ConnectionEditor({
                           creating ? undefined : () => setConfirm('archive')
                         }
                         archiving={archive.isPending}
+                      />
+                    </TabsContent>
+                    <TabsContent value="surveys">
+                      <ConnectionSurveyPushTab
+                        form={form}
+                        saved={latest}
+                        readOnly={readOnly}
                       />
                     </TabsContent>
                     <TabsContent value="inbound">

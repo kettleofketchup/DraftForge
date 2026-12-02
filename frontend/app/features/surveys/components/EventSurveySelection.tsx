@@ -8,6 +8,7 @@ import {
 } from '../managementQueries';
 import { ActiveSurveyEditor } from './ActiveSurveyEditor';
 import { SurveyToggle } from './SurveyFields';
+import { SurveyResults } from './SurveyResults';
 export function EventSurveySelection({
   eventId,
   access,
@@ -126,6 +127,7 @@ function EventSurveyPanel({
             {access.canManage && (
               <ActiveSurveyEditor survey={s} access={access} />
             )}
+            <SurveyResults surveyId={s.id} access={access} />
           </section>
         ))}
     </section>
