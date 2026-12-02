@@ -7,7 +7,9 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.models import Draft, DraftCheckpoint, DraftHistoryRun, DraftRound
+from draft.models.history import _CONTEXT_KEYS_V1
 from draft.services.team_history import draft_action
+from draft.tests.legacy_checkpoints import insert_v1_checkpoint
 from draft.tests.team_fixtures import TimedDraftFixture
 from league.models import League
 from org.models import Organization
@@ -43,6 +45,8 @@ CHECKPOINT_KEYS: set[str] = {
     "previous_checkpoint_id",
     "superseded_checkpoint_id",
     "transition",
+    "schema_version",
+    "available_pool",
 }
 
 
@@ -106,6 +110,16 @@ class HistoryApiCase(TestCase):
     def active_run(self) -> DraftHistoryRun:
         run_id = Draft.objects.nocache().get(pk=self.fx.draft.pk).active_run_id
         return DraftHistoryRun.objects.get(pk=run_id)
+
+    def legacy_underway_draft(self) -> Draft:
+        Draft.objects.filter(pk=self.fx.draft.pk).delete()
+        draft = Draft.objects.create(tournament=self.fx.tournament, draft_style="snake")
+        with draft_action():
+            draft._build_rounds()
+        self.fx.draft = Draft.objects.nocache().get(pk=draft.pk)
+        legacy_round_choice(self.fx.round(1), self.fx.players[0])
+        Team.objects.get(pk=self.fx.teams[0].pk).members.add(self.fx.players[0])
+        return self.fx.draft
 
     def run_checkpoints(self) -> list[DraftCheckpoint]:
         return list(
@@ -369,16 +383,6 @@ class HistoryScopeTests(HistoryApiCase):
 
 
 class UnavailableHistoryTests(HistoryApiCase):
-    def legacy_underway_draft(self) -> Draft:
-        Draft.objects.filter(pk=self.fx.draft.pk).delete()
-        draft = Draft.objects.create(tournament=self.fx.tournament, draft_style="snake")
-        with draft_action():
-            draft._build_rounds()
-        self.fx.draft = Draft.objects.nocache().get(pk=draft.pk)
-        legacy_round_choice(self.fx.round(1), self.fx.players[0])
-        Team.objects.get(pk=self.fx.teams[0].pk).members.add(self.fx.players[0])
-        return self.fx.draft
-
     def test_pre_capture_round_is_explicitly_unavailable(self) -> None:
         self.legacy_underway_draft()
         self.assertEqual(self.history().status_code, 404)
@@ -413,3 +417,159 @@ class UnavailableHistoryTests(HistoryApiCase):
                 "latest_sequence": 1,
             },
         )
+
+
+class RecordedPoolApiTests(HistoryApiCase):
+    def page_checkpoint(self, checkpoint: DraftCheckpoint) -> dict:
+        body = self.history(run=str(checkpoint.run_id)).json()
+        [found] = [c for c in body["checkpoints"] if c["id"] == str(checkpoint.pk)]
+        return found
+
+    def legacy_checkpoint(self) -> DraftCheckpoint:
+        last = self.run_checkpoints()[-1]
+        context = {
+            key: value for key, value in last.context.items() if key in _CONTEXT_KEYS_V1
+        }
+        return insert_v1_checkpoint(
+            run=last.run,
+            sequence=last.sequence + 1,
+            kind="roster_rebuilt",
+            context={**context, "schema_version": 1},
+        )
+
+    def test_page_has_pool_summary_without_players(self) -> None:
+        self.pick(1, self.fx.players[0])
+        initial, picked = self.run_checkpoints()
+        body = self.history().json()
+        first, second = body["checkpoints"]
+        self.assertEqual(second["schema_version"], 2)
+        self.assertEqual(
+            second["available_pool"],
+            {
+                "status": "recorded_summary",
+                "basis": "before_pick",
+                "size": len(picked.available_pool["players"]),
+            },
+        )
+        self.assertEqual(
+            first["available_pool"],
+            {
+                "status": "recorded_summary",
+                "basis": "at_checkpoint",
+                "size": len(initial.available_pool["players"]),
+            },
+        )
+        pool_only = {p["user_id"] for p in initial.available_pool["players"]} - {
+            self.fx.players[0].pk
+        }
+        self.assertTrue(pool_only)
+        self.assertFalse(pool_only & {int(pk) for pk in body["people"]})
+
+    def test_detail_has_recorded_pool_with_players(self) -> None:
+        self.pick(1, self.fx.players[0])
+        _, picked = self.run_checkpoints()
+        body = self.detail(picked.pk).json()
+        pool = picked.available_pool
+        self.assertEqual(body["checkpoint"]["schema_version"], 2)
+        self.assertEqual(
+            body["checkpoint"]["available_pool"],
+            {
+                "status": "recorded",
+                "basis": "before_pick",
+                "rating_context": pool["rating_context"],
+                "players": pool["players"],
+            },
+        )
+        self.assertIn(
+            self.fx.players[0].pk,
+            [p["user_id"] for p in body["checkpoint"]["available_pool"]["players"]],
+        )
+
+    def test_v1_checkpoint_reports_not_recorded(self) -> None:
+        self.pick(1)
+        legacy = self.legacy_checkpoint()
+        page = self.page_checkpoint(legacy)
+        detail = self.detail(legacy.pk).json()["checkpoint"]
+        for label, envelope in (("page", page), ("detail", detail)):
+            with self.subTest(endpoint=label):
+                self.assertEqual(envelope["schema_version"], 1)
+                self.assertEqual(envelope["available_pool"], {"status": "not_recorded"})
+
+    def test_detail_hydrates_pool_people_and_deleted_user_unavailable(self) -> None:
+        self.pick(1, self.fx.players[0])
+        _, picked = self.run_checkpoints()
+        pool_ids = [p["user_id"] for p in picked.available_pool["players"]]
+        gone = self.fx.players[-1]
+        self.assertIn(gone.pk, pool_ids)
+        CustomUser.objects.filter(pk=gone.pk).delete()
+
+        people = self.detail(picked.pk).json()["people"]
+        for pk in pool_ids:
+            self.assertIn(str(pk), people)
+        self.assertEqual(people[str(gone.pk)], {"pk": gone.pk, "available": False})
+        self.assertTrue(people[str(self.fx.players[1].pk)]["available"])
+        self.assertEqual(
+            people[str(self.fx.players[1].pk)]["username"],
+            self.fx.players[1].username,
+        )
+
+    def committed(self, checkpoint: DraftCheckpoint, pick_number: int) -> object:
+        [row] = [
+            r
+            for r in self.page_checkpoint(checkpoint)["rounds"]
+            if r["pick_number"] == pick_number
+        ]
+        return row["committed_checkpoint_id"]
+
+    def test_committed_checkpoint_id_per_round(self) -> None:
+        with self.subTest(case="pick links its own checkpoint"):
+            self.pick(1, self.fx.players[0])
+            initial, picked = self.run_checkpoints()
+            self.assertIsNone(self.committed(initial, 1))
+            self.assertEqual(self.committed(picked, 1), str(picked.pk))
+            self.assertIsNone(self.committed(picked, 2))
+
+        with self.subTest(case="pick then undo links nothing"):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.fx.undo(self.fx.staff)
+            self.assertEqual(response.status_code, 200, response.data)
+            undone = self.run_checkpoints()[-1]
+            self.assertIsNone(self.committed(undone, 1))
+            self.assertEqual(self.committed(picked, 1), str(picked.pk))
+
+        with self.subTest(case="test_repick_links_new_checkpoint"):
+            self.pick(1, self.fx.players[1])
+            repicked = self.run_checkpoints()[-1]
+            self.assertEqual(repicked.choice_id, self.fx.players[1].pk)
+            self.assertEqual(self.committed(repicked, 1), str(repicked.pk))
+            self.assertEqual(self.committed(picked, 1), str(picked.pk))
+            self.assertIsNone(self.committed(undone, 1))
+
+        with self.subTest(case="non-active run resolves"):
+            old_run = self.active_run()
+            self.fx.draft.build_rounds()
+            self.assertNotEqual(self.active_run().pk, old_run.pk)
+            self.assertEqual(self.committed(repicked, 1), str(repicked.pk))
+
+    def test_pre_capture_round_has_no_committed_checkpoint(self) -> None:
+        self.legacy_underway_draft()
+        self.pick(2, self.fx.players[1])
+        [resumed] = self.history().json()["checkpoints"]
+        rounds = {r["pick_number"]: r for r in resumed["rounds"]}
+        self.assertIsNone(rounds[1]["committed_checkpoint_id"])
+        self.assertEqual(rounds[1]["history_availability"], "unavailable_pre_capture")
+        self.assertEqual(resumed["kind"], "pick_committed")
+        self.assertEqual(rounds[2]["committed_checkpoint_id"], resumed["id"])
+
+    def test_out_of_scope_user_cannot_see_pool(self) -> None:
+        self.pick(1)
+        picked = self.run_checkpoints()[-1]
+        tournament = Tournament.objects.get(pk=self.fx.tournament.pk)
+        tournament.league = self.league_b
+        tournament.save(update_fields=["league"])
+        for label, user in (("public", None), ("b_staff", self.b_staff)):
+            with self.subTest(viewer=label):
+                self.assertEqual(self.history(user=user).status_code, 404)
+                self.assertEqual(self.detail(picked.pk, user=user).status_code, 404)
+        allowed = self.detail(picked.pk, user=self.a_staff).json()
+        self.assertEqual(allowed["checkpoint"]["available_pool"]["status"], "recorded")
