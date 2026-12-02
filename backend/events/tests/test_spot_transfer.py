@@ -473,6 +473,7 @@ class MemberTransferEligibilityTests(_TransferFixtures):
         self.assertEqual(list(exc.reasons), [GENERIC])
         refused = [e for e in logs if e["event"] == "signup_spot_transfer_refused"]
         self.assertEqual([e["code"] for e in refused], ["not_org_member"])
+        self.assertEqual(refused[0]["log_level"], "warning")
 
     def test_departed_member_refused_as_non_member(self) -> None:
         event = self.transfer_event()
