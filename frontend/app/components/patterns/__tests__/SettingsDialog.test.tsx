@@ -538,21 +538,6 @@ describe('SettingsDialog', () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it('keeps the form mounted when crossing the mobile breakpoint', () => {
-    const setMobile = mockViewport(false);
-    render(<Harness />);
-    const input = document.getElementById('name-input');
-    expect(screen.getByTestId('s-sidebar')).toBeInTheDocument();
-
-    setMobile(true);
-    expect(screen.queryByTestId('s-sidebar')).toBeNull();
-    expect(screen.getByRole('tablist')).toHaveAttribute(
-      'aria-orientation',
-      'horizontal',
-    );
-    expect(document.getElementById('name-input')).toBe(input);
-  });
-
   it('treats loading={false} as not loading', () => {
     render(
       <TooltipProvider>
@@ -692,23 +677,174 @@ describe('SettingsDialog', () => {
       );
       expect(screen.getByTestId('foot')).toBeInTheDocument();
     });
+  });
 
-    it('renders group headings above each group tab strip on mobile', () => {
+  describe('phone drawer', () => {
+    const toggle = () => screen.getByTestId('s-nav-toggle');
+    const drawer = () => screen.queryByTestId('s-sidebar');
+    const openDrawer = () => fireEvent.click(toggle());
+    const pick = (el: HTMLElement) => {
+      fireEvent.mouseDown(el, { button: 0 });
+      fireEvent.click(el);
+    };
+    const grouped: SettingsSection[] = [
+      { value: 'a', label: 'Alpha', group: 'Organization', content: <p>a</p> },
+      { value: 'b', label: 'Beta', group: 'Organization', content: <p>b</p> },
+      {
+        value: 'c',
+        label: 'Gamma',
+        group: 'New Event Defaults',
+        content: <p>c</p>,
+      },
+    ];
+
+    it('hides the sections behind a toggle naming the open one', () => {
       mockViewport(true);
       render(<Harness items={grouped} />);
+      expect(drawer()).toBeNull();
+      expect(navItem('a')).toBeNull();
+      expect(toggle()).toHaveTextContent('Alpha');
+      expect(toggle()).toHaveTextContent('Organization');
+
+      openDrawer();
       const lists = screen.getAllByRole('tablist');
-      expect(lists).toHaveLength(2);
-      const org = screen.getByText('Organization');
-      const defaults = screen.getByText('New Event Defaults');
-      expect(org.tagName).toBe('P');
+      expect(lists).toHaveLength(1);
+      expect(lists[0]).toHaveAttribute('aria-orientation', 'vertical');
+      expect(within(drawer()!).getByText('New Event Defaults')).toBeVisible();
+      expect(navItem('c')).toBeInTheDocument();
+    });
+
+    it('keeps the open section panel named while the drawer is closed', () => {
+      mockViewport(true);
+      render(<Harness />);
+      expect(drawer()).toBeNull();
       expect(
-        org.compareDocumentPosition(lists[0]) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+        screen.getByRole('tabpanel', { name: 'General' }),
+      ).toBeInTheDocument();
+    });
+
+    it('keeps the form and its value when crossing the breakpoint', () => {
+      const setMobile = mockViewport(false);
+      render(<Harness />);
+      const input = document.getElementById('name-input') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'Unsaved' } });
+
+      setMobile(true);
+      expect(drawer()).toBeNull();
+      expect(toggle()).toBeInTheDocument();
+      expect(document.getElementById('name-input')).toBe(input);
+      expect(input).toHaveValue('Unsaved');
+    });
+
+    it('closes after picking another section and shows it', async () => {
+      mockViewport(true);
+      render(<Harness />);
+      openDrawer();
+      pick(navItem('lobby')!);
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(toggle()).toHaveTextContent('Lobby');
+      expect(document.getElementById('region-input')).toBeVisible();
+    });
+
+    it('closes after picking the section already open', async () => {
+      mockViewport(true);
+      render(<Harness />);
+      openDrawer();
+      pick(navItem('general')!);
+      await waitFor(() => expect(drawer()).toBeNull());
+    });
+
+    it('arrow keys move between sections without closing', async () => {
+      mockViewport(true);
+      render(<Harness />);
+      openDrawer();
+      const general = navItem('general')!;
+      general.focus();
+      fireEvent.keyDown(general, { key: 'ArrowDown' });
+      await waitFor(() => expect(navItem('lobby')).toHaveFocus());
+      expect(drawer()).toBeInTheDocument();
+    });
+
+    it('flags the toggle when any section has errors', () => {
+      mockViewport(true);
+      const view = render(<Harness />);
       expect(
-        defaults.compareDocumentPosition(lists[1]) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+        within(toggle()).queryByRole('img', { name: 'Has errors' }),
+      ).toBeNull();
+      view.rerender(
+        <Harness
+          items={sections.map((s) =>
+            s.value === 'discord' ? { ...s, invalid: true } : s,
+          )}
+        />,
+      );
+      expect(
+        within(toggle()).getByRole('img', { name: 'Has errors' }),
+      ).toBeInTheDocument();
+    });
+
+    it('"/" opens the drawer with search focused', async () => {
+      mockViewport(true);
+      render(<Harness />);
+      const dialog = screen.getAllByRole('dialog')[0];
+      dialog.focus();
+      fireEvent.keyDown(dialog, { key: '/' });
+      await waitFor(() => expect(search()).toHaveFocus());
+      expect(drawer()).toBeInTheDocument();
+    });
+
+    it('a search hit closes the drawer and focuses its field', async () => {
+      mockViewport(true);
+      render(<Harness />);
+      openDrawer();
+      type('region');
+      fireEvent.click(screen.getByTestId('s-search-hit'));
+      await waitFor(() => expect(drawer()).toBeNull());
+      await waitFor(() =>
+        expect(document.getElementById('region-input')).toHaveFocus(),
+      );
+      expect(toggle()).toHaveTextContent('Lobby');
+    });
+
+    it('Escape closes only the drawer', async () => {
+      mockViewport(true);
+      const onOpenChange = vi.fn();
+      render(
+        <TooltipProvider>
+          <SettingsDialog
+            open
+            onOpenChange={onOpenChange}
+            title="Settings"
+            onSubmit={onSubmit}
+            sections={sections}
+            testIdPrefix="s"
+          />
+        </TooltipProvider>,
+      );
+      openDrawer();
+      fireEvent.keyDown(search(), { key: 'Escape' });
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(toggle()).toBeInTheDocument();
+    });
+
+    it('starts closed when the dialog reopens', async () => {
+      mockViewport(true);
+      const view = render(<Harness />);
+      openDrawer();
+      view.rerender(<Harness open={false} />);
+      view.rerender(<Harness open />);
+      await waitFor(() => expect(drawer()).toBeNull());
+    });
+
+    it('does not reopen after the screen widens and narrows', async () => {
+      const setMobile = mockViewport(true);
+      render(<Harness />);
+      openDrawer();
+      setMobile(false);
+      expect(screen.getAllByTestId('s-sidebar')).toHaveLength(1);
+      setMobile(true);
+      await waitFor(() => expect(drawer()).toBeNull());
     });
   });
 });
