@@ -19,7 +19,7 @@ dependencies = [
     "social-auth-app-django>=5.4.3",
     "dotenv (>=0.9.9,<0.10.0)",
     "django-jinja (>=2.11.0,<3.0.0)",
-    "black (>=25.1.0,<26.0.0)",
+    "black (>=26.10.1,<27.0.0)",
     "discord.py (>=2.6.4,<3.0.0)",
     "isort (>=6.0.1,<7.0.0)",
     "faker (>=37.3.0,<38.0.0)",
@@ -37,7 +37,7 @@ dependencies = [
     "daphne (>=4.0.0,<5.0.0)",
     "asgiref (>=3.13.0,<4.0.0)",
     "pynacl (>=1.5.0,<2.0.0)",
-    "cryptography (>=46.0.4,<47.0.0)",
+    "cryptography (>=50.0.0,<52.0.0)",
     "nh3 (>=0.3.2,<0.4.0)",
     "structlog (>=24.0.0,<25.0.0)",
     "opentelemetry-api (>=1.41.0,<2.0.0)",
@@ -48,8 +48,9 @@ dependencies = [
     "opentelemetry-instrumentation-celery (>=0.62b0,<1.0.0)",
     "opentelemetry-instrumentation-dbapi (>=0.62b0,<1.0.0)",
     "whitenoise (>=6.8.0,<7.0.0)",
-    "pillow (>=11,<13)",
+    "pillow (>=13,<14)",
     "dnspython (>=2.7,<3)",
+    "redis (>=6.4.0,<8.0.0)",
 ]
 
 
@@ -59,7 +60,7 @@ package-mode = false
 
 [tool.poetry.group.dev.dependencies]
 pytest-django = "^4.11.1"
-pytest = "^8.4.2"
+pytest = "^9.0.3"
 mkdocs-material = "^9.7.1"
 mkdocs-panzoom-plugin = "^0.5.2"
 # Grafana's official Python SDK — types + builders for V2/Scenes dashboards.
