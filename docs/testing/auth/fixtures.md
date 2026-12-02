@@ -124,7 +124,7 @@ test('specific captain flow', async ({ context, loginAsDiscordId }) => {
 - Users have no Discord IDs or usable passwords. Organizations have no Discord server binding; events disable Discord announcements. The synthetic `.invalid` receiver has no credentials and both the connection and survey-push direction are disabled. A confirmed response creates a held export intent, not a live send or a claimed durable receipt.
 - Both the endpoint and populate function require the test-environment guard. Production does not register `/api/tests/`; release/non-test requests are denied before writes. User-ID and organization-owner collisions fail rather than overwrite another fixture.
 
-Each spec should reset its own scenario so specs stay independent and can run in parallel. Backend fixture/endpoint checks are `tests.test_surveys_populate` and `surveys.tests.test_test_endpoints`. Browser execution, visual inspection and full fresh population are separate verification gates, not implied by static or focused fixture-test success.
+The four specs in `frontend/tests/playwright/e2e/surveys/` (`responses`, `management`, `lifecycle`, `permissions`) each reset their own scenarios, so they stay independent and run under `@cicd` with no survey exclusions. Backend fixture/endpoint checks are `tests.test_surveys_populate` and `surveys.tests.test_test_endpoints`. Browser execution, visual inspection and full fresh population are separate verification gates, not implied by static or focused fixture-test success.
 
 ## Frontend "Login as User" Button
 
