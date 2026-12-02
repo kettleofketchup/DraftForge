@@ -119,6 +119,18 @@ const PaginationSchema = z.object({
   next_cursor_path: z.string().nullable(),
 });
 
+const SurveyPushConfigSchema = z.object({
+  path: z.string().min(1).startsWith('/'),
+  remote_organization_id: z
+    .string()
+    .regex(/^[1-9][0-9]{0,19}$/)
+    .nullable(),
+});
+const defaultSurveyPushConfig = () => ({
+  path: '/api/v1/organizations/{org_id}/survey-responses',
+  remote_organization_id: null,
+});
+
 export const MmrPushConfigSchema = z.object({
   path: z.string(),
   query: JsonObjectSchema,
@@ -212,6 +224,8 @@ export const ConnectionSchema = z.object({
   mmr_push_enabled: z.boolean(),
   mmr_pull_enabled: z.boolean(),
   promotion_push_enabled: z.boolean(),
+  survey_push_enabled: z.boolean().default(false),
+  survey_push_config: SurveyPushConfigSchema.default(defaultSurveyPushConfig),
   // Strings, not the enum, so a grant added on the backend still lists.
   operations: z.array(z.string()),
   outbound_base_url: z.string(),
@@ -240,6 +254,7 @@ export const ConnectionSchema = z.object({
   last_error_code: z.string(),
   next_due_at: z.string().nullable(),
   promotion_stream: z.boolean(),
+  survey_export_available: z.boolean().default(false),
 });
 export type ApiConnection = z.infer<typeof ConnectionSchema>;
 

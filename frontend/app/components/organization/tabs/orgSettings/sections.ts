@@ -12,6 +12,7 @@ import type { SettingsDialogHandle } from '~/components/patterns/SettingsDialog'
 import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
 import { leadershipAccess } from '~/features/leadership/access';
 import { useOrgFeatureAccess } from '~/features/org-features';
+import { useSurveySettingsSection } from '~/features/surveys/components/SurveySettingsSection';
 import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 import { useApiAccessSection } from './ApiAccessSection';
 import { useConductSection } from './ConductSection';
@@ -92,6 +93,15 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     group: 'Organization',
     useSection: useLeadershipSection,
     useVisible: useCanManageLeadership,
+  },
+  {
+    id: 'surveys',
+    label: 'Post-event surveys',
+    icon: ClipboardCheck,
+    keywords: ['feedback', 'survey', 'questions', 'responses'],
+    group: 'Organization',
+    useSection: useSurveySettingsSection,
+    useVisible: useIsOrganizationAdmin,
   },
   {
     id: 'api-access',
