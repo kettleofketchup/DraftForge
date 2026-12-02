@@ -249,7 +249,7 @@ export function HeroDraftModal({
           {showActivityHeader && activityHeader}
           <div
             className={cn(
-              'relative w-full',
+              'relative w-full min-h-0 overflow-hidden',
               showActivityHeader ? 'flex-1 min-h-0' : 'h-full',
             )}
             data-testid="herodraft-shell-region"

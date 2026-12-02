@@ -1,0 +1,229 @@
+from contextvars import Context
+from datetime import timedelta
+from threading import Thread
+from typing import Any
+from unittest.mock import patch
+
+from asgiref.sync import async_to_sync
+from django.test import TransactionTestCase, override_settings
+from django.urls import include, path
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from app.models import CustomUser
+from backend import urls as backend_urls
+from common.redis_client import get_redis_client
+from draft.catalogs.registry import get_registry
+from draft.catalogs.validation import ConfigurationError
+from draft.models import HeroDraft, HeroDraftEvent
+from draft.services.configuration.registry import (
+    RegistrySubject,
+    fixture_binding_key,
+    registry_for_subject,
+)
+from draft.services.configuration.resolution import configuration_for_new_game
+from draft.tasks import draft_tick, hero_tick
+from events.models import Event
+from league.models import League
+from org.models import Organization
+from tests.populate.constants import DTX_STEAM_LEAGUE_ID
+from tests.populate.demo import populate_demo_herodraft_tournament
+from tournament.models import Game, Tournament
+
+URL = "/api/tests/herodraft-configuration/scenario/"
+urlpatterns = [
+    path("api/tests/", include("tests.urls")),
+    *backend_urls.urlpatterns,
+]
+
+
+@override_settings(
+    TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test", ROOT_URLCONF=__name__
+)
+class ConfigurationScenarioTests(TransactionTestCase):
+    def setUp(self) -> None:
+        draft_tick.stop_all_broadcasters()
+        self.addCleanup(draft_tick.stop_all_broadcasters)
+        self.scenarios: list[dict[str, Any]] = []
+        self.addCleanup(self.cleanup_scenarios)
+
+    def cleanup_scenarios(self) -> None:
+        draft_tick.stop_all_broadcasters()
+        for scenario in self.scenarios:
+            response = APIClient().delete(
+                URL, {"cleanup_token": scenario["cleanup_token"]}, format="json"
+            )
+            self.assertEqual(response.status_code, 204, response.data)
+
+    def scenario(self, kind: str = "deadlock_collision") -> dict[str, Any]:
+        response = APIClient().post(URL, {"kind": kind}, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.scenarios.append(response.data)
+        return response.data
+
+    def post(self, user_id: int, path: str, body: dict[str, Any] | None = None) -> Any:
+        client = APIClient()
+        client.force_authenticate(CustomUser.objects.get(pk=user_id))
+        response = client.post(path, body or {}, format="json")
+        self.assertIn(response.status_code, (200, 201), response.data)
+        return response.data
+
+    def create(self, data: dict[str, Any]) -> dict[str, Any]:
+        return self.post(
+            data["staff_id"], f'/api/games/{data["game_id"]}/create-herodraft/'
+        )
+
+    def start(self, data: dict[str, Any], draft: dict[str, Any]) -> dict[str, Any]:
+        path = f'/api/herodraft/{draft["pk"]}'
+        for captain in data["captain_ids"]:
+            self.post(captain, f"{path}/set-ready/")
+        rolled = self.post(data["captain_ids"][0], f"{path}/trigger-roll/")
+        winner = rolled["roll_winner"]["captain"]["pk"]
+        loser = next(pk for pk in data["captain_ids"] if pk != winner)
+        self.post(
+            winner,
+            f"{path}/submit-choice/",
+            {"choice_type": "pick_order", "value": "first"},
+        )
+        return self.post(
+            loser, f"{path}/submit-choice/", {"choice_type": "side", "value": "radiant"}
+        )
+
+    def test_setup_only_creates_dedicated_roots_and_teardown_unbinds(self) -> None:
+        unrelated = Tournament.objects.create(
+            name="Unrelated", date_played=timezone.now()
+        )
+        before = Tournament.objects.nocache().filter(pk=unrelated.pk).values().get()
+        data = self.scenario()
+        self.assertIsNone(data["draft_id"])
+        self.assertFalse(HeroDraft.objects.filter(game_id=data["game_id"]).exists())
+        self.assertEqual(data["configuration_revision"], 1)
+        self.assertEqual(data["draft_config"]["game_type"], 2)
+        self.assertIn(1, data["draft_config"]["eligible_hero_ids"])
+        self.assertEqual(get_registry().options(2).presets, ())
+        self.assertEqual(
+            registry_for_subject(RegistrySubject("tournament", unrelated.pk)),
+            get_registry(),
+        )
+        self.assertEqual(
+            Tournament.objects.nocache().filter(pk=unrelated.pk).values().get(), before
+        )
+        event = Event.objects.get(pk=data["event_id"])
+        options = event.tournament.get_draft_options(fresh=True)
+        self.assertEqual(options.hero_draft_config, event.hero_draft_config)
+        self.assertEqual(event.tournament.people_per_team, 6)
+        response = APIClient().delete(
+            URL, {"cleanup_token": data["cleanup_token"]}, format="json"
+        )
+        self.assertEqual(response.status_code, 204)
+        self.scenarios.remove(data)
+        self.assertFalse(
+            get_redis_client().exists(
+                fixture_binding_key(RegistrySubject("event", data["event_id"]))
+            )
+        )
+        self.assertFalse(Tournament.objects.filter(pk=data["tournament_id"]).exists())
+        self.assertTrue(Tournament.objects.filter(pk=unrelated.pk).exists())
+
+    def test_rejects_arbitrary_profiles_snapshots_and_cleanup_targets(self) -> None:
+        before = Tournament.objects.count()
+        for body in (
+            {"kind": "invented"},
+            {"kind": "supported", "draft_config": {}},
+            {"kind": "supported", "game_id": 1},
+            {"kind": "supported", "profile": "synthetic-v2"},
+        ):
+            response = APIClient().post(URL, body, format="json")
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(Tournament.objects.count(), before)
+        self.assertEqual(
+            APIClient()
+            .delete(URL, {"cleanup_token": "forged"}, format="json")
+            .status_code,
+            400,
+        )
+
+    def test_test_and_release_guards(self) -> None:
+        for settings in (
+            {"TEST": False},
+            {"RELEASE": True},
+            {"DEBUG": False},
+            {"NODE_ENV": "prod"},
+        ):
+            with self.subTest(settings=settings), override_settings(**settings):
+                self.assertEqual(
+                    APIClient()
+                    .post(URL, {"kind": "supported"}, format="json")
+                    .status_code,
+                    404,
+                )
+
+    def test_fresh_regular_requests_create_choose_pick_reset_and_background_timeout(
+        self,
+    ) -> None:
+        data = self.scenario()
+        draft = self.create(data)
+        pk = draft["pk"]
+        fetched = APIClient().get(f"/api/herodraft/{pk}/")
+        self.assertEqual(fetched.data["draft_config"], data["draft_config"])
+        self.assertEqual(fetched.data["configuration_revision"], 1)
+        self.start(data, draft)
+        stored = HeroDraft.objects.nocache().get(pk=pk)
+        active = stored.rounds.get(state="active")
+        self.post(
+            active.draft_team.captain.pk,
+            f"/api/herodraft/{pk}/submit-pick/",
+            {"hero_id": 1},
+        )
+        stored.timer_enabled = True
+        stored.save(update_fields=["timer_enabled"])
+        active = stored.rounds.get(state="active")
+        active.started_at = timezone.now() - timedelta(hours=1)
+        active.save(update_fields=["started_at"])
+        outcomes: list[object] = []
+
+        def timeout() -> None:
+            outcomes.append(async_to_sync(hero_tick.check_timeout_outcome)(pk))
+
+        thread = Thread(target=Context().run, args=(timeout,))
+        thread.start()
+        thread.join(timeout=10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(outcomes), 1)
+        active.refresh_from_db()
+        self.assertEqual(active.state, "completed")
+        self.assertIn(active.hero_id, data["draft_config"]["eligible_hero_ids"])
+        self.assertTrue(
+            HeroDraftEvent.objects.filter(
+                draft_id=pk, event_type="round_timeout"
+            ).exists()
+        )
+        reset = self.post(data["staff_id"], f"/api/herodraft/{pk}/reset/")
+        self.assertEqual(reset["configuration_revision"], 2)
+        self.assertEqual(reset["draft_config"], draft["draft_config"])
+        with override_settings(TEST=False):
+            with self.assertRaises(ConfigurationError):
+                configuration_for_new_game(Game.objects.get(pk=data["game_id"]))
+        unrelated = self.scenario("supported")
+        self.assertEqual(self.create(unrelated)["draft_config"]["game_type"], 1)
+
+    @patch("tests.populate.demo.fetch_discord_avatars_for_users")
+    @patch("tests.populate.demo.flush_redis_cache")
+    @patch(
+        "draft.services.configuration.registry.get_redis_client",
+        side_effect=AssertionError(
+            "offline populate must not resolve fixture bindings"
+        ),
+    )
+    def test_demo_populates_dota_without_fixture_redis(
+        self, _redis: Any, _flush: Any, _avatars: Any
+    ) -> None:
+        org = Organization.objects.create(name="Demo Owner")
+        League.objects.create(
+            name="Demo League", organization=org, steam_league_id=DTX_STEAM_LEAGUE_ID
+        )
+        tournament = populate_demo_herodraft_tournament(force=True)
+        draft = HeroDraft.objects.get(game__tournament=tournament)
+        self.assertEqual(
+            draft.draft_config, get_registry().default_dota().model_dump(mode="json")
+        )

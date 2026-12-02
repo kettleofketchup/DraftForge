@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .herodraft_configuration_scenarios import configuration_scenario
 from .test_auth import (
     bulk_rsvp_for_event,
     create_claim_request,
@@ -88,6 +89,11 @@ from .test_steam import create_test_match
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path(
+        "herodraft-configuration/scenario/",
+        configuration_scenario,
+        name="herodraft-configuration-scenario",
+    ),
     path(
         "login-admin/",
         login_admin,
