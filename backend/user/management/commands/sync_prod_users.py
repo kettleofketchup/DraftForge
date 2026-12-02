@@ -23,11 +23,11 @@ from user.models import PositionsModel
 
 log = get_logger(__name__)
 
-PROD_API_URL = "https://dota.kettle.sh/api/users/"
+PROD_API_URL = "https://df.events/api/users/"
 
 
 class Command(BaseCommand):
-    help = "Sync users from production (dota.kettle.sh) to local database"
+    help = "Sync users from production (df.events) to local database"
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
