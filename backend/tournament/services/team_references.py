@@ -27,6 +27,7 @@ _EXCLUDED_KEYS = frozenset(
             for model in (TeamLog, HeroDraftChatMessage, HeroDraftChatMembership)
         ),
         f"{DraftRound._meta.label}.drafting_team",
+        "discordbot.DiscordManagedChannel.team",
     }
 )
 

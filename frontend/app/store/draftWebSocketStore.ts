@@ -13,6 +13,7 @@ import type { DraftTick, TeamDraftState } from '~/components/teamdraft/schemas';
 import { DraftTickSchema } from '~/components/teamdraft/schemas';
 import type { TieResolution } from '~/components/teamdraft/types';
 import type { UserType } from '~/components/user/types';
+import { LiveDraftHistorySchema } from '~/features/draft-history/schemas';
 import {
   addClockOffsetSample,
   seedClockOffset,
@@ -137,6 +138,24 @@ function resumeEndedBy(
     ? Date.parse(draftState.resuming_until)
     : NaN;
   return !Number.isNaN(until) && Date.parse(tick.server_time) >= until;
+}
+
+/** Validates the live history fields; invalid metadata is dropped rather than trusted. */
+function withValidHistory(state: WebSocketDraftState): WebSocketDraftState {
+  const parsed = LiveDraftHistorySchema.safeParse(state);
+  if (parsed.success) return state;
+  log.warn('draft_state_history_invalid', {
+    draft_id: state.pk,
+    issues: parsed.error.issues.length,
+  });
+  return {
+    ...state,
+    history: undefined,
+    draft_rounds: (state.draft_rounds ?? []).map(
+      ({ committed_checkpoint_id: _c, history_availability: _h, ...round }) =>
+        round,
+    ),
+  };
 }
 
 /** Ingest _users dict from WS draft state into entity cache. */
@@ -342,7 +361,9 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
               Date.now(),
             );
             set({
-              draftState: hydrateSlimDraftState(message.draft_state),
+              draftState: hydrateSlimDraftState(
+                withValidHistory(message.draft_state),
+              ),
               captainFresh: numericKeys(message.captain_fresh),
               _offsetSamples: clock.samples,
               serverClockOffsetMs: clock.offsetMs,
@@ -549,7 +570,7 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
           ...(buf.tie ? { pendingTieResolution: buf.tie } : {}),
           ...(buf.state
             ? {
-                draftState: hydrateSlimDraftState(buf.state),
+                draftState: hydrateSlimDraftState(withValidHistory(buf.state)),
                 _lastStateEventPk: buf.statePk,
                 _draftStateSeq: ++receiveSeq,
                 ...(buf.jump
@@ -654,6 +675,9 @@ export const draftWsSelectors = {
   },
 
   teamTiming: (s: DraftWebSocketState) => s.tick?.teams ?? EMPTY_TEAMS,
+
+  /** Live history pointer only; the selected checkpoint lives in tournamentStore.draftHistory. */
+  historyMeta: (s: DraftWebSocketState) => s.draftState?.history ?? null,
 
   tickIsNewerThanDraftState: (s: DraftWebSocketState): boolean =>
     s._tickSeq !== null &&

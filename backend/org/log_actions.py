@@ -54,5 +54,9 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("void_promo_point", "Void Promotion Point"),
     ("restore_promo_point", "Restore Promotion Point"),
     ("update_external_contact", "Update External Contact"),
+    ("discord_management_reset", "Reset Discord Server Management"),
+    ("discord_management_verified", "Verify Discord Server"),
+    ("discord_management_guild_switch", "Switch Discord Server"),
+    ("discord_sync_failed", "Discord Sync Failed"),
     ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
 ]

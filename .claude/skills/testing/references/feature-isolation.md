@@ -142,6 +142,8 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Org | 63-64 | Organization promotion credit ("Org Promotion Credit" with guild 950000000000000001, one inbound `promotion:import` connection and an upcoming event; 64 is an untouched control org) |
 | Users | 9500-9503 | Organization promotion credit: 9500 admin, 9501 promoter, 9502 contact target, 9503 non-member outsider (Discord IDs 950000000000001000 + offset) |
 | Tournament | 950 | Discord Activity bracket ("Activity Bracket Test", DTX League, match ids 9000000601+). Created by the last `populate_all` step; `create_dyn_tournaments` skips it (`OWN_STEP_CONFIG_PKS`) |
+| Org / League / Tournaments | by name | Immutable team history (`immutable-team-history`): "Team History Org" / "Team History League" (steam=17980) and three "Immutable Team History ..." tournaments, all auto pks, users by `th_` username. Last `populate_all` step |
+| Users | 9500-9501 | Immutable team history: the two members deleted and recreated on every reset (fixed pks so resets never walk the pk sequence) |
 | Org / League | by name | dota_lobby: "Lobby Test Org" / "Lobby Test League" (steam=17940, the simulator's bots administer it). Created after every fixed-pk step in `populate_all` except tournament discovery, which runs last; pks auto-assigned |
 
 When adding new features, pick the next available 1000-increment PK range.

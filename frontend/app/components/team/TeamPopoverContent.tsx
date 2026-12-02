@@ -15,6 +15,14 @@ import { DisplayName } from '~/components/user/avatar';
 import { RolePositions } from '~/components/user/positions';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import type { PinnedTeamReference } from '~/features/team-states/schemas';
+import {
+  formatRating,
+  personLabel,
+  pinnedTeamName,
+  toDisplayTeam,
+} from '~/features/team-states/view';
+import { RecordedStateLabel } from './TeamPinnedDetail';
 
 // Memoized player row for team popover
 const TeamMemberRow = memo(
@@ -167,3 +175,79 @@ export const TeamPopoverContent: React.FC<TeamPopoverContentProps> = ({
     </div>
   );
 };
+
+/** Read-only hover card for a recorded team state: no live coverage or positions. */
+export function PinnedTeamPopoverContent({
+  reference,
+}: {
+  reference: PinnedTeamReference;
+}) {
+  const team = useMemo(() => toDisplayTeam(reference.state), [reference.state]);
+  const teamName = pinnedTeamName(team);
+  return (
+    <div data-testid="pinned-team-popover">
+      <div className="flex items-center gap-3 p-3 border-b">
+        <UserAvatar
+          user={team.captain?.available ? team.captain.user : undefined}
+          fallbackName={teamName}
+          size="lg"
+        />
+        <div className="min-w-0">
+          <span className="font-medium">{teamName}</span>
+          <RecordedStateLabel team={team} />
+          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Users className="h-3.5 w-3.5" aria-hidden />
+              {team.roster.length} players
+            </span>
+            <span className="flex items-center gap-1">
+              <Trophy className="h-3.5 w-3.5 text-medal-gold" aria-hidden />
+              {formatRating(team.averageDraftMmr)} avg
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="max-h-64 overflow-y-auto">
+        {team.roster.length > 0 ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Player</TableHead>
+                <TableHead className="text-right">Recorded MMR</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {team.roster.map((person) => (
+                <TableRow key={person.pk}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <UserAvatar
+                        user={person.available ? person.user : undefined}
+                        fallbackName={personLabel(person)}
+                        size="md"
+                      />
+                      <span className="font-medium">{personLabel(person)}</span>
+                      {person.isCaptain && (
+                        <span className="text-xs text-primary">(C)</span>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {formatRating(person.rating)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <div className="p-4 text-center text-muted-foreground">
+            No players recorded
+          </div>
+        )}
+      </div>
+      <div className="p-2 border-t text-center text-xs text-muted-foreground">
+        Click for the recorded team
+      </div>
+    </div>
+  );
+}

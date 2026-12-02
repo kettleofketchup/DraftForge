@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("org", "0044_org_promotion_credit_policy"),
+        ("org", "0045_org_promotion_credit_policy"),
     ]
 
     operations = [
@@ -67,6 +67,10 @@ class Migration(migrations.Migration):
                     ("void_promo_point", "Void Promotion Point"),
                     ("restore_promo_point", "Restore Promotion Point"),
                     ("update_external_contact", "Update External Contact"),
+                    ("discord_management_reset", "Reset Discord Server Management"),
+                    ("discord_management_verified", "Verify Discord Server"),
+                    ("discord_management_guild_switch", "Switch Discord Server"),
+                    ("discord_sync_failed", "Discord Sync Failed"),
                     ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
                 ],
                 max_length=50,

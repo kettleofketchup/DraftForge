@@ -167,6 +167,15 @@ Source: `backend/tests/test_org_promotion_credit.py`, `backend/tests/populate/or
 | `/api/tests/org-promotion-credit/state/` | GET | Org 63's ledger entries, receipts, total and per-month totals (org timezone) |
 | `/api/tests/org-promotion-credit/age/` | POST | Move org 63's receipt import times 30 minutes back, past the retraction grace |
 
+## Immutable Team History Endpoints
+
+Source: `backend/tests/test_team_history.py`, `backend/tests/populate/team_history.py`.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/tests/team-history/immutable-team-history/` | GET | Fixture IDs (tournaments, draft, runs, checkpoint and lineup revision UUIDs, original vs current team facts); builds a missing part first |
+| `/api/tests/team-history/immutable-team-history/reset/` | POST | Rebuilds through the real pick/lock/team-management services. Body `{"scope": "draft" \| "lineups"}` rebuilds one part (each spec resets only its own); no scope rebuilds both. The key is also registered with `reset-tournament/` |
+
 ## Diagnostic Endpoints
 
 | Endpoint | Method | Purpose |

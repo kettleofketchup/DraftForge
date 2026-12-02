@@ -21,7 +21,7 @@ def backfill_policies(apps: StateApps, schema_editor: BaseDatabaseSchemaEditor) 
 
 
 class Migration(migrations.Migration):
-    dependencies = [("org", "0043_orgsettings_signup_record_retention_days")]
+    dependencies = [("org", "0044_orglog_discord_management_actions")]
 
     operations = [
         migrations.CreateModel(

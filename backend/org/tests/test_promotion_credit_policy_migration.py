@@ -9,7 +9,7 @@ class PromotionCreditPolicyMigrationTest(TransactionTestCase):
     def test_policy_and_mode_backfill_leave_totals_unchanged(self) -> None:
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
-        previous = [("org", "0043_orgsettings_signup_record_retention_days")]
+        previous = [("org", "0044_orglog_discord_management_actions")]
         try:
             executor.migrate(previous)
             apps = executor.loader.project_state(previous).apps

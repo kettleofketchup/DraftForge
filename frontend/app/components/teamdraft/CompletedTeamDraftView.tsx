@@ -436,6 +436,13 @@ export function CompletedTeamDraftView({
       <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 md:mb-8">
         Team Draft Complete
       </h2>
+      <p
+        className="-mt-4 mb-6 text-sm text-muted-foreground md:-mt-6"
+        data-testid="completed-team-draft-live-label"
+      >
+        Current teams (live). Open draft history to see recorded rosters at a
+        pick.
+      </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full max-w-6xl">
         {sortedTeams.map((team, index) => (

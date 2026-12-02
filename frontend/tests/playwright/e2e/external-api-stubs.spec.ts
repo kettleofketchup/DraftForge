@@ -28,6 +28,31 @@ test.describe('external API stubs @cicd', () => {
     await ctx.close();
   });
 
+  test('Brandfetch logos load from the image stub while offline', async ({
+    context,
+    page,
+  }) => {
+    const logoUrl =
+      'https://cdn.brandfetch.io/idKrze_WBi/w/96/h/96/theme/dark/logo.png';
+    await context.setOffline(true);
+    const request = page.waitForRequest(logoUrl);
+    await page.setContent(
+      `<img data-testid="brandfetchLogo" src="${logoUrl}">`,
+    );
+
+    const logoRequest = await request;
+    expect(logoRequest.resourceType()).toBe('image');
+    const logoResponse = await logoRequest.response();
+    expect(logoResponse, 'logo request failed offline').not.toBeNull();
+    expect(logoResponse!.status()).toBe(200);
+    expect(logoResponse!.headers()[STUB_HEADER]).toBe('1');
+    expect(logoResponse!.headers()['content-type']).toMatch(/^image\//);
+    await expect(page.getByTestId('brandfetchLogo')).toHaveJSProperty(
+      'naturalWidth',
+      1280,
+    );
+  });
+
   test('navbar survives a GitHub 403 and hides the star count', async ({
     page,
   }) => {
