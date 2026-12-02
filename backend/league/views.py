@@ -153,6 +153,8 @@ class LeagueView(viewsets.ModelViewSet):
                 "dire_team",
                 "dire_team__captain",
                 "winning_team",
+                "active_lineup__radiant_state",
+                "active_lineup__dire_state",
             )
             .order_by("-pk")
         )

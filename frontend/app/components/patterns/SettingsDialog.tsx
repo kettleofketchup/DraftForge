@@ -1,14 +1,20 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
+import { Menu } from 'lucide-react';
 import * as React from 'react';
 import {
-  FormTabsList,
   InvalidDot,
   type FormTabItem,
 } from '~/components/patterns/FormTabsList';
 import { Button } from '~/components/ui/button';
 import { FormDialog, type FormDialogProps } from '~/components/ui/dialogs';
 import { Kbd } from '~/components/ui/kbd';
-import { ScrollArea } from '~/components/ui/scroll-area';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from '~/components/ui/sheet';
 import {
   Sidebar,
   SidebarContent,
@@ -156,6 +162,12 @@ function useSettingsLayout<V extends string>({
     }
   }
 
+  const [navOpen, setNavOpen] = React.useState(false);
+  const navToggleRef = React.useRef<HTMLButtonElement>(null);
+  const focusSearchOnOpen = React.useRef(false);
+  const pendingNavJump = React.useRef<(() => void) | null>(null);
+  if ((!open || !isMobile) && navOpen) setNavOpen(false);
+
   const panelEls = React.useRef(new Map<V, HTMLElement>());
   const searchRef = React.useRef<HTMLInputElement>(null);
   const rafRef = React.useRef(0);
@@ -168,11 +180,18 @@ function useSettingsLayout<V extends string>({
 
   const onValueChangeRef = React.useRef(onValueChange);
   onValueChangeRef.current = onValueChange;
-  const selectSection = React.useCallback((next: V) => {
+  const showSection = React.useCallback((next: V) => {
     setActive(next);
     setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
     onValueChangeRef.current?.(next);
   }, []);
+  const selectSection = React.useCallback(
+    (next: V) => {
+      setNavOpen(false);
+      showSection(next);
+    },
+    [showSection],
+  );
   const sectionsRef = React.useRef(sections);
   sectionsRef.current = sections;
   const sectionOfField = React.useCallback(
@@ -382,44 +401,50 @@ function useSettingsLayout<V extends string>({
       if (hit.el && !hit.el.isConnected) return;
       selectSection(hit.section);
       cancelAnimationFrame(rafRef.current);
-      rafRef.current = requestAnimationFrame(() => {
-        const panel = panelEls.current.get(hit.section);
-        const row = hit.field
-          ? panel?.querySelector<HTMLElement>(fieldRow(hit.field))
-          : null;
-        if (row) {
-          revealLabel(row.querySelector<HTMLElement>('label') ?? row);
-          return;
-        }
-        const block =
-          hit.el?.matches('[data-fields]') === true
-            ? hit.el
-            : hit.field
-              ? panel?.querySelector<HTMLElement>(fieldBlock(hit.field))
-              : null;
-        if (block && hit.field) {
-          const trigger = block.querySelector<HTMLElement>(
-            '[aria-expanded="false"]:not(:disabled)',
-          );
-          if (!trigger) {
-            highlight(block, block.querySelector<HTMLElement>(FOCUSABLE));
+      const reveal = () => {
+        rafRef.current = requestAnimationFrame(() => {
+          const panel = panelEls.current.get(hit.section);
+          const row = hit.field
+            ? panel?.querySelector<HTMLElement>(fieldRow(hit.field))
+            : null;
+          if (row) {
+            revealLabel(row.querySelector<HTMLElement>('label') ?? row);
             return;
           }
-          trigger.click();
-          const field = hit.field;
-          rafRef.current = requestAnimationFrame(() => {
-            const opened = block.querySelector<HTMLElement>(fieldRow(field));
-            if (opened)
-              revealLabel(opened.querySelector<HTMLElement>('label') ?? opened);
-            else highlight(block, trigger);
-          });
-          return;
-        }
-        if (hit.el) revealLabel(hit.el);
-        else if (panelFallback && panel) highlight(panel, panel);
-      });
+          const block =
+            hit.el?.matches('[data-fields]') === true
+              ? hit.el
+              : hit.field
+                ? panel?.querySelector<HTMLElement>(fieldBlock(hit.field))
+                : null;
+          if (block && hit.field) {
+            const trigger = block.querySelector<HTMLElement>(
+              '[aria-expanded="false"]:not(:disabled)',
+            );
+            if (!trigger) {
+              highlight(block, block.querySelector<HTMLElement>(FOCUSABLE));
+              return;
+            }
+            trigger.click();
+            const field = hit.field;
+            rafRef.current = requestAnimationFrame(() => {
+              const opened = block.querySelector<HTMLElement>(fieldRow(field));
+              if (opened)
+                revealLabel(
+                  opened.querySelector<HTMLElement>('label') ?? opened,
+                );
+              else highlight(block, trigger);
+            });
+            return;
+          }
+          if (hit.el) revealLabel(hit.el);
+          else if (panelFallback && panel) highlight(panel, panel);
+        });
+      };
+      if (isMobile && navOpen) pendingNavJump.current = reveal;
+      else reveal();
     },
-    [selectSection, highlight, revealLabel],
+    [selectSection, highlight, revealLabel, isMobile, navOpen],
   );
 
   const revealField = React.useCallback(
@@ -455,7 +480,9 @@ function useSettingsLayout<V extends string>({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey) return;
       const t = e.target as HTMLElement | null;
-      const root = searchRef.current?.closest('[role="dialog"]');
+      const root = (searchRef.current ?? navToggleRef.current)?.closest(
+        '[role="dialog"]',
+      );
       if (!t || !root?.contains(t)) return;
       const commandK =
         e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey) && !e.shiftKey;
@@ -463,8 +490,13 @@ function useSettingsLayout<V extends string>({
         e.key === '/' && !e.metaKey && !e.ctrlKey && !isTypingTarget(t);
       if (!commandK && !slash) return;
       e.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
+      if (!searchRef.current) {
+        focusSearchOnOpen.current = true;
+        setNavOpen(true);
+        return;
+      }
+      searchRef.current.focus();
+      searchRef.current.select();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -589,15 +621,23 @@ function useSettingsLayout<V extends string>({
     </ul>
   );
 
-  const desktopNav = (
+  const nav = (inDrawer: boolean) => (
     <SidebarProvider
       keyboardShortcut={false}
-      className="min-h-0 w-auto flex-none"
+      className={cn(
+        'min-h-0 flex-none',
+        inDrawer ? 'h-full w-full flex-1' : 'w-auto',
+      )}
       style={{ '--sidebar-width': '15rem' } as React.CSSProperties}
     >
       <Sidebar
         collapsible="none"
-        className="h-full rounded-lg border border-sidebar-border"
+        className={cn(
+          'h-full',
+          inDrawer
+            ? 'w-full bg-transparent'
+            : 'rounded-lg border border-sidebar-border',
+        )}
         data-testid={`${testIdPrefix}-sidebar`}
       >
         <SidebarHeader>{search}</SidebarHeader>
@@ -633,8 +673,10 @@ function useSettingsLayout<V extends string>({
                               <TabsPrimitive.Trigger value={s.value} asChild>
                                 <SidebarMenuButton
                                   isActive={active === s.value}
+                                  size={inDrawer ? 'lg' : 'default'}
                                   data-testid={`${testIdPrefix}-tab-${s.value}`}
                                   data-invalid={s.invalid || undefined}
+                                  onClick={() => setNavOpen(false)}
                                   className={cn(
                                     'cursor-pointer',
                                     searching &&
@@ -670,29 +712,67 @@ function useSettingsLayout<V extends string>({
     </SidebarProvider>
   );
 
+  const activeSection = sections.find((s) => s.value === active);
+  const ActiveIcon = activeSection?.icon;
+  const anyInvalid = sections.some((s) => s.invalid);
   const mobileNav = (
-    <div className="flex flex-col gap-3">
-      {search}
-      {emptyState ||
-        groups.map((g) => (
-          <div key={g.name ?? ''} className="flex flex-col gap-1.5">
-            {g.name && (
-              <p className="text-xs font-medium text-muted-foreground">
-                {g.name}
-              </p>
-            )}
-            <FormTabsList tabs={g.items} testIdPrefix={testIdPrefix} />
-          </div>
-        ))}
-      {hitList && (
-        <ScrollArea
-          className="rounded-md border border-border"
-          viewportProps={{ className: 'max-h-40 p-1' }}
+    <Sheet open={navOpen} onOpenChange={setNavOpen}>
+      <SheetTrigger asChild>
+        <Button
+          ref={navToggleRef}
+          type="button"
+          variant="outline"
+          size="content"
+          touch
+          aria-label={`Settings sections, showing ${activeSection?.label ?? ''}`}
+          data-testid={`${testIdPrefix}-nav-toggle`}
+          className="w-full justify-start gap-3 bg-base-800 px-3 font-normal"
         >
-          {hitList}
-        </ScrollArea>
-      )}
-    </div>
+          <span className="relative grid size-7 place-items-center rounded-md bg-base-600">
+            <Menu className="size-4" />
+            {anyInvalid && (
+              <span className="absolute -top-0.5 -right-0.5">
+                <InvalidDot />
+              </span>
+            )}
+          </span>
+          {ActiveIcon && (
+            <ActiveIcon className="size-4 text-muted-foreground" />
+          )}
+          <span className="font-semibold">{activeSection?.label}</span>
+          {activeSection?.group && (
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              · {activeSection.group}
+            </span>
+          )}
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="left"
+        className="flex w-[85vw] max-w-xs flex-col gap-0 p-0 pt-12"
+        onOpenAutoFocus={(e) => {
+          if (!focusSearchOnOpen.current) return;
+          focusSearchOnOpen.current = false;
+          e.preventDefault();
+          searchRef.current?.focus();
+        }}
+        onCloseAutoFocus={(e) => {
+          const reveal = pendingNavJump.current;
+          pendingNavJump.current = null;
+          if (!reveal) return;
+          e.preventDefault();
+          if (openRef.current && mountedRef.current) reveal();
+        }}
+      >
+        <SheetTitle className="absolute top-4 left-4 text-base">
+          Sections
+        </SheetTitle>
+        <SheetDescription className="sr-only">
+          Choose a settings section or search for a setting
+        </SheetDescription>
+        {nav(true)}
+      </SheetContent>
+    </Sheet>
   );
 
   // `body` keeps its tree position across layouts so crossing the breakpoint
@@ -700,14 +780,14 @@ function useSettingsLayout<V extends string>({
   const frame = (body: React.ReactNode) => (
     <Tabs
       value={active}
-      onValueChange={(v) => selectSection(v as V)}
-      orientation={isMobile ? 'horizontal' : 'vertical'}
+      onValueChange={(v) => showSection(v as V)}
+      orientation="vertical"
       className={cn(
         'min-h-0 flex-1',
         isMobile ? 'flex-col gap-3' : 'flex-row gap-6',
       )}
     >
-      {isMobile ? mobileNav : desktopNav}
+      {isMobile ? mobileNav : nav(false)}
       {body}
     </Tabs>
   );
@@ -723,6 +803,11 @@ function useSettingsLayout<V extends string>({
       forceMount={!s.lazy || visited.has(s.value) ? true : undefined}
       // Radix leaves force-mounted panels visible; hide inactive ones.
       hidden={active !== s.value}
+      // Phone tab triggers unmount with the drawer, so name panels directly.
+      {...(isMobile && {
+        'aria-label': s.label,
+        'aria-labelledby': undefined,
+      })}
       data-section={s.value}
       className={cn(
         'flex w-full max-w-5xl flex-col gap-4',
@@ -738,9 +823,10 @@ function useSettingsLayout<V extends string>({
 }
 
 /**
- * Full-screen settings form: a searchable category sidebar (a tab strip on
- * phones) beside the active category's fields. Search matches category names,
- * keywords and the labels and headings rendered in each mounted category.
+ * Full-screen settings form: a searchable category sidebar beside the active
+ * category's fields; on phones the sidebar opens as a drawer from a bar above
+ * them. Search matches category names, keywords and the labels and headings
+ * rendered in each mounted category.
  */
 export function SettingsDialog<V extends string>({
   open,

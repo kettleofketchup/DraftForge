@@ -1,0 +1,2 @@
+- Add disabled-by-default backend Discord server-management models and internal role-sync/revocation APIs, with generation-aware workers and a 30-minute reconciliation sweep. No public settings API or settings UI is included yet.
+- Record verified management installs without enabling sync, reconcile roster and account lifecycle changes after commit, and preserve old-guild revocations across server switches and organization deletion. Enabled or revoking organizations require roster-admin authority for admin-team changes.

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DisplayName } from '~/components/user/avatar';
 import { useUserStore } from '~/store/userStore';
+import { TestQueryClientProvider } from '~/test/TestQueryClientProvider';
 import { CaptainCards } from '../roundView/captainCards';
 import { user } from './fixtures';
 
@@ -39,7 +40,11 @@ describe('CaptainCards', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('next-round card follows curDraftRound.pk, not the stale draftIndex', () => {
-    render(<CaptainCards />);
+    render(
+      <TestQueryClientProvider>
+        <CaptainCards />
+      </TestQueryClientProvider>,
+    );
     expect(
       screen.getByText(new RegExp(`Next Captain:\\s*${DisplayName(user(9))}`)),
     ).toBeInTheDocument();
@@ -47,7 +52,11 @@ describe('CaptainCards', () => {
 
   it('renders no cards when curDraftRound.pk is not in the rounds', () => {
     useUserStore.setState({ curDraftRound: { pk: 99 } as never });
-    render(<CaptainCards />);
+    render(
+      <TestQueryClientProvider>
+        <CaptainCards />
+      </TestQueryClientProvider>,
+    );
     expect(screen.queryByText(new RegExp(DisplayName(user(9))))).toBeNull();
   });
 });

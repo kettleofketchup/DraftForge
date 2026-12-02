@@ -120,15 +120,24 @@ test.describe('Org features: promoter flow @cicd', () => {
       await expect(staffPage.getByText('Loading players...')).toHaveCount(0);
       await expect(
         staffPage.getByTestId('promo-hide-messaged'),
-      ).toHaveAttribute('aria-checked', 'false');
-      await expect(
-        staffPage.getByTestId(`promo-last-messaged-${recipientPk}`),
-      ).toBeVisible();
-      await staffPage.getByTestId('promo-hide-messaged').click();
+      ).toHaveAttribute('aria-checked', 'true');
       await expect(
         staffPage.getByTestId(`promo-candidate-row-${recipientPk}`),
       ).toHaveCount(0);
+      const showingMessaged = staffPage.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          response.request().method() === 'GET' &&
+          url.pathname.endsWith(`/events/${eventPk}/candidates/`) &&
+          url.searchParams.get('hide_messaged') === 'false' &&
+          url.searchParams.get('hide_signed_up') === 'true'
+        );
+      });
       await staffPage.getByTestId('promo-hide-messaged').click();
+      expect((await showingMessaged).status()).toBe(200);
+      await expect(
+        staffPage.getByTestId('promo-hide-messaged'),
+      ).toHaveAttribute('aria-checked', 'false');
       await expect(
         staffPage.getByTestId(`promo-last-messaged-${recipientPk}`),
       ).toBeVisible();

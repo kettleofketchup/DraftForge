@@ -22,22 +22,24 @@ as in-game sides.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from django.conf import settings
 from django.db import transaction
 
 from app.cache_utils import invalidate_after_commit
-from app.models import GameType
+from app.models import CustomUser, GameType
 from lobby import broadcast, refs, states
 from lobby.models import GameLobby
 from lobby.passwords import generate_password
 from lobby.tasks import close_dota_lobby, create_dota_lobby
+from telemetry.logging import get_logger
 from tournament.choices import DotaLobbyMode, GameMode
-from tournament.models import Game, Team, Tournament
+from tournament.models import Game, GameLineupRevision, Team, TeamState, Tournament
+from tournament.models.game_lineup import LineupKind, LineupStatus
+from tournament.services.game_lineup import LineupError, lock_game_lineup
 
-if TYPE_CHECKING:
-    from app.models import CustomUser
+log = get_logger(__name__)
 
 MAX_TEAM_PLAYERS = 5
 NAME_MAX_LENGTH = 64
@@ -116,19 +118,67 @@ def team_roster(team: Team) -> list[CustomUser]:
     return [users[pk] for pk in sorted(users)]
 
 
-def roster_players(team: Team) -> tuple[list[dict[str, Any]], list[int]]:
-    """dota_lobby players for `team`, and the user pks without a Steam account."""
+@dataclass(frozen=True)
+class SideRoster:
+    """Who a lobby invites for one team: its pinned lineup state when the game
+    has one, otherwise the live roster. `unavailable` lists pinned people whose
+    accounts no longer exist."""
+
+    team_pk: int
+    name: str
+    captain_id: int | None
+    users: list[CustomUser]
+    unavailable: list[int] = field(default_factory=list)
+
+
+def pinned_state(game: Game, team_pk: int) -> TeamState | None:
+    """The state the game's active lineup pinned for `team_pk`, if any."""
+    if game.active_lineup_id is None:
+        return None
+    revision: GameLineupRevision = game.active_lineup
+    for side in ("radiant", "dire"):
+        if getattr(revision, f"{side}_team_identity_id") == team_pk:
+            return getattr(revision, f"{side}_state")
+    return None
+
+
+def _pinned_roster(team_pk: int, state: TeamState) -> SideRoster:
+    payload = state.payload
+    captain_id = payload["captain_id"]
+    ids = set(payload["member_ids"])
+    if captain_id is not None:
+        ids.add(captain_id)
+    users = {u.pk: u for u in CustomUser.objects.filter(pk__in=ids)}
+    ordered = sorted(ids)
+    return SideRoster(
+        team_pk,
+        payload["name"],
+        captain_id,
+        [users[pk] for pk in ordered if pk in users],
+        [pk for pk in ordered if pk not in users],
+    )
+
+
+def side_roster(game: Game, team: Team) -> SideRoster:
+    state = pinned_state(game, team.pk)
+    if state is not None:
+        return _pinned_roster(team.pk, state)
+    return SideRoster(team.pk, team.name, team.captain_id, team_roster(team))
+
+
+def roster_players(roster: SideRoster) -> tuple[list[dict[str, Any]], list[int]]:
+    """dota_lobby players for `roster`, and the user pks without a Steam account."""
     players: list[dict[str, Any]] = []
-    missing: list[int] = []
-    for user in team_roster(team):
+    missing: list[int] = list(roster.unavailable)
+    for user in roster.users:
         if user.steam_account_id is None:
             missing.append(user.pk)
             continue
         player: dict[str, Any] = {"account_id": int(user.steam_account_id)}
-        if user.pk == team.captain_id:
+        if user.pk == roster.captain_id:
             player["captain"] = True
         players.append(player)
-    return players, missing
+    return players, sorted(missing)
 
 
 def game_teams(game: Game) -> frozenset[int | None]:
@@ -230,7 +280,7 @@ def lobby_eligibility(
 
     missing: list[int] = []
     for team in (game.radiant_team, game.dire_team):
-        players, team_missing = roster_players(team)
+        players, team_missing = roster_players(side_roster(game, team))
         missing.extend(team_missing)
         if len(players) > MAX_TEAM_PLAYERS:
             return _fail("team_too_large", team_id=team.pk, players=len(players))
@@ -260,7 +310,7 @@ def auto_eligible_games() -> list[Game]:
     return [g for g in candidates if lobby_eligibility(g).ok]
 
 
-def lobby_name(game: Game, radiant: Team, dire: Team) -> str:
+def lobby_name(game: Game, radiant: SideRoster, dire: SideRoster) -> str:
     name = f"{game.tournament.name} R{game.round}: {radiant.name} vs {dire.name}"
     return name[:NAME_MAX_LENGTH]
 
@@ -277,13 +327,14 @@ def build_request(game: Game, game_lobby: GameLobby) -> dict[str, Any]:
     Stored on the row, so every retry sends exactly the same request.
     """
     tournament = game.tournament
-    radiant, dire = game.radiant_team, game.dire_team
+    radiant = side_roster(game, game.radiant_team)
+    dire = side_roster(game, game.dire_team)
     teams: dict[str, Any] = {}
-    for side, team in (("radiant", radiant), ("dire", dire)):
-        players, _missing = roster_players(team)
+    for side, roster in (("radiant", radiant), ("dire", dire)):
+        players, _missing = roster_players(roster)
         teams[side] = {
-            "team_ref": team_ref(team.pk),
-            "name": team.name[:NAME_MAX_LENGTH],
+            "team_ref": team_ref(roster.team_pk),
+            "name": roster.name[:NAME_MAX_LENGTH],
             "players": players,
         }
     body: dict[str, Any] = {
@@ -377,21 +428,57 @@ def claim_lobby(
         )
         if not eligibility.ok:
             return Claim(None, False, eligibility)
-        game_lobby = GameLobby.objects.create(
-            game=game,
-            external_ref=external_ref_for(game.pk),
-            trigger=trigger,
-            requested_by_id=user_id,
-            radiant_team=game.radiant_team,
-            dire_team=game.dire_team,
-            league_id=_league_id(game),
-            # Read under the game's lock (select_for_update bypasses the
-            # cache), so a just-changed event password is the one used.
-            password=_tournament_password(game.tournament),
-        )
+        try:
+            with transaction.atomic():
+                game_lobby = GameLobby.objects.create(
+                    game=game,
+                    external_ref=external_ref_for(game.pk),
+                    trigger=trigger,
+                    requested_by_id=user_id,
+                    radiant_team=game.radiant_team,
+                    dire_team=game.dire_team,
+                    league_id=_league_id(game),
+                    # Read under the game's lock (select_for_update bypasses
+                    # the cache), so a just-changed event password is the one
+                    # used.
+                    password=_tournament_password(game.tournament),
+                )
+                # After the row exists, so the game save this makes sees the
+                # game's lobby and queues no second create.
+                pin_lobby_lineup(game, user_id=user_id)
+        except LineupError as exc:
+            log.warning(
+                "lobby_lineup_lock_refused",
+                system="lobby",
+                subsystem="services",
+                game_id=game.pk,
+                code=exc.code,
+            )
+            return Claim(None, False, _fail(exc.code))
         game_lobby.request = build_request(game, game_lobby)
         game_lobby.save(update_fields=["request"])
         return Claim(game_lobby, True, eligibility)
+
+
+def pin_lobby_lineup(game: Game, *, user_id: int | None) -> None:
+    """Lock the game's lineup before its invitation is built, so the stored
+    request and the intended lineup agree. A matching earlier lock is reused.
+    A game whose earlier lineup is unknown is not locked here: it keeps its
+    live roster until staff record the lineup with a correction.
+
+    Raises LineupError when the lineup cannot be locked.
+    """
+    if game.historical_lineup_status == LineupStatus.UNKNOWN_PRE_ROLLOUT:
+        return
+    revision = lock_game_lineup(
+        game.pk,
+        expected_version=game.lineup_version,
+        actor_id=user_id,
+        kind=LineupKind.LOBBY_LOCK,
+    )
+    game.active_lineup = revision
+    game.lineup_version = revision.version
+    game.historical_lineup_status = LineupStatus.LOCKED
 
 
 def end_locally(game_lobby: GameLobby, reason: str) -> None:
