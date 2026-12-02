@@ -1,14 +1,20 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from discordbot.permissions.actions import profile_for
+from discordbot.permissions.actions import (
+    MANAGEMENT_CHANNEL_ACTIONS,
+    SERVER_MANAGEMENT_ACTIONS,
+    profile_for,
+)
 from discordbot.permissions.effective import (
     THREAD_TYPES,
+    VOICE_TYPES,
     channel_permissions,
     guild_permissions,
 )
 from discordbot.permissions.flags import BIT, labels
 from discordbot.permissions.flags import PermissionFlag as F
+from discordbot.permissions.hierarchy import hierarchy_ok
 from discordbot.permissions.schemas import (
     ActionKind,
     Blocker,
@@ -19,6 +25,7 @@ from discordbot.permissions.schemas import (
     Observation,
     PermissionCheckResult,
     ReasonCode,
+    RoleSnap,
 )
 
 
@@ -35,6 +42,8 @@ class ResolvedCheck:
     message_owned: bool | None
     event_creator_is_bot: bool | None
     reason_override: ReasonCode | None
+    extra_required: tuple[F, ...] = ()
+    extra_blockers: tuple[Blocker, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -55,6 +64,118 @@ _UNCONFIGURED = frozenset(
     {"no_server_configured", "no_channel_configured", "pending_signup_post"}
 )
 _UNSUPPORTED = frozenset({"unsupported_channel_type", "unsupported_endpoint"})
+_MANAGEMENT_CODES = frozenset(
+    {
+        "role_above_bot",
+        "role_managed_by_integration",
+        "role_has_permissions",
+        "role_has_overwrites",
+        "bot_cannot_edit_channel",
+        "manage_permissions_requires_overwrite",
+        "category_overwrites_exceed_bot",
+    }
+)
+
+
+def top_role(guild: GuildSnap, member: MemberSnap) -> RoleSnap | None:
+    roles = [guild.roles[r] for r in member.role_ids if r in guild.roles]
+    return max(roles, key=lambda r: (r.position, -int(r.id)), default=None)
+
+
+def _role_blockers(
+    guild: GuildSnap, member: MemberSnap, role_ids: tuple[str, ...]
+) -> list[Blocker]:
+    owner = member.user_id == guild.owner_id
+    top = top_role(guild, member)
+    blockers: list[Blocker] = []
+    for role_id in dict.fromkeys(role_ids):
+        role = guild.roles.get(role_id)
+        if role is None:
+            blockers.append(Blocker(code="role_missing", role_id=role_id))
+            continue
+        if role.managed:
+            blockers.append(
+                Blocker(
+                    code="role_managed_by_integration",
+                    role_id=role_id,
+                    role_name=role.name,
+                )
+            )
+        if role.permissions:
+            blockers.append(
+                Blocker(
+                    code="role_has_permissions",
+                    role_id=role_id,
+                    role_name=role.name,
+                    missing=labels(role.permissions),
+                )
+            )
+        if not hierarchy_ok(
+            top.position if top else 0,
+            top.id if top else None,
+            role.position,
+            role.id,
+            owner,
+        ):
+            blockers.append(
+                Blocker(
+                    code="role_above_bot",
+                    role_id=role_id,
+                    role_name=role.name,
+                    bot_role_name=top.name if top else None,
+                )
+            )
+    return blockers
+
+
+def _explicit_manage_roles(channel: ChannelSnap, member: MemberSnap) -> bool:
+    return any(
+        overwrite.allow & BIT[F.MANAGE_ROLES]
+        and (
+            (overwrite.type == 0 and overwrite.id in member.role_ids)
+            or (overwrite.type == 1 and overwrite.id == member.user_id)
+        )
+        for overwrite in channel.overwrites
+    )
+
+
+def _channel_blockers(
+    check: ResolvedCheck, member: MemberSnap, channel: ChannelSnap, current: int
+) -> list[Blocker]:
+    needed = [F.VIEW_CHANNEL, F.MANAGE_ROLES]
+    if channel.type in VOICE_TYPES:
+        needed.append(F.CONNECT)
+    lacking = [flag.value for flag in needed if not current & BIT[flag]]
+    if lacking:
+        return [Blocker(code="bot_cannot_edit_channel", missing=lacking)]
+    if F.MANAGE_ROLES in check.extra_required and not _explicit_manage_roles(
+        channel, member
+    ):
+        return [
+            Blocker(
+                code="manage_permissions_requires_overwrite",
+                missing=[F.MANAGE_ROLES.value],
+            )
+        ]
+    return []
+
+
+def _merge_blockers(blockers: list[Blocker], extra: tuple[Blocker, ...]) -> None:
+    for blocker in extra:
+        same = next(
+            (
+                b
+                for b in blockers
+                if b.code == blocker.code and b.role_id == blocker.role_id
+            ),
+            None,
+        )
+        if same is None:
+            blockers.append(blocker.model_copy(deep=True))
+            continue
+        same.channels = list(dict.fromkeys([*same.channels, *blocker.channels]))
+        same.missing = list(dict.fromkeys([*same.missing, *blocker.missing]))
+        same.detail = same.detail or blocker.detail
 
 
 def evaluate(
@@ -67,6 +188,7 @@ def evaluate(
         in_thread=in_thread,
         include_rsvp=check.include_rsvp,
         own_event=check.event_creator_is_bot,
+        extra_required=check.extra_required,
     )
     result = PermissionCheckResult(
         key=check.key,
@@ -171,6 +293,20 @@ def evaluate(
                             missing=[F.MENTION_EVERYONE.value],
                         )
                     )
+    if check.action in SERVER_MANAGEMENT_ACTIONS:
+        if check.role_ids:
+            result.blockers.extend(
+                _role_blockers(bundle.guild, bundle.member, check.role_ids)
+            )
+        if (
+            check.action in MANAGEMENT_CHANNEL_ACTIONS
+            and channel is not None
+            and effective.bypass is None
+        ):
+            result.blockers.extend(
+                _channel_blockers(check, bundle.member, channel, current)
+            )
+        _merge_blockers(result.blockers, check.extra_blockers)
     result.missing = [
         flag for flag in result.required_all if not current & BIT[F(flag)]
     ]
@@ -223,7 +359,13 @@ def evaluate(
     codes = {blocker.code for blocker in result.blockers}
     if "forum_requires_tag" in codes:
         result.status = "unsupported"
-    elif result.reason is not None or codes & {
+    elif result.reason is not None:
+        result.status = "unknown"
+    elif codes & _MANAGEMENT_CODES or (
+        codes and check.action in SERVER_MANAGEMENT_ACTIONS
+    ):
+        result.status = "missing_permissions"
+    elif codes & {
         "role_missing",
         "private_thread_access",
         "thread_archived",

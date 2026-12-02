@@ -9,6 +9,7 @@ import pytest
 import scripts.slots
 from scripts.slot_tests._helpers import FakeHost, owner, reserve
 from scripts.slots import (
+    SLOT_COUNT,
     SLOT_FILE_REL,
     NoSlotFile,
     SlotError,
@@ -138,7 +139,7 @@ def test_slot0_never_idle_reclaimed(
     t0 = fake_host.clock_value[0]
     a = make_worktree("a")
     assert ensure_slot(a, fake_host).slot == 0
-    fill_slots(fake_host, make_worktree, monkeypatch, range(1, 10), t0)
+    fill_slots(fake_host, make_worktree, monkeypatch, range(1, SLOT_COUNT), t0)
     fake_host.clock_value[0] = t0 + 30 * DAY
     _busy(fake_host)
     assert ensure_slot(make_worktree("new"), fake_host).slot == 1
@@ -237,8 +238,10 @@ def test_legacy_dev_df_raises_with_hint(
     assert not (wt / SLOT_FILE_REL).exists()
 
 
-def test_eleventh_allocation_errors(fake_host: FakeHost, make_worktree: MakeWt) -> None:
-    for i in range(10):
+def test_thirteenth_allocation_errors(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    for i in range(12):
         assert ensure_slot(make_worktree(f"w{i}"), fake_host).slot == i
     with pytest.raises(SlotError, match="slot-release --slot"):
         ensure_slot(make_worktree("x"), fake_host)
@@ -287,7 +290,9 @@ def test_idle_reclaim_oldest_expired_first(
 ) -> None:
     fake_host.projects["df"] = [owner(wd=make_worktree("o"))]
     t0 = fake_host.clock_value[0]
-    fillers = fill_slots(fake_host, make_worktree, monkeypatch, range(1, 10), t0)
+    fillers = fill_slots(
+        fake_host, make_worktree, monkeypatch, range(1, SLOT_COUNT), t0
+    )
     now = t0 + 30 * DAY
     _expire_all_but(fake_host, fillers, now, {4: 8 * DAY, 2: 9 * DAY})
     new = make_worktree("new")
@@ -301,7 +306,9 @@ def test_idle_reclaim_skips_fresh_lease_and_stopped_containers(
 ) -> None:
     fake_host.projects["df"] = [owner(wd=make_worktree("o"))]
     t0 = fake_host.clock_value[0]
-    fillers = fill_slots(fake_host, make_worktree, monkeypatch, range(1, 10), t0)
+    fillers = fill_slots(
+        fake_host, make_worktree, monkeypatch, range(1, SLOT_COUNT), t0
+    )
     _expire_all_but(fake_host, fillers, t0 + 30 * DAY, {9: 20 * DAY})
     fake_host.projects["df-s9"] = [owner(project="df-s9", wd=fillers[9], running=False)]
     with pytest.raises(SlotError, match="slot-claim"):
@@ -317,16 +324,21 @@ def test_former_owner_reallocates_with_notice(
 ) -> None:
     fake_host.projects["df"] = [owner(wd=make_worktree("o"))]
     t0 = fake_host.clock_value[0]
-    fillers = fill_slots(fake_host, make_worktree, monkeypatch, range(1, 10), t0)
+    fillers = fill_slots(
+        fake_host, make_worktree, monkeypatch, range(1, SLOT_COUNT), t0
+    )
     _expire_all_but(
-        fake_host, fillers, t0 + 30 * DAY, {n: 10 * DAY + n for n in range(1, 10)}
+        fake_host,
+        fillers,
+        t0 + 30 * DAY,
+        {n: 10 * DAY + n for n in range(1, SLOT_COUNT)},
     )
     capsys.readouterr()
-    assert ensure_slot(make_worktree("new"), fake_host).slot == 9
-    e = ensure_slot(fillers[9], fake_host)
-    assert e.slot == 8
-    assert "slot 9 was reclaimed while idle; now slot 8" in capsys.readouterr().err
-    assert _slot_kv(fillers[9])["DF_SLOT"] == "8"
+    assert ensure_slot(make_worktree("new"), fake_host).slot == 11
+    e = ensure_slot(fillers[11], fake_host)
+    assert e.slot == 10
+    assert "slot 11 was reclaimed while idle; now slot 10" in capsys.readouterr().err
+    assert _slot_kv(fillers[11])["DF_SLOT"] == "10"
 
 
 def test_former_owner_with_containers_raises(
@@ -368,6 +380,30 @@ def test_requested_slot_free_and_taken(
         ensure_slot(make_worktree("b"), fake_host)
     monkeypatch.delenv("DF_SLOT")
     assert ensure_slot(make_worktree("c"), fake_host, requested=5).slot == 5
+
+
+@pytest.mark.parametrize("n", [10, 11])
+def test_requested_two_digit_slot_roundtrips(
+    fake_host: FakeHost, make_worktree: MakeWt, monkeypatch: pytest.MonkeyPatch, n: int
+) -> None:
+    monkeypatch.setenv("DF_SLOT", str(n))
+    wt = make_worktree("a")
+    env = ensure_slot(wt, fake_host)
+    assert env.slot == n and env.project == f"df-s{n}"
+    assert read_slot(wt, fake_host) == env
+    assert ensure_slot(wt, fake_host) == env
+    assert _slot_kv(wt)["DF_SLOT"] == str(n)
+    assert _res(fake_host, n)["owner"] == str(wt)
+    with pytest.raises(SlotError, match=f"slot {n} is not free"):
+        ensure_slot(make_worktree("b"), fake_host, requested=n)
+
+
+def test_requested_slot_twelve_is_out_of_range(
+    fake_host: FakeHost, make_worktree: MakeWt
+) -> None:
+    with pytest.raises(SlotError, match="requested slot 12 out of range"):
+        ensure_slot(make_worktree("a"), fake_host, requested=12)
+    assert fake_host.compose_calls == []
 
 
 def test_lease_rewritten_every_ensure(

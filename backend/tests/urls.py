@@ -78,6 +78,7 @@ from .test_org_api_connections import (
     seed_org_api_promotion_backlog,
 )
 from .test_org_features import login_org_features, org_features_data, reset_org_features
+from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_org_promotion_credit import (
     age_org_promotion_credit,
     login_org_promotion_credit,
@@ -94,6 +95,10 @@ from .test_steam import create_test_match
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
+    path(
+        "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
     path(
         "login-admin/",
         login_admin,

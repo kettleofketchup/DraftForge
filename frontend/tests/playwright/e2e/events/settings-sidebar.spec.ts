@@ -24,8 +24,8 @@ const P = 'event-modal';
 async function openCreateEvent(page: Page, mobile = false) {
   await visitAndWaitForHydration(page, `/organizations/${eventInfo.orgPk}`);
   if (mobile) {
-    await page.getByTestId('page-nav-trigger').click();
-    await page.getByTestId('page-nav-events').click();
+    await page.getByTestId('org-section-launcher').click();
+    await page.getByTestId('org-section-mobile-events').click();
   } else {
     await page.getByTestId('org-tab-events').click();
   }

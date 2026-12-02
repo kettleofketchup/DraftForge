@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -60,7 +61,17 @@ beforeEach(() => {
   mocks.post.mockReset();
   mocks.create.mockReset();
 });
-afterEach(cleanup);
+afterEach(async () => {
+  vi.useFakeTimers();
+  try {
+    cleanup();
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('previews changed unsaved destinations through organization scope, ignoring an old response', async () => {
   let resolveOld!: (v: unknown) => void;
   const response = (body: {

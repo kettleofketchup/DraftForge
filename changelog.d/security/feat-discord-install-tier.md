@@ -1,0 +1,1 @@
+- Discord install callbacks bind only the guild returned by a bounded authorization-code exchange and reject conflicting guild IDs. Bot OAuth credentials must belong to the installing application, with an optional dedicated bot secret for separate login applications.

@@ -59,6 +59,7 @@ from tests.populate.mmr_sync import populate_mmr_sync_data
 from tests.populate.org_api_connections import populate_org_api_connections_data
 from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
+from tests.populate.org_navigation import populate_org_navigation_data
 from tests.populate.org_promotion_credit import populate_org_promotion_credit_data
 from tests.populate.organizations import (
     populate_discord_name_sync_users,
@@ -141,6 +142,7 @@ def populate_all(force: bool = False) -> None:
         # Explicit pks (orgs 63-64, users 9500-9503).
         ("Org Promotion Credit Data", populate_org_promotion_credit_data),
         ("Signup Delivery Data", populate_signup_delivery),
+        ("Organization Navigation Data", populate_org_navigation_data),
     ]
 
     console = Console()
@@ -203,6 +205,7 @@ __all__ = [
     "populate_league_stats_data",
     "populate_league_stats_showcase",
     "populate_org_features_data",
+    "populate_org_navigation_data",
     "populate_dota_lobby_data",
     "populate_tournament_discovery",
     "populate_test_tournaments",
