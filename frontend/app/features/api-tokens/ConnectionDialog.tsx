@@ -1,11 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useForm, type Resolver } from 'react-hook-form';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
+import { useForm, type FieldErrors, type Resolver } from 'react-hook-form';
 import { toast } from 'sonner';
 
-import { FormTabsList } from '~/components/patterns/FormTabsList';
-import { DIALOG_MOBILE_FULL_CSS } from '~/components/reusable/modal';
+import {
+  useSectionSidebarLayout,
+  type SettingsSection,
+} from '~/components/patterns/SectionSidebarLayout';
+import { DIALOG_WIDE_CSS } from '~/components/reusable/modal';
 import {
   CancelButton,
   PrimaryButton,
@@ -23,7 +33,6 @@ import { ConfirmDialog, InfoDialog } from '~/components/ui/dialogs';
 import { Form } from '~/components/ui/form';
 import { ScrollArea } from '~/components/ui/scroll-area';
 import { Skeleton } from '~/components/ui/skeleton';
-import { Tabs, TabsContent } from '~/components/ui/tabs';
 import type { OrgFeatureAccess } from '~/features/org-features';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
@@ -33,7 +42,11 @@ import { ConnectionGeneralTab } from './ConnectionGeneralTab';
 import { ConnectionInboundTab } from './ConnectionInboundTab';
 import { ConnectionMmrPullTab } from './ConnectionMmrPullTab';
 import { ConnectionMmrPushTab } from './ConnectionMmrPushTab';
-import { ConnectionPromotionTab } from './ConnectionPromotionTab';
+import {
+  ConnectionPromotionTab,
+  isBindingDraftDirty,
+  type BindingDraft,
+} from './ConnectionPromotionTab';
 import { ConnectionRecoveryPanel } from './ConnectionRecoveryPanel';
 import { ConnectionRunsTab } from './ConnectionRunsTab';
 import { TokenSecret } from './TokenSecret';
@@ -63,10 +76,41 @@ import {
   type ConnectionForm,
   type IssuedKey,
 } from './connectionSchemas';
+import {
+  connectionSectionItems,
+  invalidConnectionSections,
+  type ConnectionSectionValue,
+} from './connectionSections';
 import { useApiTokens } from './queries';
 import type { ApiUserRef } from './schemas';
 
 const log = getLogger('ConnectionDialog');
+
+const INVALID_CONTROL =
+  '[aria-invalid="true"]:not(:disabled):not([aria-disabled="true"])';
+
+function errorMessages(error: unknown): string[] {
+  if (!error || typeof error !== 'object') return [];
+  const { message, ...rest } = error as { message?: unknown };
+  if (typeof message === 'string' && message) return [message];
+  return Object.entries(rest)
+    .filter(([key]) => key !== 'ref' && key !== 'type')
+    .flatMap(([, value]) => errorMessages(value));
+}
+
+function sectionErrorMessages(
+  errors: FieldErrors<ConnectionForm>,
+  section: ConnectionSectionValue,
+): string[] {
+  const messages = new Set<string>();
+  for (const field of Object.keys(errors) as (keyof ConnectionForm)[]) {
+    const owners = invalidConnectionSections({ [field]: errors[field] });
+    if (owners.includes(section)) {
+      for (const message of errorMessages(errors[field])) messages.add(message);
+    }
+  }
+  return [...messages];
+}
 
 export interface ConnectionDialogProps {
   orgId: number;
@@ -80,6 +124,7 @@ export interface ConnectionDialogProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** The org's saved member count, for pull request estimates. */
   memberCount?: number | null;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -113,6 +158,7 @@ function ConnectionEditor({
   onCreated,
   onDirtyChange,
   memberCount,
+  returnFocusRef,
 }: ConnectionDialogProps) {
   const queryClient = useQueryClient();
   const detail = useConnection(orgId, access, connectionId);
@@ -129,7 +175,65 @@ function ConnectionEditor({
   const [rejected, setRejected] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<KeyAction>(null);
-  const [tab, setTab] = useState('general');
+  const [tab, setTab] = useState<ConnectionSectionValue>('general');
+  const [revealed, setRevealed] = useState<ReadonlySet<ConnectionSectionValue>>(
+    () => new Set(),
+  );
+  const focusTarget = useRef<ConnectionSectionValue | null>(null);
+  const [focusSeq, setFocusSeq] = useState(0);
+  const [summarySection, setSummarySection] =
+    useState<ConnectionSectionValue | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [launchScope] = useState(
+    () =>
+      returnFocusRef?.current?.closest<HTMLElement>(
+        '[data-testid="org-settings-api-access"], [data-testid="org-settings-modal"]',
+      ) ??
+      document.querySelector<HTMLElement>('[data-testid="org-settings-modal"]'),
+  );
+  const confirmFocusRef = useRef<HTMLElement | null>(null);
+  const closingRef = useRef(false);
+  const openConfirm = (action: KeyAction): void => {
+    const active = document.activeElement;
+    confirmFocusRef.current =
+      active instanceof HTMLElement && dialogRef.current?.contains(active)
+        ? active
+        : null;
+    setConfirm(action);
+  };
+  const restoreLaunchFocus = (): void => {
+    const opener = returnFocusRef?.current;
+    const scope = launchScope?.isConnected ? launchScope : document;
+    const manage =
+      connectionId == null
+        ? null
+        : scope.querySelector<HTMLElement>(
+            `[data-testid="api-connection-manage-${connectionId}"]`,
+          );
+    const add = scope.querySelector<HTMLElement>(
+      '[data-testid="api-connection-create"]',
+    );
+    const host =
+      launchScope?.closest<HTMLElement>('[data-testid="org-settings-modal"]') ??
+      document.querySelector<HTMLElement>('[data-testid="org-settings-modal"]');
+    [opener, manage, add, host].find((node) => node?.isConnected)?.focus();
+  };
+  useEffect(() => {
+    if (confirm || secret || closingRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (closingRef.current) return;
+      const content = dialogRef.current;
+      if (!content?.isConnected) return;
+      const previous = confirmFocusRef.current;
+      if (!previous) return;
+      confirmFocusRef.current = null;
+      (previous.isConnected && content.contains(previous)
+        ? previous
+        : content
+      ).focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [confirm, secret]);
   const [runId, setRunId] = useState<string | null>(null);
   const onRunStarted = useCallback((id: string) => {
     setRunId(id);
@@ -158,7 +262,8 @@ function ConnectionEditor({
     defaultValues: connectionFormDefaults(),
   });
   const { isDirty: formDirty } = form.formState;
-  const [bindingsDirty, setBindingsDirty] = useState(false);
+  const [bindingDraft, setBindingDraft] = useState<BindingDraft | null>(null);
+  const bindingsDirty = isBindingDraftDirty(bindingDraft);
   const isDirty = formDirty || bindingsDirty;
 
   const adopt = useCallback(
@@ -185,9 +290,12 @@ function ConnectionEditor({
   }, [isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  // Our own save caches the new row before `save` adopts it; a real
+  // concurrent edit comes back as `configuration_changed` instead.
   const stale =
     rejected ||
-    (base !== null &&
+    (!update.isPending &&
+      base !== null &&
       latest !== null &&
       latest.config_version !== base.config_version);
   const readOnly = Boolean(latest?.archived_at);
@@ -206,7 +314,7 @@ function ConnectionEditor({
     );
   };
 
-  const save = form.handleSubmit(async (values) => {
+  const save = async (values: ConnectionForm): Promise<void> => {
     setServerError(null);
     try {
       if (creating) {
@@ -257,7 +365,53 @@ function ConnectionEditor({
       if (field) form.setError(field, { message });
       else setServerError(message);
     }
-  });
+  };
+
+  const revealInvalid = (invalid: FieldErrors<ConnectionForm>): void => {
+    const owners = invalidConnectionSections(invalid);
+    const first = owners[0];
+    if (!first) return;
+    setRevealed((prev) =>
+      owners.every((owner) => prev.has(owner))
+        ? prev
+        : new Set([...prev, ...owners]),
+    );
+    setTab(first);
+    setSummarySection(null);
+    focusTarget.current = first;
+    setFocusSeq((n) => n + 1);
+  };
+
+  const submit = (): void => {
+    void form.handleSubmit(save, revealInvalid)();
+  };
+
+  useEffect(() => {
+    const target = focusTarget.current;
+    if (!target) return;
+    if (tab !== target) {
+      focusTarget.current = null;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      focusTarget.current = null;
+      const panel = dialogRef.current?.querySelector<HTMLElement>(
+        `[role="tabpanel"][data-section="${target}"]`,
+      );
+      if (!panel) return;
+      const control = panel.querySelector<HTMLElement>(INVALID_CONTROL);
+      if (control) {
+        control.focus();
+        return;
+      }
+      const heading = panel.querySelector<HTMLElement>('h3') ?? panel;
+      heading.tabIndex = -1;
+      heading.setAttribute('aria-describedby', 'api-connection-section-errors');
+      setSummarySection(target);
+      heading.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusSeq, tab]);
 
   const reload = (): void => {
     if (latest) adopt(latest);
@@ -327,8 +481,11 @@ function ConnectionEditor({
   };
 
   const requestClose = (): void => {
-    if (isDirty) setConfirm('discard');
-    else onOpenChange(false);
+    if (isDirty) openConfirm('discard');
+    else {
+      closingRef.current = true;
+      onOpenChange(false);
+    }
   };
 
   const saving = create.isPending || update.isPending;
@@ -339,6 +496,135 @@ function ConnectionEditor({
     : (latest?.name ?? 'Connection');
   const errors = form.formState.errors;
 
+  const sectionContent: Record<ConnectionSectionValue, React.ReactNode> = {
+    general: (
+      <ConnectionGeneralTab
+        form={form}
+        saved={latest}
+        readOnly={readOnly}
+        onArchive={creating ? undefined : () => openConfirm('archive')}
+        archiving={archive.isPending}
+      />
+    ),
+    inbound: (
+      <ConnectionInboundTab
+        form={form}
+        saved={latest}
+        dirty={formDirty || creating}
+        readOnly={readOnly}
+        access={access}
+        keyOwners={keyOwners}
+        pending={keyPending}
+        onIssue={() =>
+          latest?.legacy_multi_credential
+            ? openConfirm('issue')
+            : void runIssue(false)
+        }
+        onRotate={() => openConfirm('rotate')}
+        onRevoke={() => openConfirm('revoke')}
+      />
+    ),
+    push: (
+      <ConnectionMmrPushTab
+        form={form}
+        saved={latest}
+        dirty={formDirty || creating}
+        readOnly={readOnly}
+        orgId={orgId}
+        access={access}
+        onRunStarted={onRunStarted}
+      />
+    ),
+    pull: (
+      <ConnectionMmrPullTab
+        form={form}
+        saved={latest}
+        dirty={formDirty || creating}
+        readOnly={readOnly}
+        orgId={orgId}
+        access={access}
+        memberCount={memberCount}
+        onRunStarted={onRunStarted}
+      />
+    ),
+    promotion: (
+      <ConnectionPromotionTab
+        form={form}
+        saved={latest}
+        dirty={formDirty || creating}
+        readOnly={readOnly}
+        orgId={orgId}
+        access={access}
+        onRunStarted={onRunStarted}
+        bindingDraft={bindingDraft}
+        onBindingDraftChange={setBindingDraft}
+      />
+    ),
+    dm_delivery: (
+      <ConnectionDmDeliveryTab
+        form={form}
+        saved={latest}
+        dirty={formDirty || creating}
+        readOnly={readOnly}
+        orgId={orgId}
+        access={access}
+        onRunStarted={onRunStarted}
+      />
+    ),
+    runs: latest && (
+      <ConnectionRunsTab
+        orgId={orgId}
+        access={access}
+        connectionId={latest.id}
+        selectedRunId={runId}
+        onSelectRun={setRunId}
+      />
+    ),
+    recovery: latest && (
+      <ConnectionRecoveryPanel
+        orgId={orgId}
+        access={access}
+        connection={latest}
+        readOnly={readOnly}
+      />
+    ),
+  };
+  const sections: SettingsSection<ConnectionSectionValue>[] =
+    connectionSectionItems({
+      saved: latest,
+      draft: form.watch(),
+      access,
+      creating,
+      revealed,
+      errors,
+      bindingsDirty,
+    }).map((section) => ({
+      ...section,
+      mountPolicy: section.value === 'promotion' ? 'always' : 'active',
+      content: sectionContent[section.value],
+    }));
+  const sectionKey = sections.map((section) => section.value).join('|');
+  useEffect(() => {
+    if (!sectionKey.split('|').includes(tab)) setTab('general');
+  }, [sectionKey, tab]);
+  const summaryMessages =
+    summarySection && summarySection === tab
+      ? sectionErrorMessages(errors, summarySection)
+      : [];
+  const summaryLabel =
+    sections.find((section) => section.value === summarySection)?.label ??
+    'This section';
+  const { frame, panels, isMobile } = useSectionSidebarLayout({
+    open: true,
+    sections,
+    testIdPrefix: 'api-connection',
+    searchable: false,
+    navLabel: 'Connection sections',
+    sidebarWidth: '13rem',
+    value: tab,
+    onValueChange: setTab,
+  });
+
   return (
     <>
       <Dialog
@@ -348,10 +634,12 @@ function ConnectionEditor({
         }}
       >
         <DialogContent
-          className={cn(
-            DIALOG_MOBILE_FULL_CSS,
-            'flex flex-col overflow-hidden sm:h-auto sm:max-w-2xl',
-          )}
+          ref={dialogRef}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreLaunchFocus();
+          }}
+          className={cn(DIALOG_WIDE_CSS)}
           onPointerDownOutside={(e) => e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
           onKeyDown={(e) => {
@@ -369,7 +657,8 @@ function ConnectionEditor({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              Changes apply only when you select Save.
+              Save applies the connection settings. Key actions, tests, recovery
+              and event bindings take effect immediately.
             </DialogDescription>
           </DialogHeader>
 
@@ -419,169 +708,40 @@ function ConnectionEditor({
             <Skeleton className="h-48 w-full" />
           ) : (
             <Form {...form}>
-              <Tabs
-                value={tab}
-                onValueChange={setTab}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <FormTabsList
-                  className="shrink-0 sm:justify-start"
-                  testIdPrefix="api-connection"
-                  tabs={[
-                    {
-                      value: 'general',
-                      label: 'General',
-                      invalid: Boolean(
-                        errors.name ||
-                        errors.outbound_base_url ||
-                        errors.outbound_credential,
-                      ),
-                    },
-                    {
-                      value: 'inbound',
-                      label: 'Inbound key',
-                      invalid: Boolean(errors.operations),
-                    },
-                    {
-                      value: 'push',
-                      label: 'MMR push',
-                      invalid: Boolean(errors.push || errors.mmr_push_enabled),
-                    },
-                    {
-                      value: 'pull',
-                      label: 'MMR pull',
-                      invalid: Boolean(
-                        errors.pull ||
-                        errors.mmr_pull_enabled ||
-                        errors.interval_minutes,
-                      ),
-                    },
-                    {
-                      value: 'promotion',
-                      label: 'Promotion',
-                      invalid: Boolean(errors.promotion_push_enabled),
-                    },
-                    {
-                      value: 'dm_delivery',
-                      label: 'DM delivery',
-                      invalid: Boolean(errors.dm || errors.dm_delivery_enabled),
-                    },
-                    ...(creating
-                      ? []
-                      : [
-                          { value: 'runs', label: 'Runs' },
-                          { value: 'recovery', label: 'Recovery' },
-                        ]),
-                  ]}
-                />
-                <ScrollArea className="min-h-0 flex-1 pr-4 sm:max-h-[60vh] sm:flex-none">
-                  <div className="px-1 py-3">
-                    <TabsContent value="general">
-                      <ConnectionGeneralTab
-                        form={form}
-                        saved={latest}
-                        readOnly={readOnly}
-                        onArchive={
-                          creating ? undefined : () => setConfirm('archive')
-                        }
-                        archiving={archive.isPending}
-                      />
-                    </TabsContent>
-                    <TabsContent value="inbound">
-                      <ConnectionInboundTab
-                        form={form}
-                        saved={latest}
-                        dirty={formDirty || creating}
-                        readOnly={readOnly}
-                        access={access}
-                        keyOwners={keyOwners}
-                        pending={keyPending}
-                        onIssue={() =>
-                          latest?.legacy_multi_credential
-                            ? setConfirm('issue')
-                            : void runIssue(false)
-                        }
-                        onRotate={() => setConfirm('rotate')}
-                        onRevoke={() => setConfirm('revoke')}
-                      />
-                    </TabsContent>
-                    <TabsContent value="push">
-                      <ConnectionMmrPushTab
-                        form={form}
-                        saved={latest}
-                        dirty={formDirty || creating}
-                        readOnly={readOnly}
-                        orgId={orgId}
-                        access={access}
-                        onRunStarted={onRunStarted}
-                      />
-                    </TabsContent>
-                    <TabsContent value="pull">
-                      <ConnectionMmrPullTab
-                        form={form}
-                        saved={latest}
-                        dirty={formDirty || creating}
-                        readOnly={readOnly}
-                        orgId={orgId}
-                        access={access}
-                        memberCount={memberCount}
-                        onRunStarted={onRunStarted}
-                      />
-                    </TabsContent>
-                    <TabsContent
-                      value="promotion"
-                      forceMount
-                      className="data-[state=inactive]:hidden"
-                    >
-                      <ConnectionPromotionTab
-                        form={form}
-                        saved={latest}
-                        dirty={formDirty || creating}
-                        readOnly={readOnly}
-                        orgId={orgId}
-                        access={access}
-                        onRunStarted={onRunStarted}
-                        onBindingsDirtyChange={setBindingsDirty}
-                      />
-                    </TabsContent>
-                    <TabsContent value="dm_delivery">
-                      <ConnectionDmDeliveryTab
-                        form={form}
-                        saved={latest}
-                        dirty={formDirty || creating}
-                        readOnly={readOnly}
-                        orgId={orgId}
-                        access={access}
-                        onRunStarted={onRunStarted}
-                      />
-                    </TabsContent>
-                    {latest && (
-                      <>
-                        <TabsContent value="runs">
-                          <ConnectionRunsTab
-                            orgId={orgId}
-                            access={access}
-                            connectionId={latest.id}
-                            selectedRunId={runId}
-                            onSelectRun={setRunId}
-                          />
-                        </TabsContent>
-                        <TabsContent value="recovery">
-                          <ConnectionRecoveryPanel
-                            orgId={orgId}
-                            access={access}
-                            connection={latest}
-                            readOnly={readOnly}
-                          />
-                        </TabsContent>
-                      </>
-                    )}
-                  </div>
-                </ScrollArea>
-              </Tabs>
+              {frame(
+                <ScrollArea
+                  data-testid="api-connection-body"
+                  className={cn(
+                    'min-h-0 flex-1 overflow-hidden',
+                    isMobile ? '-mx-6' : '-mr-6',
+                  )}
+                  viewportProps={{
+                    className: isMobile ? 'px-7 py-1' : 'py-1 pl-1 pr-7',
+                  }}
+                >
+                  {panels}
+                </ScrollArea>,
+              )}
             </Form>
           )}
 
+          {summaryMessages.length > 0 && (
+            <div
+              id="api-connection-section-errors"
+              role="alert"
+              className="text-sm text-destructive"
+              data-testid="api-connection-section-errors"
+            >
+              <p className="font-medium">
+                {summaryLabel} has errors to fix before saving:
+              </p>
+              <ul className="list-disc pl-5">
+                {summaryMessages.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {serverError && (
             <p
               role="alert"
@@ -607,7 +767,7 @@ function ConnectionEditor({
             {!readOnly && (
               <PrimaryButton
                 type="button"
-                onClick={() => void save()}
+                onClick={submit}
                 disabled={saving || loading || (!formDirty && !creating)}
                 data-testid="api-connection-save"
               >
@@ -702,6 +862,8 @@ function ConnectionEditor({
         confirmLabel="Discard"
         variant="destructive"
         onConfirm={() => {
+          closingRef.current = true;
+          setBindingDraft(null);
           form.reset(
             base ? connectionFormValues(base) : connectionFormDefaults(),
           );

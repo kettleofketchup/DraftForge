@@ -20,6 +20,7 @@ from draft.models import (
 )
 from draft.models.history import CHECKPOINT_SCHEMA_VERSION
 from draft.round_writes import _owned_round_writes
+from draft.services.pool import capture_available_pool, pool_rating_context
 from telemetry.logging import get_logger
 from tournament.models import Team, Tournament
 from tournament.services.team_state_payload import owning_organization
@@ -168,6 +169,17 @@ def capture_draft_checkpoint(
             )
         if superseded_checkpoint_id is None:
             superseded_checkpoint_id = _superseded(run_id, kind, target, using)
+        available_pool = capture_available_pool(
+            tournament_id=draft.tournament_id,
+            using=using,
+            rounds=rounds,
+            teams=teams,
+            kind=kind,
+            choice_id=target.choice_id if target else None,
+            rating_context=pool_rating_context(
+                states, tournament_id=draft.tournament_id, using=using
+            ),
+        )
         checkpoint = DraftCheckpoint.objects.using(using).create(
             run_id=run_id,
             sequence=sequence + 1,
@@ -194,6 +206,7 @@ def capture_draft_checkpoint(
                     str(superseded_checkpoint_id) if superseded_checkpoint_id else None
                 ),
                 "transition": dict(transition or {}),
+                "available_pool": available_pool,
             },
         )
         Draft.objects.using(using).filter(pk=draft.pk).update(
@@ -223,6 +236,8 @@ def capture_draft_checkpoint(
         kind=kind,
         round_id=round_id,
         team_count=len(states),
+        pool_size=len(available_pool["players"]),
+        pool_basis=available_pool["basis"],
     )
     return checkpoint
 

@@ -1,4 +1,8 @@
 import type { TeamType } from '~/components/tournament/types';
+import type {
+  GameLineupSummary,
+  LiveTeamIds,
+} from '~/features/game-lineups/schemas';
 
 // Bracket section types
 export type BracketSectionType =
@@ -46,6 +50,8 @@ export interface BracketMatch {
   loserNextMatchSlot?: 'radiant' | 'dire';
   swissRecordWins?: number; // Swiss format - wins entering match
   swissRecordLosses?: number; // Swiss format - losses entering match
+  lineup?: GameLineupSummary; // Recorded pair; display only
+  liveTeamIds?: LiveTeamIds;
 }
 
 // Full bracket state

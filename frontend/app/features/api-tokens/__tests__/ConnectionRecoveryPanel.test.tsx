@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Form } from '~/components/ui/form';
@@ -25,7 +25,10 @@ import {
   type PromotionOutbox,
   type PromotionStream,
 } from '..';
-import { ConnectionPromotionTab } from '../ConnectionPromotionTab';
+import {
+  ConnectionPromotionTab,
+  type BindingDraft,
+} from '../ConnectionPromotionTab';
 import {
   ConnectionRecoveryPanel,
   PROMOTION_OPERATOR_DOCS,
@@ -490,6 +493,7 @@ function stream(overrides: Partial<PromotionStream>): PromotionStream {
 }
 
 function PromotionHarness({ saved }: { saved: ApiConnection }) {
+  const [bindingDraft, setBindingDraft] = useState<BindingDraft | null>(null);
   const form = useForm<ConnectionForm>({
     resolver: zodResolver(ConnectionFormSchema(saved)),
     defaultValues: connectionFormValues(saved),
@@ -503,6 +507,8 @@ function PromotionHarness({ saved }: { saved: ApiConnection }) {
         readOnly={false}
         orgId={ORG}
         access={access}
+        bindingDraft={bindingDraft}
+        onBindingDraftChange={setBindingDraft}
       />
     </Form>
   );

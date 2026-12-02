@@ -17,7 +17,14 @@ from draft.services.team_timeout import skip_turn
 from draft.tests.team_fixtures import TimedDraftFixture, dumps
 from draft.tests.ws_helpers import read_until_type
 
-FORBIDDEN_KEYS: set[str] = {"reason", "actor_id", "details", "via", "team_states"}
+FORBIDDEN_KEYS: set[str] = {
+    "reason",
+    "actor_id",
+    "details",
+    "via",
+    "team_states",
+    "available_pool",
+}
 
 
 class GroupRecordingLayer:
@@ -80,6 +87,9 @@ class HistoryBroadcastTests(TransactionTestCase):
         self.assertEqual(first["committed_checkpoint_id"], str(picked.pk))
         self.assertEqual(first["history_availability"], "captured")
         self.assertFalse(keys_of(state) & FORBIDDEN_KEYS)
+        self.assertIsNotNone(picked.available_pool)
+        for _, message in self.layer.sent:
+            self.assertFalse(keys_of(message) & FORBIDDEN_KEYS)
 
     def test_undo_broadcast_advances_sequence_and_clears_pointer(self) -> None:
         rnd = self.fx.round(1)
@@ -94,6 +104,9 @@ class HistoryBroadcastTests(TransactionTestCase):
         first = next(r for r in state["draft_rounds"] if r["pk"] == rnd.pk)
         self.assertIsNone(first["committed_checkpoint_id"])
         self.assertEqual(first["history_availability"], "not_picked")
+        self.assertIsNotNone(undone.available_pool)
+        for _, message in self.layer.sent:
+            self.assertFalse(keys_of(message) & FORBIDDEN_KEYS)
 
     def test_timeout_skip_broadcast_reports_new_sequence(self) -> None:
         timed = TimedDraftFixture(prefix="hwsskip")
@@ -109,6 +122,8 @@ class HistoryBroadcastTests(TransactionTestCase):
         self.assertEqual(
             self.states()[-1]["history"]["latest_sequence"], skipped.sequence
         )
+        for _, message in self.layer.sent:
+            self.assertFalse(keys_of(message) & FORBIDDEN_KEYS)
 
     def test_rolled_back_pick_sends_nothing(self) -> None:
         before = len(run_checkpoints(self.fx.draft.pk))
@@ -176,3 +191,5 @@ class HistoryReconnectTests(TransactionTestCase):
         )
         rounds = {r["pick_number"]: r for r in frame["draft_state"]["draft_rounds"]}
         self.assertEqual(rounds[1]["committed_checkpoint_id"], str(picked.pk))
+        self.assertIsNotNone(picked.available_pool)
+        self.assertFalse(keys_of(frame) & FORBIDDEN_KEYS)

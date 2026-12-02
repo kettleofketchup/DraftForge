@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('discordbot', '0022_discord_server_management'),
+        ('discordbot', '0023_category_private_child_approval'),
     ]
 
     operations = [

@@ -142,8 +142,8 @@ working unchanged for every org that has not been adopted.
 
 ### DM delivery upgrade
 
-Apply `org.0045_dm_ledger_delivery` and
-`discordbot.0023_dm_outcome_journal` with the normal backend migrations before
+Apply `org.0046_dm_ledger_delivery` and
+`discordbot.0024_dm_outcome_journal` with the normal backend migrations before
 running the updated backend and workers. Existing connections remain off for this
 direction; there is no migration-time replay or historical backfill. Unlock the
 organization's **DM ledger delivery** (`dm_delivery`) feature as a superuser, then
