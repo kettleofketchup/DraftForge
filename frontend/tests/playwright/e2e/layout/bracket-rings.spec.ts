@@ -248,6 +248,67 @@ test.describe('bracket ring audit (@cicd)', () => {
   });
 
   for (const vp of VIEWPORTS) {
+    test(`unknown lineup header stays inside the node at ${vp}`, async ({
+      page,
+    }) => {
+      await page.route(
+        `**/api/bracket/tournaments/${tournamentPk}/`,
+        async (route) => {
+          const response = await route.fetch();
+          const body = (await response.json()) as { matches: BracketGame[] };
+          await route.fulfill({
+            response,
+            json: {
+              ...body,
+              matches: body.matches.map((game) =>
+                game.pk === finals.pk
+                  ? {
+                      ...game,
+                      status: 'pending',
+                      lineup: {
+                        status: 'unknown_pre_rollout',
+                        version: 0,
+                        available: false,
+                        active_revision_id: null,
+                        kind: null,
+                        recorded_at: null,
+                        radiant: null,
+                        dire: null,
+                        winner_side: null,
+                      },
+                    }
+                  : game,
+              ),
+            },
+          });
+        },
+      );
+      await openBracket(page, vp);
+      const match = node(page, finals.pk);
+      await expect(match.getByTestId('match-current-teams')).toBeVisible();
+      const header = match.locator('header');
+      const status = header.locator('[data-slot="badge"]').last();
+      await expect(status).toHaveText('Upcoming');
+      const bounds = await match.boundingBox();
+      expect(bounds).not.toBeNull();
+      const parts = header.locator(
+        '[data-slot="base-node-title"], [data-slot="badge"]',
+      );
+      await expect(parts).toHaveCount(3);
+      for (const part of await parts.all()) {
+        const box = await part.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(bounds!.x - 0.5);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(
+          bounds!.x + bounds!.width + 0.5,
+        );
+        expect(box!.y).toBeGreaterThanOrEqual(bounds!.y - 0.5);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(
+          bounds!.y + bounds!.height + 0.5,
+        );
+      }
+    });
+
     test(`bracket canvas with a selected node at ${vp}`, async ({ page }) => {
       test.setTimeout(90_000);
       await openBracket(page, vp);
