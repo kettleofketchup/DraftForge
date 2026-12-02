@@ -1,6 +1,7 @@
 """Cancelling and tearing down events and series, and the DiscordEvent row they own."""
 
 from django.db import transaction
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -16,6 +17,7 @@ from events.signups.reread import _reread_signup
 from events.tasks import delete_discord_scheduled_event
 from org.permissions import has_org_admin_access
 from org.standing import api as standing
+from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)
@@ -69,6 +71,7 @@ def cancel_event(event: Event, *, actor: CustomUser | None, reason: str = "") ->
     event.transition_state(EventState.CANCELLED)
     event.refresh_from_db(from_queryset=Event.objects.nocache().all())
     standing.on_event_closed(event, cancelled=True, source="cancel", actor=actor)
+    survey_hooks.closed(event.pk, "cancelled", timezone.now())
     for signup, before in signups:
         _reread_signup(signup)
         _record_leaf(
@@ -141,6 +144,7 @@ def teardown_event(
             if actor is None or not has_org_admin_access(actor, event.organization):
                 raise SignupRecordsPermissionError(event.pk)
         standing.on_event_deleted(event, actor=actor)
+        survey_hooks.closed(event.pk, "deleted", timezone.now())
         invalidate_after_commit(event)
         if event.tournament:
             tournament = event.tournament

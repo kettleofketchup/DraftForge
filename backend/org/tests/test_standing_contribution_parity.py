@@ -62,11 +62,13 @@ from user.models import ProfileClaimRequest
 # teams before moving their memberships. A merge first moves the dropped
 # account's draft rounds inside its own savepoint: one round lookup replaces the
 # claim's round UPDATE and the Discord merge's two reverse round reads.
-CLOSE_ADMIN_COMPLETE_QUERIES = 46
-CLOSE_AUTO_CANCEL_QUERIES = 42
-CLOSE_ADMIN_CANCEL_QUERIES = 12
-CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 12
-REOPEN_QUERIES = 14
+# Empty-survey hooks add one EXISTS per close/reopen, and two on completion
+# (enrolled-only finalization plus configured-template/enrolled-instance check).
+CLOSE_ADMIN_COMPLETE_QUERIES = 48
+CLOSE_AUTO_CANCEL_QUERIES = 43
+CLOSE_ADMIN_CANCEL_QUERIES = 13
+CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
+REOPEN_QUERIES = 15
 PATCH_NAME_QUERIES = 21
 PATCH_UNRELATED_QUERIES = 15
 STAFF_PUT_QUERIES = 41
@@ -173,13 +175,27 @@ class _ParityBase(TestCase):
         with CaptureQueriesContext(connection) as ctx:
             result = fn()
         self.queries = ctx.captured_queries
+        self.assertEqual(
+            [
+                query["sql"]
+                for query in self.queries
+                if query["sql"].startswith(("INSERT", "UPDATE", "DELETE"))
+                and '"surveys_' in query["sql"]
+            ],
+            [],
+            "Events without configured surveys must not write survey state",
+        )
         # The displayed event fields and event state transitions each mark the
         # live reminders dirty once. Keep the original budget for all other SQL.
         live_update = f'UPDATE "{LiveDiscordMessage._meta.db_table}"'
         self.assertEqual(
             sum(q["sql"].startswith(live_update) for q in self.queries), live_updates
         )
-        self.assertEqual(len(self.queries), expected + live_updates)
+        self.assertEqual(
+            len(self.queries),
+            expected + live_updates,
+            "\n".join(query["sql"] for query in self.queries),
+        )
         return result
 
     def assertDetails(self, action: str, expected: dict[str, Any]) -> None:
