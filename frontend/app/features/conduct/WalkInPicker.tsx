@@ -83,7 +83,6 @@ export function WalkInPicker({
           ariaLabel="Search org members"
           emptyMessage="No other org members match."
           errorMessage={extractApiError(search.error) ?? 'Search failed'}
-          className="rounded-md border"
           listClassName="max-h-72"
           testIds={{
             input: 'attendance-walkin-search',

@@ -7,6 +7,7 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { useDraftDisplayContext } from '~/features/draft-history/context';
 import {
   HistoricalFallback,
+  PickOrderName,
   PinnedPickOrder,
 } from '~/features/draft-history/PinnedDraftViews';
 import type { UserType } from '~/index';
@@ -195,7 +196,7 @@ const LivePickOrderSection = memo(() => {
                 className={cn(
                   'flex flex-row md:flex-col items-center p-1 md:p-1.5 rounded-lg cursor-pointer transition-all',
                   'gap-1.5 md:gap-0',
-                  'md:min-w-[70px]',
+                  'min-w-0 md:min-w-[96px] md:max-w-[160px]',
                   pick.isCurrent
                     ? 'bg-current-pick/15 border-2 border-current-pick'
                     : 'bg-muted/30 border border-muted hover:bg-muted/50',
@@ -228,12 +229,14 @@ const LivePickOrderSection = memo(() => {
                   <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-muted shrink-0" />
                 )}
 
-                <div className="flex flex-row md:flex-col items-center md:items-center gap-1 md:gap-0">
-                  <span className="text-[10px] md:text-[10px] font-medium truncate max-w-[60px] md:max-w-[65px] md:mt-0.5 md:text-center">
-                    {pick.team.captain
-                      ? DisplayName(pick.team.captain)
-                      : 'No Captain'}
-                  </span>
+                <div className="flex min-w-0 flex-row md:flex-col items-center md:items-center gap-1 md:gap-0">
+                  <PickOrderName
+                    name={
+                      pick.team.captain
+                        ? DisplayName(pick.team.captain)
+                        : 'No Captain'
+                    }
+                  />
                   <span className="text-xs md:text-sm font-medium text-muted-foreground">
                     {getTeamMmr(pick.team).toLocaleString()} ·{' '}
                     {(pick.team.members?.length || 1) - 1}/4
@@ -266,7 +269,7 @@ const LivePickOrderSection = memo(() => {
               className={cn(
                 'flex flex-row md:flex-col items-center p-1 md:p-1.5 rounded-lg cursor-pointer transition-all',
                 'gap-1.5 md:gap-0',
-                'md:min-w-[70px]',
+                'min-w-0 md:min-w-[96px] md:max-w-[160px]',
                 captain.isMaxed
                   ? 'bg-muted/20 border border-muted/50 opacity-50 grayscale'
                   : captain.isCurrent
@@ -310,12 +313,14 @@ const LivePickOrderSection = memo(() => {
                 <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-muted shrink-0" />
               )}
 
-              <div className="flex flex-row md:flex-col items-center md:items-center gap-1 md:gap-0">
-                <span className="text-[10px] md:text-[10px] font-medium truncate max-w-[60px] md:max-w-[65px] md:mt-0.5 md:text-center">
-                  {captain.team.captain
-                    ? DisplayName(captain.team.captain)
-                    : 'No Captain'}
-                </span>
+              <div className="flex min-w-0 flex-row md:flex-col items-center md:items-center gap-1 md:gap-0">
+                <PickOrderName
+                  name={
+                    captain.team.captain
+                      ? DisplayName(captain.team.captain)
+                      : 'No Captain'
+                  }
+                />
                 <span className="text-xs md:text-sm font-medium text-muted-foreground">
                   {captain.totalMmr.toLocaleString()} ·{' '}
                   {(captain.team.members?.length || 1) - 1}/4
