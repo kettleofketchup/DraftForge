@@ -47,6 +47,7 @@ export function ConnectionMmrPushTab({
   const reason = testBlockedReason(saved, dirty);
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-push-tab">
+      <h3 className="text-base font-semibold">MMR push</h3>
       <DirectionSwitch
         form={form}
         name="mmr_push_enabled"

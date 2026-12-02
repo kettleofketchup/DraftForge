@@ -1,4 +1,8 @@
 import { useMemo } from 'react';
+import {
+  displayCaptain,
+  displayMembers,
+} from '~/components/herodraft/pinnedTeam';
 import type {
   DraftTeam,
   HeroDraft,
@@ -144,19 +148,24 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
     return { completed, total };
   }, [draft.rounds, teamB?.id]);
 
-  const teamAMembers = useMemo(() => {
-    if (!teamA?.members) return [];
-    return teamA.members
-      .filter((m) => m.pk !== teamA.captain?.pk)
-      .slice(0, memberDisplayLimit);
-  }, [teamA?.members, teamA?.captain?.pk, memberDisplayLimit]);
+  const teamACaptain = displayCaptain(teamA);
+  const teamBCaptain = displayCaptain(teamB);
 
-  const teamBMembers = useMemo(() => {
-    if (!teamB?.members) return [];
-    return teamB.members
-      .filter((m) => m.pk !== teamB.captain?.pk)
-      .slice(0, memberDisplayLimit);
-  }, [teamB?.members, teamB?.captain?.pk, memberDisplayLimit]);
+  const teamAMembers = useMemo(
+    () =>
+      displayMembers(teamA)
+        .filter((m) => m.pk !== teamACaptain?.pk)
+        .slice(0, memberDisplayLimit),
+    [teamA, teamACaptain?.pk, memberDisplayLimit],
+  );
+
+  const teamBMembers = useMemo(
+    () =>
+      displayMembers(teamB)
+        .filter((m) => m.pk !== teamBCaptain?.pk)
+        .slice(0, memberDisplayLimit),
+    [teamB, teamBCaptain?.pk, memberDisplayLimit],
+  );
 
   const renderPlayer = (
     player: NonNullable<DraftTeam['captain']>,
@@ -220,8 +229,8 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
         >
           {/* Captain - hidden below md */}
           <div className="hidden md:block">
-            {teamA?.captain &&
-              renderPlayer(teamA.captain, true, 'herodraft-team-a-captain')}
+            {teamACaptain &&
+              renderPlayer(teamACaptain, true, 'herodraft-team-a-captain')}
           </div>
           {/* Team members - hidden on small screens */}
           <div className="hidden lg:flex items-center gap-0.5 sm:gap-1">
@@ -317,8 +326,8 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
           </div>
           {/* Captain - hidden below md */}
           <div className="hidden md:block">
-            {teamB?.captain &&
-              renderPlayer(teamB.captain, true, 'herodraft-team-b-captain')}
+            {teamBCaptain &&
+              renderPlayer(teamBCaptain, true, 'herodraft-team-b-captain')}
           </div>
         </div>
       </div>

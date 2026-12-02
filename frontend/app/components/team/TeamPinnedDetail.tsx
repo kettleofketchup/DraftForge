@@ -1,9 +1,7 @@
-import { format } from 'date-fns';
-import { History, Trophy, Users } from 'lucide-react';
+import { Trophy, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import { RosterStatusBadge } from '~/components/team/manage/RosterStatusBadge';
 import type { TeamType } from '~/components/tournament/types';
-import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { InfoDialog } from '~/components/ui/dialogs';
 import {
@@ -16,35 +14,16 @@ import {
 } from '~/components/ui/table';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { useTeamState } from '~/features/team-states/queries';
+import { RecordedStateLabel } from '~/features/team-states/RecordedStateLabel';
 import type { PinnedTeamReference } from '~/features/team-states/schemas';
 import {
   formatRating,
   personLabel,
   pinnedTeamName,
   toDisplayTeam,
-  type PinnedDisplayTeam,
   type PinnedPerson,
 } from '~/features/team-states/view';
 import { useUserStore } from '~/store/userStore';
-
-export function recordedAtLabel(recordedAt: string): string {
-  return `Recorded ${format(new Date(recordedAt), 'PPp')}`;
-}
-
-export function RecordedStateLabel({ team }: { team: PinnedDisplayTeam }) {
-  return (
-    <div
-      className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-      data-testid="pinned-state-label"
-    >
-      <Badge variant="outline">
-        <History aria-hidden />
-        Historical · Revision {team.revision}
-      </Badge>
-      <time dateTime={team.recordedAt}>{recordedAtLabel(team.recordedAt)}</time>
-    </div>
-  );
-}
 
 function PersonCell({ person }: { person: PinnedPerson }) {
   const label = personLabel(person);
