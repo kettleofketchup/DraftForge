@@ -5,6 +5,7 @@ from django.db.models import Q
 
 from app.models import CustomUser
 from league.models import League
+from org.discord_sync.access import not_departed_q
 from org.models import Organization
 from org.permissions import has_org_staff_access
 from tournament.models import Tournament
@@ -29,6 +30,7 @@ def _recorded_league_staff(user: CustomUser, scope: RecordedScope) -> bool:
         League.objects.nocache()
         .filter(pk=scope.league_id, organization_id=scope.organization_id)
         .filter(Q(admins__pk=user.pk) | Q(staff__pk=user.pk))
+        .filter(not_departed_q(user.pk, "organization_id"))
         .exists()
     )
 
