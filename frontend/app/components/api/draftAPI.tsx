@@ -4,6 +4,11 @@
  * API functions for draft and draft round operations.
  */
 
+import {
+  parseLiveDraftHistory,
+  parseLiveRoundHistory,
+  parseTournamentDraftHistory,
+} from '~/features/draft-history/api';
 import type { DraftRoundType, DraftType, TournamentType } from '~/index';
 import axios from './axios';
 import type {
@@ -20,7 +25,7 @@ import type {
 // Draft CRUD
 export async function fetchDraft(pk: number): Promise<DraftType> {
   const response = await axios.get<DraftType>(`/drafts/${pk}/`);
-  return response.data;
+  return parseLiveDraftHistory(response.data);
 }
 
 export async function updateDraft(
@@ -28,7 +33,7 @@ export async function updateDraft(
   data: Partial<DraftType>,
 ): Promise<DraftType> {
   const response = await axios.patch<DraftType>(`/drafts/${pk}/`, data);
-  return response.data;
+  return parseLiveDraftHistory(response.data);
 }
 
 export async function createDraft(
@@ -36,7 +41,7 @@ export async function createDraft(
   data: Partial<DraftType>,
 ): Promise<DraftType> {
   const response = await axios.post<DraftType>(`/drafts/${pk}/`, data);
-  return response.data;
+  return parseLiveDraftHistory(response.data);
 }
 
 export async function deleteDraft(pk: number): Promise<void> {
@@ -46,7 +51,7 @@ export async function deleteDraft(pk: number): Promise<void> {
 // DraftRound CRUD
 export async function fetchDraftRound(pk: number): Promise<DraftRoundType> {
   const response = await axios.get<DraftRoundType>(`/draftrounds/${pk}/`);
-  return response.data;
+  return parseLiveRoundHistory(response.data);
 }
 
 export async function updateDraftRound(
@@ -57,7 +62,7 @@ export async function updateDraftRound(
     `/draftrounds/${pk}/`,
     data,
   );
-  return response.data;
+  return parseLiveRoundHistory(response.data);
 }
 
 export async function createDraftRound(
@@ -68,7 +73,7 @@ export async function createDraftRound(
     `/draftrounds/register`,
     data,
   );
-  return response.data;
+  return parseLiveRoundHistory(response.data);
 }
 
 export async function deleteDraftRound(pk: number): Promise<void> {
@@ -83,7 +88,7 @@ export async function createTeamFromCaptain(
     `/tournaments/create-team-from-captain`,
     data,
   );
-  return response.data as TournamentType;
+  return parseTournamentDraftHistory(response.data as TournamentType);
 }
 
 export type InitDraftRoundsResponse = TournamentType & {
@@ -94,26 +99,26 @@ export async function initDraftRounds(
   data: InitDraftRoundsAPI,
 ): Promise<InitDraftRoundsResponse> {
   const response = await axios.post(`/tournaments/init-draft`, data);
-  return response.data as InitDraftRoundsResponse;
+  return parseTournamentDraftHistory(response.data as InitDraftRoundsResponse);
 }
 
 export async function DraftRebuild(
   data: RebuildDraftRoundsAPI,
 ): Promise<TournamentType> {
   const response = await axios.post(`/tournaments/draft-rebuild`, data);
-  return response.data as TournamentType;
+  return parseTournamentDraftHistory(response.data as TournamentType);
 }
 
 export async function PickPlayerForRound(
   data: PickPlayerForRoundAPI,
 ): Promise<TournamentType> {
   const response = await axios.post(`/tournaments/pick_player`, data);
-  return response.data as TournamentType;
+  return parseTournamentDraftHistory(response.data as TournamentType);
 }
 
 export async function undoLastPick(data: UndoPickAPI): Promise<TournamentType> {
   const response = await axios.post(`/tournaments/undo-pick`, data);
-  return response.data as TournamentType;
+  return parseTournamentDraftHistory(response.data as TournamentType);
 }
 
 export async function getDraftStyleMMRs(
@@ -132,17 +137,17 @@ export async function setDraftReady(
     `/draft/${draftPk}/ready/`,
     { ready },
   );
-  return response.data;
+  return parseTournamentDraftHistory(response.data);
 }
 
 export async function startTeamDraft(draftPk: number): Promise<TournamentType> {
   const response = await axios.post<TournamentType>(`/draft/${draftPk}/start/`);
-  return response.data;
+  return parseTournamentDraftHistory(response.data);
 }
 
 export async function pauseTeamDraft(draftPk: number): Promise<TournamentType> {
   const response = await axios.post<TournamentType>(`/draft/${draftPk}/pause/`);
-  return response.data;
+  return parseTournamentDraftHistory(response.data);
 }
 
 export async function resumeTeamDraft(
@@ -151,5 +156,5 @@ export async function resumeTeamDraft(
   const response = await axios.post<TournamentType>(
     `/draft/${draftPk}/resume/`,
   );
-  return response.data;
+  return parseTournamentDraftHistory(response.data);
 }

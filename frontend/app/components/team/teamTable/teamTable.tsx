@@ -15,6 +15,13 @@ import { RolePositions } from '~/components/user/positions';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { UserStrip } from '~/components/user/UserStrip';
+import {
+  formatRating,
+  personLabel,
+  type PinnedDisplayTeam,
+  type PinnedPerson,
+} from '~/features/team-states/view';
+import { cn } from '~/lib/utils';
 
 interface TeamTableProps {
   team?: TeamType;
@@ -24,42 +31,50 @@ interface TeamTableProps {
   useStrips?: boolean;
   /** Optional organization ID for scoped MMR display */
   organizationId?: number;
+  /** Recorded team state; takes precedence over `team` and renders frozen ratings. */
+  pinned?: PinnedDisplayTeam;
 }
 
-// Custom comparison function for memo that properly detects team member changes
-const teamTablePropsAreEqual = (
+const sameLiveTeam = (prev: TeamType, next: TeamType): boolean => {
+  if (prev.pk !== next.pk) return false;
+  if (prev.name !== next.name) return false;
+  if (prev.captain?.pk !== next.captain?.pk) return false;
+  if (prev.deputy_captain?.pk !== next.deputy_captain?.pk) return false;
+  const prevMembers = prev.members || [];
+  const nextMembers = next.members || [];
+  if (prevMembers.length !== nextMembers.length) return false;
+  for (let i = 0; i < prevMembers.length; i++) {
+    const a = prevMembers[i];
+    const b = nextMembers[i];
+    if (a !== b && (a?.pk !== b?.pk || a?.mmr !== b?.mmr)) return false;
+  }
+  return true;
+};
+
+export const teamTablePropsAreEqual = (
   prevProps: TeamTableProps,
   nextProps: TeamTableProps,
 ): boolean => {
-  // If compact, useStrips, or organizationId changed, re-render
   if (prevProps.compact !== nextProps.compact) return false;
   if (prevProps.useStrips !== nextProps.useStrips) return false;
   if (prevProps.organizationId !== nextProps.organizationId) return false;
 
-  // If team reference is the same, no need to re-render
-  if (prevProps.team === nextProps.team) return true;
-
-  // If one is undefined and other is not, re-render
-  if (!prevProps.team || !nextProps.team) return false;
-
-  // Check if team pk changed
-  if (prevProps.team.pk !== nextProps.team.pk) return false;
-
-  // Check if members array length changed
-  const prevMembers = prevProps.team.members || [];
-  const nextMembers = nextProps.team.members || [];
-  if (prevMembers.length !== nextMembers.length) return false;
-
-  // Check if member pks are the same (order matters for team display)
-  for (let i = 0; i < prevMembers.length; i++) {
-    if (prevMembers[i]?.pk !== nextMembers[i]?.pk) return false;
+  const prevPinned = prevProps.pinned;
+  const nextPinned = nextProps.pinned;
+  if (prevPinned || nextPinned) {
+    return (
+      prevPinned?.stateId === nextPinned?.stateId &&
+      prevPinned?.source === nextPinned?.source
+    );
   }
 
-  return true;
+  if (prevProps.team === nextProps.team) return true;
+  if (!prevProps.team || !nextProps.team) return false;
+  return sameLiveTeam(prevProps.team, nextProps.team);
 };
 
 export const TeamTable: React.FC<TeamTableProps> = memo(
-  ({ team, compact = false, useStrips = false, organizationId }) => {
+  ({ team, compact = false, useStrips = false, organizationId, pinned }) => {
     // Memoize sorted members to avoid mutation and recalculation
     const members = useMemo(() => {
       if (!team?.members || team.members.length === 0) return [];
@@ -79,6 +94,17 @@ export const TeamTable: React.FC<TeamTableProps> = memo(
         return 0;
       });
     }, [team?.members]);
+
+    if (pinned) {
+      return (
+        <PinnedTeamTable
+          team={pinned}
+          compact={compact}
+          useStrips={useStrips}
+          organizationId={organizationId}
+        />
+      );
+    }
 
     // Early return if team is undefined or has no members
     if (!team || members.length === 0) {
@@ -155,3 +181,106 @@ export const TeamTable: React.FC<TeamTableProps> = memo(
   },
   teamTablePropsAreEqual,
 );
+
+function PinnedName({ person }: { person: PinnedPerson }) {
+  const full = personLabel(person);
+  const body = (
+    <div className="flex min-w-0 items-center gap-2">
+      <UserAvatar
+        user={person.available ? person.user : undefined}
+        fallbackName={full}
+        size="md"
+      />
+      <span className="min-w-0 break-words">{full}</span>
+    </div>
+  );
+  return person.available ? (
+    <PlayerPopover player={person.user as UserType}>{body}</PlayerPopover>
+  ) : (
+    body
+  );
+}
+
+function PinnedTeamTable({
+  team,
+  compact,
+  useStrips,
+  organizationId,
+}: {
+  team: PinnedDisplayTeam;
+  compact: boolean;
+  useStrips: boolean;
+  organizationId?: number;
+}) {
+  if (team.roster.length === 0) {
+    return (
+      <div className="p-4 text-center text-muted-foreground">
+        <p>No team members recorded</p>
+      </div>
+    );
+  }
+  if (useStrips) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-1.5">
+        {team.roster.map((person) =>
+          person.available ? (
+            <UserStrip
+              key={`PinnedStrip-${person.pk}`}
+              user={person.user as UserType}
+              organizationId={organizationId}
+              pinnedRating={person.rating}
+              showPositions={false}
+              data-testid={`team-member-${person.pk}`}
+            />
+          ) : (
+            <div
+              key={`PinnedStrip-${person.pk}`}
+              className="flex items-center gap-2 rounded-lg border border-border/50 bg-muted/25 p-2"
+              data-testid={`team-member-${person.pk}`}
+            >
+              <UserAvatar fallbackName={personLabel(person)} size="lg" />
+              <span className="text-sm font-medium text-muted-foreground">
+                {personLabel(person)}
+              </span>
+              <span className="flex-1" />
+              <span
+                className="font-mono text-xs"
+                data-testid="user-strip-org-mmr"
+              >
+                {formatRating(person.rating)}
+              </span>
+            </div>
+          ),
+        )}
+      </div>
+    );
+  }
+  return (
+    <Table className="table-fixed">
+      <TableCaption>Recorded team members</TableCaption>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Member</TableHead>
+          <TableHead className={cn('text-right', compact ? 'w-20' : 'w-28')}>
+            {compact ? 'MMR' : 'Recorded MMR'}
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {team.roster.map((person) => (
+          <TableRow
+            key={`PinnedTableRow-${person.pk}`}
+            data-testid={`pinned-table-row-${person.pk}`}
+          >
+            <TableCell className="whitespace-normal">
+              <PinnedName person={person} />
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {formatRating(person.rating)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

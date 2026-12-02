@@ -482,7 +482,7 @@ describe('TeamManageDialog history tab', () => {
     });
   });
 
-  it('keeps the history scroller inside the full-screen dialog column', async () => {
+  it('fits the history table inside the full-screen dialog column', async () => {
     routeGets(axiosMock, { team: managedTeam, history: historyPage });
     renderDialog();
     const dialog = screen.getByTestId('team-manage-dialog');
@@ -499,9 +499,10 @@ describe('TeamManageDialog history tab', () => {
     expect(within(dialog).getByRole('tablist').parentElement).toHaveClass(
       'min-w-0',
     );
-    const scroll = within(dialog).getByTestId('team-history-scroll');
-    expect(scroll).toHaveAttribute('role', 'region');
-    expect(scroll).toHaveAttribute('aria-label', 'Team history');
+    expect(within(dialog).queryByTestId('team-history-scroll')).toBeNull();
+    expect(within(dialog).getByTestId('team-history-table')).toHaveClass(
+      'table-fixed',
+    );
   });
 
   it('requests the next server page from the pager', async () => {

@@ -1,0 +1,1 @@
+- On phones, settings dialogs show one section bar that opens the section list as a side drawer, replacing the grid of section buttons above the form.
