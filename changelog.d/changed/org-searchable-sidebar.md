@@ -1,0 +1,2 @@
+- Organization sections now use a full-height searchable left page sidebar on desktop and a phone drawer, while keeping section links, permissions, and settings behavior unchanged. Site admins manage locked features from a dedicated Site administration section instead of the page footer.
+- Settings dialog fields start directly beside the category sidebar and use more of the available width instead of centering in a wide empty panel.
