@@ -35,6 +35,7 @@ from discordbot.delivery_types import (
     FailureCategory,
     FailurePhase,
 )
+from surveys.internal_schemas import SurveyClaimBinding
 
 DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
 
@@ -341,6 +342,7 @@ DMKindValue = Literal[
     "signup_confirmation",
     "leadership_review",
     "test_notification",
+    "post_event_survey",
 ]
 DMStatusValue = Literal[
     "pending",
@@ -371,10 +373,13 @@ class DMClaimBody(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     has_components: bool = False
     initial_status: DMStatusValue | None = None
+    survey_claim: SurveyClaimBinding | None = None
     model_config = {"extra": "ignore"}
 
     @model_validator(mode="after")
     def _subject_pair(self) -> DMClaimBody:
+        if (self.kind == "post_event_survey") != (self.survey_claim is not None):
+            raise ValueError("survey_claim_kind_mismatch")
         if (self.subject_type is None) != (self.subject_id is None):
             raise ValueError("subject_type and subject_id go together")
         return self
