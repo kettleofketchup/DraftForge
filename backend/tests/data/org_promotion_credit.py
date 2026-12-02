@@ -14,7 +14,7 @@ CREDIT_GUILD_ID: Final = "950000000000000001"
 CREDIT_EVENT_NAME: Final = "Org Promotion Credit Event"
 CREDIT_ROLE_USERS: Final[dict[str, TestUser]] = {
     role: TestUser(
-        pk=9500 + index,
+        pk=9600 + index,
         username=f"credit_{role}",
         nickname=f"Credit {role.title()}",
         discord_id=str(950_000_000_000_001_000 + index),

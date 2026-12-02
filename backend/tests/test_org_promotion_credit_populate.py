@@ -13,12 +13,13 @@ from org.models import (
     OrgUser,
 )
 from org.models_promotion_policy import PromotionCreditPolicy
-from tests.data.org_promotion_credit import CREDIT_ORG
+from tests.data.org_promotion_credit import CREDIT_ORG, CREDIT_ROLE_USERS
 from tests.populate.org_promotion_credit import (
     org_promotion_credit_state,
     populate_org_promotion_credit_data,
     reset_org_promotion_credit_data,
 )
+from tests.populate.team_history import DEPARTED_PKS, populate_team_history_data
 from tests.test_org_promotion_credit import reset_org_promotion_credit
 
 
@@ -101,6 +102,21 @@ class OrgPromotionCreditFixtureTests(TestCase):
                 ContributionEntry.objects.filter(organization=control).exists()
             )
             network.assert_not_called()
+
+    def test_users_survive_team_history_populate(self) -> None:
+        credit_pks = {user.pk for user in CREDIT_ROLE_USERS.values()}
+        self.assertFalse(credit_pks & set(DEPARTED_PKS))
+        with patch("discordbot.services.discord_members.requests.get"):
+            populate_org_promotion_credit_data()
+            populate_team_history_data(force=True)
+            populate_team_history_data(force=True)
+        for role, user in CREDIT_ROLE_USERS.items():
+            stored = CustomUser.objects.get(pk=user.pk)
+            self.assertEqual(stored.username, user.username)
+            member = OrgUser.objects.filter(
+                organization_id=CREDIT_ORG.pk, user_id=user.pk
+            ).exists()
+            self.assertEqual(member, role != "outsider", role)
 
     @override_settings(TEST=False)
     def test_reset_is_unavailable_outside_test_mode(self) -> None:
