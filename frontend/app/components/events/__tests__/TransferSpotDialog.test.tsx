@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchUserResult } from '~/components/api/api';
 import type { SpotTransferResponse } from '~/components/api/eventsAPI';
 import type { OverrideRequired } from '~/components/api/overridesAPI';
+import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useSignupActionMutations } from '~/hooks/useEvent';
 
@@ -181,7 +182,9 @@ function setup(props: HarnessProps) {
     <MemoryRouter>
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <Harness {...props} />
+          <SharedPopoverProvider>
+            <Harness {...props} />
+          </SharedPopoverProvider>
         </TooltipProvider>
       </QueryClientProvider>
     </MemoryRouter>,

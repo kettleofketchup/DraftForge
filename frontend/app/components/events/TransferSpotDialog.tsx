@@ -26,7 +26,7 @@ import {
 import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserPicker } from '~/components/user/search';
-import { UserAvatar } from '~/components/user/UserAvatar';
+import { UserStrip } from '~/components/user/UserStrip';
 import type { useSignupActionMutations } from '~/hooks/useEvent';
 import { useUserSearch } from '~/hooks/useUserSearch';
 import { extractApiError } from '~/lib/apiError';
@@ -278,27 +278,26 @@ export function TransferSpotDialog({
         closeOnConfirm={false}
         bodyContent={
           <div className="flex flex-col gap-3">
-            <div
-              className={cn(
-                brandDialogPanel,
-                'flex items-center gap-2 rounded-md p-2',
-              )}
-            >
-              <UserAvatar user={picked} size="sm" />
-              <span className="font-medium">{pickedName}</span>
-              <SecondaryButton
-                size="sm"
-                className="ml-auto"
-                data-testid="transfer-spot-change"
-                onClick={() => {
-                  setPicked(null);
-                  setRefusal(null);
-                }}
-                disabled={busy}
-              >
-                Change
-              </SecondaryButton>
-            </div>
+            <UserStrip
+              user={picked}
+              organizationId={event.organization}
+              showBorder={false}
+              className={brandDialogPanel}
+              data-testid="transfer-spot-recipient"
+              actionSlot={
+                <SecondaryButton
+                  size="sm"
+                  data-testid="transfer-spot-change"
+                  onClick={() => {
+                    setPicked(null);
+                    setRefusal(null);
+                  }}
+                  disabled={busy}
+                >
+                  Change
+                </SecondaryButton>
+              }
+            />
             {blocked ? (
               <p
                 className="text-sm text-warning"
@@ -389,7 +388,6 @@ export function TransferSpotDialog({
           ariaLabel="Search for the person to give the place to"
           emptyMessage="No one matches."
           errorMessage={extractApiError(search.error) ?? 'Search failed'}
-          className="rounded-md border"
           listClassName="max-h-72"
           testIds={{
             input: 'transfer-spot-search',
