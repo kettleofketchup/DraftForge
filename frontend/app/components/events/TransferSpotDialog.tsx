@@ -9,7 +9,12 @@ import {
 } from '~/components/api/eventsAPI';
 import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { Badge } from '~/components/ui/badge';
-import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
+import {
+  CancelButton,
+  ConfirmButton,
+  SecondaryButton,
+} from '~/components/ui/buttons';
+import { brandDialogPanel, brandErrorBg } from '~/components/ui/buttons/styles';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '~/components/ui/dialog';
+import { ConfirmDialog } from '~/components/ui/dialogs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserPicker } from '~/components/user/search';
 import { UserAvatar } from '~/components/user/UserAvatar';
@@ -25,6 +31,7 @@ import type { useSignupActionMutations } from '~/hooks/useEvent';
 import { useUserSearch } from '~/hooks/useUserSearch';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
+import { cn } from '~/lib/utils';
 
 import { signupStatusLabel } from './EventStateBadge';
 import type { EventSignupType, EventType } from './schemas';
@@ -247,23 +254,36 @@ export function TransferSpotDialog({
 
   const busy = submitting || transfer.isPending;
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="transfer-spot-dialog">
-        <DialogHeader>
-          <DialogTitle>
-            {staff ? 'Transfer place' : 'Give your place'}
-          </DialogTitle>
-          <DialogDescription data-testid="transfer-spot-current">
-            {staff
-              ? `${giverName}'s place: ${placeLabel(signup)}`
-              : `Your place: ${placeLabel(signup)}`}
-          </DialogDescription>
-        </DialogHeader>
+  const title = staff ? 'Transfer place' : 'Give your place';
+  const currentPlace = staff
+    ? `${giverName}'s place: ${placeLabel(signup)}`
+    : `Your place: ${placeLabel(signup)}`;
 
-        {picked ? (
+  if (picked) {
+    return (
+      <ConfirmDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={title}
+        description={currentPlace}
+        descriptionTestId="transfer-spot-current"
+        contentTestId="transfer-spot-dialog"
+        confirmTestId="transfer-spot-confirm"
+        cancelTestId="transfer-spot-cancel"
+        confirmLabel={swap ? 'Swap places' : staff ? 'Transfer' : 'Give place'}
+        variant={swap || blocked ? 'default' : 'warning'}
+        confirmDisabled={blocked || busy}
+        isLoading={busy}
+        onConfirm={confirm}
+        closeOnConfirm={false}
+        bodyContent={
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
+            <div
+              className={cn(
+                brandDialogPanel,
+                'flex items-center gap-2 rounded-md p-2',
+              )}
+            >
               <UserAvatar user={picked} size="sm" />
               <span className="font-medium">{pickedName}</span>
               <SecondaryButton
@@ -301,7 +321,7 @@ export function TransferSpotDialog({
             ) : null}
             {refusal ? (
               <div
-                className="rounded-md border border-error/30 bg-error/10 p-3 text-sm"
+                className={cn(brandErrorBg, 'rounded-md p-3 text-sm')}
                 data-testid="transfer-spot-refusal"
                 role="alert"
               >
@@ -326,63 +346,72 @@ export function TransferSpotDialog({
               </div>
             ) : null}
           </div>
-        ) : (
-          <UserPicker
-            query={query}
-            onQueryChange={setQuery}
-            results={candidates}
-            status={search.status}
-            onSelect={(u) => {
-              setPicked(u);
-              setRefusal(null);
-            }}
-            renderBadge={(u) => {
-              const held = rowByUser.get(u.pk);
-              return (
-                <>
-                  {staff && u.membership === 'org' ? (
-                    <Badge variant="outline">Member</Badge>
-                  ) : null}
-                  {holdsPlace(held) && held.line_rank != null ? (
-                    <Badge variant="outline">
-                      has a place (#{held.line_rank})
-                    </Badge>
-                  ) : null}
-                </>
-              );
-            }}
-            placeholder={staff ? 'Search members by name' : 'Search by name'}
-            ariaLabel="Search for the person to give the place to"
-            emptyMessage="No one matches."
-            errorMessage={extractApiError(search.error) ?? 'Search failed'}
-            className="rounded-md border"
-            listClassName="max-h-72"
-            testIds={{
-              input: 'transfer-spot-search',
-              results: 'transfer-spot-results',
-              option: (u) => `transfer-spot-option-${u.pk}`,
-              hint: 'transfer-spot-hint',
-              searching: 'transfer-spot-searching',
-              empty: 'transfer-spot-empty',
-              error: 'transfer-spot-error',
-            }}
-          />
-        )}
+        }
+      />
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="transfer-spot-dialog">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription data-testid="transfer-spot-current">
+            {currentPlace}
+          </DialogDescription>
+        </DialogHeader>
+
+        <UserPicker
+          query={query}
+          onQueryChange={setQuery}
+          results={candidates}
+          status={search.status}
+          onSelect={(u) => {
+            setPicked(u);
+            setRefusal(null);
+          }}
+          renderBadge={(u) => {
+            const held = rowByUser.get(u.pk);
+            return (
+              <>
+                {staff && u.membership === 'org' ? (
+                  <Badge variant="outline">Member</Badge>
+                ) : null}
+                {holdsPlace(held) && held.line_rank != null ? (
+                  <Badge variant="outline">
+                    has a place (#{held.line_rank})
+                  </Badge>
+                ) : null}
+              </>
+            );
+          }}
+          placeholder={staff ? 'Search members by name' : 'Search by name'}
+          ariaLabel="Search for the person to give the place to"
+          emptyMessage="No one matches."
+          errorMessage={extractApiError(search.error) ?? 'Search failed'}
+          className="rounded-md border"
+          listClassName="max-h-72"
+          testIds={{
+            input: 'transfer-spot-search',
+            results: 'transfer-spot-results',
+            option: (u) => `transfer-spot-option-${u.pk}`,
+            hint: 'transfer-spot-hint',
+            searching: 'transfer-spot-searching',
+            empty: 'transfer-spot-empty',
+            error: 'transfer-spot-error',
+          }}
+        />
 
         <DialogFooter>
-          <SecondaryButton
+          <CancelButton
             onClick={() => onOpenChange(false)}
             data-testid="transfer-spot-cancel"
           >
             Cancel
-          </SecondaryButton>
-          <PrimaryButton
-            onClick={() => void confirm()}
-            disabled={!picked || blocked || busy}
-            data-testid="transfer-spot-confirm"
-          >
-            {swap ? 'Swap places' : staff ? 'Transfer' : 'Give place'}
-          </PrimaryButton>
+          </CancelButton>
+          <ConfirmButton disabled data-testid="transfer-spot-confirm">
+            {staff ? 'Transfer' : 'Give place'}
+          </ConfirmButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
