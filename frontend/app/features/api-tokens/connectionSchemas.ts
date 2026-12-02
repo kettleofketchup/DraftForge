@@ -267,6 +267,8 @@ const CONFIG_PATCH_FIELDS = {
   mmr_push_enabled: z.boolean(),
   mmr_pull_enabled: z.boolean(),
   promotion_push_enabled: z.boolean(),
+  survey_push_enabled: z.boolean(),
+  survey_push_config: SurveyPushConfigSchema,
   operations: z.array(z.enum(CONNECTION_OPERATION_VALUES)),
   outbound_base_url: z.string(),
   outbound_auth: z.enum(OUTBOUND_AUTH_VALUES),
@@ -605,6 +607,8 @@ const ConnectionFormBase = z.object({
   mmr_push_enabled: z.boolean(),
   mmr_pull_enabled: z.boolean(),
   promotion_push_enabled: z.boolean(),
+  survey_push_enabled: z.boolean(),
+  survey_push_config: SurveyPushConfigSchema,
   game_type: z.number().int().nullable(),
   overwrite_policy: z.enum(OVERWRITE_POLICY_VALUES),
   mark_verified: z.boolean(),
@@ -665,7 +669,8 @@ export function ConnectionFormSchema(
     const outbound =
       values.mmr_push_enabled ||
       values.mmr_pull_enabled ||
-      values.promotion_push_enabled;
+      values.promotion_push_enabled ||
+      values.survey_push_enabled;
     if (outbound && !values.outbound_base_url.trim()) {
       ctx.addIssue({
         code: 'custom',
@@ -679,6 +684,24 @@ export function ConnectionFormSchema(
         code: 'custom',
         path: ['promotion_push_enabled'],
         message: 'Promotion push needs bearer authentication.',
+      });
+    }
+    if (values.survey_push_enabled && !saved?.survey_export_available) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['survey_push_enabled'],
+        message:
+          'Survey export is unavailable: durable receiver storage is not enabled.',
+      });
+    }
+    if (
+      values.survey_push_enabled &&
+      values.outbound_auth === 'api_key_field'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['survey_push_enabled'],
+        message: 'Survey push requires header authentication or no credential.',
       });
     }
     if (values.outbound_auth === 'none') return;
@@ -731,6 +754,8 @@ export function connectionFormDefaults(): ConnectionForm {
     mmr_push_enabled: false,
     mmr_pull_enabled: false,
     promotion_push_enabled: false,
+    survey_push_enabled: false,
+    survey_push_config: defaultSurveyPushConfig(),
     game_type: null,
     overwrite_policy: 'missing_only',
     mark_verified: false,
@@ -757,6 +782,8 @@ export function connectionFormValues(saved: ApiConnection): ConnectionForm {
     mmr_push_enabled: saved.mmr_push_enabled,
     mmr_pull_enabled: saved.mmr_pull_enabled,
     promotion_push_enabled: saved.promotion_push_enabled,
+    survey_push_enabled: saved.survey_push_enabled,
+    survey_push_config: saved.survey_push_config,
     game_type: saved.game_type,
     overwrite_policy: saved.overwrite_policy,
     mark_verified: saved.mark_verified,
@@ -800,6 +827,7 @@ function changedFields(
     'mmr_push_enabled',
     'mmr_pull_enabled',
     'promotion_push_enabled',
+    'survey_push_enabled',
     'mark_verified',
   ] as const) {
     if (values[flag] !== from[flag]) body[flag] = values[flag];
@@ -811,6 +839,11 @@ function changedFields(
   if (values.interval_minutes !== from.interval_minutes) {
     body.interval_minutes = values.interval_minutes;
   }
+  if (
+    JSON.stringify(values.survey_push_config) !==
+    JSON.stringify(from.survey_push_config)
+  )
+    body.survey_push_config = values.survey_push_config;
   // Auth decides where the key slot goes, so compare rendered configs.
   const push = pushConfigFromForm(values.push, values.outbound_auth);
   if (

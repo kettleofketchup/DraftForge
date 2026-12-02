@@ -6,11 +6,13 @@ import {
   loginMmrSync,
   mmrSyncRequest,
   orgFeaturesApi,
+  postWithCsrf,
   resetMmrSync,
   test,
   visitAndWaitForHydration,
   type MmrSyncTestData,
 } from '../../fixtures';
+import { API_URL } from '../../fixtures/base-url';
 
 interface CreatedToken {
   id: number;
@@ -40,6 +42,37 @@ async function expectNoApiAccess(page: Page, orgPk: number): Promise<void> {
   await expect(page.getByTestId('org-settings-api-access')).toHaveCount(0);
 }
 
+async function expectMmrDirectionsLocked(
+  page: Page,
+  orgPk: number,
+): Promise<void> {
+  await openApiAccess(page, orgPk);
+  await expect(page.getByTestId('api-token-create')).toBeDisabled();
+  await page.getByTestId('api-connection-create').click();
+  await page.getByTestId('api-connection-tab-inbound').click();
+  for (const operation of ['mmr:read', 'mmr:write']) {
+    await expect(
+      page.getByTestId(`api-connection-op-${operation}`),
+    ).toBeDisabled();
+    await expect(
+      page.getByTestId(`api-connection-op-${operation}-locked`),
+    ).toBeVisible();
+  }
+  for (const direction of ['push', 'pull']) {
+    await page.getByTestId(`api-connection-tab-${direction}`).click();
+    await expect(
+      page.getByTestId(`api-connection-mmr-${direction}-enabled`),
+    ).toBeDisabled();
+    await expect(
+      page.getByTestId(`api-connection-mmr-${direction}-enabled-locked`),
+    ).toBeVisible();
+  }
+  await page.getByTestId('api-connection-tab-surveys').click();
+  await expect(page.getByTestId('api-connection-survey-tab')).toBeVisible();
+  await page.getByTestId('api-connection-cancel').click();
+  await expect(page.getByTestId('api-connection-dialog')).toHaveCount(0);
+}
+
 async function createTokenViaApi(
   context: BrowserContext,
   orgPk: number,
@@ -60,13 +93,13 @@ test.describe('Org features: MMR sync API @cicd', () => {
     data = await resetMmrSync(request);
   });
 
-  test('site admin unlocks MMR sync API and the org admin gets API access @cicd', async ({
+  test('site admin unlocks MMR sync API and the org admin gets MMR access @cicd', async ({
     page,
     context,
   }) => {
     const pk = data.orgs.locked.pk;
     await loginMmrSync(context, 'locked_admin');
-    await expectNoApiAccess(page, pk);
+    await expectMmrDirectionsLocked(page, pk);
 
     await loginAdmin(context);
     await visitAndWaitForHydration(page, `/organizations/${pk}`);
@@ -120,25 +153,19 @@ test.describe('Org features: MMR sync API @cicd', () => {
     }
   });
 
-  test('org admin with MMR sync API off sees no API access section @cicd', async ({
+  test('org admin can configure survey connections while MMR directions and grants stay locked @cicd', async ({
     page,
     context,
   }) => {
     await loginMmrSync(context, 'locked_admin');
-    await visitAndWaitForHydration(
-      page,
-      `/organizations/${data.orgs.locked.pk}`,
+    await expectMmrDirectionsLocked(page, data.orgs.locked.pk);
+    const denied = await postWithCsrf(
+      context,
+      `${API_URL}/organizations/${data.orgs.locked.pk}/api-tokens/`,
+      { name: 'Locked MMR', operations: ['mmr:read', 'mmr:write'] },
     );
-    await page.getByTestId('org-settings-button').click();
-    await expect(page.getByTestId('org-settings-modal')).toBeVisible();
-    await expect(
-      page.getByTestId('org-settings-tab-staff-placement'),
-    ).toBeVisible();
-    await expect(page.getByTestId('org-settings-tab-api-access')).toHaveCount(
-      0,
-    );
-
-    await expectNoApiAccess(page, data.orgs.locked.pk);
+    expect(denied.status()).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: 'feature_locked' });
   });
 
   test('org admin creates a token and sees the secret only once @cicd', async ({

@@ -186,6 +186,25 @@ const keyed = apiConnection({
 });
 
 describe('ConnectionDialog', () => {
+  it('wraps all eight editor tabs at desktop widths without negative scroll overflow', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    vi.mocked(getPromotionStream).mockResolvedValue({
+      source: 'none',
+      adopted: false,
+      connection_id: null,
+      guild_id: '42',
+      events: [],
+      transport: 'none',
+    });
+    setup();
+    await screen.findByTestId('api-connection-name');
+    const list = screen
+      .getByTestId('api-connection-tab-general')
+      .closest('[role="tablist"]');
+    expect(list?.querySelectorAll('[role="tab"]')).toHaveLength(8);
+    expect(list).toHaveClass('sm:flex-wrap', 'sm:justify-start');
+  });
+
   it('test_create_save_issue_show_once_rotate_revoke', async () => {
     vi.mocked(createConnection).mockResolvedValue(apiConnection());
     const { client, rerender, onCreated } = setup({ connectionId: null });

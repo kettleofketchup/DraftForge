@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { UserType } from '~/components/user/types';
 import { useUserStore } from '~/store/userStore';
-import { getEventSurveys } from '../api';
+import { getEventSurveys, resumeSurveyExport } from '../api';
 import { useEventSurveys, useSetSurveySelection } from '../managementQueries';
 import { bindSurveyQueryHygiene } from '../queries';
 import { surveyKeys } from '../queryKeys';
@@ -126,4 +126,15 @@ it('rejects a late mutation after switching away and back to the same viewer', a
     finish({ data: event });
     await expect(pending).rejects.toThrow('Survey access changed');
   });
+});
+it('recovery sends the explicit current config version', async () => {
+  post.mockResolvedValue({ data: { status: 'updated' } });
+  await resumeSurveyExport('survey', 'delivery', {
+    expected_config_version: 9,
+  });
+  expect(post).toHaveBeenCalledWith(
+    '/surveys/survey/deliveries/delivery/resume/',
+    { expected_config_version: 9 },
+    expect.objectContaining({ sensitiveData: true }),
+  );
 });
