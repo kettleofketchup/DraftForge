@@ -17,9 +17,9 @@ on:
       - '.github/actionlint.yaml'
       - 'scripts/check-runs-on.sh'
       - 'scripts/test_check_runs_on.py'
-  # fix/** matches playwright.yml, so the runs-on guard sees every PR that can run prepare.
+  # Matches playwright.yml's PR bases, so the runs-on guard sees every PR that can run prepare.
   pull_request:
-    branches: [main, 'fix/**']
+    branches: [main, 'fix/**', 'feature/surveys-*']
     paths: *checked
 
 permissions:

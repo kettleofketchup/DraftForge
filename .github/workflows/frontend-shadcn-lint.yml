@@ -2,7 +2,7 @@ name: Frontend shadcn lint
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/surveys-*']
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend-shadcn-lint.yml'

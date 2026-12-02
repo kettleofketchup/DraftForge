@@ -2,7 +2,7 @@ name: Frontend format
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/surveys-*']
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend-format.yml'
