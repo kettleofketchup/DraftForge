@@ -30,6 +30,14 @@ log = get_logger(__name__)
 
 _DEFAULT_MESSAGES: dict[str, str] = {
     "invalid_request": "Invalid request.",
+    "invalid_payload": "Invalid consent payload.",
+    "consent_requires_connection_key": "A non-legacy connection key is required.",
+    "consent_challenge_invalid": "The consent challenge is not valid.",
+    "consent_challenge_stale": "The connection changed after the consent challenge.",
+    "consent_challenge_exhausted": "The consent challenge attempt limit was reached.",
+    "capability_not_requested": "The capability was not requested by this challenge.",
+    "feature_not_enabled": "The capability's feature is not enabled.",
+    "consent_origin_blocked": "The destination is blocked by an operator.",
     "unauthorized": "Missing, invalid or revoked credential.",
     "forbidden": "Not allowed.",
     "feature_locked": "This feature is not enabled for this organization.",
@@ -49,7 +57,12 @@ _DEFAULT_MESSAGES: dict[str, str] = {
     "internal_error": "Internal error.",
 }
 _FORBIDDEN_CODES = frozenset(
-    {"feature_locked", "not_permitted", "operation_not_granted"}
+    {
+        "feature_locked",
+        "not_permitted",
+        "operation_not_granted",
+        "consent_requires_connection_key",
+    }
 )
 
 

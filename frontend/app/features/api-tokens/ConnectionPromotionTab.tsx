@@ -74,7 +74,7 @@ export function ConnectionPromotionTab({
 }: ConnectionPromotionTabProps) {
   const stream = usePromotionStream(orgId, access, access.promotionEnabled);
   const test = useConnectionTestAction(orgId, access, saved, onRunStarted);
-  const testReason = testBlockedReason(saved, dirty);
+  const testReason = testBlockedReason(saved, dirty, 'promotion_push');
   const grants = CONNECTION_OPERATIONS.filter(
     (op) => op.feature === 'promotion',
   );
@@ -91,6 +91,7 @@ export function ConnectionPromotionTab({
         label="Promotion push"
         help="DraftForge records the organization's promotion sends in the external contact log. Needs bearer authentication. Off by default."
         readOnly={readOnly}
+        saved={saved}
         lockedReason={promotionPushLockedReason(saved, access)}
       />
 

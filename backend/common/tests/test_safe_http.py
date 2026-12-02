@@ -14,6 +14,7 @@ from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace, TracebackType
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import dns.resolver
@@ -28,16 +29,35 @@ from common.safe_http.client import (
     SafeHttpError,
     canonical_url,
     public_origin,
-    request_bytes,
-    request_json,
 )
 from common.safe_http.origin import InvalidOriginError, canonical_origin
-from common.safe_http.types import SafeHttpRequest
+from common.safe_http.permit import OutboundPermit
+from common.safe_http.types import (
+    SafeHttpRawResponse,
+    SafeHttpRequest,
+    SafeHttpResponse,
+)
 from common.tests.fixtures.safe_http.certs import make_tls_pair
 from common.tests.fixtures.safe_http.tls_server import tls_endpoint
 
 PUBLIC = "93.184.216.34"
 URL = "https://sync.example/ratings"
+
+
+def permit_of(url: str) -> OutboundPermit:
+    try:
+        origin = canonical_origin(url)
+    except InvalidOriginError:
+        origin = "https://invalid.example:443"
+    return OutboundPermit(origin, "org_connection", 1)
+
+
+def request_json(request: SafeHttpRequest, **kwargs: Any) -> SafeHttpResponse:
+    return client.request_json(request, permit=permit_of(request.url), **kwargs)
+
+
+def request_bytes(request: SafeHttpRequest, **kwargs: Any) -> SafeHttpRawResponse:
+    return client.request_bytes(request, permit=permit_of(request.url), **kwargs)
 
 
 class ConnectedSocket:

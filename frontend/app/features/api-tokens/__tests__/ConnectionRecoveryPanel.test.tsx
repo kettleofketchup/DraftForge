@@ -38,7 +38,7 @@ import {
   sendPromotionBacklog,
   setPromotionBinding,
 } from '../connectionApi';
-import { apiConnection } from './connectionFixtures';
+import { consentedConnection } from './connectionFixtures';
 
 vi.mock('../connectionApi', () => ({
   getPromotionOutbox: vi.fn(),
@@ -101,7 +101,7 @@ function outbox(counts: Partial<PromotionOutbox['counts']>): PromotionOutbox {
 }
 
 const connection = (overrides: Partial<ApiConnection> = {}): ApiConnection =>
-  apiConnection({
+  consentedConnection({
     config_version: 5,
     enabled: true,
     mmr_push_enabled: true,

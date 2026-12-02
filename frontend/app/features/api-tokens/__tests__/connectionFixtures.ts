@@ -86,8 +86,60 @@ export function apiConnection(
     last_error_code: '',
     next_due_at: null,
     promotion_stream: false,
+    destination_consent: {
+      connection_ref: 'dfconn_0123456789abcdef',
+      origin: null,
+      capabilities: {
+        mmr_pull: {
+          state: 'none',
+          granted_at: null,
+          expires_at: null,
+          reason: null,
+          source: null,
+        },
+        mmr_push: {
+          state: 'none',
+          granted_at: null,
+          expires_at: null,
+          reason: null,
+          source: null,
+        },
+        promotion_push: {
+          state: 'none',
+          granted_at: null,
+          expires_at: null,
+          reason: null,
+          source: null,
+        },
+      },
+      challenge: null,
+      callback_path: '/api/organizations/1/integration/v1/consent/',
+      challenge_path: '/.well-known/draftforge/consent',
+    },
     ...overrides,
   };
+}
+
+/** A row whose destination granted the given capabilities. */
+export function consentedConnection(
+  overrides: Partial<ApiConnection> = {},
+  capabilities: (keyof ApiConnection['destination_consent']['capabilities'])[] = [
+    'mmr_pull',
+    'mmr_push',
+    'promotion_push',
+  ],
+): ApiConnection {
+  const row = apiConnection(overrides);
+  for (const capability of capabilities) {
+    row.destination_consent.capabilities[capability] = {
+      state: 'granted',
+      granted_at: '2026-11-20T10:00:00Z',
+      expires_at: '2026-12-20T10:00:00Z',
+      reason: null,
+      source: 'destination',
+    };
+  }
+  return row;
 }
 
 /** The raw wire body, where an empty summary is `{}`. */

@@ -62,6 +62,23 @@ describe('backend wire fixture', () => {
 });
 
 describe('ConnectionSchema', () => {
+  it('requires complete, strict destination consent state', () => {
+    const row = apiConnectionWire();
+    expect(ConnectionSchema.safeParse(row).success).toBe(true);
+    const { destination_consent: _drop, ...missing } = row;
+    expect(ConnectionSchema.safeParse(missing).success).toBe(false);
+    for (const destination_consent of [null, {}, { capabilities: {} }]) {
+      expect(
+        ConnectionSchema.safeParse({ ...row, destination_consent }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('accepts consent challenge runs', () => {
+    expect(
+      RunSchema.parse(connectionRun({ kind: 'consent_challenge' })).kind,
+    ).toBe('consent_challenge');
+  });
   it('parses a wire row and reads an empty run summary as none', () => {
     const parsed = ConnectionSchema.parse(apiConnectionWire());
     expect(parsed.last_run_summary).toBeNull();

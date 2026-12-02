@@ -3,6 +3,7 @@ from collections.abc import Callable
 from uuid import UUID
 
 from django.utils import timezone
+from pydantic import ValidationError
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -12,6 +13,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
+from org.api_connections.consent_challenges import expire_challenges
+from org.api_connections.consent_recovery import (
+    queue_consent_renewals,
+    reconcile_consent,
+)
+from org.api_connections.consent_types import (
+    ConsentReconcileRequest,
+    ConsentRenewalRequest,
+)
 from org.api_connections.orchestration import (
     claim_work,
     promotion_due,
@@ -120,4 +130,28 @@ def promotion_step(request: Request) -> Response:
 def cleanup(request: Request) -> Response:
     if type(request.data) is not dict or request.data:
         return _code("invalid_request", 400)
-    return Response({"deleted": purge_expired_runs(now=timezone.now())})
+    now = timezone.now()
+    expire_challenges(now=now)
+    return Response({"deleted": purge_expired_runs(now=now)})
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def consent_reconcile(request: Request, connection_id: int) -> Response:
+    try:
+        body = ConsentReconcileRequest.model_validate(request.data)
+    except ValidationError:
+        return _code("invalid_request", 400)
+    return Response(reconcile_consent(connection_id, body.capabilities))
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def consent_renewal(request: Request) -> Response:
+    try:
+        ConsentRenewalRequest.model_validate(request.data)
+    except ValidationError:
+        return _code("invalid_request", 400)
+    return Response({"queued": queue_consent_renewals()})

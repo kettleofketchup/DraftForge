@@ -24,6 +24,7 @@ class SafeHttpRequest(SafeHttpRecord):
     credential_origin: str | None = Field(default=None, repr=False)
     credential_field: CredentialField | None = None
     body_encoding: Literal["compact", "canonical"] = "compact"
+    user_agent: Literal["DraftForge-Consent/1"] | None = None
     idempotency_key: (
         Annotated[
             str,

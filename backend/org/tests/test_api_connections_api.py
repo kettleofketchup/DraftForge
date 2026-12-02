@@ -14,6 +14,7 @@ from org.features import FeatureKey, set_org_feature
 from org.models import OrgApiConnection, OrgApiToken, OrgLog
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_tokens import ApiTokenBase
+from tests.helpers.destination_consent import consent_connection
 
 
 class ConnectionApiTests(ApiTokenBase):
@@ -28,6 +29,86 @@ class ConnectionApiTests(ApiTokenBase):
         )
         self.assertEqual(response.status_code, 201, response.data)
         return response.data
+
+    def test_consent_challenge_contract(self) -> None:
+        row = self.create(
+            enabled=True,
+            inbound_enabled=True,
+            operations=["mmr:read"],
+            outbound_base_url="https://adapter.example.com",
+        )
+        self.client.post(f"{self.url}{row['id']}/issue-key/", {}, format="json")
+        connection = OrgApiConnection.objects.get(pk=row["id"])
+        url = f"{self.url}{connection.pk}/consent-challenge/"
+        body = {
+            "config_version": connection.config_version,
+            "capabilities": ["mmr_push"],
+        }
+        with patch(
+            "org.api_connections.consent_challenges.public_origin",
+            return_value="https://adapter.example.com:443",
+        ):
+            response = self.client.post(url, body, format="json")
+        self.assertEqual(response.status_code, 202, response.content)
+        self.assertEqual(
+            response.data["destination_consent"]["capabilities"]["mmr_push"]["state"],
+            "pending",
+        )
+        self.assertEqual(response["Cache-Control"], "no-store")
+        for secret in ("nonce_hash", "token_prefix", "secret_hash"):
+            self.assertNotIn(secret, str(response.data))
+        with patch(
+            "org.api_connections.consent_challenges.public_origin",
+            return_value="https://adapter.example.com:443",
+        ):
+            self.assertEqual(
+                self.client.post(url, body, format="json").status_code, 409
+            )
+
+    def test_consent_challenge_rejects_before_enqueue(self) -> None:
+        row = self.create()
+        connection = OrgApiConnection.objects.get(pk=row["id"])
+        url = f"{self.url}{connection.pk}/consent-challenge/"
+        body = {
+            "config_version": connection.config_version,
+            "capabilities": ["mmr_push"],
+        }
+        for patch_body, code, status in (
+            ({}, "connection_disabled", 409),
+            ({"config_version": 999}, "configuration_changed", 409),
+            ({"extra": True}, "invalid_payload", 400),
+            ({"capabilities": ["unknown"]}, "invalid_payload", 400),
+        ):
+            response = self.client.post(url, body | patch_body, format="json")
+            self.assertEqual(response.status_code, status, response.content)
+            self.assertEqual(response.data["code"], code)
+        self.assertFalse(connection.runs.exists())
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.post(url, body, format="json").status_code, 403)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(url, body, format="json").status_code, 403)
+
+    def test_consent_challenge_requires_feature_and_org_scope(self) -> None:
+        row = self.create(enabled=True, inbound_enabled=True)
+        url = f"{self.url}{row['id']}/consent-challenge/"
+        body = {"config_version": row["config_version"], "capabilities": ["mmr_push"]}
+        self.other_org.admins.add(self.admin)
+        other_url = f"/api/organizations/{self.other_org.pk}/api-connections/{row['id']}/consent-challenge/"
+        self.assertEqual(
+            self.client.post(other_url, body, format="json").status_code, 404
+        )
+        set_org_feature(self.org, FeatureKey.MMR_SYNC, enabled=False, actor=None)
+        response = self.client.post(url, body, format="json")
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assertEqual(response.data["code"], "feature_locked")
+        self.assertFalse(OrgApiConnection.objects.get(pk=row["id"]).runs.exists())
+
+    def test_destination_consent_is_present_on_list_and_detail(self) -> None:
+        row = self.create()
+        self.assertIn("destination_consent", row)
+        self.assertIn("destination_consent", self.client.get(self.url).data[0])
+        detail = self.client.get(f"{self.url}{row['id']}/").data
+        self.assertEqual(detail["destination_consent"], row["destination_consent"])
 
     def test_legacy_create_defaults_differ_from_connection_create(self) -> None:
         row = self.create()
@@ -179,7 +260,10 @@ class ConnectionApiTests(ApiTokenBase):
     def test_outbound_principal_names_the_authority_for_each_auth_mode(
         self,
     ) -> None:
-        row = self.create()
+        row = self.create(outbound_base_url="https://ratings.example")
+        consent_connection(
+            OrgApiConnection.objects.get(pk=row["id"]), self.admin, ["mmr_pull"]
+        )
         self.assertIsNone(row["outbound_principal"])
         url = f"{self.url}{row['id']}/"
         enabled = self.client.patch(
@@ -270,7 +354,9 @@ class ConnectionApiTests(ApiTokenBase):
         test = self.client.post(
             f"{self.url}{row['id']}/test/", {"direction": "mmr_pull"}, format="json"
         )
-        self.assertEqual((test.status_code, test.data["code"]), (400, "invalid_url"))
+        self.assertEqual(
+            (test.status_code, test.data["code"]), (403, "destination_consent_required")
+        )
 
     def test_owner_destroy_org_with_migrated_keys(self) -> None:
         self.org.owner = self.admin

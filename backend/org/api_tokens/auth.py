@@ -59,6 +59,24 @@ def operation_not_granted() -> PermissionDenied:
     )
 
 
+def gate_consent_request(request: Request, org_id: int) -> OrgApiToken:
+    token = request.auth
+    if not isinstance(token, OrgApiToken):
+        raise AuthenticationFailed("An org API token is required.")
+    if token.organization_id != org_id:
+        raise NotFound()
+    if (
+        token.connection_id is None
+        or token.legacy_credential
+        or token.connection.legacy_multi_credential
+    ):
+        raise PermissionDenied(detail={"code": "consent_requires_connection_key"})
+    if not has_org_admin_access(token.user, token.organization):
+        raise not_permitted()
+    check_and_record(token)
+    return token
+
+
 def gate_token_request(
     request: Request,
     org_id: int,

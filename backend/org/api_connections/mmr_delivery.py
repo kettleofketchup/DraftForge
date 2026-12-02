@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from common.safe_http.origin import canonical_origin
 from org.api_connections.authority import assert_connection_authority
+from org.api_connections.consent import consent_is_valid
 from org.models import OrgApiConnection, OrgApiMmrDelivery, OrgMmrSyncState
 
 LOOP_WINDOW = timedelta(minutes=10)
@@ -126,7 +127,9 @@ def enqueue_mmr_delivery(
     if current.organization_id != state.org_user.organization_id:
         return None
     try:
-        assert_connection_authority(current, direction="mmr_push")
+        assert_connection_authority(
+            current, direction="mmr_push", require_consent=False
+        )
     except PermissionDenied:
         return None
     if current.game_type is not None and current.game_type != state.game_type:
@@ -135,6 +138,9 @@ def enqueue_mmr_delivery(
     built = build_mmr_delivery(
         current, state, origin_connection_id=origin_connection_id, guarded=guarded
     )
+    if not guarded and not consent_is_valid(current, "mmr_push"):
+        built.state = "paused"
+        built.last_reason = "destination_consent_required"
     delivery, created = OrgApiMmrDelivery.objects.get_or_create(
         connection=current,
         org_user=state.org_user,

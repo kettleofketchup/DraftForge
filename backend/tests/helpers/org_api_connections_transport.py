@@ -21,6 +21,7 @@ import hashlib
 import json
 import threading
 from collections.abc import Callable
+from datetime import timedelta
 from functools import partial
 from types import ModuleType
 from typing import Any, Final
@@ -29,28 +30,43 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from common.game import GameType
 from common.safe_http.client import _render, canonical_url
 from common.safe_http.origin import canonical_origin
+from common.safe_http.permit import CHALLENGE_PATH, OutboundPermit, check_permit
 from common.safe_http.types import (
     SafeHttpRawResponse,
     SafeHttpRequest,
     SafeHttpResponse,
 )
 from common.utils import isTestEnvironment
-from org.api_connections import internal_views, orchestration, pull, push
+from org.api_connections import (
+    consent_challenges,
+    internal_views,
+    orchestration,
+    pull,
+    push,
+    views,
+)
+from org.api_connections.consent import connection_origin
+from org.api_connections.consent_limits import destination_keys
 from org.api_connections.orchestration import step_delivery, step_run
 from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.runs import ACTIVE_STATES, acquire_lease
 from org.integration import adaptor_client
 from org.mmr import set_org_mmr
 from org.models import (
+    OrgApiConnection,
+    OrgApiConsentChallenge,
+    OrgApiConsentOriginBudget,
     OrgApiMmrDelivery,
     OrgApiRunCheckpoint,
     OrgApiSyncRun,
     OrgUser,
 )
+from org.models_api_consent import OPEN_CHALLENGE_STATES
 from tests.data.org_api_connections import (
     API_CONNECTIONS_ORGS,
     FAKE_GOOD_CREDENTIAL,
@@ -61,6 +77,7 @@ from tests.data.org_api_connections import (
 
 TEST_KEY_ID: Final[str] = "e2e-fixture"
 CALL_LOG_LIMIT: Final[int] = 200
+CHALLENGE_AGE: Final[timedelta] = timedelta(days=1, minutes=1)
 
 _TARGETS: Final[tuple[tuple[ModuleType, str], ...]] = (
     (pull, "request_json"),
@@ -68,10 +85,15 @@ _TARGETS: Final[tuple[tuple[ModuleType, str], ...]] = (
     (orchestration, "request_json"),
     (orchestration, "request_bytes"),
     (adaptor_client, "request_bytes"),
+    (consent_challenges, "request_bytes"),
 )
 
 FIXTURE_ORG_IDS: Final[frozenset[int]] = frozenset(
     org.pk for org in API_CONNECTIONS_ORGS if org.pk is not None
+)
+
+_RESOLVER_TARGETS: Final[tuple[tuple[ModuleType, str], ...]] = (
+    (consent_challenges, "public_origin"),
 )
 
 _SWEEP_TARGETS: Final[tuple[str, ...]] = (
@@ -88,6 +110,8 @@ _lock = threading.Lock()
 _originals: dict[tuple[str, str], Callable[..., Any]] = {}
 _saved_key_ring: str | None = None
 _calls: list[dict[str, Any]] = []
+_challenges: dict[str, str] = {}
+_keys: dict[int, str] = {}
 
 
 class FakeTransportUnavailable(RuntimeError):
@@ -129,6 +153,12 @@ def _answer(request: SafeHttpRequest, url: str) -> tuple[int, Any]:
     if request.auth != "none" and request.credential != FAKE_GOOD_CREDENTIAL:
         return 401, {"error": "unauthorized"}
     path = urlsplit(url).path
+    if request.method == "POST" and path == CHALLENGE_PATH and request.body:
+        with _lock:
+            _challenges[str(request.body["connection_ref"])] = str(
+                request.body["challenge"]
+            )
+        return 202, None
     if request.method == "GET" and path.endswith("/health"):
         return 200, {"status": "ok"}
     if request.method == "GET" and path == FAKE_PULL_PATH:
@@ -139,10 +169,17 @@ def _answer(request: SafeHttpRequest, url: str) -> tuple[int, Any]:
 
 
 def _fake(original: Callable[..., Any], raw: bool) -> Callable[..., Any]:
-    def send(request: SafeHttpRequest, *, deadline: float, max_bytes: int = 0) -> Any:
+    def send(
+        request: SafeHttpRequest,
+        *,
+        permit: OutboundPermit,
+        deadline: float,
+        max_bytes: int = 0,
+    ) -> Any:
         url = canonical_url(request.url)
+        check_permit(permit, url)
         if canonical_origin(url) not in _FAKE_ORIGINS:
-            kwargs = {"deadline": deadline}
+            kwargs = {"deadline": deadline, "permit": permit}
             if max_bytes:
                 kwargs["max_bytes"] = max_bytes
             return original(request, **kwargs)
@@ -160,11 +197,43 @@ def _fake(original: Callable[..., Any], raw: bool) -> Callable[..., Any]:
     return send
 
 
+def _fake_resolver(original: Callable[[str], str]) -> Callable[[str], str]:
+    def resolve(url: str) -> str:
+        origin = canonical_origin(canonical_url(url))
+        return origin if origin in _FAKE_ORIGINS else original(url)
+
+    resolve.fake_transport = True  # type: ignore[attr-defined]
+    return resolve
+
+
+def _capture_key(original: Callable[..., Any]) -> Callable[..., Any]:
+    def issue(*args: Any, **kwargs: Any) -> Any:
+        token, raw = original(*args, **kwargs)
+        if token.organization_id in FIXTURE_ORG_IDS:
+            with _lock:
+                _keys[token.connection_id] = raw
+        return token, raw
+
+    issue.fake_transport = True  # type: ignore[attr-defined]
+    return issue
+
+
 def install_fake_transport() -> None:
     """Route the synthetic origins to the fake; idempotent, test-only."""
     global _saved_key_ring
     _require_test_environment()
     with _lock:
+        if not getattr(views.issue_connection_key, "fake_transport", False):
+            _originals[(views.__name__, "issue_connection_key")] = (
+                views.issue_connection_key
+            )
+            views.issue_connection_key = _capture_key(views.issue_connection_key)
+        for module, name in _RESOLVER_TARGETS:
+            current = getattr(module, name)
+            if getattr(current, "fake_transport", False):
+                continue
+            _originals[(module.__name__, name)] = current
+            setattr(module, name, _fake_resolver(current))
         for module, name in _TARGETS:
             current = getattr(module, name)
             if getattr(current, "fake_transport", False):
@@ -188,7 +257,11 @@ def uninstall_fake_transport() -> None:
     """Put the real transport and the original key ring setting back."""
     global _saved_key_ring
     with _lock:
-        for module, name in _TARGETS:
+        for module, name in (
+            *_TARGETS,
+            *_RESOLVER_TARGETS,
+            (views, "issue_connection_key"),
+        ):
             original = _originals.pop((module.__name__, name), None)
             if original is not None:
                 setattr(module, name, original)
@@ -200,12 +273,21 @@ def uninstall_fake_transport() -> None:
             settings.ORG_API_CREDENTIAL_KEYS = _saved_key_ring
             _saved_key_ring = None
         _calls.clear()
+        _challenges.clear()
+        _keys.clear()
+
+
+def fake_consent_challenge(connection_ref: str) -> str | None:
+    """The last challenge a fixture origin received, so a spec can answer it."""
+    _require_test_environment()
+    with _lock:
+        return _challenges.get(connection_ref)
 
 
 def fake_transport_installed() -> bool:
     return all(
         getattr(getattr(module, name), "fake_transport", False)
-        for module, name in _TARGETS
+        for module, name in (*_TARGETS, *_RESOLVER_TARGETS)
     ) and all(
         getattr(getattr(internal_views, name), "fake_transport", False)
         for name in _SWEEP_TARGETS
@@ -221,6 +303,8 @@ def fake_calls() -> list[dict[str, Any]]:
 def clear_fake_calls() -> None:
     with _lock:
         _calls.clear()
+        _challenges.clear()
+        _keys.clear()
 
 
 def drive_connection_work(
@@ -300,3 +384,98 @@ def _edit_member_mmr(run_id: Any, user_pk: int, mmr: int) -> None:
         organization_id=run.organization_id, user_id=user_pk
     )
     set_org_mmr(member, GameType.DOTA2, mmr, mark_verified=False)
+
+
+def _step_consent_challenges(connection: OrgApiConnection) -> None:
+    now = timezone.now()
+    run_ids = OrgApiSyncRun.objects.filter(
+        connection=connection,
+        kind=OrgApiSyncRun.Kind.CONSENT_CHALLENGE,
+        state__in=ACTIVE_STATES,
+    ).values_list("pk", flat=True)
+    for run_id in list(run_ids):
+        fence = acquire_lease(run_id, now=now)
+        while fence is not None:
+            result = step_run(run_id, fence=fence)
+            fence = result.fence if result.continuation else None
+
+
+def _age_consumed_challenges(org_ids: frozenset[int]) -> None:
+    """Move answered fixture challenges past the cooldowns so a spec can re-request."""
+    aged = timezone.now() - CHALLENGE_AGE
+    OrgApiConsentChallenge.objects.filter(
+        organization_id__in=org_ids, state="consumed"
+    ).update(sent_at=aged, created_at=aged)
+    OrgApiConsentOriginBudget.objects.filter(key__in=fixture_destination_keys()).update(
+        last_sent_at=None
+    )
+
+
+def fixture_destination_keys() -> list[str]:
+    return sorted({key for origin in FAKE_ORIGINS for key in destination_keys(origin)})
+
+
+def consent_fixture_connection(
+    connection: OrgApiConnection, capabilities: list[str]
+) -> None:
+    """Drive admission and the challenge, then send the stub's proof to the real hello route.
+
+    The proof and the connection key stay in this process; nothing is returned.
+    """
+    _require_test_environment()
+    if (
+        connection.organization_id not in FIXTURE_ORG_IDS
+        or connection_origin(connection) not in _FAKE_ORIGINS
+    ):
+        raise FakeTransportUnavailable("not a fixture destination")
+    install_fake_transport()
+    org_id = connection.organization_id
+    manager = APIClient(HTTP_HOST="localhost")
+    manager.force_authenticate(connection.created_by)
+    base = f"/api/organizations/{org_id}/api-connections/{connection.pk}/"
+    with _lock:
+        key = _keys.get(connection.pk)
+    if key is None:
+        if manager.post(base + "issue-key/", {}, format="json").status_code != 201:
+            raise FakeTransportUnavailable("fixture key unavailable")
+        with _lock:
+            key = _keys[connection.pk]
+    connection.refresh_from_db()
+    challenge = connection.consent_challenges.filter(
+        state__in=OPEN_CHALLENGE_STATES
+    ).first()
+    if challenge is None:
+        requested = manager.post(
+            base + "consent-challenge/",
+            {
+                "config_version": connection.config_version,
+                "capabilities": capabilities,
+            },
+            format="json",
+        )
+        if requested.status_code != 202:
+            raise FakeTransportUnavailable(
+                f"fixture challenge refused: {requested.status_code}"
+            )
+        challenge = connection.consent_challenges.get(state__in=OPEN_CHALLENGE_STATES)
+    _step_consent_challenges(connection)
+    proof = fake_consent_challenge(connection.public_ref)
+    if proof is None:
+        raise FakeTransportUnavailable("fixture challenge not delivered")
+    hello = APIClient(HTTP_HOST="localhost").post(
+        f"/api/organizations/{org_id}/integration/v1/consent/",
+        {
+            "type": "draftforge.consent",
+            "version": 1,
+            "challenge": proof,
+            "connection_ref": connection.public_ref,
+            "capabilities": challenge.capabilities,
+        },
+        format="json",
+        HTTP_AUTHORIZATION=f"Bearer {key}",
+    )
+    with _lock:
+        _challenges.pop(connection.public_ref, None)
+    if hello.status_code != 200:
+        raise FakeTransportUnavailable(f"fixture hello refused: {hello.status_code}")
+    _age_consumed_challenges(FIXTURE_ORG_IDS)

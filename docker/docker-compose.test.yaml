@@ -40,6 +40,7 @@ services:
       OTEL_SERVICE_NAME: backend
     volumes:
       - ./backend:/app/backend
+      - ./docs:/app/docs:ro
     depends_on:
       - redis
     networks:

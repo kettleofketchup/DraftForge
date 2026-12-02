@@ -12,7 +12,9 @@ do any of four things, each switched on separately:
 | Promotion push | DraftForge sends promotion contact receipts to the service | Promotion, plus an operator adoption (see [Promotion](#promotion)) |
 
 Everything starts off. A new connection is disabled, has no inbound key, grants no
-operations and has every direction off. Turning a direction on never starts work by
+operations and has every direction off. No outbound direction can contact its
+destination until that destination has consented (see
+[Destination consent](#destination-consent)). Turning a direction on never starts work by
 itself: pulls start on **Pull now** or at the next scheduled time, and pushes start with
 the next MMR change.
 
@@ -41,8 +43,8 @@ A connection holds up to two secrets, and they are never interchangeable:
 | Action | Effect |
 |--------|--------|
 | Issue key | Creates the connection's key with the connection's current operations. Needs inbound enabled and at least one operation. |
-| Rotate key | Revokes the old key at once (no grace period) and returns a new one. The connection, its history and its deliveries keep their identity. The new key starts with fresh per-key rate budgets. |
-| Revoke key | Stops inbound access. Outbound directions keep working. |
+| Rotate key | Revokes the old key at once (no grace period) and returns a new one. The connection, its history and its deliveries keep their identity. The new key starts with fresh per-key rate budgets. Destination consent proved with the old key ends; the destination must answer a new challenge with the new key. |
+| Revoke key | Stops inbound access and ends destination consent proved with that key, so outbound directions pause until a new key says hello. |
 | Edit operations | Revokes the current key; issue a new one to use the new grants. A live key is never retargeted. |
 
 The admin who issues or rotates a key owns it. Every request re-checks that the owner
@@ -286,7 +288,8 @@ replayed. A manual pull and a scheduled pull never overlap.
 ## Test configuration
 
 **Test configuration** works on a saved connection whose direction is still off, so you
-can check it before enabling. It never writes MMRs, deliveries or receipts:
+can check it before enabling, but it needs [destination consent](#destination-consent)
+for that capability first. It never writes MMRs, deliveries or receipts:
 
 - **MMR pull** fetches the first page and shows a summary of the mapped rows and issue
   codes, not the response itself.
@@ -333,6 +336,240 @@ Reading, revoking keys, archiving and turning switches off are never limited.
 
 Archiving revokes the inbound key, clears the outbound credential, turns everything off
 and cancels queued runs. Runs, deliveries and the org log stay readable.
+
+## Destination consent
+
+Every org-configured outbound capability needs consent from the exact destination
+origin: `mmr_pull`, `mmr_push` and `promotion_push` are separate grants. Having the
+inbound key alone is not proof: the admin who configured the destination has that key
+too. DraftForge first delivers a single-use nonce only to the destination's fixed
+well-known path, and the destination returns it with its connection key.
+
+Before consent, **Pull now**, scheduled pulls, pushes, retries, recovery, backlog
+release and **Test configuration** cannot contact the destination. The only exception
+is the bounded consent challenge below. It contains no player, member, MMR, event or
+promotion data, and sends no outbound credential.
+
+### Onboarding in Org Settings
+
+1. Save the destination, auth and credential. Enable the connection and inbound access,
+   issue a dedicated connection key, and deliver it securely to the receiver. Existing
+   legacy or shared keys cannot consent; replace them with a connection key first.
+2. Configure the receiver with the DraftForge base URL **out of band**, plus the org ID,
+   connection reference and its dedicated inbound key. See the receiver contract below.
+3. In the consent card, select the capabilities and choose **Request consent**. Save
+   settings first. Directions may all remain off while requesting consent; the org
+   must have each capability's feature unlocked.
+4. Wait for **Consented** per capability, then enable the desired directions. Test the
+   saved configuration before a supervised first pull or push.
+
+The card shows the destination origin/reference and per-capability Not consented,
+Waiting for destination, Consented, Consent expired or Consent ended states. Pending
+challenges show delivery state, expiry and cooldown. An operator grant is explicitly
+labelled **Consented (operator attested)**. The card never shows a nonce or key.
+
+Management requests use session authentication:
+`POST /api/organizations/123/api-connections/<connection-id>/consent-challenge/`
+with `{"config_version": 1, "capabilities": ["mmr_push"]}`. A successful request returns
+`202` with the connection and its pending `destination_consent`; this queues a worker
+run, not a synchronous data send. A changed configuration returns `configuration_changed`.
+
+### Receiving the challenge
+
+DraftForge sends `POST https://adapter.example/.well-known/draftforge/consent`.
+The path is fixed at the origin root, ignoring every configured base or direction
+path. HTTPS on port 443 and public-address checks still apply. Headers include
+`Content-Type: application/json` and `User-Agent: DraftForge-Consent/1`, but no bearer,
+API-key header or credential field. There are no redirects or automatic retries: one
+attempt, 5-second budget, 4 KiB response cap, response body discarded.
+
+Example body (all angle-bracket values are placeholders, not valid secrets):
+
+```json
+{
+  "type": "draftforge.consent_challenge",
+  "version": 1,
+  "challenge": "<nonce-from-challenge>",
+  "connection_ref": "<connection-reference>",
+  "organization_id": 123,
+  "capabilities": ["mmr_push"],
+  "expires_at": "2026-11-30T12:15:00Z"
+}
+```
+
+The real nonce is `dfc_` followed by 43 URL-safe characters (256 random bits); the
+connection reference is `dfconn_` followed by 16 hex characters. The deadline is
+15 minutes after send starts. Only the nonce hash is stored. Do not log the request
+body, expose it in diagnostics or return it to an org admin.
+
+!!! warning "Receiver contract: do not turn a forged challenge into key theft"
+
+    A challenge is unauthenticated; anyone can forge it. The adapter
+    MUST treat every challenge field as untrusted input.
+    It MUST send the hello only to the DraftForge base URL configured out of band,
+    never to a host or URL derived from the challenge. No callback URL is included
+    in the challenge; never accept one as an extension.
+
+    `organization_id` and `connection_ref` select only among pre-provisioned
+    connections for which the receiver already holds a key. They must not cause key
+    lookup at an arbitrary remote location, tenant creation, or URL discovery.
+    The receiver MUST return `404` for an unknown connection and send no hello.
+    It MUST NOT return `410` for an unknown connection.
+
+| Receiver response | Meaning in DraftForge |
+|-------------------|-----------------------|
+| Any `2xx` | Received (`delivered`), **not** consent by itself |
+| `404`, `401`, `403` | `unknown_connection`; unanswered accounting affects only that org |
+| `410 Gone` | `opted_out`: no new first-time challenges to this origin for 30 days |
+| Other response, timeout or network failure | `undelivered`, with only a coarse `rejected`, `timeout` or `unreachable` reason |
+
+`410 Gone` is only a whole-origin opt-out from new first-time challenges. It does not
+revoke live grants, stop their renewals, or opt sibling hosts out. Withdraw an existing
+connection's capabilities through the authenticated endpoint instead. A multi-tenant
+receiver must use `404`, not `410`, for an unrecognized org/reference pair.
+
+### Hello and withdrawal
+
+Use the existing token-authenticated integration surface:
+`GET` or `POST /api/organizations/123/integration/v1/consent/`.
+Send `Authorization: Bearer <connection-inbound-key>`. The key must be live,
+non-legacy and bound to this connection and org; the connection must be enabled,
+inbound enabled and not archived, and the key owner must still be an active org admin.
+No inbound operation grant is required **by this endpoint**. Normal key issuance
+requirements still apply. Existing per-key budgets apply: 60/minute and 5,000/day.
+
+`GET` returns secret-free state so a receiver may confirm that its configured
+connection is awaiting consent. `POST` accepts exactly one of these strict JSON
+messages (extra fields and duplicate or empty capability lists are rejected):
+
+```json
+{
+  "type": "draftforge.consent",
+  "version": 1,
+  "challenge": "<nonce-from-challenge>",
+  "connection_ref": "<connection-reference>",
+  "capabilities": ["mmr_push"]
+}
+```
+
+```json
+{
+  "type": "draftforge.consent_withdraw",
+  "version": 1,
+  "capabilities": ["mmr_push"]
+}
+```
+
+The hello may grant any non-empty subset of the challenged capabilities. A nonce is
+single use: send all chosen capabilities together, not one hello per capability.
+The grant is bound to this connection, exact canonical origin, outbound auth and
+credential generation, key version and live key. Changes since challenge creation
+make the proof stale. A matching nonce can be accepted while the challenge is
+`sending`, `delivered` or `undelivered`, never while queued or after its deadline.
+After five failed proof attempts the challenge is exhausted; request a fresh one
+subject to cooldowns. Unknown, wrong, consumed or expired proofs share one error code.
+
+An **inline hello** while handling the challenge POST is supported, even before
+returning `2xx`. The worker commits `sending` before contacting the receiver and does
+not hold a database transaction across that request. Its delivery update cannot
+replace a consumed proof. A `2xx` without a successful authenticated hello grants
+nothing. Receivers may also answer asynchronously before `expires_at`.
+
+Withdrawal needs no challenge and can only reduce traffic. It revokes only the listed
+capabilities with reason `withdrawn`.
+
+Both successful methods return `200` with `Cache-Control: no-store`. The state has
+`connection_ref`, canonical `origin`, `callback_path`, `challenge_path`, all three
+`capabilities` and an optional latest `challenge`. Each capability has `state`
+(`none`, `pending`, `granted`, `expired`, `revoked`) plus nullable `granted_at`,
+`expires_at`, `reason` and `source` (`destination` or `operator_attested`). A challenge
+has `state`, `capabilities`, `sent_at`, `expires_at`, `delivery_reason` and
+`next_allowed_at`. Challenge states are `queued`, `sending`, `delivered`, `undelivered`,
+`unknown_connection`, `opted_out`, `consumed`, `expired` and `exhausted`.
+`callback_path` is a relative informational path in the authenticated state response,
+not a callback address to trust from an incoming challenge. Always construct calls
+from the out-of-band configured DraftForge address and the documented route.
+
+Integration errors use `{"error": {"code": "<fixed-code>", "message": "<fixed-message>",
+"request_id": "<opaque-id>"}}`; the request ID also appears in `X-Request-ID`.
+
+| HTTP | Consent error codes |
+|------|---------------------|
+| `400` | `invalid_payload`, `consent_challenge_invalid`, `consent_challenge_exhausted`, `capability_not_requested` |
+| `409` | `consent_challenge_stale`, `consent_origin_blocked` |
+| `403` | `consent_requires_connection_key`, `feature_not_enabled`, or existing permission failures |
+| `401`, `404`, `429` | Existing `unauthorized`, org mismatch `not_found`, or `rate_limited` |
+
+Malformed JSON uses the existing `invalid_request` parser error; content-type and
+body-size checks still apply. Management admission refusals use fixed codes
+`consent_cooldown`, `consent_daily_limit`, `consent_origin_limited`,
+`consent_origin_suppressed`, `consent_origin_blocked` (409/429, with `next_allowed_at`
+when known), plus configuration/key/feature precondition failures. Refusals send no
+challenge. Do not automatically hammer the management endpoint on failure.
+
+Example hello and withdrawal. **Replace the reserved example host only from your
+trusted deployment configuration**, never from challenge fields. Replace placeholders
+locally; these examples contain no usable keys or nonces. Do not put real secrets in
+shell history or verbose curl output.
+
+```bash
+curl --fail-with-body --request POST \
+  'https://draftforge.example/api/organizations/123/integration/v1/consent/' \
+  --header 'Authorization: Bearer <connection-inbound-key>' \
+  --header 'Content-Type: application/json' \
+  --data '{"type":"draftforge.consent","version":1,"challenge":"<nonce-from-challenge>","connection_ref":"<connection-reference>","capabilities":["mmr_push"]}'
+
+curl --fail-with-body --request POST \
+  'https://draftforge.example/api/organizations/123/integration/v1/consent/' \
+  --header 'Authorization: Bearer <connection-inbound-key>' \
+  --header 'Content-Type: application/json' \
+  --data '{"type":"draftforge.consent_withdraw","version":1,"capabilities":["mmr_push"]}'
+```
+
+### Lifetime, pausing and recovery
+
+Grants last 30 days. A daily light-worker task starts renewal in the final seven days
+for live consent whose direction remains enabled. It uses a fresh challenge and the
+same hello; unanswered renewal is attempted at most daily until expiry. Existing
+consent remains usable during renewal. Expiry pauses work rather than permitting an
+unverified send.
+
+Changing origin, outbound auth or replacing/clearing the credential ends consent.
+Changing them back does not resurrect it. Rotating/revoking the inbound key ends
+destination-source grants, as does loss of its owner's authority. Path-only edits on
+the same origin, mappings, schedules and names do not end consent. Operator blocks
+also end consent. The UI shows fixed reasons, not external response text or secrets.
+
+Direction flags record intent and stay on when consent ends, including after an
+upgrade. Unconsented off-to-on changes are refused with
+`destination_consent_required`; **turning a direction off remains available**. Test
+calls and sends check current consent immediately before transport, including retries
+and direct promotion dispatch. Pull/test runs that reach this gate are canceled with
+that reason. Scheduled pulls wait without creating repeated canceled runs or advancing
+their due time. MMR and promotion deliveries pause without consuming send attempts.
+
+New MMR changes during a consent pause are retained as paused deliveries, with older
+unsent revisions superseded by the latest revision per member. A successful hello
+queues reconciliation after commit, never an HTTP send from the inbound request.
+Only rows paused specifically for `destination_consent_required` resume automatically,
+and only if their direction is still on. An admin who turned it off has canceled that
+intent. Other pause reasons and held backlogs need their usual reviewed recovery;
+Resume, Resync and Send backlog cannot bypass consent. Disabling the whole connection
+still stops all directions, including inbound hello; re-enable it before renewing.
+
+### Receiver implementation checklist
+
+- [ ] Provision the trusted DraftForge address and connection key out of band.
+- [ ] Validate all challenge fields as untrusted; match only an existing local org/reference.
+- [ ] Never follow a callback-derived URL or discover a key/tenant from a challenge.
+- [ ] Return `404` for unknown connections; reserve `410` for an intentional whole-origin opt-out.
+- [ ] Keep keys/nonces out of logs, diagnostics, UI and public request-body echoes.
+- [ ] Send a single hello with the selected subset before the deadline; inline is safe.
+- [ ] Handle fresh renewal challenges and capability withdrawal; monitor expiry.
+- [ ] After consent, verify the normal data API, acknowledgement and idempotency behavior.
+
+See the [operator guide](../deployment/org-api-connections.md#destination-consent-upgrade)
+for destination-wide rate budgets, migration, suppression and adoption/attestation.
 
 ## Automated tests
 

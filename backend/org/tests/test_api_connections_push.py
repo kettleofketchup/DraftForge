@@ -11,6 +11,7 @@ from structlog.testing import capture_logs
 
 from common.game import GameType
 from common.safe_http.client import SafeHttpError
+from common.safe_http.permit import OutboundPermit, check_permit
 from common.safe_http.types import SafeHttpRequest, SafeHttpResponse
 from org.api_connections import recovery
 from org.api_connections.config import apply_config_patch
@@ -29,7 +30,6 @@ from org.api_connections.recovery import (
 )
 from org.api_connections.schemas import ConnectionConfigError
 from org.api_connections.types import StepResult
-from org.api_tokens.tokens import issue_token
 from org.features import FeatureKey, set_org_feature
 from org.mmr import mark_org_mmr_verified, set_org_mmr
 from org.models import (
@@ -42,6 +42,7 @@ from org.models import (
 )
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_tokens import ApiTokenBase
+from tests.helpers.destination_consent import consent_connection
 
 GAME = GameType.DOTA2
 SECRET = "push-secret-abc"
@@ -58,8 +59,14 @@ class FakeRemote:
         self.requests: list[SafeHttpRequest] = []
 
     def __call__(
-        self, request: SafeHttpRequest, *, deadline: float, max_bytes: int
+        self,
+        request: SafeHttpRequest,
+        *,
+        permit: OutboundPermit,
+        deadline: float,
+        max_bytes: int,
     ) -> SafeHttpResponse:
+        check_permit(permit, request.url)
         self.requests.append(request)
         response = self.responses.pop(0)
         if isinstance(response, Exception):
@@ -94,6 +101,7 @@ class PushBase(ApiTokenBase):
             game_type=int(GAME),
         )
         self.seal(self.connection, SECRET, ORIGIN)
+        consent_connection(self.connection, self.admin, ["mmr_push"])
 
     def seal(self, connection: OrgApiConnection, secret: str, origin: str) -> None:
         OrgApiConnection.objects.filter(pk=connection.pk).update(
@@ -391,15 +399,16 @@ class PushDeliveryTests(PushBase):
         self.assertEqual(delivery.last_reason, "feature_locked")
         self.assertEqual(remote.requests, [])
 
-    def test_revoked_inbound_token_does_not_stop_push(self) -> None:
-        issued = issue_token(self.org, self.admin, "Inbound")
-        OrgApiToken.objects.filter(pk=issued.token.pk).update(
-            connection=self.connection
-        )
-        OrgApiToken.objects.filter(pk=issued.token.pk).update(revoked_at=timezone.now())
+    def test_revoked_proof_key_pauses_push(self) -> None:
         self.write(4500)
-        _, delivery = self.step(self.latest(), FakeRemote([(200, echo_ack())]))
-        self.assertEqual(delivery.state, "applied")
+        OrgApiToken.objects.filter(connection=self.connection).update(
+            revoked_at=timezone.now()
+        )
+        remote = FakeRemote([])
+        _, delivery = self.step(self.latest(), remote)
+        self.assertEqual(delivery.state, "paused")
+        self.assertEqual(delivery.last_reason, "destination_consent_required")
+        self.assertEqual(remote.requests, [])
 
     def test_secret_absent_from_delivery_and_logs(self) -> None:
         self.write(4500)
@@ -452,10 +461,16 @@ class PushOriginImportTests(PushBase):
         remote = FakeRemote([SafeHttpError("deadline_exceeded")])
 
         def import_during_request(
-            request: SafeHttpRequest, *, deadline: float, max_bytes: int
+            request: SafeHttpRequest,
+            *,
+            permit: OutboundPermit,
+            deadline: float,
+            max_bytes: int,
         ) -> SafeHttpResponse:
             self.import_mmr()
-            return remote(request, deadline=deadline, max_bytes=max_bytes)
+            return remote(
+                request, permit=permit, deadline=deadline, max_bytes=max_bytes
+            )
 
         with patch(
             "org.api_connections.push.request_json", side_effect=import_during_request
@@ -573,6 +588,8 @@ class PushOrderingTests(PushBase):
             )
             for index in range(2)
         ]
+        for connection in others:
+            consent_connection(connection, self.admin, ["mmr_push"])
         self.write(4500)
         deliveries = [self.latest(c) for c in (self.connection, *others)]
         fences = [acquire_delivery_lease(d.delivery_id) for d in deliveries]
@@ -593,6 +610,7 @@ class PushOrderingTests(PushBase):
         )
         self.other_org.admins.add(self.admin)
         set_org_feature(self.other_org, FeatureKey.MMR_SYNC, enabled=True, actor=None)
+        consent_connection(other_org_connection, self.admin, ["mmr_push"])
         member = OrgUser.objects.create(user=self.bob, organization=self.other_org)
         self.write(4100, member)
         self.assertIsNotNone(
@@ -628,6 +646,7 @@ class PushRecoveryTests(PushBase):
         frozen = dict(delivery.payload)
         self.assertEqual(self.resume(), 0)
         self.patch_config(outbound_credential="replaced-secret")
+        consent_connection(self.connection, self.admin, ["mmr_push"])
         self.assertEqual(self.resume(), 1)
         delivery.refresh_from_db()
         self.assertEqual(delivery.state, "retry")
@@ -661,6 +680,7 @@ class PushRecoveryTests(PushBase):
         self.assertEqual(delivery.state, "paused")
         self.assertEqual(delivery.last_reason, "origin_changed")
         self.assertEqual(remote.requests, [])
+        consent_connection(self.connection, self.admin, ["mmr_push"])
         self.assertEqual(self.resume(), 0)
         with self.assertRaises(ConnectionConfigError) as caught:
             resync_mmr_deliveries(
@@ -713,6 +733,7 @@ class PushRecoveryTests(PushBase):
         _, delivery = self.step(self.latest(), FakeRemote([(503, move)]))
         self.assertEqual(delivery.state, "paused")
         self.assertEqual(delivery.last_reason, "origin_changed")
+        consent_connection(self.connection, self.admin, ["mmr_push"])
         self.assertEqual(self.resume(), 0)
 
     def add_members(self, count: int) -> list[OrgUser]:
@@ -888,7 +909,7 @@ class PushApiTests(PushBase):
             f"/api/organizations/{self.org.pk}/api-connections/{self.connection.pk}/"
         )
 
-    def test_push_enablement_passes_validation(self) -> None:
+    def test_push_creation_cannot_enable_before_consent(self) -> None:
         response = self.client.post(
             f"/api/organizations/{self.org.pk}/api-connections/",
             {
@@ -898,9 +919,8 @@ class PushApiTests(PushBase):
             },
             format="json",
         )
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertTrue(response.data["mmr_push_enabled"])
-        self.assertEqual(response.data["outbound_authorizer"], self.admin.pk)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data["code"], "destination_consent_required")
 
     def test_deliveries_list_resume_resync_routes(self) -> None:
         self.write(4500)

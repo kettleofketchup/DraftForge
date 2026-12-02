@@ -42,6 +42,8 @@ export function runKindLabel(
         : run.direction === 'promotion_push'
           ? 'Test: promotion push health'
           : 'Test: MMR pull';
+    case 'consent_challenge':
+      return 'Destination consent challenge';
     case 'mmr_pull':
       return 'MMR pull';
     case 'mmr_push':
@@ -196,8 +198,9 @@ export function makeConnectionRunColumns({
         const r = row.original;
         return (
           <span className="text-xs text-muted-foreground">
-            {r.updated_count} updated, {r.unmatched_count} unmatched,{' '}
-            {r.conflict_count} conflicts
+            {r.kind === 'consent_challenge'
+              ? `${r.request_count} challenge requests`
+              : `${r.updated_count} updated, ${r.unmatched_count} unmatched, ${r.conflict_count} conflicts`}
             {r.error_code ? ` · ${connectionErrorMessage(r.error_code)}` : ''}
           </span>
         );

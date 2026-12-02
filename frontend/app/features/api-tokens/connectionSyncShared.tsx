@@ -23,6 +23,7 @@ import { Switch } from '~/components/ui/switch';
 import type { OrgFeatureAccess } from '~/features/org-features';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
+import { ConsentBadge } from './ConsentBadge';
 import { useTestConnection } from './connectionQueries';
 import {
   connectionErrorCode,
@@ -31,6 +32,12 @@ import {
   type ConnectionForm,
   type TestDirection,
 } from './connectionSchemas';
+import {
+  CONSENT_CAPABILITIES,
+  CONSENT_REQUIRED,
+  consentBlockedReason,
+  type Capability,
+} from './destinationConsent';
 
 const log = getLogger('ConnectionSync');
 
@@ -60,8 +67,12 @@ function savedBlockedReason(
 export function testBlockedReason(
   saved: ApiConnection | null,
   dirty: boolean,
+  capability: Capability,
 ): string | null {
-  return savedBlockedReason(saved, dirty, 'testing');
+  return (
+    savedBlockedReason(saved, dirty, 'testing') ??
+    consentBlockedReason(saved, capability)
+  );
 }
 
 /** Why Pull now cannot start, else null. */
@@ -69,7 +80,9 @@ export function pullBlockedReason(
   saved: ApiConnection | null,
   dirty: boolean,
 ): string | null {
-  const blocked = savedBlockedReason(saved, dirty, 'pulling');
+  const blocked =
+    savedBlockedReason(saved, dirty, 'pulling') ??
+    consentBlockedReason(saved, 'mmr_pull');
   if (blocked || !saved) return blocked;
   if (!saved.enabled) return 'Turn the connection on and save before pulling.';
   if (!saved.mmr_pull_enabled) {
@@ -86,6 +99,8 @@ export interface DirectionSwitchProps {
   readOnly: boolean;
   /** Turning on is refused with this reason; turning off always works. */
   lockedReason?: string | null;
+  /** The saved row whose destination consent gates turning on. */
+  saved: ApiConnection | null;
 }
 
 export function DirectionSwitch({
@@ -95,8 +110,14 @@ export function DirectionSwitch({
   help,
   readOnly,
   lockedReason,
+  saved,
 }: DirectionSwitchProps) {
   const id = `api-connection-${name.replaceAll('_', '-')}`;
+  const capability = CONSENT_CAPABILITIES.find(
+    (c) => c.flag === name,
+  )!.capability;
+  const consentReason = consentBlockedReason(saved, capability);
+  const consent = saved?.destination_consent.capabilities[capability];
   return (
     <FormField
       control={form.control}
@@ -108,21 +129,45 @@ export function DirectionSwitch({
               id={id}
               checked={field.value}
               onCheckedChange={field.onChange}
-              disabled={readOnly || (Boolean(lockedReason) && !field.value)}
-              aria-describedby={`${id}-help`}
+              disabled={
+                readOnly ||
+                (Boolean(lockedReason || consentReason) && !field.value)
+              }
+              aria-describedby={[
+                `${id}-help`,
+                lockedReason ? `${id}-locked` : '',
+                consentReason ? `${id}-consent` : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               data-testid={id}
             />
             <div className="flex flex-col">
-              <Label htmlFor={id}>{label}</Label>
+              <span className="flex flex-wrap items-center gap-2">
+                <Label htmlFor={id}>{label}</Label>
+                {consent && <ConsentBadge consent={consent} />}
+              </span>
               <span id={`${id}-help`} className="text-xs text-muted-foreground">
                 {help}
               </span>
               {lockedReason && (
                 <span
                   className="text-xs text-warning"
+                  id={`${id}-locked`}
                   data-testid={`${id}-locked`}
                 >
                   {lockedReason}
+                </span>
+              )}
+              {consentReason && (
+                <span
+                  className="text-xs text-warning"
+                  id={`${id}-consent`}
+                  data-testid={`${id}-consent`}
+                >
+                  {field.value
+                    ? `${CONSENT_REQUIRED} You can still turn it off.`
+                    : 'The destination must consent before this can be turned on. Request consent on the General tab.'}
                 </span>
               )}
             </div>

@@ -40,9 +40,9 @@ from org.contributions.services import set_point_value
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature
 from org.integration import contacts, dispatch, event_lock
-from org.integration.adaptor_client import OutcomeKind, ReceiptOutcome
 from org.integration.contacts import import_contact_receipts
 from org.integration.event_lock import with_event_mutation
+from org.integration.receipt_outcome import OutcomeKind, ReceiptOutcome
 from org.integration.receipts import format_timestamp
 from org.models import ContributionEntry, Organization, OrgUser, PromoSend
 from org.models_promotion_sync import (

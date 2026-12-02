@@ -44,7 +44,7 @@ export function ConnectionMmrPushTab({
 }: ConnectionMmrPushTabProps) {
   const auth = form.watch('outbound_auth');
   const test = useConnectionTestAction(orgId, access, saved, onRunStarted);
-  const reason = testBlockedReason(saved, dirty);
+  const reason = testBlockedReason(saved, dirty, 'mmr_push');
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-push-tab">
       <DirectionSwitch
@@ -53,6 +53,7 @@ export function ConnectionMmrPushTab({
         label="MMR push"
         help="DraftForge posts each member's MMR change to the destination. Changes this connection imported are not sent back to it. Off by default."
         readOnly={readOnly}
+        saved={saved}
         lockedReason={featureLockReason(access, 'mmr_sync')}
       />
       <fieldset className="flex flex-col gap-4">

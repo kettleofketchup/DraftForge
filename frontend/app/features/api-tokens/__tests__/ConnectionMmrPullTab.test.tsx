@@ -32,7 +32,11 @@ import {
   type ApiConnection,
   type ConnectionForm,
 } from '../connectionSchemas';
-import { apiConnection, connectionRun } from './connectionFixtures';
+import {
+  apiConnection,
+  connectionRun,
+  consentedConnection,
+} from './connectionFixtures';
 
 vi.mock('../connectionApi', () => ({
   archiveConnection: vi.fn(),
@@ -87,7 +91,7 @@ const access = makeOrgFeatureAccess({
 });
 
 const savedPull = (overrides: Partial<ApiConnection> = {}): ApiConnection =>
-  apiConnection({
+  consentedConnection({
     config_version: 3,
     outbound_base_url: 'https://ratings.example',
     ...overrides,

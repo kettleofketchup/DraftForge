@@ -64,6 +64,7 @@ from django.utils import timezone
 from common.safe_http.origin import InvalidOriginError, canonical_origin
 from config.promotion_sync import PromotionAdaptorConfig
 from events.models import Event
+from org.api_connections.consent import consent_is_valid
 from org.api_connections.limits import OUTBOUND_REQUESTS_PER_ORG
 from org.api_connections.promotion_config import (
     adopted_org_ids,
@@ -72,13 +73,10 @@ from org.api_connections.promotion_config import (
 )
 from org.api_connections.runs import outbound_busy
 from org.integration import points
-from org.integration.adaptor_client import (
-    ConnectionReceiptClient,
-    OutcomeKind,
-    PromotionAdaptorClient,
-    ReceiptOutcome,
-)
+from org.integration.adaptor_client import ConnectionReceiptClient
+from org.integration.deployment_client import PromotionAdaptorClient
 from org.integration.event_lock import with_event_mutations
+from org.integration.receipt_outcome import OutcomeKind, ReceiptOutcome
 from org.integration.receipts import canonical_receipt_hash
 from org.models import Organization, OrgApiConnection, OrgApiPromotionEventBinding
 from org.models_promotion_sync import (
@@ -250,6 +248,8 @@ def _route(row: PromotionContactOutbox) -> _Route:
         origin = canonical_origin(connection.outbound_base_url)
     except InvalidOriginError:
         return _Route("held")
+    if not consent_is_valid(connection, "promotion_push"):
+        return _Route("consent", connection_id=connection.pk)
     return _Route(
         "connection",
         connection_id=connection.pk,
@@ -312,6 +312,24 @@ def _claim(
             return None, "changed"
         _lock_org(row.organization_id)
         route = _route(row)
+        if route.kind == "consent":
+            moved = current.update(
+                state=OutboxState.PAUSED,
+                last_reason="destination_consent_required",
+                connection_id=route.connection_id,
+                due_at=None,
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+            if moved:
+                _log_finished(
+                    row,
+                    row.attempts,
+                    OutboxState.PAUSED,
+                    "destination_consent_required",
+                )
+            return None, "destination_consent_required"
         if route.kind == "held":
             return None, "held"
         if route.kind == "backlog":
@@ -575,10 +593,15 @@ def dispatch_due(
         bound &= Q(organization_id__in=list(organization_ids))
     if resume_paused:
         with transaction.atomic(durable=True):
-            report.resumed = PromotionContactOutbox.objects.filter(
-                bound, state=OutboxState.PAUSED
-            ).update(
-                state=OutboxState.PENDING, due_at=now, last_reason="", updated_at=now
+            report.resumed = (
+                PromotionContactOutbox.objects.filter(bound, state=OutboxState.PAUSED)
+                .exclude(last_reason="destination_consent_required")
+                .update(
+                    state=OutboxState.PENDING,
+                    due_at=now,
+                    last_reason="",
+                    updated_at=now,
+                )
             )
         if report.resumed:
             log.info(
@@ -594,7 +617,11 @@ def dispatch_due(
     for row in rows:
         lease, status = _claim(row, now=clock(), config=config)
         if lease is None:
-            if status == "held":
+            if status == "destination_consent_required":
+                report.held += 1
+                report.counts[OutboxState.PAUSED] += 1
+                report.reasons[status] += 1
+            elif status == "held":
                 report.held += 1
             elif status == "busy":
                 report.busy += 1

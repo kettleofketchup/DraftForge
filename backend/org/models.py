@@ -21,6 +21,12 @@ from org.models_api_connections import (
     OrgMmrRevisionCounter,  # noqa: F401
     OrgMmrSyncState,  # noqa: F401
 )
+from org.models_api_consent import (
+    OrgApiConsentChallenge,  # noqa: F401
+    OrgApiConsentOriginBudget,  # noqa: F401
+    OrgApiDestinationConsent,  # noqa: F401
+    OrgApiOriginSuppression,  # noqa: F401
+)
 from org.models_api_tokens import (
     OrgApiLimits,  # noqa: F401
     OrgApiToken,  # noqa: F401

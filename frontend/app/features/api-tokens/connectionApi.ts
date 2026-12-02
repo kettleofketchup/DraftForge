@@ -4,6 +4,7 @@ import {
   ConnectionPatchSchema,
   ConnectionSchema,
   ConnectionsSchema,
+  ConsentChallengeRequestSchema,
   DeliveryPageSchema,
   EnqueuedSchema,
   IssueKeyResponseSchema,
@@ -18,6 +19,7 @@ import {
   type ConnectionCreate,
   type ConnectionPatch,
   type ConnectionRun,
+  type ConsentChallengeRequest,
   type DeliveryPage,
   type DeliveryState,
   type IssueKeyOptions,
@@ -258,4 +260,16 @@ export async function sendPromotionBacklog(
     { confirmed_count: confirmedCount },
   );
   return ReleasedSchema.parse(response.data).released;
+}
+
+export async function requestDestinationConsent(
+  orgId: number,
+  connectionId: number,
+  body: ConsentChallengeRequest,
+): Promise<ApiConnection> {
+  const response = await api.post(
+    `${one(orgId, connectionId)}/consent-challenge/`,
+    ConsentChallengeRequestSchema.parse(body),
+  );
+  return ConnectionSchema.parse(response.data);
 }

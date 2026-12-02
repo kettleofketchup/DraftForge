@@ -10,6 +10,8 @@ from django.db import models
 from django.db.models.deletion import Collector
 from django.utils import timezone
 
+from org.models_api_consent import new_connection_public_ref
+
 
 def cancel_member_deliveries(
     collector: Collector,
@@ -38,6 +40,9 @@ class OrgApiConnection(models.Model):
         "org.Organization", on_delete=models.CASCADE, related_name="api_connections"
     )
     name = models.CharField(max_length=64)
+    public_ref = models.CharField(
+        max_length=24, unique=True, default=new_connection_public_ref, editable=False
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -63,6 +68,7 @@ class OrgApiConnection(models.Model):
     operations = models.JSONField(default=list, blank=True)
     config_version = models.PositiveBigIntegerField(default=1)
     key_version = models.PositiveBigIntegerField(default=1)
+    outbound_generation = models.PositiveBigIntegerField(default=1)
     legacy_backfilled = models.BooleanField(default=False)
     legacy_multi_credential = models.BooleanField(default=False)
     outbound_base_url = models.URLField(max_length=2048, blank=True, default="")
@@ -132,6 +138,7 @@ class OrgApiSyncRun(models.Model):
         MMR_PULL = "mmr_pull", "MMR pull"
         MMR_PUSH = "mmr_push", "MMR push"
         PROMOTION_PUSH = "promotion_push", "Promotion push"
+        CONSENT_CHALLENGE = "consent_challenge", "Consent challenge"
 
     class State(models.TextChoices):
         QUEUED = "queued", "Queued"

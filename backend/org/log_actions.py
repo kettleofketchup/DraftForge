@@ -58,4 +58,8 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("discord_management_verified", "Verify Discord Server"),
     ("discord_management_guild_switch", "Switch Discord Server"),
     ("discord_sync_failed", "Discord Sync Failed"),
+    ("api_connection_consent_requested", "API Connection Consent Requested"),
+    ("api_connection_consent_granted", "API Connection Consent Granted"),
+    ("api_connection_consent_revoked", "API Connection Consent Revoked"),
+    ("api_connection_consent_attested", "API Connection Consent Attested"),
 ]

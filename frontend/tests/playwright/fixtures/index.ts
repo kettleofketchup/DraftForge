@@ -248,6 +248,7 @@ export {
 // Org API connections utilities (org-features/org-api-connections spec)
 export {
   connectionApi,
+  consentConnection,
   driveOrgApiConnections,
   loginOrgApiConnections,
   machineRequest,
@@ -255,6 +256,7 @@ export {
   resetOrgApiConnections,
   seedPromotionBacklog,
   type ConnectionRow,
+  type ConsentCapability,
   type FakeCall,
   type OrgApiConnectionsRole,
   type OrgApiConnectionsState,

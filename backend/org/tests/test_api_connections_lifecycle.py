@@ -23,6 +23,7 @@ from org.models import OrgApiConnection, OrgApiSyncRun, OrgApiToken, OrgLog
 from org.tests.test_api_connections_crypto import OLD_KEY
 from org.tests.test_api_tokens import ApiTokenBase
 from org.views import ClaimRequestViewSet
+from tests.helpers.destination_consent import consent_connection
 from user.discord_accounts import merge_discord_accounts
 
 
@@ -95,8 +96,11 @@ class ConnectionLifecycleTests(ApiTokenBase):
 
     def test_auth_none_authorizer_lifecycle(self) -> None:
         connection = OrgApiConnection.objects.create(
-            organization=self.org, name="No auth"
+            organization=self.org,
+            name="No auth",
+            outbound_base_url="https://ratings.example",
         )
+        consent_connection(connection, self.admin, ["mmr_push"])
         connection = apply_config_patch(
             connection,
             actor=self.admin,
@@ -108,6 +112,7 @@ class ConnectionLifecycleTests(ApiTokenBase):
         )
         self.assertEqual(connection.outbound_authorizer, self.admin)
         self.assertEqual(connection.outbound_credential_ciphertext, "")
+        consent_connection(connection, self.admin, ["mmr_push"])
         assert_connection_authority(
             connection, direction="mmr_push", testing=True, requester=self.admin
         )

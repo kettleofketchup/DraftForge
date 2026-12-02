@@ -4,10 +4,11 @@ from uuid import UUID
 from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from pydantic import ValidationError
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import (
     api_view,
@@ -26,8 +27,12 @@ from org.api_connections.config import (
     WRITE_ONLY_FIELDS,
     apply_config_patch,
 )
+from org.api_connections.consent_challenges import request_consent
+from org.api_connections.consent_limits import ConsentLimitError
+from org.api_connections.consent_types import ConsentChallengeRequest
 from org.api_connections.crypto import CredentialError
 from org.api_connections.lifecycle import (
+    clear_outbound_binding,
     invalidate_work,
     issue_connection_key,
     revoke_connection_keys,
@@ -71,6 +76,8 @@ from org.feature_keys import FeatureKey
 from org.models import (
     Organization,
     OrgApiConnection,
+    OrgApiConsentChallenge,
+    OrgApiDestinationConsent,
     OrgApiMmrDelivery,
     OrgApiPromotionAdoption,
     OrgApiSyncRun,
@@ -201,6 +208,20 @@ def connections(request: Request, org_id: int) -> Response:
         return Response(
             ConnectionSerializer(
                 org.api_connections.order_by("pk")
+                .annotate(
+                    has_consent_history=(
+                        Exists(
+                            OrgApiDestinationConsent.objects.filter(
+                                connection_id=OuterRef("pk")
+                            )
+                        )
+                        | Exists(
+                            OrgApiConsentChallenge.objects.filter(
+                                connection_id=OuterRef("pk")
+                            )
+                        )
+                    )
+                )
                 .select_related(
                     "promotion_adoption",
                     "outbound_authorizer",
@@ -292,6 +313,7 @@ def connection_detail(request: Request, org_id: int, connection_id: int) -> Resp
                     )
                     current.outbound_credential_set_at = current.next_due_at = None
                     current.config_version += 1
+                    clear_outbound_binding(current)
                     current.updated_by = request.user
                     current.save()
                     revoke_connection_keys(current, actor=request.user)
@@ -406,6 +428,42 @@ def connection_key(
             },
             status=201,
         )
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@api_view(["POST"])
+@authentication_classes([SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def connection_consent_challenge(
+    request: Request, org_id: int, connection_id: int
+) -> Response:
+    org = _org(request, org_id)
+    connection = _connection(org, connection_id)
+    try:
+        payload = ConsentChallengeRequest.model_validate(request.data)
+    except ValidationError:
+        return Response({"code": "invalid_payload"}, status=400)
+    try:
+        request_consent(
+            connection,
+            payload.capabilities,
+            request.user,
+            config_version=payload.config_version,
+        )
+    except ConsentLimitError as exc:
+        return Response(
+            {
+                "code": exc.code,
+                "detail": exc.code,
+                "next_allowed_at": (
+                    exc.next_allowed_at.isoformat() if exc.next_allowed_at else None
+                ),
+            },
+            status=exc.status_code,
+        )
+    connection.refresh_from_db()
+    response = Response(ConnectionSerializer(connection).data, status=202)
     response["Cache-Control"] = "no-store"
     return response
 

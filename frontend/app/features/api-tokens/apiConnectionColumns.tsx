@@ -8,6 +8,7 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { DisplayName } from '~/components/user/avatar';
 import { maskedToken, relativeTime } from './apiTokenColumns';
 import type { ApiConnection } from './connectionSchemas';
+import { CONSENT_CAPABILITIES, canEnableDirection } from './destinationConsent';
 import type { ApiUserRef } from './schemas';
 
 export type ApiConnectionColumnId =
@@ -29,6 +30,17 @@ export function connectionStatus(row: ApiConnection): {
 } {
   if (row.archived_at) return { label: 'Archived', variant: 'outline' };
   if (!row.enabled) return { label: 'Disabled', variant: 'outline' };
+  if (
+    CONSENT_CAPABILITIES.some(
+      ({ capability, flag }) =>
+        row[flag] && !canEnableDirection(row, capability),
+    )
+  ) {
+    return {
+      label: 'Paused: awaiting destination consent',
+      variant: 'outline',
+    };
+  }
   if (row.last_error_code) return { label: 'Error', variant: 'destructive' };
   return { label: 'Enabled', variant: 'secondary' };
 }
@@ -37,9 +49,15 @@ export function connectionStatus(row: ApiConnection): {
 export function connectionDirections(row: ApiConnection): string[] {
   const directions: string[] = [];
   if (row.inbound_enabled) directions.push('Inbound');
-  if (row.mmr_push_enabled) directions.push('MMR push');
-  if (row.mmr_pull_enabled) directions.push('MMR pull');
-  if (row.promotion_push_enabled) directions.push('Promotion push');
+  for (const { capability, flag, label } of CONSENT_CAPABILITIES) {
+    if (row[flag]) {
+      directions.push(
+        canEnableDirection(row, capability)
+          ? label
+          : `${label} (awaiting consent)`,
+      );
+    }
+  }
   return directions;
 }
 

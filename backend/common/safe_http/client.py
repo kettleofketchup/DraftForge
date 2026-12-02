@@ -25,6 +25,7 @@ from common.safe_http.limits import (
     RESPONSE_BYTES,
 )
 from common.safe_http.origin import canonical_origin
+from common.safe_http.permit import OutboundPermit, check_permit
 from common.safe_http.tls import (
     SafeHttpError,
     pinned_pool,
@@ -67,7 +68,9 @@ def canonical_url(url: str) -> str:
         else:
             public_address(host)
         authority = f"[{host}]" if ":" in host else host
-        return f"https://{authority}{quote(parts.path or '/', safe='/%:@!$&\'()*+,;=-._~')}"
+        return (
+            f"https://{authority}{quote(parts.path or '/', safe="/%:@!$&'()*+,;=-._~")}"
+        )
     except (ValueError, UnicodeError):
         raise SafeHttpError("invalid_url") from None
 
@@ -93,6 +96,8 @@ def _render(
         "Accept-Encoding": "gzip, deflate",
         "Connection": "close",
     }
+    if request.user_agent is not None:
+        headers["User-Agent"] = request.user_agent
     if request.idempotency_key is not None:
         headers["Idempotency-Key"] = request.idempotency_key
     if request.auth != "none":
@@ -222,20 +227,29 @@ def _failure(exc: Exception, deadline: float, default: str) -> str:
 
 
 def request_json(
-    request: SafeHttpRequest, *, deadline: float, max_bytes: int = RESPONSE_BYTES
+    request: SafeHttpRequest,
+    *,
+    permit: OutboundPermit,
+    deadline: float,
+    max_bytes: int = RESPONSE_BYTES,
 ) -> SafeHttpResponse:
-    return _send(request, deadline, max_bytes, _read_json)
+    return _send(request, permit, deadline, max_bytes, _read_json)
 
 
 def request_bytes(
-    request: SafeHttpRequest, *, deadline: float, max_bytes: int = RESPONSE_BYTES
+    request: SafeHttpRequest,
+    *,
+    permit: OutboundPermit,
+    deadline: float,
+    max_bytes: int = RESPONSE_BYTES,
 ) -> SafeHttpRawResponse:
     """Like ``request_json`` but returns the undecoded body; 3xx is not followed."""
-    return _send(request, deadline, max_bytes, _read_raw)
+    return _send(request, permit, deadline, max_bytes, _read_raw)
 
 
 def _send[T: (SafeHttpResponse, SafeHttpRawResponse)](
     request: SafeHttpRequest,
+    permit: OutboundPermit,
     deadline: float,
     max_bytes: int,
     reader: Callable[[BaseHTTPResponse, float, int], T],
@@ -261,6 +275,7 @@ def _send[T: (SafeHttpResponse, SafeHttpRawResponse)](
     ):
         try:
             url = canonical_url(request.url)
+            check_permit(permit, url)
             target, body, headers = _render(request, url)
             pool = pinned_pool(urlsplit(url).hostname or "", deadline)
             seconds = remaining(deadline)

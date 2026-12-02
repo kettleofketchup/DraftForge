@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
@@ -21,6 +21,8 @@ from org.api_connections.authority import (
     assert_connection_authority,
     denial_code,
 )
+from org.api_connections.consent import consent_is_valid
+from org.api_connections.consent_challenges import send_consent_challenge
 from org.api_connections.crypto import CredentialError, open_credential
 from org.api_connections.limits import (
     OUTBOUND_REQUESTS_PER_ORG,
@@ -31,6 +33,7 @@ from org.api_connections.limits import (
 )
 from org.api_connections.mapping import MappingError, map_page
 from org.api_connections.pagination import first_page
+from org.api_connections.permits import permit_for
 from org.api_connections.pull import (
     MEMBER_BATCH,
     connection_config,
@@ -67,6 +70,7 @@ from org.integration.dispatch import candidates as promotion_candidates
 from org.integration.dispatch import dispatch_due
 from org.models import (
     OrgApiConnection,
+    OrgApiConsentChallenge,
     OrgApiMmrDelivery,
     OrgApiPromotionAdoption,
     OrgApiRunCheckpoint,
@@ -205,9 +209,28 @@ def schedule_due_pulls(
             next_due_at__lte=now,
         )
         .exclude(organization_id__in=skip_org_ids)
-        .order_by("next_due_at", "pk")[:limit]
+        .order_by("next_due_at", "pk")
     )
-    for connection in due:
+    for connection in due.iterator(chunk_size=100):
+        if scheduled >= limit:
+            break
+        if not consent_is_valid(connection, "mmr_pull"):
+            changed = (
+                OrgApiConnection.objects.filter(pk=connection.pk)
+                .exclude(last_error_code="destination_consent_required")
+                .update(last_error_code="destination_consent_required")
+            )
+            if changed:
+                log.info(
+                    "api_connection_destination_consent_required",
+                    system="org",
+                    subsystem="api_connections",
+                    org_id=connection.organization_id,
+                    connection_id=connection.pk,
+                    capability="mmr_pull",
+                    path="scheduled_pull",
+                )
+            continue
         assert connection.interval_minutes is not None
         following = now + timedelta(minutes=connection.interval_minutes)
         if not OrgApiConnection.objects.filter(
@@ -291,7 +314,14 @@ def claim_work(
         OrgApiSyncRun.objects.filter(state__in=ACTIVE_STATES)
         .exclude(organization_id__in=skip_org_ids)
         .filter(Q(lease_token__isnull=True) | Q(lease_expires_at__lte=now))
-        .order_by("created_at")
+        .annotate(
+            renewal=Exists(
+                OrgApiConsentChallenge.objects.filter(
+                    pk=OuterRef("pk"), state="queued", is_renewal=True
+                )
+            )
+        )
+        .order_by("-renewal", "created_at")
         .values_list("pk", flat=True)[:limit]
     )
     for run_id in run_ids:
@@ -335,6 +365,8 @@ def step_run(run_id: UUID, *, fence: UUID) -> StepResult:
         result = step_pull(run_id, fence=following)
     elif run.kind == Kind.TEST:
         result = _step_test(run_id, following)
+    elif run.kind == Kind.CONSENT_CHALLENGE:
+        result = send_consent_challenge(run_id, following)
     else:
         finished = finish_run(
             run_id, following, state=RunState.FAILED, error_code="unsupported_kind"
@@ -405,6 +437,12 @@ def step_promotion(
         return StepResult("idle", False)
     report = dispatch_due(limit=1, organization_ids=org_ids)
     if not report.leased:
+        if report.reasons["destination_consent_required"]:
+            return StepResult(
+                "paused",
+                promotion_due(now=timezone.now(), skip_org_ids=skip_org_ids),
+                "destination_consent_required",
+            )
         return StepResult("idle", False)
     return StepResult(
         "dispatched", promotion_due(now=timezone.now(), skip_org_ids=skip_org_ids)
@@ -645,16 +683,26 @@ def _execute_test(run: OrgApiSyncRun, fence: UUID, direction: str) -> StepResult
         )
     deadline = time.monotonic() + REQUEST_SECONDS
     try:
+        requester = CustomUser.objects.filter(pk=run.requester_id).first()
+        permit = permit_for(connection, direction, requester=requester, testing=True)
         if direction == "mmr_pull":
-            response = request_json(request, deadline=deadline, max_bytes=PAGE_BYTES)
+            response = request_json(
+                request, permit=permit, deadline=deadline, max_bytes=PAGE_BYTES
+            )
             status, received, data = (
                 response.status,
                 response.bytes_received,
                 response.data,
             )
         else:
-            raw = request_bytes(request, deadline=deadline, max_bytes=HEALTH_BYTES)
+            raw = request_bytes(
+                request, permit=permit, deadline=deadline, max_bytes=HEALTH_BYTES
+            )
             status, received, data = raw.status, len(raw.body), None
+    except ConnectionAuthorityLost as lost:
+        raise _Stop("authority_lost", state=RunState.CANCELED, lost=lost) from None
+    except PermissionDenied as denied:
+        raise _Stop(denial_code(denied), state=RunState.CANCELED) from None
     except SafeHttpError as exc:
         raise _Stop(exc.code) from None
     del request
