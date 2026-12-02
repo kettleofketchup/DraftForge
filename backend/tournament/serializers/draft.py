@@ -3,6 +3,7 @@ from rest_framework import serializers
 from draft.models import Draft, DraftOptions, DraftRound, round_history_availability
 from draft.services.configuration.registry import RegistrySubject
 from draft.services.configuration.resolution import owner_configuration_status
+from draft.services.pool import locked_user_ids
 from tournament.models import Tournament
 from tournament.serializers.team import TeamSerializerForTournament, TeamSerializerSlim
 from tournament.serializers.users import serialize_user_with_mmr
@@ -29,7 +30,7 @@ def users_remaining_pks(draft: Draft) -> list[int]:
     remaining = (
         tournament.users.nocache()
         .exclude(id__in=excluded)
-        .exclude(id__in=tournament.draft_locked_user_ids())
+        .exclude(id__in=locked_user_ids(tournament.pk, using=tournament._state.db))
         .distinct()
     )
     return [u.pk for u in remaining]

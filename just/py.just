@@ -114,3 +114,10 @@ gen-herodraft-archive *args:
     {{quote(python)}} -I {{quote(backend / "draft/catalogs/export_archive.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/archive.generated.ts")}} "$@"
+
+# Regenerate Discord server-management settings API schemas; --check fails when stale
+[group('py')]
+gen-discord-server-management-api *args:
+    {{quote(python)}} -I {{quote(backend / "discordbot/server_management/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/discord-server-management/api.generated.ts")}} "$@"

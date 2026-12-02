@@ -63,6 +63,8 @@ async function openConnection(page: Page, id: number): Promise<void> {
 }
 
 async function tab(page: Page, name: string): Promise<void> {
+  const toggle = page.getByTestId('api-connection-nav-toggle');
+  if (await toggle.isVisible()) await toggle.click();
   await page.getByTestId(`api-connection-tab-${name}`).click();
 }
 
@@ -255,6 +257,168 @@ test.describe('Org features: API connections @cicd', () => {
     expect(await page.content()).not.toContain(
       token.split('_').slice(2).join('_'),
     );
+  });
+
+  test('desktop sidebar navigation and stacked Escape preserve focus @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Sidebar navigation' });
+    await openApiAccess(page, data.orgs.main.pk);
+    const manage = page.getByTestId(`api-connection-manage-${row.id}`).first();
+    await openConnection(page, row.id);
+    const dialog = page.getByTestId('api-connection-dialog');
+    await expect(page.getByTestId('api-connection-sidebar')).toBeVisible();
+    await expect(dialog).toHaveCSS('opacity', '1');
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    for (const ratio of [box!.width / 1440, box!.height / 900]) {
+      expect(ratio).toBeGreaterThanOrEqual(0.75);
+      expect(ratio).toBeLessThanOrEqual(0.85);
+    }
+    for (const [value, heading] of [
+      ['general', null],
+      ['inbound', 'Inbound access'],
+      ['push', 'MMR push'],
+      ['pull', 'MMR pull'],
+      ['promotion', 'Promotion push'],
+      ['runs', 'Run history'],
+      ['recovery', 'Delivery recovery'],
+    ] as const) {
+      const trigger = page.getByTestId(`api-connection-tab-${value}`);
+      await trigger.click();
+      await expect(trigger).toHaveAttribute('data-state', 'active');
+      const panel = dialog.getByRole('tabpanel');
+      await expect(panel).toHaveCount(1);
+      if (heading) {
+        await expect(
+          panel.getByRole('heading', { name: heading, exact: true }),
+        ).toBeVisible();
+      } else {
+        await expect(panel.getByTestId('api-connection-name')).toBeVisible();
+      }
+    }
+    await tab(page, 'general');
+    const status = page.getByTestId('api-connection-tab-general-status');
+    await expect(status).toHaveText('Off');
+    await page.getByTestId('api-connection-enabled').click();
+    const saved = page.waitForResponse(
+      (resp) =>
+        resp.request().method() === 'PATCH' &&
+        resp.url().endsWith(`/api-connections/${row.id}/`),
+    );
+    await page.getByTestId('api-connection-save').click();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByTestId('api-connection-save')).toBeDisabled();
+    await expect(status).toHaveText('On');
+
+    const close = dialog.getByTestId('dialog-close-button');
+    await close.focus();
+    await page.keyboard.press('Tab');
+    const inDialog = (): Promise<boolean> =>
+      dialog.evaluate((el) => el.contains(document.activeElement));
+    expect(await inDialog()).toBe(true);
+    await expect(close).not.toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByTestId('api-connection-save')).toBeDisabled();
+    await expect(page.getByTestId('api-connection-cancel')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(manage).toBeFocused();
+    await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('org-settings-modal')).toHaveCount(0);
+
+    await openApiAccess(page, data.orgs.main.pk);
+    const add = page.getByTestId('api-connection-create');
+    await add.click();
+    await page.getByTestId('api-connection-cancel').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await openConnection(page, row.id);
+    await page.getByTestId('api-connection-name').fill('Unsaved sidebar draft');
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByTestId('api-connection-discard-confirm'),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByTestId('api-connection-discard-confirm'),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Unsaved sidebar draft',
+    );
+    await expect.poll(inDialog).toBe(true);
+    await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+  });
+
+  test('applicable sections omit locked inactive promotion @cicd', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgApiConnections(context, 'second_admin');
+    await openApiAccess(page, data.orgs.second.pk);
+    await openConnection(page, data.seeded_connection);
+    await expect(page.getByTestId('api-connection-tab-promotion')).toHaveCount(
+      0,
+    );
+    await tab(page, 'runs');
+    await expect(page.getByTestId('api-connection-runs-table')).toContainText(
+      'Succeeded',
+    );
+    await expect(
+      page.getByTestId('api-connection-tab-runs-status'),
+    ).toHaveCount(0);
+  });
+
+  test('select Escape and resize preserve the current draft @cicd', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginOrgApiConnections(context, 'admin');
+    const row = await create(context, { name: 'Resize draft' });
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, row.id);
+    await page.getByTestId('api-connection-name').fill('Keep through resize');
+    const auth = page.getByTestId('api-connection-auth');
+    await auth.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(auth).toBeFocused();
+    await expect(
+      page.getByTestId('api-connection-discard-confirm'),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('api-connection-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await tab(page, 'inbound');
+    await tab(page, 'general');
+    await page.keyboard.press('Shift+Tab');
+    await expect(
+      page
+        .getByTestId('api-connection-dialog')
+        .getByTestId('dialog-close-button'),
+    ).toBeFocused();
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByTestId('api-connection-sidebar')).toBeVisible();
+    await expect(page.getByTestId('api-connection-name')).toHaveValue(
+      'Keep through resize',
+    );
+    await expect(page.getByTestId('api-connection-save')).toBeEnabled();
   });
 
   test('org staff, members and other orgs cannot manage connections @cicd', async ({
@@ -695,6 +859,59 @@ test.describe('Org features: API connections @cicd', () => {
     );
   });
 
+  test('a refetched promotion stream cannot silently overwrite another binding edit @cicd', async ({
+    page,
+    context,
+  }) => {
+    await loginOrgApiConnections(context, 'admin');
+    const connection = await outbound(context, {});
+    await openApiAccess(page, data.orgs.main.pk);
+    await openConnection(page, connection.id);
+    await tab(page, 'promotion');
+    await page.getByTestId('api-connection-binding-add').click();
+    await page.getByTestId('api-connection-binding-event-0').fill('5');
+    await page.getByTestId('api-connection-binding-occasion-0').fill('71');
+    await page.route(
+      `**/organizations/${data.orgs.main.pk}/api-connections/promotion/`,
+      async (route) => {
+        const response = await route.fetch();
+        const stream = await response.json();
+        await route.fulfill({
+          response,
+          json: {
+            ...stream,
+            events: [{ event_id: '5', occasion_id: '80', effective_at: null }],
+          },
+        });
+      },
+    );
+    await page.evaluate(async () => {
+      const path = '/app/root.tsx';
+      const { queryClient } = await import(/* @vite-ignore */ path);
+      await queryClient.refetchQueries({
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey.at(-1) === 'promotion-stream',
+      });
+    });
+    await expect(
+      page.getByTestId('api-connection-binding-conflict'),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('api-connection-binding-occasion-0'),
+    ).toHaveValue('71');
+    await expect(
+      page.getByTestId('api-connection-binding-save'),
+    ).toBeDisabled();
+    await page.getByRole('button', { name: 'Keep my rows' }).click();
+    await expect(
+      page.getByTestId('api-connection-binding-conflict'),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('api-connection-binding-occasion-0'),
+    ).toHaveValue('71');
+    await expect(page.getByTestId('api-connection-binding-save')).toBeEnabled();
+  });
+
   test('a held promotion backlog is released only after confirming its count @cicd', async ({
     page,
     context,
@@ -847,7 +1064,7 @@ test.describe('Org features: API connections @cicd', () => {
       .toBeLessThanOrEqual(1);
   });
 
-  test('on a phone every connection tab stays within the visible tab strip @cicd', async ({
+  test('on a phone every connection section opens from the drawer @cicd', async ({
     page,
     context,
   }) => {
@@ -857,6 +1074,8 @@ test.describe('Org features: API connections @cicd', () => {
     await openApiAccess(page, data.orgs.main.pk);
     await openConnection(page, row.id);
 
+    const toggle = page.getByTestId('api-connection-nav-toggle');
+    const sidebar = page.getByTestId('api-connection-sidebar');
     for (const name of [
       'general',
       'inbound',
@@ -866,25 +1085,15 @@ test.describe('Org features: API connections @cicd', () => {
       'runs',
       'recovery',
     ]) {
+      await tab(page, name);
+      await expect(sidebar).toHaveCount(0);
+      await toggle.click();
       const trigger = page.getByTestId(`api-connection-tab-${name}`);
-      await expect
-        .poll(() =>
-          trigger.evaluate((el) => {
-            const strip = el.closest('[role="tablist"]');
-            if (!strip) throw new Error('Missing connection tab strip');
-            const item = el.getBoundingClientRect();
-            const list = strip.getBoundingClientRect();
-            return Math.max(
-              list.top - item.top,
-              item.bottom - list.bottom,
-              list.left - item.left,
-              item.right - list.right,
-            );
-          }),
-        )
-        .toBeLessThanOrEqual(1);
-      await trigger.click();
+      await expect(trigger).toBeInViewport();
       await expect(trigger).toHaveAttribute('data-state', 'active');
+      await page.keyboard.press('Escape');
+      await expect(sidebar).toHaveCount(0);
+      await expect(page.getByTestId('api-connection-dialog')).toBeVisible();
     }
   });
 
@@ -907,7 +1116,9 @@ test.describe('Org features: API connections @cicd', () => {
             const dialog = button.closest(
               '[data-testid="api-connection-dialog"]',
             );
-            const body = dialog?.querySelector('[data-slot="scroll-area"]');
+            const body = dialog?.querySelector(
+              '[data-testid="api-connection-body"]',
+            );
             if (!body) throw new Error('Missing connection form body');
             return (
               body.getBoundingClientRect().bottom -

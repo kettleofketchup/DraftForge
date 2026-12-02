@@ -193,9 +193,9 @@ def sync_result(request: Request, org_id: int) -> Response:
         }
         row.last_sync_started_at = body.started_at
         row.last_sync_finished_at = body.finished_at
-        if row.admin_role_id:
+        if current and row.admin_role_id:
             row.admin_role_missing = body.role_missing.admin
-        if row.staff_role_id:
+        if current and row.staff_role_id:
             row.staff_role_missing = body.role_missing.staff
         _apply_categories(row, body)
         holders = body.holders_remaining
