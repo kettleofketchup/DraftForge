@@ -4,13 +4,21 @@ from datetime import date
 
 from django.db import router
 from django.test import TestCase
+from django.utils import timezone
 
 from app.models import CustomUser
-from draft.models import Draft
+from draft.models import Draft, DraftCheckpoint, DraftHistoryRun
 from draft.services.pool import locked_user_ids, remaining_pool_queryset
 from draft.services.team_state import build_draft_state, draft_state_queryset
 from draft.tests.team_fixtures import TimedDraftFixture
-from draft.tests.test_team_history_transitions import HistoryFixtureMixin
+from draft.tests.test_team_history_transitions import (
+    HistoryFixtureMixin,
+    checkpoints,
+    payload,
+)
+from events.models import Event
+from org.models import GameType, Organization, OrgUser, OrgUserGameMmr
+from tests.populate.utils import ensure_org_user
 from tournament.models import Team, Tournament
 from tournament.serializers.draft import users_remaining_pks
 
@@ -179,3 +187,116 @@ class ExclusionCategoryTests(TestCase):
         with self.assertNumQueries(1):
             warm = evaluate(loaded)
         self.assertEqual(cold, warm)
+
+
+def pool_ids(checkpoint: DraftCheckpoint) -> set[int]:
+    return {row["user_id"] for row in checkpoint.available_pool["players"]}
+
+
+def pool_mmrs(checkpoint: DraftCheckpoint) -> dict[int, int]:
+    return {
+        row["user_id"]: row["draft_mmr"] for row in checkpoint.available_pool["players"]
+    }
+
+
+class PoolCaptureTests(HistoryFixtureMixin, TestCase):
+    def test_initialized_pool_equals_users_remaining(self) -> None:
+        for style in STYLES:
+            with self.subTest(style=style):
+                fx = self.make(style=style, captain_mmrs=MMRS, prefix=f"pc{style}")
+                [initial] = checkpoints(fx.draft)
+                draft = Draft.objects.nocache().get(pk=fx.draft.pk)
+                self.assertEqual(initial.schema_version, 2)
+                self.assertEqual(initial.available_pool["basis"], "at_checkpoint")
+                self.assertEqual(
+                    pool_ids(initial), {u.pk for u in draft.users_remaining}
+                )
+                ids = [row["user_id"] for row in initial.available_pool["players"]]
+                self.assertEqual(ids, sorted(ids))
+
+    def test_pick_pool_is_remaining_plus_choice_before_pick(self) -> None:
+        fx = self.make(captain_mmrs=MMRS)
+        org = fx.tournament.league.organization
+        player = fx.players[0]
+        ensure_org_user(player, org, mmr=2500)
+        before = pool_ids(checkpoints(fx.draft)[-1])
+        self.pick(1, player)
+        picked = checkpoints(fx.draft)[-1]
+        self.assertEqual(picked.available_pool["basis"], "before_pick")
+        self.assertEqual(pool_ids(picked), before)
+        self.assertEqual(pool_mmrs(picked)[player.pk], 2500)
+        draft = Draft.objects.nocache().get(pk=fx.draft.pk)
+        self.assertEqual(
+            pool_ids(picked) - {player.pk}, {u.pk for u in draft.users_remaining}
+        )
+
+    def test_ratings_are_frozen_at_capture(self) -> None:
+        fx = self.make(captain_mmrs=MMRS)
+        org = fx.tournament.league.organization
+        watched = fx.players[-1]
+        ensure_org_user(watched, org, mmr=1500)
+        self.pick(1, fx.players[0])
+        first = checkpoints(fx.draft)[-1]
+        ensure_org_user(watched, org, mmr=3300)
+        self.pick(2, fx.players[1])
+        second = checkpoints(fx.draft)[-1]
+        self.assertEqual(pool_mmrs(first)[watched.pk], 1500)
+        self.assertEqual(pool_mmrs(second)[watched.pk], 3300)
+        first.refresh_from_db()
+        self.assertEqual(pool_mmrs(first)[watched.pk], 1500)
+
+    def test_pool_rating_context_equals_team_states(self) -> None:
+        fx = self.make(captain_mmrs=MMRS)
+        self.pick(1)
+        for checkpoint in checkpoints(fx.draft):
+            context = checkpoint.available_pool["rating_context"]
+            self.assertEqual(
+                context["organization_id"], fx.tournament.league.organization_id
+            )
+            self.assertEqual(context["league_id"], fx.tournament.league_id)
+            for team in fx.teams:
+                self.assertEqual(payload(checkpoint, team)["rating_context"], context)
+
+    def test_leagueless_pool_records_null_org_and_zero(self) -> None:
+        fx = self.make()
+        self.pick(1)
+        for checkpoint in checkpoints(fx.draft):
+            pool = checkpoint.available_pool
+            self.assertIsNone(pool["rating_context"]["organization_id"])
+            self.assertIsNone(pool["rating_context"]["league_id"])
+            self.assertTrue(pool["players"])
+            self.assertTrue(all(row["draft_mmr"] == 0 for row in pool["players"]))
+
+    def test_event_spawned_leagueless_pool_ignores_run_org(self) -> None:
+        fx = self.make()
+        org = Organization.objects.create(name="pc event org")
+        Event.objects.create(
+            organization=org,
+            name="pc event",
+            scheduled_at=timezone.now(),
+            created_by=fx.staff,
+            tournament=fx.tournament,
+        )
+        for player in fx.players:
+            ensure_org_user(player, org, mmr=2800)
+        fx.draft.build_rounds()
+        [initial] = checkpoints(fx.draft)
+        run = DraftHistoryRun.objects.get(pk=initial.run_id)
+        self.assertEqual(run.organization_id, org.pk)
+        pool = initial.available_pool
+        self.assertIsNone(pool["rating_context"]["organization_id"])
+        self.assertTrue(pool["players"])
+        self.assertTrue(all(row["draft_mmr"] == 0 for row in pool["players"]))
+
+    def test_negative_rating_available_player_does_not_block_pick(self) -> None:
+        fx = self.make(captain_mmrs=MMRS)
+        org = fx.tournament.league.organization
+        negative = fx.players[-1]
+        org_user = OrgUser.objects.create(user=negative, organization=org)
+        OrgUserGameMmr.objects.create(
+            org_user=org_user, game_type=GameType.DOTA2, mmr=-250
+        )
+        self.pick(1, fx.players[0])
+        picked = checkpoints(fx.draft)[-1]
+        self.assertEqual(picked.choice_id, fx.players[0].pk)
+        self.assertEqual(pool_mmrs(picked)[negative.pk], -250)

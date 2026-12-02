@@ -343,6 +343,10 @@ class HistoryScopeTests(HistoryApiCase):
                 **last.context["team_states"],
                 str(foreign_team.pk): str(foreign_state.pk),
             },
+            "available_pool": {
+                **last.context["available_pool"],
+                "basis": "at_checkpoint",
+            },
         }
         injected = DraftCheckpoint.objects.create(
             run=last.run,

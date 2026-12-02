@@ -77,7 +77,8 @@ READY_ENDPOINT_QUERIES: int = 41
 # The all-team checkpoint adds 16: draft and team locks, the batched capture
 # (6), latest states, round order, previous and superseded checkpoints, state-ID
 # validation, the insert, the sequence and the round's checkpoint pointer.
-PICK_QUERIES: int = 74 + 46 + 16
+# The available pool adds 2: pool ids and their league ratings.
+PICK_QUERIES: int = 74 + 46 + 16 + 2
 # The draft state plus the broadcast's data_version stamp.
 BROADCAST_EVENT_QUERIES: int = DRAFT_STATE_QUERIES + 1
 # Includes the OrgUserGameMmr prefetch in the broadcast state and tournament response.
@@ -86,7 +87,8 @@ RESUME_ENDPOINT_QUERIES: int = 56
 # Team-state recording adds 69 (member and left-member removals plus the team
 # save, each capturing the team); the pick_undone checkpoint adds 15 (as for a
 # pick, without the superseded lookup: the round's pointer names it).
-UNDO_ENDPOINT_QUERIES: int = 67 + 69 + 15
+# The available pool adds 2: pool ids and their league ratings.
+UNDO_ENDPOINT_QUERIES: int = 67 + 69 + 15 + 2
 
 
 def organization_pk(tournament: Tournament) -> int | None:
