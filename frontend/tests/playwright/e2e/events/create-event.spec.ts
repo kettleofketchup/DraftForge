@@ -22,11 +22,25 @@ import {
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 
-/** Fields are split across sections; inactive panels are hidden. */
-async function openTab(page: Page, tab: 'event' | 'tournament' | 'lobby') {
+const TAB_LABELS = {
+  event: 'Event',
+  tournament: 'Tournament',
+  lobby: 'Lobby',
+} as const;
+
+/** Fields are split across sections; phones open them from the drawer. */
+async function openTab(page: Page, tab: keyof typeof TAB_LABELS) {
+  const navToggle = page.getByTestId('event-modal-nav-toggle');
+  const mobile = await navToggle.isVisible();
+  if (mobile) await navToggle.click();
   const trigger = page.getByTestId(`event-modal-tab-${tab}`);
   await trigger.click();
-  await expect(trigger).toHaveAttribute('data-state', 'active');
+  if (mobile) {
+    await expect(page.getByTestId('event-modal-sidebar')).toHaveCount(0);
+    await expect(navToggle).toContainText(TAB_LABELS[tab]);
+  } else {
+    await expect(trigger).toHaveAttribute('data-state', 'active');
+  }
 }
 
 let eventInfo: EventInfo;

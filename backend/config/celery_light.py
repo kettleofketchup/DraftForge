@@ -85,6 +85,10 @@ _beat_schedule = {
         "task": "user.tasks.discord_name_sync.sync_active_org_discord_names",
         "schedule": 1800.0,
     },
+    "sync-all-discord-management": {
+        "task": "discordbot.server_management.tasks.sync_all_discord_management",
+        "schedule": 1800.0,
+    },
     # Org API connection syncs: claim due pulls, tests and deliveries, and
     # purge run history past its 90-day retention, and queue consent renewals.
     # Keep both files in step.

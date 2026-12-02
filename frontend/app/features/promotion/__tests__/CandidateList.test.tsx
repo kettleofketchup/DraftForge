@@ -161,7 +161,7 @@ describe('CandidateList', () => {
     expect(screen.getByTestId('promo-min-mmr')).toHaveValue(null);
     expect(screen.getByTestId('promo-max-mmr')).toHaveValue(null);
     for (const id of ['promo-hide-signed-up', 'promo-hide-messaged']) {
-      expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
     }
     for (const id of [
       'promo-pool-n',
@@ -272,7 +272,7 @@ describe('CandidateList', () => {
         'on',
       );
       for (const id of ['promo-hide-signed-up', 'promo-hide-messaged']) {
-        expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'false');
+        expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
       }
       await waitFor(() =>
         expect(lastFilters()).toEqual(DEFAULT_CANDIDATE_FILTERS),
@@ -283,7 +283,7 @@ describe('CandidateList', () => {
     },
   );
 
-  it('resets every committed filter to the unrestricted All defaults', async () => {
+  it('resets every committed filter to the All defaults with both exclusions enabled', async () => {
     respond(() => [ranked]);
     render(
       <Harness
@@ -294,8 +294,8 @@ describe('CandidateList', () => {
           q: 'rank',
           minMmr: 4000,
           maxMmr: 5000,
-          hideSignedUp: true,
-          hideMessaged: true,
+          hideSignedUp: false,
+          hideMessaged: false,
         }}
       />,
       { wrapper: Wrapper },
@@ -308,7 +308,7 @@ describe('CandidateList', () => {
     expect(screen.getByTestId('promo-min-mmr')).toHaveValue(null);
     expect(screen.getByTestId('promo-max-mmr')).toHaveValue(null);
     for (const id of ['promo-hide-signed-up', 'promo-hide-messaged']) {
-      expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
     }
     await waitFor(() =>
       expect(lastFilters()).toEqual({
@@ -318,8 +318,8 @@ describe('CandidateList', () => {
         q: '',
         minMmr: null,
         maxMmr: null,
-        hideSignedUp: false,
-        hideMessaged: false,
+        hideSignedUp: true,
+        hideMessaged: true,
       }),
     );
     expect(screen.queryByTestId('promo-pool-n')).not.toBeInTheDocument();
@@ -348,8 +348,8 @@ describe('CandidateList', () => {
       await waitFor(() =>
         expect(lastFilters()).toMatchObject({
           source: 'active',
-          hideSignedUp: true,
-          hideMessaged: true,
+          hideSignedUp: false,
+          hideMessaged: false,
         }),
       );
 
@@ -383,7 +383,7 @@ describe('CandidateList', () => {
         'on',
       );
       for (const id of ['promo-hide-signed-up', 'promo-hide-messaged']) {
-        expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'false');
+        expect(screen.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
       }
       expect(
         screen.queryByTestId('promo-active-filter-search'),
@@ -491,11 +491,11 @@ const localSend: LastMessaged = {
 };
 
 describe('CandidateList recorded contacts', () => {
-  it('asks the server to include messaged players by default', async () => {
+  it('asks the server to hide messaged players by default', async () => {
     vi.mocked(getCandidates).mockResolvedValue(candidatesResponse([]));
     render(<Harness />, { wrapper: Wrapper });
     await screen.findByTestId('promo-candidates-empty');
-    expect(lastFilters()).toMatchObject({ source: 'all', hideMessaged: false });
+    expect(lastFilters()).toMatchObject({ source: 'all', hideMessaged: true });
   });
 
   it('shows an imported contact as a read-only tick with messaging disabled and no undo', async () => {

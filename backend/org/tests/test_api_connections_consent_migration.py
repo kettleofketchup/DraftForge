@@ -6,8 +6,8 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-BEFORE = [("org", "0043_orgsettings_signup_record_retention_days")]
-AFTER = [("org", "0044_destination_consent")]
+BEFORE = [("org", "0044_orglog_discord_management_actions")]
+AFTER = [("org", "0045_destination_consent")]
 
 
 class DestinationConsentMigrationTests(TransactionTestCase):

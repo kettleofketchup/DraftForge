@@ -49,7 +49,7 @@ def pause_enabled_outbound(
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("org", "0043_orgsettings_signup_record_retention_days"),
+        ("org", "0044_orglog_discord_management_actions"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -177,6 +177,10 @@ class Migration(migrations.Migration):
                     ("void_promo_point", "Void Promotion Point"),
                     ("restore_promo_point", "Restore Promotion Point"),
                     ("update_external_contact", "Update External Contact"),
+                    ("discord_management_reset", "Reset Discord Server Management"),
+                    ("discord_management_verified", "Verify Discord Server"),
+                    ("discord_management_guild_switch", "Switch Discord Server"),
+                    ("discord_sync_failed", "Discord Sync Failed"),
                     (
                         "api_connection_consent_requested",
                         "API Connection Consent Requested",

@@ -76,7 +76,7 @@ class DestinationConsentDocumentationTests(SimpleTestCase):
     def test_upgrade_requires_consent_or_restricted_attestation(self) -> None:
         text = self.documents["deployment"]
         for required in (
-            "0044_destination_consent",
+            "0045_destination_consent",
             "destination_consent_required",
             "creates no consent rows",
             "Direction flags stay on",
