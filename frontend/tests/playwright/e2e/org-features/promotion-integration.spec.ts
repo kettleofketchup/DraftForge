@@ -86,8 +86,7 @@ async function hideMessaged(
     'aria-checked',
     String(!hide),
   );
-  // A filter set already loaded renders from cache, usually without a
-  // request, so only a filter set not loaded yet is awaited on the network.
+  // Await only uncached filter sets: cached ones usually render without a request.
   const response = cached ? null : candidatesResponse(page, value, hide);
   await page.getByTestId('promo-hide-messaged').click();
   await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
@@ -576,7 +575,7 @@ test.describe('Promotion external contact history @cicd', () => {
     await expect(
       page.getByTestId('api-token-op-contributions:read'),
     ).toHaveCount(0);
-    // The recipients read and the totals export are gone.
+    // Neither the recipients read nor the totals export is offered.
     await expect(page.getByTestId('api-token-op-promotion:read')).toHaveCount(
       0,
     );

@@ -141,8 +141,7 @@ async function toggle(
     'aria-checked',
     String(!value),
   );
-  // A filter set already loaded renders from cache, usually without a
-  // request, so only a filter set not loaded yet is awaited on the network.
+  // Await only uncached filter sets: cached ones usually render without a request.
   const response = cached
     ? null
     : candidateResponse(page, (p) => p.get(param) === String(value));
