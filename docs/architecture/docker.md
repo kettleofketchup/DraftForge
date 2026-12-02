@@ -60,7 +60,7 @@ The project provides multiple Docker Compose configurations for different enviro
 | `docker-compose.debug.yaml` | Development | `df-dev` | Local development with hot reload |
 | `docker-compose.debug.m1.yaml` | Development (macOS ARM) | `df-dev` | `just dev::mac` |
 | `docker-compose.test.yaml` | Testing | `df` (slot 0) / `df-sN` | Playwright E2E testing |
-| `docker-compose.slot.yaml` | Test override, slot N ≥ 1 | `df-sN` | Suffixed container names, HTTPS on `1N443`, per-slot redis data |
+| `docker-compose.slot.yaml` | Test override, slot N ≥ 1 | `df-sN` | Suffixed container names, HTTPS on `10443+N*1000`, per-slot redis data |
 | `docker-compose.slot-offline.yaml` | Test override, slot N ≥ 1 with background off | `df-sN` | Blanks `DISCORD_BOT_TOKEN` / `STEAM_API_KEY` on backend, celery and the bot |
 | `docker-compose.run.yaml` | One-off `test::run` without a slot | `df-run-<hex>` | Ephemeral backend run, tmpfs redis, removed afterwards |
 | `docker-compose.ci.override.yaml` | CI override | `df` | GitHub Actions only |
@@ -74,7 +74,7 @@ an explicit `-p <project>` and absolute `-f` paths. Run it through
 `just test::compose <args>` (add `--stack dev` for the dev stack) rather than raw
 `docker compose`.
 
-- **Test stacks are per worktree.** Each worktree gets a slot N in 0-9 and its own
+- **Test stacks are per worktree.** Each worktree gets a slot N in 0-11 and its own
   project: slot 0 is `df` on ports 80/443 (`https://localhost`, what CI uses);
   slot N ≥ 1 is `df-sN` on HTTPS port `10443 + N*1000` only. `just test::slot` shows
   this worktree's slot; `just test::slots` lists all of them.

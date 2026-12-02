@@ -197,7 +197,7 @@ function deferred<T>() {
 }
 
 describe('PromotionDashboard', () => {
-  it('requests All org members without narrowing on initial load', async () => {
+  it('hides signed-up and messaged org members on initial load', async () => {
     renderDashboard();
     await ready();
 
@@ -208,8 +208,8 @@ describe('PromotionDashboard', () => {
       q: '',
       minMmr: null,
       maxMmr: null,
-      hideSignedUp: false,
-      hideMessaged: false,
+      hideSignedUp: true,
+      hideMessaged: true,
     });
     expect(screen.getByTestId('promo-source-all')).toHaveAttribute(
       'data-state',
@@ -218,8 +218,8 @@ describe('PromotionDashboard', () => {
     expect(screen.getByTestId('promo-candidate-search')).toHaveValue('');
     expect(screen.getByTestId('promo-min-mmr')).toHaveValue(null);
     expect(screen.getByTestId('promo-max-mmr')).toHaveValue(null);
-    expect(screen.getByTestId('promo-hide-signed-up')).not.toBeChecked();
-    expect(screen.getByTestId('promo-hide-messaged')).not.toBeChecked();
+    expect(screen.getByTestId('promo-hide-signed-up')).toBeChecked();
+    expect(screen.getByTestId('promo-hide-messaged')).toBeChecked();
   });
 
   it('retains committed shortcut filters when switching events but closes the composer', async () => {
@@ -253,8 +253,8 @@ describe('PromotionDashboard', () => {
       q: 'ana',
       minMmr: 3000,
       maxMmr: 5000,
-      hideSignedUp: true,
-      hideMessaged: true,
+      hideSignedUp: false,
+      hideMessaged: false,
     };
     await waitFor(() =>
       expect(getCandidates).toHaveBeenLastCalledWith(1, 9, retained),
@@ -275,8 +275,8 @@ describe('PromotionDashboard', () => {
     expect(screen.getByTestId('promo-candidate-search')).toHaveValue('ana');
     expect(screen.getByTestId('promo-min-mmr')).toHaveValue(3000);
     expect(screen.getByTestId('promo-max-mmr')).toHaveValue(5000);
-    expect(screen.getByTestId('promo-hide-signed-up')).toBeChecked();
-    expect(screen.getByTestId('promo-hide-messaged')).toBeChecked();
+    expect(screen.getByTestId('promo-hide-signed-up')).not.toBeChecked();
+    expect(screen.getByTestId('promo-hide-messaged')).not.toBeChecked();
     expect(sendPromo).not.toHaveBeenCalled();
   });
 
@@ -531,7 +531,6 @@ describe('PromotionDashboard recorded contacts', () => {
     );
     const qc = renderDashboard();
     await ready();
-    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
     await waitFor(() =>
       expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
         hideMessaged: true,
@@ -564,6 +563,12 @@ describe('PromotionDashboard recorded contacts', () => {
     );
     const qc = renderDashboard();
     await ready();
+    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2].hideMessaged).toBe(
+        false,
+      ),
+    );
     expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
       hideMessaged: false,
     });
@@ -590,6 +595,12 @@ describe('PromotionDashboard recorded contacts', () => {
     );
     const qc = renderDashboard();
     await ready();
+    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2].hideMessaged).toBe(
+        false,
+      ),
+    );
     expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
       source: 'all',
       hideMessaged: false,
@@ -623,12 +634,18 @@ describe('PromotionDashboard recorded contacts', () => {
     expect(sendPromo).not.toHaveBeenCalled();
   });
 
-  it('keeps a locally messaged member open and actionable on the default filters', async () => {
+  it('keeps a locally messaged member open and actionable when messaged players are visible', async () => {
     vi.mocked(getCandidates).mockResolvedValue(
       candidatesResponse([candidate], { contact_sync: SYNC_CONFIGURED }),
     );
     const qc = renderDashboard();
     await ready();
+    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
+    await waitFor(() =>
+      expect(vi.mocked(getCandidates).mock.lastCall?.[2].hideMessaged).toBe(
+        false,
+      ),
+    );
     fireEvent.click(screen.getByTestId('promo-candidate-message-42'));
     expect(await screen.findByTestId('promo-message-text')).toBeInTheDocument();
 
@@ -670,7 +687,6 @@ describe('PromotionDashboard recorded contacts', () => {
     });
     const qc = renderDashboard();
     await ready();
-    fireEvent.click(screen.getByTestId('promo-hide-messaged'));
     await waitFor(() =>
       expect(vi.mocked(getCandidates).mock.lastCall?.[2]).toMatchObject({
         hideMessaged: true,

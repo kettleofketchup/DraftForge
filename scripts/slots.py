@@ -24,7 +24,8 @@ from typing import Final, Literal, cast
 
 Stack = Literal["test", "dev", "dev-m1", "prod", "release"]
 
-SLOT_COUNT: Final = 10
+SLOT_COUNT: Final = 12
+SLOT_NUM_RE: Final = "|".join(str(n) for n in range(SLOT_COUNT))
 LEASE_TTL_S: Final = 604_800
 MODULE_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 SLOT_FILE_REL: Final = Path("docker/.env.slot")
@@ -40,7 +41,9 @@ PS_FORMAT: Final[str] = "\t".join(
         '{{.Label "com.docker.compose.oneoff"}}',
     ]
 )
-DF_PROJECT_RE: Final = re.compile(r"^df(-dev|-s[0-9]|-run-[0-9a-f]{8})?$")
+DF_PROJECT_RE: Final = re.compile(
+    rf"^df(-dev|-s(?:{SLOT_NUM_RE})|-run-[0-9a-f]{{8}})?$"
+)
 SLOT_KEYS: Final = (
     "DF_SLOT",
     "DF_SUFFIX",
@@ -959,7 +962,7 @@ def lease_and_recheck(env: SlotEnv, host: Host | None = None) -> None:
         )
 
 
-REAP_NAME_RE: Final = re.compile(r"^df(-dev|-s[0-9]|-run-[0-9a-f]{8})?$")
+REAP_NAME_RE: Final = DF_PROJECT_RE
 TRANSITION_WARNING: Final = (
     "worktrees on branches without this feature can still kill or hijack slot stacks; "
     "merge main into them first."
@@ -981,7 +984,7 @@ def _refuse_in_ci(what: str) -> None:
 def _slot_of_project(project: str) -> int | None:
     if project == "df":
         return 0
-    m = re.fullmatch(r"df-s([0-9])", project)
+    m = re.fullmatch(rf"df-s({SLOT_NUM_RE})", project)
     return int(m.group(1)) if m else None
 
 

@@ -62,6 +62,7 @@ from tests.populate.mmr_sync import populate_mmr_sync_data
 from tests.populate.org_api_connections import populate_org_api_connections_data
 from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
+from tests.populate.org_navigation import populate_org_navigation_data
 from tests.populate.organizations import (
     populate_discord_name_sync_users,
     populate_organizations_and_leagues,
@@ -70,6 +71,7 @@ from tests.populate.shuffle_tie import populate_shuffle_tie_data
 from tests.populate.signup_delivery import populate_signup_delivery
 from tests.populate.signup_history import populate_signup_history_data
 from tests.populate.steam import populate_steam_matches
+from tests.populate.team_history import populate_team_history_data
 from tests.populate.tournament_discovery import populate_tournament_discovery
 from tests.populate.tournaments import populate_real_tournament_38, populate_tournaments
 from tests.populate.user_edit import populate_user_edit_data
@@ -142,6 +144,9 @@ def populate_all(force: bool = False) -> None:
         # Explicit pks (orgs 57-58, users 8300-8307), after MMR Sync.
         ("Org API Connections Data", populate_org_api_connections_data),
         ("Signup Delivery Data", populate_signup_delivery),
+        ("Organization Navigation Data", populate_org_navigation_data),
+        # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
+        ("Team History Data", populate_team_history_data),
     ]
 
     console = Console()
@@ -196,6 +201,7 @@ __all__ = [
     "populate_mmr_sync_data",
     "populate_org_api_connections_data",
     "populate_signup_history_data",
+    "populate_team_history_data",
     "populate_signup_delivery",
     "populate_discord_permissions_data",
     "populate_discord_server_management_data",
@@ -204,6 +210,7 @@ __all__ = [
     "populate_league_stats_data",
     "populate_league_stats_showcase",
     "populate_org_features_data",
+    "populate_org_navigation_data",
     "populate_dota_lobby_data",
     "populate_tournament_discovery",
     "populate_test_tournaments",
