@@ -2,7 +2,7 @@
 
 A tournament management platform for Dota 2 gaming communities.
 
-**Website:** [dota.kettle.sh](https://dota.kettle.sh)
+**Website:** [df.events](https://df.events)
 
 **Documentation:** [kettleofketchup.github.io/DraftForge](https://kettleofketchup.github.io/DraftForge/)
 
