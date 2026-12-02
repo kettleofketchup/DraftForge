@@ -197,11 +197,14 @@ class DsmViewTestCase(APITestCase):
         self.base = f"/api/discord/organizations/{self.org.pk}/server-management/"
         self.client.force_authenticate(self.admin)
         self.patches: list[Any] = []
-        self.enqueue = self.patch(
-            "discordbot.server_management.views.enqueue_on_commit"
-        )
+        self.enqueue = mock.MagicMock()
+        for module in ("config", "roles", "categories"):
+            self.patch(
+                f"discordbot.server_management.views.{module}.enqueue_on_commit",
+                new=self.enqueue,
+            )
         self.enqueue_sync = self.patch(
-            "discordbot.server_management.views.enqueue_management_sync"
+            "discordbot.server_management.views.operations.enqueue_management_sync"
         )
         self.enqueue_revocations = self.patch(
             "discordbot.server_management.lifecycle.enqueue_revocations_on_commit"
