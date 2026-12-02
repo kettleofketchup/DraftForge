@@ -128,8 +128,7 @@ export default defineConfig({
       'react/jsx-dev-runtime',
       'react-router',
       'react-router-dom',
-      // i18n — imported from entry.client.tsx and the navbar, but was absent
-      // here and so was always discovered late. This is the one that fired.
+      // i18n — imported from entry.client.tsx and the navbar.
       'i18next',
       'react-i18next',
       'remix-i18next/react',
