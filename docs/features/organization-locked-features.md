@@ -23,8 +23,9 @@ locked: they work for every organization. See [Events](events.md#end-time-comple
 Only a site admin (`is_staff` or `is_superuser`) can unlock or lock a feature. There
 are two places to do it:
 
-- the **Locked features** panel at the bottom of the organization page (shown only to
-  site admins), with a switch and a notes field per feature;
+- **Site administration → Locked features** in the organization page sidebar
+  (or searchable section drawer on phones), shown only to site admins. It opens a
+  dedicated section with a switch and a notes field per feature;
 - Django admin, under **Org features**.
 
 Both write through the same service, which records who unlocked the feature, when, and
@@ -37,13 +38,13 @@ The switches are independent. Promotion works without Contributions, and Conduct
 works without either.
 
 !!! info "Locked means invisible"
-    While a feature is locked its tabs, buttons and admin sections are hidden, and its
-    API returns `403` with `{"code": "feature_locked"}`. Nothing is deleted. Unlocking
-    it again brings back everything, including templates, promoters and the ledger.
+While a feature is locked its tabs, buttons and admin sections are hidden, and its
+API returns `403` with `{"code": "feature_locked"}`. Nothing is deleted. Unlocking
+it again brings back everything, including templates, promoters and the ledger.
 
 !!! note "The ledger is written even while Contributions is locked"
-    Promo sends and host/helper awards always create ledger entries. When an org
-    unlocks Contributions later, its earlier history is already there.
+Promo sends and host/helper awards always create ledger entries. When an org
+unlocks Contributions later, its earlier history is already there.
 
 ---
 
@@ -77,18 +78,18 @@ body is at most 2000 characters.
 
 Templates use these placeholders, and only these:
 
-| Placeholder | Fills with |
-|---|---|
-| `{player}` | The recipient's server nickname, then Discord display name, then Discord username, then site nickname |
-| `{promoter}` | The sender's name |
-| `{event}` | Event name |
-| `{event_time}` | `<t:UNIX:F>`, full start date and time |
-| `{event_time_relative}` | `<t:UNIX:R>`, time until start ("in 3 days") |
-| `{event_date}` | `<t:UNIX:D>`, start date only |
-| `{signups_open}` | `<t:UNIX:R>` for when sign-ups open, empty if not set |
-| `{event_link}` | Full URL of the event page |
-| `{org}` | Organization name |
-| `{discord_link}` | The organization's Discord invite link |
+| Placeholder             | Fills with                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| `{player}`              | The recipient's server nickname, then Discord display name, then Discord username, then site nickname |
+| `{promoter}`            | The sender's name                                                                                     |
+| `{event}`               | Event name                                                                                            |
+| `{event_time}`          | `<t:UNIX:F>`, full start date and time                                                                |
+| `{event_time_relative}` | `<t:UNIX:R>`, time until start ("in 3 days")                                                          |
+| `{event_date}`          | `<t:UNIX:D>`, start date only                                                                         |
+| `{signups_open}`        | `<t:UNIX:R>` for when sign-ups open, empty if not set                                                 |
+| `{event_link}`          | Full URL of the event page                                                                            |
+| `{org}`                 | Organization name                                                                                     |
+| `{discord_link}`        | The organization's Discord invite link                                                                |
 
 Anything else in braces (`{foo}`, `{player:>10}`, `{event.organization}`, a stray `{`)
 is left as literal text, and the editor shows a warning for it. Rendering never fails
@@ -102,7 +103,7 @@ in Unix seconds. Discord shows each reader the time in their own timezone, so on
 message works for players everywhere.
 
 The message box holds the raw text with the codes in it; that is what **Copy** puts on
-the clipboard. Below it, *How it will look in Discord* renders the codes in your own
+the clipboard. Below it, _How it will look in Discord_ renders the codes in your own
 timezone and language so you can check the result.
 
 ### Sending a message
@@ -153,10 +154,10 @@ sender can undo their own send (from the dialog right after sending, or the row'
 can undo anyone's. Undo deletes the send and its points.
 
 !!! warning "One point per player per event"
-    A player earns the sender a point only once per event. If someone else already has
-    an earning send to that player for that event, a new send is recorded without
-    points, and the dashboard says so before you mark it sent. If the earning send is
-    undone, the earliest remaining send for that player and event earns instead.
+A player earns the sender a point only once per event. If someone else already has
+an earning send to that player for that event, a new send is recorded without
+points, and the dashboard says so before you mark it sent. If the earning send is
+undone, the earliest remaining send for that player and event earns instead.
 
 Site admins who reach the dashboard only through their site role can mark sends, but
 earn no points and are not added as org members.
@@ -169,10 +170,10 @@ that the DM was delivered. Feature access, promoter roles and event/template org
 checks still apply.
 
 !!! warning "Coordinated audience rollout"
-    Deploy the backend and frontend audience changes together. The new `all` source is
-    sent by the frontend and returned by the backend, including when no source is
-    specified; older clients do not support that enum value. The audience change needs
-    no database migration.
+Deploy the backend and frontend audience changes together. The new `all` source is
+sent by the frontend and returned by the backend, including when no source is
+specified; older clients do not support that enum value. The audience change needs
+no database migration.
 
 ---
 
@@ -187,12 +188,12 @@ toward October.
 
 Points come from:
 
-| Kind | Earned by | Default points |
-|---|---|---|
-| `promo_message` | Marking a promo message sent (once per player per event) | 1 |
-| `event_host` | Being the event's host when it closes | 10 |
-| `event_helper` | Being a helper when the event closes | 5 |
-| `manual` | A manual award from an org admin | typed by the admin |
+| Kind            | Earned by                                                | Default points     |
+| --------------- | -------------------------------------------------------- | ------------------ |
+| `promo_message` | Marking a promo message sent (once per player per event) | 1                  |
+| `event_host`    | Being the event's host when it closes                    | 10                 |
+| `event_helper`  | Being a helper when the event closes                     | 5                  |
+| `manual`        | A manual award from an org admin                         | typed by the admin |
 
 Clicking a member opens their breakdown: each entry with its kind, event, points and
 date, plus a per-month total. The breakdown never shows promo recipients or message
@@ -274,9 +275,9 @@ counts.
 Events nobody closes are closed automatically one day after they end (`ends_at` if set,
 otherwise the start time):
 
-| State | Becomes | Host/helper points |
-|---|---|---|
-| `roll_call`, `in_progress` | `completed` | awarded |
+| State                      | Becomes     | Host/helper points                            |
+| -------------------------- | ----------- | --------------------------------------------- |
+| `roll_call`, `in_progress` | `completed` | awarded                                       |
 | `upcoming`, `signups_open` | `cancelled` | awarded only if a host or helper was assigned |
 
 A manual **Cancel** from the event page never awards points.

@@ -31,6 +31,7 @@ docstring; import each service from its defining module, not through a facade.
 | `reread.py` | cache-bypassing reads before a locked signup step. |
 | `requirements.py` | requirement checks and a new signup's starting status. |
 | `serializers.py` | the signup and signup history API serializers. |
+| `transfer.py` | giving a signup place or swapping two held places atomically. |
 | `views.py` | the signup viewset and the signup actions on events. |
 | `void.py` | staff void of a withdrawal, restoring the recorded place. |
 | `waitlist.py` | waitlist positions, promotion into free seats, and demotion. |
