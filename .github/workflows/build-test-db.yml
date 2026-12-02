@@ -13,6 +13,9 @@ on:
       - 'backend/**/models.py'
       - 'backend/**/models/*.py'
       - 'backend/**/models_*.py'
+      - 'backend/draft/catalogs/*.py'
+      - 'backend/draft/catalogs/data/*.json'
+      - 'backend/draft/services/configuration/*.py'
       # populate's direct imports; keep in step with scripts/hash-test-db-sources.sh
       - 'backend/common/game.py'
       - 'backend/config/promotion_sync.py'

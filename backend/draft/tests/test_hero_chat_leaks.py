@@ -229,6 +229,7 @@ class ChatRestLeakTest(TestCase):
         response = self.client_for(self.cap_b).post(
             f"/api/herodraft/{self.draft.pk}/submit-pick/",
             {"hero_id": PICKED_HERO},
+            format="json",
         )
         self.assert_no_chat(response, "submit-pick")
         self.assertIn(PICKED_HERO, _hero_ids(response.json()))

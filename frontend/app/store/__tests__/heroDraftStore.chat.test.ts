@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../../../../backend/draft/tests/fixtures/configuration_full_state.json';
 
 type Handler = (msg: unknown) => void;
 type StateChange = (s: {
@@ -79,6 +80,7 @@ beforeEach(() => {
   useHeroDraftStore.getState().reset();
   useHeroDraftStore.getState().connect(2);
   setStatus('connected');
+  useHeroDraftStore.getState().acceptDraftState({ ...fixture, pk: 2, id: 2 });
 });
 afterEach(() => useHeroDraftStore.getState().disconnect());
 

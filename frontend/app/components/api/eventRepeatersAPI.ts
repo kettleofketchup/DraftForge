@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 
 import type {
   CreateSeriesEventInput,
@@ -117,6 +118,8 @@ export interface EventRepeaterType extends ReadyCheckSettings {
   hero_timer_enabled?: boolean;
   hero_grace_time_ms?: number;
   hero_reserve_time_ms?: number;
+  hero_draft_config?: unknown;
+  hero_draft_config_status?: HeroDraftConfigStatus;
   subscriber_count: number;
   is_subscribed: boolean;
   next_event_date: string | null;
