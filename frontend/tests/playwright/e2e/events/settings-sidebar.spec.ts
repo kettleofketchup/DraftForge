@@ -2,7 +2,7 @@
  * Settings sidebar E2E tests
  *
  * The full-screen event settings dialogs (SettingsDialog via EventFormDialog):
- * category sidebar, settings search, jump-to-field, and the phone layout.
+ * category sidebar, settings search, jump-to-field, and the phone drawer.
  * Exercised through the org page's Create Event modal (Events Test Org).
  */
 
@@ -167,14 +167,22 @@ test.describe('Events - Settings sidebar (@cicd)', () => {
     );
   });
 
-  test('phone: search above a horizontal category strip', async ({ page }) => {
+  test('phone: categories open from a drawer and search jumps to a field', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openCreateEvent(page, true);
 
-    await expect(page.getByTestId(`${P}-sidebar`)).toHaveCount(0);
-    const tabs = page.getByRole('tablist');
-    await expect(tabs).not.toHaveAttribute('aria-orientation', 'vertical');
+    const drawer = page.getByTestId(`${P}-sidebar`);
+    const toggle = page.getByTestId(`${P}-nav-toggle`);
+    await expect(drawer).toHaveCount(0);
+    await expect(toggle).toContainText('Event');
 
+    await toggle.click();
+    await expect(drawer.getByRole('tablist')).toHaveAttribute(
+      'aria-orientation',
+      'vertical',
+    );
     await page.getByTestId(`${P}-search`).fill('tournament name');
     const hit = page.getByTestId(`${P}-search-hit`).filter({
       has: page.locator('span', { hasText: /^Tournament Name$/ }),
@@ -182,13 +190,11 @@ test.describe('Events - Settings sidebar (@cicd)', () => {
     await expect(hit).toContainText('Tournament');
     await hit.click();
 
-    await expect(page.getByTestId(`${P}-tab-tournament`)).toHaveAttribute(
-      'data-state',
-      'active',
-    );
-    await expect(
-      page.getByTestId('event-tournament-name-input'),
-    ).toBeInViewport();
+    await expect(drawer).toHaveCount(0);
+    await expect(toggle).toContainText('Tournament');
+    const input = page.getByTestId('event-tournament-name-input');
+    await expect(input).toBeInViewport();
+    await expect(input).toBeFocused();
 
     const overflow = await page.evaluate(
       () =>

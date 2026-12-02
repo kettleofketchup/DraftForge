@@ -145,5 +145,65 @@ test.describe('Org features: settings modal @cicd', () => {
       );
       await expectNoSettingsAccess(page);
     });
+
+    test('section drawer switches sections and keeps unsaved edits @cicd', async ({
+      page,
+    }) => {
+      await visitAndWaitForHydration(
+        page,
+        `/organizations/${data.orgs.features.pk}?settings=general`,
+      );
+      await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+      const toggle = page.getByTestId('org-settings-nav-toggle');
+      const drawer = page.getByTestId('org-settings-sidebar');
+      await expect(drawer).toHaveCount(0);
+      await expect(toggle).toContainText('General');
+
+      await page.getByTestId('org-name-input').fill('Unsaved org name');
+      await toggle.click();
+      await expect(drawer).toBeVisible();
+      await page.getByTestId('org-settings-tab-discord').click();
+      await expect(drawer).toHaveCount(0);
+      await expect(toggle).toContainText('Discord');
+      await expect(page.getByTestId('org-discord-input')).toBeVisible();
+
+      await toggle.click();
+      await page.getByTestId('org-settings-tab-general').click();
+      await expect(drawer).toHaveCount(0);
+      await expect(page.getByTestId('org-name-input')).toHaveValue(
+        'Unsaved org name',
+      );
+    });
+
+    test('drawer search jumps to a field; Escape closes only the drawer @cicd', async ({
+      page,
+    }) => {
+      await visitAndWaitForHydration(
+        page,
+        `/organizations/${data.orgs.features.pk}?settings=general`,
+      );
+      const toggle = page.getByTestId('org-settings-nav-toggle');
+      const drawer = page.getByTestId('org-settings-sidebar');
+      await toggle.click();
+      await page.getByTestId('org-settings-search').fill('server id');
+      await page
+        .getByTestId('org-settings-search-hit')
+        .filter({
+          has: page.locator('span', { hasText: /^Discord Server ID$/ }),
+        })
+        .click();
+
+      await expect(drawer).toHaveCount(0);
+      await expect(toggle).toContainText('Discord');
+      await expect(
+        page.getByTestId('org-discord-server-id-input'),
+      ).toBeFocused();
+
+      await toggle.click();
+      await expect(drawer).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(drawer).toHaveCount(0);
+      await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+    });
   });
 });
