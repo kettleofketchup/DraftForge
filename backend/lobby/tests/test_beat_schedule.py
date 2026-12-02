@@ -40,6 +40,16 @@ class BeatScheduleTests(SimpleTestCase):
                 self.assertEqual(entry["task"], "lobby.tasks.reconcile_dota_lobbies")
                 self.assertEqual(entry["schedule"], 60.0)
 
+    def test_sync_all_discord_management_in_both_schedules(self) -> None:
+        for filename in ("celery.py", "celery_light.py"):
+            with self.subTest(filename=filename):
+                entry = beat_schedule(filename)["sync-all-discord-management"]
+                self.assertEqual(
+                    entry["task"],
+                    "discordbot.server_management.tasks.sync_all_discord_management",
+                )
+                self.assertEqual(entry["schedule"], 1800.0)
+
     def test_task_is_registered(self):
         from lobby.tasks import reconcile_dota_lobbies
 

@@ -160,6 +160,46 @@ class EffectivePermissionTests(SimpleTestCase):
             bits("VIEW_CHANNEL"),
         )
 
+    def test_voice_without_connect_strips_voice_and_manage_bits(self) -> None:
+        stripped = bits(
+            "SPEAK",
+            "STREAM",
+            "MOVE_MEMBERS",
+            "MUTE_MEMBERS",
+            "DEAFEN_MEMBERS",
+            "USE_VAD",
+            "PRIORITY_SPEAKER",
+            "MANAGE_CHANNELS",
+            "MANAGE_ROLES",
+        )
+        guild, member, channel = snap(
+            bits("VIEW_CHANNEL", "CONNECT", "SEND_MESSAGES") | stripped,
+            overwrites=(Overwrite(ROLE_A, 0, 0, bits("CONNECT")),),
+        )
+        for channel_type in (2, 13):
+            with self.subTest(channel_type=channel_type):
+                voice = replace(channel, type=channel_type)
+                result = channel_permissions(guild, member, voice, None, NOW)
+                self.assertTrue(result.complete)
+                self.assertEqual(result.bits & (stripped | bits("CONNECT")), 0)
+                self.assertTrue(result.bits & bits("VIEW_CHANNEL"))
+                self.assertTrue(result.bits & bits("SEND_MESSAGES"))
+
+    def test_voice_with_connect_keeps_voice_bits(self) -> None:
+        held = bits("VIEW_CHANNEL", "CONNECT", "SPEAK", "MOVE_MEMBERS", "MANAGE_ROLES")
+        guild, member, channel = snap(held)
+        voice = replace(channel, type=2)
+        self.assertEqual(
+            channel_permissions(guild, member, voice, None, NOW).bits & held, held
+        )
+
+    def test_text_channel_unaffected(self) -> None:
+        held = bits("VIEW_CHANNEL", "SPEAK", "MANAGE_CHANNELS", "MANAGE_ROLES")
+        guild, member, channel = snap(held)
+        self.assertEqual(
+            channel_permissions(guild, member, channel, None, NOW).bits & held, held
+        )
+
     def test_thread_uses_parent_overwrites_and_thread_send_bit(self) -> None:
         guild, member, parent = snap(
             bits(

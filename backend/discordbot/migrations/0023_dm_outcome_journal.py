@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('discordbot', '0021_drop_unused_event_dm_fields'),
+        ('discordbot', '0022_discord_server_management'),
     ]
 
     operations = [

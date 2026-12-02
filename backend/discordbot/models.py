@@ -4,6 +4,13 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from discordbot.models_server_management import (  # noqa: F401
+    DiscordManagedCategory,
+    DiscordManagedChannel,
+    DiscordRoleRevocation,
+    DiscordServerManagement,
+)
+
 
 class EventTemplate(models.Model):
     """Reusable template for Discord events and announcements."""

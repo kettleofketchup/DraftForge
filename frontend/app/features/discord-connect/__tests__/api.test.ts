@@ -32,6 +32,17 @@ describe('discord connect api', () => {
     await expect(getDiscordInstallLink(4)).resolves.toEqual({
       url: 'https://discord.com/oauth2/authorize?client_id=1',
     });
-    expect(get).toHaveBeenCalledWith('/discord/organizations/4/install-link/');
+    expect(get).toHaveBeenCalledWith(
+      '/discord/organizations/4/install-link/',
+      undefined,
+    );
+  });
+
+  it('asks for the server management tier', async () => {
+    get.mockResolvedValue({ data: { url: 'https://discord.com/x' } });
+    await getDiscordInstallLink(4, 'server_management');
+    expect(get).toHaveBeenCalledWith('/discord/organizations/4/install-link/', {
+      params: { tier: 'server_management' },
+    });
   });
 });

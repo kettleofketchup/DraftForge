@@ -10,7 +10,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('org', '0043_orgsettings_signup_record_retention_days'),
+        ('org', '0044_orglog_discord_management_actions'),
     ]
 
     operations = [

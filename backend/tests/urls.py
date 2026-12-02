@@ -79,6 +79,7 @@ from .test_org_api_connections import (
     seed_org_api_promotion_backlog,
 )
 from .test_org_features import login_org_features, org_features_data, reset_org_features
+from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -86,9 +87,14 @@ from .test_signup_records_export import (
     signup_records_export_data,
 )
 from .test_steam import create_test_match
+from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
+    path(
+        "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
     path(
         "login-admin/",
         login_admin,
@@ -445,6 +451,16 @@ urlpatterns = [
         "signup-history/reset/",
         reset_signup_history,
         name="test-signup-history-reset",
+    ),
+    path(
+        "team-history/<str:key>/",
+        team_history_data,
+        name="test-team-history-data",
+    ),
+    path(
+        "team-history/<str:key>/reset/",
+        reset_team_history,
+        name="test-team-history-reset",
     ),
     path("signup-records/data/", signup_records_data, name="test-signup-records-data"),
     path(

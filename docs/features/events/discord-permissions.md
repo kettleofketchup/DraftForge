@@ -67,6 +67,45 @@ These are effective permissions after the bot's roles, channel overwrites and im
 | `template_post` | Reusable checker profile for text/announcement embeds: **View Channel**, **Send Messages**, **Embed Links**. RSVP reactions additionally need **Read Message History** and **Add Reactions**. |
 | `admin_channel_post` | Internal checker profile: text/announcement **View Channel**, **Send Messages**, **Embed Links**. Not exposed by public previews. |
 
+### Install authorization and permission evidence
+
+The management install tier's owner/admin restriction applies to generating its
+DraftForge link, not to Discord's external consent screen. A successful callback means
+that Discord identified the installed server, not that every requested permission was
+accepted. Its message is **Server management authorization completed; check permissions**.
+Use fresh effective-permission diagnostics before assuming the bot can perform an action;
+unsigned callback permission parameters are not evidence. See
+[bot OAuth prerequisites](../../api/endpoints.md#bot-oauth-configuration-prerequisite).
+
+### Internal management permission profiles
+
+These profiles support permission and hierarchy detection. They are not accepted by
+organization previews or event endpoints; no public management-checks endpoint is
+available yet.
+
+| Profile | Requirements |
+|---|---|
+| `server_manage_roles` | Guild **Manage Roles**. Selected roles must be below the bot's top role, have no server-wide permissions and not be integration-managed. |
+| `server_manage_channels` | Guild **Manage Channels**. |
+| `server_move_members` | Guild **Move Members**. |
+| `category_manage` | **View Channel**, **Manage Channels**, **Manage Roles / Permissions**, plus any additional requested permission bits. |
+| `voice_channel_manage` | The category profile plus **Connect**, on voice or stage channels. |
+
+Administrator does not bypass role hierarchy. Equal-position roles rank the lower
+snowflake above the higher one. A bot that owns the server bypasses hierarchy; missing bot-role metadata
+never establishes authority. Channel checks still require channel access, including
+Connect on voice channels. When an internal check explicitly requests Manage Roles in
+its additional permissions, a non-Administrator bot needs an explicit allow overwrite
+on the channel for one of its roles or its member ID.
+
+Management diagnostics can report `role_above_bot`, `role_managed_by_integration`,
+`role_has_permissions`, `role_has_overwrites`, `bot_cannot_edit_channel`,
+`manage_permissions_requires_overwrite` and `category_overwrites_exceed_bot`.
+Blockers may include `role_name`, `bot_role_name`, `channels` and missing permission
+labels. Hierarchy remediation names the roles to move in **Server Settings → Roles**.
+Some blockers describe evidence supplied by internal callers, not scans performed by
+the generic permission evaluator. These profiles do not synchronize or change Discord.
+
 ### Role mentions
 
 For signup and announcement payloads that ping configured roles, a role already marked mentionable needs no extra mention permission. For a non-mentionable role, either make that role mentionable (the narrower remedy) or allow **Mention Everyone**. A deleted configured role must be replaced. Fallback signup messages do not inherit role-ping requirements they do not use.
@@ -126,3 +165,51 @@ Organization previews require organization staff access. Saved event checks and 
 | POST | `/api/events/{id}/permission-checks/` | Draft checks for an existing event; only server-held references establish ownership. |
 
 POST requests contain `checks` and optional `refresh`; each check has a unique key, action, optional channel ID and role IDs, and optional RSVP flag. Clients cannot assert a guild, message ownership or scheduled-event ownership. Diagnostic errors never prevent a configuration save.
+
+
+## Backend roster synchronization lifecycle
+
+Server management now has backend persistence and a role-sync worker. Configuration
+is disabled by default. There is no server-management settings UI or public
+configuration API in this slice; the registered Django admin pages are read-only.
+Operator fixtures or backend provisioning must supply configuration explicitly.
+Installing the management tier records a verified guild and actor but never enables
+sync by itself. The optional dedicated bot OAuth secret and matching-application
+credential checks described in the API guide still apply.
+
+When enabled, the worker reconciles roster role assignments and selected category
+permission overwrites. It respects bot hierarchy, configured permission masks and
+excluded channels. It never grants server-wide Administrator permissions. A created
+role's unexpected server-wide bits are cleared before adding holders; an adopted
+role with such bits is blocked instead of changed. Read failures do not become
+empty desired rosters.
+
+Admin/staff membership changes, ownership changes, account relinks, deactivation,
+deletion and account merges request reconciliation after the database transaction
+commits. While enabled or revoking, admin-team writes require an organization
+roster admin or owner; site-admin status alone cannot add privileged roster members.
+Organization responses include `discord_management_state` for consumers.
+
+A role can be bound to only one management slot across all organizations. The
+database rejects reuse in the same slot or both slots of one org; validation rejects
+cross-slot reuse, and sync plans refuse any conflicting configuration written outside
+model validation. If removing an unwanted holder from a role fails, or a fresh member
+read shows an unwanted holder on an adopted role, that role gets no new members or
+permission-expanding overwrites in that run. Other roles continue.
+
+Changing or clearing the configured server invalidates management verification and
+disables it. A successful base-tier install can switch servers, but management-tier
+upgrades remain locked to the configured server. Only a current roster admin/owner
+can verify management, including when reauthorizing through the base tier.
+
+Server switches, resets, organization deletion and install-time guild switches
+dispatch their revocation tasks after commit; the beat sweep remains the recovery
+path. Switch/reset and organization deletion preserve detached revocation records so old
+roles can be cleaned up even after the organization disappears. Revocation removes
+holders and overwrites, deletes only roles created by the application, and records
+blocked or incomplete work for retry. A zero-holder count alone does not hide an
+overwrite-removal failure. Managed-channel records are reserved for later channel
+capabilities; this slice adds no channel creation, occupancy, movement or cleanup
+endpoints or schedules.
+
+See the [internal sync API](../../api/endpoints.md#internal-discord-role-sync).

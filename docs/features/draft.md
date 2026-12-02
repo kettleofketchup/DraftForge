@@ -198,6 +198,66 @@ All carry `pick_number` (the lowest unpicked round, or `null`) except `draft_lob
 just test::run 'python manage.py test draft.tests.test_team_options draft.tests.test_team_timer draft.tests.test_team_timeout -v 2'
 ```
 
+## Draft history
+
+Each draft keeps an immutable history, so you can look at an earlier round and see every
+team as it was right **after that pick**, even after later picks, undos, substitutions,
+captain changes or renames.
+
+### Runs and checkpoints
+
+A **run** is one go at the draft. Initialising or restarting the draft starts a new run;
+earlier runs stay in the history. A **checkpoint** is saved in a run when:
+
+| Kind | When |
+|------|------|
+| `initialized` | The draft is set up (timed or not) |
+| `pick_committed` | A pick is made, after the roster, the next shuffle captain and the draft's advance have all settled |
+| `pick_undone` | A pick is undone; the earlier pick checkpoint is kept and marked undone |
+| `pick_skipped` | A timeout skips or reassigns a turn |
+| `roster_rebuilt` | The rosters are rebuilt from the rounds |
+
+Every checkpoint records all teams, including the ones the pick did not change, using
+[recorded team states](team-management.md#recorded-team-states). It also records the
+pick order, who picked, which team was drafting and who was chosen. A pick made again
+after an undo gets its own checkpoint, and the history shows the undone and superseded
+attempts rather than merging them.
+
+### Viewing history
+
+In the draft modal, **Previous** and **Next** in the footer move between rounds. Moving
+to a picked round pins the view to that round's checkpoint; a later undo or re-pick does
+not move it. Pinning turns **Auto advance** off. **Latest**, **Return to live** and
+closing the modal go back to the live draft, and Return to live turns Auto advance back
+on.
+
+The history bar has a run picker (for restarted drafts), Previous/Next (also the arrow
+keys), a list of checkpoints and **Return to live**. A pinned view adds
+`?history_run=<run id>&checkpoint=<checkpoint id>` to the URL, so it can be shared and
+reloaded.
+
+In a pinned view:
+
+- the current-team, pick-order, captain cards and round view show the recorded teams,
+  names, captains and MMR totals, and the round view shows every team at that checkpoint;
+- player names and avatars are current, and the MMR is the recorded draft MMR;
+- available players, the double-pick threshold, the clock, the pause overlay and the
+  balance are hidden with a "live view only" note, because they are not recorded.
+
+The completed-draft summary is always live and labelled **Current teams (live)**.
+
+### History gaps
+
+Rounds picked before draft history existed show **Historical team state unavailable**:
+"This pick predates team-state capture. Today's roster is not its history." The view
+never shows today's roster in its place. A draft that was running when history was
+switched on starts a run at its next pick, undo, skip or rebuild, and only picks from
+then on have checkpoints.
+
+Who can read a run follows where it was recorded, like
+[recorded team states](team-management.md#recorded-team-states): moving the tournament
+to another organization does not open its old history to the new organization.
+
 ## Data Models
 
 ### Draft

@@ -1,5 +1,9 @@
 [
   {
+    "file": "e2e/organizations/section-navigation-baseline.spec.ts",
+    "reason": "Visual-only synthetic before/after captures for local review; fixture isolation, counts and TEST-only endpoint guards are covered by backend tests.test_org_navigation_fixtures. Functional navigation acceptance belongs to section-navigation.spec.ts."
+  },
+  {
     "file": "e2e/visual-qa-navbar.spec.ts",
     "reason": "Manual i18n visual QA: writes navbar screenshots to screenshots/i18n/ for review. Its checks (mobile overflow, drawer, dropdowns) are covered by mobile/changelog-drawer.spec.ts, mobile/overflow-audit.spec.ts and navbar-overlap.spec.ts."
   },

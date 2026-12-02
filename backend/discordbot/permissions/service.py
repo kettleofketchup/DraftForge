@@ -202,6 +202,8 @@ def run_checks(
             message_owned=owned,
             event_creator_is_bot=creator_is_bot,
             reason_override=reason,
+            extra_required=check.extra_required,
+            extra_blockers=check.extra_blockers,
         )
         result = evaluate(
             resolved,
