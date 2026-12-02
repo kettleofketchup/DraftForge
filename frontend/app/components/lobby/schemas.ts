@@ -36,7 +36,7 @@ export const JOINABLE_LOBBY_STATES: readonly string[] = ['waiting', 'ready'];
 // Unknown states (a newer dota_lobby) are kept as strings, not rejected.
 const LobbyStateSchema = z.string();
 
-/** A list the backend may send as null: parsed as an empty list. */
+/** A list the backend may send as null or omit: parsed as an empty list. */
 const nullableList = <T extends z.ZodType>(item: T) =>
   z
     .array(item)
@@ -87,8 +87,8 @@ export const GameLobbySchema = z.object({
   league_verified: z.boolean().nullable().optional(),
   bot: z.string().nullable().optional(),
   password: z.string().nullable().optional(),
-  players: nullableList(LobbyPlayerSchema).optional(),
-  pending_invites: nullableList(z.string()).optional(),
+  players: nullableList(LobbyPlayerSchema),
+  pending_invites: nullableList(z.string()),
   launch_attempts: z.number().optional(),
   last_error_code: z.string().nullable().optional(),
   last_error_detail: z.string().nullable().optional(),
@@ -119,7 +119,7 @@ export const GameLobbyResponseSchema = z.object({
   lobby: GameLobbySchema.nullable(),
   // Staff only.
   eligibility: LobbyEligibilitySchema.optional(),
-  players: nullableList(LobbyPlayerSchema).optional(),
+  players: nullableList(LobbyPlayerSchema),
 });
 
 export const InviteResultSchema = z.object({
