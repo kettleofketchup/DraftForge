@@ -204,7 +204,7 @@ class RoleAdoptTests(DsmViewTestCase):
         create = self.patch_api("create_role", Ok({"id": SPARE_ROLE}))
         edit = self.patch_api("edit_role", Ok({}))
         self.patch(
-            "discordbot.server_management.views._management",
+            "discordbot.server_management.views.common._management",
             return_value=self.row,
         )
         DiscordServerManagement.objects.filter(pk=self.row.pk).update(

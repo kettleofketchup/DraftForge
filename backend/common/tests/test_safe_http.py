@@ -21,11 +21,13 @@ from django.test import SimpleTestCase
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic import ValidationError
 from urllib3.util import connection as urllib3_connection
 
 from common.safe_http import client, tls
 from common.safe_http.client import (
     SafeHttpError,
+    _render,
     canonical_url,
     public_origin,
     request_bytes,
@@ -621,3 +623,25 @@ class SafeHttpTests(SimpleTestCase):
         self.assertNotIn("super-secret", serialized)
         self.assertNotIn("?page", serialized)
         provider.shutdown()
+
+
+class RequestBudgetTests(SimpleTestCase):
+    def test_survey_opt_in_does_not_expand_default_budget(self) -> None:
+        for limit in (0, -1, 8388609, True, "8388608"):
+            with self.subTest(limit=limit), self.assertRaises(ValidationError):
+                SafeHttpRequest(
+                    url="https://receiver.example", request_body_limit=limit
+                )
+        body = {"answer": "x" * 33000}
+        default = SafeHttpRequest(
+            url="https://receiver.example/", method="POST", body=body
+        )
+        with self.assertRaises(SafeHttpError):
+            _render(default, default.url)
+        large = SafeHttpRequest(
+            url=default.url, method="POST", body=body, request_body_limit=8388608
+        )
+        self.assertGreater(len(_render(large, large.url)[1]), 33000)
+        oversized = large.model_copy(update={"body": {"answer": "x" * 8388608}})
+        with self.assertRaises(SafeHttpError):
+            _render(oversized, oversized.url)

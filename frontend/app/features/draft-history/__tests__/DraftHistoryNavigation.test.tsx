@@ -11,13 +11,17 @@ import {
 import type { ReactNode } from 'react';
 import { MemoryRouter, useSearchParams } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CurrentTeamSection } from '~/components/teamdraft/sections';
+import {
+  CurrentTeamSection,
+  PickOrderSection,
+} from '~/components/teamdraft/sections';
 import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
 import { DraftHistoryNavigation } from '../DraftHistoryNavigation';
-import { draftHistoryKeys } from '../queries';
+import { draftHistoryKeys, draftHistoryPageOptions } from '../queries';
+import type { DraftCheckpoint } from '../schemas';
 import {
   OLD_RUN_ID,
   RUN_ID,
@@ -65,7 +69,10 @@ const oldRunCheckpoints = [
   checkpoint(2, { id: cpId(102), run_id: OLD_RUN_ID }),
 ];
 
-function routeHistory(options: { delayDetail?: Promise<void> } = {}) {
+function routeHistory(
+  options: { delayDetail?: Promise<void>; active?: DraftCheckpoint[] } = {},
+) {
+  const active = options.active ?? activeCheckpoints;
   axiosMock.get.mockImplementation(
     async (url: string, config?: { params?: Record<string, unknown> }) => {
       const history = url.match(/^\/draft\/(\d+)\/history\/$/);
@@ -75,7 +82,7 @@ function routeHistory(options: { delayDetail?: Promise<void> } = {}) {
           data:
             runId === OLD_RUN_ID
               ? page(oldRunCheckpoints, OLD_RUN_ID)
-              : page(activeCheckpoints),
+              : page(active),
         };
       }
       const detailMatch = url.match(/^\/draft\/(\d+)\/checkpoints\/(.+)\/$/);
@@ -164,11 +171,15 @@ describe('DraftHistoryNavigation', () => {
       ),
     );
     expect(useTournamentStore.getState().autoAdvance).toBe(false);
-    expect(screen.getByTestId('search')).toHaveTextContent(
-      `checkpoint=${cpId(4)}`,
+    await waitFor(() =>
+      expect(screen.getByTestId('search')).toHaveTextContent(
+        `checkpoint=${cpId(4)}`,
+      ),
     );
-    expect(screen.getByTestId('search')).toHaveTextContent(
-      `history_run=${RUN_ID}`,
+    await waitFor(() =>
+      expect(screen.getByTestId('search')).toHaveTextContent(
+        `history_run=${RUN_ID}`,
+      ),
     );
   });
 
@@ -312,5 +323,107 @@ describe('DraftHistoryNavigation', () => {
       .map((o) => o.textContent);
     expect(labels[0]).toMatch(/\(current\)$/);
     expect(labels[1]).toMatch(/\(resumed at rollout\)$/);
+  });
+
+  it('never moves curDraftRound when choosing a checkpoint', async () => {
+    const liveRound = useUserStore.getState().curDraftRound;
+    renderNav();
+    fireEvent.click(screen.getByTestId('browse-draft-history'));
+    await waitFor(() =>
+      expect(screen.getByTestId('draft-history-current')).toHaveTextContent(
+        'Pick 2 — after pick (re-pick)',
+      ),
+    );
+    fireEvent.click(screen.getByTestId('draft-history-prev'));
+    await waitFor(() =>
+      expect(screen.getByTestId('draft-history-current')).toHaveTextContent(
+        'Pick 2 — undone',
+      ),
+    );
+    expect(useUserStore.getState().curDraftRound).toBe(liveRound);
+  });
+
+  it('keeps curDraftRound on the live round when the modal closes while pinned', async () => {
+    const liveRound = useUserStore.getState().curDraftRound;
+    renderNav(`/x?history_run=${RUN_ID}&checkpoint=${picked.id}`);
+    await screen.findByTestId('draft-history-current');
+    act(() => useTournamentStore.getState().clearDraftHistory());
+    expect(useTournamentStore.getState().draftHistory).toBeNull();
+    expect(useUserStore.getState().curDraftRound).toBe(liveRound);
+  });
+
+  describe('unavailable pick', () => {
+    const selectUnavailable = () =>
+      useTournamentStore.getState().selectDraftHistory({
+        tournamentId: TOURNAMENT,
+        draftId: DRAFT,
+        runId: RUN_ID,
+        pickNumber: 1,
+        selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
+      });
+
+    it('shows the notice once with a path to the first recorded pick', async () => {
+      const liveRound = useUserStore.getState().curDraftRound;
+      selectUnavailable();
+      renderNav(
+        '/tournament/5/teams/draft',
+        <>
+          <CurrentTeamSection />
+          <PickOrderSection />
+        </>,
+      );
+      expect(screen.getAllByTestId('history-unavailable')).toHaveLength(1);
+      expect(
+        screen.getByText('Pick 1 · Historical team state unavailable'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('View current teams')).toBeNull();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'View first recorded pick' }),
+      );
+      await waitFor(() =>
+        expect(useTournamentStore.getState().draftHistory).toMatchObject({
+          runId: RUN_ID,
+          selection: { mode: 'pinned', checkpointId: picked.id },
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId('draft-history-current')).toHaveTextContent(
+          'Pick 2 — after pick · superseded',
+        ),
+      );
+      expect(screen.queryByTestId('history-unavailable')).toBeNull();
+      expect(useUserStore.getState().curDraftRound).toBe(liveRound);
+    });
+
+    it('falls back to the initialized checkpoint when no pick is recorded', async () => {
+      routeHistory({ active: [first] });
+      selectUnavailable();
+      renderNav();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'View first recorded pick' }),
+      );
+      await waitFor(() =>
+        expect(useTournamentStore.getState().draftHistory).toMatchObject({
+          selection: { mode: 'pinned', checkpointId: first.id },
+        }),
+      );
+    });
+
+    it('omits the button when the run has no checkpoint', async () => {
+      routeHistory({ active: [] });
+      selectUnavailable();
+      renderNav();
+      await waitFor(() =>
+        expect(
+          client.getQueryState(
+            draftHistoryPageOptions(DRAFT, RUN_ID, 0).queryKey,
+          )?.status,
+        ).toBe('success'),
+      );
+      expect(screen.getByTestId('history-unavailable')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'View first recorded pick' }),
+      ).toBeNull();
+    });
   });
 });

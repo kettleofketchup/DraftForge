@@ -138,5 +138,7 @@ def draft_checkpoint_detail(
         or not can_read(checkpoint.run.scope)
     ):
         raise Http404
-    [envelope], states, people = serialize_checkpoints([checkpoint], can_read=can_read)
+    [envelope], states, people = serialize_checkpoints(
+        [checkpoint], can_read=can_read, include_pool_players=True
+    )
     return _respond({"checkpoint": envelope, "states": states, "people": people})

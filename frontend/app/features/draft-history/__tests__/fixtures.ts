@@ -1,9 +1,12 @@
 import { stateBody } from '~/features/team-states/__tests__/fixtures';
 import type {
+  DetailCheckpoint,
   DraftCheckpoint,
   DraftCheckpointDetail,
   DraftHistoryPage,
+  PageCheckpoint,
 } from '../schemas';
+import { resolveDisplayContext, type PinnedContext } from '../selection';
 
 export const RUN_ID = '0b5d7a52-1111-4c3e-9a65-000000000001';
 export const OLD_RUN_ID = '0b5d7a52-1111-4c3e-9a65-000000000002';
@@ -67,6 +70,7 @@ export const roundFacts = [
     was_tie: false,
     tie_roll_data: null,
     history_availability: 'captured',
+    committed_checkpoint_id: cpId(1),
   },
   {
     round_id: 102,
@@ -78,6 +82,7 @@ export const roundFacts = [
     was_tie: false,
     tie_roll_data: null,
     history_availability: 'captured',
+    committed_checkpoint_id: cpId(2),
   },
   {
     round_id: 103,
@@ -89,6 +94,7 @@ export const roundFacts = [
     was_tie: false,
     tie_roll_data: null,
     history_availability: 'not_picked',
+    committed_checkpoint_id: null,
   },
   {
     round_id: 104,
@@ -100,18 +106,33 @@ export const roundFacts = [
     was_tie: false,
     tie_roll_data: null,
     history_availability: 'not_picked',
+    committed_checkpoint_id: null,
   },
 ] as const;
 
+export const recordedPool = (
+  basis: 'before_pick' | 'at_checkpoint' = 'before_pick',
+  players = [
+    { user_id: 21, draft_mmr: 2500 },
+    { user_id: 30, draft_mmr: 1800 },
+  ],
+): Extract<DetailCheckpoint['available_pool'], { status: 'recorded' }> => ({
+  status: 'recorded',
+  basis,
+  rating_context: { organization_id: 1, league_id: 1, game_type: 1 },
+  players,
+});
+
 export function checkpoint(
   sequence: number,
-  changes: Partial<DraftCheckpoint> = {},
-): DraftCheckpoint {
+  changes: Partial<DetailCheckpoint> = {},
+): DetailCheckpoint {
+  const kind = changes.kind ?? 'pick_committed';
   return {
     id: cpId(sequence),
     run_id: RUN_ID,
     sequence,
-    kind: 'pick_committed',
+    kind,
     recorded_at: '2026-11-27T18:04:00Z',
     round_id: 102,
     pick_number: 2,
@@ -121,13 +142,43 @@ export function checkpoint(
     choice_id: 21,
     tie_facts: null,
     draft_style: 'snake',
+    schema_version: 2,
+    available_pool: recordedPool(
+      kind === 'pick_committed' ? 'before_pick' : 'at_checkpoint',
+    ),
     team_states: { '1': NORTH_STATE, '2': SOUTH_STATE },
     rounds: roundFacts.map((r) => ({ ...r })),
     previous_checkpoint_id: sequence > 1 ? cpId(sequence - 1) : null,
     superseded_checkpoint_id: null,
     transition: {},
     ...changes,
-  } as DraftCheckpoint;
+  } as DetailCheckpoint;
+}
+
+/** A checkpoint recorded before pool capture (schema v1). */
+export function legacyCheckpoint(
+  sequence: number,
+  changes: Partial<DetailCheckpoint> = {},
+): DetailCheckpoint {
+  return checkpoint(sequence, {
+    schema_version: 1,
+    available_pool: { status: 'not_recorded' },
+    ...changes,
+  });
+}
+
+/** The page form of a checkpoint: pool players are detail-only. */
+export function pageCheckpoint(cp: DraftCheckpoint): PageCheckpoint {
+  const pool = cp.available_pool;
+  if (pool.status !== 'recorded') return { ...cp, available_pool: pool };
+  return {
+    ...cp,
+    available_pool: {
+      status: 'recorded_summary',
+      basis: pool.basis,
+      size: pool.players.length,
+    },
+  };
 }
 
 export const states = {
@@ -135,7 +186,7 @@ export const states = {
   [SOUTH_STATE]: southEnvelope,
 } as unknown as DraftHistoryPage['states'];
 
-export function detail(cp: DraftCheckpoint): DraftCheckpointDetail {
+export function detail(cp: DetailCheckpoint): DraftCheckpointDetail {
   return {
     checkpoint: cp,
     states,
@@ -160,9 +211,34 @@ export function page(
   return {
     runs,
     run_id: runId,
-    checkpoints,
+    checkpoints: checkpoints.map(pageCheckpoint),
     states,
     people: people as DraftHistoryPage['people'],
     next_cursor: null,
   };
+}
+
+/** The pinned display context for a checkpoint, with every fixture state and person. */
+export function pinnedContext(
+  cp: DraftCheckpoint = checkpoint(2),
+  peopleOverride: Record<string, unknown> = people,
+): PinnedContext {
+  const context = resolveDisplayContext({
+    pin: {
+      tournamentId: 5,
+      draftId: 9,
+      runId: cp.run_id,
+      pickNumber: cp.pick_number,
+      selection: { mode: 'pinned', checkpointId: cp.id },
+    },
+    tournamentId: 5,
+    draftId: 9,
+    detail: {
+      states,
+      people: peopleOverride as DraftCheckpointDetail['people'],
+      checkpoint: cp,
+    },
+  });
+  if (context.mode !== 'pinned') throw new Error(context.mode);
+  return context;
 }
