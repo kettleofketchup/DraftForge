@@ -1,14 +1,19 @@
 """Draft history reads cost a fixed number of queries per page."""
 
 import json
+import re
 
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from app.models import CustomUser
 from draft.models import CheckpointKind, Draft, DraftCheckpoint
 from draft.services.team_history import capture_draft_checkpoint
 from draft.tests.team_fixtures import TimedDraftFixture, count_queries
 from tournament.models import Team
+
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_NUMBER = re.compile(r"\d+")
 
 # Live draft binding, run list, one recorded-scope check per distinct scope
 # (states share the run's), the page (limit + 1 rows), the run's committed
@@ -112,3 +117,85 @@ class HistoryQueryBudgetTests(TestCase):
             )
             self.assertEqual(responses[0].status_code, 200)
         self.assertEqual(counts, [CHECKPOINT_DETAIL_QUERIES] * 2)
+
+    def pool_fixture(self, prefix: str, pool_size: int) -> TimedDraftFixture:
+        """Four teams; every checkpoint after the first records ``pool_size`` players."""
+        fx = TimedDraftFixture(timer_enabled=False, prefix=prefix)
+        draft = Draft.objects.nocache().get(pk=fx.draft.pk)
+        remaining = sorted(u.pk for u in draft.users_remaining)
+        if pool_size < len(remaining):
+            fx.tournament.users.remove(*remaining[pool_size:])
+        fx.tournament.users.add(
+            *[
+                CustomUser.objects.create_user(username=f"{prefix}_x{i}")
+                for i in range(pool_size - len(remaining))
+            ]
+        )
+        for index in range(3):
+            team = Team.objects.get(pk=fx.teams[index].pk)
+            team.name = f"{prefix} renamed {index}"
+            team.save(update_fields=["name"])
+            capture_draft_checkpoint(draft, kind=CheckpointKind.ROSTER_REBUILT)
+        latest = DraftCheckpoint.objects.filter(run_id=draft.active_run_id).latest(
+            "sequence"
+        )
+        self.assertEqual(len(latest.available_pool["players"]), pool_size)
+        return fx
+
+    def detail(self, fx: TimedDraftFixture) -> tuple[int, dict]:
+        checkpoint = DraftCheckpoint.objects.filter(
+            run__draft_identity_id=fx.draft.pk
+        ).latest("sequence")
+        responses: list = []
+        queries = count_queries(
+            lambda: responses.append(
+                self.client.get(
+                    f"/api/draft/{fx.draft.pk}/checkpoints/{checkpoint.pk}/"
+                )
+            )
+        )
+        self.assertEqual(responses[0].status_code, 200, responses[0].content)
+        return queries, responses[0].json()
+
+    def test_page_and_detail_budgets_hold_for_4_and_40_player_pools(self) -> None:
+        for size in (4, 40):
+            with self.subTest(pool_size=size):
+                fx = self.pool_fixture(f"hqpool{size}", size)
+                page_queries, _ = self.page(fx)
+                detail_queries, body = self.detail(fx)
+                self.assertEqual(page_queries, HISTORY_PAGE_QUERIES)
+                self.assertEqual(detail_queries, CHECKPOINT_DETAIL_QUERIES)
+                pool = body["checkpoint"]["available_pool"]
+                self.assertEqual(len(pool["players"]), size)
+                for player in pool["players"]:
+                    self.assertIn(str(player["user_id"]), body["people"])
+
+    def test_page_bytes_independent_of_pool_size(self) -> None:
+        small = self.pool_fixture("hqb4", 4)
+        large = self.pool_fixture("hqb40", 40)
+        _, small_body = self.page(small)
+        _, large_body = self.page(large)
+        self.assertEqual(
+            [c["available_pool"]["size"] for c in small_body["checkpoints"][1:]],
+            [4, 4, 4],
+        )
+        self.assertEqual(
+            [c["available_pool"]["size"] for c in large_body["checkpoints"][1:]],
+            [40, 40, 40],
+        )
+
+        def scrub(value: object) -> str:
+            text = _UUID.sub("U", json.dumps(value)).replace("hqb40", "hqb4")
+            return _NUMBER.sub("0", text)
+
+        def normalised(body: dict) -> dict[str, object]:
+            for checkpoint in body["checkpoints"]:
+                checkpoint["available_pool"]["size"] = 0
+            return {
+                key: sorted(scrub(item) for item in value.values())
+                if isinstance(value, dict)
+                else scrub(value)
+                for key, value in body.items()
+            }
+
+        self.assertEqual(normalised(small_body), normalised(large_body))
