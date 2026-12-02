@@ -157,6 +157,15 @@
       "Bash(gh pr merge:*)"
     ]
   },
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Project scope: DraftForge, github.com/kettleofketchup/DraftForge, including this checkout and its linked worktrees. Verify the remote resolves to that exact repository before publication; sibling repositories, forks, and other destinations are outside this scope.",
+      "Publication audience: treat GitHub commits, PR bodies, comments, logs, and attachments as public. Only this project's publishable source and sanitized development information belong there. Never publish secrets, credentials, personal data, private partner identities, or confidential content from other repositories or sessions.",
+      "PR workflow scope: when the user requests a push or invokes /pr, feature-pipeline, or pr-watchdog, the requested lifecycle includes normal non-force pushes of reviewed commits to the task's non-default feature branch on this repository, plus PR creation, updates, and sanitized comments. This applies to delegated workflow agents within the same requested task, not unrelated background work. Existing tests, reviews, screenshot gates, ownership leases, and remote-HEAD checks still apply.",
+      "Publication boundaries: this context does not authorize pushes to main or any default/protected branch, force pushes, ref deletions, mirror pushes, PR merges, releases, production changes, or publishing to other repositories. Do not bypass tool denials or review gates. A blocked background agent must report the exact denial and preserve its verified work for an interactive approval handoff, not retry through another agent or tool."
+    ]
+  },
   "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "chrome-devtools"
