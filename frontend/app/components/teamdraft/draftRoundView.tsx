@@ -2,6 +2,8 @@
 // Full screen with alternating columns on md+ (2 cols) and xl+ (3 cols)
 import { memo } from 'react';
 import { Card } from '~/components/ui/card';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import { PinnedDraftTeams } from '~/features/draft-history/PinnedDraftViews';
 import {
   draftWsSelectors,
   useDraftWebSocketStore,
@@ -42,6 +44,8 @@ export const DraftRoundView: React.FC = memo(() => {
   const curDraftRoundChoice = useUserStore(selectCurDraftRoundChoice);
   const curDraftRoundPickNumber = useUserStore(selectCurDraftRoundPickNumber);
   const timerEnabled = useDraftWebSocketStore(draftWsSelectors.timerEnabled);
+  const context = useDraftDisplayContext();
+  const isLive = context.mode === 'live';
 
   const latestRound = draftRounds?.find(
     (round: DraftRoundType) => round.pk === latestRoundPk,
@@ -50,7 +54,7 @@ export const DraftRoundView: React.FC = memo(() => {
   const isShuffle = draftStyle === 'shuffle';
 
   // Early return: no draft data
-  if (!draftRounds || draftRounds.length === 0) {
+  if (isLive && (!draftRounds || draftRounds.length === 0)) {
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
@@ -65,7 +69,10 @@ export const DraftRoundView: React.FC = memo(() => {
 
   // Early return: viewing a past round (not the latest)
   const isNotLatestRound =
-    latestRoundPk && latestRoundPk !== curDraftRoundPk && !curDraftRoundChoice;
+    isLive &&
+    latestRoundPk &&
+    latestRoundPk !== curDraftRoundPk &&
+    !curDraftRoundChoice;
 
   if (isNotLatestRound) {
     return (
@@ -86,7 +93,7 @@ export const DraftRoundView: React.FC = memo(() => {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-2 p-2 md:gap-4 md:p-4">
-      <TurnIndicator />
+      {isLive && <TurnIndicator />}
 
       {/* Top Section: Pick Order + Current Team - unified card */}
       <Card className="p-2 md:p-4 shrink-0">
@@ -108,6 +115,8 @@ export const DraftRoundView: React.FC = memo(() => {
           <DoublePickThreshold />
         </div>
       )}
+
+      {context.mode === 'pinned' && <PinnedDraftTeams context={context} />}
 
       {/* Bottom Section: Available Players */}
       <AvailablePlayersSection />

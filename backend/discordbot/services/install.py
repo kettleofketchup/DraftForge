@@ -8,19 +8,23 @@ import requests
 from django.conf import settings
 from django.core import signing
 from django.core.cache import cache
+from django.db import transaction
 from django.http import HttpRequest, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.http import require_GET
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 
+from app.models import CustomUser
 from discordbot.install_schemas import (
     DiscordBotStatus,
     DiscordConnectError,
     DiscordInstallLink,
     InstallTier,
 )
+from discordbot.models import DiscordServerManagement
 from discordbot.permissions.flags import BIT, PermissionFlag
 from discordbot.permissions.reader import (
     SnapshotReader,
@@ -29,6 +33,7 @@ from discordbot.permissions.reader import (
 )
 from discordbot.server_management import discord_api
 from discordbot.server_management.constants import SERVER_MANAGEMENT_BITS
+from discordbot.server_management.lifecycle import switch_management_guild
 from discordbot.services.discord_members import DISCORD_HTTP_TIMEOUT_S
 from discordbot.services.users import (
     BOT_ACCESS_CACHE_TTL,
@@ -36,7 +41,7 @@ from discordbot.services.users import (
     check_bot_guild_access,
 )
 from org.discord_sync.config import set_linked_guild
-from org.models import Organization
+from org.models import Organization, OrgLog
 from org.permissions import (
     has_org_admin_access,
     has_org_staff_access,
@@ -313,6 +318,36 @@ def _exchanged_guild_id(code: str) -> str | None:
     return guild_id
 
 
+def _bind_management(
+    org: Organization, user: CustomUser, guild_id: str, tier: InstallTier
+) -> bool:
+    row = (
+        DiscordServerManagement.objects.select_for_update()
+        .filter(organization=org)
+        .first()
+    )
+    if row is None:
+        if tier != InstallTier.SERVER_MANAGEMENT:
+            return False
+        row = DiscordServerManagement.objects.create(organization=org)
+    if row.guild_id and row.guild_id != guild_id:
+        switch_management_guild(row, guild_id, reason="guild_switch", actor=user)
+    DiscordServerManagement.objects.filter(pk=row.pk).update(
+        guild_id=guild_id,
+        verified_at=timezone.now(),
+        verified_by=user,
+        updated_by=user,
+        updated_at=timezone.now(),
+    )
+    OrgLog.objects.create(
+        organization=org,
+        actor=user,
+        action="discord_management_verified",
+        details={"guild_id": guild_id, "tier": tier.value},
+    )
+    return True
+
+
 @require_GET
 def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
     """Discord redirects here after the bot is added (or the prompt is cancelled)."""
@@ -384,8 +419,19 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
         )
         return _redirect(org_pk, DiscordConnectError.BOT_MISSING)
 
-    previous = org.discord_server_id
-    set_linked_guild(org, guild_id=guild_id)
+    with transaction.atomic():
+        org = Organization.objects.select_for_update().get(pk=org_pk)
+        if not has_org_admin_access(request.user, org):
+            return _redirect(org_pk, DiscordConnectError.FORBIDDEN)
+        roster_admin = is_org_roster_admin(request.user, org)
+        if tier == InstallTier.SERVER_MANAGEMENT:
+            if not roster_admin:
+                return _redirect(org_pk, DiscordConnectError.FORBIDDEN)
+            if org.discord_server_id and org.discord_server_id != guild_id:
+                return _redirect(org_pk, DiscordConnectError.SERVER_MISMATCH)
+        previous = org.discord_server_id
+        verified = roster_admin and _bind_management(org, request.user, guild_id, tier)
+        set_linked_guild(org, guild_id=guild_id)
     cache.delete_many(
         [bot_access_cache_key(guild_id), f"discord_bot_guild_name_{guild_id}"]
     )
@@ -399,5 +445,6 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
         previous_guild_id=previous,
         user_id=user_pk,
         tier=tier.value,
+        management_verified=verified,
     )
     return _redirect(org_pk, tier=tier)

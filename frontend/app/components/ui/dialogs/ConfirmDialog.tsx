@@ -48,6 +48,8 @@ export interface ConfirmDialogProps {
   bodyContent?: React.ReactNode;
   /** When true, the confirm button is rendered disabled regardless of isLoading. */
   confirmDisabled?: boolean;
+  /** Let the caller close after success, keeping refusals and follow-up dialogs open. */
+  closeOnConfirm?: boolean;
 }
 
 const contentVariantStyles = {
@@ -111,6 +113,7 @@ export const ConfirmDialog = React.forwardRef<
       descriptionTestId,
       bodyContent,
       confirmDisabled = false,
+      closeOnConfirm = true,
     },
     ref,
   ) => {
@@ -150,7 +153,7 @@ export const ConfirmDialog = React.forwardRef<
       try {
         await onConfirm();
       } finally {
-        onOpenChange(false);
+        if (closeOnConfirm) onOpenChange(false);
       }
     };
 

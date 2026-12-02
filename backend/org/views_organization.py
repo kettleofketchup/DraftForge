@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
 from app.models import CustomUser
+from discordbot.server_management.hooks import management_state, management_states
 from league.models import League
 from org.discord_sync.fence import membership_fence
 from org.features import FeatureKey, active_features
@@ -79,11 +80,12 @@ def _feature_access(
 
 def _org_viewer_access(
     user: CustomUser | AnonymousUser, data: Any
-) -> dict[str, list[str] | bool | int | None]:
+) -> dict[str, list[str] | bool | int | str | None]:
     can_view = can_view_org_members_from_payload(user, data)
     return {
         **member_access(user, can_view),
         **_feature_access(user, data, can_view),
+        "discord_management_state": management_state(data["pk"]),
     }
 
 
@@ -151,7 +153,10 @@ class OrganizationView(viewsets.ModelViewSet):
             return serializer.data
 
         data = get_data()
-        return Response(data)
+        states = management_states([row["pk"] for row in data])
+        return Response(
+            [{**row, "discord_management_state": states[row["pk"]]} for row in data]
+        )
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs.get("pk")

@@ -92,6 +92,7 @@ from .test_signup_records_export import (
     signup_records_export_data,
 )
 from .test_steam import create_test_match
+from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
@@ -460,6 +461,16 @@ urlpatterns = [
         "signup-history/reset/",
         reset_signup_history,
         name="test-signup-history-reset",
+    ),
+    path(
+        "team-history/<str:key>/",
+        team_history_data,
+        name="test-team-history-data",
+    ),
+    path(
+        "team-history/<str:key>/reset/",
+        reset_team_history,
+        name="test-team-history-reset",
     ),
     path("signup-records/data/", signup_records_data, name="test-signup-records-data"),
     path(

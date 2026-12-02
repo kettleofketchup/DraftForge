@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpotTransferResponse } from '~/components/api/eventsAPI';
 import { baseEvent } from '~/components/events/__tests__/readyCheckModalFixtures';
 import type { EventSignupType } from '~/components/events/schemas';
+import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
@@ -185,11 +186,13 @@ function renderPage(viewerPk: number) {
       }
     >
       <TooltipProvider>
-        <MemoryRouter initialEntries={[`/events/${baseEvent.id}/signups`]}>
-          <Routes>
-            <Route path="events/:eventId/:tab?" element={<EventPage />} />
-          </Routes>
-        </MemoryRouter>
+        <SharedPopoverProvider>
+          <MemoryRouter initialEntries={[`/events/${baseEvent.id}/signups`]}>
+            <Routes>
+              <Route path="events/:eventId/:tab?" element={<EventPage />} />
+            </Routes>
+          </MemoryRouter>
+        </SharedPopoverProvider>
       </TooltipProvider>
     </QueryClientProvider>,
   );
