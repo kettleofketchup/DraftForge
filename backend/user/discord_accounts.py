@@ -48,6 +48,7 @@ from org.mmr_requests.services import repoint_mmr_requests
 from org.models import OrgUser
 from org.promotion.services import demote_colliding_earning_sends
 from org.standing import api as standing
+from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 from tournament.services.team_state_recording import (
     team_ids_for_people,
@@ -216,6 +217,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                         invalidate_after_commit(keep)
                     merge_org_mmrs(drop_ou, keep_ou)
                     pairs.append((drop_ou, keep_ou))
+            survey_hooks.identity_merged(drop.pk, keep.pk)
             standing.merge_users(drop, keep, member_pairs=pairs)
             repoint_org_attribution(drop, keep)
             repoint_chat_attribution(drop, keep)
