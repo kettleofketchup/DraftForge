@@ -58,6 +58,7 @@ from tournament.serializers.tournament import (
     TournamentsSerializer,
 )
 from tournament.serializers.users import build_users_dict
+from tournament.state import game_prefetches
 from user.models import BaseUserProfile, DotaUserProfile
 
 log = get_logger(__name__)
@@ -102,6 +103,7 @@ class TournamentView(viewsets.ModelViewSet):
             "teams__dropin_members__base_profile__dota_user_profile__positions",
             "teams__left_members",
             "teams__left_members__base_profile__dota_user_profile__positions",
+            *game_prefetches("games", fresh=False),
         )
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:

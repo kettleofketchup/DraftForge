@@ -3,6 +3,13 @@ import { TeamPopover } from '~/components/team';
 import { Badge } from '~/components/ui/badge';
 import { Card } from '~/components/ui/card';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import {
+  HistoricalFallback,
+  type PinnedContext,
+} from '~/features/draft-history/PinnedDraftViews';
+import { recordedShuffleOrder } from '~/features/draft-history/selection';
+import { pinnedTeamName, toDisplayTeam } from '~/features/team-states/view';
 import { DisplayName, type TeamType, type UserType } from '~/index';
 import { cn } from '~/lib/utils';
 import { useUserStore } from '~/store/userStore';
@@ -19,7 +26,61 @@ interface TeamPickStatus {
   hasMissingMmr: boolean;
 }
 
+function PinnedShufflePickOrder({ context }: { context: PinnedContext }) {
+  return (
+    <div className="mb-4">
+      <h3 className="text-sm font-medium text-muted-foreground mb-2 text-center">
+        Recorded pick order
+      </h3>
+      <div className="flex gap-2 overflow-x-auto pb-2 justify-center items-stretch">
+        {recordedShuffleOrder(context)
+          .filter((status) => !status.isMaxed)
+          .map((status) => {
+            const team = toDisplayTeam(status.team.state);
+            return (
+              <TeamPopover key={status.team.stateId} reference={status.team}>
+                <Card
+                  data-testid={`shuffle-recorded-${team.teamIdentityId}`}
+                  data-state-id={status.team.stateId}
+                  className={cn(
+                    'flex-shrink-0 p-3 min-w-[140px] h-full',
+                    status.isPicking
+                      ? 'border-current-pick border-2 bg-current-pick/15'
+                      : 'border-muted',
+                  )}
+                >
+                  <div className="flex flex-col gap-1 items-center">
+                    <span className="font-medium text-sm truncate text-center">
+                      {pinnedTeamName(team)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {status.totalMmr.toLocaleString()} MMR
+                    </span>
+                    <span className="text-xs">{status.picksMade} picks</span>
+                    {status.isPicking && (
+                      <Badge variant="default" className="mt-1 text-xs">
+                        PICKED
+                      </Badge>
+                    )}
+                  </div>
+                </Card>
+              </TeamPopover>
+            );
+          })}
+      </div>
+    </div>
+  );
+}
+
 export const ShufflePickOrder: React.FC = () => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned')
+    return <PinnedShufflePickOrder context={context} />;
+  if (context.mode !== 'live') return <HistoricalFallback context={context} />;
+  return <LiveShufflePickOrder />;
+};
+
+const LiveShufflePickOrder: React.FC = () => {
   const tournament = useUserStore((state) => state.tournament);
   const draft = useUserStore((state) => state.draft);
   const curDraftRound = useUserStore((state) => state.curDraftRound);

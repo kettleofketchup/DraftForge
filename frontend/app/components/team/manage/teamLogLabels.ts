@@ -1,4 +1,9 @@
 const ACTION_LABELS: Record<string, string> = {
+  creation: 'Team created',
+  rollout_baseline: 'History baseline recorded',
+  state_change: 'Team updated',
+  capture_refresh: 'Recorded ratings refreshed',
+  lineup_capture: 'Lineup recorded',
   set_captain: 'Set captain',
   set_deputy: 'Set deputy',
   mark_dropout: 'Marked dropout',

@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from django.utils import timezone
 
-from draft.models import Draft, DraftRound, TimeoutAction
+from draft.models import CheckpointKind, Draft, DraftRound, TimeoutAction
 from draft.services.shuffle import reassign_round_captain
 from draft.services.team import (
     activate_round,
@@ -12,6 +12,7 @@ from draft.services.team import (
     team_for_round,
     team_payload,
 )
+from draft.services.team_history import capture_draft_checkpoint, draft_action
 from telemetry.logging import get_logger
 from tournament.models import Team
 
@@ -50,7 +51,35 @@ def _unavailable(draft: Draft, round: DraftRound, team: Team | None) -> None:
     )
 
 
+def _record_skip(
+    draft: Draft,
+    round: DraftRound,
+    skipped: Team | None,
+    *,
+    from_pick_number: int,
+    next_round: DraftRound,
+) -> None:
+    capture_draft_checkpoint(
+        draft,
+        kind=CheckpointKind.PICK_SKIPPED,
+        round_id=round.pk,
+        transition={
+            "skipped_team_id": skipped.pk if skipped else None,
+            "skipped_captain_id": skipped.captain_id if skipped else None,
+            "from_pick_number": from_pick_number,
+            "deferred_to_pick_number": round.pick_number,
+            "next_round_id": next_round.pk,
+            "next_team_id": next_round.drafting_team_id,
+        },
+    )
+
+
 def skip_turn(draft: Draft, round: DraftRound) -> DraftRound | None:
+    with draft_action(draft._state.db or "default"):
+        return _skip_turn(draft, round)
+
+
+def _skip_turn(draft: Draft, round: DraftRound) -> DraftRound | None:
     team = team_for_round(draft, round)
     options = draft.tournament.get_draft_options(fresh=True)
     skipped: dict[str, int] = {
@@ -103,6 +132,7 @@ def skip_turn(draft: Draft, round: DraftRound) -> DraftRound | None:
             armed=True,
             hold_ms=tie_data["hold_ms"] if tie_data else 0,
         )
+        _record_skip(draft, round, team, from_pick_number=old_number, next_round=round)
         log.info(
             "timeout_skip",
             system="teamdraft",
@@ -139,6 +169,7 @@ def skip_turn(draft: Draft, round: DraftRound) -> DraftRound | None:
         },
     )
     activate_round(draft, target, options, now=timezone.now(), armed=True)
+    _record_skip(draft, round, team, from_pick_number=old_number, next_round=target)
     log.info(
         "timeout_skip",
         system="teamdraft",

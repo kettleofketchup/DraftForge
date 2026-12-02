@@ -1,4 +1,5 @@
 from tournament.models.game import Game
+from tournament.models.game_lineup import GameLineupRevision
 from tournament.models.team import Team
 from tournament.models.team_log import (
     LIVE_TEAM_FIRST,
@@ -19,6 +20,7 @@ __all__ = [
     "LIVE_TEAM_FIRST",
     "ORIGINAL_CAPTAINCY_FIRST",
     "Game",
+    "GameLineupRevision",
     "Team",
     "TeamDropinMember",
     "TeamLeagueUser",

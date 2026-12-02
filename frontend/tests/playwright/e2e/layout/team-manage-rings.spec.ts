@@ -17,7 +17,7 @@ import {
 } from '../../fixtures/layout';
 
 /**
- * Ring audit of the team manage dialog: every tab at both viewports, at rest and with
+ * Ring audit of the team manage dialog: every tab at phone and desktop widths, at rest and with
  * :focus-visible and :hover forced. The `team_management` fixture is reset once and no team
  * action runs; the history tab gets a stubbed page so its focusable badges and pager render.
  */
@@ -26,9 +26,10 @@ test.describe.configure({ retries: 0 });
 const KNOWN = loadKnownFindings();
 const KEY = 'team_management';
 
-type Vp = '375x667' | '1440x900';
+type Vp = '375x667' | '1024x768' | '1440x900';
 const SIZES: Record<Vp, { width: number; height: number }> = {
   '375x667': { width: 375, height: 667 },
+  '1024x768': { width: 1024, height: 768 },
   '1440x900': { width: 1440, height: 900 },
 };
 
@@ -38,13 +39,20 @@ interface ManageCase {
   name: string;
   team: string;
   tab: Tab;
+  /** Defaults to phone and wide desktop. */
+  viewports?: Vp[];
 }
 
 const CASES: ManageCase[] = [
   // Bravo has a stand-in row; Ghost's captain is on no team, so it shows the leadership alert.
   { name: 'roster', team: 'TM Bravo', tab: 'roster' },
   { name: 'roster-leadership', team: 'TM Ghost', tab: 'roster' },
-  { name: 'history', team: 'TM Bravo', tab: 'history' },
+  {
+    name: 'history',
+    team: 'TM Bravo',
+    tab: 'history',
+    viewports: ['375x667', '1024x768', '1440x900'],
+  },
 ];
 
 const person = (pk: number, username: string): Record<string, unknown> => ({
@@ -94,6 +102,9 @@ function historyPage(teamPk: number): Record<string, unknown> {
     team_name: 'TM Bravo',
     team_id: teamPk,
     created_at: '2026-11-19T22:55:33.228529Z',
+    before_state_id: null,
+    after_state_id: null,
+    state_availability: 'unavailable_pre_capture',
     ...extra,
   });
   return {
@@ -102,6 +113,9 @@ function historyPage(teamPk: number): Record<string, unknown> {
     previous: `/api/teams/${teamPk}/history/?page=1`,
     results: [
       row(2, {
+        before_state_id: '6f1c1c84-5b5e-4f4e-9a65-6f0a8f1f2b00',
+        after_state_id: '6f1c1c84-5b5e-4f4e-9a65-6f0a8f1f2b01',
+        state_availability: 'recorded',
         override_rules: ['team_standin_cap'],
         details: {
           before: SNAPSHOT,
@@ -166,13 +180,30 @@ async function openManage(page: Page, name: string): Promise<Locator> {
   return dialog;
 }
 
+/** Each control fits within the dialog's horizontal bounds without sideways scrolling. */
+async function expectInsideDialog(
+  dialog: Locator,
+  controls: Locator[],
+): Promise<void> {
+  const frame = await dialog.boundingBox();
+  expect(frame).not.toBeNull();
+  for (const control of controls) {
+    const box = await control.boundingBox();
+    expect(box, String(control)).not.toBeNull();
+    expect(box!.x, String(control)).toBeGreaterThanOrEqual(frame!.x);
+    expect(box!.x + box!.width, String(control)).toBeLessThanOrEqual(
+      frame!.x + frame!.width,
+    );
+  }
+}
+
 test.describe('team manage dialog ring audit (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await loginOrgStaff(context);
   });
 
   for (const c of CASES) {
-    for (const vp of Object.keys(SIZES) as Vp[]) {
+    for (const vp of c.viewports ?? (['375x667', '1440x900'] as Vp[])) {
       test(`${c.name} at ${vp} has no clipped rings or outlines`, async ({
         page,
       }) => {
@@ -189,6 +220,17 @@ test.describe('team manage dialog ring audit (@cicd)', () => {
           await dialog.getByTestId('team-manage-tab-history').click();
           await expect(dialog.getByTestId('team-history-row')).toHaveCount(2);
           await expect(dialog.getByTestId('team-history-next')).toBeEnabled();
+          await expect(
+            dialog.getByTestId('team-history-state-after'),
+          ).toBeVisible();
+          await expect(
+            dialog.getByTestId('team-history-state-unavailable'),
+          ).toBeVisible();
+          await expectInsideDialog(dialog, [
+            dialog.getByTestId('team-history-state-before'),
+            dialog.getByTestId('team-history-state-after'),
+            dialog.getByTestId('team-history-state-unavailable'),
+          ]);
         }
         await page.waitForLoadState('networkidle');
         await dialog.evaluate((el) => el.setAttribute('data-ring-root', ''));

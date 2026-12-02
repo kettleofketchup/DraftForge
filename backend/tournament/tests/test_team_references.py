@@ -11,6 +11,7 @@ from draft.models import Draft, DraftOptions, DraftRound, DraftTeam, HeroDraft
 from draft.services.team_reset import reset_draft_teams
 from league.models import League
 from org.models import Organization
+from tests.legacy_team_data import legacy_round_facts
 from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Team, TeamLog, Tournament
 from tournament.models.team_log import TeamLogAction, TeamLogVia
@@ -161,9 +162,10 @@ class DraftRestartWithLinkedRoundsTests(TestCase):
         self.assertEqual(self.init_draft().status_code, 201)
         draft = Draft.objects.nocache().get(tournament=self.tournament)
         for team in self.teams:
-            DraftRound.objects.filter(draft=draft, captain=team.captain).update(
-                drafting_team=team
-            )
+            for draft_round in DraftRound.objects.nocache().filter(
+                draft=draft, captain=team.captain
+            ):
+                legacy_round_facts(draft_round, drafting_team_id=team.pk)
         self.assertTrue(
             DraftRound.objects.nocache()
             .filter(draft=draft, drafting_team__isnull=False)
