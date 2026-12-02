@@ -7,6 +7,7 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { RecordedStateLabel } from '~/features/team-states/RecordedStateLabel';
 import { pinnedTeamName, toDisplayTeam } from '~/features/team-states/view';
 import { cn } from '~/lib/utils';
+import { RecordedPickSummary } from './RecordedPickSummary';
 import {
   personName,
   personRef,
@@ -102,13 +103,7 @@ export function PinnedCurrentTeam({ context }: { context: PinnedContext }) {
         </h3>
         {team && <RecordedStateLabel team={team} />}
       </div>
-      {checkpoint.picker_id != null && (
-        <p className="text-xs text-muted-foreground text-center lg:text-left">
-          Picked by {personName(context.people, checkpoint.picker_id)}
-          {checkpoint.choice_id != null &&
-            ` · chose ${personName(context.people, checkpoint.choice_id)}`}
-        </p>
-      )}
+      <RecordedPickSummary context={context} />
       {team ? (
         <TeamTable pinned={team} compact />
       ) : checkpoint.drafting_team_id != null ? (

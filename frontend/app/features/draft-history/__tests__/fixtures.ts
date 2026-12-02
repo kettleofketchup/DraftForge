@@ -6,6 +6,7 @@ import type {
   DraftHistoryPage,
   PageCheckpoint,
 } from '../schemas';
+import { resolveDisplayContext, type PinnedContext } from '../selection';
 
 export const RUN_ID = '0b5d7a52-1111-4c3e-9a65-000000000001';
 export const OLD_RUN_ID = '0b5d7a52-1111-4c3e-9a65-000000000002';
@@ -215,4 +216,29 @@ export function page(
     people: people as DraftHistoryPage['people'],
     next_cursor: null,
   };
+}
+
+/** The pinned display context for a checkpoint, with every fixture state and person. */
+export function pinnedContext(
+  cp: DraftCheckpoint = checkpoint(2),
+  peopleOverride: Record<string, unknown> = people,
+): PinnedContext {
+  const context = resolveDisplayContext({
+    pin: {
+      tournamentId: 5,
+      draftId: 9,
+      runId: cp.run_id,
+      pickNumber: cp.pick_number,
+      selection: { mode: 'pinned', checkpointId: cp.id },
+    },
+    tournamentId: 5,
+    draftId: 9,
+    detail: {
+      states,
+      people: peopleOverride as DraftCheckpointDetail['people'],
+      checkpoint: cp,
+    },
+  });
+  if (context.mode !== 'pinned') throw new Error(context.mode);
+  return context;
 }

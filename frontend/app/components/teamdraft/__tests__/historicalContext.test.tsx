@@ -14,6 +14,8 @@ import {
   checkpoint,
   cpId,
   detail,
+  legacyCheckpoint,
+  pageCheckpoint,
 } from '~/features/draft-history/__tests__/fixtures';
 import { draftHistoryKeys } from '~/features/draft-history/queries';
 import type { DetailCheckpoint } from '~/features/draft-history/schemas';
@@ -169,10 +171,13 @@ describe('historical draft context', () => {
     pin();
     show(<CurrentTeamSection />);
     const section = screen.getByTestId('pinned-current-team');
-    expect(within(section).getByText(/Team South/)).toBeInTheDocument();
     expect(
-      within(section).getByText(/Picked by south_captain/),
+      within(section).getByRole('heading', { name: 'Team South' }),
     ).toBeInTheDocument();
+    expect(
+      within(section).getByTestId('recorded-pick-summary'),
+    ).toHaveTextContent('south_captain picked south_member for Team South');
+    expect(within(section).queryByText(/Picked by/)).toBeNull();
     expect(
       within(section).getByTestId('pinned-table-row-21'),
     ).toBeInTheDocument();
@@ -244,7 +249,7 @@ describe('historical draft context', () => {
     ]);
   });
 
-  it('hides live-only projections with an explanation', () => {
+  it('shows the recorded pool instead of live players and keeps projections live-only', () => {
     setLive('shuffle');
     pin();
     show(
@@ -253,14 +258,67 @@ describe('historical draft context', () => {
         <DoublePickThreshold />
       </>,
     );
+    const pool = screen.getByTestId('recorded-pool');
+    expect(within(pool).getByTestId('recorded-pool-row-21')).toHaveTextContent(
+      'Picked',
+    );
     expect(
-      screen.getByText(/Player projections are available in live view only/),
+      within(pool).getByTestId('recorded-pool-row-30'),
     ).toBeInTheDocument();
+    expect(screen.queryByTestId('available-players-section')).toBeNull();
+    expect(screen.queryByText(/Player projections/)).toBeNull();
     expect(
       screen.getByText(
         /Double-pick projections are available in live view only/,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('says a legacy checkpoint did not record its pool, without a live fallback', () => {
+    pin(legacyCheckpoint(2));
+    show(<AvailablePlayersSection />);
+    expect(
+      screen.getByTestId('recorded-pool-not-recorded'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('available-player')).toBeNull();
+  });
+
+  it('shows the pool skeleton for a page-seeded checkpoint, then the players', async () => {
+    const cp = checkpoint(2);
+    const seeded = { ...detail(cp), checkpoint: pageCheckpoint(cp) };
+    client.setQueryData(draftHistoryKeys.checkpoint(DRAFT, cp.id), seeded);
+    useTournamentStore.getState().selectDraftHistory({
+      tournamentId: TOURNAMENT,
+      draftId: DRAFT,
+      runId: RUN_ID,
+      pickNumber: cp.pick_number,
+      selection: { mode: 'pinned', checkpointId: cp.id },
+    });
+    show(<AvailablePlayersSection />);
+    expect(screen.getByTestId('recorded-pool-loading')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    act(() => {
+      client.setQueryData(
+        draftHistoryKeys.checkpoint(DRAFT, cp.id),
+        detail(cp),
+      );
+    });
+    expect(
+      await screen.findByTestId('recorded-pool-row-21'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('recorded-pool-loading')).toBeNull();
+  });
+
+  it('renders no pool section while history is unavailable', () => {
+    useTournamentStore.getState().selectDraftHistory({
+      tournamentId: TOURNAMENT,
+      draftId: DRAFT,
+      runId: null,
+      pickNumber: 1,
+      selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
+    });
+    const { container } = show(<AvailablePlayersSection />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('shows neither today’s roster nor a repeated notice for a pre-capture pick', () => {
