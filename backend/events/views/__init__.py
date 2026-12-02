@@ -661,6 +661,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
     @action(
         detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated]
     )
+    @transaction.atomic
     def reactivate(self, request: Request, pk: str | None = None) -> Response:
         """Reactivate a paused series and realign its upcoming events."""
         repeater = self.get_object()

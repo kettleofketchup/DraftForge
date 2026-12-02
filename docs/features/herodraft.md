@@ -771,9 +771,11 @@ outside their accepted snapshot and must never be cached globally by numeric ID.
 ### Configuration owners and API-only selection
 
 `hero_draft_config` is a nullable selection on organization event defaults,
-repeaters, events and tournament `DraftOptions`. Defaults feed events; repeaters
-copy/cascade it to their events; event synchronization carries it into future
-tournaments. These settings never silently rewrite an existing draft. Hero-draft
+repeaters, events and tournament `DraftOptions`. A new standalone event or
+series that omits the field takes the organization default when both are for the
+same game, validated like an explicit selection; an explicit value, including
+`null`, wins. Repeaters copy/cascade it to their events; event synchronization
+carries it into future tournaments. These settings never silently rewrite an existing draft. Hero-draft
 presets remain separate from Dota-only lobby modes.
 
 A concrete supported Dota selection, usable in an authorized owner PATCH body:

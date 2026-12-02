@@ -454,3 +454,107 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         status = EventSerializer(event).data["hero_draft_config_status"]
         self.assertEqual(status["state"], "invalid")
         self.assertEqual(status["code"], "hero_draft_team_size_mismatch")
+
+    def test_reactivate_rolls_back_when_destination_configuration_fails(
+        self,
+    ) -> None:
+        repeater = EventRepeater.objects.create(
+            organization=self.org,
+            name="Paused legacy series",
+            frequency="weekly",
+            starts_at=date(2026, 12, 1),
+            time_of_day=time(12),
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=True,
+            is_active=False,
+        )
+        self.make_event(
+            event_repeater=repeater,
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=False,
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        response = client.post(f"/api/events/repeaters/{repeater.pk}/reactivate/")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data["code"], "hero_draft_preset_unavailable")
+        repeater.refresh_from_db()
+        self.assertFalse(repeater.is_active)
+
+    def _defaults_with_selection(self) -> OrgEventDefaults:
+        defaults = OrgEventDefaults.objects.create(
+            organization=self.org,
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=False,
+            hero_draft_config=SELECTION,
+        )
+        self.bind("defaults", defaults.pk)
+        return defaults
+
+    def test_new_event_and_repeater_inherit_org_default_selection(self) -> None:
+        self._defaults_with_selection()
+        event_serializer = EventSerializer(
+            data={
+                "organization": self.org.pk,
+                "name": "Inherits defaults",
+                "scheduled_at": timezone.now() + timedelta(days=5),
+                "game_type": 2,
+                "people_per_team": 6,
+                "auto_create_hero_drafts": False,
+            }
+        )
+        self.assertTrue(event_serializer.is_valid(), event_serializer.errors)
+        self.assertEqual(event_serializer.save().hero_draft_config, SELECTION)
+        repeater_serializer = EventRepeaterSerializer(
+            data={
+                "organization": self.org.pk,
+                "name": "Inherits defaults",
+                "frequency": "weekly",
+                "starts_at": "2026-12-01",
+                "time_of_day": "12:00",
+                "game_type": 2,
+                "people_per_team": 6,
+                "auto_create_hero_drafts": False,
+            }
+        )
+        self.assertTrue(repeater_serializer.is_valid(), repeater_serializer.errors)
+        self.assertEqual(repeater_serializer.save().hero_draft_config, SELECTION)
+
+    def test_org_default_selection_skips_other_games_and_explicit_values(
+        self,
+    ) -> None:
+        self._defaults_with_selection()
+        base = {
+            "organization": self.org.pk,
+            "name": "Own selection",
+            "scheduled_at": timezone.now() + timedelta(days=5),
+            "auto_create_hero_drafts": False,
+        }
+        for extra in (
+            {"game_type": 1},
+            {"game_type": 2, "people_per_team": 6, "hero_draft_config": None},
+        ):
+            serializer = EventSerializer(data={**base, **extra})
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            self.assertIsNone(serializer.save().hero_draft_config)
+
+    def test_org_default_selection_is_validated_for_the_new_event(self) -> None:
+        self._defaults_with_selection()
+        serializer = EventSerializer(
+            data={
+                "organization": self.org.pk,
+                "name": "Wrong team size",
+                "scheduled_at": timezone.now() + timedelta(days=5),
+                "game_type": 2,
+                "people_per_team": 5,
+                "auto_create_hero_drafts": False,
+            }
+        )
+        self.assertFalse(serializer.is_valid())
+        self.assertEqual(
+            serializer.errors["hero_draft_config"][0].code,
+            "hero_draft_team_size_mismatch",
+        )

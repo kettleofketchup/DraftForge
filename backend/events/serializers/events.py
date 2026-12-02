@@ -133,6 +133,8 @@ class HeroDraftOwnerMixin(serializers.Serializer):
         subject = _subject(owner)
         if owner is None and data.get("event_repeater") is not None:
             subject = _subject(data["event_repeater"])
+        elif owner is None:
+            subject = self._apply_org_default_selection(data) or subject
         before = None if owner is None else owner_configuration_values(owner)
         defaults = {
             key: self.Meta.model._meta.get_field(key).get_default()
@@ -162,6 +164,28 @@ class HeroDraftOwnerMixin(serializers.Serializer):
         except ConfigurationError as exc:
             raise _configuration_error(exc) from exc
         return data
+
+    def _apply_org_default_selection(
+        self, data: dict[str, Any]
+    ) -> RegistrySubject | None:
+        if "hero_draft_config" in data or data.get("organization") is None:
+            return None
+        defaults = (
+            OrgEventDefaults.objects.nocache()
+            .filter(organization=data["organization"])
+            .first()
+        )
+        game_type = data.get(
+            "game_type", self.Meta.model._meta.get_field("game_type").get_default()
+        )
+        if (
+            defaults is None
+            or defaults.hero_draft_config is None
+            or int(defaults.game_type) != int(game_type)
+        ):
+            return None
+        data["hero_draft_config"] = defaults.hero_draft_config
+        return _subject(defaults)
 
     def validate_hero_draft_config(self, value: object | None) -> object | None:
         try:
