@@ -12,6 +12,8 @@ class RoleSnap:
     permissions: int
     mentionable: bool
     managed: bool
+    position: int = 0
+    name: str = ""
 
 
 @dataclass(frozen=True)

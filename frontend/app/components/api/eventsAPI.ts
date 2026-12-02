@@ -15,6 +15,7 @@ import type {
 } from '~/components/events/schemas';
 import {
   discordEventStateSchema,
+  eligibilityReasonSchema,
   eventListItemSchema,
   eventResponseSchema,
   eventSignupSchema,
@@ -352,6 +353,52 @@ export async function voidWithdrawal(
   return eventSignupSchema.parse(data);
 }
 
+export const spotTransferResponseSchema = z.object({
+  mode: z.enum(['transfer', 'swap']),
+  correlation_id: z.string(),
+  giver: eventSignupSchema,
+  recipient: eventSignupSchema,
+});
+export type SpotTransferResponse = z.infer<typeof spotTransferResponseSchema>;
+
+export interface SpotTransferBody {
+  recipient_user_id: number;
+  reason?: string;
+  acknowledged_codes?: string[];
+}
+
+export async function transferSpot(
+  signupId: number,
+  { recipient_user_id, reason, acknowledged_codes }: SpotTransferBody,
+): Promise<SpotTransferResponse> {
+  const { data } = await axios.post(`/events/signups/${signupId}/transfer/`, {
+    recipient_user_id,
+    ...reasonPayload(reason),
+    ...acknowledgedPayload(acknowledged_codes),
+  });
+  return spotTransferResponseSchema.parse(data);
+}
+
+// backend/events/signups/transfer.py _member_safe_reasons: the eligibility reason
+// shape, with the recipient's own profile params redacted.
+export const spotTransferReasonSchema = eligibilityReasonSchema;
+export type SpotTransferReason = z.infer<typeof spotTransferReasonSchema>;
+
+const spotTransferRefusalSchema = z.object({
+  code: z.string(),
+  error: z.string(),
+  reasons: z.array(spotTransferReasonSchema).default([]),
+});
+export type SpotTransferRefusal = z.infer<typeof spotTransferRefusalSchema>;
+
+export function getSpotTransferRefusal(
+  err: unknown,
+): SpotTransferRefusal | null {
+  if (!isAxiosError(err) || err.response?.status !== 400) return null;
+  const parsed = spotTransferRefusalSchema.safeParse(err.response.data);
+  return parsed.success ? parsed.data : null;
+}
+
 // --- OrgEventDefaults ---
 
 export interface OrgEventDefaultsType extends ReadyCheckSettings {
@@ -385,6 +432,7 @@ export interface OrgEventDefaultsType extends ReadyCheckSettings {
   line_withdraw_forfeits: boolean;
   line_switch_restamps: boolean;
   staff_reason_policy: StaffReasonPolicy;
+  allow_spot_transfer: boolean;
   auto_approve: boolean;
   auto_confirm: boolean;
   require_mmr_verified: boolean;
@@ -455,6 +503,7 @@ export const discordChannelSchema = z.object({
   name: z.string(),
   type: z.number().int(),
   type_label: z.string(),
+  parent_id: z.string().nullish(),
 });
 export type DiscordChannel = z.infer<typeof discordChannelSchema>;
 const discordChannelsResponseSchema = z.object({
@@ -468,6 +517,8 @@ export const discordRoleSchema = z.object({
   color: z.number().int(),
   mentionable: z.boolean(),
   position: z.number().int(),
+  permissions: z.string().optional(),
+  above_bot: z.boolean().optional(),
 });
 export type DiscordRole = z.infer<typeof discordRoleSchema>;
 const discordRolesResponseSchema = z.object({
@@ -501,11 +552,11 @@ export async function getEventDiscordState(
 export async function getDiscordChannels(
   orgId: number,
   refresh = false,
-  kind: 'text' | 'voice' = 'text',
+  kind: 'text' | 'voice' | 'category' = 'text',
 ): Promise<DiscordChannel[]> {
   const params = new URLSearchParams();
   if (refresh) params.set('refresh', 'true');
-  if (kind === 'voice') params.set('kind', kind);
+  if (kind !== 'text') params.set('kind', kind);
   const query = params.toString();
   const { data } = await axios.get(
     `/discord/organizations/${orgId}/channels/${query ? `?${query}` : ''}`,

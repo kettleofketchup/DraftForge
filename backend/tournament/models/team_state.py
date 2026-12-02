@@ -59,8 +59,10 @@ class TeamState(ImmutableModel):
         ):
             raise ValidationError("Invalid team state metadata.")
         validate_team_payload(self.payload)
+        context = self.payload["rating_context"]
+        rating_owner = self.organization_id if self.league_id is not None else None
         if (
-            self.payload["rating_context"]["organization_id"] != self.organization_id
-            or self.payload["rating_context"]["league_id"] != self.league_id
+            context["league_id"] != self.league_id
+            or context["organization_id"] != rating_owner
         ):
             raise ValidationError("Team state scope does not match rating context.")

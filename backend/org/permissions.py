@@ -1,6 +1,6 @@
 """Organization permission helpers."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
@@ -26,7 +26,6 @@ def is_org_owner(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
     return organization.owner_id == user.pk
@@ -57,7 +56,7 @@ def has_org_admin_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
 
 
 def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
-    """Check if user has staff access to org (owner, admin, or staff).
+    """Check org staff access for site admins, org owners, admins, or staff.
 
     Args:
         user: The user to check
@@ -66,7 +65,6 @@ def has_org_staff_access(user: CustomUser | AnonymousUser, obj: Any) -> bool:
     if not user.is_authenticated:
         return False
 
-    # Handle objects that have an organization attribute
     organization = getattr(obj, "organization", obj)
 
     if has_org_admin_access(user, obj):
@@ -94,7 +92,7 @@ def is_org_role_holder(
         Organization.objects.nocache()
         .filter(pk=org_pk)
         .filter(
-            _org_owner_admin_q(uid)
+            org_admin_q(uid)
             | (
                 not_departed_q(uid)
                 & (
@@ -112,6 +110,43 @@ def is_org_role_holder(
             )
         )
         .exists()
+    )
+
+
+def _on_org_roster(
+    user: CustomUser | AnonymousUser, org: Organization, roster_q: Callable[[int], Q]
+) -> bool:
+    if not user.is_authenticated or not user.is_active:
+        return False
+    return (
+        Organization.objects.nocache()
+        .filter(pk=org.pk)
+        .filter(roster_q(user.pk))
+        .exists()
+    )
+
+
+def is_org_roster_admin(user: CustomUser | AnonymousUser, org: Organization) -> bool:
+    """Owner or org admin. No site-admin shortcut."""
+    return _on_org_roster(user, org, org_admin_q)
+
+
+def is_org_roster_staff(user: CustomUser | AnonymousUser, org: Organization) -> bool:
+    """Owner, org admin or org staff. No site-admin shortcut."""
+    return _on_org_roster(user, org, org_staff_q)
+
+
+def roster_staff_org_ids(
+    user: CustomUser | AnonymousUser, org_ids: Collection[int]
+) -> set[int]:
+    """The orgs among `org_ids` where is_org_roster_staff holds, in one query."""
+    if not org_ids or not user.is_authenticated or not user.is_active:
+        return set()
+    return set(
+        Organization.objects.nocache()
+        .filter(pk__in=org_ids)
+        .filter(org_staff_q(user.pk))
+        .values_list("pk", flat=True)
     )
 
 
@@ -141,7 +176,8 @@ def can_view_org_members(
     )
 
 
-def _org_owner_admin_q(uid: int) -> Q:
+def org_admin_q(uid: int) -> Q:
+    """Organization rows where `uid` is owner or admin (no site-admin shortcut)."""
     return Q(owner_id=uid) | Exists(
         Organization.admins.through.objects.filter(
             organization_id=OuterRef("pk"), customuser_id=uid
@@ -151,7 +187,7 @@ def _org_owner_admin_q(uid: int) -> Q:
 
 def org_staff_q(uid: int) -> Q:
     """Organization rows where `uid` is owner, admin or staff (no site-admin shortcut)."""
-    return _org_owner_admin_q(uid) | (
+    return org_admin_q(uid) | (
         not_departed_q(uid)
         & Exists(
             Organization.staff.through.objects.filter(
@@ -170,7 +206,7 @@ def org_members_visible_q(uid: int) -> Q:
     member = OrgUser.objects.active().filter(
         organization_id=OuterRef("pk"), user_id=uid
     )
-    return _org_owner_admin_q(uid) | (
+    return org_admin_q(uid) | (
         not_departed_q(uid)
         & (
             Exists(

@@ -437,6 +437,53 @@ none of the rows gets `403`. An unknown team with no rows gets `404` for site st
 `actor` and `target` use the tournament user shape (abridged above) and are `null` for
 system rows or deleted users.
 
+Each row also has `before_state_id` and `after_state_id` (UUIDs of
+[recorded states](#recorded-team-states), or `null`) and `state_availability`:
+`recorded`, or `unavailable_pre_capture` for rows written before states were recorded. A
+deletion row has a `before_state_id` and a `null` `after_state_id`.
+
+#### Recorded team states
+
+`GET /api/team-states/{state_id}/` returns one immutable team state. Anyone may call it,
+but the state must be readable from the scope it was **recorded** in: anyone can read
+it while its tournament still exists and still has the same league and owning
+organization; site staff, staff of the recorded organization, and staff of the recorded
+league while that league still belongs to that organization can read it after a move or
+deletion. Anything else, including an unknown id, is `404`. A state of a team with no
+tournament is site-staff only. Responses are never cached.
+
+```json
+{
+  "id": "6f1c2a8e-5b7d-4c1e-9f0a-2d3b4c5e6f70",
+  "team_identity_id": 42,
+  "revision": 7,
+  "schema_version": 1,
+  "recorded_at": "2026-11-27T18:00:00Z",
+  "origin": "mutation",
+  "view_mode": "pinned",
+  "payload": {
+    "name": "Team North", "captain_id": 10, "deputy_captain_id": 11,
+    "member_ids": [10, 11, 12], "dropin_ids": [], "left_ids": [],
+    "league_user_ids": [], "draft_order": 1, "points": 0, "placement": null,
+    "rating_context": {"organization_id": 2, "game_type": "dota2", "league_id": 3},
+    "draft_mmr_by_user_id": {"10": 4000, "11": 3500, "12": 3000},
+    "total_draft_mmr": 10500
+  },
+  "people": {
+    "10": {"pk": 10, "available": true, "username": "north10", "nickname": null,
+           "avatar": "hash", "discordId": "123", "discordNickname": null,
+           "avatarUrl": "https://cdn.example/avatar.png"},
+    "12": {"pk": 12, "available": false}
+  }
+}
+```
+
+- `origin` is `creation`, `rollout_baseline`, `mutation` or `capture_refresh`.
+- `payload` is frozen. `people` is read when the request is made, so names and avatars
+  are current; a deleted account is `{"pk": N, "available": false}`.
+- `league_user_ids` are LeagueUser ids and are not in `people`.
+- There is no endpoint that creates or changes a state.
+
 #### Team fields
 
 - `GET /api/teams/{id}/` and the action responses list `left_members` (dropouts) as user
@@ -1552,6 +1599,45 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 | POST | `/api/tournaments/draft-rebuild` | Rebuild team rosters from the draft rounds; `409 team_changes_logged` when staff changed a team (audit log) and rounds exist |
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
+
+### Draft history
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/draft/{id}/history/` | Runs and a page of checkpoints |
+| GET | `/api/draft/{id}/checkpoints/{checkpoint_id}/` | One checkpoint |
+
+Both allow anonymous callers and are never cached. A run or checkpoint is readable from
+the scope it was recorded in, as for [recorded team states](#recorded-team-states).
+
+`history/` takes `run` (a run UUID; default the active run), `cursor` (a sequence number,
+0 or more; returns checkpoints after it) and `limit` (1 to 100, default 25; out of range
+is `400`, not clamped). It returns:
+
+- `runs`: up to the 100 newest readable runs, each `{id, origin, draft_style,
+  recorded_at, latest_sequence, is_active}`; `origin` is `new_run` or
+  `resumed_at_rollout`;
+- `run_id`, `checkpoints`, `states`, `people` and `next_cursor`.
+
+It still works after the live draft is deleted. A run from another draft or tournament,
+or one the caller may not read, is `404`.
+
+A checkpoint has `id`, `run_id`, `sequence`, `kind` (`initialized`, `pick_committed`,
+`pick_undone`, `pick_skipped`, `roster_rebuilt`), `recorded_at`, the round facts
+(`round_id`, `pick_number`, `pick_phase`, `picker_id`, `drafting_team_id`, `choice_id`,
+`tie_facts`), `draft_style`, `team_states` (team id to state id, `null` when that state
+is not readable), the recorded `rounds` (each with `history_availability`:
+`captured`, `unavailable_pre_capture` or `not_picked`), `previous_checkpoint_id`,
+`superseded_checkpoint_id` and `transition`. Actor ids, reasons and log details are
+never included.
+
+`checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
+
+Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+`history: {active_run_id, latest_sequence}`, and each round adds
+`committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
+carry the new sequence. The socket messages and channel groups are unchanged, and older
+checkpoints are only loaded over HTTP.
 
 ### Start or Restart Draft
 

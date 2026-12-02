@@ -145,6 +145,7 @@ nav:
       - Discord DM Ledger: development/discord-dm-ledger.md
       - Live Discord Messages: development/live-discord-messages.md
       - Operating Membership Sync: development/discord-membership-sync.md
+      - Team State Rollout: development/team-state-rollout.md
       - Pydantic to Zod: development/pydantic-zod.md
       - Theming Guide: THEMING-GUIDE.md
       - Demo Videos: ai/demo/index.md
