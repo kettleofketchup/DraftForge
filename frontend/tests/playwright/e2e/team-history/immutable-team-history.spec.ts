@@ -338,6 +338,39 @@ test.describe('Immutable team history: draft checkpoints (@cicd)', () => {
       expect(extra).toBeGreaterThanOrEqual(0);
       expect(extra).toBeLessThanOrEqual(1);
     }
+
+    const layout = await page.evaluate(() => {
+      const ids = ['recorded-pool-table', 'recorded-pick-log-table'];
+      const overflowingHeaders = ids.flatMap((id) =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(`[data-testid="${id}"] th`),
+        )
+          .filter((th) => th.scrollWidth > th.clientWidth + 1)
+          .map((th) => th.textContent ?? ''),
+      );
+      const splitWords: string[] = [];
+      const cells = document.querySelectorAll<HTMLElement>(
+        '[data-testid="recorded-pick-log-table"] td',
+      );
+      for (const cell of Array.from(cells)) {
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = node.textContent ?? '';
+          for (const match of text.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const lines = new Set(
+              Array.from(range.getClientRects()).map((r) => Math.round(r.top)),
+            );
+            if (lines.size > 1) splitWords.push(match[0]);
+          }
+        }
+      }
+      return { overflowingHeaders, splitWords };
+    });
+    expect(layout.overflowingHeaders).toEqual([]);
+    expect(layout.splitWords).toEqual([]);
   });
 
   test('a checkpoint still loading for one tournament never pins another', async ({

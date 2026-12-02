@@ -342,6 +342,23 @@ describe('historical draft context', () => {
     expect(screen.queryByTestId('live-reserve')).toBeNull();
   });
 
+  it('renders no empty top card for a pre-capture pick', () => {
+    useTournamentStore.getState().selectDraftHistory({
+      tournamentId: TOURNAMENT,
+      draftId: DRAFT,
+      runId: null,
+      pickNumber: 1,
+      selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
+    });
+    show(<DraftRoundView />);
+    expect(screen.queryByTestId('draft-round-top')).toBeNull();
+  });
+
+  it('keeps the top card in the live view', () => {
+    show(<DraftRoundView />);
+    expect(screen.getByTestId('draft-round-top')).toBeInTheDocument();
+  });
+
   it('pins the whole round view with an all-team grid and hides the turn indicator', () => {
     pin();
     show(<DraftRoundView />);

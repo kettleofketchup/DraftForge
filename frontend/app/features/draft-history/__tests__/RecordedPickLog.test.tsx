@@ -86,14 +86,24 @@ describe('RecordedPickLog', () => {
     expect(
       screen.getByRole('columnheader', { name: 'Tie' }),
     ).toBeInTheDocument();
-    const cell = screen.getByRole('cell', { name: /won tie roll/i });
-    expect(
-      within(screen.getByTestId('recorded-pick-log-row-1')).getByRole('cell', {
-        name: /won tie roll/i,
-      }),
-    ).toBe(cell);
+    const cell = screen.getByRole('cell', { name: 'Won tie roll' });
+    const row = within(screen.getByTestId('recorded-pick-log-row-1'));
+    expect(row.getByRole('cell', { name: 'Won tie roll' })).toBe(cell);
+    expect(cell).toHaveClass('hidden', 'md:table-cell');
     expect(cell.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(cell.querySelector('[title="Won tie roll"]')).not.toBeNull();
+    // Below md the tie column hides and the picked cell carries the mark.
+    const marked = row.getAllByRole('cell', { name: /won tie roll/i });
+    expect(marked).toHaveLength(2);
+    const picked = marked.find((c) => c !== cell);
+    expect(
+      picked?.querySelector('.md\\:hidden [title="Won tie roll"]'),
+    ).not.toBeNull();
+    expect(
+      within(screen.getByTestId('recorded-pick-log-row-2')).queryAllByTitle(
+        'Won tie roll',
+      ),
+    ).toHaveLength(0);
   });
 
   it('keeps names on a pre-capture pick and says it has no snapshot', () => {

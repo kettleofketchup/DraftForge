@@ -13,6 +13,15 @@ import {
 
 const nameClass = 'min-w-0 break-words [overflow-wrap:anywhere]';
 
+function TieMark() {
+  return (
+    <span title="Won tie roll" className="inline-flex align-middle text-pick">
+      <Dices aria-hidden className="size-4" />
+      <span className="sr-only">Won tie roll</span>
+    </span>
+  );
+}
+
 function makeLogColumns(
   people: PinnedContext['people'],
   view: (row: RecordedPickLogRow) => void,
@@ -62,29 +71,37 @@ function makeLogColumns(
       header: 'Picked',
       enableSorting: false,
       cell: ({ row }) => (
-        <span className={`${nameClass} font-medium`}>
-          {personName(people, row.original.choiceId)}
-        </span>
+        <>
+          <span className={`${nameClass} font-medium`}>
+            {personName(people, row.original.choiceId)}
+          </span>
+          {row.original.wasTie && (
+            <span className="md:hidden">
+              {' '}
+              <TieMark />
+            </span>
+          )}
+        </>
       ),
     },
     {
       id: 'tie',
       header: 'Tie',
       enableSorting: false,
-      meta: { headClassName: 'w-12', cellClassName: 'w-12' },
-      cell: ({ row }) =>
-        row.original.wasTie ? (
-          <span title="Won tie roll" className="inline-flex text-pick">
-            <Dices aria-hidden className="size-4" />
-            <span className="sr-only">Won tie roll</span>
-          </span>
-        ) : null,
+      meta: {
+        headClassName: 'hidden md:table-cell w-12',
+        cellClassName: 'hidden md:table-cell w-12',
+      },
+      cell: ({ row }) => (row.original.wasTie ? <TieMark /> : null),
     },
     {
       id: 'action',
       header: () => <span className="sr-only">Action</span>,
       enableSorting: false,
-      meta: { headClassName: 'w-28', cellClassName: 'w-28 text-right' },
+      meta: {
+        headClassName: 'w-24 md:w-28',
+        cellClassName: 'w-24 md:w-28 text-right',
+      },
       cell: ({ row }) =>
         row.original.checkpointId ? (
           <SecondaryButton

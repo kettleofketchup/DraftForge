@@ -50,8 +50,8 @@ function makePoolColumns(
       header: 'Recorded draft MMR',
       enableSorting: false,
       meta: {
-        headClassName: 'w-24 text-right',
-        cellClassName: 'w-24 text-right tabular-nums',
+        headClassName: 'w-24 md:w-40 whitespace-normal text-right',
+        cellClassName: 'w-24 md:w-40 text-right tabular-nums',
       },
       cell: ({ row }) => row.original.rating,
     },

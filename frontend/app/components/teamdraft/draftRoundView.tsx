@@ -97,18 +97,20 @@ export const DraftRoundView: React.FC = memo(() => {
       {isLive && <TurnIndicator />}
 
       {/* Top Section: Pick Order + Current Team - unified card */}
-      <Card className="p-2 md:p-4 shrink-0">
-        <div className="flex flex-col lg:flex-row gap-3 md:gap-4">
-          {/* Pick Order - Left side */}
-          <PickOrderSection />
+      {context.mode !== 'unavailable' && (
+        <Card className="p-2 md:p-4 shrink-0" data-testid="draft-round-top">
+          <div className="flex flex-col lg:flex-row gap-3 md:gap-4">
+            {/* Pick Order - Left side */}
+            <PickOrderSection />
 
-          {/* Divider */}
-          <div className="hidden lg:block w-px bg-border" />
+            {/* Divider */}
+            <div className="hidden lg:block w-px bg-border" />
 
-          {/* Current Team + Position Coverage - Right side */}
-          <CurrentTeamSection />
-        </div>
-      </Card>
+            {/* Current Team + Position Coverage - Right side */}
+            <CurrentTeamSection />
+          </div>
+        </Card>
+      )}
 
       {/* Double Pick Threshold for shuffle - more compact */}
       {isShuffle && (
