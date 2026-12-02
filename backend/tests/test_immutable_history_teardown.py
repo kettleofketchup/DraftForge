@@ -50,6 +50,26 @@ def ordered_transaction_bodies(case: unittest.TestCase) -> None:
     case.assertEqual(result.testsRun, 3)
 
 
+class ImmutableTeardownBackendTests(SimpleTestCase):
+    def test_postgres_never_opens_a_trigger_suspension_cursor(self) -> None:
+        postgres = mock.Mock(
+            vendor="postgresql", settings_dict={"NAME": "test_df_pgtest"}
+        )
+        postgres.cursor.side_effect = AssertionError(
+            "Must not alter PostgreSQL triggers"
+        )
+        with mock.patch("tests.immutable_history.connections", {"default": postgres}):
+            with suspend_immutable_triggers(["default"]):
+                pass
+
+    def test_sqlite_without_runner_ownership_still_refuses_suspension(self) -> None:
+        sqlite = mock.Mock(vendor="sqlite")
+        with mock.patch("tests.immutable_history.connections", {"unowned": sqlite}):
+            with self.assertRaisesRegex(RuntimeError, "not owned"):
+                with suspend_immutable_triggers(["unowned"]):
+                    self.fail("Unowned SQLite must not reach teardown")
+
+
 class ImmutableTeardownSequenceOne(SimpleTestCase):
     databases = {"default"}
 
