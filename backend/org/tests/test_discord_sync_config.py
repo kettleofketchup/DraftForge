@@ -211,8 +211,11 @@ class ConfigTests(TestCase):
             OrgDiscordMembershipSync.objects.get(organization=self.org).generation, 1
         )
 
+    @patch("discordbot.services.install._exchanged_guild_id", return_value=OTHER)
     @patch("discordbot.services.install.fetch_bot_guild", return_value={"id": OTHER})
-    def test_install_callback_switch_bumps_generation(self, _fetch: MagicMock) -> None:
+    def test_install_callback_switch_bumps_generation(
+        self, _fetch: MagicMock, _exchange: MagicMock
+    ) -> None:
         run = self.stale_work()
         client = APIClient()
         client.force_login(self.owner)
