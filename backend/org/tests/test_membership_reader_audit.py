@@ -62,7 +62,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/standing/api.py": "H",  # Viewer's own standing history.
     "org/standing/ledger.py": "I",
     "org/user_search.py": "A",
-    "org/views_admin_team.py": "A",  # Member update 404s inactive; grant paths are Task 6 (G).
+    "org/views_admin_team.py": "A",  # Member update 404s inactive; grant paths are G.
     "org/views_features.py": "G",
     "org/views_organization.py": "A",
     "org/views_profiles.py": "A",  # Org profile reads/edits target current members.
