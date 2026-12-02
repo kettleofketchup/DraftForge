@@ -39,6 +39,7 @@ function ingestDraftUsers(draft: HeroDraft): void {
   const users = draft.draft_teams.flatMap((t) => [
     ...(t.captain ? [t.captain] : []),
     ...t.members,
+    ...(t.pinned_members ?? []),
   ]);
   if (users.length === 0) return;
   const orgId = draft.organization_pk ?? undefined;

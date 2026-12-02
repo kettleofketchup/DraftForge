@@ -22,7 +22,7 @@ def snapshot_export_bindings(
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('org', '0044_survey_push_direction'),
+        ('org', '0045_survey_push_direction'),
         ('surveys', '0002_eventsurvey_last_reconciled_at'),
     ]
 

@@ -1,11 +1,31 @@
+from typing import Any
+
 from rest_framework import serializers
 
 from tournament.models import Game, Team, Tournament
+from tournament.serializers.game_lineup import (
+    lineup_reader,
+    lineup_summary,
+    live_team_ids,
+)
 from tournament.serializers.team import TeamSerializerForTournament, TeamSerializerSlim
 from user.serializers import TournamentUserSerializer
 
 
-class GameSerializerForTournament(serializers.ModelSerializer):
+class GameLineupFieldsMixin(serializers.Serializer):
+    """Pinned lineup display sides plus the live team IDs used for editing."""
+
+    lineup = serializers.SerializerMethodField()
+    live_team_ids = serializers.SerializerMethodField()
+
+    def get_lineup(self, obj: Game) -> dict[str, Any]:
+        return lineup_summary(obj, lineup_reader(self.context))
+
+    def get_live_team_ids(self, obj: Game) -> dict[str, int | None]:
+        return live_team_ids(obj)
+
+
+class GameSerializerForTournament(GameLineupFieldsMixin, serializers.ModelSerializer):
     """Used inside TournamentSerializer which provides _users dict."""
 
     dire_team = TeamSerializerSlim(many=False, read_only=True)
@@ -29,10 +49,12 @@ class GameSerializerForTournament(serializers.ModelSerializer):
             "round",
             "winning_team",
             "herodraft_id",
+            "lineup",
+            "live_team_ids",
         )
 
 
-class GameSerializer(serializers.ModelSerializer):
+class GameSerializer(GameLineupFieldsMixin, serializers.ModelSerializer):
     tournament_id = serializers.PrimaryKeyRelatedField(
         source="tournament",
         many=False,
@@ -87,10 +109,12 @@ class GameSerializer(serializers.ModelSerializer):
             "winning_team",
             "winning_team_id",
             "herodraft_id",
+            "lineup",
+            "live_team_ids",
         )
 
 
-class BracketGameSerializer(serializers.ModelSerializer):
+class BracketGameSerializer(GameLineupFieldsMixin, serializers.ModelSerializer):
     """Serializer for bracket view with full team details."""
 
     radiant_team = TeamSerializerForTournament(read_only=True)
@@ -136,6 +160,8 @@ class BracketGameSerializer(serializers.ModelSerializer):
             "gameid",
             "herodraft_id",
             "lobby_state",
+            "lineup",
+            "live_team_ids",
         )
 
 
@@ -160,7 +186,7 @@ class BracketGenerateSerializer(serializers.Serializer):
     )
 
 
-class LeagueMatchSerializer(serializers.ModelSerializer):
+class LeagueMatchSerializer(GameLineupFieldsMixin, serializers.ModelSerializer):
     """Serializer for matches in a league context with captain info."""
 
     radiant_captain = TournamentUserSerializer(
@@ -201,4 +227,6 @@ class LeagueMatchSerializer(serializers.ModelSerializer):
             "dire_captain",
             "winning_team",
             "gameid",
+            "lineup",
+            "live_team_ids",
         ]

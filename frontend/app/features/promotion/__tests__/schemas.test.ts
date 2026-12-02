@@ -7,7 +7,7 @@ import {
 import { candidateRow, candidatesResponse } from './fixtures';
 
 describe('candidate audience protocol', () => {
-  it('starts with all org members and no narrowing', () => {
+  it('starts with all org members and signed-up and messaged players hidden', () => {
     expect(CANDIDATE_SOURCES).toEqual(['all', 'recent', 'active', 'discord']);
     expect(DEFAULT_CANDIDATE_FILTERS).toEqual({
       source: 'all',
@@ -16,8 +16,8 @@ describe('candidate audience protocol', () => {
       q: '',
       minMmr: null,
       maxMmr: null,
-      hideSignedUp: false,
-      hideMessaged: false,
+      hideSignedUp: true,
+      hideMessaged: true,
     });
   });
 
