@@ -270,3 +270,14 @@ export {
   type DiscordActivitySetup,
   type HarnessCommand,
 } from './discord-activity';
+
+export {
+  loginPromotionCredit,
+  promotionCreditFixture,
+  putPromotionBinding,
+} from './org-promotion-credit';
+export type {
+  OrgPromotionCreditData,
+  OrgPromotionCreditState,
+  PromotionCreditRole,
+} from './org-promotion-credit';

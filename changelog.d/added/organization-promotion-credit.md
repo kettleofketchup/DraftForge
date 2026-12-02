@@ -1,0 +1,1 @@
+- Document organization-level promotion credit, guild-only contact imports and history-locked policy settings, with an operator runbook for digest-reviewed reconciliation, configuration alignment and audited reversal.
