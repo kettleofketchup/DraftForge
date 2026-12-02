@@ -152,21 +152,18 @@ Full development documentation is available at [kettleofketchup.github.io/DraftF
 
 ## License
 
-DraftForge is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
-See [NOTICE](NOTICE) for the required copyright notice. This is a noncommercial
-license, not an open-source license.
+DraftForge is free and open-source software licensed under the
+[GNU Affero General Public License version 3 only (AGPL-3.0-only)](LICENSE).
+See [NOTICE](NOTICE) for the copyright and license notice.
 
-Noncommercial use and the other purposes expressly permitted by the license are
-allowed. Commercial use outside those permitted purposes, including operating
-commercial paid tournaments or selling hosted access to DraftForge, requires a
-separate commercial license from the copyright holder. Contact the repository
-owner to discuss commercial licensing.
-
-Charging an entry fee, receiving sponsorship, or awarding prizes does not by
-itself determine whether an event is permitted. The full license controls,
-including its permissions for specified noncommercial organizations regardless
-of funding. This summary does not add restrictions to the license.
+Commercial use, paid events, self-hosting, modification, and redistribution are
+allowed, subject to the license. If you modify DraftForge and let users interact
+with that modified version over a network, you must prominently offer those
+users access to the corresponding source code of your version at no charge,
+as required by section 13. Distributing covered copies also carries the
+license's source-code and notice obligations. See LICENSE for the complete terms.
 
 This change applies to this version and subsequent versions unless otherwise
-specified. It does not revoke GPLv3 rights granted for previously released
-copies. Third-party dependencies and assets retain their respective licenses.
+specified. It does not revoke rights granted for copies previously released
+under another license. Third-party dependencies and assets retain their
+respective licenses.

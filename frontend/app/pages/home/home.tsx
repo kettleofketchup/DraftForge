@@ -119,7 +119,7 @@ export default function HomePage() {
             </Badge>
             <Badge className="bg-success/10 text-success border-success/20 px-4 py-1">
               <Code2 className="w-3 h-3 mr-1" />
-              PolyForm Noncommercial
+              100% Open Source
             </Badge>
           </motion.div>
 

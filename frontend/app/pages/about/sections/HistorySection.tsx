@@ -52,9 +52,9 @@ export function HistorySection() {
                 </h3>
                 <p className="text-base-content/80">
                   DraftForge grew to support other Dota 2 communities. The
-                  software is now licensed under PolyForm Noncommercial 1.0.0.
-                  Commercial use outside the license&apos;s permitted purposes
-                  requires a separate commercial license.
+                  software is open source under AGPLv3, including for commercial
+                  use. Modified versions offered over a network must offer their
+                  corresponding source code to the users of those versions.
                 </p>
               </div>
             </div>

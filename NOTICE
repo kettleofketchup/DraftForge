@@ -1,8 +1,17 @@
-Required Notice: Copyright 2026 KettleOfKetchup
+DraftForge
+Copyright 2026 KettleOfKetchup
+SPDX-License-Identifier: AGPL-3.0-only
 
-DraftForge is licensed under the PolyForm Noncommercial License 1.0.0.
-See LICENSE for the complete terms.
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License version 3
+as published by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE
+for the complete terms.
 
 This license change does not revoke rights granted for copies previously
-released under GPLv3. Historical releases retain their original licenses.
-Third-party software and assets retain their respective licenses and notices.
+released under other licenses. Historical releases retain their original
+licenses. Third-party software and assets retain their respective licenses
+and notices.
