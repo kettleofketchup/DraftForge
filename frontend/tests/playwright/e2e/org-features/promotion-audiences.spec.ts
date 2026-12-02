@@ -94,8 +94,8 @@ function isDefaultRequest(p: URLSearchParams): boolean {
     p.get('source') === 'all' &&
     p.get('n') === '3' &&
     p.get('days') === '30' &&
-    p.get('hide_signed_up') === 'false' &&
-    p.get('hide_messaged') === 'false' &&
+    p.get('hide_signed_up') === 'true' &&
+    p.get('hide_messaged') === 'true' &&
     !p.has('q') &&
     !p.has('min_mmr') &&
     !p.has('max_mmr')
@@ -115,17 +115,17 @@ async function expectDefaultControls(page: Page): Promise<void> {
   await expect(page.getByTestId('promo-max-mmr')).toHaveValue('');
   await expect(page.getByTestId('promo-hide-signed-up')).toHaveAttribute(
     'aria-checked',
-    'false',
+    'true',
   );
   await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
     'aria-checked',
-    'false',
+    'true',
   );
   await expect(page.getByTestId('promo-active-filter-signed-up')).toHaveText(
-    'Showing signed up',
+    'Hiding signed up',
   );
   await expect(page.getByTestId('promo-active-filter-messaged')).toHaveText(
-    'Showing messaged',
+    'Hiding messaged',
   );
   await expect(page.getByTestId('promo-filters-reset')).toHaveCount(0);
 }
@@ -135,17 +135,29 @@ async function toggle(
   testId: 'promo-hide-signed-up' | 'promo-hide-messaged',
   param: 'hide_signed_up' | 'hide_messaged',
   value: boolean,
-): Promise<void> {
-  // Unhiding revisits a cached query, which may render without a request.
-  const response = value
-    ? candidateResponse(page, (p) => p.get(param) === String(value))
-    : null;
+  { cached = false }: { cached?: boolean } = {},
+): Promise<Row[] | null> {
+  await expect(page.getByTestId(testId)).toHaveAttribute(
+    'aria-checked',
+    String(!value),
+  );
+  // A filter set already loaded renders from cache, usually without a
+  // request, so only a filter set not loaded yet is awaited on the network.
+  const response = cached
+    ? null
+    : candidateResponse(page, (p) => p.get(param) === String(value));
   await page.getByTestId(testId).click();
   await expect(page.getByTestId(testId)).toHaveAttribute(
     'aria-checked',
     String(value),
   );
-  if (response) expect((await response).status()).toBe(200);
+  await expect(page.getByTestId('promo-candidate-count')).toHaveText(
+    /^\d+ players?$/,
+  );
+  if (!response) return null;
+  const result = await response;
+  expect(result.status()).toBe(200);
+  return (await result.json()).rows;
 }
 
 async function setMmr(
@@ -210,8 +222,12 @@ test.describe('Promotion candidate audiences @cicd', () => {
     'signed',
     'week',
   ] as const;
+  // Signed-up and messaged members are hidden until a switch shows them.
+  const DEFAULT_MEMBER_KEYS = ALL_MEMBER_KEYS.filter(
+    (key) => key !== 'signed' && key !== 'messaged',
+  );
 
-  test('All org members is the default: every member, no activity cutoff, no narrowing', async ({
+  test('All org members is the default: every member not signed up or messaged, no activity cutoff, no narrowing', async ({
     page,
     context,
   }) => {
@@ -221,13 +237,52 @@ test.describe('Promotion candidate audiences @cicd', () => {
     await expectDefaultControls(page);
 
     const audienceIds = Object.values(refs).map(rowId);
-    const audienceRows = rows.filter((row) =>
-      Object.values(refs).some((ref) => ref.discord_id === row.discordId),
-    );
-    expect(audienceRows.map((row) => row.discordId)).toEqual(
-      ALL_MEMBER_KEYS.map((key) => refs[key].discord_id),
+    const audienceKeys = (list: Row[]) =>
+      list
+        .filter((row) =>
+          Object.values(refs).some((ref) => ref.discord_id === row.discordId),
+        )
+        .map((row) => row.discordId);
+    expect(audienceKeys(rows)).toEqual(
+      DEFAULT_MEMBER_KEYS.map((key) => refs[key].discord_id),
     );
     expect(rows.every((row) => row.user_pk !== null)).toBe(true);
+    expect(rows.some((row) => row.signed_up)).toBe(false);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(DEFAULT_MEMBER_KEYS.map((key) => rowId(refs[key])));
+    for (const key of [
+      'signed',
+      'messaged',
+      'declined',
+      'unlinked',
+      'bot',
+      'outsider',
+    ]) {
+      await expect(page.getByTestId(`${ROW}${rowId(refs[key])}`)).toHaveCount(
+        0,
+      );
+    }
+    await expect(
+      page.getByTestId(`${ROW}${data.users.promoter.pk}`),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId(`promo-candidate-mmr-${rowId(refs.never_active)}`),
+    ).toHaveText('3,800');
+    await expect(
+      page.getByTestId(`promo-candidate-mmr-${rowId(refs.old)}`),
+    ).toHaveText('Unknown');
+
+    await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false);
+    const every = await toggle(
+      page,
+      'promo-hide-messaged',
+      'hide_messaged',
+      false,
+    );
+    expect(audienceKeys(every!)).toEqual(
+      ALL_MEMBER_KEYS.map((key) => refs[key].discord_id),
+    );
     await expect
       .poll(() => renderedIds(page, audienceIds))
       .toEqual(ALL_MEMBER_KEYS.map((key) => rowId(refs[key])));
@@ -237,21 +292,11 @@ test.describe('Promotion candidate audiences @cicd', () => {
       );
     }
     await expect(
-      page.getByTestId(`${ROW}${data.users.promoter.pk}`),
-    ).toHaveCount(0);
-
-    await expect(
       page.getByTestId(`promo-candidate-badges-${rowId(refs.signed)}`),
     ).toHaveText('Signed up');
     await expect(
       page.getByTestId(`promo-last-messaged-${refs.messaged.pk}`),
     ).toBeVisible();
-    await expect(
-      page.getByTestId(`promo-candidate-mmr-${rowId(refs.never_active)}`),
-    ).toHaveText('3,800');
-    await expect(
-      page.getByTestId(`promo-candidate-mmr-${rowId(refs.old)}`),
-    ).toHaveText('Unknown');
   });
 
   test('All org members: optional search, MMR and hide filters narrow, and Reset restores the defaults', async ({
@@ -263,6 +308,24 @@ test.describe('Promotion candidate audiences @cicd', () => {
     const refs = data.audiences!;
     const audienceIds = Object.values(refs).map(rowId);
     const ids = (keys: readonly string[]) => keys.map((k) => rowId(refs[k]));
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(DEFAULT_MEMBER_KEYS));
+    await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(ALL_MEMBER_KEYS.filter((key) => key !== 'messaged')));
+    await expect(page.getByTestId('promo-active-filter-signed-up')).toHaveText(
+      'Showing signed up',
+    );
+    await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
+    await expect
+      .poll(() => renderedIds(page, audienceIds))
+      .toEqual(ids(ALL_MEMBER_KEYS));
+    await expect(page.getByTestId('promo-active-filter-messaged')).toHaveText(
+      'Showing messaged',
+    );
+    await expect(page.getByTestId('promo-filters-reset')).toBeVisible();
 
     // The outsider shares the global name but is not a member of this org.
     for (const term of [
@@ -312,12 +375,14 @@ test.describe('Promotion candidate audiences @cicd', () => {
     );
     await search(page, 'Global never_active');
     await visibleRows(page, ids(['never_active']));
+    await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false);
+    await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
 
     await page.getByTestId('promo-filters-reset').click();
     await expectDefaultControls(page);
     await expect
       .poll(() => renderedIds(page, audienceIds))
-      .toEqual(ids(ALL_MEMBER_KEYS));
+      .toEqual(ids(DEFAULT_MEMBER_KEYS));
 
     // Reset returns to All even after selecting a legacy source.
     await source(page, 'recent');
@@ -379,12 +444,13 @@ test.describe('Promotion candidate audiences @cicd', () => {
     await page.getByTestId('promo-dialog-close').click();
     await expect(dialog).toHaveCount(0);
 
-    await expect(page.getByTestId(`${ROW}${rowId(member)}`)).toBeVisible();
+    // Messaged members are hidden by default, so the list drops the member.
+    await visibleRows(page, []);
+    await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
+    await visibleRows(page, [rowId(member)]);
     await expect(
       page.getByTestId(`promo-last-messaged-${member.pk}`),
     ).toBeVisible();
-    await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
-    await visibleRows(page, []);
 
     for (const path of ['render/', 'sends/']) {
       const refused = await postWithCsrf(context, `${API_URL}${base}/${path}`, {
@@ -406,8 +472,14 @@ test.describe('Promotion candidate audiences @cicd', () => {
       await open(page);
       const refs = data.audiences!;
       await source(page, 'recent');
-      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', true);
-      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
+      await expect(page.getByTestId('promo-hide-signed-up')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
       for (const key of [
         'fresh',
         'week',
@@ -487,22 +559,34 @@ test.describe('Promotion candidate audiences @cicd', () => {
         }
       }
       await search(page, 'Guild signed');
+      await visibleRows(page, []);
+      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false);
       await visibleRows(page, [rowId(refs.signed)]);
       await expect(
         page.getByTestId(`promo-candidate-badges-${rowId(refs.signed)}`),
       ).toHaveText('Signed up');
-      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', true);
+      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', true, {
+        cached: true,
+      });
       await visibleRows(page, []);
-      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false);
+      await toggle(page, 'promo-hide-signed-up', 'hide_signed_up', false, {
+        cached: true,
+      });
       await visibleRows(page, [rowId(refs.signed)]);
       await search(page, 'Guild messaged');
+      await visibleRows(page, []);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
       await visibleRows(page, [rowId(refs.messaged)]);
       await expect(
         page.getByTestId(`promo-last-messaged-${refs.messaged.pk}`),
       ).toBeVisible();
-      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true, {
+        cached: true,
+      });
       await visibleRows(page, []);
-      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false, {
+        cached: true,
+      });
       await visibleRows(page, [rowId(refs.messaged)]);
       await search(page, 'Guild declined');
       await visibleRows(page, []);
@@ -656,10 +740,16 @@ test.describe('Promotion candidate audiences @cicd', () => {
       await page.reload();
       await source(page, 'discord');
       await search(page, 'Guild unlinked');
-      await visibleRows(page, [String(resolved.user_pk)]);
-      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true);
       await visibleRows(page, []);
       await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
+      await visibleRows(page, [String(resolved.user_pk)]);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', true, {
+        cached: true,
+      });
+      await visibleRows(page, []);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false, {
+        cached: true,
+      });
       await visibleRows(page, [String(resolved.user_pk)]);
       const again = await orgFeaturesApi<Row>(
         context,
@@ -671,6 +761,8 @@ test.describe('Promotion candidate audiences @cicd', () => {
       await page.reload();
       await source(page, 'discord');
       await search(page, 'Guild unlinked');
+      await visibleRows(page, []);
+      await toggle(page, 'promo-hide-messaged', 'hide_messaged', false);
       await visibleRows(page, [String(resolved.user_pk)]);
     });
   }
