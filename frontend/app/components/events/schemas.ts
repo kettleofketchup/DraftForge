@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { refineLobbyPassword } from '~/components/lobby/password';
-import { DraftSettingsFormSchema } from '~/components/teamdraft/schemas';
+import {
+  DraftSettingsFormSchema,
+  HeroDraftConfigStatusSchema,
+  HeroDraftSelectionSchema,
+} from '~/components/teamdraft/schemas';
 
 export const EventState = {
   UPCOMING: 'upcoming',
@@ -250,6 +254,8 @@ export const eventSchema = z
     hero_timer_enabled: z.boolean().optional(),
     hero_grace_time_ms: z.number().int().optional(),
     hero_reserve_time_ms: z.number().int().optional(),
+    hero_draft_config: HeroDraftSelectionSchema.optional(),
+    hero_draft_config_status: HeroDraftConfigStatusSchema.optional(),
     user_can_manage: z.boolean().default(false),
     // Leadership viewer flags, absent while locked or anonymous.
     can_review_captains: z.boolean().optional(),
@@ -388,6 +394,8 @@ export const eventResponseSchema = z.object({
   event_voice_channel_id: z.string(),
   voice_presence_confirms: z.boolean(),
   auto_create_hero_drafts: z.boolean(),
+  hero_draft_config: HeroDraftSelectionSchema.optional(),
+  hero_draft_config_status: HeroDraftConfigStatusSchema.optional(),
   discord_send_draft_link: z.boolean(),
   discord_send_herodraft_link: z.boolean(),
   dota_lobby_mode: z.enum(['off', 'manual', 'auto']),

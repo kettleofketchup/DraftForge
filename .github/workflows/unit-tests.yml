@@ -128,6 +128,12 @@ jobs:
       - name: Check the generated Discord preview API is current
         run: just py::gen-discord-preview --check
 
+      - name: Check the generated hero-draft configuration schemas are current
+        run: just py::gen-herodraft-config --check
+
+      - name: Check the generated hero-draft Dota archive is current
+        run: just py::gen-herodraft-archive --check
+
       - name: Check the promotion render fixture copies match
         run: cmp backend/org/tests/render_fixture.json frontend/app/features/promotion/__tests__/render_fixture.json
 

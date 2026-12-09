@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 import redis
 from channels.db import database_sync_to_async
@@ -16,6 +16,7 @@ from channels.layers import get_channel_layer
 from django.db import transaction
 from django.utils import timezone
 
+from common.redis_keys import namespaced_key
 from draft.models import (
     DraftTeam,
     HeroDraft,
@@ -23,6 +24,7 @@ from draft.models import (
     HeroDraftRound,
     HeroDraftState,
 )
+from draft.services.configuration.errors import ConfigurationError, SubmissionError
 from draft.services.hero import auto_random_pick
 from draft.services.hero_broadcast import broadcast_herodraft_state
 from draft.tasks import draft_tick
@@ -40,6 +42,7 @@ log = get_logger(__name__)
 
 __all__ = [
     "CAPTAIN_HEARTBEAT_KEY",
+    "CONFIGURATION_DEFECT_STOP",
     "CONN_COUNT_KEY",
     "HEARTBEAT_STALE_SECONDS",
     "HERO_TICK_DRIVER",
@@ -50,11 +53,13 @@ __all__ = [
     "TICK_STEP_SLOW_THRESHOLD_S",
     "HeroDraftTickDriver",
     "TaskInfo",
+    "TimeoutOutcome",
     "broadcast_tick",
     "captain_heartbeat_key",
     "check_captain_heartbeats",
     "check_resume_countdown",
     "check_timeout",
+    "check_timeout_outcome",
     "conn_count_key",
     "decrement_connection_count",
     "get_connection_count",
@@ -65,6 +70,7 @@ __all__ = [
     "stop_all_broadcasters",
     "stop_tick_broadcaster",
     "tick_lock_key",
+    "timeout_defect_key",
 ]
 
 _lock = draft_tick._lock
@@ -255,39 +261,88 @@ async def broadcast_tick(draft_id: int) -> None:
             )
 
 
+CONFIGURATION_DEFECT_STOP = "configuration_defect"
+TIMEOUT_DEFECT_TTL_SECONDS = 7 * 24 * 60 * 60
+
+
+class TimeoutOutcome(NamedTuple):
+    completed_round: HeroDraftRound | None
+    stop_reason: str | None
+
+
+def timeout_defect_key(draft_id: int) -> str:
+    return namespaced_key(f"herodraft:{draft_id}:timeout_defect")
+
+
+def _stopped_revision(draft: HeroDraft) -> bool:
+    revision = draft_tick.get_redis_client().get(timeout_defect_key(draft.pk))
+    return revision == str(draft.configuration_revision)
+
+
+def _record_timeout_defect(draft_id: int, revision: int, code: str) -> None:
+    recorded = draft_tick.get_redis_client().eval(
+        """
+        local previous = redis.call('get', KEYS[1])
+        if previous and tonumber(previous) >= tonumber(ARGV[1]) then return 0 end
+        redis.call('set', KEYS[1], ARGV[1], 'EX', ARGV[2])
+        return 1
+        """,
+        1,
+        timeout_defect_key(draft_id),
+        revision,
+        TIMEOUT_DEFECT_TTL_SECONDS,
+    )
+    if recorded:
+        log.error(
+            "timeout_configuration_defect",
+            system="herodraft",
+            subsystem="timer",
+            draft_id=draft_id,
+            configuration_revision=revision,
+            code=code,
+        )
+
+
 async def check_timeout(draft_id: int) -> HeroDraftRound | None:
     """Check if current round has timed out and auto-pick if needed."""
+    return (await check_timeout_outcome(draft_id)).completed_round
+
+
+async def check_timeout_outcome(draft_id: int) -> TimeoutOutcome:
+    revision: int | None = None
 
     @database_sync_to_async
     def check_and_auto_pick() -> HeroDraftRound | None:
-        # Use transaction with select_for_update to prevent race conditions
+        nonlocal revision
         completed_round = None
 
         with transaction.atomic():
             try:
-                draft = HeroDraft.objects.select_for_update().get(id=draft_id)
+                draft = HeroDraft.objects.nocache().select_for_update().get(id=draft_id)
             except HeroDraft.DoesNotExist:
                 return None
 
+            revision = draft.configuration_revision
             if draft.state != HeroDraftState.DRAFTING or not draft.timer_enabled:
                 return None
 
-            current_round = (
-                draft.rounds.select_for_update().filter(state="active").first()
-            )
+            current_round = draft.rounds.filter(state="active").first()
             if not current_round:
                 return None
 
+            team = (
+                DraftTeam.objects.nocache()
+                .select_for_update()
+                .get(id=current_round.draft_team_id)
+            )
+            current_round = HeroDraftRound.objects.select_for_update().get(
+                pk=current_round.pk
+            )
             now = timezone.now()
             if not current_round.started_at:
                 return None
 
             elapsed_ms = int((now - current_round.started_at).total_seconds() * 1000)
-
-            # Lock the team to ensure reserve_time_remaining is consistent
-            team = DraftTeam.objects.select_for_update().get(
-                id=current_round.draft_team_id
-            )
             total_time = current_round.grace_time_ms + team.reserve_time_remaining
 
             if elapsed_ms >= total_time:
@@ -332,7 +387,15 @@ async def check_timeout(draft_id: int) -> HeroDraftRound | None:
 
         return completed_round
 
-    return await check_and_auto_pick()
+    try:
+        return TimeoutOutcome(await check_and_auto_pick(), None)
+    except (ConfigurationError, SubmissionError) as exc:
+        if revision is None:
+            raise
+        await database_sync_to_async(_record_timeout_defect)(
+            draft_id, revision, exc.code
+        )
+        return TimeoutOutcome(None, CONFIGURATION_DEFECT_STOP)
 
 
 async def check_resume_countdown(draft_id: int) -> bool:
@@ -537,10 +600,13 @@ def should_continue_ticking(draft_id: int, r: redis.Redis) -> tuple[bool, str]:
     """
     # Check draft state first - allow DRAFTING and RESUMING (countdown before resume)
     try:
-        draft = HeroDraft.objects.get(id=draft_id)
+        draft = HeroDraft.objects.nocache().get(id=draft_id)
+        if _stopped_revision(draft):
+            return False, CONFIGURATION_DEFECT_STOP
         if draft.state not in (HeroDraftState.DRAFTING, HeroDraftState.RESUMING):
             return False, f"draft_state_{draft.state}"
     except HeroDraft.DoesNotExist:
+        r.delete(timeout_defect_key(draft_id))
         return False, "draft_not_found"
 
     # RESUMING countdown must complete regardless of connection count,
@@ -569,8 +635,8 @@ class HeroDraftTickDriver:
     async def broadcast_tick(self, draft_id: int) -> None:
         await broadcast_tick(draft_id)
 
-    async def check_timeout(self, draft_id: int) -> None:
-        await check_timeout(draft_id)
+    async def check_timeout(self, draft_id: int) -> str | None:
+        return (await check_timeout_outcome(draft_id)).stop_reason
 
     def should_continue(self, draft_id: int) -> tuple[bool, str]:
         return should_continue_ticking(draft_id, draft_tick.get_redis_client())
