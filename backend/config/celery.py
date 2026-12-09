@@ -95,6 +95,10 @@ _beat_schedule = {
         "task": "discordbot.server_management.tasks.sync_all_discord_management",
         "schedule": 1800.0,
     },
+    "cleanup-due-team-channels": {
+        "task": "discordbot.server_management.channel_tasks.cleanup_due_team_channels",
+        "schedule": 3600.0,
+    },
     # Org API connection syncs: claim due pulls, tests and deliveries, and
     # purge run history past its 90-day retention. Keep both files in step.
     "org-api-sync-sweep": {

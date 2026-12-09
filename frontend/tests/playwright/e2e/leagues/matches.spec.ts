@@ -70,16 +70,7 @@ test.describe('League Page - Matches Tab (e2e) (@cicd)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    await page.waitForLoadState('networkidle');
-
-    // Either matches are shown or empty state is shown
-    const matchCardCount = await leaguePage.getMatchCardCount();
-    const hasEmptyState = await page
-      .locator('[data-testid="league-matches-empty-state"]')
-      .isVisible()
-      .catch(() => false);
-
-    expect(matchCardCount > 0 || hasEmptyState).toBe(true);
+    await leaguePage.waitForMatchesSettled();
   });
 
   test('should load matches via API', async ({ page }) => {
@@ -119,22 +110,7 @@ test.describe('League Match Card (e2e) (@cicd)', () => {
   test('should display match cards if matches exist', async ({ page }) => {
     const leaguePage = new LeaguePage(page);
 
-    // The heading renders once the matches request settles.
-    await expect(
-      page.locator('[data-testid="league-matches-heading"]'),
-    ).toBeVisible();
-
-    const matchCardCount = await leaguePage.getMatchCardCount();
-
-    if (matchCardCount > 0) {
-      await leaguePage.matchCards
-        .first()
-        .waitFor({ state: 'visible', timeout: 10000 });
-      await expect(leaguePage.matchCards.first()).toBeVisible();
-    } else {
-      console.log(
-        'No match cards found - this is expected if no matches exist',
-      );
-    }
+    await expect(leaguePage.matchCards.first()).toBeVisible();
+    await expect(leaguePage.matchesEmptyState).toBeHidden();
   });
 });

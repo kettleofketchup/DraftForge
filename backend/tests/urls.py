@@ -1,5 +1,6 @@
-from django.urls import path
+from django.urls import include, path
 
+from .herodraft_configuration_scenarios import configuration_scenario
 from .test_auth import (
     bulk_rsvp_for_event,
     create_claim_request,
@@ -91,9 +92,15 @@ from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("discord-server-management/", include("tests.test_discord_server_management")),
     path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
     path(
         "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
+    path(
+        "herodraft-configuration/scenario/",
+        configuration_scenario,
+        name="herodraft-configuration-scenario",
     ),
     path(
         "login-admin/",

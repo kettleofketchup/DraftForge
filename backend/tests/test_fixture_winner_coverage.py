@@ -4,9 +4,12 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 
 from app.models import CustomUser
+from org.models import Organization
 from steam.mocks.mock_match_generator import generate_mock_matches_for_tournament
 from steam.models import Match
+from tests.data.organizations import DTX_ORG
 from tests.data.tournaments import (
+    ACTIVITY_BRACKET_CONFIG,
     AUTH_MATRIX_COMPLETED_BRACKET_CONFIG,
     AUTH_MATRIX_PENDING_BRACKET_CONFIG,
     BRACKET_TEST_CONFIGS,
@@ -14,10 +17,12 @@ from tests.data.tournaments import (
     PARTIAL_BRACKET_CONFIG,
     PENDING_BRACKET_CONFIG,
 )
+from tests.populate.activity import populate_activity_bracket_data
 from tests.populate.auth_matrix import populate_auth_matrix_data
 from tests.populate.organizations import populate_organizations_and_leagues
 from tests.populate.steam import populate_steam_matches
 from tests.populate.tournaments import create_dynamic_tournament
+from tests.populate.utils import ensure_org_user
 from tournament.models import Game, Tournament
 
 
@@ -201,3 +206,32 @@ class DtxBracketWinnerCoverageTests(TestCase):
         )
         pending = Tournament.objects.get(pk=PENDING_BRACKET_CONFIG.pk)
         self.assertFalse(pending.games.exclude(status="pending").exists())
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class ActivityBracketWinnerCoverageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        populate_organizations_and_leagues(force=True)
+        organization = Organization.objects.get(pk=DTX_ORG.pk)
+        for index in range(20):
+            user = CustomUser.objects.create(
+                username=f"activity_winner_coverage_{index}",
+                steamid=76561197960265728 + 30000 + index,
+            )
+            ensure_org_user(user, organization)
+
+    def test_live_draft_pairing_is_pinned(self) -> None:
+        with _force_dire_and_minimum_stats():
+            populate_activity_bracket_data(force=True)
+
+        tournament = Tournament.objects.get(pk=ACTIVITY_BRACKET_CONFIG.pk)
+        teams = list(tournament.teams.all()[:4])
+        games = _assert_completed_games_consistent(self, tournament, 2)
+        self.assertEqual(
+            [game.winning_team_id for game in games], [teams[0].pk, teams[2].pk]
+        )
+        live = tournament.games.get(bracket_type="winners", round=2, status="pending")
+        self.assertEqual(
+            (live.radiant_team_id, live.dire_team_id), (teams[0].pk, teams[2].pk)
+        )
