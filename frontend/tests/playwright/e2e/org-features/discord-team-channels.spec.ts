@@ -214,17 +214,14 @@ test.describe('Discord team voice channels @cicd', () => {
     ).toEqual(expect.arrayContaining(['DSM Event Alpha', 'DSM Event Beta']));
   });
 
-  test('member, league staff and non-roster site admin get no panel and no writes', async ({
-    page,
-    context,
-  }) => {
-    for (const role of ['member', 'league_staff', 'site_admin'] as const) {
+  for (const role of ['member', 'league_staff', 'site_admin'] as const) {
+    test(`${role} gets no panel and no writes`, async ({ page, context }) => {
       await loginAsUser(context, data.users[role]);
       await teams(page);
       await expect(page.getByTestId('discord-team-channels')).toHaveCount(0);
       await visitAndWaitForHydration(page, `/events/${data.event_pk}`);
       await expect(page.getByTestId('discord-team-channels')).toHaveCount(0);
-    }
-    expect((await dsmData(context)).fake_writes).toEqual([]);
-  });
+      expect((await dsmData(context)).fake_writes).toEqual([]);
+    });
+  }
 });
