@@ -18,7 +18,7 @@ ENV POETRY_NO_INTERACTION=1 \
 
 FROM poetry AS deps
 # Copy lockfiles only
-COPY pyproject.toml poetry.lock /app/
+COPY pyproject.toml poetry.lock LICENSE /app/
 RUN --mount=type=cache,target=$POETRY_CACHE_DIR poetry install --no-root --without dev
 
 # ---- Dev Deps----
