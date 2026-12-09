@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
 from user.schemas import TournamentUserSchema
 
 # Error ``message`` returned by ``handle_signup_modal_submit`` when the modal
@@ -392,6 +393,10 @@ class SignupActionResponse(BaseModel):
     ``action`` and reads only the relevant fields. Used as the union envelope
     so a single pydantic model can validate every signup-flow response.
     """
+
+    event_id: int | None = None
+    event: EventPresentation | None = None
+    reasons: list[ReasonPayload] | None = None
 
     # Common fields
     action: str | None = None  # signed_up | needs_modal | needs_screenshot |

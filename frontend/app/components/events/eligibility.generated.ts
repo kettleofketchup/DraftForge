@@ -1,5 +1,5 @@
 // GENERATED FILE - DO NOT EDIT.
-// Source: backend/events/eligibility/schemas.py
+// Source: backend/events/eligibility_contract/schemas.py
 // Regenerate with: just py::gen-signup-eligibility
 import { z } from 'zod';
 

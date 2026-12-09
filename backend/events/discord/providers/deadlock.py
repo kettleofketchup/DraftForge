@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ValidationError
 
 from app.cache_utils import invalidate_obj
-from events.discord._shared import _direct_signup, _steam_friend_id_prefill
+from events.discord._shared import _final_signup, _steam_friend_id_prefill
 from events.eligibility import claim_friend_id, refresh_unmet_requirements
 from events.models import Event
 from events.schemas import DeadlockModalConfig
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from org.models import OrgUser
 
 # events.signups.lifecycle is imported function-local (via
-# _shared._direct_signup) to avoid the events.signups.lifecycle ->
+# _shared._final_signup) to avoid the events.signups.lifecycle ->
 # events.discord(__init__) -> handlers cycle.
 
 log = get_logger(__name__)
@@ -57,26 +57,26 @@ class DeadlockHandler:
     def apply_modal_submit(
         self, event: Event, org_user: OrgUser, user: CustomUser, values: dict
     ) -> dict:
-        try:
-            claim_friend_id(user, values.get("friend_id"), event=event)
-        except ValidationError as e:
-            log.info(
-                "signup_input_rejected",
-                system="discord",
-                subsystem="interaction",
-                reason=e.code,
-            )
-            return {"action": "error", "message": e.messages[0]}
+        def prepare() -> dict | None:
+            try:
+                claim_friend_id(user, values.get("friend_id"), event=event)
+            except ValidationError as e:
+                log.info(
+                    "signup_input_rejected",
+                    system="discord",
+                    subsystem="interaction",
+                    reason=e.code,
+                )
+                return {"action": "error", "message": e.messages[0]}
+            profile, _ = PlayerDeadlockProfile.objects.get_or_create(org_user=org_user)
+            profile.rank = values.get("deadlock_rank", "")
+            profile.save()
+            invalidate_obj(profile)
+            refresh_unmet_requirements(org_user)
+            return None
 
-        # Save Deadlock profile and sign up directly
-        profile, _ = PlayerDeadlockProfile.objects.get_or_create(org_user=org_user)
-        profile.rank = values.get("deadlock_rank", "")
-        profile.save()
-        invalidate_obj(profile)
-        refresh_unmet_requirements(org_user)
-
         try:
-            return _direct_signup(event, user)
+            return _final_signup(event, user, prepare=prepare)
         except ValueError as e:
             log.warning(
                 "signup_rejected",

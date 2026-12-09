@@ -8,8 +8,8 @@ them from async handlers via sync_to_async or database_sync_to_async.
 
 from app.models import CustomUser
 from discordbot.models import DiscordEventMsgSignup, DiscordMessageLog
-from events.constants import SignupMeans
-from events.discord._shared import _discord_self_serve_refusal
+from events.constants import Commitment, SignupMeans
+from events.discord._shared import _early_refusal
 from events.models import Event, EventSignup
 from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
@@ -61,9 +61,14 @@ def handle_reaction_signup(
     except CustomUser.DoesNotExist:
         return False, "user_not_linked"
 
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(
+        event,
+        discord_user_id,
+        intent=Commitment.MAIN,
+        means=SignupMeans.DISCORD_REACTION,
+    )
     if refusal is not None:
-        return False, refusal
+        return False, refusal["message"]
 
     # 3. Process the RSVP
     try:

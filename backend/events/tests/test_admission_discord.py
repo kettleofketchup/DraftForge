@@ -36,8 +36,12 @@ class DiscordButtonAdmissionTests(EventTestCase):
         self.closed = self.make_event(allow_user_signups=False)
 
     def _assert_refused(self, result: dict[str, object]) -> None:
-        self.assertEqual(result["action"], "error")
+        self.assertEqual(result["action"], "refused")
         self.assertEqual(result["message"], SELF_SERVE_DISABLED_MESSAGE)
+        self.assertEqual(
+            [r["code"] for r in result["reasons"]],  # type: ignore[union-attr]
+            ["user_signups_disabled"],
+        )
         self.assertFalse(EventSignup.objects.filter(event=self.closed).exists())
 
     def test_signup_button_refused_before_profile_or_modal(self) -> None:
@@ -86,6 +90,14 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
         self.player.discordId = DISCORD_ID
         self.player.save()
 
+    def _assert_disabled(self, result: dict[str, object]) -> None:
+        self.assertEqual(result["action"], "refused")
+        self.assertEqual(result["message"], SELF_SERVE_DISABLED_MESSAGE)
+        self.assertEqual(
+            [r["code"] for r in result["reasons"]],  # type: ignore[union-attr]
+            ["user_signups_disabled"],
+        )
+
     def _assert_untouched(self) -> None:
         self.assertFalse(
             PlayerDotaProfile.objects.filter(org_user__user=self.player).exists()
@@ -100,9 +112,7 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
             values={"friend_id": "12345", "rank_status": "active"},
         )
 
-        self.assertEqual(
-            result, {"action": "error", "message": SELF_SERVE_DISABLED_MESSAGE}
-        )
+        self._assert_disabled(result)
         self._assert_untouched()
 
     def test_rank_steps_refused_before_profile_write(self) -> None:
@@ -112,9 +122,7 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
             handle_rank_medal_select(pk, DISCORD_ID, "Legend"),
             handle_battle_cup_submit(pk, DISCORD_ID, "3"),
         ):
-            self.assertEqual(
-                result, {"action": "error", "message": SELF_SERVE_DISABLED_MESSAGE}
-            )
+            self._assert_disabled(result)
         self._assert_untouched()
 
     def test_screenshot_upload_refused_before_profile_write(self) -> None:
@@ -122,9 +130,8 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
             self.closed.pk, DISCORD_ID, "rank", "https://cdn.example/r.png"
         )
 
-        self.assertEqual(
-            result, {"success": False, "message": SELF_SERVE_DISABLED_MESSAGE}
-        )
+        self.assertFalse(result["success"])
+        self._assert_disabled(result)
         self._assert_untouched()
 
 
