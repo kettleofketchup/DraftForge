@@ -33,6 +33,7 @@ import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { heroDraftSelectors, useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
+import { acceptedDraftState } from './supportedDraft';
 
 const person = (pk: number, username: string) => ({
   pk,
@@ -108,7 +109,7 @@ function turnFor(
     disconnect: vi.fn(),
     startHeartbeat: vi.fn(),
     status: 'connected',
-    draft,
+    ...acceptedDraftState(draft),
     chat: { ...initialChatState, viewer: null },
   });
   render(

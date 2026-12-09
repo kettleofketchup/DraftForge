@@ -56,3 +56,18 @@ def names_to_mask(names: Iterable[str]) -> int:
             raise ValueError(name)
         mask |= bit
     return mask
+
+
+CATEGORY_CHILD_LIMIT = 50
+MAX_DELETE_ATTEMPTS = 12
+TEAM_LIMIT_MIN = 1
+TEAM_LIMIT_MAX = 99
+DEFAULT_TEAM_SIZE = 5
+
+
+def scope_job_key(kind: str, pk: int) -> str:
+    return f"dsm_scope_job:{kind}:{pk}"
+
+
+def cleanup_lease_key(lease_id: str) -> str:
+    return f"dsm_cleanup_lease:{lease_id}"

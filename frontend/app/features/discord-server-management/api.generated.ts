@@ -1,5 +1,5 @@
 // GENERATED FILE - DO NOT EDIT.
-// Source: backend/discordbot/server_management/schemas.py
+// Source: backend/discordbot/server_management/schemas_channels.py
 // Regenerate with: just py::gen-discord-server-management-api
 import { z } from 'zod';
 
@@ -15,13 +15,73 @@ export const AddCategoryRequestSchema = z
   .strict();
 export type AddCategoryRequest = z.infer<typeof AddCategoryRequestSchema>;
 
+export const ChannelJobOutcomeSchema = z.object({
+  outcome: z.string(),
+  record_id: z.union([z.number().int(), z.null()]),
+  kind: z.union([z.enum(['team_voice', 'lobby_voice']), z.null()]),
+  team_pk: z.union([z.number().int(), z.null()]),
+  event_team_pk: z.union([z.number().int(), z.null()]),
+  channel_id: z.union([z.string(), z.null()]),
+  name: z.union([z.string(), z.null()]),
+  unclaimed_same_name: z.union([z.string(), z.null()]),
+  unmute_failed: z.array(z.number().int()),
+});
+export type ChannelJobOutcome = z.infer<typeof ChannelJobOutcomeSchema>;
+
 export const ChannelRefSchema = z.object({ id: z.string(), name: z.string() });
 export type ChannelRef = z.infer<typeof ChannelRefSchema>;
+
+export const CreateTeamChannelsRequestSchema = z
+  .object({
+    category_id: z.string().regex(new RegExp('^\\d{17,20}$')),
+    create_lobby: z.boolean().optional(),
+  })
+  .strict();
+export type CreateTeamChannelsRequest = z.infer<
+  typeof CreateTeamChannelsRequestSchema
+>;
 
 export const IncludeChannelRequestSchema = z
   .object({ channel_id: z.string().regex(new RegExp('^\\d{17,20}$')) })
   .strict();
 export type IncludeChannelRequest = z.infer<typeof IncludeChannelRequestSchema>;
+
+export const JobAcceptedSchema = z.object({ job_id: z.string() });
+export type JobAccepted = z.infer<typeof JobAcceptedSchema>;
+
+export const MoveOutcomeSchema = z.object({
+  user_pk: z.number().int(),
+  outcome: z.enum([
+    'moved',
+    'not_in_voice',
+    'not_in_guild',
+    'outside_category',
+    'no_discord',
+    'no_team_channel',
+    'no_lobby',
+    'bot_cannot_move_here',
+    'failed',
+  ]),
+  detail: z.union([z.string(), z.null()]),
+});
+export type MoveOutcome = z.infer<typeof MoveOutcomeSchema>;
+
+export const JobStatusSchema = z.object({
+  job_id: z.string(),
+  kind: z.enum(['create', 'remove', 'move_to_teams', 'move_to_lobby']),
+  state: z.enum(['queued', 'running', 'done', 'partial', 'failed']),
+  progress: z.union([z.number().int(), z.null()]),
+  total: z.union([z.number().int(), z.null()]),
+  error: z.union([z.string(), z.null()]),
+  moves: z.array(MoveOutcomeSchema),
+  channels: z.array(ChannelJobOutcomeSchema),
+});
+export type JobStatus = z.infer<typeof JobStatusSchema>;
+
+export const MoveRequestSchema = z
+  .object({ direction: z.enum(['to_teams', 'to_lobby']) })
+  .strict();
+export type MoveRequest = z.infer<typeof MoveRequestSchema>;
 
 export const PermissionFlagSchema = z.enum([
   'CREATE_INSTANT_INVITE',
@@ -177,6 +237,9 @@ export const ServerManagementErrorSchema = z.object({
     'discord_error',
     'rate_limited',
     'invalid_request',
+    'job_in_progress',
+    'no_lobby',
+    'enqueue_failed',
     'invalid_permissions',
   ]),
   discord_code: z.union([z.number().int(), z.null()]),
@@ -244,6 +307,68 @@ export const SyncStatusSchema = z.object({
 });
 export type SyncStatus = z.infer<typeof SyncStatusSchema>;
 
+export const TeamChannelCategorySchema = z.object({
+  id: z.number().int(),
+  channel_id: z.string(),
+  name: z.string(),
+  lobby_channel_id: z.union([z.string(), z.null()]),
+});
+export type TeamChannelCategory = z.infer<typeof TeamChannelCategorySchema>;
+
+export const TeamChannelMemberSchema = z.object({
+  user_pk: z.number().int(),
+  linked: z.boolean(),
+});
+export type TeamChannelMember = z.infer<typeof TeamChannelMemberSchema>;
+
+export const TeamChannelRecordSchema = z.object({
+  id: z.number().int(),
+  kind: z.enum(['team_voice', 'lobby_voice']),
+  state: z.enum([
+    'creating',
+    'active',
+    'pending_delete',
+    'deleted',
+    'missing',
+    'abandoned',
+  ]),
+  name: z.string(),
+  channel_id: z.union([z.string(), z.null()]),
+  parent_id: z.string(),
+  user_limit: z.number().int(),
+  team_pk: z.union([z.number().int(), z.null()]),
+  event_team_pk: z.union([z.number().int(), z.null()]),
+  delete_after: z.union([z.string().datetime({ offset: true }), z.null()]),
+  delete_attempts: z.number().int(),
+  last_error: z.union([z.string(), z.null()]),
+});
+export type TeamChannelRecord = z.infer<typeof TeamChannelRecordSchema>;
+
+export const TeamChannelTeamSchema = z.object({
+  team_pk: z.union([z.number().int(), z.null()]),
+  event_team_pk: z.union([z.number().int(), z.null()]),
+  name: z.string(),
+  size: z.number().int(),
+  record_id: z.union([z.number().int(), z.null()]),
+  members: z.array(TeamChannelMemberSchema),
+});
+export type TeamChannelTeam = z.infer<typeof TeamChannelTeamSchema>;
+
+export const TeamChannelsResponseSchema = z.object({
+  scope_kind: z.enum(['tournament', 'event']),
+  scope_id: z.number().int(),
+  enabled: z.boolean(),
+  can_manage: z.boolean(),
+  in_progress: z.boolean(),
+  category_id: z.union([z.string(), z.null()]),
+  lobby: z.union([ChannelRefSchema, z.null()]),
+  categories: z.array(TeamChannelCategorySchema),
+  teams: z.array(TeamChannelTeamSchema),
+  records: z.array(TeamChannelRecordSchema),
+  job: z.union([JobStatusSchema, z.null()]),
+});
+export type TeamChannelsResponse = z.infer<typeof TeamChannelsResponseSchema>;
+
 export const UpdateCategoryRequestSchema = z
   .object({
     lobby_channel_id: z.union([
@@ -276,7 +401,7 @@ export type ServerManagementConfig = z.infer<
   typeof ServerManagementConfigSchema
 >;
 
-export const DiscordServerManagementApiSchema = z.object({
+export const DiscordTeamChannelsApiSchema = z.object({
   config: ServerManagementConfigSchema,
   patch: ServerManagementPatchSchema,
   set_role: SetRoleRequestSchema,
@@ -286,7 +411,12 @@ export const DiscordServerManagementApiSchema = z.object({
   sync_queued: SyncQueuedSchema,
   error: ServerManagementErrorSchema,
   checks_request: ManagementChecksRequestSchema,
+  team_channels: TeamChannelsResponseSchema,
+  create_team_channels: CreateTeamChannelsRequestSchema,
+  move: MoveRequestSchema,
+  job_accepted: JobAcceptedSchema,
+  job_status: JobStatusSchema,
 });
-export type DiscordServerManagementApi = z.infer<
-  typeof DiscordServerManagementApiSchema
+export type DiscordTeamChannelsApi = z.infer<
+  typeof DiscordTeamChannelsApiSchema
 >;

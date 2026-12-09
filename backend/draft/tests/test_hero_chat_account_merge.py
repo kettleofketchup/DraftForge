@@ -23,8 +23,16 @@ class ChatAccountMergeTest(TestCase):
         tournament = Tournament.objects.create(
             name="Merge Chat Tournament", date_played=date.today()
         )
-        self.radiant = Team.objects.create(name="Merge R", tournament=tournament)
-        self.dire = Team.objects.create(name="Merge D", tournament=tournament)
+        captains = [
+            CustomUser.objects.create_user(username=f"merge_cap{i}", password="x")
+            for i in range(2)
+        ]
+        self.radiant = Team.objects.create(
+            name="Merge R", tournament=tournament, captain=captains[0]
+        )
+        self.dire = Team.objects.create(
+            name="Merge D", tournament=tournament, captain=captains[1]
+        )
         self.draft: HeroDraft = new_herodraft_for_game(
             Game.objects.create(
                 tournament=tournament, radiant_team=self.radiant, dire_team=self.dire

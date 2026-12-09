@@ -83,6 +83,7 @@ class InternalVoiceViewsTests(VoiceSnapshotTestCase):
                 "channels": [
                     {"guild_id": GUILD, "channel_id": CHANNEL, "event_ids": [event.pk]}
                 ],
+                "dsm_channels": [],
                 "ttl_seconds": 60,
                 "available": True,
             },

@@ -7,8 +7,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.append(str(BACKEND_DIR))
 
 from common.zod_export import write_bundle, zod_bundle  # noqa: E402
-from discordbot.server_management.schemas import (  # noqa: E402
-    DiscordServerManagementApi,
+from discordbot.server_management.schemas_channels import (  # noqa: E402
+    DiscordTeamChannelsApi,
 )
 
 
@@ -24,8 +24,8 @@ def _optional_request_defaults(schema: dict[str, Any]) -> None:
 
 def bundle() -> dict[str, Any]:
     result = zod_bundle(
-        DiscordServerManagementApi,
-        source="backend/discordbot/server_management/schemas.py",
+        DiscordTeamChannelsApi,
+        source="backend/discordbot/server_management/schemas_channels.py",
         regen="just py::gen-discord-server-management-api",
     )
     _optional_request_defaults(result["schema"])
