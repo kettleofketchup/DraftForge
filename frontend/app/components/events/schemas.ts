@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  type FixActionPayload,
+  ReasonPayloadSchema,
+  SignupRefusalPayloadSchema,
+} from '~/components/events/eligibility.generated';
 import { refineLobbyPassword } from '~/components/lobby/password';
 import {
   DraftSettingsFormSchema,
@@ -481,23 +486,51 @@ export const eventListItemSchema = eventResponseSchema
 
 export type EventListItem = z.infer<typeof eventListItemSchema>;
 
-export const ELIGIBILITY_SEVERITIES = ['block', 'needs_approval'] as const;
+export const ELIGIBILITY_SEVERITIES =
+  ReasonPayloadSchema.shape.severity.options;
 
-// Mirrors backend events.eligibility.Reason.as_dict().
-export const eligibilityReasonSchema = z.object({
-  code: z.string(),
-  severity: z.enum(ELIGIBILITY_SEVERITIES),
-  rule: z.string(),
-  message: z.string(),
-  fix: z
-    .object({
-      kind: z.string(),
-      url: z.string().nullable(),
-    })
-    .nullable(),
-  params: z.record(z.string(), z.unknown()).default({}),
+const FIX_DEFAULTS = {
+  url: null,
+  label: null,
+  channel_id: null,
+  user_id: null,
+  discord_user_id: null,
+  available_at: null,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeFix(value: unknown): unknown {
+  return isRecord(value) ? { ...FIX_DEFAULTS, ...value } : value;
+}
+
+/** Mirror ReasonPayload.normalize_fixes: legacy rows carry one bare `fix`. */
+function normalizeReason(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  if ('fixes' in value && !Array.isArray(value.fixes)) return value;
+  const fixes = Array.isArray(value.fixes)
+    ? value.fixes.map(normalizeFix)
+    : value.fix != null
+      ? [normalizeFix(value.fix)]
+      : [];
+  return { params: {}, ...value, fixes, fix: fixes[0] ?? null };
+}
+
+// Generated from backend events/eligibility_contract/schemas.py ReasonPayload.
+export const eligibilityReasonSchema = z.preprocess(
+  normalizeReason,
+  ReasonPayloadSchema,
+);
+
+export const signupRefusalSchema = z.object({
+  error: SignupRefusalPayloadSchema.shape.error,
+  reasons: z.array(eligibilityReasonSchema),
 });
 
+export type FixAction = FixActionPayload;
+export type SignupRefusal = z.infer<typeof signupRefusalSchema>;
 export type EligibilityReason = z.infer<typeof eligibilityReasonSchema>;
 
 export const eventEligibilitySchema = z.object({

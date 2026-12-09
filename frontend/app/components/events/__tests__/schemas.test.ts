@@ -8,6 +8,7 @@ import {
   discordConfigSchema,
   DOTA_LOBBY_CONFIG_DEFAULTS,
   editEventFormSchema,
+  eligibilityReasonSchema,
   eventResponseSchema,
   eventSchema,
   eventSignupSchema,
@@ -682,5 +683,59 @@ describe('signup line rules', () => {
     expect(Object.keys(STAFF_REASON_POLICY_LABELS)).toEqual([
       ...STAFF_REASON_POLICIES,
     ]);
+  });
+});
+
+describe('eligibility reason contract', () => {
+  const base = {
+    code: 'steam_id_missing',
+    severity: 'block',
+    rule: 'require-steam',
+    message: 'Add your Steam ID.',
+  };
+
+  it('normalizes a legacy single fix into fixes', () => {
+    const reason = eligibilityReasonSchema.parse({
+      ...base,
+      fix: { kind: 'link_steam', url: '/edit-profile' },
+    });
+    expect(reason.fixes).toHaveLength(1);
+    expect(reason.fixes[0].label).toBeNull();
+    expect(reason.fix).toEqual(reason.fixes[0]);
+    expect(reason.params).toEqual({});
+  });
+
+  it('keeps every fix with its metadata and unknown kinds', () => {
+    const fixes = [
+      {
+        kind: 'contact_host',
+        url: '/user/3',
+        label: 'Ask an event host',
+        channel_id: null,
+        user_id: 3,
+        discord_user_id: '223456789012345678',
+        available_at: null,
+      },
+      { kind: 'future_action', url: null },
+    ];
+    const reason = eligibilityReasonSchema.parse({ ...base, fix: null, fixes });
+    expect(reason.fixes.map((f) => f.kind)).toEqual([
+      'contact_host',
+      'future_action',
+    ]);
+    expect(reason.fixes[0]).toEqual(fixes[0]);
+    expect(reason.fix).toEqual(reason.fixes[0]);
+  });
+
+  it('accepts a reason with no fix at all', () => {
+    const reason = eligibilityReasonSchema.parse({ ...base, fix: null });
+    expect(reason.fix).toBeNull();
+    expect(reason.fixes).toEqual([]);
+  });
+
+  it('rejects an unknown severity', () => {
+    expect(() =>
+      eligibilityReasonSchema.parse({ ...base, severity: 'maybe' }),
+    ).toThrow();
   });
 });
