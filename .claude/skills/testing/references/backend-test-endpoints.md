@@ -156,6 +156,15 @@ accounts, and clears the org's guild ID. Audience specs must call ordinary reset
 in `afterAll` even when tests fail. Use only the org-features sequential project.
 `tests.test_promotion_audience_fixtures` verifies restoration and the test-only gate.
 
+## Immutable Team History Endpoints
+
+Source: `backend/tests/test_team_history.py`, `backend/tests/populate/team_history.py`.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/tests/team-history/immutable-team-history/` | GET | Fixture IDs (tournaments, draft, runs, checkpoint and lineup revision UUIDs, original vs current team facts); builds a missing part first |
+| `/api/tests/team-history/immutable-team-history/reset/` | POST | Rebuilds through the real pick/lock/team-management services. Body `{"scope": "draft" \| "lineups"}` rebuilds one part (each spec resets only its own); no scope rebuilds both. The key is also registered with `reset-tournament/` |
+
 ## Diagnostic Endpoints
 
 | Endpoint | Method | Purpose |

@@ -1,4 +1,5 @@
-// frontend/app/components/herodraft/DraftToasts.tsx
+import { useEffect, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 
@@ -76,4 +77,46 @@ export function HeroActionToast({
       )}
     </div>
   );
+}
+
+type ToastId = string | number;
+type ToastVariant = (message: ReactNode) => ToastId;
+export interface DraftToaster {
+  (message: ReactNode): ToastId;
+  success: ToastVariant;
+  error: ToastVariant;
+  warning: ToastVariant;
+  info: ToastVariant;
+}
+
+/** Toasts owned by one accepted draft view; dismissed when that view unmounts. */
+export function useDraftToasts(): DraftToaster {
+  const [state] = useState(() => {
+    const ids = new Set<ToastId>();
+    const track =
+      (show: (message: ReactNode) => ToastId): ToastVariant =>
+      (message) => {
+        const id = show(message);
+        ids.add(id);
+        return id;
+      };
+    const toaster: DraftToaster = Object.assign(
+      track((m) => toast(m)),
+      {
+        success: track((m) => toast.success(m)),
+        error: track((m) => toast.error(m)),
+        warning: track((m) => toast.warning(m)),
+        info: track((m) => toast.info(m)),
+      },
+    );
+    return { ids, toaster };
+  });
+  useEffect(() => {
+    const { ids } = state;
+    return () => {
+      for (const id of ids) toast.dismiss(id);
+      ids.clear();
+    };
+  }, [state]);
+  return state.toaster;
 }

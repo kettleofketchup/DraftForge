@@ -32,6 +32,9 @@ export const OrganizationSchema = z.object({
   can_view_conduct_details: z.boolean().optional().default(false),
   can_manage_conduct: z.boolean().optional().default(false),
   standing_tracks: z.array(TrackInfoSchema).optional().default([]),
+  discord_management_state: z
+    .enum(['disabled', 'enabled', 'revoking'])
+    .optional(),
   owner_id: z.number().nullable().optional(),
   admin_ids: z.array(z.number()).optional(),
   staff_ids: z.array(z.number()).optional(),

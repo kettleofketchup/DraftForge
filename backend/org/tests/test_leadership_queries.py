@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import override_settings
@@ -30,6 +31,15 @@ AFTER_WINDOW = timedelta(hours=73)
 
 
 class LeadershipQueriesTest(LeadershipTestCase):
+    def setUp(self) -> None:
+        self.enterContext(
+            patch(
+                "django.utils.timezone.now",
+                return_value=datetime(2026, 12, 1, 6, 30, tzinfo=UTC),
+            )
+        )
+        super().setUp()
+
     def board(
         self, now: datetime, *, include_unreleased: bool = False
     ) -> dict[int, CaptainRating]:
@@ -108,6 +118,30 @@ class LeadershipQueriesTest(LeadershipTestCase):
         self.assertEqual(released[0]["rating"], 5.0)
         self.assertEqual(released[0]["captain_rating_points"], 10)
         self.assertNotIn("pool_size", released[0])
+
+    def test_member_points_use_event_end_month_in_org_timezone(self) -> None:
+        now = datetime(2026, 12, 1, 5, 30, tzinfo=UTC)
+        Event.objects.filter(pk=self.event.pk).update(
+            scheduled_at=now - timedelta(hours=4),
+            ends_at=now - timedelta(hours=1),
+        )
+        self.run_snapshot(now=now)
+        for mate in self.mates_a:
+            self.review(mate, self.cap_a, now=now)
+        captain = self.ou(self.cap_a)
+        settings = get_leadership_settings(self.org)
+
+        for at, expected in ((now - timedelta(hours=1), 15), (now, 0)):
+            with self.subTest(now=at):
+                self.assertEqual(
+                    member_points(
+                        captain,
+                        now=at,
+                        settings=settings,
+                        include_unreleased=False,
+                    ),
+                    {"all_time": 15, "this_month": expected},
+                )
 
     def test_below_minimum_never_releases(self) -> None:
         self.run_snapshot()

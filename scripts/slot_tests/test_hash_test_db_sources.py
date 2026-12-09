@@ -63,7 +63,10 @@ POPULATE_GLOBS = (
     "app/management/commands/populate_*.py",
 )
 # Imported by populate but never change the rows it writes.
-NOT_DATA = {"app/cache_utils.py": "cache invalidation only"}
+NOT_DATA = {
+    "app/cache_utils.py": "cache invalidation only",
+    "discordbot/permissions/reader.py": "snapshot cache keys only",
+}
 
 
 def _module_file(dotted: str) -> Path | None:
@@ -140,6 +143,30 @@ def test_hashes_the_event_model_package() -> None:
         "backend/events/models/__init__.py",
         "backend/events/models/discord.py",
     } <= listed
+
+
+def test_hashes_draft_configuration_sources() -> None:
+    listed = set(_list(ROOT))
+    expected = {
+        str(p.relative_to(ROOT))
+        for pattern in (
+            "draft/catalogs/*.py",
+            "draft/catalogs/data/*.json",
+            "draft/services/configuration/*.py",
+        )
+        for p in BACKEND.glob(pattern)
+    }
+    assert (
+        {
+            "backend/draft/catalogs/fixture_profiles.py",
+            "backend/draft/catalogs/registry.py",
+            "backend/draft/catalogs/data/dota-v1.json",
+            "backend/draft/services/configuration/persistence.py",
+            "backend/draft/services/configuration/registry.py",
+        }
+        <= expected
+        <= listed
+    )
 
 
 def _workflow_paths() -> list[str]:

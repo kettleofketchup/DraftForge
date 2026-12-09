@@ -1,6 +1,7 @@
 import api from '~/components/api/axios';
 import {
   PermissionChecksResponseSchema,
+  type ManagementDraft,
   type PermissionChecksRequest,
   type PermissionChecksResponse,
 } from './schemas';
@@ -38,6 +39,32 @@ export async function postEventPermissionChecks(
   const { data } = await api.post(
     `/events/${eventId}/permission-checks/`,
     body,
+    { signal },
+  );
+  return PermissionChecksResponseSchema.parse(data);
+}
+
+export async function getOrgManagementChecks(
+  orgId: number,
+  refresh = false,
+  signal?: AbortSignal,
+): Promise<PermissionChecksResponse> {
+  const { data } = await api.get(
+    `/discord/organizations/${orgId}/server-management/checks/`,
+    { params: { refresh }, signal },
+  );
+  return PermissionChecksResponseSchema.parse(data);
+}
+
+export async function postOrgManagementChecks(
+  orgId: number,
+  draft: ManagementDraft,
+  refresh = false,
+  signal?: AbortSignal,
+): Promise<PermissionChecksResponse> {
+  const { data } = await api.post(
+    `/discord/organizations/${orgId}/server-management/checks/`,
+    { ...draft, refresh },
     { signal },
   );
   return PermissionChecksResponseSchema.parse(data);

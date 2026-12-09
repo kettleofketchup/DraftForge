@@ -43,6 +43,7 @@ load_dotenv()
 SOCIAL_AUTH_DISCORD_KEY = os.environ.get("client_id")
 SOCIAL_AUTH_DISCORD_SECRET = os.environ.get("discord_secret")
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
+DISCORD_BOT_CLIENT_SECRET = os.environ.get("DISCORD_BOT_CLIENT_SECRET")
 DISCORD_GUILD_ID = 734185035623825559
 DISCORD_ADMIN_CHANNEL_ID = os.environ.get("DISCORD_ADMIN_CHANNEL_ID")
 DISCORD_PUBLIC_KEY = os.environ.get("DISCORD_PUBLIC_KEY")
@@ -264,7 +265,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "backend.wsgi.application"
 ASGI_APPLICATION = "backend.asgi.application"
-SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS = ["dota.kettle.sh", "localhost"]
+SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS = [
+    "dota.kettle.sh",
+    "df.events",
+    "draftforge.events",
+    "localhost",
+]
 
 AUTHENTICATION_BACKENDS = (
     "social_core.backends.discord.DiscordOAuth2",
@@ -475,7 +481,7 @@ CACHEOPS_PREFIX = lambda _query: _CACHE_KEY_PREFIX  # noqa: E731
 
 # Channel Layers for WebSocket support
 if env_bool("DISABLE_CACHE"):
-    # In-memory channel layer when Redis is unavailable (populate, local tests)
+    # In-memory channels when caching is disabled (populate, local tests).
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels.layers.InMemoryChannelLayer",
@@ -484,7 +490,7 @@ if env_bool("DISABLE_CACHE"):
 else:
     CHANNEL_LAYERS = {
         "default": {
-            "BACKEND": "app.channel_layers.LoopSafeRedisChannelLayer",
+            "BACKEND": "common.channel_layers.LoopSafeRedisChannelLayer",
             "CONFIG": {
                 "hosts": [(REDIS_HOST, 6379)],
             },
@@ -567,6 +573,10 @@ WHITENOISE_USE_FINDERS = DEBUG
 ALLOWED_HOSTS = [
     "dota.kettle.sh",
     "www.dota.kettle.sh",
+    "df.events",
+    "www.df.events",
+    "draftforge.events",
+    "www.draftforge.events",
     "localhost",
     "nginx",
     "backend",
@@ -602,6 +612,10 @@ CSRF_TRUSTED_ORIGINS = [
     "http://dtx.kettle.sh",
     "https://kettle.sh",
     "http://kettle.sh",
+    "https://df.events",
+    "https://www.df.events",
+    "https://draftforge.events",
+    "https://www.draftforge.events",
     *env_list("DF_EXTRA_CSRF_ORIGINS"),
 ]
 CSRF_TRUSTED_ORIGINS += env_list("EXTRA_CSRF_TRUSTED_ORIGINS")

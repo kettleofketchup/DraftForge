@@ -21,6 +21,7 @@
 - reread: cache-bypassing reads before a locked signup step.
 - requirements: requirement checks and a new signup's starting status.
 - serializers: the signup and signup history API serializers.
+- transfer: giving a signup place or swapping two held places atomically.
 - views: the signup viewset and the signup actions on events.
 - void: staff void of a withdrawal, restoring the recorded place.
 - waitlist: waitlist positions, promotion into free seats, and demotion.

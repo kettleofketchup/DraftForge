@@ -1,26 +1,26 @@
-import { heroes } from 'dotaconstants';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { brandBg } from '~/components/ui/buttons/styles';
 import { Input } from '~/components/ui/input';
 import { ScrollArea } from '~/components/ui/scroll-area';
 import { FastTooltip } from '~/components/ui/tooltip';
 import { DisplayName } from '~/components/user/avatar';
-import { heroMatchesSearch } from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
 import { useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
 import { HeroSuggestMenu } from './chat/HeroSuggestMenu';
 import {
   activeSuggestions,
-  type HeroSuggestions,
   NO_SUGGESTIONS,
+  type HeroSuggestions,
 } from './chat/suggestions';
+import { useDraftDispatchToken } from './configuration/tokenContext';
 import { isOverlaidByOtherLayer } from './keyboardLayers';
+import { useHeroDraftPresentation, type DraftHero } from './presentation';
 import { SuggesterStack } from './SuggesterStack';
 
 // Takes precomputed booleans, not searchQuery, so a keystroke doesn't re-render every button.
 interface HeroButtonProps {
-  hero: { id: number; name: string; icon: string };
+  hero: DraftHero;
   available: boolean;
   isHighlighted: boolean;
   isDimmed: boolean;
@@ -100,7 +100,7 @@ const HeroButton = memo(function HeroButton({
         <SuggesterStack users={pick} kind="pick" heroId={hero.id} />
         <SuggesterStack users={ban} kind="ban" heroId={hero.id} />
         <img
-          src={hero.icon}
+          src={hero.iconUrl}
           alt={hero.name}
           style={{ display: 'block' }}
           className="size-full rounded-full object-cover"
@@ -121,23 +121,6 @@ interface HeroGridProps {
 
 const KEYDOWN_IGNORE_SELECTOR = '[data-herodraft-chat], [role="menu"]';
 
-type HeroAttribute = 'str' | 'agi' | 'int' | 'all';
-
-const ATTRIBUTE_ORDER: HeroAttribute[] = ['str', 'agi', 'int', 'all'];
-const ATTRIBUTE_LABELS: Record<HeroAttribute, string> = {
-  str: 'Strength',
-  agi: 'Agility',
-  int: 'Intelligence',
-  all: 'Universal',
-};
-
-const ATTRIBUTE_COLORS: Record<HeroAttribute, string> = {
-  str: 'bg-attr-str/20',
-  agi: 'bg-attr-agi/20',
-  int: 'bg-attr-int/20',
-  all: 'bg-attr-all/20',
-};
-
 export function HeroGrid({
   onHeroClick,
   disabled,
@@ -146,6 +129,9 @@ export function HeroGrid({
   isMyTurn,
   canSuggest = false,
 }: HeroGridProps) {
+  const { catalog } = useHeroDraftPresentation();
+  const token = useDraftDispatchToken();
+  const heroList = catalog.heroes;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -218,20 +204,11 @@ export function HeroGrid({
       .map((r) => r.hero_id as number);
   }, [draftRounds]);
 
-  const heroList = useMemo(() => {
-    return Object.values(heroes).map((hero: any) => ({
-      id: hero.id,
-      name: hero.localized_name,
-      attr: hero.primary_attr as HeroAttribute,
-      img: `https://cdn.cloudflare.steamstatic.com${hero.img}`,
-      icon: `https://cdn.cloudflare.steamstatic.com${hero.icon}`,
-    }));
-  }, []);
-
   const filteredHeroes = useMemo(() => {
-    // Also matches aliases: short names, nicknames, DotA 1 names.
-    return heroList.filter((hero) => heroMatchesSearch(hero.id, searchQuery));
-  }, [heroList, searchQuery]);
+    return heroList.filter((hero) =>
+      catalog.matchesSearch(hero.id, searchQuery),
+    );
+  }, [catalog, heroList, searchQuery]);
 
   const isHeroAvailable = useCallback(
     (heroId: number) => !usedHeroIds.includes(heroId),
@@ -272,30 +249,30 @@ export function HeroGrid({
       }
       data-testid="herodraft-hero-list"
     >
-      {ATTRIBUTE_ORDER.map((attr) => {
-        const heroesForAttr = heroList.filter((h) => h.attr === attr);
+      {catalog.groups.map((group) => {
+        const heroesForGroup = heroList.filter((h) => h.groupId === group.id);
         return (
           <ScrollArea
-            key={attr}
+            key={group.id}
             className={cn(
               'rounded p-1.5 flex-1',
               chatInset > 0 ? 'min-h-fit' : 'min-h-0',
-              ATTRIBUTE_COLORS[attr],
+              group.className,
             )}
-            data-testid={`herodraft-attr-section-${attr}`}
+            data-testid={`herodraft-attr-section-${group.id}`}
           >
             <h3
               className="text-[10px] font-semibold mb-1 text-white/70"
-              data-testid={`herodraft-attr-label-${attr}`}
+              data-testid={`herodraft-attr-label-${group.id}`}
             >
-              {ATTRIBUTE_LABELS[attr]}
+              {group.label}
             </h3>
             <div
               // p-2 fits a full suggester stack overhanging an edge hero at every breakpoint.
               className="flex flex-wrap content-start gap-2 p-2"
-              data-testid={`herodraft-attr-grid-${attr}`}
+              data-testid={`herodraft-attr-grid-${group.id}`}
             >
-              {heroesForAttr.map((hero) => {
+              {heroesForGroup.map((hero) => {
                 const available = isHeroAvailable(hero.id);
                 const matches = matchesSearch(hero.id);
                 const hasSearchQuery = !!searchQuery;
@@ -354,8 +331,12 @@ export function HeroGrid({
 
       <HeroSuggestMenu
         enabled={canSuggest}
-        onSuggest={suggestHero}
-        onUnsuggest={unsuggestHero}
+        onSuggest={(kind, id) => {
+          if (token) suggestHero(kind, id, token);
+        }}
+        onUnsuggest={(kind, id) => {
+          if (token) unsuggestHero(kind, id, token);
+        }}
         ownSuggestions={ownSuggestions}
       >
         {heroListEl}

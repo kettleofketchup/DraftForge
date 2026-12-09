@@ -52,6 +52,7 @@ from discordbot.permissions import service as permission_service
 from discordbot.permissions.actions import EVENT_ACTIONS, PUBLIC_PREVIEW_ACTIONS
 from discordbot.permissions.schemas import PermissionChecksRequest
 from discordbot.serializers_discord_event import DiscordEventDetailSerializer
+from discordbot.server_management.channels_service import attach_event_channel_flags
 from discordbot.services.permissions import (
     DiscordPermissionRefreshThrottle,
     validation_error_details,
@@ -125,15 +126,17 @@ from events.serializers import (
     EventRepeaterSlimSerializer,
     EventSerializer,
     EventSlimSerializer,
-    EventStaffUserSerializer,
     EventTeamSerializer,
     OneOffEventCreateSerializer,
     OrgEventDefaultsSerializer,
+    RepeaterSubscriptionSerializer,
+)
+from events.serializers.ready_check import (
+    EventStaffUserSerializer,
     ReadyCheckConfirmInputSerializer,
     ReadyCheckEntrySerializer,
     ReadyCheckResolveInputSerializer,
     ReadyCheckSerializer,
-    RepeaterSubscriptionSerializer,
     VoicePresenceOverrideInputSerializer,
 )
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
@@ -207,6 +210,7 @@ def _attach_user_can_manage(
     for p in items:
         p["manage_viewer_pk"] = viewer_pk
     if viewer_pk is None or not items:
+        attach_event_channel_flags(items, {}, user)
         return payload
     events_by_pk = {
         e.pk: e
@@ -233,6 +237,7 @@ def _attach_user_can_manage(
                     user, ev.organization
                 )
             p["user_can_manage_event_staff"] = admin_by_org[ev.organization_id]
+    attach_event_channel_flags(items, events_by_pk, user)
     return payload
 
 
@@ -512,6 +517,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
         repeater = serializer.save(created_by=self.request.user)
         invalidate_after_commit(repeater)
 
+    @transaction.atomic
     def perform_update(self, serializer: EventRepeaterSerializer) -> None:
         # A schedule change realigns occurrences; is_active is included so an
         # unpausing PATCH realigns like the reactivate button.
@@ -658,6 +664,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
     @action(
         detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated]
     )
+    @transaction.atomic
     def reactivate(self, request: Request, pk: str | None = None) -> Response:
         """Reactivate a paused series and realign its upcoming events."""
         repeater = self.get_object()
@@ -902,6 +909,9 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             )
             if changed_fields:
                 standing.on_event_changed(event, fields=changed_fields)
+            result = sync_tournament_from_event(
+                event, changed_draft_option_fields(previous_draft_options, event)
+            )
         invalidate_after_commit(event)
         if event.allow_user_signups != previous_allow_user_signups:
             transaction.on_commit(lambda: notify_signup_changed(event))
@@ -912,9 +922,6 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             transaction.on_commit(lambda: sync_event_roster(event))
         if event.dota_lobby_password != previous_password:
             log_lobby_password_changed(event, "event_update")
-        result = sync_tournament_from_event(
-            event, changed_draft_option_fields(previous_draft_options, event)
-        )
         self._cascade_warning = result.get("warning")
 
         # If Discord config is set but no announcement has been sent yet, send it now.

@@ -97,6 +97,7 @@ class TournamentTemplateMixin(models.Model):
     hero_timer_enabled = models.BooleanField(default=True)
     hero_grace_time_ms = models.IntegerField(default=30000)
     hero_reserve_time_ms = models.IntegerField(default=90000)
+    hero_draft_config = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         abstract = True
@@ -207,6 +208,11 @@ class EventConfigMixin(models.Model):
         default=StaffReasonPolicy.OPTIONAL,
         db_default=StaffReasonPolicy.OPTIONAL,
         help_text="When staff must give a reason for a signup change.",
+    )
+    allow_spot_transfer = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Members may give their place in line to another eligible member; if the recipient already holds a place, the two swap.",
     )
     # Approval Requirements — which rank types are allowed
     allow_active_mmr = models.BooleanField(
