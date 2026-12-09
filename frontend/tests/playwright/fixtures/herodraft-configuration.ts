@@ -96,12 +96,20 @@ export async function configureScenarioEvent(
 }
 
 export const test = base.extend<{
+  actor: BrowserContext;
   configurationScenario: (kind: ScenarioKind) => Promise<ConfigurationScenario>;
   captainConnections: (
     scenario: ConfigurationScenario,
     draft: ConfiguredDraft,
   ) => Promise<void>;
 }>({
+  // Switches identities with login-as, so it must never share a cookie jar
+  // with a live page: a page response for a replaced session clears it.
+  actor: async ({ browser }, use) => {
+    const actor = await browser.newContext({ ignoreHTTPSErrors: true });
+    await use(actor);
+    await actor.close();
+  },
   captainConnections: async ({ browser }, use) => {
     const contexts: BrowserContext[] = [];
     await use(async (scenario, draft) => {
