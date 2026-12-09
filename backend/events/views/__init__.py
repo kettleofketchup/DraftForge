@@ -52,6 +52,7 @@ from discordbot.permissions import service as permission_service
 from discordbot.permissions.actions import EVENT_ACTIONS, PUBLIC_PREVIEW_ACTIONS
 from discordbot.permissions.schemas import PermissionChecksRequest
 from discordbot.serializers_discord_event import DiscordEventDetailSerializer
+from discordbot.server_management.channels_service import attach_event_channel_flags
 from discordbot.services.permissions import (
     DiscordPermissionRefreshThrottle,
     validation_error_details,
@@ -209,6 +210,7 @@ def _attach_user_can_manage(
     for p in items:
         p["manage_viewer_pk"] = viewer_pk
     if viewer_pk is None or not items:
+        attach_event_channel_flags(items, {}, user)
         return payload
     events_by_pk = {
         e.pk: e
@@ -235,6 +237,7 @@ def _attach_user_can_manage(
                     user, ev.organization
                 )
             p["user_can_manage_event_staff"] = admin_by_org[ev.organization_id]
+    attach_event_channel_flags(items, events_by_pk, user)
     return payload
 
 

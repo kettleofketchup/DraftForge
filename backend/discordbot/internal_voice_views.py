@@ -16,12 +16,14 @@ from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
 from discordbot.schemas import (
+    DsmWatchedChannelSchema,
     VoicePresenceResponse,
     VoiceSnapshotRequest,
     VoiceStateRequest,
     WatchedChannelSchema,
     WatchedChannelsResponse,
 )
+from discordbot.server_management.channels_service import watched_df_channels
 from events.voice_presence import (
     PresenceOutcome,
     apply_voice_snapshot,
@@ -71,6 +73,7 @@ def _counts(body: VoicePresenceResponse) -> dict[str, int | str]:
 @permission_classes(_perm)
 def voice_watched_channels(request: Request) -> Response:
     channels = watched_channels()
+    dsm = watched_df_channels()
     body = WatchedChannelsResponse(
         channels=[
             WatchedChannelSchema(
@@ -79,9 +82,18 @@ def voice_watched_channels(request: Request) -> Response:
                 event_ids=list(channel.event_ids),
             )
             for channel in channels
-        ]
+        ],
+        dsm_channels=[
+            DsmWatchedChannelSchema(guild_id=guild_id, channel_id=channel_id)
+            for guild_id, channel_id in dsm
+        ],
     )
-    log.debug("internal_voice_watched_listed", **_LOG, channels=len(channels))
+    log.debug(
+        "internal_voice_watched_listed",
+        **_LOG,
+        channels=len(channels),
+        dsm_channels=len(dsm),
+    )
     return Response(body.model_dump())
 
 

@@ -94,7 +94,7 @@ class CelerySettingsBootTest(SimpleTestCase):
         code = (
             "from config.celery_light import app\n"
             "app.loader.import_default_modules()\n"
-            "prefix = 'discordbot.server_management.tasks.'\n"
+            "prefix = 'discordbot.server_management.'\n"
             "names = [n for n in app.tasks if n.startswith(prefix)]\n"
             "print(','.join(sorted(names)))"
         )
@@ -112,6 +112,13 @@ class CelerySettingsBootTest(SimpleTestCase):
             "discordbot.server_management.tasks.sync_org_discord_management", names
         )
         self.assertIn("discordbot.server_management.tasks.revoke_discord_role", names)
+        for name in (
+            "channel_tasks.create_team_channels",
+            "channel_tasks.remove_team_channels",
+            "channel_tasks.cleanup_due_team_channels",
+            "move_tasks.move_players",
+        ):
+            self.assertIn(f"discordbot.server_management.{name}", names)
 
     def test_user_tasks_registered(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}

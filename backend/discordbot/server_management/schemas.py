@@ -51,6 +51,9 @@ ServerManagementErrorCode = Literal[
     "discord_error",
     "rate_limited",
     "invalid_request",
+    "job_in_progress",
+    "no_lobby",
+    "enqueue_failed",
     "invalid_permissions",
 ]
 
