@@ -13,7 +13,7 @@ docstring; import each service from its defining module, not through a facade.
 
 | Module in `events/signups/` | Responsibility |
 |---|---|
-| `admission.py` | self-serve signup admission and refusal messages. |
+| `admission.py` | the single self-serve admission choke point (`admit_signup`, `decide_signup`, `SignupRefused`); see [Signup admission](../features/events/signup-admission.md). |
 | `capacity.py` | seat counts and the event row lock. |
 | `creation.py` | MAIN/Maybe mutation leaves under the caller's event lock. |
 | `gates.py` | read-only event state/flag gates and reason construction. |
@@ -47,6 +47,8 @@ docstring; import each service from its defining module, not through a facade.
 | Signup and ledger models | `events/models/signups.py`; Django still loads `events.models`. |
 | Other event models | `events/models/config.py` (mixins/defaults), `discord.py` (Discord fields/validator), `event.py` (events/repeaters/teams/subscriptions), `ready_check.py` (ready checks/voice presence). |
 | Eligibility engine | `events/eligibility/`; also used by org, user and tournament code. |
+| Eligibility wire contract | `events/eligibility_contract/` (`reasons.py`, `schemas.py`): reason, fix and response types with no model imports, so the Discord bot, Celery workers and the Zod export (`just py::gen-signup-eligibility`) load it before Django apps are ready. Import from these defining modules; `events.eligibility` no longer re-exports them (only the legacy `Unmet` alias and `unmet_labels`, still sent as `unmet_labels`). `events/tests/test_eligibility_contract_imports.py` guards both. |
+| Refusal fix routing | `events/eligibility/fixes.py`; attaches next-step fixes to reasons from event settings. |
 | Tournament roster rules | `events/roster.py`; bridges signups and tournaments without importing signup services. |
 | Reopening a closed event | `events/reopen.py`; changes event state. |
 | When signups open | `events/signup_schedule.py`; event configuration. |
