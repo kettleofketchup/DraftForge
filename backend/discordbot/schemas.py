@@ -210,6 +210,7 @@ class CheckSiteAdminRequest(BaseModel):
 class ReactionSignupRequest(BaseModel):
     discord_message_id: str
     discord_user_id: str
+    attempt_id: UUID
     model_config = {"extra": "ignore"}
 
 

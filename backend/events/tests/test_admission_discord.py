@@ -1,4 +1,5 @@
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 from django.test import override_settings
 from rest_framework.test import APIClient
@@ -72,10 +73,13 @@ class DiscordButtonAdmissionTests(EventTestCase):
             success=True,
         )
 
-        success, detail = handle_reaction_signup("555000111", DISCORD_ID)
+        result = handle_reaction_signup(
+            "555000111", DISCORD_ID, attempt_id=str(uuid4())
+        )
 
-        self.assertFalse(success)
-        self.assertEqual(detail, SELF_SERVE_DISABLED_MESSAGE)
+        self.assertFalse(result.success)
+        self.assertEqual(result.action, "refused")
+        self.assertEqual(result.reasons[0].message, SELF_SERVE_DISABLED_MESSAGE)
         self.assertFalse(EventSignup.objects.filter(event=self.closed).exists())
 
 

@@ -30,13 +30,16 @@ from enum import Enum
 from typing import Any, Literal
 
 import discord
+from asgiref.sync import sync_to_async
 from discord.utils import MISSING
 from django.conf import settings
 
-from discordbot.dm_keys import signup_confirmation_key
+from discordbot.dm import DMOutcome, DMRequest, send_dm
+from discordbot.dm_keys import reaction_signup_confirmation_key, signup_confirmation_key
 from discordbot.gateway_dm import send_interaction_dm
 from discordbot.models import DMKind, DMSubject
 from discordbot.refusals import build_fix_view, build_pending_embed, build_refusal_embed
+from discordbot.schemas import ReactionResponse
 from events.constants import SignupStatus
 from events.eligibility_contract.schemas import EventPresentation
 from events.schemas import SignupActionResponse, signed_up_text
@@ -109,6 +112,25 @@ def refusal_reply(
         build_refusal_embed(payload.reasons, event),
         build_fix_view(payload.reasons, event),
     )
+
+
+def reaction_reply(result: ReactionResponse) -> tuple[SignupResult, SignupReply] | None:
+    """Private feedback for a refused or pending reaction RSVP, else nothing."""
+    if result.event_id is None or not result.reasons:
+        return None
+    payload = SignupActionResponse(
+        action=result.action,
+        event_id=result.event_id,
+        event=result.event,
+        reasons=result.reasons,
+        message=result.detail,
+        status=result.detail if result.success else None,
+    )
+    if result.action == "refused":
+        return "refused", refusal_reply(payload, event_id=result.event_id)
+    if payload.status == SignupStatus.PENDING_APPROVAL:
+        return "signed_up", signed_up_reply(payload, event_id=result.event_id)
+    return None
 
 
 class ResponseChannel(Enum):
@@ -255,3 +277,56 @@ async def respond_to_refusal(
         embed=reply.embed,
         view=reply.view,
     )
+
+
+@dataclass(frozen=True)
+class ReactionRecipient:
+    """The raw reaction's own user, message and per-event attempt token."""
+
+    discord_user_id: str
+    source_message_id: str
+    attempt_id: str
+
+
+async def respond_to_reaction_signup_user(
+    recipient: ReactionRecipient,
+    *,
+    event_id: int,
+    result: SignupResult,
+    embed: discord.Embed,
+    view: discord.ui.View | None = None,
+) -> DMOutcome:
+    """Privately DM a reaction outcome through the ledger; there is no fallback."""
+    request = DMRequest(
+        kind=DMKind.SIGNUP_CONFIRMATION,
+        idempotency_key=reaction_signup_confirmation_key(
+            attempt_id=recipient.attempt_id
+        ),
+        discord_user_id=recipient.discord_user_id,
+        subject=(DMSubject.EVENT, event_id),
+        context={
+            "result": result,
+            "source": "reaction",
+            "source_message_id": recipient.source_message_id,
+            "attempt_id": recipient.attempt_id,
+        },
+        embed=embed.to_dict(),
+        components=view.to_components() if view and view.children else None,
+        allowed_mentions={"parse": []},
+    )
+    outcome = await sync_to_async(send_dm, thread_sensitive=False)(request)
+    log.info(
+        "reaction_signup_response_sent",
+        system="discord",
+        subsystem="dm",
+        tags=["events", "reaction"],
+        tags_csv="events,reaction",
+        event_id=event_id,
+        discord_user_id=recipient.discord_user_id,
+        source_message_id=recipient.source_message_id,
+        attempt_id=recipient.attempt_id,
+        result=result,
+        dm_outcome=str(outcome.status),
+        ledger_id=outcome.ledger_id,
+    )
+    return outcome
