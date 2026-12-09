@@ -47,6 +47,7 @@ export function ConnectionMmrPushTab({
   const reason = testBlockedReason(saved, dirty);
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-push-tab">
+      <h3 className="text-base font-semibold">MMR push</h3>
       <DirectionSwitch
         form={form}
         name="mmr_push_enabled"
@@ -122,7 +123,6 @@ export function ConnectionMmrPushTab({
           <SecondaryButton
             type="button"
             size="sm"
-            className="min-h-11 sm:min-h-8"
             disabled={reason !== null || test.pending}
             onClick={() => void test.run('mmr_push')}
             data-testid="api-connection-push-test"

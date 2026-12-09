@@ -49,7 +49,7 @@ export function activeCredentials(row: ApiConnection) {
 
 export type KeyOwners = ReadonlyMap<number, ApiUserRef | null>;
 
-/** The owner of the connection's first active key, when known. */
+/** The first known owner among the connection's active keys. */
 export function keyOwner(
   row: ApiConnection,
   owners: KeyOwners | undefined,
@@ -68,7 +68,7 @@ export function lastSyncText(row: ApiConnection): string {
 export interface MakeApiConnectionColumnsOptions {
   testIdPrefix: string;
   columns?: readonly ApiConnectionColumnId[];
-  onManage?: (row: ApiConnection) => void;
+  onManage?: (row: ApiConnection, opener?: HTMLElement) => void;
   /** Legacy token id to owner, from the token list. */
   keyOwners?: KeyOwners;
 }
@@ -209,10 +209,9 @@ export function makeApiConnectionColumns({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onManage(row.original);
+                  onManage(row.original, e.currentTarget);
                 }}
                 aria-label={`Manage ${row.original.name}`}
                 data-testid={`${testIdPrefix}-manage-${row.original.id}`}

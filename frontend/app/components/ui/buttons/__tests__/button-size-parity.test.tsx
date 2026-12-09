@@ -2,61 +2,131 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { CancelButton } from '../CancelButton';
+import { ConfirmButton } from '../ConfirmButton';
 import { DestructiveButton } from '../DestructiveButton';
+import { EditButton } from '../EditButton';
+import { RemoveIconButton } from '../icons/RemoveIconButton';
+import { TrashIconButton } from '../icons/TrashIconButton';
 import { PrimaryButton } from '../PrimaryButton';
 import { SecondaryButton } from '../SecondaryButton';
+import { SubmitButton } from '../SubmitButton';
 import { WarningButton } from '../WarningButton';
 
-// DestructiveButton/WarningButton hardcoded min-h-11 (the 44px dialog-footer
-// touch target), which overrode an explicit size="sm" and left them taller than
-// the Primary/Secondary buttons beside them in compact action rows — e.g. the
-// series page header, where Delete towered over Edit and Reactivate.
+type Size = 'xs' | 'sm' | 'default' | 'lg' | 'content' | 'content-sm';
 
-function Wrapper({ children }: { children: React.ReactNode }) {
-  return <TooltipProvider>{children}</TooltipProvider>;
+const WRAPPERS = {
+  Primary: PrimaryButton,
+  Secondary: SecondaryButton,
+  SecondaryRed: (p: React.ComponentProps<typeof SecondaryButton>) => (
+    <SecondaryButton color="red" {...p} />
+  ),
+  Cancel: CancelButton,
+  Confirm: ConfirmButton,
+  ConfirmDestructive: (p: React.ComponentProps<typeof ConfirmButton>) => (
+    <ConfirmButton variant="destructive" {...p} />
+  ),
+  Submit: SubmitButton,
+  Destructive: DestructiveButton,
+  Warning: WarningButton,
+  Edit: EditButton,
+} as const;
+
+const SIZING =
+  /^(?:[a-z-]+:)*!?(?:min-|max-)?(?:h|size)-|^(?:[a-z-]+:)*!?p[ytb]?-/;
+
+function sizingClasses(name: string): string[] {
+  return screen
+    .getByRole('button', { name })
+    .className.split(/\s+/)
+    .filter((c) => SIZING.test(c))
+    .sort();
 }
 
-describe('button size parity', () => {
-  it('drops the 44px floor when size="sm" is explicit', () => {
-    render(
-      <Wrapper>
-        <DestructiveButton size="sm">Delete</DestructiveButton>
-        <WarningButton size="sm">Warn</WarningButton>
-      </Wrapper>,
-    );
-    expect(
-      screen.getByRole('button', { name: 'Delete' }).className,
-    ).not.toContain('min-h-11');
-    expect(
-      screen.getByRole('button', { name: 'Warn' }).className,
-    ).not.toContain('min-h-11');
-  });
+function renderAll(size: Size | undefined) {
+  render(
+    <TooltipProvider>
+      {Object.entries(WRAPPERS).map(([name, C]) => (
+        <C key={name} size={size}>
+          {name}
+        </C>
+      ))}
+    </TooltipProvider>,
+  );
+}
 
-  it('applies the h-8 sm height, matching Primary/Secondary siblings', () => {
-    render(
-      <Wrapper>
-        <DestructiveButton size="sm">Delete</DestructiveButton>
-        <PrimaryButton size="sm">Primary</PrimaryButton>
-        <SecondaryButton size="sm">Secondary</SecondaryButton>
-      </Wrapper>,
-    );
-    for (const name of ['Delete', 'Primary', 'Secondary']) {
-      expect(screen.getByRole('button', { name }).className).toContain('h-8');
+describe('brand button size contract', () => {
+  it.each([undefined, 'xs', 'sm', 'lg', 'content', 'content-sm'] as const)(
+    'every wrapper renders the same height classes at size=%s',
+    (size) => {
+      renderAll(size);
+      const expected = sizingClasses('Primary');
+      for (const name of Object.keys(WRAPPERS)) {
+        expect(sizingClasses(name), name).toEqual(expected);
+      }
+    },
+  );
+
+  it('gives every wrapper a 44px touch target below sm only', () => {
+    renderAll(undefined);
+    for (const name of Object.keys(WRAPPERS)) {
+      const classes = sizingClasses(name);
+      expect(classes, name).toContain('min-h-11');
+      expect(classes, name).toContain('sm:min-h-0');
     }
   });
 
-  it('keeps the 44px touch target at the default size', () => {
+  it('sizes icon wrappers through Button sizes, not class overrides', () => {
     render(
-      <Wrapper>
-        <DestructiveButton>Delete</DestructiveButton>
-        <WarningButton>Warn</WarningButton>
-      </Wrapper>,
+      <TooltipProvider>
+        <TrashIconButton tooltip="Trash default" />
+        <TrashIconButton tooltip="Trash small" size="sm" />
+        <RemoveIconButton label="Remove" />
+      </TooltipProvider>,
     );
-    expect(screen.getByRole('button', { name: 'Delete' }).className).toContain(
+    expect(sizingClasses('Trash default')).toEqual(['size-9']);
+    expect(sizingClasses('Trash small')).toEqual(['size-8']);
+    expect(sizingClasses('Remove')).toEqual(['size-5']);
+  });
+
+  it('keeps brand icon buttons square at the touch target', () => {
+    render(
+      <TooltipProvider>
+        <SecondaryButton size="icon-sm" aria-label="Small icon" />
+        <SecondaryButton size="icon" aria-label="Icon" />
+      </TooltipProvider>,
+    );
+    expect(sizingClasses('Small icon')).toEqual(['size-11', 'sm:size-8']);
+    expect(sizingClasses('Icon')).toEqual(['size-11', 'sm:size-9']);
+  });
+
+  it('grows content sizes with wrapped labels above the touch floor', () => {
+    render(
+      <TooltipProvider>
+        <SecondaryButton size="content">Content</SecondaryButton>
+        <SecondaryButton size="content-sm">Compact content</SecondaryButton>
+      </TooltipProvider>,
+    );
+    expect(sizingClasses('Content')).toEqual([
+      'h-auto',
       'min-h-11',
-    );
-    expect(screen.getByRole('button', { name: 'Warn' }).className).toContain(
+      'py-2',
+      'sm:min-h-9',
+    ]);
+    expect(sizingClasses('Compact content')).toEqual([
+      'h-auto',
       'min-h-11',
+      'py-1',
+      'sm:min-h-8',
+    ]);
+  });
+
+  it('lets a caller opt out of the touch target', () => {
+    render(
+      <TooltipProvider>
+        <PrimaryButton touch={false}>Dense</PrimaryButton>
+      </TooltipProvider>,
     );
+    expect(sizingClasses('Dense')).not.toContain('min-h-11');
   });
 });

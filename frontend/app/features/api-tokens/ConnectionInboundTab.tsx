@@ -79,6 +79,7 @@ export function ConnectionInboundTab({
 
   return (
     <div className="flex flex-col gap-6">
+      <h3 className="text-base font-semibold">Inbound access</h3>
       <FormField
         control={form.control}
         name="inbound_enabled"
@@ -237,7 +238,6 @@ export function ConnectionInboundTab({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={blocked !== null || pending}
                 onClick={onIssue}
                 data-testid="api-connection-key-issue"
@@ -249,7 +249,6 @@ export function ConnectionInboundTab({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={blocked !== null || pending}
                   onClick={onRotate}
                   data-testid="api-connection-key-rotate"
@@ -260,7 +259,6 @@ export function ConnectionInboundTab({
                   type="button"
                   size="sm"
                   color="red"
-                  className="min-h-11 sm:min-h-8"
                   disabled={pending}
                   onClick={onRevoke}
                   data-testid="api-connection-key-revoke"

@@ -9,7 +9,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from app.models import CustomUser
-from events import capacity, ready_check_core, ready_check_signals
+from events import ready_check_core, ready_check_signals
 from events.constants import (
     ActorRole,
     EventState,
@@ -17,7 +17,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import (
     Event,
     EventSignup,
@@ -48,13 +47,15 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
     ReadyCheckScope,
 )
-from events.services import (
-    cancel_signup,
+from events.signups import capacity
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import cancel_signup
+from events.signups.waitlist import demote_to_waitlist
+from events.tests.base import EventTestCase
+from events.tournament_sync import (
     create_tournament_for_event,
-    demote_to_waitlist,
     ensure_tournament_with_signups,
 )
-from events.tests.base import EventTestCase
 from tournament.models import Team
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"

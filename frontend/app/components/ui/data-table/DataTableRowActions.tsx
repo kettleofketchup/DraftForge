@@ -61,7 +61,6 @@ function InlineAction({
       color={action.destructive ? 'red' : undefined}
       disabled={disabled || action.disabled}
       data-testid={action.testId}
-      className="min-h-11 sm:min-h-8"
       onClick={(e) => {
         e.stopPropagation();
         action.onSelect();
@@ -126,11 +125,10 @@ export function DataTableRowActions({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SecondaryButton
-          size="icon"
+          size="icon-sm"
           aria-label={label}
           disabled={disabled}
           data-testid={testId}
-          className="size-11 sm:size-8"
           onClick={(e) => e.stopPropagation()}
         >
           <EllipsisVertical className="size-4" aria-hidden />

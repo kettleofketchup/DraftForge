@@ -7,7 +7,8 @@ from django.utils import timezone as tz
 from structlog.testing import capture_logs
 
 from events.constants import ActorRole, EventState, SignupAction, SignupMeans
-from events.ledger import (
+from events.models import Event, EventRepeater, SignupLedgerEntry
+from events.signups.ledger import (
     LEDGER_STATE_DELETED,
     LEDGER_STATE_MOVED,
     LedgerEvent,
@@ -16,7 +17,6 @@ from events.ledger import (
     parse_snapshot_time,
     resolve_ledger_events,
 )
-from events.models import Event, EventRepeater, SignupLedgerEntry
 from events.tests.base import EventTestCase
 from org.models import Organization
 
@@ -341,7 +341,7 @@ class ResolveLedgerEventsTest(EventTestCase):
             deleted.add(self._delete(event))
         live = {self._event_at(T0).pk, self._event_at(T0).pk, self._event_at(T0).pk}
 
-        with patch("events.ledger.RESOLVE_CHUNK_SIZE", 2):
+        with patch("events.signups.ledger.RESOLVE_CHUNK_SIZE", 2):
             result = resolve_ledger_events(self.org.pk)
 
         self.assertEqual(set(result), deleted | live)

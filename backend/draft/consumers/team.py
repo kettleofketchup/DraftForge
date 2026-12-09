@@ -8,7 +8,7 @@ from asgiref.sync import sync_to_async
 from django.utils import timezone
 
 from app.cache_utils import invalidate_obj
-from app.consumer_db import consumer_db
+from common.consumer_db import consumer_db
 from draft.consumers.base import BaseDraftConsumer
 from draft.models import Draft, DraftEvent
 from draft.serializers.team import DraftEventSerializer

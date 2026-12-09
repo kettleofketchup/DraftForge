@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
-from events.services import (
+from events.signups.lifecycle import (
     approve_signup,
     cancel_signup,
     process_rsvp,
@@ -90,7 +90,7 @@ class StaffAddSignupTest(TestCase):
             process_rsvp(event, self.user, actor=SYSTEM)
         self.assertFalse(EventSignup.objects.filter(user=self.user).exists())
 
-    @patch("events.services.invalidate_after_commit")
+    @patch("events.signups.lifecycle.invalidate_after_commit")
     def test_staff_add_invalidates_cache(self, mock_invalidate):
         event = self._make_event(EventState.ROLL_CALL)
         staff_add_signup(event, self.user, actor=SYSTEM)
@@ -129,7 +129,10 @@ class StaffAddSignupTest(TestCase):
             OrgUser.objects.filter(user=self.user, organization=self.org).exists()
         )
         with (
-            patch("events.services._create_signup", side_effect=ValueError("boom")),
+            patch(
+                "events.signups.lifecycle._create_signup",
+                side_effect=ValueError("boom"),
+            ),
             self.assertRaises(ValueError),
         ):
             staff_add_signup(event, self.user, actor=SYSTEM)
@@ -163,7 +166,7 @@ class StaffAddSignupTest(TestCase):
         signup = staff_add_signup(event, self.user, actor=SYSTEM)
         assert signup.status == SignupStatus.CONFIRMED
 
-    @patch("events.services.invalidate_after_commit")
+    @patch("events.signups.lifecycle.invalidate_after_commit")
     def test_process_rsvp_still_invalidates_cache(self, mock_invalidate):
         """Regression guard: extracting _create_signup must not drop the public-path invalidation."""
         event = self._make_event(EventState.SIGNUPS_OPEN)
@@ -171,7 +174,7 @@ class StaffAddSignupTest(TestCase):
         mock_invalidate.assert_called_with(event)
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class PendingEligibilityReasonsTests(EventTestCase):
     def test_pending_signup_stores_reasons_and_approve_clears(
         self, _notify: object
@@ -214,7 +217,7 @@ class PendingEligibilityReasonsTests(EventTestCase):
         self.assertEqual(signup.eligibility_reasons, [])
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class RecheckSignupEndpointTests(EventTestCase):
     def test_staff_recheck_refreshes_reasons(self, _notify: object) -> None:
         ev = self.make_event(require_steam_id=True)

@@ -16,15 +16,27 @@ type SignupOverrideContext = {
   id: number;
   name?: string;
   reason?: string;
+  recipientUserId?: number;
+};
+
+const FAILURE = {
+  void: 'Failed to void withdrawal',
+  transfer: 'Failed to transfer place',
 };
 
 function subjectFor(ctx: SignupOverrideContext): string | undefined {
-  return ctx.name ? `voiding ${ctx.name}'s withdrawal` : undefined;
+  if (!ctx.name) return undefined;
+  return ctx.recipientUserId === undefined
+    ? `voiding ${ctx.name}'s withdrawal`
+    : `transferring ${ctx.name}'s place`;
 }
 
-/** Void withdrawal with the capacity override retry; Restore never overrides. */
+type Send = (reason?: string) => Promise<void>;
+
+/** Void withdrawal and staff spot transfer, each with the override retry; Restore never overrides. */
 export interface SignupOverride {
-  fire: (id: number, name?: string) => (reason?: string) => Promise<void>;
+  fire: (id: number, name?: string) => Send;
+  fireTransfer: (id: number, name: string, recipientUserId: number) => Send;
   dialogProps: OverrideDialogBinding & {
     defaultReason: string;
     subject?: string;
@@ -35,35 +47,44 @@ export function useSignupOverride(
   signupActions: ReturnType<typeof useSignupActionMutations>,
 ): SignupOverride {
   const voidWithdrawal = signupActions.voidWithdrawal.mutateAsync;
+  const transfer = signupActions.transfer.mutateAsync;
 
   const action = useCallback(
-    (ack: OverrideAcknowledgement, ctx: SignupOverrideContext) => {
+    (
+      ack: OverrideAcknowledgement,
+      ctx: SignupOverrideContext,
+    ): Promise<unknown> => {
       const reason = ack.reason ?? ctx.reason;
-      return voidWithdrawal({
+      const vars = {
         id: ctx.id,
         ...(reason ? { reason } : {}),
         ...(ack.acknowledged_codes.length
           ? { acknowledged_codes: ack.acknowledged_codes }
           : {}),
-      });
+      };
+      return ctx.recipientUserId === undefined
+        ? voidWithdrawal(vars)
+        : transfer({ ...vars, recipient_user_id: ctx.recipientUserId });
     },
-    [voidWithdrawal],
+    [voidWithdrawal, transfer],
   );
 
   const { run, dialogProps, context } = useOverrideRetry(action, {
     rethrow: true,
     onError: (error, ctx) => {
+      const kind = ctx.recipientUserId === undefined ? 'void' : 'transfer';
       log.warn('Signup override retry failed', {
+        kind,
         signupId: ctx.id,
         error: extractApiError(error),
       });
-      toast.error(extractApiError(error) ?? 'Failed to void withdrawal');
+      toast.error(extractApiError(error) ?? FAILURE[kind]);
     },
   });
 
   const fire = useCallback(
-    (id: number, name?: string) =>
-      async (reason?: string): Promise<void> => {
+    (id: number, name?: string): Send =>
+      async (reason) => {
         await run({
           id,
           ...(name ? { name } : {}),
@@ -73,8 +94,22 @@ export function useSignupOverride(
     [run],
   );
 
+  const fireTransfer = useCallback(
+    (id: number, name: string, recipientUserId: number): Send =>
+      async (reason) => {
+        await run({
+          id,
+          recipientUserId,
+          ...(name ? { name } : {}),
+          ...(reason ? { reason } : {}),
+        });
+      },
+    [run],
+  );
+
   return {
     fire,
+    fireTransfer,
     dialogProps: {
       ...dialogProps,
       defaultReason: context?.reason ?? '',

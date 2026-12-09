@@ -32,6 +32,7 @@ from tests.data.leagues import SHUFFLE_TIE_LEAGUE
 from tests.data.organizations import SHUFFLE_TIE_ORG
 from tests.data.tournaments import SHUFFLE_TIE_TOURNAMENT
 from tests.data.users import ADMIN_USER, SHUFFLE_TIE_CAPTAINS, SHUFFLE_TIE_PLAYERS
+from tests.helpers.dates import aware_midnight
 from tournament.models import Team, Tournament
 from user.models import PositionsModel
 
@@ -43,7 +44,7 @@ from .utils import (
 )
 
 
-def populate_shuffle_tie_data(force=False):
+def populate_shuffle_tie_data(force: bool = False) -> Tournament:
     """
     Create the full shuffle tie resolution test infrastructure.
 
@@ -151,7 +152,7 @@ def populate_shuffle_tie_data(force=False):
 
     tournament = Tournament.objects.create(
         name=tournament_name,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,

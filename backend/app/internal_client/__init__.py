@@ -5,7 +5,7 @@ Django/Daphne is the sole DB reader/writer.
 
 Config:
     INTERNAL_API_URL: defaults to http://backend:8000/api/internal (Docker).
-                      Set to https://dota.kettle.sh/api/internal for remote.
+                      Set to https://df.events/api/internal for remote.
     INTERNAL_SERVICE_TOKEN: shared secret for X-Internal-Token header.
     Both live on ``transport`` (override ``transport.INTERNAL_API_URL``, not a
     package attribute).

@@ -8,7 +8,9 @@ from datetime import date
 
 from app.models import CustomUser
 from draft.models import Draft, TeamDraftState
+from draft.services.team_history import commit_draft_pick
 from league.models import League
+from tests.helpers.dates import aware_midnight
 from tests.populate.constants import DTX_STEAM_LEAGUE_ID
 from tournament.models import Team, Tournament
 
@@ -57,7 +59,7 @@ def populate_team_management_tournament(
 
     tournament = Tournament.objects.create(
         name=name,
-        date_played=date.today(),
+        date_played=aware_midnight(date.today()),
         state="in_progress",
         tournament_type="double_elimination",
         league=league,
@@ -66,20 +68,25 @@ def populate_team_management_tournament(
     tournament.users.add(
         *alpha, *bravo, bravo_standin, *ghost_roster, ghost, *delta, search_target
     )
+    # The takeover copy starts captain-only and drafts the rest of each roster.
+    drafted = name == CAPTAIN_TAKEOVER_TOURNAMENT_NAME
+
+    def roster(players: list[CustomUser]) -> list[CustomUser]:
+        return players[:1] if drafted else players
 
     alpha_team = Team.objects.create(
         tournament=tournament,
         name="TM Alpha",
         captain=alpha[0],
-        deputy_captain=alpha[1],
+        deputy_captain=None if drafted else alpha[1],
         draft_order=1,
     )
-    alpha_team.members.set(alpha)
+    alpha_team.members.set(roster(alpha))
 
     bravo_team = Team.objects.create(
         tournament=tournament, name="TM Bravo", captain=bravo[0], draft_order=2
     )
-    bravo_team.members.set(bravo)
+    bravo_team.members.set(roster(bravo))
     bravo_team.dropin_members.add(bravo_standin)
 
     ghost_team = Team.objects.create(
@@ -88,9 +95,7 @@ def populate_team_management_tournament(
         captain=ghost_roster[0],
         draft_order=3,
     )
-    ghost_team.members.set(ghost_roster)
-    ghost_team.captain = ghost
-    ghost_team.save(update_fields=["captain"])
+    ghost_team.members.set(roster(ghost_roster))
 
     delta_team = Team.objects.create(
         tournament=tournament,
@@ -99,32 +104,41 @@ def populate_team_management_tournament(
         draft_order=4,
         placement=TEAM_MANAGEMENT_DELTA_PLACEMENT,
     )
-    delta_team.members.set(delta)
+    delta_team.members.set(roster(delta))
 
-    if name == CAPTAIN_TAKEOVER_TOURNAMENT_NAME:
-        _complete_team_draft(tournament)
+    if drafted:
+        _complete_team_draft(
+            tournament,
+            {
+                alpha_team.pk: alpha[1:],
+                bravo_team.pk: bravo[1:],
+                ghost_team.pk: ghost_roster[1:],
+                delta_team.pk: delta[1:],
+            },
+        )
+        alpha_team.deputy_captain = alpha[1]
+        alpha_team.save(update_fields=["deputy_captain"])
+
+    ghost_team.captain = ghost
+    ghost_team.save(update_fields=["captain"])
 
     return Tournament.objects.get(pk=tournament.pk)
 
 
-def _complete_team_draft(tournament: Tournament) -> None:
+def _complete_team_draft(
+    tournament: Tournament, pool: dict[int, list[CustomUser]]
+) -> None:
     draft, _ = Draft.objects.get_or_create(
         tournament=tournament, defaults={"draft_style": "snake"}
     )
     draft.build_rounds()
-    pool: dict[int, list[CustomUser]] = {}
-    for draft_round in (
+    for round_id, team_id in (
         draft.draft_rounds.nocache()
-        .select_related("drafting_team")
         .order_by("pick_number")
+        .values_list("pk", "drafting_team_id")
     ):
-        team = draft_round.drafting_team
-        if team.pk not in pool:
-            pool[team.pk] = list(
-                team.members.exclude(pk=team.captain_id).order_by("username")
-            )
-        draft_round.choice = pool[team.pk].pop(0)
-        draft_round.save()
+        commit_draft_pick(round_id, pool[team_id].pop(0).pk)
+    draft = Draft.objects.nocache().get(pk=draft.pk)
     draft.state = TeamDraftState.COMPLETED
     draft.save(update_fields=["state"])
 

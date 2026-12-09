@@ -16,7 +16,9 @@ from django.utils import timezone
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from app.models import CustomUser
-from draft.models import Draft, DraftOptions, DraftRound, TeamDraftState
+from draft.models import Draft, DraftOptions, TeamDraftState
+from draft.services.team_history import follow_team_round_captain
+from tests.helpers.dates import aware_midnight
 from tests.helpers.steam_match import generate_steam_match, reset_match_id_tracker
 from tournament.models import Game, Team, Tournament
 
@@ -115,7 +117,7 @@ class TestTournamentConfig(BaseModel):
             raise ValueError("draft_state='pending' requires timer_enabled=True")
         return self
 
-    def create(self):
+    def create(self) -> Tournament:
         """
         Create the tournament with all configured settings.
 
@@ -125,7 +127,7 @@ class TestTournamentConfig(BaseModel):
 
         self._tournament = Tournament.objects.create(
             name=self.name,
-            date_played=date.today(),
+            date_played=aware_midnight(date.today()),
             state=self.tournament_state,
             tournament_type=self.tournament_type,
         )
@@ -390,9 +392,7 @@ class TestTournamentConfig(BaseModel):
             # Also update any DraftRounds that had the old captain
             # This ensures the test user is recognized as having an active turn
             if hasattr(self._tournament, "draft") and self._tournament.draft:
-                DraftRound.objects.filter(
-                    draft=self._tournament.draft, captain=old_captain
-                ).update(captain=test_user)
+                follow_team_round_captain(first_team.pk, old_captain.pk, test_user.pk)
 
 
 # Pre-defined test scenarios

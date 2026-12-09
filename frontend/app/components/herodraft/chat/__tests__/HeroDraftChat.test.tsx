@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  renderSupported as render,
+  TEST_DISPATCH_TOKEN,
+} from '../../__tests__/supportedDraft';
 
 class ResizeObserverStub {
   observe() {}
@@ -87,7 +91,7 @@ describe('HeroDraftChat composer', () => {
       'ALL',
     );
     fireEvent.submit(input().closest('form')!);
-    expect(sendChat).toHaveBeenCalledWith('/all hi');
+    expect(sendChat).toHaveBeenCalledWith('/all hi', TEST_DISPATCH_TOKEN);
     expect(input()).toHaveValue('');
   });
 

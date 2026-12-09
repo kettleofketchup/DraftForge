@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios';
 import { z } from 'zod';
 
-// backend/events/overrides.py (rendered by app/exception_handler.py)
+// backend/events/signups/overrides.py (rendered by app/exception_handler.py)
 export const OverrideViolationSchema = z.object({
   code: z.string(),
   rule: z.string(),

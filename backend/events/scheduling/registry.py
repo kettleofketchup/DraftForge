@@ -13,7 +13,7 @@ silently breaks if the callable is referenced before it's been
 `current_app.send_task(reminder.task_name, args=[event_id])`.
 
 Why no reminder_field_union helper:
-DISCORD_CONFIG_FIELDS in events/services.py:536 is auto-built from
+DISCORD_CONFIG_FIELDS in events/repeater.py is auto-built from
 DiscordEventConfigMixin._meta.get_fields() and catches every reminder field
 defined on the mixin. The CI guardrail RegistryMixinCoverageTest enforces
 that registry fields stay on the mixin — so the existing sync_future_events

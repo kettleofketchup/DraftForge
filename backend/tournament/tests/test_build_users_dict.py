@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from app.models import CustomUser, GameType
 from events.models import Event
-from events.services import create_tournament_for_event
+from events.tournament_sync import create_tournament_for_event
 from league.models import League, LeagueUser
 from org.mmr import set_org_mmr
 from org.models import Organization, OrgUser

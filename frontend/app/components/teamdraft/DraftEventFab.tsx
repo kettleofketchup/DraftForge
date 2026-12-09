@@ -44,6 +44,7 @@ export const DraftEventFab = memo(function DraftEventFab({
         data-testid="draft-event-fab"
         variant="default"
         size="icon"
+        // eslint-disable-next-line draftforge/no-button-size-override -- floating action button uses a dedicated 56px circular target
         className={cn(
           'fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-50',
           hasNewEvent && 'animate-pulse',

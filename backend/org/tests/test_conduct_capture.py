@@ -9,9 +9,9 @@ from app.models import CustomUser
 from discordbot.models import DiscordMessageLog
 from events.constants import ActorRole, EventState, SignupMeans, SignupStatus
 from events.discord import handle_decline_button, handle_reaction_cancel
-from events.ledger import SignupActor
 from events.models import Event, EventSignup
-from events.services import cancel_signup, create_tentative_signup
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import cancel_signup, create_tentative_signup
 from org.conduct.capture import capture_late_cancel
 from org.conduct.constants import Outcome, OutcomeSource
 from org.models import OrgUser

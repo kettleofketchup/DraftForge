@@ -198,7 +198,6 @@ export function makeOpsNoticeColumns({
             row.original.category === 'urgent' ? (
               <SecondaryButton
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 data-testid={`${testIdPrefix}-resolve-${row.original.id}`}
                 disabled={resolving}
                 onClick={(e) => {

@@ -5,8 +5,8 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from events.capacity import lock_event
 from events.models import Event
+from events.signups.capacity import lock_event
 from org.conduct.constants import AUTOMATIC_SOURCES
 from org.models import OrgLog
 from org.models_conduct import AttendanceOutcome

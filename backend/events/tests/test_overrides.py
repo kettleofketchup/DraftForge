@@ -16,7 +16,6 @@ from rest_framework.views import APIView
 
 from app.exception_handler import exception_handler
 from app.models import CustomUser
-from events import ledger, overrides
 from events.constants import (
     ActorRole,
     SignupAction,
@@ -24,8 +23,9 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.ledger import SignupActor, require_staff_reason
-from events.overrides import (
+from events.signups import ledger, overrides
+from events.signups.ledger import SignupActor, require_staff_reason
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     STAFF_REASON_REQUIRED_CODE,
     OverrideReasonRequired,
@@ -549,7 +549,7 @@ class ModuleImportTest(SimpleTestCase):
         code = (
             "import sys\n"
             "sys.path.insert(0, sys.argv[1])\n"
-            "import events.overrides\n"
+            "import events.signups.overrides\n"
             "apps = {'app', 'events', 'org', 'league', 'tournament'}\n"
             "print(sorted(m for m in sys.modules\n"
             "    if m.split('.')[0] in apps and '.models' in m))"

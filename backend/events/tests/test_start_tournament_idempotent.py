@@ -1,4 +1,4 @@
-"""Tests for events.services.ensure_tournament_with_signups (#200)."""
+"""Tests for events.tournament_sync.ensure_tournament_with_signups (#200)."""
 
 from unittest.mock import patch
 
@@ -9,7 +9,7 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from events.constants import EventState
 from events.models import Event, EventSignup
-from events.services import (
+from events.tournament_sync import (
     create_tournament_for_event,
     ensure_tournament_with_signups,
     restart_event_tournament,
@@ -68,7 +68,7 @@ class EnsureTournamentWithSignupsTest(TestCase):
         self.assertEqual(self.event.tournament.users.count(), 2)
 
     def test_works_when_tournament_already_exists(self):
-        from events.services import create_tournament_for_event
+        from events.tournament_sync import create_tournament_for_event
 
         create_tournament_for_event(self.event)
         self.event.refresh_from_db()
@@ -99,7 +99,7 @@ class EnsureTournamentWithSignupsTest(TestCase):
 
         self._make_signup(self.users[0], "approved")
         self._make_signup(self.users[1], "confirmed")
-        with patch("events.services.invalidate_after_commit") as mock_inv:
+        with patch("events.tournament_sync.invalidate_after_commit") as mock_inv:
             ensure_tournament_with_signups(self.event)
 
         self.event.refresh_from_db()
@@ -197,7 +197,7 @@ class EnsureTournamentRollCallRosterTest(TestCase):
         event.refresh_from_db()
         self._signups(event)
         event.tournament.users.add(self.users[3])
-        with patch("events.services.invalidate_after_commit") as mock_inv:
+        with patch("events.tournament_sync.invalidate_after_commit") as mock_inv:
             ensure_tournament_with_signups(event)
         args = mock_inv.call_args_list[-1].args
         self.assertEqual(args[0], event.tournament)

@@ -915,7 +915,7 @@ class OrgSettingsInertTest(SimpleTestCase):
     # Override contract and its callers; codes outside ALL_CODES ignore the policy.
     CONTRACT: frozenset[str] = frozenset(
         {
-            "events/overrides.py",
+            "events/signups/overrides.py",
             "events/tests/test_overrides.py",
             "tournament/services/team_management.py",
             "tournament/tests/test_team_management.py",
@@ -925,7 +925,7 @@ class OrgSettingsInertTest(SimpleTestCase):
     # The retention purge reads each org's signup_record_retention_days.
     RETENTION: frozenset[str] = frozenset(
         {
-            "events/ledger.py",
+            "events/signups/ledger.py",
             "events/tests/test_purge_expired_signup_records.py",
             "events/tests/test_signup_records_purge_task.py",
         }

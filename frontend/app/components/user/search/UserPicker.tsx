@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { brandDialogPanel } from '~/components/ui/buttons/styles';
 import {
   Command,
   CommandGroup,
@@ -13,6 +14,12 @@ import { USER_SEARCH_MIN_LENGTH, type SearchableUser } from '~/lib/userSearch';
 import { cn } from '~/lib/utils';
 
 import { UserSearchOption } from './UserSearchOption';
+
+// Matches BrandSelectItem's focus highlight instead of the shadcn cyan accent.
+const pickerItem = cn(
+  'min-h-11 sm:min-h-9 cursor-pointer',
+  'data-[selected=true]:bg-transparent data-[selected=true]:bg-gradient-to-r data-[selected=true]:from-selection/30 data-[selected=true]:to-accent/25 data-[selected=true]:text-foreground',
+);
 
 export interface UserPickerGroup<T> {
   heading?: string;
@@ -131,7 +138,7 @@ export function UserPicker<T extends SearchableUser>({
                     disabled={isDisabled?.(user)}
                     onSelect={() => onSelect(user)}
                     data-testid={testIds.option?.(user)}
-                    className="min-h-11 sm:min-h-9"
+                    className={pickerItem}
                   >
                     <UserSearchOption user={user} badge={renderBadge?.(user)} />
                   </CommandItem>
@@ -153,7 +160,10 @@ export function UserPicker<T extends SearchableUser>({
   }
 
   return (
-    <Command shouldFilter={false} className={className}>
+    <Command
+      shouldFilter={false}
+      className={cn(brandDialogPanel, 'rounded-md', className)}
+    >
       <CommandInput
         value={query}
         onValueChange={onQueryChange}

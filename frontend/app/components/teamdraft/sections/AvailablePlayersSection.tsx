@@ -11,6 +11,8 @@ import { ScrollArea } from '~/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserStrip } from '~/components/user/UserStrip';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import { RecordedAvailablePool } from '~/features/draft-history/RecordedAvailablePool';
 import {
   type LeagueStatsFilter,
   matchesLeagueFilter,
@@ -167,6 +169,16 @@ const AvailablePlayerStrip = memo(
 AvailablePlayerStrip.displayName = 'AvailablePlayerStrip';
 
 export const AvailablePlayersSection = memo(() => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned')
+    return <RecordedAvailablePool context={context} />;
+  if (context.mode !== 'live') return null;
+  return <LiveAvailablePlayersSection />;
+});
+
+AvailablePlayersSection.displayName = 'AvailablePlayersSection';
+
+const LiveAvailablePlayersSection = memo(() => {
   const usersRemaining = useUserStore(selectUsersRemaining);
   const draftStyle = useUserStore(selectDraftStyle);
   const teams = useUserStore(selectTeams);
@@ -424,11 +436,10 @@ export const AvailablePlayersSection = memo(() => {
               {(Object.keys(POSITION_LABELS) as PositionFilter[]).map((pos) => (
                 <Button
                   key={pos}
-                  size="sm"
+                  size="xs"
                   variant={positionFilter === pos ? 'default' : 'outline'}
                   onClick={() => setPositionFilter(pos)}
                   className={cn(
-                    'text-xs px-2 py-0.5 h-6',
                     positionFilter === pos &&
                       `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
                   )}
@@ -445,11 +456,10 @@ export const AvailablePlayersSection = memo(() => {
                 (filter) => (
                   <Button
                     key={filter}
-                    size="sm"
+                    size="xs"
                     variant={pickOrderFilter === filter ? 'default' : 'outline'}
                     onClick={() => setPickOrderFilter(filter)}
                     className={cn(
-                      'text-xs px-2 py-0.5 h-6',
                       pickOrderFilter === filter &&
                         `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
                     )}
@@ -468,13 +478,12 @@ export const AvailablePlayersSection = memo(() => {
                 (filter) => (
                   <Button
                     key={filter}
-                    size="sm"
+                    size="xs"
                     variant={
                       leagueStatsFilter === filter ? 'default' : 'outline'
                     }
                     onClick={() => setLeagueStatsFilter(filter)}
                     className={cn(
-                      'text-xs px-2 py-0.5 h-6',
                       leagueStatsFilter === filter &&
                         `${brandGradient} ${brandGlowLift} [text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]`,
                     )}
@@ -598,4 +607,4 @@ export const AvailablePlayersSection = memo(() => {
   );
 });
 
-AvailablePlayersSection.displayName = 'AvailablePlayersSection';
+LiveAvailablePlayersSection.displayName = 'LiveAvailablePlayersSection';

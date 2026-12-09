@@ -1,6 +1,6 @@
 import { InfoDialog } from '~/components/ui/dialogs';
-import { DisplayName } from '~/components/user/avatar';
-import { getHeroIcon, getHeroName } from '~/lib/dota/heroes';
+import { draftTeamLabel } from './pinnedTeam';
+import { useHeroDraftPresentation } from './presentation';
 import type { DraftTeam, HeroDraftRound } from './types';
 
 interface HeroDraftHistoryModalProps {
@@ -23,15 +23,10 @@ export function HeroDraftHistoryModal({
   rounds,
   draftTeams,
 }: HeroDraftHistoryModalProps) {
-  // Get team name by draft_team id
-  const getTeamName = (draftTeamId: number): string => {
-    const team = draftTeams.find((t) => t.id === draftTeamId);
-    return team?.captain
-      ? DisplayName(team.captain)
-      : team?.team_name || 'Unknown';
-  };
+  const { catalog } = useHeroDraftPresentation();
+  const getTeamName = (draftTeamId: number): string =>
+    draftTeamLabel(draftTeams.find((t) => t.id === draftTeamId)) || 'Unknown';
 
-  // Sort rounds by round_number (completed first, then active, then planned)
   const sortedRounds = [...rounds].sort(
     (a, b) => a.round_number - b.round_number,
   );
@@ -50,8 +45,11 @@ export function HeroDraftHistoryModal({
         <div className="space-y-2">
           {sortedRounds.map((round) => {
             const heroId = round.hero_id;
-            const heroIcon = heroId ? getHeroIcon(heroId) : null;
-            const heroName = heroId ? getHeroName(heroId) : '—';
+            const hero = heroId ? catalog.getHero(heroId) : undefined;
+            const heroIcon = heroId
+              ? (hero?.iconUrl ?? '/placeholder-hero.png')
+              : null;
+            const heroName = heroId ? (hero?.name ?? 'Unknown Hero') : '—';
             const isCompleted = round.state === 'completed';
             const isActive = round.state === 'active';
 

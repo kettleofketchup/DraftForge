@@ -7,10 +7,10 @@ from rest_framework.test import APIClient, APIRequestFactory
 
 from app.models import CustomUser
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
-from events.ledger import SignupActor
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.serializers import EventSignupSerializer
-from events.services import staff_add_signup
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import staff_add_signup
+from events.signups.serializers import EventSignupSerializer
 from events.tests.base import EventTestCase
 from org.models import OrgLog
 from tests.test_auth import bulk_rsvp_for_event
@@ -37,7 +37,7 @@ SIGNUP_URL_NAMES: dict[str, str] = {
 }
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class SignupLedgerWebTests(EventTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -205,7 +205,7 @@ class SignupLedgerWebTests(EventTestCase):
         self.client.force_authenticate(self.admin)
         url = reverse("event-signup-approve", args=[signup.pk])
         with (
-            patch("events.views.OrgLog.objects.create", side_effect=RuntimeError),
+            patch("org.mmr_official.OrgLog.objects.create", side_effect=RuntimeError),
             self.assertRaises(RuntimeError),
         ):
             self.client.post(url, {"mmr": 4200}, format="json")
@@ -221,7 +221,8 @@ class SignupLedgerWebTests(EventTestCase):
         self.client.force_authenticate(self.admin)
         url = reverse("event-signup-approve", args=[signup.pk])
         with patch(
-            "events.services._record_leaf", side_effect=ValueError("ledger refused")
+            "events.signups.lifecycle._record_leaf",
+            side_effect=ValueError("ledger refused"),
         ):
             response = self.client.post(url, {"mmr": 4200}, format="json")
         self.assertEqual(response.status_code, 400, response.content)
@@ -282,7 +283,7 @@ class SignupLedgerWebTests(EventTestCase):
 
 
 @override_settings(DEBUG=True, TEST=True, RELEASE=False, NODE_ENV="test")
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class BulkRsvpLedgerTests(EventTestCase):
     def test_bulk_rsvp_records_system_entries(self, _notify: Any) -> None:
         event = self.make_event()

@@ -30,14 +30,15 @@ from common.utils import isTestEnvironment
 from discordbot.models import DiscordEvent, DiscordEventLog
 from draft.models import Draft
 from events.constants import EventState
-from events.ledger import SignupActor
 from events.models import (
     Event,
     EventRepeater,
     EventSignup,
     RepeaterSubscription,
 )
-from events.services import generate_events_for_repeater, process_rsvp
+from events.repeater import generate_events_for_repeater
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import process_rsvp
 from events.tasks import sync_discord_events
 from league.models import League, LeagueUser
 from org.mmr import game_mmrs_prefetch, get_org_mmr, get_org_mmrs
@@ -93,6 +94,11 @@ from tests.populate.bracket import (
     populate_placement_reopen_conflict_tournament,
 )
 from tests.populate.shuffle_tie import populate_shuffle_tie_data
+from tests.populate.team_history import (
+    TEAM_HISTORY_KEY,
+    TEAM_HISTORY_TOURNAMENT_NAME,
+    populate_team_history_data,
+)
 from tests.populate.utils import (
     delete_event_signups,
     delete_events,
@@ -122,6 +128,7 @@ RESET_FUNCTIONS: dict[str, Callable[..., Tournament]] = {
     "captain_removal": populate_captain_removal_tournament,
     "knocked_out_roster": populate_knocked_out_roster_tournament,
     "placement_reopen_conflict": populate_placement_reopen_conflict_tournament,
+    TEAM_HISTORY_KEY: populate_team_history_data,
 }
 
 RESET_TOURNAMENT_NAMES: dict[str, str] = {
@@ -134,6 +141,7 @@ RESET_TOURNAMENT_NAMES: dict[str, str] = {
     "captain_removal": CAPTAIN_REMOVAL_TOURNAMENT_NAME,
     "knocked_out_roster": KNOCKED_OUT_ROSTER_TOURNAMENT_NAME,
     "placement_reopen_conflict": PLACEMENT_REOPEN_CONFLICT_TOURNAMENT.name,
+    TEAM_HISTORY_KEY: TEAM_HISTORY_TOURNAMENT_NAME,
 }
 
 

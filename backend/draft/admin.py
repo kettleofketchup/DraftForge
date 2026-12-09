@@ -1,7 +1,14 @@
 from django.contrib import admin
+from django.db.models import Model
 from django.http import HttpRequest
 
-from draft.models import HeroDraft, HeroDraftChatMessage, HeroDraftEvent
+from draft.models import (
+    DraftCheckpoint,
+    DraftHistoryRun,
+    HeroDraft,
+    HeroDraftChatMessage,
+    HeroDraftEvent,
+)
 
 
 class HeroDraftEventInline(admin.TabularInline):
@@ -74,6 +81,33 @@ class HeroDraftChatMessageAdmin(admin.ModelAdmin):
         return False
 
 
+class ReadOnlyHistoryAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: Model | None = None
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Model | None = None
+    ) -> bool:
+        return False
+
+
+class DraftHistoryRunAdmin(ReadOnlyHistoryAdmin):
+    list_display = ("id", "draft_identity_id", "tournament_id", "origin", "recorded_at")
+    list_filter = ("origin",)
+
+
+class DraftCheckpointAdmin(ReadOnlyHistoryAdmin):
+    list_display = ("id", "run", "sequence", "kind", "round_id", "recorded_at")
+    list_filter = ("kind",)
+
+
+admin.site.register(DraftHistoryRun, DraftHistoryRunAdmin)
+admin.site.register(DraftCheckpoint, DraftCheckpointAdmin)
 admin.site.register(HeroDraft, HeroDraftAdmin)
 admin.site.register(HeroDraftEvent, HeroDraftEventAdmin)
 admin.site.register(HeroDraftChatMessage, HeroDraftChatMessageAdmin)

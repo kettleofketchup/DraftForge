@@ -28,6 +28,8 @@ TEAM_SLIM_KEYS = [
 ]
 DRAFT_OPTIONS_KEYS = [
     "grace_time_ms",
+    "hero_draft_config",
+    "hero_draft_config_status",
     "hero_grace_time_ms",
     "hero_reserve_time_ms",
     "hero_timer_enabled",
@@ -72,6 +74,8 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
         "dire_team",
         "gameid",
         "herodraft_id",
+        "lineup",
+        "live_team_ids",
         "pk",
         "radiant_team",
         "round",
@@ -93,6 +97,7 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
         "draft_options",
         "draft_rounds",
         "draft_style",
+        "history",
         "is_manual_pause",
         "latest_round",
         "paused_at",
@@ -105,8 +110,10 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
     "draft.draft_rounds": [
         "captain",
         "choice",
+        "committed_checkpoint_id",
         "completed_at",
         "grace_time_ms",
+        "history_availability",
         "pick_duration_ms",
         "pick_number",
         "pick_phase",

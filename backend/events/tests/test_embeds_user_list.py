@@ -16,7 +16,7 @@ from events.discord.embeds import (
 )
 from events.models import EventSignup
 from events.schemas import EventSignupSchema
-from events.services import process_rsvp
+from events.signups.lifecycle import process_rsvp
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 

@@ -12,7 +12,7 @@ from events.models import (
     SignupLedgerEntry,
     SignupStatus,
 )
-from events.services import decline_signup
+from events.signups.lifecycle import decline_signup
 from events.tests.actors import SYSTEM
 from org.models import Organization
 

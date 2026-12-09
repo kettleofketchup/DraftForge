@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.http import HttpRequest
 
-from tournament.models import TeamLog, TeamState
+from tournament.models import GameLineupRevision, TeamLog, TeamState
 
 
 class TeamLogAdmin(admin.ModelAdmin):
@@ -47,6 +47,25 @@ class TeamStateAdmin(admin.ModelAdmin):
 
     def has_delete_permission(
         self, request: HttpRequest, obj: TeamState | None = None
+    ) -> bool:
+        return False
+
+
+@admin.register(GameLineupRevision)
+class GameLineupRevisionAdmin(admin.ModelAdmin):
+    list_display = ("id", "game_identity_id", "version", "kind", "recorded_at")
+    list_filter = ("kind",)
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: GameLineupRevision | None = None
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: GameLineupRevision | None = None
     ) -> bool:
         return False
 

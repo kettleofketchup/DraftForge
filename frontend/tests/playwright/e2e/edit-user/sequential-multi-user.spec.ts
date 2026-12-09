@@ -53,11 +53,12 @@ test.describe.serial('Sequential multi-user edits (@cicd)', () => {
   }) => {
     await visitAndWaitForHydration(page, `/organizations/${orgPk}`);
     await page.locator('[data-testid="org-tab-users"]').click();
+    const memberSearch = page.getByTestId('org-member-search');
 
     const cardA = page.locator(`[data-testid="usercard-${USER_A_USERNAME}"]`);
     const cardB = page.locator(`[data-testid="usercard-${USER_B_USERNAME}"]`);
+    await memberSearch.fill(USER_A_USERNAME);
     await expect(cardA).toBeVisible({ timeout: 10000 });
-    await expect(cardB).toBeVisible({ timeout: 10000 });
 
     // Edit user A: nickname + MMR
     await openEditModal(page, cardA);
@@ -67,6 +68,8 @@ test.describe.serial('Sequential multi-user edits (@cicd)', () => {
     await saveEditModal(page);
 
     // Edit user B: nickname only
+    await memberSearch.fill(USER_B_USERNAME);
+    await expect(cardB).toBeVisible({ timeout: 10000 });
     await openEditModal(page, cardB);
     const newNickB = `SeqB-${Date.now()}`;
     await fillEditField(page, 'nickname', newNickB);
@@ -75,9 +78,11 @@ test.describe.serial('Sequential multi-user edits (@cicd)', () => {
     // Reload and verify both persist
     await page.reload();
     await page.locator('[data-testid="org-tab-users"]').click();
+    await memberSearch.fill(USER_A_USERNAME);
     await expect(cardA.getByText(newNickA).first()).toBeVisible({
       timeout: 5000,
     });
+    await memberSearch.fill(USER_B_USERNAME);
     await expect(cardB.getByText(newNickB).first()).toBeVisible({
       timeout: 5000,
     });
@@ -86,6 +91,7 @@ test.describe.serial('Sequential multi-user edits (@cicd)', () => {
   test('@cicd PATCH body contains only dirty fields', async ({ page }) => {
     await visitAndWaitForHydration(page, `/organizations/${orgPk}`);
     await page.locator('[data-testid="org-tab-users"]').click();
+    await page.getByTestId('org-member-search').fill(USER_A_USERNAME);
     const card = page.locator(`[data-testid="usercard-${USER_A_USERNAME}"]`);
     await expect(card).toBeVisible({ timeout: 10000 });
 
@@ -109,6 +115,7 @@ test.describe.serial('Sequential multi-user edits (@cicd)', () => {
   test('@cicd save with no changes does not fire a PATCH', async ({ page }) => {
     await visitAndWaitForHydration(page, `/organizations/${orgPk}`);
     await page.locator('[data-testid="org-tab-users"]').click();
+    await page.getByTestId('org-member-search').fill(USER_A_USERNAME);
     const card = page.locator(`[data-testid="usercard-${USER_A_USERNAME}"]`);
     await expect(card).toBeVisible({ timeout: 10000 });
 

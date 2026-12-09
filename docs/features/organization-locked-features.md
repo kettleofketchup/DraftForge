@@ -1,7 +1,8 @@
 # Organization Locked Features
 
 Five locked features can be unlocked per organization: **Promotion** (a dashboard for
-inviting past players to upcoming events over Discord DMs), **Contributions** (a
+inviting organization members and other eligible players to upcoming events over
+Discord DMs), **Contributions** (a
 points ledger and leaderboard for the people who host, help and promote),
 **Conduct** (attendance records, show rates and turnout forecasts; see
 [Organization Conduct](organization-conduct.md)), **Leadership** (captain points
@@ -22,8 +23,9 @@ locked: they work for every organization. See [Events](events.md#end-time-comple
 Only a site admin (`is_staff` or `is_superuser`) can unlock or lock a feature. There
 are two places to do it:
 
-- the **Locked features** panel at the bottom of the organization page (shown only to
-  site admins), with a switch and a notes field per feature;
+- **Site administration → Locked features** in the organization page sidebar
+  (or searchable section drawer on phones), shown only to site admins. It opens a
+  dedicated section with a switch and a notes field per feature;
 - Django admin, under **Org features**.
 
 Both write through the same service, which records who unlocked the feature, when, and
@@ -36,13 +38,13 @@ The switches are independent. Promotion works without Contributions, and Conduct
 works without either.
 
 !!! info "Locked means invisible"
-    While a feature is locked its tabs, buttons and admin sections are hidden, and its
-    API returns `403` with `{"code": "feature_locked"}`. Nothing is deleted. Unlocking
-    it again brings back everything, including templates, promoters and the ledger.
+While a feature is locked its tabs, buttons and admin sections are hidden, and its
+API returns `403` with `{"code": "feature_locked"}`. Nothing is deleted. Unlocking
+it again brings back everything, including templates, promoters and the ledger.
 
 !!! note "The ledger is written even while Contributions is locked"
-    Promo sends and host/helper awards always create ledger entries. When an org
-    unlocks Contributions later, its earlier history is already there.
+Promo sends and host/helper awards always create ledger entries. When an org
+unlocks Contributions later, its earlier history is already there.
 
 ---
 
@@ -76,18 +78,18 @@ body is at most 2000 characters.
 
 Templates use these placeholders, and only these:
 
-| Placeholder | Fills with |
-|---|---|
-| `{player}` | The recipient's server nickname, then Discord display name, then Discord username, then site nickname |
-| `{promoter}` | The sender's name |
-| `{event}` | Event name |
-| `{event_time}` | `<t:UNIX:F>`, full start date and time |
-| `{event_time_relative}` | `<t:UNIX:R>`, time until start ("in 3 days") |
-| `{event_date}` | `<t:UNIX:D>`, start date only |
-| `{signups_open}` | `<t:UNIX:R>` for when sign-ups open, empty if not set |
-| `{event_link}` | Full URL of the event page |
-| `{org}` | Organization name |
-| `{discord_link}` | The organization's Discord invite link |
+| Placeholder             | Fills with                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| `{player}`              | The recipient's server nickname, then Discord display name, then Discord username, then site nickname |
+| `{promoter}`            | The sender's name                                                                                     |
+| `{event}`               | Event name                                                                                            |
+| `{event_time}`          | `<t:UNIX:F>`, full start date and time                                                                |
+| `{event_time_relative}` | `<t:UNIX:R>`, time until start ("in 3 days")                                                          |
+| `{event_date}`          | `<t:UNIX:D>`, start date only                                                                         |
+| `{signups_open}`        | `<t:UNIX:R>` for when sign-ups open, empty if not set                                                 |
+| `{event_link}`          | Full URL of the event page                                                                            |
+| `{org}`                 | Organization name                                                                                     |
+| `{discord_link}`        | The organization's Discord invite link                                                                |
 
 Anything else in braces (`{foo}`, `{player:>10}`, `{event.organization}`, a stray `{`)
 is left as literal text, and the editor shows a warning for it. Rendering never fails
@@ -101,26 +103,34 @@ in Unix seconds. Discord shows each reader the time in their own timezone, so on
 message works for players everywhere.
 
 The message box holds the raw text with the codes in it; that is what **Copy** puts on
-the clipboard. Below it, *How it will look in Discord* renders the codes in your own
+the clipboard. Below it, _How it will look in Discord_ renders the codes in your own
 timezone and language so you can check the result.
 
 ### Sending a message
 
 1. Pick an event.
-2. Pick an audience: **Recent players** (the Discord-linked players of the org's most
-   recent past tournaments, 3 by default, adjustable from 1 to 10; never upcoming
-   tournaments, tournaments of cancelled events or the promoted event's own
-   tournament), **Active members** (anyone who signed up for or played an org event in
-   the last 7/14/30/90 days) or **New on Discord** (people who recently joined the
-   org's Discord server, newest first, including members without a DraftForge account).
-3. Narrow the table if you want. By default it hides people already signed up and
-   people already messaged for this event; switches show them again. **Min** and
-   **Max MMR** filter on the organization's MMR for the event's game (the MMR column
-   and the **Unknown** shown when the org has set none). While either bound is set,
-   players with an Unknown MMR, including Discord members without an account, are
-   left out. Search matches names, Discord handles and guild nicknames. The chips above
-   the table show what is applied and **Reset filters** clears it. You never appear in
-   your own list.
+2. Start with **All org members**, the default audience: members of the selected
+   organization, with no activity or membership-age cutoff. It is not a site-wide
+   player search. The optional shortcuts are **Recent players** (the Discord-linked
+   players of the org's most recent past tournaments, 3 by default, adjustable from
+   1 to 10; never upcoming tournaments, tournaments of cancelled events or the
+   promoted event's own tournament), **Active members** (anyone who signed up for or
+   played an org event in the last 7/14/30/90 days, 30 by default) and **New on Discord**
+   (people who recently joined the org's Discord server, newest first, including members
+   without a DraftForge account). Those shortcuts retain their existing audiences;
+   they are not restricted to recorded organization memberships.
+3. Narrow the table only if you want. Initially search is blank, neither MMR bound is
+   set, and **Hide signed up** and **Hide messaged** are off: eligible members already
+   signed up or contacted remain visible. Search matches names, Discord handles and
+   guild nicknames within the selected audience. **Min** and **Max MMR** filter on the
+   organization's MMR for the event's game (the MMR column and the **Unknown** shown
+   when the org has set none). While either bound is set, players with an Unknown MMR,
+   including Discord members without an account, are left out. The chips above the
+   table show what is applied. **Reset filters** returns to **All org members**, clears
+   search and both MMR bounds, and turns both hide switches off, even from a shortcut.
+   Switching audiences keeps the optional filters; switching events also keeps the
+   filters but closes the message dialog. The list still excludes you, people without
+   a linked Discord identity and players who declined this event.
 4. Press **Message** on a player. A dialog opens with the template picker, the
    filled-in message, a Discord preview, **Copy** and a link to their Discord profile.
    For a Discord member without an account, the account is created from Discord only
@@ -144,13 +154,26 @@ sender can undo their own send (from the dialog right after sending, or the row'
 can undo anyone's. Undo deletes the send and its points.
 
 !!! warning "One point per player per event"
-    A player earns the sender a point only once per event. If someone else already has
-    an earning send to that player for that event, a new send is recorded without
-    points, and the dashboard says so before you mark it sent. If the earning send is
-    undone, the earliest remaining send for that player and event earns instead.
+A player earns the sender a point only once per event. If someone else already has
+an earning send to that player for that event, a new send is recorded without
+points, and the dashboard says so before you mark it sent. If the earning send is
+undone, the earliest remaining send for that player and event earns instead.
 
 Site admins who reach the dashboard only through their site role can mark sends, but
 earn no points and are not added as org members.
+
+Showing a contacted member does not remove contact restrictions. Imported contacts
+remain read-only and block **Message** and **Mark as sent**; local repeat sends and undo
+keep the rules above. See [Promotion contact sync](promotion-contact-sync.md#ticks-in-the-promotion-tab)
+for external contact history and its limits. Recording a manual send is not verification
+that the DM was delivered. Feature access, promoter roles and event/template organization
+checks still apply.
+
+!!! warning "Coordinated audience rollout"
+Deploy the backend and frontend audience changes together. The new `all` source is
+sent by the frontend and returned by the backend, including when no source is
+specified; older clients do not support that enum value. The audience change needs
+no database migration.
 
 ---
 
@@ -165,12 +188,12 @@ toward October.
 
 Points come from:
 
-| Kind | Earned by | Default points |
-|---|---|---|
-| `promo_message` | Marking a promo message sent (once per player per event) | 1 |
-| `event_host` | Being the event's host when it closes | 10 |
-| `event_helper` | Being a helper when the event closes | 5 |
-| `manual` | A manual award from an org admin | typed by the admin |
+| Kind            | Earned by                                                | Default points     |
+| --------------- | -------------------------------------------------------- | ------------------ |
+| `promo_message` | Marking a promo message sent (once per player per event) | 1                  |
+| `event_host`    | Being the event's host when it closes                    | 10                 |
+| `event_helper`  | Being a helper when the event closes                     | 5                  |
+| `manual`        | A manual award from an org admin                         | typed by the admin |
 
 Clicking a member opens their breakdown: each entry with its kind, event, points and
 date, plus a per-month total. The breakdown never shows promo recipients or message
@@ -252,9 +275,9 @@ counts.
 Events nobody closes are closed automatically one day after they end (`ends_at` if set,
 otherwise the start time):
 
-| State | Becomes | Host/helper points |
-|---|---|---|
-| `roll_call`, `in_progress` | `completed` | awarded |
+| State                      | Becomes     | Host/helper points                            |
+| -------------------------- | ----------- | --------------------------------------------- |
+| `roll_call`, `in_progress` | `completed` | awarded                                       |
 | `upcoming`, `signups_open` | `cancelled` | awarded only if a host or helper was assigned |
 
 A manual **Cancel** from the event page never awards points.

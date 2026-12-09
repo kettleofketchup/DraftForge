@@ -12,15 +12,41 @@ never opens the modal sees no change.
 
 ---
 
+## Finding organization sections
+
+On desktop, a full-height **Search sections** sidebar sits at the left page edge,
+below the global navigation. The organization logo and name stay above the search,
+and the section list scrolls independently. The main column holds the organization
+header and active section without an enclosing navigation card.
+On phones, tap **Sections: …** to open the searchable section drawer. Search matches
+section names and keywords: **members** finds **Users**, and **points** finds
+**Contributions** when you have access. It does not search people, events, or other
+records. Filtering keeps the current section open; Enter chooses the first match,
+and Escape clears the search before dismissing the phone drawer.
+
+**Org Settings** remains a separate header action. Its search finds settings and
+fields inside the modal, not organization page sections. Events' **Upcoming** and
+**Repeating** controls and each standing section's metric and period controls remain
+inside their sections.
+
+Site admins (`is_staff` or `is_superuser`) also see **Site administration → Locked
+features** in the sidebar and phone drawer. Search **unlock** to find it. It opens
+feature switches and notes in the main column, not at the bottom of every section.
+Organization admins, staff, members and visitors never see this entry, and its
+section link falls back to Leagues for them. See [Locked features](organization-locked-features.md).
+
 ## The settings modal
 
 An **Org Settings** button (cog icon) in the organization header opens the modal. The sidebar groups its sections
-(a tab strip on phones, and a search box on both phones and desktop):
+(a tab strip on phones, and a search box on both phones and desktop).
+Desktop fields start beside the sidebar with a fixed gutter rather than centering
+across the window; their width is capped for readability:
 
-| Group | Sections |
-|---|---|
-| **Organization** | General, Discord, Members, Rules, Admin Team, Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
-| **New Event Defaults** | Event, Tournament, Lobby, Discord, Ready check |
+| Group                  | Sections                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Organization**       | General, Members, Rules, Admin Team, Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
+| **Discord**            | Discord (connection), [Server management](discord-server-management.md)                                                                          |
+| **New Event Defaults** | Event, Tournament, Lobby, Discord, Ready check                                                                                                   |
 
 The **New Event Defaults** sections hold the values the create-event form pre-fills (see
 [Events: Organization Event Defaults](events.md#organization-event-defaults)). They used
@@ -37,7 +63,7 @@ field error is marked in the sidebar and opens on save.
 
 The open section is kept in the URL as `?settings=<section>`, so a link such as
 `/organizations/12?settings=staff-placement` opens the modal on that section. Section
-ids are `general`, `discord`, `members`, `rules`, `admins`, `staff-placement`, `signup-records`, `conduct`,
+ids are `general`, `discord`, `discord-server-management`, `members`, `rules`, `admins`, `staff-placement`, `signup-records`, `conduct`,
 `defaults-event`, `defaults-tournament`, `defaults-lobby`, `defaults-discord` and
 `defaults-ready`. The older `?tab=settings&section=<id>` links are rewritten to
 `?settings=<id>`.
@@ -46,33 +72,39 @@ ids are `general`, `discord`, `members`, `rules`, `admins`, `staff-placement`, `
 
 ## Who can see and edit settings
 
-The Org Settings button and the modal are limited to org admins, the org owner and
-site admins. Org staff and members do not see the button, so org staff can no longer edit
-event defaults in the UI. A viewer without access who opens a `?settings=` link
-has the parameter removed once their permissions load, and the modal does not open.
+Org admins, the org owner and site admins can open the full settings modal. Once
+Discord server management is **enabled or revoking**, org staff can also open it, but
+see only **Server management**, read-only. They cannot edit event defaults in the UI.
+Members without staff access do not see the button. A viewer without access who opens
+a `?settings=` link has the parameter removed once permissions load, and the modal
+does not open.
+
+[Discord Server Management](discord-server-management.md) has its own access rule:
+only the owner and roster org admins can edit it. Site admins who are not on the org's
+admin roster can read it but not edit it.
 
 The org settings API (`/api/organizations/<id>/settings/`) and the event defaults API
 (`PATCH /api/events/defaults/<id>/`) enforce the same rule. Org staff can still read the
 event defaults, because new events are pre-filled from them.
 
-| Actor | View (GET) | Save (PATCH) |
-|---|---|---|
-| Anonymous | 401/403 | 401/403 |
-| Org member or promoter | 403 | 403 |
-| Org staff | 403 | 403 |
-| Org admin | 200 | 200 |
-| Org owner | 200 | 200 |
-| Site admin (`is_staff` / `is_superuser`) | 200 | 200 |
+| Actor                                    | View (GET) | Save (PATCH) |
+| ---------------------------------------- | ---------- | ------------ |
+| Anonymous                                | 401/403    | 401/403      |
+| Org member or promoter                   | 403        | 403          |
+| Org staff                                | 403        | 403          |
+| Org admin                                | 200        | 200          |
+| Org owner                                | 200        | 200          |
+| Site admin (`is_staff` / `is_superuser`) | 200        | 200          |
 
 Org staff can still export sign-up records from the organization page; only changing how
 long they are kept needs settings access:
 
-| Actor | Export sign-up records | Change sign-up record retention |
-|---|---|---|
-| Org member or promoter | No | No |
-| League staff | No | No |
-| Org staff | Yes | No |
-| Org admin, owner or site admin | Yes | Yes |
+| Actor                          | Export sign-up records | Change sign-up record retention |
+| ------------------------------ | ---------------------- | ------------------------------- |
+| Org member or promoter         | No                     | No                              |
+| League staff                   | No                     | No                              |
+| Org staff                      | Yes                    | No                              |
+| Org admin, owner or site admin | Yes                    | Yes                             |
 
 Admins and owners of one organization get `403` on another organization's settings.
 Denials use the coded body `{"code": "not_permitted", "detail": ...}`.
@@ -93,27 +125,27 @@ Staff can place a player on a roster even when the placement breaks a seating or
 commitment rule. The **Staff placement** section sets what happens then.
 
 !!! info "Applies as placement screens adopt it"
-    The policy is read by the shared staff override check described in
-    [Staff Overrides](../development/staff-overrides.md). Each screen that lets
-    staff place members applies it once that screen uses the check.
+The policy is read by the shared staff override check described in
+[Staff Overrides](../development/staff-overrides.md). Each screen that lets
+staff place members applies it once that screen uses the check.
 
-| Policy | Meaning |
-|---|---|
-| **Silent** (default) | Staff placements ignore seating rules |
-| **Confirm** | Staff must confirm a warning naming the broken rule |
-| **Block** | Staff placements that break seating rules are refused |
+| Policy               | Meaning                                               |
+| -------------------- | ----------------------------------------------------- |
+| **Silent** (default) | Staff placements ignore seating rules                 |
+| **Confirm**          | Staff must confirm a warning naming the broken rule   |
+| **Block**            | Staff placements that break seating rules are refused |
 
 **Seating rules staff are warned about** lists the rules the policy applies to. All of them are
 ticked by default:
 
-| Code | Rule |
-|---|---|
-| `gate_outside` | Outside the signup gate window |
-| `gate_out_of_range` | Outside the gate's allowed range |
-| `over_capacity` | Roster over capacity |
-| `special_seat_role_mismatch` | Special seat given to the wrong role |
-| `maybe_special_seat` | 'Maybe' member placed in a special seat |
-| `maybe_forced_main` | 'Maybe' member forced into a main seat |
+| Code                         | Rule                                    |
+| ---------------------------- | --------------------------------------- |
+| `gate_outside`               | Outside the signup gate window          |
+| `gate_out_of_range`          | Outside the gate's allowed range        |
+| `over_capacity`              | Roster over capacity                    |
+| `special_seat_role_mismatch` | Special seat given to the wrong role    |
+| `maybe_special_seat`         | 'Maybe' member placed in a special seat |
+| `maybe_forced_main`          | 'Maybe' member forced into a main seat  |
 
 Eligibility and team rules (a missing Steam ID, MMR below the minimum, the stand-in cap
 and so on) are not in this list. They always ask staff to confirm with a reason, whatever
@@ -126,10 +158,10 @@ the policy, and unticking a code never hides one.
 The **Sign-up records** section sets how long the organization keeps its
 [signup ledger](events/signup-ledger.md) entries, the history of who signed up for each event.
 
-| Option | Meaning |
-|---|---|
-| **Forever** (default) | Nothing is deleted |
-| **For a set period** | Entries for events that ended more than this many days ago are deleted every night |
+| Option                | Meaning                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| **Forever** (default) | Nothing is deleted                                                                 |
+| **For a set period**  | Entries for events that ended more than this many days ago are deleted every night |
 
 The period must be a whole number of days between 30 and 36,500. The API returns `400`
 below the minimum, for example
@@ -138,10 +170,10 @@ comes from the `SIGNUP_RECORD_MIN_RETENTION_DAYS` environment variable (default 
 the section shows the current value. Django admin applies the same limits.
 
 !!! danger "Deletion is permanent"
-    A shorter period applies at the next nightly run, at 04:30, and deleted records cannot be
-    recovered. Signups themselves are never deleted, only their history. Export the records
-    first if you need them; see
-    [Exporting sign-up records](events/signup-ledger.md#exporting-sign-up-records).
+A shorter period applies at the next nightly run, at 04:30, and deleted records cannot be
+recovered. Signups themselves are never deleted, only their history. Export the records
+first if you need them; see
+[Exporting sign-up records](events/signup-ledger.md#exporting-sign-up-records).
 
 How the nightly job decides what to delete is described in
 [Signup Ledger: Retention and purge](events/signup-ledger.md#retention-and-purge).
@@ -166,15 +198,15 @@ if org_settings.staff_override_policy == StaffOverridePolicy.CONFIRM:
 ```
 
 !!! warning "Always use `get_org_settings`, never `org.settings`"
-    `org.settings` raises `RelatedObjectDoesNotExist` for any organization whose row
-    has not been created yet, which is most of them. `get_org_settings` is also the
-    cached path.
+`org.settings` raises `RelatedObjectDoesNotExist` for any organization whose row
+has not been created yet, which is most of them. `get_org_settings` is also the
+cached path.
 
 !!! warning "Call it once per request, never per signup"
-    Fetch the settings once per request or batch and pass the object down. Do not call
-    `get_org_settings` inside a loop over signups. Inside `transaction.atomic`, cacheops
-    may not serve the cached read, and a missing row runs `get_or_create`, a write
-    inside the caller's transaction.
+Fetch the settings once per request or batch and pass the object down. Do not call
+`get_org_settings` inside a loop over signups. Inside `transaction.atomic`, cacheops
+may not serve the cached read, and a missing row runs `get_or_create`, a write
+inside the caller's transaction.
 
 Write through `update_org_settings(org, actor=..., changes=...)`. It applies only
 fields listed in `EDITABLE_FIELDS`, normalises warning codes, invalidates the cache after
@@ -227,7 +259,7 @@ decides for itself who can see it. Register it in `ORG_SETTINGS_SECTIONS` in
   remove entries at runtime.
 
 The Org Settings button and the `?settings=` handling use `useOrgSettingsAccess`, which allows the modal
-once access has settled and the viewer is an organization admin. The section must still gate its own edit controls,
+once access has settled and the viewer is an organization admin, or is staff with a visible registered section. The section must still gate its own edit controls,
 and its endpoints must enforce the same permission.
 
 A section can store its data somewhere other than `OrgSettings`, with its own model and
@@ -250,9 +282,9 @@ To **remove or rename** a code, update `ALL_CODES`, the labels and the pinned te
 ship a data migration that removes or renames the code in stored rows.
 
 !!! danger "Data migrations hardcode the code strings"
-    A migration that changes stored codes must spell out the literal strings
-    (`"new_code"`). Never import `ALL_CODES` in a migration: the constant changes over
-    time, and replaying history would apply the wrong list.
+A migration that changes stored codes must spell out the literal strings
+(`"new_code"`). Never import `ALL_CODES` in a migration: the constant changes over
+time, and replaying history would apply the wrong list.
 
 The frontend reads the code list and labels from `available_warning_codes` in the API
 response, so a new code needs no frontend change. Each such migration changes the test
@@ -260,16 +292,16 @@ database hash, so CI runs one fresh populate for that PR.
 
 ### Where things live
 
-| Part | File |
-|---|---|
-| Codes, labels, policy choices | `backend/org/settings_constants.py` |
-| Model | `backend/org/models_settings.py` (re-exported from `org.models`) |
-| Read and write services | `backend/org/settings_service.py` (`validate_retention_days` for the retention bounds) |
-| API view | `backend/org/views_settings.py` |
-| Serializer | `backend/org/serializers.py` (`OrgSettingsSerializer`) |
-| Django admin | `backend/org/admin.py` (`OrgSettingsAdmin`) |
-| API client and schemas | `frontend/app/components/api/orgSettingsAPI.ts` |
-| Modal | `frontend/app/components/organization/OrgSettingsDialog.tsx` (shell: `components/patterns/SettingsDialog.tsx`) |
-| Sections and access hook | `frontend/app/components/organization/tabs/orgSettings/` |
-| New event defaults sections | `frontend/app/components/events/useOrgEventDefaultsSections.tsx` |
-| Tests | `backend/org/tests/test_org_settings.py`, `frontend/app/components/organization/__tests__/OrgSettingsDialog.test.tsx`, `tabs/orgSettings/__tests__/`, `frontend/tests/playwright/e2e/org-features/org-settings.spec.ts` |
+| Part                          | File                                                                                                                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codes, labels, policy choices | `backend/org/settings_constants.py`                                                                                                                                                                                     |
+| Model                         | `backend/org/models_settings.py` (re-exported from `org.models`)                                                                                                                                                        |
+| Read and write services       | `backend/org/settings_service.py` (`validate_retention_days` for the retention bounds)                                                                                                                                  |
+| API view                      | `backend/org/views_settings.py`                                                                                                                                                                                         |
+| Serializer                    | `backend/org/serializers.py` (`OrgSettingsSerializer`)                                                                                                                                                                  |
+| Django admin                  | `backend/org/admin.py` (`OrgSettingsAdmin`)                                                                                                                                                                             |
+| API client and schemas        | `frontend/app/components/api/orgSettingsAPI.ts`                                                                                                                                                                         |
+| Modal                         | `frontend/app/components/organization/OrgSettingsDialog.tsx` (shell: `components/patterns/SettingsDialog.tsx`)                                                                                                          |
+| Sections and access hook      | `frontend/app/components/organization/tabs/orgSettings/`                                                                                                                                                                |
+| New event defaults sections   | `frontend/app/components/events/useOrgEventDefaultsSections.tsx`                                                                                                                                                        |
+| Tests                         | `backend/org/tests/test_org_settings.py`, `frontend/app/components/organization/__tests__/OrgSettingsDialog.test.tsx`, `tabs/orgSettings/__tests__/`, `frontend/tests/playwright/e2e/org-features/org-settings.spec.ts` |

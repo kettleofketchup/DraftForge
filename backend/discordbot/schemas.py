@@ -53,7 +53,7 @@ class SyncDiscordStateSchema(BaseModel):
 
 
 class MessageLogSchema(BaseModel):
-    """Validates: search_message_logs() (app/views/internal.py)"""
+    """Validates: search_message_logs() (discordbot/internal_message_log_views.py)"""
 
     id: int
     channel_id: str = ""
@@ -284,8 +284,15 @@ class WatchedChannelSchema(BaseModel):
     model_config = {"extra": "ignore"}
 
 
+class DsmWatchedChannelSchema(BaseModel):
+    guild_id: DiscordId
+    channel_id: DiscordId
+    model_config = {"extra": "ignore"}
+
+
 class WatchedChannelsResponse(BaseModel):
     channels: list[WatchedChannelSchema] = []
+    dsm_channels: list[DsmWatchedChannelSchema] = []
     ttl_seconds: int = 60
     available: bool = True
     model_config = {"extra": "ignore"}

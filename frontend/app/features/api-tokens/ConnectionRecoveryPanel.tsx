@@ -101,6 +101,7 @@ export function ConnectionRecoveryPanel({
 
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-recovery">
+      <h3 className="text-base font-semibold">Delivery recovery</h3>
       <p className="sr-only" aria-live="polite">
         {status}
       </p>
@@ -176,7 +177,6 @@ export function ConnectionRecoveryPanel({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={counts.paused === 0 || resume.isPending}
                   onClick={() =>
                     void act(
@@ -196,7 +196,6 @@ export function ConnectionRecoveryPanel({
                 <SecondaryButton
                   type="button"
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
                   disabled={resync.isPending}
                   onClick={() => setConfirm('resync')}
                   data-testid="api-connection-deliveries-resync"
@@ -374,7 +373,6 @@ function PromotionRecovery({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={counts.paused === 0 || resumePending}
                 onClick={onResume}
                 data-testid="api-connection-promotion-resume"
@@ -384,7 +382,6 @@ function PromotionRecovery({
               <SecondaryButton
                 type="button"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={counts.backlog_held === 0 || backlogPending}
                 onClick={onSendBacklog}
                 data-testid="api-connection-promotion-send-backlog"
