@@ -186,6 +186,39 @@ describe('LockedFeaturesPanel', () => {
     );
   });
 
+  it('lists and enables the DM delivery entitlement', async () => {
+    setViewer({ pk: 1, username: 'admin', is_superuser: true });
+    const dmRows: OrgFeatureRow[] = [
+      {
+        feature: 'dm_delivery',
+        enabled: false,
+        notes: '',
+        enabled_by: null,
+        enabled_at: null,
+      },
+      ...rows,
+    ];
+    vi.mocked(getOrgFeatures).mockResolvedValue(dmRows);
+    vi.mocked(setOrgFeature).mockResolvedValue(dmRows);
+    renderPanel();
+    expect(await screen.findByText('DM delivery API')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('locked-feature-switch-dm_delivery'));
+    fireEvent.change(screen.getByTestId('locked-feature-notes-dm_delivery'), {
+      target: { value: 'Enabled for audit feed' },
+    });
+    fireEvent.click(screen.getByTestId('locked-feature-save-dm_delivery'));
+    await vi.waitFor(() =>
+      expect(setOrgFeature).toHaveBeenCalledWith(7, {
+        feature: 'dm_delivery',
+        enabled: true,
+        notes: 'Enabled for audit feed',
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('DM delivery API unlocked'),
+    );
+  });
+
   it('shows an inline error when the features fetch fails', async () => {
     setViewer({ pk: 1, username: 'admin', is_superuser: true });
     vi.mocked(getOrgFeatures).mockRejectedValue({

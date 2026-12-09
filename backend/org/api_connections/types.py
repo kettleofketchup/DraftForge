@@ -1,11 +1,13 @@
 import re
 from dataclasses import dataclass
-from typing import Annotated, Literal, NoReturn, Self
+from datetime import datetime, timezone
+from typing import Annotated, Literal, NoReturn, Protocol, Self
 from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -203,8 +205,9 @@ def _check_credential_slot(
             reject()
 
 
-def request_leaves(request: "MmrPushConfig | MmrPullConfig") -> int:
-    values = [*request.query.values(), *(request.body or {}).values()]
+def request_leaves(request: "MmrPushConfig | MmrPullConfig | DmDeliveryConfig") -> int:
+    body = None if isinstance(request, DmDeliveryConfig) else request.body
+    values = [*request.query.values(), *(body or {}).values()]
     return sum(template_leaves(value) for value in values)
 
 
@@ -244,6 +247,156 @@ class MmrPullConfig(ConfigRecord):
         return self
 
 
+DeliverableKind = Literal[
+    "signup_reminder",
+    "signup_confirmation",
+    "tournament_draft_link",
+    "tournament_herodraft_link",
+    "lobby_info",
+]
+ALL_DELIVERABLE: tuple[DeliverableKind, ...] = (
+    "signup_reminder",
+    "signup_confirmation",
+    "tournament_draft_link",
+    "tournament_herodraft_link",
+    "lobby_info",
+)
+
+
+class DmOutcomeRecord(Protocol):
+    pk: int
+    dm_id: int
+    sequence: int
+    status: str
+    attempt: int
+    recorded_at: datetime
+    verified_organization_id: int | None
+    verified_recipient_id: int | None
+    snapshot: dict[str, JsonValue]
+
+
+DmTerminalStatus = Literal[
+    "sent",
+    "unknown",
+    "failed",
+    "skipped_test_mode",
+    "skipped_no_discord",
+    "skipped_disabled",
+]
+UtcTimestamp = Annotated[
+    AwareDatetime, AfterValidator(lambda value: value.astimezone(timezone.utc))
+]
+
+
+class DmWireRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+
+class DmDeliveryDm(DmWireRecord):
+    ledger_id: Annotated[int, Field(strict=True, gt=0)]
+    sequence: Annotated[int, Field(strict=True, ge=0)]
+    attempt: Annotated[int, Field(strict=True, ge=0)]
+    kind: DeliverableKind
+    status: DmTerminalStatus
+    created_at: UtcTimestamp
+    sent_at: UtcTimestamp | None
+    finished_at: UtcTimestamp | None
+    error_code: Annotated[int, Field(strict=True)] | None
+    has_components: Annotated[bool, Field(strict=True)]
+
+
+class DmDeliveryRecipient(DmWireRecord):
+    org_user_id: Annotated[int, Field(strict=True, gt=0)]
+    discord_id: Annotated[str, StringConstraints(min_length=1)]
+
+
+class DmDeliverySubject(DmWireRecord):
+    type: Literal["event", "tournament", "game_lobby"]
+    id: Annotated[int, Field(strict=True, gt=0)]
+    event_id: Annotated[int, Field(strict=True, gt=0)] | None
+    tournament_id: Annotated[int, Field(strict=True, gt=0)] | None
+    game_id: Annotated[int, Field(strict=True, gt=0)] | None
+    lobby_id: Annotated[int, Field(strict=True, gt=0)] | None
+    draft_id: Annotated[int, Field(strict=True, gt=0)] | None
+    herodraft_id: Annotated[int, Field(strict=True, gt=0)] | None
+    discord_event_id: Annotated[int, Field(strict=True, gt=0)] | None
+    activity: Annotated[bool, Field(strict=True)] | None
+    side: Literal["radiant", "dire"] | None
+    signup_result: (
+        Literal["signed_up", "tentative", "declined", "screenshot_saved"] | None
+    )
+
+
+class DmDeliveryPayload(DmWireRecord):
+    type: Literal["discord_dm"] = "discord_dm"
+    schema_version: Literal[1] = 1
+    delivery_id: UUID
+    organization_id: Annotated[int, Field(strict=True, gt=0)]
+    dm: DmDeliveryDm
+    recipient: DmDeliveryRecipient
+    subject: DmDeliverySubject
+
+    @model_validator(mode="after")
+    def _subject_matches_kind(self) -> Self:
+        subject_type, fields = DM_SUBJECT_FIELDS[self.dm.kind]
+        subject = self.subject
+        id_field = {"event": "event_id", "tournament": "tournament_id"}.get(
+            subject_type, "lobby_id"
+        )
+        unused = set(DmDeliverySubject.model_fields) - {"type", "id", *fields}
+        if (
+            subject.type != subject_type
+            or getattr(subject, id_field) != subject.id
+            or any(getattr(subject, name) is not None for name in unused)
+        ):
+            raise ValueError("DM subject does not match kind")
+        return self
+
+
+DM_SUBJECT_FIELDS: dict[str, tuple[str, frozenset[str]]] = {
+    "tournament_draft_link": (
+        "tournament",
+        frozenset({"tournament_id", "game_id", "draft_id", "activity"}),
+    ),
+    "tournament_herodraft_link": (
+        "tournament",
+        frozenset({"tournament_id", "game_id", "herodraft_id", "activity"}),
+    ),
+    "lobby_info": ("game_lobby", frozenset({"lobby_id", "side"})),
+    "signup_reminder": ("event", frozenset({"event_id", "discord_event_id"})),
+    "signup_confirmation": ("event", frozenset({"event_id", "signup_result"})),
+}
+
+
+def _org_only_path(path: str) -> str:
+    if "{game_type}" in path:
+        reject()
+    return path
+
+
+class DmDeliveryConfig(ConfigRecord):
+    path: Annotated[RequestPath, AfterValidator(_org_only_path)] = (
+        "/api/v1/organizations/{org_id}/discord-dms"
+    )
+    query: QueryTemplate = Field(default_factory=dict)
+    credential_field: CredentialField | None = None
+    kinds: list[DeliverableKind] = Field(default_factory=lambda: list(ALL_DELIVERABLE))
+    include_unsent: bool = False
+
+    @model_validator(mode="after")
+    def _unique_kinds_and_query_credential_slot(self) -> Self:
+        for value in self.query.values():
+            if isinstance(value, str) and value in PLACEHOLDERS - {"{{org.id}}"}:
+                reject()
+        if len(set(self.kinds)) != len(self.kinds):
+            reject()
+        field = self.credential_field
+        if field is not None and field.location != "query":
+            reject()
+        _check_credential_slot(self.query, None, field)
+        return self
+
+
 class ConnectionConfig(ConfigRecord):
     name: Annotated[str, Field(min_length=1, max_length=64)] = "Connection"
     enabled: bool = False
@@ -251,6 +404,7 @@ class ConnectionConfig(ConfigRecord):
     mmr_push_enabled: bool = False
     mmr_pull_enabled: bool = False
     promotion_push_enabled: bool = False
+    dm_delivery_enabled: bool = False
     operations: list[
         Literal[
             "mmr:read",
@@ -264,6 +418,7 @@ class ConnectionConfig(ConfigRecord):
     outbound_auth: Literal["none", "bearer", "api_key_header", "api_key_field"] = "none"
     mmr_push_config: MmrPushConfig = Field(default_factory=MmrPushConfig)
     mmr_pull_config: MmrPullConfig = Field(default_factory=MmrPullConfig)
+    dm_delivery_config: DmDeliveryConfig = Field(default_factory=DmDeliveryConfig)
     game_type: Annotated[int, Field(ge=0, le=32767)] | None = None
     overwrite_policy: Literal["missing_only", "unverified_only", "replace"] = (
         "missing_only"
@@ -302,17 +457,24 @@ class ConnectionConfig(ConfigRecord):
     @model_validator(mode="after")
     def _outbound_rules(self) -> Self:
         push, pull = self.mmr_push_config, self.mmr_pull_config
+        dm = self.dm_delivery_config
         if not self.outbound_base_url and (
             self.outbound_auth != "none"
             or self.mmr_push_enabled
             or self.mmr_pull_enabled
             or self.promotion_push_enabled
+            or self.dm_delivery_enabled
         ):
             reject()
         field_auth = self.outbound_auth == "api_key_field"
-        if not field_auth and (push.credential_field or pull.credential_field):
+        if not field_auth and (
+            push.credential_field or pull.credential_field or dm.credential_field
+        ):
             reject()
-        if request_leaves(push) + request_leaves(pull) > TEMPLATE_LEAVES:
+        if (
+            request_leaves(push) + request_leaves(pull) + request_leaves(dm)
+            > TEMPLATE_LEAVES
+        ):
             reject("config_too_large")
         if field_auth and (
             (
@@ -320,7 +482,10 @@ class ConnectionConfig(ConfigRecord):
                 and pull.credential_field is None
             )
             or (self.mmr_push_enabled and push.credential_field is None)
+            or (self.dm_delivery_enabled and dm.credential_field is None)
         ):
+            reject()
+        if self.dm_delivery_enabled and not dm.kinds:
             reject()
         return self
 
@@ -356,16 +521,24 @@ class MappedPage:
     next_cursor: str | int | None = None
 
 
+class DmDeliveryStepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fence: UUID
+    refill_remaining: Annotated[int, Field(strict=True, ge=0, le=49)] = 0
+
+
 @dataclass(frozen=True, slots=True)
 class StepResult:
     state: str
     continuation: bool
     error_code: str | None = None
     fence: UUID | None = None
+    next_claim: "WorkClaim | None" = None
 
 
 @dataclass(frozen=True, slots=True)
 class WorkClaim:
     run_id: UUID
     fence: UUID
-    kind: Literal["run", "mmr_delivery"] = "run"
+    kind: Literal["run", "mmr_delivery", "dm_delivery"] = "run"

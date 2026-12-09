@@ -2,7 +2,7 @@
 
 An API connection links one external service to one organization. Org admins manage
 them in **Org Settings → API connections** (the `api-access` section). A connection can
-do any of four things, each switched on separately:
+do any of five things, each switched on separately:
 
 | Direction | What happens | Needs the feature |
 |-----------|--------------|-------------------|
@@ -10,11 +10,12 @@ do any of four things, each switched on separately:
 | MMR push | DraftForge posts each change to a member's assigned MMR to the service | MMR sync API |
 | MMR pull | DraftForge fetches members' MMRs from the service, on **Pull now** or on a schedule | MMR sync API |
 | Promotion push | DraftForge sends promotion contact receipts to the service | Promotion, plus an operator adoption (see [Promotion](#promotion)) |
+| DM delivery | DraftForge posts scoped Discord DM ledger outcomes to the service | DM ledger delivery (`dm_delivery`) |
 
 Everything starts off. A new connection is disabled, has no inbound key, grants no
 operations and has every direction off. Turning a direction on never starts work by
-itself: pulls start on **Pull now** or at the next scheduled time, and pushes start with
-the next MMR change.
+itself: pulls start on **Pull now** or at the next scheduled time, MMR pushes start with
+the next MMR change, and DM delivery starts with the next qualifying ledger outcome.
 
 The connection's own **Enabled** switch gates every direction. Turning a connection off
 stops inbound calls and outbound work but keeps its configuration, stored credential,
@@ -236,6 +237,147 @@ Re-enabling a connection never resumes paused deliveries by itself. Resume never
 paused delivery to a new origin. Resync works in transactions of 500 members; if the
 configuration changes during a resync it stops with `configuration_changed` after the
 chunks already committed, and running it again starts over.
+
+## DM ledger delivery
+
+The **DM delivery** tab reports outcomes from the Discord DM ledger, not the signup
+history ledger. A superuser must unlock the `dm_delivery` feature for the org first.
+An org owner or admin then enables both the connection and **Send DM ledger events**.
+Both are off by default. This grants no new inbound operation and needs no game type.
+
+Set `dm_delivery_config.path` to a relative path (default
+`/api/v1/organizations/{org_id}/discord-dms`) on the shared outbound destination.
+Only `{org_id}` is substituted in the path. Query values support literals and
+`{{org.id}}` only. Authentication uses the connection's existing `none`, `bearer`,
+`api_key_header` or `api_key_field` mode. Field authentication requires one named
+query credential slot (`credential_field.location: "query"` with a matching
+`{{credential}}` value); a body credential slot is not supported. The JSON body is
+fixed, not a configurable template. **Test destination health** calls GET `/health`
+without a DM or member payload, including when this direction is off.
+
+### Scope and timing
+
+A delivery requires a verified recipient and an organization resolved from the DM's
+subject, plus a current membership in that same org. Being a member of another org
+with a connection does not forward that DM there. Missing or conflicting subject or
+recipient scope is not delivered. Leadership review requests, test DMs and other DM
+kinds outside the five below are excluded.
+
+All five kinds are selected by default. `include_unsent` defaults to `false`, reporting
+`sent` and `unknown` only. Set it to `true` to also report `failed`,
+`skipped_test_mode`, `skipped_no_discord` and `skipped_disabled` for those selected
+kinds. `unknown` means a send began but its outcome was not confirmed after 30 minutes;
+it does **not** mean Discord definitely delivered or rejected the message. A later
+confirmation produces a newer `sent` sequence.
+
+Only outcomes recorded at or after the direction's current opt-in timestamp qualify.
+Enabling it does not backfill historical DMs. A durable outcome journal allows missed
+enqueues to be reconciled using the **current** enabled connections, memberships,
+kind selection and unsent setting, not the configuration at send time. Disabling and
+re-enabling starts a new opt-in window. Pending work is picked up on the existing
+60-second sweep, plus queue delay; reconciliation ignores outcomes younger than five
+seconds. DM attempts share the org's two outbound slots with other sync work. Bounded
+refill chains send at most 50 DM deliveries per initial claim before yielding.
+
+### Adapter payload and acknowledgement
+
+Each POST has `Content-Type: application/json` and an `Idempotency-Key` equal to the
+stable `delivery_id` UUID in its body. Retries keep that UUID. Example (synthetic IDs):
+
+```json
+{
+  "schema_version": 1,
+  "type": "discord_dm",
+  "delivery_id": "7ac3003f-54d5-4d5c-8f77-baa185647348",
+  "organization_id": 123,
+  "recipient": {"org_user_id": 456, "discord_id": "100000000000000001"},
+  "dm": {
+    "ledger_id": 789,
+    "sequence": 5,
+    "attempt": 1,
+    "kind": "signup_reminder",
+    "status": "sent",
+    "created_at": "2026-11-30T12:00:00Z",
+    "sent_at": "2026-11-30T12:00:01Z",
+    "finished_at": "2026-11-30T12:00:01Z",
+    "error_code": null,
+    "has_components": true
+  },
+  "subject": {
+    "type": "event",
+    "id": 321,
+    "event_id": 321,
+    "tournament_id": null,
+    "game_id": null,
+    "lobby_id": null,
+    "draft_id": null,
+    "herodraft_id": null,
+    "discord_event_id": null,
+    "activity": null,
+    "side": null,
+    "signup_result": null
+  }
+}
+```
+
+Timestamps are UTC; unconfirmed or skipped outcomes can have null `sent_at`.
+`error_code` is a numeric Discord code or null. No message text, raw context,
+free-text errors, lobby passwords, invite/activity URLs, credentials, tokens,
+leadership traits or ratings are included.
+
+| Kind | Subject type and required ID | Additional permitted subject fields |
+|------|------------------------------|-------------------------------------|
+| `signup_reminder` | `event`, `event_id` | `discord_event_id` |
+| `signup_confirmation` | `event`, `event_id` | `signup_result` (`signed_up`, `tentative`, `declined`, `screenshot_saved`) |
+| `tournament_draft_link` | `tournament`, `tournament_id` | `game_id`, `draft_id`, `activity` (boolean) |
+| `tournament_herodraft_link` | `tournament`, `tournament_id` | `game_id`, `herodraft_id`, `activity` (boolean) |
+| `lobby_info` | `game_lobby`, `lobby_id` | `side` (`radiant` or `dire`) |
+
+`subject.id` repeats the required ID. Unused fields are present as null.
+Upsert by `(organization_id, dm.ledger_id)` and apply only a higher `dm.sequence`;
+deduplicate transport attempts by `delivery_id`. This prevents a retried older
+`unknown` outcome overwriting a later `sent` outcome. A later sequence supersedes
+older unsent outbox rows; already applied history remains.
+
+After durably applying or deduplicating the event, reply with a 2xx JSON response:
+
+```json
+{"delivery_id": "7ac3003f-54d5-4d5c-8f77-baa185647348", "status": "applied"}
+```
+
+Use `"status": "unchanged"` for a duplicate or ignored older sequence. The UUID must
+match exactly. **A plain HTTP 200, an empty body, a mismatched UUID or any other status
+value pauses the delivery** (`invalid_acknowledgement`).
+
+| Result | Delivery handling |
+|--------|-------------------|
+| Valid 2xx ACK (`applied` or `unchanged`) | Applied; no further attempts |
+| HTTP 408, 429, 5xx; network, DNS or deadline failure | Bounded backoff; pause at five attempts |
+| HTTP 401 or 403 | Pause (`auth_failed`); repair the credential before resuming |
+| Other non-2xx or invalid ACK | Pause (`schema_rejected` or `invalid_acknowledgement`) |
+| Config, entitlement or authority changed | Stop or pause without using stale authority |
+| Membership removed, connection archived, kind no longer selected | Cancel; do not forward to a different member |
+
+### Inspect and recover
+
+Org owners/admins (and superusers), not staff or inbound API keys, can list and recover
+DM deliveries in connection settings. The list is redacted: counts for all states,
+paused reasons and 50 unsent rows per page, not stored payloads or credentials.
+Filter `state` by `pending`, `retry` or `paused`; use the returned opaque `next_cursor`.
+Another org's connection is `404`.
+
+POST `dm-deliveries/resume/` with the current `config_version` retries up to 500
+recoverable paused rows under current settings. A stale version is
+`409 configuration_changed`. Attempts reset; the delivery UUID, ledger ID, sequence
+and payload stay unchanged. Removed members and unselected outcomes are canceled.
+There is no historical resync/backfill action.
+
+!!! warning "Changing the destination can disclose old member data"
+
+    Old deliveries never silently move to a new origin. After saving a new destination
+    and its credential, review the pending data. Only an explicit resume with
+    `rebind_origin: true` permits recoverable paused rows to use the new origin.
+    This retains their original payload and delivery IDs and records an audit action.
 
 ## MMR pull
 

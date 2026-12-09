@@ -18,12 +18,15 @@ from django.utils import timezone
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
 from common.game import GameType
+from discordbot.dm_ledger import mark_outcomes_reconciled
+from discordbot.models import DiscordDMOutcome
 from org.api_connections.runs import run_summary
 from org.features import FeatureKey, set_org_feature
 from org.mmr import set_org_mmr
 from org.models import (
     Organization,
     OrgApiConnection,
+    OrgApiDmDelivery,
     OrgApiLimits,
     OrgApiMmrDelivery,
     OrgApiMmrPullTarget,
@@ -100,12 +103,25 @@ def _ensure_user(data: TestUser) -> CustomUser:
     return user
 
 
+def _reconcile_fixture_outcomes(org_pks: list[int]) -> None:
+    outcome_ids = list(
+        DiscordDMOutcome.objects.filter(
+            verified_organization_id__in=org_pks,
+            dm__idempotency_key__startswith="api-connections-fixture:",
+            reconciled_at__isnull=True,
+        ).values_list("pk", flat=True)
+    )
+    mark_outcomes_reconciled(outcome_ids, now=timezone.now())
+
+
 def reset_connection_rows(org_pks: list[int]) -> None:
     """Delete every API connection row of ``org_pks`` in FK-safe order.
 
     Ledgers and sync state first, then token usage, tokens and limits, then the
     connections last: tokens RESTRICT a connection's deletion.
     """
+    _reconcile_fixture_outcomes(org_pks)
+    OrgApiDmDelivery.objects.filter(connection__organization_id__in=org_pks).delete()
     OrgApiMmrDelivery.objects.filter(connection__organization_id__in=org_pks).delete()
     OrgApiMmrPullTarget.objects.filter(run__organization_id__in=org_pks).delete()
     OrgApiRunCheckpoint.objects.filter(run__organization_id__in=org_pks).delete()

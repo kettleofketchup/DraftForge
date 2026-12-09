@@ -4,7 +4,7 @@ Used by frontend/tests/playwright/e2e/org-features/org-api-connections.spec.ts.
 Created by tests.populate.org_api_connections (populate, and again by every
 reset).
 
-- Org 57 "API Connections Org": mmr_sync and promotion unlocked.
+- Org 57 "API Connections Org": mmr_sync, promotion and dm_delivery unlocked.
 - Org 58 "API Connections Second Org": mmr_sync unlocked; the first org's
   admin is also its admin, so the specs can switch orgs.
 
@@ -115,7 +115,7 @@ API_CONNECTIONS_ROLES: Final[
             AC_PLAYER_TWO,
             AC_NO_STEAM,
         ],
-        frozenset({"mmr_sync", "promotion"}),
+        frozenset({"mmr_sync", "promotion", "dm_delivery"}),
     ),
     (
         API_CONNECTIONS_SECOND_ORG,

@@ -209,6 +209,71 @@ const keyed = apiConnection({
 });
 
 describe('ConnectionDialog', () => {
+  it('saves DM controls through the parent editor without a nested form', async () => {
+    const row = apiConnection({
+      outbound_base_url: 'https://adapter.example.test',
+    });
+    vi.mocked(getConnection).mockResolvedValue(row);
+    vi.mocked(updateConnection).mockResolvedValue(row);
+    const { hostSubmit } = setup({
+      access: { ...fullAccess, dmDeliveryEnabled: true },
+    });
+    await screen.findByTestId('api-connection-name');
+    openTab('dm_delivery');
+    fireEvent.click(screen.getByTestId('api-connection-dm-delivery-enabled'));
+    fireEvent.change(screen.getByTestId('api-connection-dm-path'), {
+      target: { value: '/dms/{org_id}' },
+    });
+    fireEvent.click(screen.getByTestId('api-connection-dm-include-unsent'));
+    fireEvent.click(screen.getByTestId('api-connection-dm-kind-lobby_info'));
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    await waitFor(() =>
+      expect(updateConnection).toHaveBeenCalledWith(
+        ORG,
+        12,
+        expect.objectContaining({
+          config_version: row.config_version,
+          dm_delivery_enabled: true,
+          dm_delivery_config: expect.objectContaining({
+            path: '/dms/{org_id}',
+            include_unsent: true,
+            kinds: expect.not.arrayContaining(['lobby_info']),
+          }),
+        }),
+      ),
+    );
+    expect(document.querySelectorAll('form')).toHaveLength(1);
+    expect(hostSubmit).not.toHaveBeenCalled();
+  });
+
+  it('marks invalid DM settings and keeps the shared destination error visible', async () => {
+    vi.mocked(getConnection).mockResolvedValue(apiConnection());
+    setup({ access: { ...fullAccess, dmDeliveryEnabled: true } });
+    await screen.findByTestId('api-connection-name');
+    openTab('dm_delivery');
+    fireEvent.click(screen.getByTestId('api-connection-dm-delivery-enabled'));
+    fireEvent.change(screen.getByTestId('api-connection-dm-path'), {
+      target: { value: 'https://wrong.example/dms' },
+    });
+    fireEvent.click(screen.getByTestId('api-connection-save'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('api-connection-tab-dm_delivery'),
+      ).toHaveAttribute('data-invalid', 'true'),
+    );
+    expect(screen.getByTestId('api-connection-tab-general')).toHaveAttribute(
+      'data-invalid',
+      'true',
+    );
+    openTab('general');
+    expect(
+      screen.getByText(
+        'Enter the destination before turning on an outbound direction.',
+      ),
+    ).toBeVisible();
+    expect(updateConnection).not.toHaveBeenCalled();
+  });
+
   it('invalid save selects and focuses the first owning section', async () => {
     vi.mocked(getConnection).mockResolvedValue(apiConnection());
     setup();

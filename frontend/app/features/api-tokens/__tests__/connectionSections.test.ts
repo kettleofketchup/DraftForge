@@ -29,6 +29,7 @@ const access: OrgFeatureAccess = {
   mmrSyncEnabled: true,
   canUseMmrSync: true,
   promotionEnabled: true,
+  dmDeliveryEnabled: true,
   canUseApiTokens: true,
   standingTracks: [],
 };
@@ -69,6 +70,8 @@ const fieldOwners = {
   overwrite_policy: ['pull'],
   mark_verified: ['pull'],
   promotion_push_enabled: ['promotion'],
+  dm_delivery_enabled: ['dm_delivery'],
+  dm: ['dm_delivery'],
   game_type: ['push', 'pull'],
 } satisfies Record<keyof ConnectionForm, policy.ConnectionSectionValue[]>;
 
@@ -123,15 +126,21 @@ describe('connection section policy', () => {
     },
   );
 
-  it.each(['push', 'pull', 'promotion'] as const)(
+  it.each(['push', 'pull', 'promotion', 'dm_delivery'] as const)(
     '%s uses feature OR saved OR draft OR revealed visibility',
     (section) => {
       const feature =
-        section === 'promotion' ? 'promotionEnabled' : 'mmrSyncEnabled';
+        section === 'promotion'
+          ? 'promotionEnabled'
+          : section === 'dm_delivery'
+            ? 'dmDeliveryEnabled'
+            : 'mmrSyncEnabled';
       const field =
         section === 'promotion'
           ? 'promotion_push_enabled'
-          : `mmr_${section}_enabled`;
+          : section === 'dm_delivery'
+            ? 'dm_delivery_enabled'
+            : `mmr_${section}_enabled`;
       const locked = { ...access, [feature]: false };
       expect(status(section)).toEqual({ tone: 'off', label: 'Off' });
       expect(items({ access: locked }).map((item) => item.value)).not.toContain(

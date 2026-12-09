@@ -32,6 +32,7 @@ const log = getLogger('LockedFeaturesPanel');
 const FEATURE_LABELS: Record<FeatureKey, string> = {
   conduct: 'Conduct',
   contributions: 'Contributions',
+  dm_delivery: 'DM delivery API',
   leadership: 'Leadership',
   mmr_sync: 'MMR sync API',
   promotion: 'Promotion',

@@ -173,6 +173,8 @@ def handle_credential_owner_loss(
                 connection.mmr_push_enabled = False
                 connection.mmr_pull_enabled = False
                 connection.promotion_push_enabled = False
+                connection.dm_delivery_enabled = False
+                connection.dm_delivery_enabled_at = None
                 connection.next_due_at = None
                 connection.last_error_code = "authority_lost"
                 connection.config_version += 1
@@ -205,6 +207,7 @@ def disable_orphaned_outbound(connection_id: int) -> None:
             connection.mmr_push_enabled
             or connection.mmr_pull_enabled
             or connection.promotion_push_enabled
+            or connection.dm_delivery_enabled
         ):
             return
         connection.outbound_credential_ciphertext = ""
@@ -213,6 +216,8 @@ def disable_orphaned_outbound(connection_id: int) -> None:
         connection.mmr_push_enabled = False
         connection.mmr_pull_enabled = False
         connection.promotion_push_enabled = False
+        connection.dm_delivery_enabled = False
+        connection.dm_delivery_enabled_at = None
         connection.next_due_at = None
         connection.last_error_code = "authority_lost"
         connection.config_version += 1

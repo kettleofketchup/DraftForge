@@ -3,6 +3,7 @@ from collections.abc import Callable
 from uuid import UUID
 
 from django.utils import timezone
+from pydantic import ValidationError
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -12,15 +13,17 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
+from org.api_connections.dm_reconcile import purge_dm_history
 from org.api_connections.orchestration import (
     claim_work,
     promotion_due,
     purge_expired_runs,
     step_delivery,
+    step_dm_delivery,
     step_promotion,
     step_run,
 )
-from org.api_connections.types import StepResult
+from org.api_connections.types import DmDeliveryStepRequest, StepResult
 
 MAX_CLAIMS = 50
 STEP_CONCURRENCY = 4
@@ -40,6 +43,17 @@ def _result(result: StepResult) -> Response:
             "continuation": result.continuation,
             "error_code": result.error_code,
             "fence": str(result.fence) if result.fence else None,
+            **(
+                {
+                    "next": {
+                        "id": str(result.next_claim.run_id),
+                        "fence": str(result.next_claim.fence),
+                    }
+                }
+                if result.next_claim is not None
+                and result.next_claim.kind == "dm_delivery"
+                else {}
+            ),
         }
     )
 
@@ -108,6 +122,21 @@ def delivery_step(request: Request, delivery_id: UUID) -> Response:
 @api_view(["POST"])
 @authentication_classes([InternalServiceAuth])
 @permission_classes([IsInternalService])
+def dm_delivery_step(request: Request, delivery_id: UUID) -> Response:
+    try:
+        body = DmDeliveryStepRequest.model_validate(request.data)
+    except ValidationError:
+        return _code("invalid_request", 400)
+    return _bounded(
+        lambda: step_dm_delivery(
+            delivery_id, fence=body.fence, refill_remaining=body.refill_remaining
+        )
+    )
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
 def promotion_step(request: Request) -> Response:
     if type(request.data) is not dict or request.data:
         return _code("invalid_request", 400)
@@ -120,4 +149,6 @@ def promotion_step(request: Request) -> Response:
 def cleanup(request: Request) -> Response:
     if type(request.data) is not dict or request.data:
         return _code("invalid_request", 400)
-    return Response({"deleted": purge_expired_runs(now=timezone.now())})
+    now = timezone.now()
+    deleted = purge_expired_runs(now=now) + purge_dm_history(now=now)
+    return Response({"deleted": deleted})

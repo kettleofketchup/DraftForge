@@ -22,6 +22,12 @@ if TYPE_CHECKING:
 
 CONFIG_FIELDS = tuple(ConnectionConfig.model_fields)
 WRITE_ONLY_FIELDS = {"outbound_credential", "clear_outbound_credential"}
+OUTBOUND_DIRECTION_FIELDS = (
+    "mmr_push_enabled",
+    "mmr_pull_enabled",
+    "promotion_push_enabled",
+    "dm_delivery_enabled",
+)
 
 
 def next_due_at(current: OrgApiConnection, config: ConnectionConfig) -> datetime | None:
@@ -35,6 +41,24 @@ def next_due_at(current: OrgApiConnection, config: ConnectionConfig) -> datetime
     ):
         return current.next_due_at
     return timezone.now() + timedelta(minutes=config.interval_minutes)
+
+
+def outbound_directions(config: ConnectionConfig | OrgApiConnection) -> list[bool]:
+    return [getattr(config, field) for field in OUTBOUND_DIRECTION_FIELDS]
+
+
+def dm_delivery_effective(config: ConnectionConfig | OrgApiConnection) -> bool:
+    return config.enabled and config.dm_delivery_enabled
+
+
+def dm_delivery_enabled_at(
+    current: OrgApiConnection, config: ConnectionConfig
+) -> datetime | None:
+    if not dm_delivery_effective(config):
+        return None
+    if dm_delivery_effective(current):
+        return current.dm_delivery_enabled_at
+    return timezone.now()
 
 
 def apply_config_patch(
@@ -120,35 +144,17 @@ def apply_config_patch(
                 outbound_credential_owner=actor,
                 outbound_credential_set_at=timezone.now(),
             )
+        updates["dm_delivery_enabled_at"] = dm_delivery_enabled_at(current, config)
         if config.outbound_auth != "none":
-            if any(
-                (
-                    config.mmr_push_enabled,
-                    config.mmr_pull_enabled,
-                    config.promotion_push_enabled,
-                )
-            ) and not (
+            if any(outbound_directions(config)) and not (
                 replacement or (current.outbound_credential_ciphertext and not clear)
             ):
                 raise ConnectionConfigError("credential_required")
             updates["outbound_authorizer"] = None
-        elif any(
-            (
-                config.mmr_push_enabled,
-                config.mmr_pull_enabled,
-                config.promotion_push_enabled,
-            )
-        ) and (
+        elif any(outbound_directions(config)) and (
             "outbound_auth" in patch
             or old_origin != new_origin
-            or any(
-                patch.get(field) is True
-                for field in (
-                    "mmr_push_enabled",
-                    "mmr_pull_enabled",
-                    "promotion_push_enabled",
-                )
-            )
+            or any(patch.get(field) is True for field in OUTBOUND_DIRECTION_FIELDS)
         ):
             updates["outbound_authorizer"] = actor
         if not OrgApiConnection.objects.filter(

@@ -91,6 +91,16 @@ R5_NON_DM_FILES: dict[str, str] = {
 }
 R6_METHODS: frozenset[str] = frozenset({"delete", "update", "save"})
 R6_NAMES: frozenset[str] = frozenset({"DiscordDM", "discordbot.DiscordDM"})
+R6_OUTCOME_NAMES: frozenset[str] = frozenset(
+    {"DiscordDMOutcome", "discordbot.DiscordDMOutcome"}
+)
+R6_OUTCOME_METHODS: frozenset[str] = R6_METHODS | {
+    "create",
+    "bulk_create",
+    "bulk_update",
+    "get_or_create",
+    "update_or_create",
+}
 KIND_DEFINITION_FILES: frozenset[str] = frozenset(
     {"discordbot/models.py", "discordbot/dm_keys.py", "discordbot/dm_context.py"}
 )
@@ -118,9 +128,9 @@ def _name_of(node: ast.AST) -> str | None:
     return None
 
 
-def _references_ledger_model(node: ast.AST) -> bool:
-    return (_name_of(node) in R6_NAMES) or (
-        isinstance(node, ast.Constant) and node.value in R6_NAMES
+def _references(node: ast.AST, names: frozenset[str]) -> bool:
+    return (_name_of(node) in names) or (
+        isinstance(node, ast.Constant) and node.value in names
     )
 
 
@@ -153,14 +163,17 @@ def _check_r6(path: str, tree: ast.Module) -> list[Violation]:
     )
     for scope in scopes:
         nodes = list(_walk_scope(scope))
-        if not any(_references_ledger_model(n) for n in nodes):
-            continue
+        methods: frozenset[str] = frozenset()
+        if any(_references(n, R6_NAMES) for n in nodes):
+            methods = R6_METHODS
+        if any(_references(n, R6_OUTCOME_NAMES) for n in nodes):
+            methods = R6_OUTCOME_METHODS
         found.extend(
             Violation(path, n.lineno, "R6", f"DiscordDM scope calls .{n.func.attr}()")
             for n in nodes
             if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute)
-            and n.func.attr in R6_METHODS
+            and n.func.attr in methods
         )
     return found
 
@@ -483,6 +496,12 @@ class RuleSelfTests(SimpleTestCase):
                 "def f(o):\n    o.save()\ndef g():\n    return DiscordDM\n", "org/x.py"
             ),
         )
+
+    def test_outcome_writes_remain_ledger_owned(self) -> None:
+        for method in ("create", "update", "delete", "bulk_create"):
+            source = f"def f():\n    DiscordDMOutcome.objects.{method}()\n"
+            self.assertIn("R6", _flags(source, "org/x.py"))
+            self.assertNotIn("R6", _flags(source, LEDGER_MODULE))
 
     def test_clean_source_has_no_violations(self) -> None:
         source = (

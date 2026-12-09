@@ -37,6 +37,7 @@ import type { OrgFeatureAccess } from '~/features/org-features';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
+import { ConnectionDmDeliveryTab } from './ConnectionDmDeliveryTab';
 import { ConnectionGeneralTab } from './ConnectionGeneralTab';
 import { ConnectionInboundTab } from './ConnectionInboundTab';
 import { ConnectionMmrPullTab } from './ConnectionMmrPullTab';
@@ -557,6 +558,17 @@ function ConnectionEditor({
         onRunStarted={onRunStarted}
         bindingDraft={bindingDraft}
         onBindingDraftChange={setBindingDraft}
+      />
+    ),
+    dm_delivery: (
+      <ConnectionDmDeliveryTab
+        form={form}
+        saved={latest}
+        dirty={formDirty || creating}
+        readOnly={readOnly}
+        orgId={orgId}
+        access={access}
+        onRunStarted={onRunStarted}
       />
     ),
     runs: latest && (

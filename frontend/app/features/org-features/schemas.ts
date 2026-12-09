@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const FEATURE_KEYS = [
   'conduct',
   'contributions',
+  'dm_delivery',
   'leadership',
   'mmr_sync',
   'promotion',

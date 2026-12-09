@@ -41,6 +41,127 @@ const backendWire = JSON.parse(
   issue_key_response: unknown;
 };
 
+describe('DM delivery configuration', () => {
+  it('defaults off with every deliverable kind and produces no redundant patch', () => {
+    const defaults = connectionFormDefaults();
+    expect(defaults.dm_delivery_enabled).toBe(false);
+    expect(defaults.dm.kinds).toEqual([
+      'signup_reminder',
+      'signup_confirmation',
+      'tournament_draft_link',
+      'tournament_herodraft_link',
+      'lobby_info',
+    ]);
+    const saved = ConnectionSchema.parse(backendWire.connections[0]);
+    expect(connectionFormValues(saved).dm.path).toBe(
+      '/api/v1/organizations/{org_id}/discord-dms',
+    );
+    expect(buildConnectionPatch(saved, connectionFormValues(saved))).toEqual({
+      config_version: saved.config_version,
+    });
+  });
+
+  it('round trips DM configuration and emits only changed DM fields', () => {
+    const saved = apiConnection();
+    const values = connectionFormValues(saved);
+    values.dm.include_unsent = true;
+    const patch = buildConnectionPatch(saved, values);
+    expect(Object.keys(patch).sort()).toEqual([
+      'config_version',
+      'dm_delivery_config',
+    ]);
+    const updated = ConnectionSchema.parse({ ...saved, ...patch });
+    expect(connectionFormValues(updated).dm).toEqual(values.dm);
+    expect(ConnectionPatchSchema.parse(patch)).toEqual(patch);
+  });
+
+  it.each([
+    { kinds: [] },
+    { kinds: ['lobby_info', 'lobby_info'] },
+    { kinds: ['leadership_review'] },
+    { path: 'https://adapter.example/dms' },
+    { path: '//adapter.example/dms' },
+    { path: '/{game_type}/dms' },
+    { path: '/{member_id}/dms' },
+    { credential_location: 'body', credential_key: 'key' },
+  ])('rejects invalid enabled DM form %j', (dm) => {
+    const values = {
+      ...connectionFormDefaults(),
+      name: 'DM adapter',
+      dm_delivery_enabled: true,
+      outbound_base_url: 'https://adapter.example',
+    };
+    expect(
+      ConnectionFormSchema(null).safeParse({
+        ...values,
+        dm: { ...values.dm, ...dm },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('only offers a usable org variable in DM query templates', () => {
+    const values = { ...connectionFormDefaults(), name: 'DM adapter' };
+    values.dm.query = [{ key: 'org', kind: 'variable', value: '{{org.id}}' }];
+    expect(ConnectionFormSchema(null).safeParse(values).success).toBe(true);
+    values.dm.query[0].value = '{{game_type}}';
+    expect(ConnectionFormSchema(null).safeParse(values).success).toBe(false);
+  });
+
+  it('keeps a saved query credential configuration unchanged without exposing its value', () => {
+    const saved = apiConnection({
+      outbound_auth: 'api_key_field',
+      outbound_base_url: 'https://adapter.example',
+      credential_present: true,
+      dm_delivery_config: {
+        ...apiConnection().dm_delivery_config,
+        query: { org: '{{org.id}}', key: '{{credential}}' },
+        credential_field: { location: 'query', key: 'key' },
+      },
+    });
+    const values = connectionFormValues(saved);
+    expect(values.dm.query).toEqual([
+      { key: 'org', kind: 'variable', value: '{{org.id}}' },
+    ]);
+    expect(values.outbound_credential).toBe('');
+    expect(buildConnectionPatch(saved, values)).toEqual({ config_version: 1 });
+    values.dm_delivery_enabled = true;
+    expect(buildConnectionPatch(saved, values)).toEqual({
+      config_version: 1,
+      dm_delivery_enabled: true,
+    });
+  });
+
+  it('requires a destination and query credential, preserving write-only secrets', () => {
+    const values = {
+      ...connectionFormDefaults(),
+      name: 'DM adapter',
+      dm_delivery_enabled: true,
+    };
+    expect(ConnectionFormSchema(null).safeParse(values).success).toBe(false);
+    values.outbound_base_url = 'https://adapter.example';
+    expect(ConnectionFormSchema(null).safeParse(values).success).toBe(true);
+    const keyed = {
+      ...values,
+      outbound_auth: 'api_key_field' as const,
+      credential_action: 'replace' as const,
+      outbound_credential: 'private-key',
+    };
+    expect(ConnectionFormSchema(null).safeParse(keyed).success).toBe(false);
+    keyed.dm.credential_location = 'query';
+    keyed.dm.credential_key = 'key';
+    expect(ConnectionFormSchema(null).safeParse(keyed).success).toBe(true);
+    const created = buildConnectionCreate(keyed);
+    expect(created.dm_delivery_config?.query).toEqual({
+      key: '{{credential}}',
+    });
+    expect(created.outbound_credential).toBe('private-key');
+    expect(
+      connectionFormValues(apiConnection({ credential_present: true }))
+        .outbound_credential,
+    ).toBe('');
+  });
+});
+
 describe('backend wire fixture', () => {
   it('parses legacy-route and backfilled rows', () => {
     const rows = ConnectionsSchema.parse(backendWire.connections);

@@ -3,7 +3,7 @@ from typing import Any
 from rest_framework import serializers
 
 from org.api_connections.config import CONFIG_FIELDS
-from org.api_connections.types import MmrPullConfig, MmrPushConfig
+from org.api_connections.types import DmDeliveryConfig, MmrPullConfig, MmrPushConfig
 from org.models import OrgApiConnection
 
 
@@ -46,6 +46,9 @@ class ConnectionSerializer(serializers.ModelSerializer):
         ).model_dump(mode="json")
         data["mmr_pull_config"] = MmrPullConfig.model_validate(
             instance.mmr_pull_config or {}
+        ).model_dump(mode="json")
+        data["dm_delivery_config"] = DmDeliveryConfig.model_validate(
+            instance.dm_delivery_config or {}
         ).model_dump(mode="json")
         return data
 

@@ -17,6 +17,7 @@ DIRECTION_FEATURES: dict[str, FeatureKey] = {
     "mmr_push": FeatureKey.MMR_SYNC,
     "mmr_pull": FeatureKey.MMR_SYNC,
     "promotion_push": FeatureKey.PROMOTION,
+    "dm_delivery": FeatureKey.DM_DELIVERY,
 }
 
 

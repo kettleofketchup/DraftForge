@@ -60,6 +60,9 @@ class OrgApiConnection(models.Model):
     mmr_push_enabled = models.BooleanField(default=False)
     mmr_pull_enabled = models.BooleanField(default=False)
     promotion_push_enabled = models.BooleanField(default=False)
+    dm_delivery_enabled = models.BooleanField(default=False)
+    dm_delivery_config = models.JSONField(default=dict, blank=True)
+    dm_delivery_enabled_at = models.DateTimeField(null=True, blank=True)
     operations = models.JSONField(default=list, blank=True)
     config_version = models.PositiveBigIntegerField(default=1)
     key_version = models.PositiveBigIntegerField(default=1)
@@ -352,6 +355,59 @@ class OrgApiMmrDelivery(models.Model):
             models.Index(
                 fields=["state", "lease_expires_at"], name="org_api_mmr_lease"
             ),
+        ]
+
+
+class OrgApiDmDelivery(models.Model):
+    class State(models.TextChoices):
+        PENDING = "pending", "Pending"
+        IN_FLIGHT = "in_flight", "In flight"
+        RETRY = "retry", "Retry"
+        PAUSED = "paused", "Paused"
+        APPLIED = "applied", "Applied"
+        SUPERSEDED = "superseded", "Superseded"
+        CANCELED = "canceled", "Canceled"
+
+    connection = models.ForeignKey(
+        OrgApiConnection, on_delete=models.CASCADE, related_name="dm_deliveries"
+    )
+    org_user = models.ForeignKey(
+        "org.OrgUser",
+        on_delete=cancel_member_deliveries,
+        null=True,
+        blank=True,
+        related_name="dm_deliveries",
+    )
+    dm_id = models.PositiveBigIntegerField()
+    sequence = models.PositiveIntegerField()
+    outcome_id = models.PositiveBigIntegerField()
+    dm_status = models.CharField(max_length=24)
+    payload = models.JSONField(default=dict)
+    delivery_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    config_version = models.PositiveBigIntegerField(default=1)
+    destination_origin = models.CharField(max_length=2048, blank=True, default="")
+    state = models.CharField(
+        max_length=16, choices=State.choices, default=State.PENDING
+    )
+    due_at = models.DateTimeField(default=timezone.now)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    lease_token = models.UUIDField(null=True, blank=True)
+    lease_expires_at = models.DateTimeField(null=True, blank=True)
+    last_reason = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["connection", "dm_id", "sequence"],
+                name="org_api_dm_delivery_unique",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["state", "due_at"], name="org_api_dm_due"),
+            models.Index(fields=["state", "lease_expires_at"], name="org_api_dm_lease"),
+            models.Index(fields=["connection", "dm_id"], name="org_api_dm_ledger"),
         ]
 
 

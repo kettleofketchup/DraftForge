@@ -4,6 +4,37 @@ import type {
   ConnectionRun,
 } from '../connectionSchemas';
 
+export function dmDeliveryList() {
+  return {
+    counts: {
+      pending: 1,
+      retry: 0,
+      paused: 0,
+      in_flight: 0,
+      applied: 0,
+      superseded: 0,
+      canceled: 0,
+    },
+    paused_reasons: {},
+    rows: [
+      {
+        delivery_id: '7d2f8a64-2f5b-4c1e-9c3e-111111111111',
+        ledger_id: 42,
+        kind: 'lobby_info' as const,
+        dm_status: 'sent' as const,
+        org_user_id: 8,
+        display_name: 'Member',
+        state: 'pending' as const,
+        attempts: 0,
+        last_reason: '',
+        created_at: '2026-11-30T10:00:00Z',
+        due_at: '2026-11-30T10:00:00Z',
+      },
+    ],
+    next_cursor: 'signed-cursor',
+  };
+}
+
 export const RAW_KEY = 'dfk_feedbeef_onlyshownonce';
 
 export function connectionCredential(
@@ -34,6 +65,20 @@ export function apiConnection(
     mmr_push_enabled: false,
     mmr_pull_enabled: false,
     promotion_push_enabled: false,
+    dm_delivery_enabled: false,
+    dm_delivery_config: {
+      path: '/api/v1/organizations/{org_id}/discord-dms',
+      query: {},
+      credential_field: null,
+      kinds: [
+        'signup_reminder',
+        'signup_confirmation',
+        'tournament_draft_link',
+        'tournament_herodraft_link',
+        'lobby_info',
+      ],
+      include_unsent: false,
+    },
     operations: [],
     outbound_base_url: '',
     outbound_auth: 'none',

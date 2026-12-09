@@ -2277,7 +2277,7 @@ code; `409` for `configuration_changed` and other conflicts.
 | DELETE | `api-connections/{cid}/` | Archive: turn everything off, revoke the key, clear the credential, cancel queued runs. History stays. |
 | POST | `api-connections/{cid}/issue-key/`, `api-connections/{cid}/rotate-key/` | Body `{}` or `{"confirmed_operations": [...]}`. `201 {"connection", "credential": {"id", "prefix", "token"}}` with `Cache-Control: no-store`; the token is shown only here. `409 grant_confirmation_required` (with `operations`) when legacy keys would be consolidated. |
 | POST | `api-connections/{cid}/revoke-key/` | Revoke the inbound key; outbound directions are unaffected. |
-| POST | `api-connections/{cid}/test/` | Body `{"direction": "mmr_pull" \| "mmr_push" \| "promotion_push"}`. `202 {"run_id", "state"}`. Works on saved disabled connections; never writes domain data. |
+| POST | `api-connections/{cid}/test/` | Body `{"direction": "mmr_pull" \| "mmr_push" \| "promotion_push" \| "dm_delivery"}`. `202 {"run_id", "state"}`. Works on saved disabled connections; never writes domain data. |
 | POST | `api-connections/{cid}/pull/` | Body `{}`. Queue a pull with the saved configuration; returns the active run if one exists. `202` with the run. |
 | GET | `api-connections/{cid}/runs/?cursor=`, `api-connections/{cid}/runs/{run_id}/` | Run history (50 per page, opaque cursor) and one run's counters and redacted issues. |
 | GET | `api-connections/{cid}/deliveries/?state=pending\|retry\|paused&cursor=` | Unsent MMR deliveries (50 per page) and `reasons.paused` totals over all paused deliveries. |
@@ -2292,6 +2292,25 @@ Create, edit, enable, issue and rotate share a budget of 30 per minute per org a
 admin; pull and test 5 per minute, and tests 100 per day per org. Reads, revoke,
 archive and disable-only PATCHes are not limited.
 
+### DM delivery settings and recovery
+
+Connection CRUD includes `dm_delivery_enabled` (default false), read-only
+`dm_delivery_enabled_at`, and `dm_delivery_config` with `path`, `query`,
+`credential_field`, `kinds` and `include_unsent`. Unlock `dm_delivery` first; the
+connection master switch still gates delivery. No new inbound operation or sync run
+kind is added. A `dm_delivery` destination test is GET `/health`, not a sample DM.
+
+| Method | Endpoint (under the org prefix above) | Description |
+|--------|---------------------------------------|-------------|
+| GET | `api-connections/{cid}/dm-deliveries/?state=paused&cursor=` | Owners/admins/superusers only. Filter by `pending`, `retry` or `paused`; omitted means all three. Returns `counts` (all states), `paused_reasons`, up to 50 `rows` and `next_cursor`. Rows contain `delivery_id`, `ledger_id`, `kind`, `dm_status`, nullable `org_user_id` and `display_name`, `state`, `attempts`, `last_reason`, `created_at`, `due_at`. No payloads or credentials. |
+| POST | `api-connections/{cid}/dm-deliveries/resume/` | Body `{"config_version": 1, "rebind_origin": false}`; strict boolean, extra fields rejected. Returns `{"resumed": N}` for up to 500 recoverable paused rows. Stale version: `409 configuration_changed`. Subject to the manual-action budget. |
+
+Staff and inbound keys cannot use either endpoint. Another org's connection is `404`.
+`rebind_origin: true` explicitly permits old paused payloads to be sent to the current
+origin; it is audited and must not be treated as a routine retry. Delivery IDs and
+payloads remain stable. There is no DM resync endpoint. See the
+[adapter payload, ACK and sequence contract](../features/org-api-connections.md#adapter-payload-and-acknowledgement).
+
 ### Internal org API sync routes
 
 Used by the light Celery worker; `X-Internal-Token` and an allowed source IP. Responses
@@ -2302,6 +2321,7 @@ carry only IDs, lease tokens, states and fixed codes.
 | POST | `/api/internal/org-api-sync/claim/` | Body `{"limit": 1-50}`. Queue due scheduled pulls and lease due runs and deliveries: `{"claims": [{"kind", "id", "fence"}], "promotion_due"}`. |
 | POST | `/api/internal/org-api-sync/runs/{run_id}/step/` | Body `{"fence"}`. One bounded step; returns `state`, `continuation`, `error_code` and the next `fence`. |
 | POST | `/api/internal/org-api-sync/deliveries/{delivery_id}/step/` | Body `{"fence"}`. One MMR push attempt. |
+| POST | `/api/internal/org-api-sync/dm-deliveries/{delivery_id}/step/` | Body `{"fence", "refill_remaining": 0-49}`. One DM delivery attempt, optionally returning a bounded `next` claim (`kind`, `id`, `fence`). Claim kind is `dm_delivery`; no payload or credential crosses this API. |
 | POST | `/api/internal/org-api-sync/promotion/step/` | Send one due promotion receipt for adopted orgs. |
 | POST | `/api/internal/org-api-sync/cleanup/` | Purge runs past 90 days. |
 

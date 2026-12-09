@@ -13,12 +13,15 @@ from django.db.models.functions import Coalesce
 
 from discordbot.dm_context import validate_context
 from discordbot.live_messages import track_delivered_dm
-from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
+from discordbot.models import DiscordDM, DiscordDMOutcome, DMKind, DMStatus, DMSubject
+from discordbot.signals import dm_outcome_recorded
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
 DM_STALE_CLAIM_S: int = 600
+DM_SEND_ABANDONED_S: int = 1800
+SEND_UNCONFIRMED = "send_unconfirmed"
 PERMANENT_DM_ERROR_CODES: frozenset[int] = frozenset({50007, 10013, 50278})
 ERROR_MAX_LEN = 300
 
@@ -131,7 +134,8 @@ def _tournament_org(tournament_id: int | None) -> int | None:
         return None
     tournament = apps.get_model("tournament", "Tournament")
     org_id = (
-        tournament.objects.filter(pk=tournament_id)
+        tournament.objects.nocache()
+        .filter(pk=tournament_id)
         .values_list("league__organization_id", flat=True)
         .first()
     )
@@ -139,7 +143,8 @@ def _tournament_org(tournament_id: int | None) -> int | None:
         return org_id
     event = apps.get_model("events", "Event")
     return (
-        event.objects.filter(tournament_id=tournament_id)
+        event.objects.nocache()
+        .filter(tournament_id=tournament_id)
         .order_by("pk")
         .values_list("organization_id", flat=True)
         .first()
@@ -149,7 +154,8 @@ def _tournament_org(tournament_id: int | None) -> int | None:
 def _lobby_org(lobby_id: int) -> int | None:
     lobby = apps.get_model("lobby", "GameLobby")
     row = (
-        lobby.objects.filter(pk=lobby_id)
+        lobby.objects.nocache()
+        .filter(pk=lobby_id)
         .values("game__tournament_id", "game__league__organization_id")
         .first()
     )
@@ -168,7 +174,8 @@ def _resolve_org(subject_type: DMSubject | None, subject_id: int | None) -> int 
         case DMSubject.EVENT:
             event = apps.get_model("events", "Event")
             return (
-                event.objects.filter(pk=subject_id)
+                event.objects.nocache()
+                .filter(pk=subject_id)
                 .values_list("organization_id", flat=True)
                 .first()
             )
@@ -179,11 +186,103 @@ def _resolve_org(subject_type: DMSubject | None, subject_id: int | None) -> int 
         case DMSubject.CAPTAIN_SNAPSHOT:
             snapshot = apps.get_model("org", "EventCaptain")
             return (
-                snapshot.objects.filter(pk=subject_id)
+                snapshot.objects.nocache()
+                .filter(pk=subject_id)
                 .values_list("organization_id", flat=True)
                 .first()
             )
     return None
+
+
+def _record_outcome(row: DiscordDM, *, now: datetime) -> DiscordDMOutcome:
+    if row.status == DMStatus.PENDING:
+        raise ValueError("pending is not an outcome")
+    org_id = _resolve_org(row.subject_type or None, row.subject_id)
+    address = "" if row.kind == DMKind.LEADERSHIP_REVIEW else row.discord_user_id
+    recipient_id = None
+    if row.recipient_id is not None and address:
+        recipient_id = (
+            get_user_model()
+            .objects.nocache()
+            .filter(pk=row.recipient_id, discordId=address)
+            .values_list("pk", flat=True)
+            .first()
+        )
+    context = row.context
+    subject: dict[str, object] = {
+        "type": row.subject_type or None,
+        "id": row.subject_id,
+        "event_id": row.subject_id if row.subject_type == DMSubject.EVENT else None,
+        "tournament_id": row.subject_id
+        if row.subject_type == DMSubject.TOURNAMENT
+        else None,
+        "lobby_id": row.subject_id
+        if row.subject_type == DMSubject.GAME_LOBBY
+        else None,
+        "game_id": None,
+        "draft_id": None,
+        "herodraft_id": None,
+        "discord_event_id": None,
+        "activity": None,
+        "side": None,
+        "signup_result": None,
+    }
+    if row.kind in {DMKind.TOURNAMENT_DRAFT_LINK, DMKind.TOURNAMENT_HERODRAFT_LINK}:
+        draft_key = (
+            "herodraft_id"
+            if row.kind == DMKind.TOURNAMENT_HERODRAFT_LINK
+            else "draft_id"
+        )
+        subject[draft_key] = context.get("draft_id")
+        subject["game_id"] = context.get("game_id")
+        subject["activity"] = context.get("activity", False)
+    elif row.kind == DMKind.SIGNUP_REMINDER:
+        subject["discord_event_id"] = context.get("discord_event_id")
+    elif row.kind == DMKind.SIGNUP_CONFIRMATION:
+        subject["signup_result"] = context.get("result")
+    elif row.kind == DMKind.LOBBY_INFO:
+        subject["side"] = context.get("side")
+    outcome = DiscordDMOutcome.objects.create(
+        dm=row,
+        sequence=row.attempts * 3 + (1 if row.status == DMStatus.UNKNOWN else 2),
+        status=row.status,
+        attempt=row.attempts,
+        recorded_at=now,
+        verified_organization_id=org_id if org_id == row.organization_id else None,
+        verified_recipient_id=recipient_id,
+        snapshot={
+            "kind": row.kind,
+            "status": row.status,
+            "attempt": row.attempts,
+            "created_at": row.created_at.isoformat(),
+            "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+            "finished_at": row.finished_at.isoformat() if row.finished_at else None,
+            "error_code": row.error_code,
+            "has_components": row.has_components,
+            "discord_user_id": address,
+            "subject": subject,
+        },
+    )
+    dm_outcome_recorded.send(
+        sender=DiscordDM, row=row, outcome=outcome
+    )  # dm-guard: not-a-dm ledger outcome signal
+    return outcome
+
+
+def mark_outcomes_reconciled(outcome_ids: list[int], *, now: datetime) -> int:
+    return DiscordDMOutcome.objects.filter(
+        pk__in=outcome_ids, reconciled_at__isnull=True
+    ).update(reconciled_at=now)
+
+
+def purge_reconciled_outcomes(*, before: datetime, limit: int) -> int:
+    if limit <= 0:
+        return 0
+    with transaction.atomic():
+        rows = DiscordDMOutcome.objects.filter(reconciled_at__lt=before).order_by("pk")
+        ids = list(rows.select_for_update().values_list("pk", flat=True)[:limit])
+        deleted, _ = DiscordDMOutcome.objects.filter(pk__in=ids).delete()
+    return deleted
 
 
 def _apply_initial_status(row: DiscordDM, req: DMClaim, now: datetime) -> None:
@@ -235,6 +334,8 @@ def _grant_existing(
     row.retryable = False
     _apply_initial_status(row, req, now)
     row.save()
+    if row.status != DMStatus.PENDING:
+        _record_outcome(row, now=now)
     return True
 
 
@@ -285,6 +386,8 @@ def claim(req: DMClaim, *, now: datetime) -> ClaimResult:
                 attempts=existing.attempts,
             )
             return _result(existing, granted=granted, created=False)
+        if row.status != DMStatus.PENDING:
+            _record_outcome(row, now=now)
     if _recipient_mismatch(req):
         log.warning(
             "dm_claim_recipient_mismatch",
@@ -315,6 +418,44 @@ def mark_sending(dm_id: int, *, claim_token: str, now: datetime) -> bool:
     return mine.exists()
 
 
+def expire_stuck_sending(*, now: datetime, limit: int = 200) -> int:
+    if limit <= 0:
+        return 0
+    with transaction.atomic():
+        rows = list(
+            DiscordDM.objects.select_for_update()
+            .filter(
+                status=DMStatus.PENDING,
+                send_started_at__lt=now - timedelta(seconds=DM_SEND_ABANDONED_S),
+            )
+            .order_by("pk")[:limit]
+        )
+        for row in rows:
+            row.status = DMStatus.UNKNOWN
+            row.error = SEND_UNCONFIRMED
+            row.retryable = False
+            row.finished_at = now
+            row.save()
+            _record_outcome(row, now=now)
+    if rows:
+        log.info(
+            "dm_send_expired",
+            system="discord",
+            subsystem="dm",
+            count=len(rows),
+            ledger_ids=[row.pk for row in rows],
+        )
+    return len(rows)
+
+
+def _expired_send(row: DiscordDM) -> bool:
+    return (
+        row.status == DMStatus.UNKNOWN
+        and row.error == SEND_UNCONFIRMED
+        and row.send_started_at is not None
+    )
+
+
 def _retryable(outcome: DMFinal) -> bool:
     return (
         outcome.status == DMStatus.FAILED
@@ -335,7 +476,8 @@ def finalize(
             raise LedgerNotFound(dm_id)
         if row.claim_token != claim_token:
             raise LedgerConflict(dm_id)
-        if row.status != DMStatus.PENDING:
+        late = _expired_send(row)
+        if row.status != DMStatus.PENDING and (row.status == status or not late):
             if row.status == status:
                 return row
             raise LedgerConflict(dm_id)
@@ -345,10 +487,11 @@ def finalize(
         row.http_status = outcome.http_status
         row.error_code = outcome.error_code
         row.error = outcome.error[:ERROR_MAX_LEN]
-        row.retryable = _retryable(outcome)
+        row.retryable = not late and _retryable(outcome)
         row.sent_at = now if status == DMStatus.SENT else None
         row.finished_at = now
         row.save()
+        _record_outcome(row, now=now)
         track_delivered_dm(row)
     log.info(
         "dm_finalized",
@@ -403,12 +546,15 @@ def attach_on_click(
             return row
         row.discord_channel_id = discord_channel_id
         row.discord_message_id = discord_message_id
-        if row.status == DMStatus.PENDING:
+        confirmed = row.status == DMStatus.PENDING or _expired_send(row)
+        if confirmed:
             row.status = DMStatus.SENT
             row.sent_at = now
             row.finished_at = now
             row.error = "finalized_by_click"
         row.save()
+        if confirmed:
+            _record_outcome(row, now=now)
     log.info(
         "dm_attached_on_click",
         system="discord",

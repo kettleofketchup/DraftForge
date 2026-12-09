@@ -17,10 +17,12 @@ import {
   createConnection,
   getConnection,
   getConnectionRun,
+  getDmDeliveries,
   issueConnectionKey,
   listConnectionDeliveries,
   listConnectionRuns,
   listConnections,
+  resumeDmDeliveries,
   revokeConnectionKey,
   updateConnection,
 } from '../connectionApi';
@@ -30,6 +32,7 @@ import {
   apiConnectionWire,
   connectionCredential,
   connectionRun,
+  dmDeliveryList,
 } from './connectionFixtures';
 
 beforeEach(() => {
@@ -37,6 +40,63 @@ beforeEach(() => {
   post.mockReset();
   patch.mockReset();
   del.mockReset();
+});
+
+describe('DM recovery api', () => {
+  it('passes state and cursor and parses the redacted recovery list', async () => {
+    get.mockResolvedValue({ data: dmDeliveryList() });
+    await expect(
+      getDmDeliveries(7, 12, { state: 'pending', cursor: 'signed-cursor' }),
+    ).resolves.toEqual(dmDeliveryList());
+    expect(get).toHaveBeenCalledWith(
+      '/organizations/7/api-connections/12/dm-deliveries/',
+      {
+        params: { state: 'pending', cursor: 'signed-cursor' },
+        signal: undefined,
+      },
+    );
+  });
+
+  it.each([
+    { ledger_id: '42' },
+    { kind: 'leadership_review' },
+    { dm_status: 'pending' },
+    { attempts: -1 },
+    { due_at: null },
+  ])('rejects malformed recovery rows %j', async (bad) => {
+    const page = dmDeliveryList();
+    get.mockResolvedValue({
+      data: { ...page, rows: [{ ...page.rows[0], ...bad }] },
+    });
+    await expect(getDmDeliveries(7, 12)).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it('posts CAS and explicit origin rebinding and parses the count', async () => {
+    post.mockResolvedValue({ data: { resumed: 3 } });
+    await expect(
+      resumeDmDeliveries(7, 12, { config_version: 4, rebind_origin: true }),
+    ).resolves.toEqual({ resumed: 3 });
+    expect(post).toHaveBeenCalledWith(
+      '/organizations/7/api-connections/12/dm-deliveries/resume/',
+      { config_version: 4, rebind_origin: true },
+    );
+    post.mockResolvedValue({ data: { resumed: '3' } });
+    await expect(
+      resumeDmDeliveries(7, 12, { config_version: 4 }),
+    ).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it('retains DRF errors for list and recovery', async () => {
+    const error = {
+      response: { status: 409, data: { error: 'configuration_changed' } },
+    };
+    get.mockRejectedValue(error);
+    post.mockRejectedValue(error);
+    await expect(getDmDeliveries(7, 12)).rejects.toBe(error);
+    await expect(resumeDmDeliveries(7, 12, { config_version: 4 })).rejects.toBe(
+      error,
+    );
+  });
 });
 
 describe('connection api', () => {

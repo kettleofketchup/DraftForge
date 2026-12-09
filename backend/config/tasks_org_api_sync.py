@@ -15,6 +15,7 @@ log = get_logger(__name__)
 
 BUSY_COUNTDOWN_SECONDS = 5
 PROMOTION_CHAIN = 20
+DM_DELIVERY_CHAIN = 50
 
 
 @shared_task(ignore_result=True)
@@ -35,8 +36,22 @@ def org_api_sync_sweep() -> dict[str, object]:
 
 
 @shared_task(ignore_result=True)
-def org_api_sync_step(run_id: str, fence: str, kind: str = "run") -> dict[str, object]:
-    result: dict[str, Any] | None = org_api_sync.step(kind, run_id, fence)
+def org_api_sync_step(
+    run_id: str, fence: str, kind: str = "run", chain: int = 0
+) -> dict[str, object]:
+    kwargs: dict[str, object] = {"kind": kind}
+    if kind == "dm_delivery":
+        kwargs["chain"] = chain
+        result: dict[str, Any] | None = org_api_sync.step(
+            kind,
+            run_id,
+            fence,
+            refill_remaining=max(
+                0, min(DM_DELIVERY_CHAIN - 1, DM_DELIVERY_CHAIN - 1 - chain)
+            ),
+        )
+    else:
+        result = org_api_sync.step(kind, run_id, fence)
     if result is None:
         return {
             "run_id": run_id,
@@ -48,7 +63,7 @@ def org_api_sync_step(run_id: str, fence: str, kind: str = "run") -> dict[str, o
     if result.get("busy"):
         org_api_sync_step.apply_async(
             args=[run_id, fence],
-            kwargs={"kind": kind},
+            kwargs=kwargs,
             countdown=BUSY_COUNTDOWN_SECONDS,
         )
         return {
@@ -69,10 +84,20 @@ def org_api_sync_step(run_id: str, fence: str, kind: str = "run") -> dict[str, o
     if summary["continuation"] and following:
         org_api_sync_step.apply_async(
             args=[run_id, following],
-            kwargs={"kind": kind},
+            kwargs=kwargs,
             countdown=(
                 BUSY_COUNTDOWN_SECONDS if result.get("error_code") == "org_busy" else 0
             ),
+        )
+    elif (
+        not summary["continuation"]
+        and kind == "dm_delivery"
+        and chain < DM_DELIVERY_CHAIN - 1
+        and (successor := result.get("next"))
+    ):
+        org_api_sync_step.apply_async(
+            args=[successor["id"], successor["fence"]],
+            kwargs={"kind": kind, "chain": chain + 1},
         )
     return summary
 
@@ -91,4 +116,7 @@ def org_api_sync_promotion(remaining: int = PROMOTION_CHAIN) -> dict[str, object
 @shared_task(ignore_result=True)
 def org_api_sync_cleanup() -> dict[str, object]:
     result = org_api_sync.cleanup()
-    return {"deleted": (result or {}).get("deleted", 0)}
+    deleted = (result or {}).get("deleted", 0)
+    if deleted >= 500:
+        org_api_sync_cleanup.delay()
+    return {"deleted": deleted}

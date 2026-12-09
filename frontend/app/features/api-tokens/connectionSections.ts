@@ -9,6 +9,7 @@ export type ConnectionSectionValue =
   | 'push'
   | 'pull'
   | 'promotion'
+  | 'dm_delivery'
   | 'runs'
   | 'recovery';
 
@@ -26,6 +27,7 @@ const sectionOrder: ConnectionSectionValue[] = [
   'push',
   'pull',
   'promotion',
+  'dm_delivery',
   'runs',
   'recovery',
 ];
@@ -47,6 +49,8 @@ const fieldOwners = {
   overwrite_policy: ['pull'],
   mark_verified: ['pull'],
   promotion_push_enabled: ['promotion'],
+  dm_delivery_enabled: ['dm_delivery'],
+  dm: ['dm_delivery'],
   game_type: ['push', 'pull'],
 } satisfies Record<keyof ConnectionForm, ConnectionSectionValue[]>;
 
@@ -184,6 +188,23 @@ export function connectionSectionItems({
     )
   ) {
     items.push(section('promotion', 'Promotion push', 'Directions', promotion));
+  }
+  if (
+    shown(
+      'dm_delivery',
+      access.dmDeliveryEnabled,
+      saved?.dm_delivery_enabled,
+      draft.dm_delivery_enabled,
+    )
+  ) {
+    items.push(
+      section(
+        'dm_delivery',
+        'DM delivery',
+        'Directions',
+        direction(draft.dm_delivery_enabled, access.dmDeliveryEnabled),
+      ),
+    );
   }
   if (!creating && saved) {
     items.push(section('runs', 'Run history', 'Activity', runs));

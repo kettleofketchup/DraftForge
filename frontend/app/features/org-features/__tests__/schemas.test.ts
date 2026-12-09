@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OrgFeatureRowsSchema } from '../schemas';
+import { FEATURE_KEYS, OrgFeatureRowsSchema } from '../schemas';
 
 const row = (feature: string) => ({
   feature,
@@ -25,6 +25,23 @@ describe('OrgFeatureRowsSchema', () => {
       'mmr_sync',
       'promotion',
     ]);
+  });
+
+  it('parses the backend feature list including disabled dm_delivery', () => {
+    const keys = [
+      'conduct',
+      'contributions',
+      'dm_delivery',
+      'leadership',
+      'mmr_sync',
+      'promotion',
+    ];
+    const parsed = OrgFeatureRowsSchema.parse(keys.map(row));
+    expect(parsed.map((r) => r.feature)).toEqual(keys);
+    expect(parsed.find((r) => r.feature === 'dm_delivery')).toEqual(
+      row('dm_delivery'),
+    );
+    expect(FEATURE_KEYS).toContain('dm_delivery');
   });
 
   it('rejects an unknown feature key', () => {
