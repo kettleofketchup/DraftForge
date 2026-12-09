@@ -27,6 +27,7 @@ populate_imports=(
     backend/common/game.py
     backend/config/promotion_sync.py
     backend/discordbot/permissions/flags.py
+    backend/discordbot/server_management/constants.py
     backend/draft/services/pool.py
     backend/draft/services/team_history.py
     backend/draft/services/team_reset.py
