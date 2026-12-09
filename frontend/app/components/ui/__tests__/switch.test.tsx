@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Switch } from '../switch';
 
 describe('Switch', () => {
-  it('marks the off state with an error-toned border so it reads on dark surfaces', () => {
+  it('marks off with an error-toned border and on with a success fill', () => {
     render(<Switch aria-label="Feature" />);
     const control = screen.getByRole('switch');
     expect(control).toHaveAttribute('data-state', 'unchecked');
@@ -12,6 +12,6 @@ describe('Switch', () => {
 
     fireEvent.click(control);
     expect(control).toHaveAttribute('data-state', 'checked');
-    expect(control.className).toContain('data-[state=checked]:bg-primary');
+    expect(control.className).toContain('data-[state=checked]:bg-success');
   });
 });

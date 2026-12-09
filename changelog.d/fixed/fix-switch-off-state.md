@@ -1,2 +1,2 @@
-- Toggle switches that are off now have a red outline, so the off state is
-  visible on dark backgrounds instead of blending into the page.
+- Toggle switches now show their state by colour: off has a red outline,
+  so it stays visible on dark backgrounds, and on fills green.
