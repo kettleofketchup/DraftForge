@@ -1,7 +1,15 @@
-from django.db import models
+from collections.abc import Iterable
+
+from django.db import models, router, transaction
 
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser
+from draft.services.configuration.persistence import (
+    PROTECTED_FIELDS,
+    HeroDraftQuerySet,
+    validate_existing_draft,
+    validate_new_draft,
+)
 from tournament.models import Tournament
 
 
@@ -45,12 +53,43 @@ class HeroDraft(models.Model):
     )  # True if paused manually by captain/staff
     timer_enabled = models.BooleanField(default=True)
     grace_time_ms = models.IntegerField(default=30000)
+    draft_config = models.JSONField()
+    configuration_revision = models.PositiveIntegerField(default=1)
+
+    objects = HeroDraftQuerySet.as_manager()
 
     class Meta:
         db_table = "app_herodraft"
+        base_manager_name = "objects"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(configuration_revision__gte=1),
+                name="herodraft_configuration_revision_positive",
+            )
+        ]
 
-    def save(self, *args: object, **kwargs: object) -> None:
-        super().save(*args, **kwargs)
+    def save(
+        self,
+        *args: object,
+        using: str | None = None,
+        update_fields: Iterable[str] | None = None,
+        **kwargs: object,
+    ) -> None:
+        using = using or router.db_for_write(type(self), instance=self)
+        if update_fields is not None:
+            update_fields = tuple(update_fields)
+        if self._state.adding:
+            if update_fields is None:
+                kwargs["force_insert"] = True
+            with transaction.atomic(using=using):
+                validate_new_draft(self, using=using)
+                super().save(*args, using=using, update_fields=update_fields, **kwargs)
+        elif update_fields is None or PROTECTED_FIELDS.intersection(update_fields):
+            with transaction.atomic(using=using):
+                validate_existing_draft(self, using=using, update_fields=update_fields)
+                super().save(*args, using=using, update_fields=update_fields, **kwargs)
+        else:
+            super().save(*args, using=using, update_fields=update_fields, **kwargs)
         # Self-invalidation handled by cacheops post_save signal.
 
     def __str__(self) -> str:

@@ -18,6 +18,7 @@ import { VisuallyHidden } from '~/components/ui/visually-hidden';
 import { useMediaQuery } from '~/hooks/useMediaQuery';
 import { heroDraftSelectors, useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
+import { useDraftDispatchToken } from '../configuration/tokenContext';
 import {
   isMenuOpen,
   isOverlaidByOtherLayer,
@@ -49,6 +50,7 @@ export function HeroDraftChat({
   draftState,
   onSuggestionClick,
 }: HeroDraftChatProps) {
+  const token = useDraftDispatchToken();
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const chat = useHeroDraftStore((s) => s.chat);
   const connected = useHeroDraftStore(heroDraftSelectors.isConnected);
@@ -180,8 +182,9 @@ export function HeroDraftChat({
 
   const submit = useCallback(() => {
     clearChatError();
-    if (sendChat(raw) !== null) setRaw('');
-  }, [clearChatError, sendChat, raw]);
+    if (!token) return;
+    if (sendChat(raw, token) !== null) setRaw('');
+  }, [clearChatError, sendChat, raw, token]);
 
   const focusInput = () => {
     if (inputRef.current && !inputRef.current.disabled)

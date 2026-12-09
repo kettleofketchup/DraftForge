@@ -529,9 +529,10 @@ class TeamDraftTickDriver:
         if ticks % PAUSED_FRESHNESS_EVERY_TICKS == 0:
             await broadcast_paused_freshness(draft_id)
 
-    async def check_timeout(self, draft_id: int) -> None:
+    async def check_timeout(self, draft_id: int) -> str | None:
         if not self._paused(draft_id):
             await check_timeout(draft_id)
+        return None
 
     def should_continue(self, draft_id: int) -> tuple[bool, str]:
         keep_going, reason, state = read_loop_state(draft_id)
