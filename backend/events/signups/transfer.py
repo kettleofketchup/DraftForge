@@ -102,6 +102,7 @@ _MEMBER_GENERIC_REASON: dict[str, Any] = {
     "rule": "eligibility",
     "message": "Not eligible for this event",
     "fix": None,
+    "fixes": [],
     "params": {},
 }
 # The giver sees the recipient's reasons: drop params that describe the

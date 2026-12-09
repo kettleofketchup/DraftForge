@@ -8,7 +8,12 @@ from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from events.constants import Commitment, EventState, SignupStatus
-from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode, Severity
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Severity,
+)
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.signups import admission
 from events.signups.lifecycle import (

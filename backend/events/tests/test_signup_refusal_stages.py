@@ -73,7 +73,7 @@ class SignupRefusalStageTests(EventTestCase):
             {
                 "event_id": event.pk,
                 "title": event.name,
-                "url": f"{settings.SITE_URL.rstrip('/')}/event/{event.pk}",
+                "url": f"{settings.SITE_URL.rstrip('/')}/events/{event.pk}",
             },
         )
         SignupActionResponse.model_validate(result)
@@ -241,7 +241,7 @@ class SignupRefusalStageTests(EventTestCase):
             "detail": "signup_refused",
             "action": "refused",
             "event_id": 5,
-            "event": {"event_id": 5, "title": "E", "url": "https://x/event/5"},
+            "event": {"event_id": 5, "title": "E", "url": "https://x/events/5"},
             "reasons": [
                 {
                     "code": "steam_id_missing",

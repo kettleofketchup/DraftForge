@@ -14,7 +14,7 @@ from events.constants import (
     SignupType,
 )
 from events.eligibility import clear_eligibility, eligibility_values
-from events.eligibility.reasons import EligibilityResult
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.roster import _roster_add_if_joins, _roster_remove_if_left

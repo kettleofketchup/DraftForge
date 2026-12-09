@@ -6,7 +6,12 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser, GameType
-from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode, Severity
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Severity,
+)
 from events.models import (
     Event,
     EventSignup,

@@ -9,7 +9,12 @@ from app.models import CustomUser
 from events.constants import Commitment, SignupStatus
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.fixes import resolve_result
-from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode, Severity
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Severity,
+)
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.signups.capacity import lock_event

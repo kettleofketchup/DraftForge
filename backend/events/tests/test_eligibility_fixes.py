@@ -6,7 +6,12 @@ from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from events.eligibility.fixes import resolve_fix, resolve_reason, resolve_result
-from events.eligibility.reasons import EligibilityResult, FixKind, Reason, Severity
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    FixKind,
+    Reason,
+    Severity,
+)
 
 
 @override_settings(SITE_URL="https://events.example.test/")
@@ -70,7 +75,7 @@ class EligibilityFixTests(SimpleTestCase):
         )
         self.assertEqual(
             resolve_fix(self.reason("already_signed_up"), self.event()).url,
-            "https://events.example.test/event/7",
+            "https://events.example.test/events/7",
         )
 
     def test_contact_precedence_matrix(self) -> None:

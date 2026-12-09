@@ -5,7 +5,12 @@ from typing import Protocol
 from django.db.models import Q
 
 from events.constants import Commitment, EventState
-from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode, Severity
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Severity,
+)
 from events.models import Event
 from telemetry.logging import get_logger
 

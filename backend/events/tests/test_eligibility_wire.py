@@ -3,8 +3,14 @@ from datetime import datetime, timezone
 from django.test import SimpleTestCase
 from pydantic import ValidationError
 
-from events.eligibility.reasons import FixAction, FixKind, Reason, ReasonCode, Severity
-from events.eligibility.schemas import EligibilityApi, ReasonPayload
+from events.eligibility_contract.reasons import (
+    FixAction,
+    FixKind,
+    Reason,
+    ReasonCode,
+    Severity,
+)
+from events.eligibility_contract.schemas import EligibilityApi, ReasonPayload
 
 
 class EligibilityWireTests(SimpleTestCase):

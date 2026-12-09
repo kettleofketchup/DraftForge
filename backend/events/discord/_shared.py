@@ -24,8 +24,8 @@ from discordbot.models import DiscordEventLog
 from events.constants import Commitment, SignupMeans, SignupStatus
 from events.eligibility import unmet_labels
 from events.eligibility.fixes import resolve_result
-from events.eligibility.reasons import EligibilityResult
-from events.eligibility.schemas import EventPresentation
+from events.eligibility_contract.reasons import EligibilityResult
+from events.eligibility_contract.schemas import EventPresentation
 from events.models import Event, EventSignup
 from events.signups.gates import event_gate_reasons, log_signup_refused
 from events.signups.ledger import SignupActor, current_interaction_id
@@ -101,7 +101,7 @@ def event_presentation(event: Event) -> EventPresentation:
     return EventPresentation(
         event_id=event.pk,
         title=event.name,
-        url=f"{settings.SITE_URL.rstrip('/')}/event/{event.pk}",
+        url=f"{settings.SITE_URL.rstrip('/')}/events/{event.pk}",
     )
 
 

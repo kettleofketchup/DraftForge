@@ -11,7 +11,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from events.eligibility.reasons import (
+from events.eligibility_contract.reasons import (
     EligibilityResult,
     FixAction,
     FixKind,
@@ -90,7 +90,7 @@ def resolve_reason(reason: Reason, event: Event) -> Reason:
     elif reason.code == ReasonCode.ALREADY_SIGNED_UP:
         primary = FixAction(
             FixKind.VIEW_EVENT,
-            _site_url(f"/event/{event.pk}"),
+            _site_url(f"/events/{event.pk}"),
             label="Manage your RSVP",
         )
     elif reason.code == ReasonCode.EVENT_NOT_ACCEPTING_SIGNUPS:

@@ -13,7 +13,7 @@ from django.conf import settings
 from app.models import GameType
 from events.eligibility.context import EvalContext
 from events.eligibility.gating import has_registered_steam_id
-from events.eligibility.reasons import (
+from events.eligibility_contract.reasons import (
     FixAction,
     FixKind,
     Reason,

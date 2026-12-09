@@ -11,7 +11,7 @@ from app.permissions_steam import VOUCH_EXCLUDED_STATUSES
 from common.game import GameType
 from events.constants import LINE_EXCLUDED_STATUSES, SignupStatus
 from events.eligibility.fixes import resolve_reason
-from events.eligibility.schemas import ReasonPayload
+from events.eligibility_contract.schemas import ReasonPayload
 from events.mmr_suggestions import suggest_mmr
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.permissions import has_event_staff_access

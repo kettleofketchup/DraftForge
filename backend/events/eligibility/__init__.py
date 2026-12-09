@@ -22,15 +22,6 @@ from events.eligibility.gating import (
     has_registered_steam_id,
     is_skill_gated,
 )
-from events.eligibility.reasons import (
-    EligibilityResult,
-    FixAction,
-    FixKind,
-    Reason,
-    ReasonCode,
-    Rule,
-    Severity,
-)
 from events.eligibility.steam import (
     FRIEND_ID_MAX_LENGTH,
     STEAM_ACCOUNT_ID_RANGE,
@@ -49,6 +40,15 @@ from events.eligibility.store import (
     refresh_org_eligibility,
     refresh_unmet_requirements,
     stamp_eligibility,
+)
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    FixAction,
+    FixKind,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
 )
 
 Unmet = ReasonCode

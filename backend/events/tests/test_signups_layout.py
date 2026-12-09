@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, TransactionTestCase
 
 from app.models import CustomUser
 from events.constants import EventState
-from events.eligibility.reasons import EligibilityResult, ReasonCode, Severity
+from events.eligibility_contract.reasons import EligibilityResult, ReasonCode, Severity
 from events.models import Event
 from events.signups.creation import create_main_signup, create_maybe_signup
 from events.signups.gates import event_gate_reasons
