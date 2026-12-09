@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from pydantic import ValidationError
 from rest_framework import serializers
 
 from app.auth import InternalServiceUser
@@ -9,8 +10,10 @@ from app.models import CustomUser
 from app.permissions_steam import VOUCH_EXCLUDED_STATUSES
 from common.game import GameType
 from events.constants import LINE_EXCLUDED_STATUSES, SignupStatus
+from events.eligibility.fixes import resolve_reason
+from events.eligibility.schemas import ReasonPayload
 from events.mmr_suggestions import suggest_mmr
-from events.models import EventSignup, SignupLedgerEntry
+from events.models import Event, EventSignup, SignupLedgerEntry
 from events.permissions import has_event_staff_access
 from events.signups.capacity import seat_holding_statuses
 from events.signups.history import reduce_history_rules, reduce_history_snapshot
@@ -53,6 +56,14 @@ def _history_user(
         "avatarUrl": None,
         "discord_id": str(discord_id) if discord_id else None,
     }
+
+
+def _current_routes(stored: object, event: Event) -> object:
+    try:
+        reason = ReasonPayload.model_validate(stored).to_reason()
+    except ValidationError:
+        return stored
+    return resolve_reason(reason, event).as_dict()
 
 
 class SignupLedgerEntrySerializer(serializers.Serializer):
@@ -372,7 +383,10 @@ class EventSignupSerializer(serializers.ModelSerializer):
     def get_eligibility_reasons(self, signup: EventSignup) -> list[dict[str, Any]]:
         if not self._viewer_sees_eligibility(signup):
             return []
-        return list(signup.eligibility_reasons or [])
+        return [
+            _current_routes(stored, signup.event)
+            for stored in signup.eligibility_reasons or []
+        ]
 
     def get_dota_profile(self, obj: EventSignup) -> dict[str, Any] | None:
         """DotaProfile data for Dota 2 events only, if the user has one in the org."""
