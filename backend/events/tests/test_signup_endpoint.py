@@ -353,8 +353,12 @@ class SignupRefusalReasonsTests(EventTestCase):
         self.assertEqual(resp.status_code, 400, resp.content)
         body = resp.json()
         self.assertIn("not accepting signups", body["error"])
-        self.assertEqual([r["code"] for r in body["reasons"]], ["steam_id_missing"])
-        self.assertEqual(body["reasons"][0]["severity"], "needs_approval")
+        self.assertEqual(
+            [r["code"] for r in body["reasons"]],
+            ["event_not_accepting_signups", "steam_id_missing"],
+        )
+        self.assertEqual(body["reasons"][0]["severity"], "block")
+        self.assertEqual(body["reasons"][1]["severity"], "needs_approval")
 
     def test_400_on_eligible_user_has_empty_reasons(self) -> None:
         ev = self.make_event()
@@ -420,8 +424,8 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
         with (
             patch("events.signups.views.ensure_self_serve") as view_check,
             patch(
-                "events.signups.admission.self_serve_refusal",
-                wraps=admission.self_serve_refusal,
+                "events.signups.admission.decide_signup",
+                wraps=admission.decide_signup,
             ) as refused,
         ):
             resp = self._post(ev, "rsvp")

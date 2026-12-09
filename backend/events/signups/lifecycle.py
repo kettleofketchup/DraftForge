@@ -23,10 +23,13 @@ from events.ready_check_constants import (
 )
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
-from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
+from events.signups.admission import (
+    NOT_ACCEPTING_MESSAGE,
+    admit_signup,
+)
 from events.signups.capacity import lock_event, seat_holding_statuses
 from events.signups.creation import _create_action as _create_action
-from events.signups.creation import create_main_signup, create_maybe_signup
+from events.signups.creation import create_main_signup
 from events.signups.ledger import SignupActor, require_staff_reason, snapshot
 from events.signups.recording import (
     _by_member,
@@ -126,9 +129,9 @@ def process_rsvp(
         event_id=event.pk,
         user_id=user.pk,
     )
-    event = _reread_event(event)
-    ensure_self_serve(event, user, intent=Commitment.MAIN)
-    signup = _create_signup(event, user, event_team=event_team, actor=actor)
+    signup = admit_signup(
+        event, user, intent=Commitment.MAIN, actor=actor, event_team=event_team
+    )
     # Defer signup_created log until the outermost atomic commits — otherwise
     # rollback paths produce a log claiming a signup that doesn't persist.
     transaction.on_commit(
@@ -162,22 +165,7 @@ def create_tentative_signup(
       - If existing CANCELLED/REJECTED row -> bring it back as Maybe in place.
       - Records one ledger entry and dispatches notify_signup_changed once.
     """
-    event = _reread_event(event)
-    ensure_self_serve(event, user, intent=Commitment.MAYBE)
-
-    locked = lock_event(event)
-    existing = (
-        EventSignup.objects.nocache()
-        .select_related("user__base_profile")
-        .filter(event=event, user=user)
-        .first()
-    )
-    if existing is not None:
-        if existing.status == SignupStatus.TENTATIVE:
-            raise ValueError("Already marked as tentative")
-        if existing.status == SignupStatus.DROPPED:
-            raise ValueError(DROPPED_SIGNUP_MESSAGE)
-    return create_maybe_signup(locked, user, existing=existing, actor=actor)
+    return admit_signup(event, user, intent=Commitment.MAYBE, actor=actor)
 
 
 @transaction.atomic

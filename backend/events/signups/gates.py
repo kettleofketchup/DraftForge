@@ -4,9 +4,10 @@ from typing import Protocol
 
 from django.db.models import Q
 
-from events.constants import EventState
-from events.eligibility.reasons import Reason, ReasonCode, Severity
+from events.constants import Commitment, EventState
+from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode, Severity
 from events.models import Event
+from telemetry.logging import get_logger
 
 NOT_ACCEPTING_MESSAGE = "Event is not accepting signups."
 SELF_SERVE_DISABLED_MESSAGE = (
@@ -67,3 +68,27 @@ def event_gate_reasons(event: Event) -> tuple[Reason, ...]:
             )
         )
     return tuple(reasons)
+
+
+def log_signup_refused(
+    event: Event,
+    result: EligibilityResult,
+    *,
+    intent: Commitment,
+    user_id: int | None = None,
+    means: str = "",
+    correlation_id: str = "",
+) -> None:
+    get_logger(__name__).info(
+        "signup_refused",
+        system="events",
+        subsystem="eligibility",
+        tags=["events", "signup"],
+        tags_csv="events,signup",
+        event_id=event.pk,
+        user_id=user_id,
+        intent=str(intent),
+        means=str(means),
+        codes=result.codes,
+        correlation_id=correlation_id,
+    )

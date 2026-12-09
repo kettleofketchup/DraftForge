@@ -650,7 +650,7 @@ class QueryBudgetTest(ConductTestCase):
         self.assert_budget(
             lambda: process_rsvp(event, user, actor=SYSTEM),
             lambda: self._signups(event),
-            gates_built=2,
+            gates_built=1,
         )
 
     def test_promote_from_waitlist(self) -> None:
