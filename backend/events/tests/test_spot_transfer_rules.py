@@ -3,7 +3,7 @@ import json
 from django.test import SimpleTestCase
 
 from events.constants import EventState, SignupStatus
-from events.eligibility import (
+from events.eligibility_contract.reasons import (
     EligibilityResult,
     FixAction,
     FixKind,

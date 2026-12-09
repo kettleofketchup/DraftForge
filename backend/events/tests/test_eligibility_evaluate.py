@@ -10,17 +10,19 @@ from events.constants import Commitment, SignupStatus
 from events.eligibility import (
     CHECKS,
     EvalContext,
-    FixKind,
     GatedMetric,
-    Reason,
-    ReasonCode,
-    Rule,
-    Severity,
     evaluate_signup,
     gated_metrics,
     has_registered_steam_id,
     is_skill_gated,
     unmet_codes,
+)
+from events.eligibility_contract.reasons import (
+    FixKind,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
 )
 from events.models import Event
 from events.schemas import DotaModalConfig, dota_require_screenshot

@@ -7,12 +7,8 @@ from django.db import transaction
 from app.cache_utils import invalidate_after_commit
 from events import discord as events_discord
 from events.constants import Commitment, SignupAction, SignupStatus
-from events.eligibility import (
-    EligibilityResult,
-    clear_eligibility,
-    evaluate_signup,
-    stamp_eligibility,
-)
+from events.eligibility import clear_eligibility, evaluate_signup, stamp_eligibility
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
 from events.ready_check_core import enrol_signup_if_live, live_ready_check

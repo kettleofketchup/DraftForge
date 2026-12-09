@@ -15,8 +15,14 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.eligibility import EligibilityResult, Reason, ReasonCode, Rule, Severity
 from events.eligibility.checks.requirements import MESSAGES
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
+)
 from events.exceptions import SpotTransferRefused
 from events.models import (
     Event,

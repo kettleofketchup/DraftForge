@@ -5,6 +5,8 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
+import events.eligibility as evaluator
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 PROBE = """
@@ -55,3 +57,8 @@ class EligibilityContractImportTests(SimpleTestCase):
                 loaded = out.split("loaded=", 1)[1].strip().split(",")
                 self.assertNotIn("events.eligibility", loaded)
                 self.assertNotIn("events.models", loaded)
+
+    def test_evaluator_package_does_not_reexport_contract_types(self) -> None:
+        for name in ("EligibilityResult", "FixAction", "Reason", "Severity", "Rule"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, evaluator.__all__)
