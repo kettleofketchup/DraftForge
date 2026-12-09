@@ -2,7 +2,13 @@ from django.test import TestCase, override_settings
 from django.urls import resolve, reverse
 from rest_framework.test import APIClient, APIRequestFactory
 
-from draft.models import Draft, DraftRound, TeamDraftState
+from draft.models import (
+    Draft,
+    DraftCheckpoint,
+    DraftHistoryRun,
+    DraftRound,
+    TeamDraftState,
+)
 from league.models import League
 from tests.helpers.team_management_fixture import (
     CAPTAIN_TAKEOVER_TOURNAMENT_NAME,
@@ -143,6 +149,17 @@ class TeamManagementFixtureTests(TestCase):
             self.assertTrue(r.drafting_team.members.filter(pk=r.choice_id).exists())
             choices.append(r.choice_id)
         self.assertEqual(len(choices), len(set(choices)))
+        run = DraftHistoryRun.objects.get(pk=draft.active_run_id)
+        checkpoints = list(DraftCheckpoint.objects.filter(run=run).order_by("sequence"))
+        self.assertEqual(
+            [c.kind for c in checkpoints], ["initialized"] + ["pick_committed"] * 16
+        )
+        self.assertEqual(
+            [r.committed_checkpoint_id for r in rounds],
+            [c.pk for c in checkpoints[1:]],
+        )
+        final = checkpoints[-1].team_state_ids()
+        self.assertEqual(set(final), set(tournament.teams.values_list("pk", flat=True)))
 
     def test_team_management_has_no_draft(self) -> None:
         self.build()

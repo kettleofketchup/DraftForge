@@ -3,10 +3,10 @@ import { History } from 'lucide-react';
 import { useMemo } from 'react';
 import { PrimaryButton } from '~/components/ui/buttons';
 import { FastTooltip } from '~/components/ui/tooltip';
-import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
-import { getHeroIcon, getHeroName } from '~/lib/dota/heroes';
 import { cn } from '~/lib/utils';
+import { displayCaptain, draftTeamLabel } from './pinnedTeam';
+import { useHeroDraftPresentation } from './presentation';
 import type { DraftTeam, HeroDraft, HeroDraftRound } from './types';
 
 interface CompletedDraftViewProps {
@@ -21,42 +21,29 @@ interface TeamPicksProps {
 }
 
 function TeamPicks({ team, picks, side }: TeamPicksProps) {
-  const captain = team.captain;
-  const displayName = captain ? DisplayName(captain) : team.team_name;
+  const captain = displayCaptain(team);
+  const displayName = draftTeamLabel(team);
 
-  const sideColors = {
-    radiant: {
-      bg: 'bg-radiant-surface/60',
-      border: 'border-radiant/50',
-      text: 'text-radiant',
-      label: 'Radiant',
-    },
-    dire: {
-      bg: 'bg-dire-surface/60',
-      border: 'border-dire/50',
-      text: 'text-dire',
-      label: 'Dire',
-    },
-  };
-
-  const colors = sideColors[side];
+  const { catalog, sides } = useHeroDraftPresentation();
+  const colors = sides[side];
 
   return (
     <div
       className={cn(
         'flex flex-col items-center p-4 md:p-6 rounded-lg',
-        colors.bg,
+        colors.surfaceClassName,
         'border',
-        colors.border,
+        colors.borderClassName,
       )}
       data-testid={`completed-draft-${side}`}
+      data-team-view={team.team_state_id ? 'pinned' : 'live'}
     >
       {/* Team header */}
       <div className="flex flex-col items-center mb-4 md:mb-6">
         <div
           className={cn(
             'mb-2 flex rounded-full ring-2 ring-offset-2 ring-offset-base-600',
-            side === 'radiant' ? 'ring-radiant' : 'ring-dire',
+            colors.ringClassName,
           )}
         >
           <UserAvatar
@@ -69,17 +56,19 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
         <h3 className="text-lg md:text-xl font-bold text-white">
           {displayName}
         </h3>
-        <span className={cn('text-sm font-medium', colors.text)}>
+        <span className={cn('text-sm font-medium', colors.textClassName)}>
           {colors.label}
         </span>
       </div>
 
-      {/* Hero picks - 5 heroes in a row */}
       <div className="flex flex-wrap justify-center gap-2 md:gap-3">
         {picks.map((round, index) => {
           const heroId = round.hero_id;
-          const heroName = heroId ? getHeroName(heroId) : 'Unknown';
-          const heroIcon = heroId ? getHeroIcon(heroId) : undefined;
+          const hero = heroId ? catalog.getHero(heroId) : undefined;
+          const heroName = heroId ? (hero?.name ?? 'Unknown Hero') : 'Unknown';
+          const heroIcon = heroId
+            ? (hero?.iconUrl ?? '/placeholder-hero.png')
+            : undefined;
 
           return (
             <FastTooltip
@@ -93,7 +82,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
                   'rounded-full bg-gradient-to-b from-base-50 to-base-400',
                   'border-2 shadow-lg shadow-black/50',
                   'p-0.5',
-                  side === 'radiant' ? 'border-radiant/70' : 'border-dire/70',
+                  colors.pickBorderClassName,
                 )}
                 data-testid={`completed-draft-${side}-pick-${index}`}
               >
@@ -121,12 +110,10 @@ export function CompletedDraftView({
   draft,
   onViewFullDraft,
 }: CompletedDraftViewProps) {
-  // Find radiant and dire teams
   const { radiantTeam, direTeam, radiantPicks, direPicks } = useMemo(() => {
     const radiant = draft.draft_teams.find((t) => t.is_radiant === true);
     const dire = draft.draft_teams.find((t) => t.is_radiant === false);
 
-    // Get picks (not bans) for each team, sorted by round number
     const radiantPickRounds = draft.rounds
       .filter((r) => r.action_type === 'pick' && r.draft_team === radiant?.id)
       .sort((a, b) => a.round_number - b.round_number);
@@ -159,9 +146,17 @@ export function CompletedDraftView({
       className="flex-1 flex flex-col items-center justify-center p-4 md:p-8"
       data-testid="completed-draft-view"
     >
-      <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 md:mb-8">
+      <h2 className="text-2xl md:text-3xl font-bold text-white mb-2">
         Draft Complete
       </h2>
+      <p
+        className="text-sm text-muted-foreground mb-6 md:mb-8"
+        data-testid="completed-draft-lineup"
+      >
+        {draft.lineup?.available
+          ? `Teams as recorded in lineup v${draft.lineup.version}`
+          : 'Current teams'}
+      </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 w-full max-w-4xl">
         {/* Radiant on left */}
@@ -171,7 +166,6 @@ export function CompletedDraftView({
         <TeamPicks team={direTeam} picks={direPicks} side="dire" />
       </div>
 
-      {/* View Full Draft button */}
       {onViewFullDraft && (
         <PrimaryButton
           size="lg"

@@ -138,6 +138,8 @@ test.describe('WebSocket Connection Lifecycle', () => {
   });
 
   test('@cicd fresh connection on revisit', async ({ page, loginAdmin }) => {
+    // Two document loads plus socket teardown/reconnect exceed the CI default budget.
+    test.slow();
     await loginAdmin();
 
     const wsHelper = new DraftWebSocketHelper(page);

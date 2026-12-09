@@ -1,6 +1,6 @@
 import { type EventSignupType, SignupStatus } from './schemas';
 
-// Mirrors backend events/services.py _PLACE_CLASS, _place_rank and _seat_status_above.
+// Mirrors backend events/signups/transfer.py _PLACE_CLASS, _place_rank and _seat_status_above.
 const PLACE_CLASS: Record<string, number> = {
   [SignupStatus.APPROVED]: 0,
   [SignupStatus.CONFIRMED]: 0,

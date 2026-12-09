@@ -24,7 +24,6 @@ from discordbot.payloads import (
     build_channel_message_payload,
 )
 from discordbot.schemas import DiscordEventStateSchema
-from events.capacity import with_signup_counts
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.discord.channels import (
     attendance_reminder_channel,
@@ -96,8 +95,7 @@ from events.models import (
     SignupLedgerEntry,
     normalize_event_fields,
 )
-from events.schemas import EventSignupSchema
-from events.services import (
+from events.repeater import (
     REPEATER_CREATE_COPY_FIELDS,
     REPEATER_SCHEDULE_FIELDS,
     _copy_mixin_fields,
@@ -106,12 +104,14 @@ from events.services import (
     apply_repeater_config_to_event,
     off_schedule_collision,
 )
+from events.schemas import EventSignupSchema
 from events.signup_schedule import (
     SIGNUP_OPEN_POLICY_FIELDS,
     apply_signup_open_policy,
     reapply_signup_open_policy_if_changed,
     signup_policy_snapshot,
 )
+from events.signups.capacity import with_signup_counts
 from events.start_mention import build_start_mention_messages, start_mention_payload
 from org.models import Organization
 from org.permissions import has_org_staff_access

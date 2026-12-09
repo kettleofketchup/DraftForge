@@ -26,6 +26,7 @@ class SearchUsersTest(TestCase):
         )
         self.client.force_authenticate(user=self.staff)
 
+        # Create org and league
         self.org = Organization.objects.create(name="Test Org")
         self.league = League.objects.create(
             name="Test League", steam_league_id=1, organization=self.org
@@ -61,8 +62,11 @@ class SearchUsersTest(TestCase):
             username="globaluser", password="test", nickname="GlobalJohn"
         )
 
-        # CustomUser.save() derives steamid from steam_account_id via
-        # STEAM_ID_64_BASE, so set only steam_account_id.
+        # User with steam ID. CustomUser.save() syncs steamid <-> steam_account_id
+        # via STEAM_ID_64_BASE (76561197960265728), so we set steam_account_id and
+        # let save() derive the canonical 64-bit value. Setting both to inconsistent
+        # values used to slip past a dead save() override; the sync now runs, so
+        # the derived steamid is authoritative.
         self.steam_user = CustomUser.objects.create_user(
             username="steamjohn",
             password="test",

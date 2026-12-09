@@ -1,13 +1,25 @@
 import random
 from collections.abc import Callable, Iterable
+from typing import Any
 
 from django.conf import settings
-from django.db import models
+from django.db import models, router, transaction
 from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from draft.models.history import (
+    CheckpointKind,
+    DraftCheckpoint,
+    DraftHistoryRun,
+    DraftRunOrigin,
+)
+from draft.round_writes import (
+    _owned_round_writes,
+    require_round_write,
+)
+from draft.services.pool import remaining_pool_queryset
 from org.mmr import game_for_tournament, org_mmr_map
 from telemetry.logging import get_logger
 from tournament.models import (
@@ -32,6 +44,22 @@ class TeamDraftState(models.TextChoices):
 
 class TimeoutAction(models.TextChoices):
     SKIP_TURN = "skip_turn", "Skip turn"
+
+
+def _full_save_fields(
+    instance: models.Model, kwargs: dict[str, Any], excluded: frozenset[str]
+) -> None:
+    if instance._state.adding or kwargs.get("update_fields") is not None:
+        return
+    deferred = instance.get_deferred_fields()
+    kwargs["update_fields"] = [
+        f.name
+        for f in instance._meta.concrete_fields
+        if not f.primary_key and f.name not in excluded and f.attname not in deferred
+    ]
+
+
+DRAFT_HISTORY_FIELDS: frozenset[str] = frozenset({"active_run", "history_sequence"})
 
 
 class Draft(models.Model):
@@ -62,6 +90,14 @@ class Draft(models.Model):
     paused_at = models.DateTimeField(null=True, blank=True)
     resuming_until = models.DateTimeField(null=True, blank=True)
     is_manual_pause = models.BooleanField(default=False)
+    active_run = models.ForeignKey(
+        DraftHistoryRun,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    history_sequence = models.PositiveIntegerField(default=0)
 
     class Meta:
         db_table = "app_draft"
@@ -169,7 +205,8 @@ class Draft(models.Model):
         )
         broadcast_event_after_commit(event)
 
-    def save(self, *args: object, **kwargs: object) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        _full_save_fields(self, kwargs, DRAFT_HISTORY_FIELDS)
         super().save(*args, **kwargs)
         # Invalidate tournament cache when draft is modified
         invalidate_obj(self.tournament)
@@ -412,14 +449,11 @@ class Draft(models.Model):
             subsystem="draft",
             excluded_count=len(excluded_ids),
         )
-        return (
-            self.tournament.users.nocache()
-            .exclude(id__in=excluded_ids)
-            .exclude(id__in=self.tournament.draft_locked_user_ids())
-            .exclude(teams_as_member__tournament=self.tournament)
-            .exclude(teams_as_dropin__tournament=self.tournament)
-            .exclude(teams_as_left__tournament=self.tournament)
-            .distinct()
+        return remaining_pool_queryset(
+            self.tournament_id,
+            using=self._state.db or router.db_for_read(CustomUser),
+            picked_ids=picked_user_ids,
+            captain_ids=captain_ids,
         )
 
     @property
@@ -533,8 +567,27 @@ class Draft(models.Model):
                 team.members.add(draft_round.choice)
                 team.save()
 
-    def build_rounds(self, teams: "QuerySet[Team] | None" = None) -> None:
-        """Rebuild the draft rounds for ``teams`` (default: ``Draft.teams``)."""
+    def build_rounds(
+        self, teams: "QuerySet[Team] | None" = None, *, actor_id: int | None = None
+    ) -> None:
+        """Rebuild the draft rounds for ``teams`` and start a new history run."""
+        # local: cycle: draft.services.team_history -> draft.models
+        from draft.services.team_history import (
+            capture_draft_checkpoint,
+            start_history_run,
+        )
+
+        using = router.db_for_write(Draft, instance=self)
+        with transaction.atomic(using=using), _owned_round_writes(using):
+            if self._build_rounds(teams):
+                start_history_run(
+                    self, origin=DraftRunOrigin.NEW_RUN, actor_id=actor_id
+                )
+                capture_draft_checkpoint(
+                    self, kind=CheckpointKind.INITIALIZED, actor_id=actor_id
+                )
+
+    def _build_rounds(self, teams: "QuerySet[Team] | None" = None) -> bool:
         if teams is None:
             teams = self.teams
         teams = teams.order_by("draft_order")
@@ -568,7 +621,7 @@ class Draft(models.Model):
             build_shuffle_rounds(self, teams)
             if self.state == TeamDraftState.PENDING:
                 self._emit_lobby_opened(options)
-            return
+            return True
 
         teams = list(teams)
         if not teams:
@@ -578,7 +631,7 @@ class Draft(models.Model):
                 subsystem="draft",
                 tournament_id=self.tournament_id,
             )
-            return
+            return False
 
         num_teams = len(teams)
         picks_per_team = 4  # Each team picks 4 players after captain
@@ -658,6 +711,7 @@ class Draft(models.Model):
         else:
             # Without a lobby event nothing tells open clients the rounds were rebuilt.
             self._emit_draft_started(num_teams)
+        return True
 
     def go_back(self) -> bool:
         """
@@ -778,7 +832,55 @@ class Draft(models.Model):
         }
 
 
+_TRACKED_ROUND_ATTNAMES: tuple[str, ...] = (
+    "draft_id",
+    "captain_id",
+    "choice_id",
+    "drafting_team_id",
+    "pick_number",
+    "pick_phase",
+    "was_tie",
+    "tie_roll_data",
+    "committed_checkpoint_id",
+)
+ROUND_HISTORY_FIELDS: frozenset[str] = frozenset({"committed_checkpoint"})
+
+
+class DraftRoundQuerySet(models.QuerySet):
+    def update(self, **kwargs: Any) -> int:
+        # Detaching a deleted team (collector SET_NULL) records no draft facts.
+        if kwargs != {"drafting_team": None}:
+            require_round_write(kwargs, self.db)
+        return super().update(**kwargs)
+
+    def bulk_update(
+        self,
+        objs: Iterable["DraftRound"],
+        fields: Iterable[str],
+        batch_size: int | None = None,
+    ) -> int:
+        fields = list(fields)
+        require_round_write(fields, self.db)
+        return super().bulk_update(objs, fields, batch_size=batch_size)
+
+    def bulk_create(
+        self, objs: Iterable["DraftRound"], **kwargs: Any
+    ) -> list["DraftRound"]:
+        objs = list(objs)
+        if kwargs.get("update_conflicts") or any(
+            obj.choice_id is not None or obj.committed_checkpoint_id is not None
+            for obj in objs
+        ):
+            require_round_write(["choice"], self.db)
+        created = super().bulk_create(objs, **kwargs)
+        for obj in created:
+            obj._remember_loaded()
+        return created
+
+
 class DraftRound(models.Model):
+    objects = DraftRoundQuerySet.as_manager()
+
     draft = models.ForeignKey(
         Draft,
         related_name="draft_rounds",
@@ -835,13 +937,64 @@ class DraftRound(models.Model):
     pick_duration_ms = models.IntegerField(null=True, blank=True)
     reserve_used_ms = models.IntegerField(null=True, blank=True)
     skip_count = models.IntegerField(default=0)
+    committed_checkpoint = models.ForeignKey(
+        DraftCheckpoint,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         ordering = ["pick_number"]
         db_table = "app_draftround"
+        base_manager_name = "objects"
+        default_manager_name = "objects"
 
-    def save(self, *args: object, **kwargs: object) -> None:
+    @classmethod
+    def from_db(
+        cls, db: str | None, field_names: Iterable[str], values: Iterable[Any]
+    ) -> "DraftRound":
+        instance = super().from_db(db, field_names, values)
+        instance._remember_loaded()
+        return instance
+
+    def _remember_loaded(self) -> None:
+        deferred = self.get_deferred_fields()
+        self._loaded_round_facts = {
+            name: getattr(self, name)
+            for name in _TRACKED_ROUND_ATTNAMES
+            if name not in deferred
+        }
+
+    def _changed_round_facts(self, update_fields: Iterable[str] | None) -> set[str]:
+        if self._state.adding:
+            return {
+                name
+                for name in ("choice_id", "committed_checkpoint_id")
+                if getattr(self, name) is not None
+            }
+        loaded: dict[str, object] | None = getattr(self, "_loaded_round_facts", None)
+        names = set(_TRACKED_ROUND_ATTNAMES)
+        if update_fields is not None:
+            requested = {self._meta.get_field(name).attname for name in update_fields}
+            names &= requested
+        if loaded is None:
+            return names
+        return {
+            name
+            for name in names
+            if name not in loaded or getattr(self, name) != loaded[name]
+        }
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        _full_save_fields(self, kwargs, ROUND_HISTORY_FIELDS)
+        using = kwargs.get("using") or router.db_for_write(DraftRound, instance=self)
+        require_round_write(
+            self._changed_round_facts(kwargs.get("update_fields")), using
+        )
         super().save(*args, **kwargs)
+        self._remember_loaded()
         # Invalidate specific tournament and draft when picks are made
         # Use invalidate_obj() to avoid invalidating ALL tournaments/drafts
 
@@ -883,6 +1036,18 @@ class DraftRound(models.Model):
         self.drafting_team = team
 
     def pick_player(self, user: CustomUser) -> None:
+        """Pick ``user`` for this round and record the all-team checkpoint."""
+        # local: cycle: draft.services.team_history -> draft.models
+        from draft.services.team_history import commit_draft_pick
+
+        if self.choice_id is not None:
+            raise ValueError("This draft round already has a choice.")
+        checkpoint = commit_draft_pick(self.pk, user.pk)
+        self.choice = user
+        self.committed_checkpoint = checkpoint
+        self._remember_loaded()
+
+    def _apply_pick(self, user: CustomUser) -> None:
         if self.choice:
             raise ValueError("This draft round already has a choice.")
 
@@ -1007,6 +1172,7 @@ class DraftOptions(models.Model):
     hero_timer_enabled = models.BooleanField(default=True)
     hero_grace_time_ms = models.IntegerField(default=30000)
     hero_reserve_time_ms = models.IntegerField(default=90000)
+    hero_draft_config = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         db_table = "app_draftoptions"

@@ -1,6 +1,6 @@
 site_name: DraftForge
 site_description: Documentation for DraftForge - Dota 2 Tournament Management
-site_url: https://dota.kettle.sh/docs
+site_url: https://df.events/docs
 
 repo_name: kettleofketchup/draftforge
 repo_url: https://github.com/kettleofketchup/draftforge
@@ -41,7 +41,7 @@ extra:
       link: https://github.com/kettleofketchup/draftforge/issues/new?template=bug_report.md
       name: Report a Bug
     - icon: material/book-open-variant
-      link: https://dota.kettle.sh/docs
+      link: https://df.events/docs
       name: Live Documentation
 
 plugins:
@@ -103,6 +103,7 @@ nav:
       - Organization Conduct: features/organization-conduct.md
       - Organization Leadership: features/organization-leadership.md
       - Organization Settings: features/organization-settings.md
+      - Discord Server Management: features/discord-server-management.md
       - Org MMR per Game: features/org-mmr.md
       - MMR Update Requests: features/mmr-update-requests.md
       - Steam Friend ID Verification: features/steam-friend-id.md
@@ -122,6 +123,7 @@ nav:
       - Overview: architecture/overview.md
       - Docker Setup: architecture/docker.md
       - Backend: architecture/backend.md
+      - Where RSVP Code Lives: architecture/events-signups.md
       - Frontend: architecture/frontend.md
       - User Entity Cache: architecture/user-entity-cache.md
       - Event Reminder Scheduling: architecture/event-reminder-scheduling.md
@@ -142,6 +144,7 @@ nav:
       - Notification Message Types: development/notifications.md
       - Discord DM Ledger: development/discord-dm-ledger.md
       - Live Discord Messages: development/live-discord-messages.md
+      - Team State Rollout: development/team-state-rollout.md
       - Pydantic to Zod: development/pydantic-zod.md
       - Theming Guide: THEMING-GUIDE.md
       - Demo Videos: ai/demo/index.md
@@ -163,6 +166,6 @@ nav:
   - API Reference:
       - Endpoints: api/endpoints.md
   - Links:
-      - "Live Site": https://dota.kettle.sh/
+      - "Live Site": https://df.events/
       - "Report Bug": https://github.com/kettleofketchup/draftforge/issues/new?template=bug_report.md
       - "GitHub": https://github.com/kettleofketchup/draftforge

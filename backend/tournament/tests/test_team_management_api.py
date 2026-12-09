@@ -30,7 +30,7 @@ from draft.serializers.hero import HeroDraftSerializer
 from draft.services.team_state import build_draft_state
 from draft.tests.team_fixtures import mid_draft_fixture
 from events.models import EventTeam
-from events.overrides import REASON_MAX_LENGTH, OverrideReasonRequired
+from events.signups.overrides import REASON_MAX_LENGTH, OverrideReasonRequired
 from league.models import League
 from org.models import Organization
 from tests.helpers.team_writes import save_team_fields
@@ -191,6 +191,9 @@ TEAM_LOG_KEYS: frozenset[str] = frozenset(
         "team_name",
         "team_id",
         "created_at",
+        "before_state_id",
+        "after_state_id",
+        "state_availability",
     }
 )
 

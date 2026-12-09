@@ -9,9 +9,10 @@ from django.utils import timezone
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
 from events.constants import ActorRole, EventState, SignupMeans
-from events.ledger import SignupActor
+from events.event_lifecycle import cancel_event, teardown_event
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import cancel_event, process_rsvp, teardown_event
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import process_rsvp
 from org.models import Organization, OrgSettings
 from tests.data.models import TestUser
 from tests.data.signup_records_export import (

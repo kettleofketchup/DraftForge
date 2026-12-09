@@ -39,7 +39,8 @@ Two event settings, both on by default, decide whether a signup that comes back 
 | Cancelled, after a real sign-up | Member reinstate | `line_withdraw_forfeits` | the setting is on | `reinstated` |
 | Dropped | Member reinstate | none | refused: "You were dropped from this event" | none |
 | Cancelled or rejected, with the withdrawal on record | Void withdrawal | none | never: the old place is restored | `voided_withdrawal` |
-| Cancelled or rejected during roll call, or cancelled with signups open, with the withdrawal on record when restoring would not seat the member over capacity (in roll call a Restore that would is refused) | Staff reinstate | none | never: the old place is restored | `voided_withdrawal` |
+| Cancelled with signups open, recorded withdrawal and room to restore | Staff reinstate | current requirements and approval settings | never: the old place is restored, but admission is rechecked | `reinstated`, caused by the withdrawal |
+| Cancelled or rejected during roll call, recorded withdrawal and room to restore (a Restore over capacity is refused) | Staff reinstate | none | never: exact historical restore | `voided_withdrawal` |
 | Cancelled or dropped, signups open, event full, and no restorable withdrawal or the restored status would hold a seat | Staff reinstate | none | always | `reinstated` |
 | Cancelled or dropped with signups open and a free seat, no restorable withdrawal; or cancelled, rejected or dropped during roll call with no restorable withdrawal | Staff reinstate | none | never | `reinstated` |
 | Declined without ever signing up | Any reinstate | none | always | `reinstated` |
@@ -126,8 +127,8 @@ Each signup change writes one entry (moving a signup to another event writes one
 | `rejected` | Staff reject a signup |
 | `confirmed` / `unconfirmed` | Staff confirm a signup or undo the confirmation |
 | `demoted` | Staff move a signup to the waitlist |
-| `reinstated` | A cancelled or rejected signup is reinstated |
-| `voided_withdrawal` | Staff void a cancel, decline or rejection, or a staff Restore restores the signup's exact place. `caused_by` points at the voided entry |
+| `reinstated` | A removed signup is reinstated. History-backed staff Restore while signups are open rechecks admission; `caused_by` links to the original withdrawal |
+| `voided_withdrawal` | Staff explicitly void a cancel, decline or rejection, or a history-backed staff Restore during roll call delegates to the exact void. `caused_by` points at the voided entry |
 | `promoted` | A waitlisted signup takes a freed seat |
 | `account_merged` | A signup moves to another account in an account merge |
 | `moved_event` | The stale repeater cleanup moves a signup to another event |
@@ -286,12 +287,15 @@ The job runs through the internal API in up to 12 requests per night, each spend
 
 ## For developers
 
-- Every signup service in `events/services.py` takes a required keyword `actor: SignupActor`. Calling one without it raises `TypeError`.
+See [Where RSVP code lives](../../architecture/events-signups.md) for the module map
+and dependency rules.
+
+- Every signup service in `events/signups/` takes a required keyword `actor: SignupActor`. Calling one without it raises `TypeError`.
 - Build the actor with `SignupActor.for_request_on(request, subject, event)` on the website (pass `staff_only=True` on staff-only endpoints), `SignupActor.discord(user)` in Discord flows (it picks up the bound interaction id), or `SignupActor.system()` where no person acts.
 - A new signup mutation must record exactly one entry with `record_signup_change`, inside its own `transaction.atomic` block, after its guards. Take `before = snapshot(signup)` from a row read with `.nocache()` inside the transaction.
 - A mutation that frees a seat passes its entry to `_promote_from_waitlist(event, cause=entry)`.
-- A staff signup mutation calls `require_staff_reason(...)` from `events/ledger.py` after its state checks and before any write, and records the returned trimmed reason. It raises `StaffReasonRequired` (400 `{"error": "reason_required"}`) when the event's policy needs a reason and none was given.
-- `PLACEMENT_ACTIONS` in `events/ledger.py` lists the ledger actions that count as placements: `staff_added`, `demoted`, `reinstated`, plus `voided_withdrawal`, `transferred_out`, `transferred_in` and `swapped` for future staff actions. `is_placement(action, from_status=...)` also counts `approved` from `waitlisted`. This is the extension point for later placement work; the frontend copy in `components/events/staffReasonPolicy.ts` must match.
+- A staff signup mutation calls `require_staff_reason(...)` from `events/signups/ledger.py` after its state checks and before any write, and records the returned trimmed reason. It raises `StaffReasonRequired` (400 `{"error": "reason_required"}`) when the event's policy needs a reason and none was given.
+- `PLACEMENT_ACTIONS` in `events/signups/ledger.py` lists the ledger actions that count as placements: `staff_added`, `demoted`, `reinstated`, plus `voided_withdrawal`, `transferred_out`, `transferred_in` and `swapped` for future staff actions. `is_placement(action, from_status=...)` also counts `approved` from `waitlisted`. This is the extension point for later placement work; the frontend copy in `components/events/staffReasonPolicy.ts` must match.
 
 ### History API
 
@@ -360,7 +364,7 @@ The cursor is keyed on `id` alone, so a sync can save `next` and resume from it 
 
 **Purge.** `POST /api/internal/signup-records/purge/` (internal token) runs one purge pass and returns `{purged, organizations, events, skipped_unknown_end, per_org, more, resume_org_id}`. The pass spends at most 20 seconds deleting; finding the expired events does not count against that budget, and every pass deletes at least one batch when anything has expired, so each pass makes progress. `per_org` maps organization ids (as strings) to deleted entry counts. `more` is true when the time ran out before every organization was done, and `resume_org_id` is then the organization to continue from (otherwise `null`). The body may carry `{"resume_org_id": <id>}` to start at that organization and skip lower ids; a value that is not a positive id is 400 `{"resume_org_id": ["Invalid organization."]}`. The Celery task `events.tasks.purge_expired_signup_records` calls it in a loop while `more` is true, passing each `resume_org_id` on, up to 12 times. Each organization's purge logs `signup_records_purged` and each pass logs `signup_records_purge_completed` (`system="events"`, `subsystem="ledger"`).
 
-The code is in `events/ledger.py` (event resolution and purge), `events/records.py` (records and CSV cells) and `events/views_records.py` (views). The frontend reads the records with `getSignupRecords` and downloads the CSV with `downloadSignupRecordsCsv` in `frontend/app/components/api/eventsAPI.ts`.
+The code is in `events/signups/ledger.py` (event resolution and purge), `events/signups/records.py` (records and CSV cells) and `events/signups/views_records.py` (views). The frontend reads the records with `getSignupRecords` and downloads the CSV with `downloadSignupRecordsCsv` in `frontend/app/components/api/eventsAPI.ts`.
 
 ### Stored waitlist position
 

@@ -16,7 +16,6 @@ from events.constants import (
     SignupMeans,
     SignupStatus,
 )
-from events.ledger import SignupActor
 from events.models import (
     Event,
     EventSignup,
@@ -33,10 +32,11 @@ from events.ready_check_constants import (
     ReadyCheckOutcome,
     ReadyCheckPhase,
 )
+from events.signups.ledger import SignupActor
 from events.tests.base import EventTestCase
 
 NOTIFY = "events.discord.dispatch.notify_signup_changed"
-SERVICES_NOTIFY = "events.services.notify_signup_changed"
+SERVICES_NOTIFY = "events.discord.notify_signup_changed"
 
 READY_CHECK_KEYS = {
     "id",

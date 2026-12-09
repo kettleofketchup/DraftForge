@@ -55,15 +55,16 @@ from discordbot.models import (
     DiscordMessageLog,
 )
 from discordbot.schemas import DiscordEventStateSchema, MessageLogSchema
-from events.capacity import with_signup_counts
-from events.ledger import SignupActor
 from events.models import Event, EventSignup, RepeaterSubscription
 from events.ready_check import (
     READY_CHECK_HELD_MESSAGE,
     transition_with_ready_check,
 )
 from events.schemas import EventSignupSchema, EventTaskSchema, RepeaterSubscriberSchema
-from events.serializers import EventSerializer, EventSignupSerializer
+from events.serializers import EventSerializer
+from events.signups.capacity import with_signup_counts
+from events.signups.ledger import SignupActor
+from events.signups.serializers import EventSignupSerializer
 
 P = ParamSpec("P")
 R = TypeVar("R")

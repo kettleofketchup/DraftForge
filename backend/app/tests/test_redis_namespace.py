@@ -24,7 +24,7 @@ import backend.settings
 from common.redis_keys import namespaced_key
 from config.celery import app as celery_app
 from discordbot.activity_intent import intent_key
-from discordbot.utils import _acquire_rate_limit_token, rate_limit_key
+from discordbot.rate_limit import _acquire_rate_limit_token, rate_limit_key
 from draft.consumers.hero import HeroDraftConsumer
 from draft.consumers.team import DraftConsumer
 from draft.services import hero_chat
@@ -437,7 +437,7 @@ class DiscordRateLimitKeyTests(SimpleTestCase):
 
     @override_settings(REDIS_KEY_NAMESPACE="ns:")
     def test_token_bucket_uses_namespaced_key(self) -> None:
-        with mock.patch("discordbot.utils.redis_client") as client:
+        with mock.patch("discordbot.rate_limit.redis_client") as client:
             client.eval.return_value = 1
             _acquire_rate_limit_token()
         self.assertEqual(client.eval.call_args.args[2], "ns:discord:rate_limit:global")

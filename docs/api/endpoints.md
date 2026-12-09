@@ -158,7 +158,7 @@ The Zod binding is generated from `backend/app/steam_verification_schemas.py` wi
 
 **Open signups:** a tournament's signups are open when one of its source events
 (`Event.tournament`) is in state `signups_open` with `allow_user_signups` on. That is
-the self-serve admission rule in `events/admission.py`, the same one the signup
+the self-serve admission rule in `events/signups/admission.py`, the same one the signup
 endpoint, `process_rsvp`, `create_tentative_signup` and a member's own
 `signups/<id>/reinstate/` apply; `signups_open_at` and
 `signup_deadline_hours` do not change it. With `allow_user_signups` off, members get a
@@ -455,6 +455,53 @@ none of the rows gets `403`. An unknown team with no rows gets `404` for site st
 `actor` and `target` use the tournament user shape (abridged above) and are `null` for
 system rows or deleted users.
 
+Each row also has `before_state_id` and `after_state_id` (UUIDs of
+[recorded states](#recorded-team-states), or `null`) and `state_availability`:
+`recorded`, or `unavailable_pre_capture` for rows written before states were recorded. A
+deletion row has a `before_state_id` and a `null` `after_state_id`.
+
+#### Recorded team states
+
+`GET /api/team-states/{state_id}/` returns one immutable team state. Anyone may call it,
+but the state must be readable from the scope it was **recorded** in: anyone can read
+it while its tournament still exists and still has the same league and owning
+organization; site staff, staff of the recorded organization, and staff of the recorded
+league while that league still belongs to that organization can read it after a move or
+deletion. Anything else, including an unknown id, is `404`. A state of a team with no
+tournament is site-staff only. Responses are never cached.
+
+```json
+{
+  "id": "6f1c2a8e-5b7d-4c1e-9f0a-2d3b4c5e6f70",
+  "team_identity_id": 42,
+  "revision": 7,
+  "schema_version": 1,
+  "recorded_at": "2026-11-27T18:00:00Z",
+  "origin": "mutation",
+  "view_mode": "pinned",
+  "payload": {
+    "name": "Team North", "captain_id": 10, "deputy_captain_id": 11,
+    "member_ids": [10, 11, 12], "dropin_ids": [], "left_ids": [],
+    "league_user_ids": [], "draft_order": 1, "points": 0, "placement": null,
+    "rating_context": {"organization_id": 2, "game_type": "dota2", "league_id": 3},
+    "draft_mmr_by_user_id": {"10": 4000, "11": 3500, "12": 3000},
+    "total_draft_mmr": 10500
+  },
+  "people": {
+    "10": {"pk": 10, "available": true, "username": "north10", "nickname": null,
+           "avatar": "hash", "discordId": "123", "discordNickname": null,
+           "avatarUrl": "https://cdn.example/avatar.png"},
+    "12": {"pk": 12, "available": false}
+  }
+}
+```
+
+- `origin` is `creation`, `rollout_baseline`, `mutation` or `capture_refresh`.
+- `payload` is frozen. `people` is read when the request is made, so names and avatars
+  are current; a deleted account is `{"pk": N, "available": false}`.
+- `league_user_ids` are LeagueUser ids and are not in `people`.
+- There is no endpoint that creates or changes a state.
+
 #### Team fields
 
 - `GET /api/teams/{id}/` and the action responses list `left_members` (dropouts) as user
@@ -565,6 +612,85 @@ A successful Save returns the new `version`. A Save without `version` is not che
 | GET | `/api/games/` | List games |
 | POST | `/api/games/` | Create game |
 | GET | `/api/games/{id}/` | Get game |
+
+Game, tournament and bracket responses include a `lineup` block next to the live
+`radiant_team`/`dire_team` ids, which stay live for editing and bracket progression:
+
+```json
+{
+  "status": "locked",
+  "version": 2,
+  "active_revision_id": "0d2e...",
+  "kind": "correction",
+  "recorded_at": "2026-11-27T19:00:00Z",
+  "available": true,
+  "radiant": {"state_id": "6f1c...", "team_identity_id": 42, "name": "Team North", "captain_id": 10},
+  "dire": {"state_id": "9a8b...", "team_identity_id": 43, "name": "Team South", "captain_id": 20},
+  "winner_side": "radiant"
+}
+```
+
+`status` is `live_preview` (pending, not locked), `locked`, `unknown_pre_rollout` (live
+or completed before lineup history existed) or `no_complete_lineup` (a bye or a game
+with one team). `available` is `false`, with null sides, when the caller may not read
+the locked revision. A side the caller may not read is `null`.
+
+### Game lineups
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/game/{id}/lineup/lock/` | Lock the current pair of teams |
+| POST | `/api/game/{id}/lineup/correct/` | Record a new lineup version |
+| GET | `/api/game/{id}/lineup/history/` | Lineup versions, newest first |
+| GET | `/api/game/{id}/lineup/revisions/{revision_id}/` | One lineup version |
+
+**Lock** takes `{"expected_version": N}`, where `N` is the game's `lineup.version`.
+**Correct** takes `{"expected_version": N, "reason": "...", "radiant_team_id": 1,
+"dire_team_id": 2}`; the team ids are optional, and a side left out is recorded from the
+team assigned now. The server picks the states; clients never post state ids. Both
+need tournament staff (`403` otherwise) and return `{"lineup": <revision>, "game":
+<bracket game>}`. Locking a game that already has a matching lock returns that lock.
+
+| Status | `code` | When |
+|--------|--------|------|
+| 409 | `stale_lineup_version` | `expected_version` is not the current version; `details.current_version` has it |
+| 400 | `lineup_requires_both_teams` | A side has no team, or both sides are the same team |
+| 400 | `lineup_correction_required` | Lock on a game that started, is `unknown_pre_rollout`, or whose lock differs from its teams |
+| 400 | `lineup_reason_required` | Missing reason, or longer than 500 characters |
+| 400 | `lineup_result_must_be_unset` | A correction changes a team while the game has a result |
+| 400 | `team_not_in_tournament` | A correction names a team from another tournament |
+| 400 | `team_not_in_league` | On a game without a tournament, a team is not in a tournament of the game's league |
+| 400 | `lineup_scope_required` | A correction changes a team on a game with no tournament or league |
+| 400 | `lineup_active_lobby` | An open lobby past pregame uses the current lineup |
+| 409 | `lineup_herodraft_in_progress` | The game's hero draft is under way |
+
+Errors use `{"error": "...", "code": "...", "details": {...}}`.
+
+**History** takes `limit` (1 to 100, default 25) and an opaque `cursor` from the
+previous page's `next_cursor`. It returns `{game_id, revisions, states, people,
+active_revision_id, active_version, next_cursor}`. **Revision detail** returns
+`{game_id, revision, states, people, active_revision_id, active_version}`. A revision:
+
+```json
+{
+  "id": "0d2e...", "game_id": 12, "version": 2, "kind": "correction",
+  "recorded_at": "2026-11-27T19:00:00Z",
+  "scope": {"organization_id": 2, "league_id": 3, "tournament_id": 7},
+  "previous_revision_id": "51aa...", "previous_revision_unavailable": false,
+  "radiant_team_identity_id": 42, "radiant_state_id": "6f1c...",
+  "dire_team_identity_id": 43, "dire_state_id": "9a8b..."
+}
+```
+
+`kind` is `explicit_lock`, `lobby_lock`, `automatic_start`, `unplayed_result`,
+`correction` or `bracket_save`. `actor_id` and `reason` are added only for staff of the
+recorded scope.
+Each revision and each state is checked against the scope it was recorded in, as for
+[recorded team states](#recorded-team-states): unreadable revisions are left out without
+a count, an unreadable state id is `null`, and an unreadable previous revision sets
+`previous_revision_unavailable`. A game with nothing readable, or an unknown revision,
+is `404`. After a game is deleted, only staff of the recorded scope can still read its
+lineup history.
 
 ## Steam / League Stats
 
@@ -845,6 +971,135 @@ authentication error; a denied request never creates the row. An unknown organiz
 `{"staff_override_warning_codes": ["Unknown warning code(s): x, y"]}`. A retention value below the minimum or above 36500 is `400`. Read-only and
 unknown body keys are ignored. Stored codes that are no longer defined are left out of
 responses.
+
+## Discord Install Tiers and Permission Diagnostics
+
+Discord IDs and permission bitmasks are decimal strings.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/discord/organizations/{id}/install-link/?tier=base` | Signed install URL. `tier` defaults to `base`; `server_management` requests management permissions and requires an organization roster admin or owner to generate the DraftForge link. Site-admin status alone does not pass this gate. Unknown tier: 400 `invalid_tier`; missing matching OAuth credentials: 503 `install_configuration`. |
+| GET | `/api/discord/install/callback/` | Exchanges the authorization code with Discord and binds only the returned guild. A conflicting query `guild_id` is rejected. For an already connected org, the management tier locks the selected server and rejects a different exchanged guild with `server_mismatch`; the base tier still permits intentional switching. Redirects with `discord=connected` (plus `tier=server_management` on upgrade), or an error such as `exchange_failed` or `invalid_server`. |
+| GET | `/api/discord/organizations/{id}/roles/` | Role metadata includes `permissions` (decimal string) and `above_bot`. Unknown bot hierarchy is conservatively marked above the bot. `?refresh=true` refreshes roles and hierarchy snapshots. |
+| POST | `/api/discord/organizations/{id}/permission-checks/` | Organization staff event-preview checks. Management action kinds are rejected. |
+| GET / POST | `/api/events/{id}/permission-checks/` | Saved or draft event checks. Management action kinds are rejected. |
+
+Successful installs clear the cached guild name, bot access and permission snapshots.
+The management tier requests Discord permissions; completing authorization does not
+prove every requested permission was granted. Users can edit the external authorization
+URL or decline permission bits in Discord, so the roster gate controls DraftForge's
+management-link generation, not Discord's consent UI. Recheck effective permissions;
+never trust the callback's unsigned `permissions` query parameter.
+
+For a known guild, the link also requests the current bot integration role's observed
+non-Administrator permissions, to reduce accidental removal during reauthorization.
+A bounded snapshot identifies that role by `tags.bot_id`; arbitrary member roles and
+roles belonging to other bots are not copied. Missing or failed observations add no
+bits, and preservation never introduces Administrator. This describes the request,
+not a guarantee that Discord adds to or preserves existing permissions. The callback
+invalidates permission snapshots so later diagnostics observe actual server state.
+
+The tier does not configure roles, synchronize rosters or enable channel management.
+Use the server-management settings API below for that. See [permission diagnostics](../features/events/discord-permissions.md)
+for supported actions and internal management profiles.
+
+### Discord server management settings
+
+All paths are under `/api/discord/organizations/{id}/server-management/`. Reads need
+organization staff access. Writes need an organization roster owner or admin; site-admin
+status alone does not pass. Writes return `409 unverified_guild` until the management
+tier verifies the org's server, and `409 stale_config` once the org's Discord server
+changes (reset first). Request bodies are validated by pydantic models with unknown
+fields rejected (`400 invalid_request`, field paths in `missing`). Errors use
+`{detail, code, ...}`; the generated binding is
+`frontend/app/features/discord-server-management/api.generated.ts`
+(`just py::gen-discord-server-management-api`).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `` | Config: state, verified guild, both role slots (name, origin, permissions), categories, sync status, roster link preview, setup checklist and `viewer.can_manage`. |
+| PATCH | `` | Body `{enabled?, admin_role_name?, staff_role_name?, admin_permissions?, staff_permissions?}`. Enabling needs a verified guild, both roles and an active category (`409 setup_incomplete`); disabling moves to `revoking`. Renames edit the bound Discord role first. Permission names outside the manageable overwrite set return `400 invalid_permissions`. |
+| POST | `roles/` | Body `{which: admin\|staff, mode: create\|adopt, role_id?, clear_permissions?, confirm?}`. Creating makes a new Discord role. Adopting reads the live server and refuses managed roles, roles above the bot, roles bound to any other slot or org (`role_in_use`), roles with an open revocation from another org (`role_being_revoked`), deny or outside overwrites, or server-wide permissions unless `clear_permissions`. The caller's linked Discord member must be able to manage the role. Without `confirm`, returns `409 confirm_required` with the current holder count. A replaced role is queued for revocation. |
+| POST | `categories/` | Body `{mode: create\|adopt, name?, channel_id?, confirm?}`. At most 5 active or removing categories. Adopting requires the caller's Discord authority over the category (view, manage channels, manage roles); the authorized permission mask is what that caller holds, and private or unauthorized children are excluded. Without `confirm`, lists exclusions, replaced overwrites and unauthorized bits. |
+| PATCH | `categories/{cat_pk}/` | Body `{lobby_channel_id}` (a voice channel inside that category, or `null`). |
+| DELETE | `categories/{cat_pk}/` | Marks the category `removing`; a missing one is dropped. `?delete_channel=true` deletes a DraftForge-created category only when it has no channels. |
+| POST | `categories/{cat_pk}/include/` | Body `{channel_id}`: include an excluded child. Needs the caller's Discord authority over that channel. |
+| POST | `sync/` | Queue a sync now (`202 {sync_state: "queued"}`). Enabled or revoking state only; once per 30 s per org (`429 rate_limited` with `Retry-After`). |
+| POST | `reset/` | Unbind the server: queue revocation of both roles, drop categories and return to `disabled`. |
+| GET / POST | `checks/` | Permission checks for the saved config, or a POST draft `{admin_role_id?, staff_role_id?, admin_permissions?, staff_permissions?, category_ids?, refresh?}` before saving. Draft IDs must exist in the org's server. Refresh is throttled per user. |
+
+Authentication and CSRF failures use DRF's standard `401/403 {detail}` outside the
+typed domain-error envelope. Domain errors use the typed envelope, including `404 not_found` for an unknown organization or managed
+category; checks validation errors also carry `errors`. Writes take the org's sync lease
+for the whole request and return `409 sync_in_progress` while a sync, revocation or
+another settings write holds it, before any Discord write. Live Discord authority needs
+a Discord account linked through Discord login: a profile `discordId` without the
+matching OAuth link returns `409 discord_account_unverified`. Roles the bot holds are
+refused (`role_held_by_bot`). Each child channel needs every bit of the category mask in
+the caller's authority, or it is excluded; widening is capped the same way. Private
+children (`@everyone` denied View Channel) are skipped on every sync unless included
+through `include/`, which records an explicit private approval.
+Configuration changes record `OrgLog` entries. Discord-side authority checks read live server
+state at request time; DraftForge does not trust IDs supplied in the request beyond
+looking them up in the org's own verified server.
+
+### Team voice channels
+
+Paths are under `/api/discord/`. Each scope resolves to its owning org: a tournament's
+league org (or its source event's org for league-less tournaments), or the event's org.
+Events linked to a tournament act on the tournament. Callers need roster staff access to
+that org (owner, admin or staff; site-admin status alone does not pass) plus edit access
+to the tournament or event. Writes return `409 management_disabled` unless the org's
+server management is enabled, and the usual `unverified_guild` / `stale_config`
+conflicts when the verified server no longer matches. Categories must be active
+categories of the org's own verified server; request bodies cannot name a guild.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `tournaments/{id}/discord-channels/`, `events/{id}/discord-channels/` | Teams with linked-member flags, channel records, active categories, lobby and the running job. |
+| POST | same | Body `{category_id, create_lobby?}`. Claims one record per team (team-sized `user_limit`) and an optional lobby, then queues creation. `202 {job_id}`. |
+| DELETE | same | Queue removal of the scope's DraftForge-created channels. `202 {job_id}`. |
+| POST | `.../discord-channels/move/` | Body `{direction: to_teams\|to_lobby}`. Moves linked team members already in voice inside a managed category. `409 no_lobby` without a lobby. `202 {job_id}`. |
+| GET | `discord-jobs/{job_id}/` | Job status with a per-member move report or per-channel outcomes; the requester or org staff only. |
+
+One job runs per scope (`409 job_in_progress`). Jobs snapshot the management record, guild and sync generation; a reset, replacement, server switch or config change fails the job closed. Workers check that epoch, their org lease and the active categories before every Discord write. Workers hold the org's sync lease while
+creating, removing or moving, so role sync and channel writes never interleave. Only
+recorded channel IDs are ever deleted, and only after a live read shows the same voice
+channel in the same guild under its recorded managed category, not excluded and not
+newly private without approval, and a fresh bot occupancy report (bots included) shows
+it empty. Unknown, stale or implausibly future occupancy defers deletion; worker freshness is
+2 minutes with 30 seconds of clock-skew tolerance. Gateway disconnects invalidate
+cached occupancy; abrupt bot loss expires through the same freshness bound. Twelve
+failed attempts mark the record `abandoned`. Claims whose channel ID was never recorded are abandoned and
+never matched by name or creation time; a persisted create-attempt marker prevents a
+worker retry from creating a second channel after an uncertain result. Timeouts and 5xx responses keep the claim live and unresolved, blocking a new claim for that team. Moves re-read the source and destination per
+member and refuse channels outside the managed categories, excluded channels and
+unapproved private channels. A member's Discord ID must match their Discord OAuth
+link. Queued jobs remain bound to their original organization and scope. Reopening or rescheduling reschedules occupied cleanup retries, but never cancels manual or owner-deletion intent. The hourly `cleanup-due-team-channels` beat removes
+records past their deadline (6 h after an event ends, at most 2 h after it closes or is
+cancelled, 6 h after a tournament is marked past, otherwise 24 h after its play date).
+Event and tournament payloads carry viewer flags `discord_management_enabled` and
+`can_manage_discord_channels`.
+
+### Bot OAuth configuration prerequisite
+
+Register the exact `/api/discord/install/callback/` redirect URI (including the site
+scheme and host) on the bot application. Enable **Requires OAuth2 Code Grant** for
+that application to ensure a guild-bearing code exchange. Discord documents this in
+[Advanced Bot Authorization](https://docs.discord.com/developers/topics/oauth2#advanced-bot-authorization);
+behavior with the setting disabled has not been validated live.
+
+When login and bot use different applications, set the optional
+`DISCORD_BOT_CLIENT_SECRET` environment setting to the bot application's OAuth secret.
+The bot application ID comes from Discord's bot-authenticated `/applications/@me`
+metadata, not from a decoded token or a user-provided ID. If the dedicated setting is
+absent, login credentials are used only when that application ID equals
+`SOCIAL_AUTH_DISCORD_KEY` (the existing `client_id` environment setting).
+Otherwise the install-link endpoint refuses to redirect with `install_configuration`.
+A rejected dedicated secret never falls back to unrelated login credentials.
+The exchange is one bounded HTTP request without bot-global rate limiting or retries;
+a rate limit or network failure redirects as `exchange_failed`, allowing a fresh attempt.
+
 
 ## Organization Locked Features
 
@@ -1571,6 +1826,45 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
 
+### Draft history
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/draft/{id}/history/` | Runs and a page of checkpoints |
+| GET | `/api/draft/{id}/checkpoints/{checkpoint_id}/` | One checkpoint |
+
+Both allow anonymous callers and are never cached. A run or checkpoint is readable from
+the scope it was recorded in, as for [recorded team states](#recorded-team-states).
+
+`history/` takes `run` (a run UUID; default the active run), `cursor` (a sequence number,
+0 or more; returns checkpoints after it) and `limit` (1 to 100, default 25; out of range
+is `400`, not clamped). It returns:
+
+- `runs`: up to the 100 newest readable runs, each `{id, origin, draft_style,
+  recorded_at, latest_sequence, is_active}`; `origin` is `new_run` or
+  `resumed_at_rollout`;
+- `run_id`, `checkpoints`, `states`, `people` and `next_cursor`.
+
+It still works after the live draft is deleted. A run from another draft or tournament,
+or one the caller may not read, is `404`.
+
+A checkpoint has `id`, `run_id`, `sequence`, `kind` (`initialized`, `pick_committed`,
+`pick_undone`, `pick_skipped`, `roster_rebuilt`), `recorded_at`, the round facts
+(`round_id`, `pick_number`, `pick_phase`, `picker_id`, `drafting_team_id`, `choice_id`,
+`tie_facts`), `draft_style`, `team_states` (team id to state id, `null` when that state
+is not readable), the recorded `rounds` (each with `history_availability`:
+`captured`, `unavailable_pre_capture` or `not_picked`), `previous_checkpoint_id`,
+`superseded_checkpoint_id` and `transition`. Actor ids, reasons and log details are
+never included.
+
+`checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
+
+Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+`history: {active_run_id, latest_sequence}`, and each round adds
+`committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
+carry the new sequence. The socket messages and channel groups are unchanged, and older
+checkpoints are only loaded over HTTP.
+
 ### Start or Restart Draft
 
 `POST /api/tournaments/init-draft` resets the tournament's teams in place and
@@ -2118,3 +2412,50 @@ Unknown track is `404`; unknown metric or period is `400`; a locked feature is
 `feature_locked`. With the conduct ranking private, an anonymous viewer gets `401`, a
 non-member `not_permitted`, and a member `200` with `rows_visible: false`, `rows: []`
 and their `own_row`.
+
+
+## Internal Discord Role Sync
+
+These backend-only endpoints use `X-Internal-Token` and the internal-service IP
+allowlist. They are mounted at `/api/internal/discord/server-management/`.
+They are not public organization-settings APIs.
+
+| Method | Relative path | Purpose |
+|---|---|---|
+| GET | `orgs/` | List enabled, freshly verified organizations, organizations still revoking, and open role revocations. |
+| POST | `orgs/{org_id}/lease/` | Acquire the organization's sync lease; 409 means another worker holds it. |
+| DELETE | `orgs/{org_id}/lease/{lease_id}/` | Release the matching lease. |
+| GET | `orgs/{org_id}/generation/` | Read the current sync generation and management state. |
+| GET | `orgs/{org_id}/plan/` | Fetch the desired role roster and authorized category overwrites; unavailable plans explicitly return `available=false`. |
+| POST | `orgs/{org_id}/sync-result/` | Store a validated result under the matching lease; report whether a newer generation requires requeue. |
+| DELETE | `orgs/{org_id}/pending/` | Clear the roster-change debounce marker before processing. |
+| GET | `revocations/{id}/` | Fetch a durable old-guild role revocation plan. |
+| POST | `revocations/{id}/lease/` | Acquire the original organization lease, even after org deletion; only revocations without an org ID use a guild/role lease. |
+| DELETE | `revocations/{id}/lease/{lease_id}/` | Release the matching revocation lease. |
+| POST | `revocations/{id}/result/` | Record the result; `done` requires a fresh zero-holder count. |
+| GET | `channels/plan/?scope=&id=&category_id=` | Team channel plan for one scope, limited to records of the org's current management and guild. |
+| POST | `channels/record/` | Apply record state updates from a worker (at most 200). |
+| POST / DELETE | `channels/{scope}/{id}/lease/[{lease_id}/]` | Acquire or release the scope org's sync lease for channel work. |
+| POST | `channels/write-fence/` | Check, immediately before one Discord write, that the worker still owns the org lease and the job epoch still matches enabled management, guild, generation and active categories. |
+| GET | `channels/due-cleanup/` | Lease and list records due for cleanup with members, managed, excluded and approved private IDs. |
+| DELETE | `channels/due-cleanup/{lease_id}/` | Release cleanup scope and org leases. |
+| GET / POST | `occupancy/` | Bot reports or workers read voice occupancy for recorded channels (5 min TTL). |
+| POST | `jobs/{job_id}/` | Worker job progress; a terminal state records `OrgLog` counts. |
+
+Plans and result bodies are defined in
+`discordbot/server_management/internal_schemas.py`. Stale result leases return
+409; malformed result bodies return 400. User accounts receive roles only when
+active and their current Discord ID matches a Discord OAuth account link.
+Organization owner and admins receive the admin role; staff receive the staff
+role only when not also admins. Unlinked, unverified and absent users are
+reported rather than assigned roles.
+
+A revocation waits while a sync for the same org holds its lease, so deleting an
+org cannot let revocation finish while an older sync is still writing. Bot-missing
+revocations stay retryable: beat retries them after 30 minutes, then backs off
+exponentially to a 12-hour cap. Any later non-missing result clears the backoff.
+
+The 30-minute beat task fans out sync and revocation work. Roster changes enqueue
+a debounced sync after commit; generation checks stop stale writes between batches.
+Workers use HTTP plans/results and the Discord REST adapter, not database access.
+Test-mode task wrappers perform no Discord writes.

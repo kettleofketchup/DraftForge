@@ -2,7 +2,6 @@
 
 from datetime import datetime
 
-from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -12,7 +11,14 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from draft.models import Draft, DraftEvent, DraftOptions, DraftRound, TeamDraftState
+from draft.models import (
+    CheckpointKind,
+    Draft,
+    DraftEvent,
+    DraftOptions,
+    DraftRound,
+    TeamDraftState,
+)
 from draft.services.shuffle import assign_next_shuffle_captain
 from draft.services.team import (
     activate_round,
@@ -22,6 +28,11 @@ from draft.services.team import (
 from draft.services.team_broadcast import (
     atomic_sharing_draft_state,
     broadcast_event_after_commit,
+)
+from draft.services.team_history import (
+    capture_draft_checkpoint,
+    commit_locked_pick,
+    draft_action,
 )
 from draft.tasks.draft_tick import evaluate_client_pick_time
 from draft.tasks.team_tick import start_team_tick_broadcaster_after_commit
@@ -213,29 +224,30 @@ def _pick_under_lock(
     now = timezone.now()
     effective = _effective_pick_time(draft, now, client_picked_at)
 
-    draft_round.draft = draft
-    draft_round.pick_player(picked)
-    if timed and draft_round.started_at and team is not None:
-        record_pick_timing(
-            draft_round,
-            team,
-            completed_at=now,
-            effective_pick_time=effective,
-            default_reserve_ms=options.reserve_time_ms,
+    tie_data: dict | None = None
+
+    def settle() -> None:
+        nonlocal tie_data
+        if timed and draft_round.started_at and team is not None:
+            record_pick_timing(
+                draft_round,
+                team,
+                completed_at=now,
+                effective_pick_time=effective,
+                default_reserve_ms=options.reserve_time_ms,
+            )
+        _record_picked_event(draft, draft_round, team, picked, actor)
+        if draft.draft_style == "shuffle" and draft.users_remaining.exists():
+            tie_data = assign_next_shuffle_captain(draft, now=now)
+        advance_after_pick(
+            draft,
+            options,
+            now=now,
+            activate=activate_next,
+            hold_ms=tie_data["hold_ms"] if tie_data else 0,
         )
-    _record_picked_event(draft, draft_round, team, picked, actor)
 
-    tie_data = None
-    if draft.draft_style == "shuffle" and draft.users_remaining.exists():
-        tie_data = assign_next_shuffle_captain(draft, now=now)
-
-    advance_after_pick(
-        draft,
-        options,
-        now=now,
-        activate=activate_next,
-        hold_ms=tie_data["hold_ms"] if tie_data else 0,
-    )
+    commit_locked_pick(draft, draft_round, picked, actor_id=actor.pk, settle=settle)
     invalidate_after_commit(tournament, draft)
     return tournament, tie_data
 
@@ -393,7 +405,7 @@ def undo_last_pick(request: Request) -> Response:
             status=403,
         )
 
-    with transaction.atomic():
+    with draft_action():
         draft = Draft.objects.select_for_update().get(pk=draft_pk)
         tournament = draft.tournament
         options = tournament.get_draft_options(fresh=True)
@@ -474,6 +486,13 @@ def undo_last_pick(request: Request) -> Response:
             _reset_next_shuffle_round(draft, last_round.pick_number)
 
         draft.save()
+        capture_draft_checkpoint(
+            draft,
+            kind=CheckpointKind.PICK_UNDONE,
+            round_id=last_round.pk,
+            actor_id=request.user.pk,
+            transition={"undone_choice_id": player.pk},
+        )
         invalidate_after_commit(tournament, draft)
 
     return Response(serialize_tournament(tournament), status=200)

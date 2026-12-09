@@ -6,16 +6,16 @@ from unittest.mock import patch
 
 from structlog.testing import capture_logs
 
-from events import ledger
 from events.constants import ActorRole, SignupAction, SignupMeans
-from events.ledger import (
+from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
+from events.signups import ledger
+from events.signups.ledger import (
     SignupActor,
     SignupPurgeResult,
     event_snapshot,
     purge_expired,
     record_ready_check_transition,
 )
-from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
 from events.tests.base import EventTestCase
 from org.models import Organization, OrgSettings
 
@@ -264,7 +264,10 @@ class PurgeExpiredTest(EventTestCase):
         sizes = {self._event(400 + i, rows=i + 1).pk: i + 1 for i in range(3)}
         clock = FakeClock()
 
-        with patch("events.ledger.time", clock), patch("events.models.time", clock):
+        with (
+            patch("events.signups.ledger.time", clock),
+            patch("events.models.signups.time", clock),
+        ):
             first = purge_expired(now=NOW, batch_size=1, time_budget_s=1.5)
 
         self.assertTrue(first.more)
@@ -317,9 +320,11 @@ class PurgeExpiredTest(EventTestCase):
             return real_resolve(org_id, **kwargs)
 
         with (
-            patch("events.ledger.time", clock),
-            patch("events.models.time", clock),
-            patch("events.ledger.resolve_ledger_events", side_effect=slow_resolve),
+            patch("events.signups.ledger.time", clock),
+            patch("events.models.signups.time", clock),
+            patch(
+                "events.signups.ledger.resolve_ledger_events", side_effect=slow_resolve
+            ),
         ):
             result = purge_expired(now=NOW, time_budget_s=20.0)
 
@@ -334,7 +339,10 @@ class PurgeExpiredTest(EventTestCase):
         runs: list[SignupPurgeResult] = []
         resume: int | None = None
 
-        with patch("events.ledger.time", clock), patch("events.models.time", clock):
+        with (
+            patch("events.signups.ledger.time", clock),
+            patch("events.models.signups.time", clock),
+        ):
             for _ in range(10):
                 result = purge_expired(
                     now=NOW, batch_size=1, time_budget_s=1.0, resume_org_id=resume
@@ -367,7 +375,7 @@ class PurgeExpiredTest(EventTestCase):
     def test_expired_ids_chunked(self) -> None:
         events = [self._event(400) for _ in range(5)]
 
-        with patch("events.models.PURGE_CHUNK_SIZE", 2):
+        with patch("events.models.signups.PURGE_CHUNK_SIZE", 2):
             result = purge_expired(now=NOW, batch_size=2)
 
         self.assertEqual(result.events, len(events))

@@ -69,7 +69,7 @@ class LedgerPurgeTest(EventTestCase):
             if kwargs.get("savepoint", True) and not args:
                 snapshots.append(self._counts())
 
-        with patch("events.models.transaction.atomic", side_effect=spy):
+        with patch("events.models.signups.transaction.atomic", side_effect=spy):
             self._qs().purge(batch_size=4)
 
         self.assertEqual(len(snapshots), 2)
@@ -84,7 +84,7 @@ class LedgerPurgeTest(EventTestCase):
 
     def test_deadline_stops_between_batches(self) -> None:
         clock = itertools.chain([0.0], itertools.repeat(100.0))
-        with patch("events.models.time.monotonic", side_effect=clock):
+        with patch("events.models.signups.time.monotonic", side_effect=clock):
             outcome = self._qs().purge(batch_size=3, deadline=50.0)
         self.assertEqual(
             outcome, LedgerPurgeOutcome(count=3, events=1, batches=1, complete=False)
@@ -98,7 +98,7 @@ class LedgerPurgeTest(EventTestCase):
         self.assertFalse(self._qs().exists())
 
     def test_deadline_already_passed(self) -> None:
-        with patch("events.models.time.monotonic", return_value=100.0):
+        with patch("events.models.signups.time.monotonic", return_value=100.0):
             outcome = self._qs().purge(deadline=50.0)
         self.assertEqual(
             outcome, LedgerPurgeOutcome(count=0, events=0, batches=0, complete=False)
@@ -106,7 +106,7 @@ class LedgerPurgeTest(EventTestCase):
         self.assertEqual(SignupLedgerEntry.objects.count(), 9)
 
     def test_min_batches_run_past_deadline(self) -> None:
-        with patch("events.models.time.monotonic", return_value=100.0):
+        with patch("events.models.signups.time.monotonic", return_value=100.0):
             outcome = self._qs().purge(batch_size=3, deadline=50.0, min_batches=1)
         self.assertEqual(
             outcome, LedgerPurgeOutcome(count=3, events=1, batches=1, complete=False)
@@ -152,7 +152,7 @@ class LedgerPurgeTest(EventTestCase):
             self.sizes[event.pk] = 1
             self._entry(event)
         with (
-            patch("events.models.PURGE_CHUNK_SIZE", 2),
+            patch("events.models.signups.PURGE_CHUNK_SIZE", 2),
             CaptureQueriesContext(connection) as ctx,
         ):
             outcome = self._qs().purge()

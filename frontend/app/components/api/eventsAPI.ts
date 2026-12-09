@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import { z } from 'zod';
+import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 
 import type {
   EligibilityReason,
@@ -379,7 +380,7 @@ export async function transferSpot(
   return spotTransferResponseSchema.parse(data);
 }
 
-// backend/events/services.py _member_safe_reasons: the eligibility reason
+// backend/events/signups/transfer.py _member_safe_reasons: the eligibility reason
 // shape, with the recipient's own profile params redacted.
 export const spotTransferReasonSchema = eligibilityReasonSchema;
 export type SpotTransferReason = z.infer<typeof spotTransferReasonSchema>;
@@ -416,6 +417,8 @@ export interface OrgEventDefaultsType extends ReadyCheckSettings {
   hero_timer_enabled?: boolean;
   hero_grace_time_ms?: number;
   hero_reserve_time_ms?: number;
+  hero_draft_config?: unknown;
+  hero_draft_config_status?: HeroDraftConfigStatus;
   people_per_team: number;
   number_of_teams: number | null;
   tournament_date: string | null;
@@ -503,6 +506,7 @@ export const discordChannelSchema = z.object({
   name: z.string(),
   type: z.number().int(),
   type_label: z.string(),
+  parent_id: z.string().nullish(),
 });
 export type DiscordChannel = z.infer<typeof discordChannelSchema>;
 const discordChannelsResponseSchema = z.object({
@@ -516,6 +520,8 @@ export const discordRoleSchema = z.object({
   color: z.number().int(),
   mentionable: z.boolean(),
   position: z.number().int(),
+  permissions: z.string().optional(),
+  above_bot: z.boolean().optional(),
 });
 export type DiscordRole = z.infer<typeof discordRoleSchema>;
 const discordRolesResponseSchema = z.object({
@@ -549,11 +555,11 @@ export async function getEventDiscordState(
 export async function getDiscordChannels(
   orgId: number,
   refresh = false,
-  kind: 'text' | 'voice' = 'text',
+  kind: 'text' | 'voice' | 'category' = 'text',
 ): Promise<DiscordChannel[]> {
   const params = new URLSearchParams();
   if (refresh) params.set('refresh', 'true');
-  if (kind === 'voice') params.set('kind', kind);
+  if (kind !== 'text') params.set('kind', kind);
   const query = params.toString();
   const { data } = await axios.get(
     `/discord/organizations/${orgId}/channels/${query ? `?${query}` : ''}`,

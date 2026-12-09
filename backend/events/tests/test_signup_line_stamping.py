@@ -9,15 +9,15 @@ from app.models import CustomUser
 from events.constants import Commitment, EventState, SignupAction, SignupStatus
 from events.exceptions import ImmutableFieldError
 from events.models import Event, EventSignup, SignupLedgerEntry
-from events.services import (
+from events.signups.lifecycle import (
     cancel_signup,
     create_tentative_signup,
     decline_signup,
-    demote_to_waitlist,
     process_rsvp,
-    reinstate_signup,
     reject_signup,
 )
+from events.signups.reinstate import reinstate_signup
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from org.models import Organization
 

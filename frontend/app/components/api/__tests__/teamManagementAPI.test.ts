@@ -255,6 +255,27 @@ describe('team actions', () => {
   });
 });
 
+describe('TeamHistoryPageSchema state links', () => {
+  it('keeps recorded state ids and marks pre-capture rows', () => {
+    const page = TeamHistoryPageSchema.parse(historyPage);
+    expect(page.results[0].after_state_id).toBe(
+      '6f1c1c84-5b5e-4f4e-9a65-6f0a8f1f2b01',
+    );
+    expect(page.results[0].state_availability).toBe('recorded');
+    expect(page.results[1].before_state_id).toBeNull();
+    expect(page.results[1].after_state_id).toBeNull();
+    expect(page.results[1].state_availability).toBe('unavailable_pre_capture');
+  });
+
+  it('rejects a malformed state id', () => {
+    const bad = {
+      ...historyPage,
+      results: [{ ...historyPage.results[0], after_state_id: '42' }],
+    };
+    expect(TeamHistoryPageSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
 describe('fetchTeamHistory', () => {
   it('requests the page', async () => {
     const page = await fetchTeamHistory(5, 2);

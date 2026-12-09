@@ -3,9 +3,9 @@ from unittest.mock import patch
 
 from rest_framework.test import APIRequestFactory
 
-from events.ledger import LEDGER_STATE_DELETED, RecordsWindow
 from events.models import Event, SignupLedgerEntry
-from events.records import RecordsFilter, build_signup_records
+from events.signups.ledger import LEDGER_STATE_DELETED, RecordsWindow
+from events.signups.records import RecordsFilter, build_signup_records
 from events.tests.base import EventTestCase
 from org.models import OrgSettings
 from org.settings_service import get_org_settings
@@ -33,7 +33,7 @@ DATA_KEYS: set[str] = {
 class SignupRecordsExportPopulateTest(EventTestCase):
     def setUp(self) -> None:
         for target in (
-            "events.services.notify_signup_changed",
+            "events.discord.notify_signup_changed",
             "events.discord.dispatch.notify_signup_changed",
         ):
             patcher = patch(target)

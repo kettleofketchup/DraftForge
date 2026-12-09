@@ -13,7 +13,7 @@ export interface ApiConnectionTableProps {
   connections: ApiConnection[];
   testIdPrefix?: string;
   columns?: readonly ApiConnectionColumnId[];
-  onManage?: (row: ApiConnection) => void;
+  onManage?: (row: ApiConnection, opener?: HTMLElement) => void;
   keyOwners?: KeyOwners;
   toolbarActions?: ReactNode;
   emptyMessage?: string;

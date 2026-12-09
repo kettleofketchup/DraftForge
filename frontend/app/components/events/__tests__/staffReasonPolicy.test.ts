@@ -23,7 +23,7 @@ const ACTIONS: StaffSignupAction[] = [
 
 const FROM_STATUSES = ['waitlisted', 'rsvp', 'pending'] as const;
 
-// backend/events/ledger.py is_placement + require_staff_reason
+// backend/events/signups/ledger.py is_placement + require_staff_reason
 function expected(
   policy: StaffReasonPolicy,
   action: StaffSignupAction,

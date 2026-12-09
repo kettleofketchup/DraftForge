@@ -14,7 +14,7 @@ from events.eligibility import (
 )
 from events.exceptions import SpotTransferRefused
 from events.models import EventSignup
-from events.services import (
+from events.signups.transfer import (
     TRANSFER_EVENT_STATES,
     _member_safe_reasons,
     _member_status_cap,

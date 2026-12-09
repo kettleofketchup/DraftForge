@@ -13,9 +13,13 @@ class ModelImportTests(SimpleTestCase):
         self.assertEqual(models.DiscordEventConfigMixin._meta.app_label, "events")
 
     def test_concrete_models_keep_registration(self) -> None:
-        for model in (models.Event, models.EventRepeater, models.OrgEventDefaults):
+        for model, module in (
+            (models.Event, "events.models.event"),
+            (models.EventRepeater, "events.models.event"),
+            (models.OrgEventDefaults, "events.models.config"),
+        ):
             with self.subTest(model=model.__name__):
-                self.assertEqual(model.__module__, "events.models")
+                self.assertEqual(model.__module__, module)
                 self.assertIs(apps.get_model("events", model.__name__), model)
 
     def test_validator_keeps_serialized_path(self) -> None:

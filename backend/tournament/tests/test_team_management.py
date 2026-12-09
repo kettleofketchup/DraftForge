@@ -23,7 +23,7 @@ from draft.serializers.team import DraftRoundSerializer
 from draft.services.hero_state import herodraft_state_queryset
 from events.eligibility import UNMET_LABELS, Unmet, unmet_codes
 from events.models import Event
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequired,
@@ -37,6 +37,7 @@ from tests.helpers.team_writes import save_team_fields
 from tests.legacy_team_data import (
     legacy_deputy_is_captain,
     legacy_remove_member,
+    legacy_round,
     legacy_set_captain,
     legacy_set_deputy,
 )
@@ -824,7 +825,7 @@ class CaptainDraftFollowUpTests(TeamManagementFixture, TestCase):
 
     def test_team_rounds_follow(self) -> None:
         draft = self.make_draft(TeamDraftState.DRAFTING)
-        picked = DraftRound.objects.create(
+        picked = legacy_round(
             draft=draft, captain=self.c, pick_number=1, choice=self.p1
         )
         open_a = DraftRound.objects.create(draft=draft, captain=self.c, pick_number=3)
@@ -843,7 +844,7 @@ class CaptainDraftFollowUpTests(TeamManagementFixture, TestCase):
 
     def test_picked_rounds_keep_their_team(self) -> None:
         draft = self.make_draft(TeamDraftState.DRAFTING)
-        picked = DraftRound.objects.create(
+        picked = legacy_round(
             draft=draft, captain=self.c, pick_number=1, choice=self.p1
         )
 
@@ -854,12 +855,8 @@ class CaptainDraftFollowUpTests(TeamManagementFixture, TestCase):
 
     def test_undo_old_captain_pick_after_captain_change(self) -> None:
         draft = self.make_draft(TeamDraftState.DRAFTING)
-        DraftRound.objects.create(
-            draft=draft, captain=self.o1, pick_number=1, choice=self.p2
-        )
-        last = DraftRound.objects.create(
-            draft=draft, captain=self.c, pick_number=2, choice=self.p1
-        )
+        legacy_round(draft=draft, captain=self.o1, pick_number=1, choice=self.p2)
+        last = legacy_round(draft=draft, captain=self.c, pick_number=2, choice=self.p1)
         self.other.members.add(self.p2)
         self.team.members.add(self.p1)
         self.captain(self.m1)
@@ -1539,7 +1536,7 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         self.client.force_authenticate(staff)
 
     def pick(self, captain: CustomUser, player: CustomUser, number: int) -> DraftRound:
-        draft_round = DraftRound.objects.create(
+        draft_round = legacy_round(
             draft=self.draft, captain=captain, pick_number=number, choice=player
         )
         Team.objects.get(captain=captain, tournament=self.tournament).members.add(

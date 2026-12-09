@@ -5,7 +5,14 @@ from rest_framework import serializers
 
 from app.models import CustomUser, GameType
 from app.permissions import request_user
+from draft.catalogs.validation import ConfigurationError
 from draft.models import DraftOptions
+from draft.services.configuration.registry import RegistrySubject, registry_for_subject
+from draft.services.configuration.resolution import (
+    normalize_selection,
+    tournament_configuration_values,
+    validate_owner_configuration,
+)
 from league.mmr_sync import league_mmr_seeds
 from league.models import League, LeagueUser
 from league.permissions import check_lobby_steam_league_id
@@ -268,7 +275,8 @@ class TournamentSerializer(serializers.ModelSerializer):
         read_only_fields = ("game_type",)
         extra_kwargs = {"captains_draft_time": {"min_value": 1}}
 
-    def validate(self, data: dict) -> dict:
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        self._validate_hero_draft_config(data)
         self._validate_game_mode(data)
         if "lobby_steam_league_id" in data and (
             self.instance is None
@@ -280,6 +288,48 @@ class TournamentSerializer(serializers.ModelSerializer):
                 data.get("league", self.instance.league if self.instance else None),
             )
         return data
+
+    def _validate_hero_draft_config(self, data: dict[str, Any]) -> None:
+        instance = self.instance
+        options = data.get("draft_options", {})
+        if instance is not None and not (
+            "auto_create_hero_drafts" in data or "hero_draft_config" in options
+        ):
+            return
+        before = tournament_configuration_values(instance) if instance else None
+        effective = before or {
+            "game_type": Tournament._meta.get_field("game_type").get_default(),
+            "people_per_team": Tournament._meta.get_field(
+                "people_per_team"
+            ).get_default(),
+            "auto_create_hero_drafts": False,
+            "hero_draft_config": None,
+        }
+        effective = {**effective, **{k: v for k, v in data.items() if k in effective}}
+        if "hero_draft_config" in options:
+            effective["hero_draft_config"] = options["hero_draft_config"]
+        try:
+            validate_owner_configuration(
+                before=before,
+                effective=effective,
+                registry=registry_for_subject(
+                    RegistrySubject(kind="tournament", pk=instance.pk)
+                    if instance
+                    else None
+                ),
+                require_active_selection=True,
+            )
+            if "hero_draft_config" in options:
+                options["hero_draft_config"] = normalize_selection(
+                    options["hero_draft_config"]
+                )
+        except ConfigurationError as exc:
+            error = {
+                "hero_draft_config": [
+                    serializers.ErrorDetail(exc.detail, code=exc.code)
+                ]
+            }
+            raise serializers.ValidationError({"draft_options": error}) from exc
 
     def _validate_game_mode(self, data: dict) -> None:
         mode = data.get("game_mode")
@@ -300,7 +350,9 @@ class TournamentSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance: Tournament) -> dict:
         data = super().to_representation(instance)
-        data["draft_options"] = DraftOptionsSerializer(self._options_for(instance)).data
+        data["draft_options"] = DraftOptionsSerializer(
+            self._options_for(instance), context={"tournament": instance}
+        ).data
         return data
 
     def _options_for(self, instance: Tournament) -> DraftOptions:

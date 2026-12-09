@@ -261,8 +261,8 @@ def _make_repeater(case: EventTestCase, **kwargs: Any) -> EventRepeater:
     return EventRepeater.objects.create(**fields)
 
 
-@patch("events.services.notify_create_discord_event", MagicMock())
-@patch("events.services.notify_new_event", MagicMock())
+@patch("events.repeater.notify_create_discord_event", MagicMock())
+@patch("events.repeater.notify_new_event", MagicMock())
 class RepeaterPolicyCascadeTests(_ApiCase):
     def setUp(self) -> None:
         super().setUp()
@@ -347,12 +347,12 @@ class RepeaterPolicyCascadeTests(_ApiCase):
         self.assertEqual(manual.description, "only the blurb")
 
 
-@patch("events.services.notify_create_discord_event", MagicMock())
-@patch("events.services.notify_new_event", MagicMock())
-@patch("events.services.ensure_discord_event", MagicMock())
+@patch("events.repeater.notify_create_discord_event", MagicMock())
+@patch("events.repeater.notify_new_event", MagicMock())
+@patch("events.repeater.ensure_discord_event", MagicMock())
 class OpenScheduledSignupsTests(DiscordTestMixin, EventTestCase):
     def test_open_scheduled_signups_opens_generated_event(self) -> None:
-        from events.services import generate_events_for_repeater
+        from events.repeater import generate_events_for_repeater
 
         now = tz.now()
         soon = now + timedelta(hours=1)
@@ -370,8 +370,8 @@ class OpenScheduledSignupsTests(DiscordTestMixin, EventTestCase):
         )
         occurrences = [soon, later]
         with (
-            patch("events.services._get_next_occurrences", return_value=occurrences),
-            patch("events.services._today", return_value=date.today()),
+            patch("events.repeater._get_next_occurrences", return_value=occurrences),
+            patch("events.repeater._today", return_value=date.today()),
         ):
             created = generate_events_for_repeater(repeater)
         self.assertEqual(len(created), 2)

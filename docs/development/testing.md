@@ -295,7 +295,7 @@ Playwright reads the base URL from `docker/.env.slot`; never hardcode
 If full Playwright tests aren't required, at minimum:
 
 1. Run `just test::upd` and verify containers start without errors
-2. Open the URL `just test::slot` prints (`https://localhost` on slot 0, `https://localhost:1N443` on slot N), in a separate browser profile per slot
+2. Open the URL `just test::slot` prints (`https://localhost` on slot 0, `https://localhost:<10443+N*1000>` on slot N), in a separate browser profile per slot
 3. Verify login works and pages load without database errors
 4. Check browser console for JavaScript errors
 

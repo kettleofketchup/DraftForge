@@ -20,7 +20,6 @@ from urllib3.util.ssl_match_hostname import CertificateError
 
 from common.safe_http.limits import (
     CREDENTIAL_BYTES,
-    REQUEST_BODY_BYTES,
     REQUEST_SECONDS,
     RESPONSE_BYTES,
 )
@@ -122,10 +121,10 @@ def _render(
     if request.method == "GET" and body is not None:
         raise SafeHttpError("invalid_request")
     encoded_body = None
-    if body is not None and request.body_encoding == "canonical":
+    if body is not None and request.body_encoding in ("canonical", "canonical_ascii"):
         encoded_body = json.dumps(
             body,
-            ensure_ascii=False,
+            ensure_ascii=request.body_encoding == "canonical_ascii",
             sort_keys=True,
             separators=(",", ":"),
             allow_nan=False,
@@ -140,11 +139,22 @@ def _render(
             type(item) not in (str, int, float, bool, type(None)) for item in values
         ):
             raise SafeHttpError("invalid_request")
+    original_body = request.body
+    if original_body is not None:
+        original_bytes = json.dumps(
+            original_body,
+            ensure_ascii=request.body_encoding != "canonical",
+            sort_keys=request.body_encoding != "compact",
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        if len(original_bytes) > request.request_body_limit:
+            raise SafeHttpError("request_too_large")
     suffix = urlencode(query, doseq=True)
     target = urlsplit(url).path + (f"?{suffix}" if suffix else "")
     if (
         len(target.encode()) + len(encoded_body or b"")
-        > REQUEST_BODY_BYTES + CREDENTIAL_BYTES
+        > request.request_body_limit + CREDENTIAL_BYTES
     ):
         raise SafeHttpError("request_too_large")
     return target, encoded_body, headers

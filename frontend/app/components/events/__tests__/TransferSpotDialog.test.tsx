@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -16,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchUserResult } from '~/components/api/api';
 import type { SpotTransferResponse } from '~/components/api/eventsAPI';
 import type { OverrideRequired } from '~/components/api/overridesAPI';
+import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useSignupActionMutations } from '~/hooks/useEvent';
 
@@ -190,7 +192,9 @@ function setup(props: HarnessProps) {
     <MemoryRouter>
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <Harness {...props} />
+          <SharedPopoverProvider>
+            <Harness {...props} />
+          </SharedPopoverProvider>
         </TooltipProvider>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -212,6 +216,71 @@ describe('TransferSpotDialog', () => {
     h.memberError = null;
   });
   afterEach(cleanup);
+
+  it('opens the canonical alertdialog and confirms with Enter', async () => {
+    const keyboard = userEvent.setup();
+    h.transferSpot.mockResolvedValueOnce(response('transfer'));
+    setup({ mode: 'member' });
+    pick(31);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toBe(screen.getByTestId('transfer-spot-dialog'));
+    dialog.focus();
+    await keyboard.keyboard('{Enter}');
+    await waitFor(() => expect(h.transferSpot).toHaveBeenCalledTimes(1));
+    expect(h.transferSpot).toHaveBeenCalledWith(101, { recipient_user_id: 31 });
+  });
+
+  it.each(['{Backspace}', '{Escape}'])(
+    'cancels confirmation with %s without sending',
+    async (key) => {
+      const keyboard = userEvent.setup();
+      setup({ mode: 'member' });
+      pick(31);
+      screen.getByRole('alertdialog').focus();
+      await keyboard.keyboard(key);
+      expect(screen.getByTestId('harness-open').textContent).toBe('false');
+      expect(h.transferSpot).not.toHaveBeenCalled();
+    },
+  );
+
+  it('Enter on the focused cancel button does not transfer', async () => {
+    const keyboard = userEvent.setup();
+    setup({ mode: 'member' });
+    pick(31);
+    screen.getByTestId('transfer-spot-cancel').focus();
+    await keyboard.keyboard('{Enter}');
+    expect(screen.getByTestId('harness-open').textContent).toBe('false');
+    expect(h.transferSpot).not.toHaveBeenCalled();
+  });
+
+  it('Change returns to the original picker with its query intact', () => {
+    setup({ mode: 'member' });
+    fireEvent.change(screen.getByTestId('transfer-spot-search'), {
+      target: { value: 'Sam' },
+    });
+    pick(31);
+    fireEvent.click(screen.getByTestId('transfer-spot-change'));
+    expect(screen.getByTestId('transfer-spot-search')).toHaveValue('Sam');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(h.transferSpot).not.toHaveBeenCalled();
+  });
+
+  it('a required staff reason gates the request and cancel keeps the recap open', async () => {
+    const keyboard = userEvent.setup();
+    setup({ mode: 'staff', policy: 'placements' });
+    pick(31);
+    fireEvent.click(confirmButton());
+    const reason = await screen.findByTestId('staff-reason-input');
+    expect(screen.getByTestId('staff-reason-confirm')).toBeDisabled();
+    await keyboard.click(reason);
+    await keyboard.keyboard('x{Backspace}');
+    expect(reason).toHaveValue('');
+    expect(h.transferSpot).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('staff-reason-cancel'));
+    await waitFor(() => expect(confirmButton()).toBeEnabled());
+    expect(screen.getByTestId('harness-open').textContent).toBe('true');
+    expect(h.transferSpot).not.toHaveBeenCalled();
+  });
 
   it('excludes the giver from results', () => {
     setup({ mode: 'member' });
@@ -432,6 +501,10 @@ describe('TransferSpotDialog', () => {
       (await screen.findByTestId('transfer-spot-refusal')).textContent,
     ).toContain('Spot transfer is turned off for this event.');
     expect(screen.queryByTestId('transfer-spot-reasons')).toBeNull();
+    expect(screen.getByRole('alert')).toBe(
+      screen.getByTestId('transfer-spot-refusal'),
+    );
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
   });
 
   it('member transfer posts without a reason and toasts by response mode', async () => {

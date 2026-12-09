@@ -3,9 +3,10 @@ from enum import StrEnum
 
 from django.db.models import Q
 
+from app.cache_utils import invalidate_obj
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
-from events.models import Event
+from events.models import Event, EventSignup
 from tournament.models import Tournament
 
 
@@ -83,3 +84,33 @@ def team_bound_user_pks(tournament: Tournament) -> set[int]:
         .values_list("pk", flat=True)
         .distinct()
     )
+
+
+def add_user_to_tournament(event: Event, user: CustomUser) -> None:
+    """Add a user to the event's linked future tournament."""
+    if event.tournament and event.tournament.state == "future":
+        event.tournament.users.add(user)
+        invalidate_obj(event.tournament)
+
+
+def remove_user_from_tournament(event: Event, user: CustomUser) -> None:
+    """Remove a user from the event's linked future tournament."""
+    if event.tournament and event.tournament.state == "future":
+        event.tournament.users.remove(user)
+        invalidate_obj(event.tournament)
+
+
+def _roster_add_if_joins(signup: EventSignup) -> None:
+    """Add the player when their status joins the roster in the current phase.
+    Never removes: a status outside the roster leaves existing membership alone."""
+    if joins_roster(signup.event, signup.status):
+        add_user_to_tournament(signup.event, signup.user)
+
+
+def _roster_remove_if_left(signup: EventSignup) -> None:
+    """Remove the player when their status no longer joins the roster. This
+    is an explicit staff or player action, so it also drops them from their
+    team; only the bulk sync in sync_event_roster keeps team members."""
+    if joins_roster(signup.event, signup.status):
+        return
+    remove_user_from_tournament(signup.event, signup.user)

@@ -9,7 +9,7 @@ from django.utils import timezone as tz
 from app.models import CustomUser
 from events.completion import CloseResult, close_event
 from events.constants import ActorRole, EventState, SignupMeans, SignupStatus
-from events.ledger import SignupActor
+from events.event_lifecycle import cancel_event
 from events.models import Event, EventSignup, ReadyCheck, RollCallMode
 from events.ready_check import close_ready_check, confirm_ready, open_ready_check
 from events.ready_check_constants import (
@@ -18,7 +18,8 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
 )
 from events.reopen import reopen_event
-from events.services import approve_signup, cancel_event, unconfirm_signup
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import approve_signup, unconfirm_signup
 from org.conduct.adapter import CONDUCT
 from org.conduct.attendance import event_attendance
 from org.conduct.constants import Outcome, OutcomeSource

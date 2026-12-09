@@ -1,5 +1,5 @@
 import {
-  BLOCKER_TEXT,
+  blockerText,
   permissionLabel,
   REASON_TEXT,
   remedyFor,
@@ -110,8 +110,18 @@ export function PermissionDetails({
           <ul className="list-inside list-disc">
             {result.blockers.map((blocker, index) => (
               <li key={`${blocker.code}-${index}`}>
-                {BLOCKER_TEXT[blocker.code]}
-                {blocker.role_id ? ` (Role ${blocker.role_id})` : ''}
+                {blockerText(blocker)}
+                {blocker.role_name
+                  ? ` (${blocker.role_name})`
+                  : blocker.role_id
+                    ? ` (Role ${blocker.role_id})`
+                    : ''}
+                {blocker.channels.length > 0 && (
+                  <span className="block text-muted-foreground">
+                    Channels: {blocker.channels.join(', ')}
+                    {blocker.detail ? ` (${blocker.detail})` : ''}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

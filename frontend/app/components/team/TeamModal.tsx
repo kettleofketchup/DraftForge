@@ -28,17 +28,49 @@ import { DisplayName } from '~/components/user/avatar';
 import { RolePositions } from '~/components/user/positions';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import type { PinnedTeamReference } from '~/features/team-states/schemas';
 import { useUserStore } from '~/store/userStore';
+import {
+  TeamPinnedDetail,
+  type TeamPinnedDetailProps,
+} from './TeamPinnedDetail';
 
 const DEPUTY_CODES = new Set(['deputy_not_member', 'deputy_is_captain']);
 
-interface TeamModalProps {
+interface LiveTeamModalProps {
   team: TeamType;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export const TeamModal: React.FC<TeamModalProps> = ({
+export type TeamModalProps =
+  | (LiveTeamModalProps & {
+      reference?: { mode: 'live'; teamId: number };
+      onViewCurrent?: undefined;
+    })
+  | (Omit<TeamPinnedDetailProps, 'reference'> & {
+      reference: PinnedTeamReference;
+      team?: undefined;
+    });
+
+/** Team detail for a live team, or the read-only view of a pinned recorded state. */
+export const TeamModal: React.FC<TeamModalProps> = (props) =>
+  props.reference?.mode === 'pinned' ? (
+    <TeamPinnedDetail
+      reference={props.reference}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      onViewCurrent={props.onViewCurrent}
+    />
+  ) : (
+    <LiveTeamModal
+      team={props.team!}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+    />
+  );
+
+const LiveTeamModal: React.FC<LiveTeamModalProps> = ({
   team,
   open,
   onOpenChange,
