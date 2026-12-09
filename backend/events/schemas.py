@@ -461,7 +461,10 @@ class SignupSnapshot(BaseModel):
 
 def signed_up_text(status: str, unmet_labels: list[str] | None) -> str:
     """Discord reply after a signup; lists why it is held for approval."""
-    text = f"You're signed up! Status: **{status}**"
+    if status == "pending_approval":
+        text = "Your RSVP is pending staff approval"
+    else:
+        text = f"You're signed up! Status: **{status}**"
     if unmet_labels:
         text += "\nPending approval: " + ", ".join(unmet_labels)
     return text
