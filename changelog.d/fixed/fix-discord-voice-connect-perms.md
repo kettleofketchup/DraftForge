@@ -1,1 +1,0 @@
-- Discord voice and stage permission checks now honor denied Connect permissions instead of reporting Speak, Move Members, Mute Members, Deafen Members and other Connect-dependent permissions as granted.

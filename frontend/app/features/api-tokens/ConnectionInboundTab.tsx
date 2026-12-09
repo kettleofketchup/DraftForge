@@ -79,6 +79,7 @@ export function ConnectionInboundTab({
 
   return (
     <div className="flex flex-col gap-6">
+      <h3 className="text-base font-semibold">Inbound access</h3>
       <FormField
         control={form.control}
         name="inbound_enabled"

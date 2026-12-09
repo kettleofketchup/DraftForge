@@ -35,6 +35,10 @@ DEFAULT_SECRET_KEY = "v*kswpdyi3+*-=q4a)7&_!xwb%@udm1vi56r690!!j6e*p3^mn"
 DEFAULT_ALLOWED_HOSTS = [
     "dota.kettle.sh",
     "www.dota.kettle.sh",
+    "df.events",
+    "www.df.events",
+    "draftforge.events",
+    "www.draftforge.events",
     "localhost",
     "nginx",
     "backend",
@@ -51,6 +55,10 @@ DEFAULT_CSRF_TRUSTED_ORIGINS = [
     "http://dtx.kettle.sh",
     "https://kettle.sh",
     "http://kettle.sh",
+    "https://df.events",
+    "https://www.df.events",
+    "https://draftforge.events",
+    "https://www.draftforge.events",
 ]
 
 

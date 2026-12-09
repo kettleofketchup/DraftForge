@@ -39,7 +39,7 @@ export function HistorySection() {
               </div>
             </div>
 
-            {/* Open Source */}
+            {/* Community Use */}
             <div className="flex gap-4">
               <div className="flex-shrink-0">
                 <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
@@ -48,13 +48,13 @@ export function HistorySection() {
               </div>
               <div>
                 <h3 className="font-semibold text-lg mb-1">
-                  Open Sourced for Everyone
+                  Built for Gaming Communities
                 </h3>
                 <p className="text-base-content/80">
-                  We realized other Dota 2 communities could benefit from the
-                  same tools, so we open sourced the project. Now any guild,
-                  team, or tournament organizer can use DraftForge to manage
-                  their community.
+                  DraftForge grew to support other Dota 2 communities. The
+                  software is open source under AGPLv3, including for commercial
+                  use. Modified versions offered over a network must offer their
+                  corresponding source code to the users of those versions.
                 </p>
               </div>
             </div>

@@ -29,7 +29,7 @@ from user.management.prod_payload import create_positions, steam_account_id
 
 log = get_logger(__name__)
 
-PROD_BASE_URL = "https://dota.kettle.sh/api"
+PROD_BASE_URL = "https://df.events/api"
 
 
 class Command(BaseCommand):
