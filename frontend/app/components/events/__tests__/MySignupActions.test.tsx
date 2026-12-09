@@ -156,4 +156,43 @@ describe('MySignupActions', () => {
       expect(screen.queryByTestId('event-transfer-spot-btn')).toBeNull();
     });
   });
+
+  describe('Add Steam ID', () => {
+    function held(unmet: string[], status = 'pending_approval') {
+      return {
+        ...signup(status),
+        unmet_requirements: unmet,
+      } as EventSignupType;
+    }
+
+    it('offers Add Steam ID to a signup held on a missing Friend ID', () => {
+      const onAddFriendId = vi.fn();
+      renderActions(held(['steam_id_missing', 'mmr_unverified']), {
+        onAddFriendId,
+      });
+      fireEvent.click(screen.getByTestId('event-add-friend-id-btn'));
+      expect(onAddFriendId).toHaveBeenCalledTimes(1);
+    });
+
+    it('still offers it after signups close', () => {
+      renderActions(held(['steam_id_missing']), {
+        signupsOpen: false,
+        onAddFriendId: vi.fn(),
+      });
+      expect(screen.getByTestId('event-add-friend-id-btn')).toBeTruthy();
+    });
+
+    it.each([
+      ['another reason', held(['mmr_unverified'])],
+      ['an approved signup', held(['steam_id_missing'], 'approved')],
+    ])('hides it for %s', (_label, mySignup) => {
+      renderActions(mySignup, { onAddFriendId: vi.fn() });
+      expect(screen.queryByTestId('event-add-friend-id-btn')).toBeNull();
+    });
+
+    it('hides it without a handler', () => {
+      renderActions(held(['steam_id_missing']));
+      expect(screen.queryByTestId('event-add-friend-id-btn')).toBeNull();
+    });
+  });
 });

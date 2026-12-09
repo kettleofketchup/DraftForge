@@ -79,6 +79,7 @@ from .test_org_api_connections import (
 )
 from .test_org_features import login_org_features, org_features_data, reset_org_features
 from .test_org_navigation import org_navigation_data, reset_org_navigation
+from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -311,6 +312,11 @@ urlpatterns = [
         name="test-seed-discord-members",
     ),
     path("events/data/", events_data, name="test-events-data"),
+    path(
+        "events/signup-friend-id/setup/",
+        signup_friend_id_setup,
+        name="test-signup-friend-id-setup",
+    ),
     # Discord Activity launch staged against the TEST-stack Discord fake
     path(
         "discord-activity/setup/",

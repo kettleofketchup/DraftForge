@@ -322,6 +322,7 @@ def _channel_reminder(
     gate_fn: Callable[..., GateResult],
     source: str,
     channel_fn: Callable[[Event], str],
+    notes: list[NoteCode] | None = None,
 ) -> Callable[[_Source], _Built]:
     def build(src: _Source) -> _Built:
         result = builder(src.event, signups=src.signups)
@@ -341,6 +342,7 @@ def _channel_reminder(
                 type="channel", channel_id=channel_fn(src.event) or None
             ),
             messages=[message],
+            notes=list(notes or []),
         )
 
     return build
@@ -495,6 +497,7 @@ KIND_BUILDERS: dict[PreviewKind, Callable[[_Source], _Built]] = {
         profile_reminder_gate,
         "profile_reminder",
         profile_reminder_channel,
+        notes=["dm_per_incomplete_signup"],
     ),
     "attendance_reminder": _channel_reminder(
         build_attendance_reminder_embed,

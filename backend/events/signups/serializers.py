@@ -312,7 +312,11 @@ class EventSignupSerializer(serializers.ModelSerializer):
 
     def get_can_verify_steam_account(self, signup: EventSignup) -> bool:
         request = self.context.get("request")
-        if request is None or not request.user.is_authenticated:
+        if (
+            request is None
+            or not request.user.is_authenticated
+            or isinstance(request.user, InternalServiceUser)
+        ):
             return False
         viewer = request.user
         if viewer.pk == signup.user_id or not self._viewer_sees_eligibility(signup):
@@ -343,11 +347,13 @@ class EventSignupSerializer(serializers.ModelSerializer):
         return signup.status in seat_holding_statuses(signup.event)
 
     def _viewer_sees_eligibility(self, signup: EventSignup) -> bool:
-        """The signup owner and event staff only."""
+        """The signup owner, event staff and internal services only."""
         request = self.context.get("request")
         if request is None:
             return False
         user = request.user
+        if isinstance(user, InternalServiceUser):
+            return True
         if not user.is_authenticated:
             return False
         if user.pk == signup.user_id:

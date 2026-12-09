@@ -16,6 +16,7 @@ SIGNUP_MODULES = frozenset(
     {
         "admission",
         "capacity",
+        "friend_id",
         "history",
         "input",
         "ledger",

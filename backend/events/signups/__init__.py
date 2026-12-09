@@ -2,6 +2,7 @@
 
 - admission: self-serve signup admission and refusal messages.
 - capacity: seat counts and the event row lock.
+- friend_id: staff filling a held signup's missing Friend ID.
 - history: signup history reduction and cursors.
 - input: the profile fields a signup form writes (web and Discord).
 - ledger: signup actors and writes, event resolution, and retention orchestration.

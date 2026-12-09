@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
+import { buildDiscordLoginUrl } from '~/components/navbar/login';
 import { Spinner } from '~/components/ui/spinner';
 import { useUserStore } from '~/store/userStore';
 
@@ -15,17 +16,16 @@ function EditProfileRedirect() {
   const navigate = useNavigate();
   const currentUser = useUserStore((state) => state.currentUser);
   const hasHydrated = useUserStore((state) => state.hasHydrated);
+  const status = useUserStore((state) => state.currentUserStatus);
 
   useEffect(() => {
-    if (hasHydrated) {
-      if (currentUser?.pk) {
-        navigate(`/user/${currentUser.pk}?edit=true`, { replace: true });
-      } else {
-        // Not logged in - redirect to home
-        navigate('/', { replace: true });
-      }
+    if (!hasHydrated) return;
+    if (currentUser?.pk) {
+      navigate(`/user/${currentUser.pk}?edit=true`, { replace: true });
+    } else if (status === 'resolved') {
+      window.location.replace(buildDiscordLoginUrl('/edit-profile'));
     }
-  }, [currentUser, hasHydrated, navigate]);
+  }, [currentUser, hasHydrated, status, navigate]);
 
   return (
     <div className="flex justify-center items-center h-screen">
