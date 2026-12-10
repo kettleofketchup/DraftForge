@@ -57,6 +57,7 @@ populate_imports=(
     backend/lobby/passwords.py
     backend/lobby/services.py
     backend/lobby/states.py
+    backend/notifications/policy/store.py
     backend/org/api_connections/runs.py
     backend/org/conduct/constants.py
     backend/org/contributions/kinds.py

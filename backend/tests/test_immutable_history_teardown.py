@@ -1,12 +1,19 @@
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from django.db import IntegrityError, connection, transaction
+from django.db.utils import ConnectionHandler
 from django.test import SimpleTestCase, TransactionTestCase
 
+import conftest
 from backend.test_runner import flush_run_cache_after_transaction_tests
-from tests.immutable_history import suspend_immutable_triggers, validate_test_connection
+from tests.immutable_history import (
+    register_runner_database,
+    suspend_immutable_triggers,
+    validate_test_connection,
+)
 from tournament.models import Team, TeamState
 
 
@@ -23,6 +30,18 @@ def assert_protected(case: unittest.TestCase) -> None:
         with case.assertRaises(IntegrityError), transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute(sql)
+
+
+def sqlite_connections(
+    alias: str, settings_dict: dict[str, object]
+) -> ConnectionHandler:
+    memory = {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
+    return ConnectionHandler(
+        {
+            "default": memory,
+            alias: {"ENGINE": "django.db.backends.sqlite3", **settings_dict},
+        }
+    )
 
 
 def ordered_transaction_bodies(case: unittest.TestCase) -> None:
@@ -175,3 +194,94 @@ class ImmutableTeardownTests(TransactionTestCase):
                 self.assertRaises(RuntimeError),
             ):
                 validate_test_connection("default")
+
+
+class ExplicitTestDatabaseTests(SimpleTestCase):
+    """Aliases with an explicit TEST NAME are torn down like runner-generated ones."""
+
+    # pytest-django blocks every connection unless the case declares a database.
+    databases = {"default"}
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.live = self.dir / "live.sqlite3"
+        self.explicit = self.dir / "explicit.sqlite3"
+        registry = mock.patch.dict(
+            "tests.immutable_history._RUNNER_DATABASES", clear=True
+        )
+        registry.start()
+        self.addCleanup(registry.stop)
+
+    def _connections(self, name: str) -> ConnectionHandler:
+        handler = sqlite_connections(
+            "explicit", {"NAME": name, "TEST": {"NAME": str(self.explicit)}}
+        )
+        self.addCleanup(handler.close_all)
+        patcher = mock.patch("tests.immutable_history.connections", handler)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return handler
+
+    def test_explicit_test_name_validates(self) -> None:
+        handler = self._connections(str(self.explicit))
+        register_runner_database("explicit", str(self.explicit), live_names=[self.live])
+        self.assertIs(validate_test_connection("explicit"), handler["explicit"])
+        with suspend_immutable_triggers(["explicit"]):
+            pass
+
+    def test_worker_clone_of_registered_explicit_name_validates(self) -> None:
+        clone = self.dir / "explicit_2.sqlite3"
+        handler = self._connections(str(clone))
+        register_runner_database("explicit", str(self.explicit), live_names=[self.live])
+        register_runner_database("explicit", str(self.explicit), worker_id=2)
+        self.assertIs(validate_test_connection("explicit"), handler["explicit"])
+
+    def test_explicit_name_of_a_live_database_is_rejected(self) -> None:
+        for live_names in ([self.explicit], [str(self.live), str(self.explicit)], []):
+            with self.subTest(live_names=live_names), self.assertRaises(RuntimeError):
+                register_runner_database(
+                    "explicit", str(self.explicit), live_names=live_names
+                )
+
+    def test_explicit_registration_does_not_cover_other_paths(self) -> None:
+        self._connections(str(self.live))
+        register_runner_database("explicit", str(self.explicit), live_names=[self.live])
+        with self.assertRaises(RuntimeError):
+            validate_test_connection("explicit")
+
+    def test_in_memory_test_name_validates(self) -> None:
+        handler = sqlite_connections(
+            "memory",
+            {
+                "NAME": "file:memorydb_memory?mode=memory&cache=shared",
+                "TEST": {"NAME": ":memory:"},
+            },
+        )
+        self.addCleanup(handler.close_all)
+        with mock.patch("tests.immutable_history.connections", handler):
+            register_runner_database("memory", ":memory:")
+            register_runner_database("memory", ":memory:", worker_id=1)
+            self.assertIs(validate_test_connection("memory"), handler["memory"])
+            with (
+                mock.patch.dict(
+                    handler["memory"].settings_dict, {"NAME": str(self.live)}
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                validate_test_connection("memory")
+
+
+class PytestSessionTeardownTests(SimpleTestCase):
+    """pytest-django runs TransactionTestCase flushes through the same safe teardown."""
+
+    def test_session_start_installs_immutable_teardown(self) -> None:
+        def unpatched(self: TransactionTestCase) -> None:
+            pass
+
+        with mock.patch.object(TransactionTestCase, "_fixture_teardown", unpatched):
+            conftest.pytest_sessionstart(mock.Mock())
+            installed = TransactionTestCase._fixture_teardown
+            self.assertIsNot(installed, unpatched)
+            self.assertTrue(getattr(installed, "flushes_run_cache", False))

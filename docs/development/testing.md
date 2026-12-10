@@ -208,8 +208,8 @@ job in the same workflow.
 same `--parallel auto` (6 workers locally, `DJANGO_TEST_PROCESSES`), and prints a pass/fail and wall-time line per group.
 
 `just py::test` (or `just test::backend::pytest`) runs the same modules with pytest on
-the host (`backend/pytest.ini`, `backend/conftest.py`): same temp-file test DB and `DOTA_LOBBY_*` defaults as
-`BackendDiscoverRunner`, with `docker/.env.test` loaded. Like the container it needs
+the host (`backend/pytest.ini`, `backend/conftest.py`): same temp-file test DB, `DOTA_LOBBY_*` defaults and immutable-history
+`TransactionTestCase` teardown as `BackendDiscoverRunner`, with `docker/.env.test` loaded. Like the container it needs
 Redis, on `localhost:6379`. `just test::run 'python -m pytest'` runs it in the container.
 
 ### Affected tests only
