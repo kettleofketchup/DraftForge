@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react';
 import { type ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -198,7 +199,8 @@ function toastProps() {
   return (
     vi.mocked(toast).mock.calls.at(-1)?.[0] as ReactElement<{
       heroName: string;
-      heroIconUrl?: string;
+      heroId: number | null;
+      hero?: { iconUrl: string | null };
     }>
   ).props;
 }
@@ -219,7 +221,8 @@ describe('complete modal presentation', () => {
       heroEvent(1);
       expect(toastProps()).toMatchObject({
         heroName: 'Synthetic One',
-        heroIconUrl: '/synthetic-one-icon.png',
+        heroId: 1,
+        hero: { iconUrl: '/synthetic-one-icon.png' },
       });
 
       const updatedHero = {
@@ -245,7 +248,8 @@ describe('complete modal presentation', () => {
       heroEvent(1);
       expect(toastProps()).toMatchObject({
         heroName: 'Updated One',
-        heroIconUrl: '/updated-icon.png',
+        heroId: 1,
+        hero: { iconUrl: '/updated-icon.png' },
       });
       fireEvent.click(screen.getByTestId('herodraft-hero-1'));
       expect(screen.getByTestId('herodraft-confirm-hero')).toHaveTextContent(
@@ -450,11 +454,17 @@ describe('complete modal presentation', () => {
     );
     expect(
       screen.getByTestId('herodraft-confirm-hero').querySelector('img'),
-    ).toHaveAttribute('src', '/placeholder-hero.png');
+    ).toBeNull();
+    expect(
+      within(screen.getByTestId('herodraft-confirm-hero')).getByTestId(
+        'hero-initials',
+      ),
+    ).toHaveTextContent('?');
     heroEvent(2);
     expect(toastProps()).toMatchObject({
       heroName: 'Unknown Hero',
-      heroIconUrl: '/placeholder-hero.png',
+      heroId: 2,
+      hero: undefined,
     });
     expect(screen.queryByText('Axe')).toBeNull();
   });
@@ -468,12 +478,14 @@ describe('complete modal presentation', () => {
     heroEvent(99999);
     expect(toastProps()).toMatchObject({
       heroName: 'Unknown Hero',
-      heroIconUrl: '/placeholder-hero.png',
+      heroId: 99999,
+      hero: undefined,
     });
     heroEvent(null);
     expect(toastProps()).toMatchObject({
       heroName: 'Unknown Hero',
-      heroIconUrl: undefined,
+      heroId: null,
+      hero: undefined,
     });
   });
 });

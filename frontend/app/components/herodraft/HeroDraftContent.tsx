@@ -42,6 +42,7 @@ import { HeroDraftHistoryModal } from './HeroDraftHistoryModal';
 import { HeroGrid } from './HeroGrid';
 import {
   HeroDraftPresentationProvider,
+  HeroImage,
   useHeroDraftPresentation,
   type HeroDraftPresentation,
 } from './presentation';
@@ -212,9 +213,6 @@ function SupportedContent({
         const actionType = event.metadata?.action_type;
         const hero = heroId ? getToastHero(heroId) : undefined;
         const heroName = hero?.name ?? 'Unknown Hero';
-        const heroIconUrl = heroId
-          ? (hero?.iconUrl ?? '/placeholder-hero.png')
-          : undefined;
         const action = actionType === 'ban' ? 'banned' : 'picked';
 
         draftToast(
@@ -222,7 +220,8 @@ function SupportedContent({
             captain={captain}
             action={action}
             heroName={heroName}
-            heroIconUrl={heroIconUrl}
+            heroId={heroId ?? null}
+            hero={hero}
           />,
         );
         break;
@@ -1066,14 +1065,12 @@ function SupportedContent({
               className="flex items-center gap-3"
               data-testid="herodraft-confirm-hero"
             >
-              <img
-                src={
-                  catalog.getHero(confirmHeroId)?.iconUrl ??
-                  '/placeholder-hero.png'
-                }
-                alt=""
+              <HeroImage
+                hero={catalog.getHero(confirmHeroId)}
+                size="icon"
+                decorative
                 className={cn(
-                  'size-14 rounded-full border-2 object-cover shadow-lg shadow-black/50',
+                  'size-14 shrink-0 rounded-full border-2 text-base shadow-lg shadow-black/50',
                   currentAction === 'ban'
                     ? 'border-destructive'
                     : 'border-success',

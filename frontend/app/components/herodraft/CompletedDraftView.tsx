@@ -6,7 +6,7 @@ import { FastTooltip } from '~/components/ui/tooltip';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { cn } from '~/lib/utils';
 import { displayCaptain, draftTeamLabel } from './pinnedTeam';
-import { useHeroDraftPresentation } from './presentation';
+import { HeroImage, useHeroDraftPresentation } from './presentation';
 import type { DraftTeam, HeroDraft, HeroDraftRound } from './types';
 
 interface CompletedDraftViewProps {
@@ -66,9 +66,6 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
           const heroId = round.hero_id;
           const hero = heroId ? catalog.getHero(heroId) : undefined;
           const heroName = heroId ? (hero?.name ?? 'Unknown Hero') : 'Unknown';
-          const heroIcon = heroId
-            ? (hero?.iconUrl ?? '/placeholder-hero.png')
-            : undefined;
 
           return (
             <FastTooltip
@@ -86,11 +83,11 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
                 )}
                 data-testid={`completed-draft-${side}-pick-${index}`}
               >
-                {heroIcon ? (
-                  <img
-                    src={heroIcon}
-                    alt={heroName}
-                    className="size-full rounded-full object-cover"
+                {heroId ? (
+                  <HeroImage
+                    hero={hero}
+                    size="icon"
+                    className="size-full rounded-full text-xs md:text-sm lg:text-base"
                   />
                 ) : (
                   <div className="size-full rounded-full bg-base-200 flex items-center justify-center">

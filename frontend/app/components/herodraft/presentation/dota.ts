@@ -43,10 +43,11 @@ export const DOTA_PRESENTATION: HeroDraftPresentation = {
     },
   },
   rosterDisplayLimit: 5,
+  gameType: 1,
 };
 
 /** Dota presentation limited to an accepted snapshot's eligible pool; history lookups keep every hero. */
-export function presentationForConfiguration(
+export function presentationForDota(
   config: DraftConfiguration,
 ): HeroDraftPresentation | null {
   if (config.game_type !== 1 || config.catalog_key !== 'dota') return null;

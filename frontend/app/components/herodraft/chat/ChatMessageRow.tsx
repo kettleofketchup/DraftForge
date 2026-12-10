@@ -4,7 +4,7 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { cn } from '~/lib/utils';
-import { useHeroDraftPresentation } from '../presentation';
+import { HeroImage, useHeroDraftPresentation } from '../presentation';
 import type { ChatMessage } from '../types';
 import { isWithdrawal } from './suggestions';
 
@@ -55,10 +55,11 @@ function SuggestionBody({
       >
         {isPick ? 'PICK' : 'BAN'}
       </Badge>
-      <img
-        src={hero?.iconUrl ?? '/placeholder-hero.png'}
-        alt=""
-        className="size-5 rounded-sm object-cover"
+      <HeroImage
+        hero={hero}
+        size="icon"
+        decorative
+        className="size-5 shrink-0 rounded-sm text-[8px]"
       />
       <span>{heroName}</span>
     </SecondaryButton>

@@ -9,7 +9,7 @@ import {
   ContextMenuTrigger,
 } from '~/components/ui/context-menu';
 import type { HeroSuggestionKind } from '~/store/heroDraftStore';
-import { useHeroDraftPresentation } from '../presentation';
+import { HeroImage, useHeroDraftPresentation } from '../presentation';
 
 interface SuggestTarget {
   heroId: number;
@@ -77,10 +77,11 @@ export function HeroSuggestMenu({
           data-testid="herodraft-hero-suggest-menu"
         >
           <ContextMenuLabel className="flex items-center gap-2">
-            <img
-              src={hero?.iconUrl ?? '/placeholder-hero.png'}
-              alt=""
-              className="size-5 rounded-full object-cover"
+            <HeroImage
+              hero={hero}
+              size="icon"
+              decorative
+              className="size-5 shrink-0 rounded-full text-[8px]"
             />
             <span className="truncate">{hero?.name ?? 'Unknown Hero'}</span>
           </ContextMenuLabel>

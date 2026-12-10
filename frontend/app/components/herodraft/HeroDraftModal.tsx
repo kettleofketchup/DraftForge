@@ -242,9 +242,7 @@ export function HeroDraftModal({
         >
           <VisuallyHidden>
             <DialogTitle>Hero Draft</DialogTitle>
-            <DialogDescription>
-              Captain's Mode hero draft interface
-            </DialogDescription>
+            <DialogDescription>Hero draft interface</DialogDescription>
           </VisuallyHidden>
           {showActivityHeader && activityHeader}
           <div

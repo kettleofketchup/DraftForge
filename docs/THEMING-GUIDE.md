@@ -131,6 +131,7 @@ behind an accent. Use opacity modifiers for tints (`bg-radiant-surface/60`,
 | Group | Tokens | Use for | Replaces |
 |-------|--------|---------|----------|
 | Team sides | `radiant`, `radiant-surface`, `dire`, `dire-surface` | Radiant/Dire labels, team panels, stat rows, side borders | `green-*` / `red-*` keyed on `team === 'radiant'` or `is_radiant` |
+| Game-neutral sides | `side-first`, `side-first-surface`, `side-second`, `side-second-surface` | Side labels and panels for games without Radiant/Dire (Deadlock hero draft) | Reusing `radiant`/`dire` for non-Dota sides |
 | Draft actions | `pick`, `pick-surface`, `ban`, `ban-surface` | Hero pick/ban slots, toasts, history, grid tints; team-draft "picked" | `green-*` / `red-*` keyed on `isPick`, `isBan`, `currentAction` |
 | Draft turn | `turn`, `turn-foreground` | Hero draft: the slot acting now | `yellow-400` active slot |
 | Team draft current pick | `current-pick`, `current-pick-foreground` | Team draft: the pick, captain or "your turn" acting now (green, unlike hero draft's yellow) | `green-500`/`green-600`/`green-800`/`green-900` current pick |

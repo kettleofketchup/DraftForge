@@ -1,6 +1,6 @@
 import { InfoDialog } from '~/components/ui/dialogs';
 import { draftTeamLabel } from './pinnedTeam';
-import { useHeroDraftPresentation } from './presentation';
+import { HeroImage, useHeroDraftPresentation } from './presentation';
 import type { DraftTeam, HeroDraftRound } from './types';
 
 interface HeroDraftHistoryModalProps {
@@ -46,9 +46,6 @@ export function HeroDraftHistoryModal({
           {sortedRounds.map((round) => {
             const heroId = round.hero_id;
             const hero = heroId ? catalog.getHero(heroId) : undefined;
-            const heroIcon = heroId
-              ? (hero?.iconUrl ?? '/placeholder-hero.png')
-              : null;
             const heroName = heroId ? (hero?.name ?? 'Unknown Hero') : '—';
             const isCompleted = round.state === 'completed';
             const isActive = round.state === 'active';
@@ -68,9 +65,14 @@ export function HeroDraftHistoryModal({
                   {getRoundIcon(round.action_type, round.state)}
                 </span>
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  {heroIcon && (
-                    <img src={heroIcon} alt="" className="w-8 h-8 rounded" />
-                  )}
+                  {heroId ? (
+                    <HeroImage
+                      hero={hero}
+                      size="icon"
+                      decorative
+                      className="size-8 shrink-0 rounded"
+                    />
+                  ) : null}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">
                       {round.action_type === 'ban' ? 'Ban' : 'Pick'}{' '}

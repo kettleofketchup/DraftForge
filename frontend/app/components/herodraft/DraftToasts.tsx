@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { DisplayName } from '~/components/user/avatar';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { HeroImage, type HeroImageHero } from './presentation';
 
 interface CaptainInfo {
   pk: number;
@@ -42,7 +43,8 @@ interface HeroActionToastProps {
   captain: CaptainInfo | null | undefined;
   action: 'picked' | 'banned';
   heroName: string;
-  heroIconUrl?: string;
+  heroId: number | null;
+  hero: HeroImageHero | undefined;
 }
 
 /**
@@ -53,7 +55,8 @@ export function HeroActionToast({
   captain,
   action,
   heroName,
-  heroIconUrl,
+  heroId,
+  hero,
 }: HeroActionToastProps) {
   const captainName = captain ? DisplayName(captain) : 'Unknown';
   const isBan = action === 'banned';
@@ -68,11 +71,12 @@ export function HeroActionToast({
         {action}
       </span>
       <span className="font-medium">{heroName}</span>
-      {heroIconUrl && (
-        <img
-          src={heroIconUrl}
-          alt={heroName}
-          className="w-6 h-6 rounded shrink-0"
+      {heroId !== null && (
+        <HeroImage
+          hero={hero}
+          size="icon"
+          decorative
+          className="size-6 shrink-0 rounded"
         />
       )}
     </div>

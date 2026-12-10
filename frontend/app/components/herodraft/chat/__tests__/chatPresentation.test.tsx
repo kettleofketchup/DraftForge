@@ -3,7 +3,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { HeroDraftPresentation } from '../../presentation';
 import { HeroDraftPresentationProvider } from '../../presentation';
-import { SYNTHETIC_PRESENTATION } from '../../presentation/__tests__/fixtures';
+import {
+  DEADLOCK_PRESENTATION,
+  SYNTHETIC_PRESENTATION,
+} from '../../presentation/__tests__/fixtures';
 import type { ChatMessage } from '../../types';
 import { ChatMessageRow } from '../ChatMessageRow';
 import { ChatPreview } from '../ChatPreview';
@@ -120,7 +123,7 @@ describe('scoped chat presentation', () => {
     expect(screen.queryByText('Synthetic One')).toBeNull();
   });
 
-  it('keeps unknown names and placeholder icons without looking up a Dota-only ID', () => {
+  it('keeps unknown names and unknown tiles without looking up a Dota-only ID', () => {
     const m = message({ hero_id: 2 });
     render(
       <HeroDraftPresentationProvider value={SYNTHETIC_PRESENTATION}>
@@ -149,7 +152,12 @@ describe('scoped chat presentation', () => {
       screen
         .getByTestId('herodraft-chat-suggestion-suggestion')
         .querySelector('img'),
-    ).toHaveAttribute('src', '/placeholder-hero.png');
+    ).toBeNull();
+    expect(
+      within(
+        screen.getByTestId('herodraft-chat-suggestion-suggestion'),
+      ).getByTestId('hero-initials'),
+    ).toHaveTextContent('?');
     expect(
       screen.getByTestId('herodraft-chat-withdrawal-withdrawal'),
     ).toHaveTextContent('Unknown Hero');
@@ -159,10 +167,8 @@ describe('scoped chat presentation', () => {
     fireEvent.contextMenu(screen.getByTestId('target'));
     const menu = screen.getByRole('menu');
     expect(menu).toHaveTextContent('Unknown Hero');
-    expect(menu.querySelector('img')).toHaveAttribute(
-      'src',
-      '/placeholder-hero.png',
-    );
+    expect(menu.querySelector('img')).toBeNull();
+    expect(within(menu).getByTestId('hero-initials')).toHaveTextContent('?');
     expect(screen.queryByText('Axe')).toBeNull();
   });
 
@@ -223,6 +229,41 @@ describe('scoped chat presentation', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(fireEvent.contextMenu(screen.getByTestId('target'))).toBe(true);
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('renders Deadlock suggestions and the suggest menu with initials tiles', () => {
+    const { container } = render(
+      <HeroDraftPresentationProvider value={DEADLOCK_PRESENTATION}>
+        <ChatMessageRow message={message({ hero_id: 2 })} />
+        {preview(message({ hero_id: 2 }))}
+        <HeroSuggestMenu enabled onSuggest={vi.fn()}>
+          <div
+            data-testid="target"
+            data-hero-id="1"
+            data-hero-available="true"
+          />
+        </HeroSuggestMenu>
+      </HeroDraftPresentationProvider>,
+    );
+    const suggestion = screen.getByTestId(
+      'herodraft-chat-suggestion-suggestion',
+    );
+    expect(suggestion).toHaveTextContent('Deadman Danny');
+    expect(within(suggestion).getByTestId('hero-initials')).toHaveTextContent(
+      'DD',
+    );
+    expect(screen.getByTestId('herodraft-chat-preview')).toHaveTextContent(
+      'Deadman Danny',
+    );
+    fireEvent.contextMenu(screen.getByTestId('target'));
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByTestId('hero-initials')).toHaveTextContent('NH');
+    expect(
+      container.querySelectorAll('[data-testid="hero-visual"] img'),
+    ).toHaveLength(0);
+    expect(
+      menu.querySelectorAll('[data-testid="hero-visual"] img'),
+    ).toHaveLength(0);
   });
 
   it('leaves all-channel text and null-hero bodies unchanged', () => {
