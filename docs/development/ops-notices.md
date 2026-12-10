@@ -275,13 +275,28 @@ Django upgrade that changes it fails CI.
 
 `opsnotices.retention.RETENTION` declares the contract for a notice retention job:
 
-- `purge_notices(older_than=..., organization=None)` deletes closed notices whose
-  `closed_at` is older than the cutoff, and `log` notices whose `last_seen_at` is older,
-  open or not. Open `urgent` and `task` notices are never purged.
+- `purge_notices(older_than=..., organization=None, batch_size=500)` deletes closed
+  notices whose `closed_at` is older than the cutoff, and `log` notices whose
+  `last_seen_at` is older, open or not. Open `urgent` and `task` notices are never
+  purged. It deletes in batches of `batch_size` rows, each in its own transaction, and
+  logs one `ops_notice_purged` line (`system="opsnotices"`, `subsystem="retention"`)
+  with `deleted` and `batches`.
 - `older_than` below 365 days raises `ValueError`.
 
-Nothing calls it yet, so notices are kept indefinitely. Wiring it into a scheduled job
-remains a follow-up: #499's nightly purge deletes sign-up ledger entries only.
+Every night at 04:45 the Celery task `opsnotices.tasks.purge_expired_ops_notices`
+(beat entry `purge-ops-notices-nightly` in both `config/celery.py` and
+`config/celery_light.py`) calls `app.internal_client.purge_ops_notices`, which posts to
+`POST /api/internal/ops-notices/purge/` (internal service token required). The endpoint
+runs `RETENTION.purge(older_than=RETENTION.minimum)` across all organizations, so only
+notices past the 365-day minimum are removed, and returns
+`{"deleted": <count>, "older_than_days": 365}`. If the call fails, the task logs
+`ops_notice_purge_failed` at warning level; batches already committed stay deleted and
+the next night picks up the rest.
+
+The task is separate from the 04:30 sign-up records purge
+(`events.tasks.purge_expired_signup_records`) rather than a step inside it: that purge
+resumes across several calls under a time budget per organization, and keeping the two
+apart means a failure in one never stops the other.
 
 ## Extending the states (#564)
 

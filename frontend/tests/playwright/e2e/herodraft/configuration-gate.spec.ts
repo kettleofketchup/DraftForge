@@ -144,7 +144,7 @@ async function openBracket(
 }
 
 async function complete(
-  context: BrowserContext,
+  actor: BrowserContext,
   draft: ConfiguredDraft,
 ): Promise<ConfiguredDraft> {
   let state = draft;
@@ -154,8 +154,8 @@ async function complete(
     const team = state.draft_teams.find(
       (team) => team.id === active.draft_team,
     )!;
-    await loginAsUser(context, team.captain!.pk);
-    state = await productPost(context, `/herodraft/${draft.id}/submit-pick/`, {
+    await loginAsUser(actor, team.captain!.pk);
+    state = await productPost(actor, `/herodraft/${draft.id}/submit-pick/`, {
       hero_id: heroes[index],
     });
   }
@@ -170,70 +170,52 @@ async function activeCaptain(draft: ConfiguredDraft): Promise<number> {
 }
 
 test.describe('@cicd HeroDraft configuration safety gate', () => {
-  test('@cicd colliding synthetic Deadlock ID 1 stays neutral in drafting and completed states', async ({
-    context,
-    page,
-    configurationScenario,
-    captainConnections,
-  }, testInfo) => {
-    const scenario = await configurationScenario('deadlock_collision');
-    expect(scenario.draft_config?.eligible_hero_ids).toContain(1);
-    const created = await createConfigurationDraft(context, scenario);
-    await captainConnections(scenario, created);
-    const drafting = await startConfigurationDraft(context, scenario, created);
-    const wire = await interceptDraftWire(page);
-    await loginAsUser(context, scenario.member_ids[0]);
-    await openStandalone(page, created.id);
-    await expectNeutral(page, wire);
-    await page.screenshot({
-      path: testInfo.outputPath('deadlock-neutral-standalone.png'),
-    });
-    await openBracket(page, scenario);
-    await expectNeutral(page, wire);
-    await page.screenshot({
-      path: testInfo.outputPath('deadlock-neutral-bracket.png'),
-    });
-    await complete(context, drafting);
-    await loginAsUser(context, scenario.member_ids[0]);
-    await openStandalone(page, created.id);
-    await expectNeutral(page, wire);
-    await openBracket(page, scenario);
-    await expectNeutral(page, wire);
-  });
-
   for (const kind of [
+    'deadlock_collision',
     'missing_config',
     'malformed_config',
     'unknown_config',
   ] as const) {
-    test(`@cicd ${kind} wire state is neutral in drafting and completed states`, async ({
-      context,
-      page,
-      configurationScenario,
-      captainConnections,
-    }) => {
-      const scenario = await configurationScenario(kind);
-      const created = await createConfigurationDraft(context, scenario);
-      await captainConnections(scenario, created);
-      const drafting = await startConfigurationDraft(
-        context,
-        scenario,
-        created,
-      );
-      const wire = await interceptDraftWire(page);
-      wire.mode = kind.replace('_config', '') as Tamper;
-      await loginAsUser(context, scenario.member_ids[0]);
-      await openStandalone(page, created.id);
-      await expectNeutral(page, wire);
-      await openBracket(page, scenario);
-      await expectNeutral(page, wire);
-      await complete(context, drafting);
-      await loginAsUser(context, scenario.member_ids[0]);
-      await openStandalone(page, created.id);
-      await expectNeutral(page, wire);
-      await openBracket(page, scenario);
-      await expectNeutral(page, wire);
-    });
+    for (const state of ['drafting', 'completed'] as const) {
+      test(`@cicd ${kind} wire state is neutral in ${state} standalone and bracket views`, async ({
+        actor,
+        page,
+        configurationScenario,
+        captainConnections,
+      }, testInfo) => {
+        const scenario = await configurationScenario(kind);
+        if (kind === 'deadlock_collision')
+          expect(scenario.draft_config?.eligible_hero_ids).toContain(1);
+        const created = await createConfigurationDraft(actor, scenario);
+        await captainConnections(scenario, created);
+        const drafting = await startConfigurationDraft(
+          actor,
+          scenario,
+          created,
+        );
+        if (state === 'completed') await complete(actor, drafting);
+        const wire = await interceptDraftWire(page);
+        wire.mode =
+          kind === 'deadlock_collision'
+            ? null
+            : (kind.replace('_config', '') as Tamper);
+        await loginAsUser(page.context(), scenario.member_ids[0]);
+        await openStandalone(page, created.id);
+        await expectNeutral(page, wire);
+        if (kind === 'deadlock_collision')
+          await page.screenshot({
+            path: testInfo.outputPath(
+              `deadlock-neutral-${state}-standalone.png`,
+            ),
+          });
+        await openBracket(page, scenario);
+        await expectNeutral(page, wire);
+        if (kind === 'deadlock_collision')
+          await page.screenshot({
+            path: testInfo.outputPath(`deadlock-neutral-${state}-bracket.png`),
+          });
+      });
+    }
   }
 
   for (const kind of [
@@ -243,20 +225,16 @@ test.describe('@cicd HeroDraft configuration safety gate', () => {
     'unknown_config',
   ] as const) {
     test(`@cicd Activity keeps dedicated ${kind} drafting and completed states neutral`, async ({
-      context,
+      actor,
       page,
       configurationScenario,
       captainConnections,
     }, testInfo) => {
       const scenario = await configurationScenario(kind);
-      const created = await createConfigurationDraft(context, scenario);
+      const created = await createConfigurationDraft(actor, scenario);
       await captainConnections(scenario, created);
-      const drafting = await startConfigurationDraft(
-        context,
-        scenario,
-        created,
-      );
-      const login = await loginAsUser(context, scenario.captain_ids[0]);
+      const drafting = await startConfigurationDraft(actor, scenario, created);
+      const login = await loginAsUser(page.context(), scenario.captain_ids[0]);
       const wire = await interceptDraftWire(page, drafting);
       wire.mode =
         kind === 'deadlock_collision'
@@ -309,7 +287,7 @@ test.describe('@cicd HeroDraft configuration safety gate', () => {
       await page.screenshot({
         path: testInfo.outputPath('activity-neutral.png'),
       });
-      const completed = await complete(context, drafting);
+      const completed = await complete(actor, drafting);
       wire.sockets.at(-1)!.send(
         JSON.stringify({
           type: 'initial_state',
@@ -324,18 +302,18 @@ test.describe('@cicd HeroDraft configuration safety gate', () => {
   }
 
   test('@cicd supported to unsupported to supported recovers without reload or stale dispatch', async ({
-    context,
+    actor,
     page,
     configurationScenario,
     captainConnections,
   }, testInfo) => {
     const scenario = await configurationScenario('supported');
-    const created = await createConfigurationDraft(context, scenario);
+    const created = await createConfigurationDraft(actor, scenario);
     await captainConnections(scenario, created);
-    const drafting = await startConfigurationDraft(context, scenario, created);
+    const drafting = await startConfigurationDraft(actor, scenario, created);
     const heroId = drafting.draft_config.eligible_hero_ids[0];
     const wire = await interceptDraftWire(page);
-    await loginAsUser(context, await activeCaptain(drafting));
+    await loginAsUser(page.context(), await activeCaptain(drafting));
     await openStandalone(page, created.id);
     await expect(page.getByTestId('herodraft-hero-grid')).toBeVisible({
       timeout: 20_000,

@@ -92,14 +92,19 @@ export interface SearchUserResult extends UserType {
   membership_label?: string | null;
 }
 
+/** `scope: 'org_members'` returns only members of `orgId`, without membership annotations. */
+export type UserSearchScope = 'org_members';
+
 export async function searchUsers(
   query: string,
   orgId?: number,
   leagueId?: number,
+  scope?: UserSearchScope,
 ): Promise<SearchUserResult[]> {
   const params: Record<string, string | number> = { q: query };
   if (orgId) params.org_id = orgId;
   if (leagueId) params.league_id = leagueId;
+  if (scope) params.scope = scope;
   const response = await axios.get<SearchUserResult[]>('/users/search/', {
     params,
   });

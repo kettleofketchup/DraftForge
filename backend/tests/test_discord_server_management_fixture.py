@@ -8,11 +8,15 @@ from rest_framework.test import APITestCase
 from social_django.models import UserSocialAuth
 
 from app.models import CustomUser
-from discordbot.models import DiscordServerManagement
+from discordbot.models import DiscordManagedChannel, DiscordServerManagement
+from discordbot.server_management import jobs
 from discordbot.server_management.constants import DEFAULT_STAFF_ALLOW
 from tests.data.discord_server_management import (
     DSM_ADOPT_ROLE_ID,
+    DSM_BOT_ID,
+    DSM_CATEGORY_ID,
     DSM_GUILD_ID,
+    DSM_PLAYERS,
     DSM_VOICE_IDS,
 )
 from tests.dsm_fixture import reset_discord_server_management_data
@@ -161,6 +165,231 @@ class DiscordServerManagementFixtureTest(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(cache.get(unrelated), {"keep": True})
         self.assertIsNotNone(cache.get(f"dsm_fake_guild:{DSM_GUILD_ID}"))
+
+    def as_user(self, role: str) -> None:
+        self.client.force_authenticate(
+            CustomUser.objects.get(pk=self.data["users"][role])
+        )
+
+    def channels_url(self, kind: str = "tournament") -> str:
+        pk = self.data["tournament_pk" if kind == "tournament" else "event_pk"]
+        plural = "tournaments" if kind == "tournament" else "events"
+        return f"/api/discord/{plural}/{pk}/discord-channels/"
+
+    def start(self, method: str, url: str, body: dict[str, Any] | None = None) -> Any:
+        response = getattr(self.client, method)(url, body or {}, format="json")
+        self.assertEqual(response.status_code, 202, response.content)
+        return self.drain(job_id=response.json()["job_id"])
+
+    def writes(self) -> list[dict[str, Any]]:
+        return self.client.get(BASE + "data/").json()["fake_writes"]
+
+    def assert_roles_untouched(self) -> None:
+        bad = [
+            w
+            for w in self.writes()
+            if "/roles" in w["path"]
+            and w["method"] in ("PUT", "PATCH", "DELETE", "POST")
+        ]
+        self.assertEqual(bad, [])
+
+    def test_staff_runs_team_channel_lifecycle_through_worker_code(self) -> None:
+        self.as_user("staff")
+        url = self.channels_url()
+        created = self.start("post", url, {"category_id": DSM_CATEGORY_ID})
+        self.assertEqual(created["state"], "done", created)
+        self.assertEqual(
+            sorted(c["outcome"] for c in created["channels"]), ["created", "created"]
+        )
+        made = [
+            w
+            for w in self.writes()
+            if w["method"] == "POST" and w["path"].endswith("/channels")
+        ]
+        self.assertEqual(
+            sorted(w["json"]["name"] for w in made), ["DSM Team Alpha", "DSM Team Beta"]
+        )
+        self.assertTrue(all(w["json"]["user_limit"] == 5 for w in made))
+        moved = self.start("post", url + "move/", {"direction": "to_teams"})
+        outcomes = {m["user_pk"]: m["outcome"] for m in moved["moves"]}
+        self.assertEqual(list(outcomes.values()).count("moved"), 9, moved)
+        self.assertEqual(outcomes[DSM_PLAYERS[-1].pk], "not_in_voice")
+        back = self.start("post", url + "move/", {"direction": "to_lobby"})
+        self.assertEqual([m["outcome"] for m in back["moves"]].count("moved"), 9, back)
+        removed = self.start("delete", url)
+        self.assertEqual(removed["state"], "done", removed)
+        self.assertEqual(
+            [c["outcome"] for c in removed["channels"]], ["deleted", "deleted"]
+        )
+        deleted = [
+            w["path"]
+            for w in self.writes()
+            if w["method"] in ("DELETE", "PATCH")
+            and w["path"].startswith("/channels/")
+            and "/permissions/" not in w["path"]
+        ]
+        self.assertEqual(len(deleted), 2)
+        self.assertFalse(any(v in p for p in deleted for v in DSM_VOICE_IDS))
+        self.assertFalse(
+            DiscordManagedChannel.objects.filter(
+                guild_id=DSM_GUILD_ID, state__in=("creating", "active")
+            ).exists()
+        )
+        self.assert_roles_untouched()
+
+    def test_occupied_channel_is_kept_with_bot_occupancy_counted(self) -> None:
+        self.as_user("staff")
+        url = self.channels_url()
+        self.start("post", url, {"category_id": DSM_CATEGORY_ID})
+        team_channel = DiscordManagedChannel.objects.filter(
+            guild_id=DSM_GUILD_ID, kind="team_voice"
+        ).first()
+        assert team_channel is not None and team_channel.channel_id
+        state = cache.get(f"dsm_fake_guild:{DSM_GUILD_ID}")
+        state["voice_states"] = {DSM_BOT_ID: team_channel.channel_id}
+        cache.set(f"dsm_fake_guild:{DSM_GUILD_ID}", state, None)
+        removed = self.start("delete", url)
+        self.assertEqual(
+            {c["record_id"]: c["outcome"] for c in removed["channels"]}[
+                team_channel.pk
+            ],
+            "occupied",
+            removed,
+        )
+        self.assertEqual(removed["state"], "partial")
+        team_channel.refresh_from_db()
+        self.assertEqual(team_channel.state, "pending_delete")
+
+    def test_private_child_is_outside_category_until_approved(self) -> None:
+        self.client.post(
+            BASE + "scenario/", {"scenario": "private_child"}, format="json"
+        )
+        self.as_user("staff")
+        url = self.channels_url()
+        self.start("post", url, {"category_id": DSM_CATEGORY_ID})
+        moved = self.start("post", url + "move/", {"direction": "to_teams"})
+        by_user = {m["user_pk"]: m["outcome"] for m in moved["moves"]}
+        self.assertEqual(
+            {by_user[u.pk] for u in DSM_PLAYERS[5:9]}, {"outside_category"}, moved
+        )
+        self.assertEqual({by_user[u.pk] for u in DSM_PLAYERS[:5]}, {"moved"})
+
+    def test_create_optional_lobby(self) -> None:
+        response = self.client.post(
+            BASE + "scenario/", {"scenario": "no_lobby"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.as_user("staff")
+        url = self.channels_url()
+        rejected = self.client.post(
+            url + "move/", {"direction": "to_lobby"}, format="json"
+        )
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(rejected.json()["code"], "no_lobby")
+        result = self.start(
+            "post", url, {"category_id": DSM_CATEGORY_ID, "create_lobby": True}
+        )
+        self.assertEqual(len(result["channels"]), 3, result)
+        self.assertEqual(result["state"], "done", result)
+        self.assertIsNotNone(self.client.get(url).json()["lobby"])
+        self.assert_roles_untouched()
+
+    def test_unverified_player_is_reported_without_a_move(self) -> None:
+        UserSocialAuth.objects.filter(user_id=DSM_PLAYERS[0].pk).delete()
+        self.as_user("staff")
+        url = self.channels_url()
+        self.start("post", url, {"category_id": DSM_CATEGORY_ID})
+        moved = self.start("post", url + "move/", {"direction": "to_teams"})
+        self.assertEqual(
+            {m["user_pk"]: m["outcome"] for m in moved["moves"]}[DSM_PLAYERS[0].pk],
+            "no_discord",
+        )
+        self.assertFalse(
+            any(
+                w["method"] == "PATCH"
+                and w["path"].endswith(f"/members/{DSM_PLAYERS[0].discord_id}")
+                for w in self.writes()
+            )
+        )
+
+    def test_explicitly_excluded_child_is_left_alone(self) -> None:
+        row = DiscordServerManagement.objects.get(organization_id=self.data["org_pk"])
+        row.categories.filter(channel_id=DSM_CATEGORY_ID).update(
+            excluded_channel_ids=[DSM_VOICE_IDS[1]]
+        )
+        self.as_user("staff")
+        url = self.channels_url()
+        self.start("post", url, {"category_id": DSM_CATEGORY_ID})
+        moved = self.start("post", url + "move/", {"direction": "to_teams"})
+        by_user = {m["user_pk"]: m["outcome"] for m in moved["moves"]}
+        self.assertEqual(
+            {by_user[u.pk] for u in DSM_PLAYERS[5:9]}, {"outside_category"}
+        )
+        self.assert_roles_untouched()
+
+    def test_job_plan_and_write_fence_respect_generation_changes(self) -> None:
+        response = self.client.post(
+            self.channels_url(), {"category_id": DSM_CATEGORY_ID}, format="json"
+        )
+        self.assertEqual(response.status_code, 202, response.content)
+        job_id = response.json()["job_id"]
+        client = InProcessClient()
+        plan = client.fetch_channel_plan(
+            "tournament", self.data["tournament_pk"], job_id=job_id
+        )
+        self.assertTrue(plan.available)
+        row = DiscordServerManagement.objects.get(organization_id=self.data["org_pk"])
+        row.sync_generation += 1
+        row.save(update_fields=["sync_generation"])
+        self.assertFalse(
+            client.fetch_channel_plan(
+                "tournament", self.data["tournament_pk"], job_id=job_id
+            ).available
+        )
+        result = self.drain(job_id=job_id)
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["error"], "plan_unavailable")
+        self.assertEqual(self.writes(), [])
+
+    def test_event_scope_names_channels_after_event_teams(self) -> None:
+        self.as_user("staff")
+        created = self.start(
+            "post", self.channels_url("event"), {"category_id": DSM_CATEGORY_ID}
+        )
+        self.assertEqual(
+            sorted(c["name"] for c in created["channels"]),
+            ["DSM Event Alpha", "DSM Event Beta"],
+            created,
+        )
+
+    def test_member_league_staff_and_site_admin_cannot_write(self) -> None:
+        for role in ("member", "league_staff", "site_admin"):
+            self.as_user(role)
+            for kind in ("tournament", "event"):
+                response = self.client.post(
+                    self.channels_url(kind),
+                    {"category_id": DSM_CATEGORY_ID},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 403, (role, kind))
+                flags = self.client.get(
+                    f"/api/tournaments/{self.data['tournament_pk']}/viewer/"
+                ).json()
+                self.assertFalse(flags["can_manage_discord_channels"], role)
+        self.assertEqual(self.writes(), [])
+
+    def test_run_pending_only_drains_fixture_jobs(self) -> None:
+        other = jobs.create_job("remove", 999999, None, scope=("tournament", 1))
+        self.assertEqual(
+            self.client.post(
+                BASE + "run-pending/", {"job_id": other}, format="json"
+            ).status_code,
+            404,
+        )
+        response = self.client.post(
+            BASE + "run-pending/", {"job_id": other, "org_sync": True}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
 
     def test_endpoints_404_outside_test_mode(self) -> None:
         for setting, env in ((False, True), (True, False)):
