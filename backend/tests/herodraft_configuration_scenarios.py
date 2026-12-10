@@ -37,6 +37,7 @@ class ScenarioRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal[
         "supported",
+        "deadlock_supported",
         "deadlock_collision",
         "missing_config",
         "malformed_config",
@@ -53,6 +54,11 @@ class CleanupRequest(BaseModel):
 SELECTION: dict[str, object] = {
     "schema_version": 1,
     "preset_key": "synthetic-deadlock-16",
+    "preset_version": "1",
+}
+DEADLOCK_SELECTION: dict[str, object] = {
+    "schema_version": 1,
+    "preset_key": "deadlock-18",
     "preset_version": "1",
 }
 SALT = "herodraft-configuration-scenario-cleanup-v1"
@@ -85,8 +91,16 @@ def configuration_scenario(request: Request) -> Response:
         with transaction.atomic():
             tag = uuid4().hex
             synthetic = kind in {"deadlock_collision", "revision_reset"}
-            preconfigured = kind == "deadlock_collision"
-            size = 6 if synthetic else 5
+            deadlock = synthetic or kind == "deadlock_supported"
+            selection: dict[str, object] | None = (
+                SELECTION
+                if synthetic
+                else DEADLOCK_SELECTION
+                if kind == "deadlock_supported"
+                else None
+            )
+            stored = selection if kind != "revision_reset" else None
+            size = 6 if deadlock else 5
             org = Organization.objects.create(name=f"Configuration fixture {tag}")
             league = League.objects.create(
                 name="Configuration fixture league", organization=org
@@ -101,17 +115,19 @@ def configuration_scenario(request: Request) -> Response:
                 organization=org,
                 name="Synthetic configuration fixture"
                 if synthetic
+                else "Deadlock configuration fixture"
+                if deadlock
                 else "Dota configuration fixture",
                 scheduled_at=timezone.now() + timedelta(days=1),
                 tournament_name=f"Configuration fixture {tag}",
                 tournament_league=league,
-                game_type=2 if synthetic else 1,
+                game_type=2 if deadlock else 1,
                 people_per_team=size,
                 number_of_teams=2,
                 auto_create_hero_drafts=False,
                 discord_send_draft_link=False,
                 discord_send_herodraft_link=False,
-                hero_draft_config=SELECTION if preconfigured else None,
+                hero_draft_config=stored,
                 hero_timer_enabled=False,
             )
             if synthetic:
@@ -165,7 +181,7 @@ def configuration_scenario(request: Request) -> Response:
                     "draft_id": None,
                     "draft_config": snapshot,
                     "configuration_revision": 1,
-                    "selection": SELECTION if synthetic else None,
+                    "selection": selection,
                     "staff_id": staff.pk,
                     "captain_ids": [team.captain_id for team in teams],
                     "member_ids": list(

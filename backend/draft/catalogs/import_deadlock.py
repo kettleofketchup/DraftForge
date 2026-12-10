@@ -31,7 +31,8 @@ KV3Value = Scalar | float | None | list["KV3Value"] | dict[str, "KV3Value"]
 KV1Value = str | dict[str, "KV1Value"]
 
 IMPORTER_VERSION = "1"
-DEFAULT_OUT_DIR = BACKEND_DIR / "draft/catalogs/data/imports"
+DEFAULT_CATALOG_DIR = BACKEND_DIR / "draft/catalogs/data"
+DEFAULT_OUT_DIR = DEFAULT_CATALOG_DIR / "imports"
 CATALOG_FILE = "deadlock-v1.json"
 MANIFEST_FILE = "deadlock-v1.manifest.json"
 SOURCE_REPO = "https://github.com/SteamDatabase/GameTracking-Deadlock"
@@ -553,16 +554,15 @@ def _diff(label: str, committed: object, computed: object) -> list[str]:
 
 
 def _check(
-    out_dir: Path,
+    catalog_path: Path,
+    manifest_path: Path,
     catalog: Mapping[str, object],
     manifest: Mapping[str, object],
     committed_catalog: Mapping[str, object] | None,
     committed_manifest: Mapping[str, object] | None,
 ) -> int:
     if committed_catalog is None or committed_manifest is None:
-        print(
-            f"missing {CATALOG_FILE} or {MANIFEST_FILE} in {out_dir}", file=sys.stderr
-        )
+        print(f"missing {catalog_path} or {manifest_path}", file=sys.stderr)
         return 1
     lines: list[str] = []
     for label, fields, committed, computed in (
@@ -578,6 +578,16 @@ def _check(
     return 0
 
 
+def output_paths(out_dir: Path | None, catalog_dir: Path | None) -> tuple[Path, Path]:
+    """The catalog defaults to the registry data dir; --out-dir moves both files."""
+    manifest_dir = out_dir or DEFAULT_OUT_DIR
+    catalog_dir = catalog_dir or out_dir or DEFAULT_CATALOG_DIR
+    return (
+        catalog_dir.resolve() / CATALOG_FILE,
+        manifest_dir.resolve() / MANIFEST_FILE,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vdata", required=True, type=Path)
@@ -585,13 +595,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--steam-inf", required=True, type=Path)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--retrieved-at", required=True)
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--out-dir", type=Path)
+    parser.add_argument("--catalog-dir", type=Path)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
 
-    out_dir: Path = args.out_dir.resolve()
-    catalog_path = out_dir / CATALOG_FILE
-    manifest_path = out_dir / MANIFEST_FILE
+    catalog_path, manifest_path = output_paths(args.out_dir, args.catalog_dir)
     try:
         committed_catalog = _load(catalog_path)
         committed_manifest = _load(manifest_path)
@@ -607,7 +616,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"import failed: {exc}", file=sys.stderr)
         return 1
     if args.check:
-        return _check(out_dir, catalog, manifest, committed_catalog, committed_manifest)
+        return _check(
+            catalog_path,
+            manifest_path,
+            catalog,
+            manifest,
+            committed_catalog,
+            committed_manifest,
+        )
     was_verified = bool(
         (committed_manifest or {}).get("verification")
         or (committed_catalog or {}).get("catalog_verified")
@@ -618,7 +634,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "catalog_verified set to false; run --check and record it again",
             file=sys.stderr,
         )
-    out_dir.mkdir(parents=True, exist_ok=True)
+    catalog_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
     catalog_path.write_text(_dump(catalog), encoding="utf-8")
     manifest_path.write_text(_dump(manifest), encoding="utf-8")
     print(f"wrote {catalog_path} and {manifest_path}")

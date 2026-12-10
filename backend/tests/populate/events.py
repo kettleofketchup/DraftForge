@@ -524,6 +524,11 @@ def populate_events_data(force: bool = False) -> None:
             "timezone": EVENTS_ORG.timezone,
             "auto_approve": True,
             "require_steam_id": True,
+            "hero_draft_config": {
+                "schema_version": 1,
+                "preset_key": "deadlock-16",
+                "preset_version": "1",
+            },
         },
     )
 

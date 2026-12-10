@@ -120,7 +120,9 @@ class FixtureRegistryTests(TransactionTestCase):
             with self.subTest(subject=subject), self.assertRaises(ConfigurationError):
                 self.version(subject)
         self.assertEqual(self.version(defaults_subject), "2")
-        self.assertEqual(get_registry().options(2).presets, ())
+        self.assertFalse(
+            [p for p in get_registry().options(2).presets if "synthetic" in p.key]
+        )
 
     def test_distinct_profiles_do_not_interfere_in_threads(self) -> None:
         self.bind(self.subject)
@@ -219,8 +221,15 @@ class FixtureRegistryTests(TransactionTestCase):
                     "draft.services.configuration.registry.get_redis_client",
                     side_effect=AssertionError("Redis must not be consulted"),
                 ):
-                    self.assertEqual(
-                        registry_for_subject(self.subject).options(2).presets, ()
+                    self.assertIs(registry_for_subject(self.subject), get_registry())
+                    self.assertFalse(
+                        [
+                            p
+                            for p in registry_for_subject(self.subject)
+                            .options(2)
+                            .presets
+                            if "synthetic" in p.key
+                        ]
                     )
                     self.assertEqual(
                         registry_for_subject(self.subject).default_dota().catalog_key,

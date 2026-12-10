@@ -14,7 +14,7 @@ from app.models import CustomUser
 from backend import urls as backend_urls
 from common.redis_client import get_redis_client
 from draft.catalogs.registry import get_registry
-from draft.catalogs.validation import ConfigurationError
+from draft.catalogs.validation import ConfigurationError, validate_snapshot
 from draft.models import HeroDraft, HeroDraftEvent
 from draft.services.configuration.registry import (
     RegistrySubject,
@@ -100,7 +100,9 @@ class ConfigurationScenarioTests(TransactionTestCase):
         self.assertEqual(data["configuration_revision"], 1)
         self.assertEqual(data["draft_config"]["game_type"], 2)
         self.assertIn(1, data["draft_config"]["eligible_hero_ids"])
-        self.assertEqual(get_registry().options(2).presets, ())
+        self.assertFalse(
+            [p for p in get_registry().options(2).presets if "synthetic" in p.key]
+        )
         self.assertEqual(
             registry_for_subject(RegistrySubject("tournament", unrelated.pk)),
             get_registry(),
@@ -124,6 +126,40 @@ class ConfigurationScenarioTests(TransactionTestCase):
         )
         self.assertFalse(Tournament.objects.filter(pk=data["tournament_id"]).exists())
         self.assertTrue(Tournament.objects.filter(pk=unrelated.pk).exists())
+
+    def test_deadlock_supported_scenario_creates_six_player_game(self) -> None:
+        data = self.scenario("deadlock_supported")
+        self.assertFalse(data["synthetic_only"])
+        self.assertEqual(data["selection"]["preset_key"], "deadlock-18")
+        self.assertEqual(data["draft_config"]["game_type"], 2)
+        self.assertEqual(data["draft_config"]["catalog_key"], "deadlock")
+        self.assertEqual(data["draft_config"]["team_size"], 6)
+        self.assertFalse(
+            get_redis_client().exists(
+                fixture_binding_key(RegistrySubject("event", data["event_id"]))
+            )
+        )
+        registry = registry_for_subject(RegistrySubject("game", data["game_id"]))
+        self.assertIs(registry, get_registry())
+        snapshot = validate_snapshot(data["draft_config"], registry=registry)
+        self.assertEqual(registry.recognize(snapshot), snapshot)
+        game = Game.objects.get(pk=data["game_id"])
+        self.assertEqual(game.tournament.game_type, 2)
+        self.assertEqual(
+            [game.radiant_team.members.count(), game.dire_team.members.count()],
+            [6, 6],
+        )
+        self.assertEqual(len(data["member_ids"]), 5)
+        draft = self.create(data)
+        self.assertEqual(draft["draft_config"], data["draft_config"])
+        response = APIClient().delete(
+            URL, {"cleanup_token": data["cleanup_token"]}, format="json"
+        )
+        self.assertEqual(response.status_code, 204)
+        self.scenarios.remove(data)
+        self.assertFalse(Tournament.objects.filter(pk=data["tournament_id"]).exists())
+        self.assertFalse(Event.objects.filter(pk=data["event_id"]).exists())
+        self.assertFalse(CustomUser.objects.filter(pk__in=data["captain_ids"]).exists())
 
     def test_rejects_arbitrary_profiles_snapshots_and_cleanup_targets(self) -> None:
         before = Tournament.objects.count()

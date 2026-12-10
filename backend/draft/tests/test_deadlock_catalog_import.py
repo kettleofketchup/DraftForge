@@ -549,6 +549,24 @@ class CliTests(SimpleTestCase):
             Path(import_deadlock.BACKEND_DIR) / "draft/catalogs/data/imports",
         )
 
+    def test_default_paths_target_the_loaded_catalog_and_imports_manifest(
+        self,
+    ) -> None:
+        self.assertEqual(
+            import_deadlock.output_paths(None, None),
+            (PROMOTED_CATALOG.resolve(), MANIFEST.resolve()),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            self.assertEqual(
+                import_deadlock.output_paths(out, None),
+                (out.resolve() / "deadlock-v1.json", out.resolve() / MANIFEST.name),
+            )
+            self.assertEqual(
+                import_deadlock.output_paths(out, out / "cat")[0],
+                (out / "cat").resolve() / "deadlock-v1.json",
+            )
+
 
 class CommittedEvidenceTests(SimpleTestCase):
     def test_committed_manifest_matches_loaded_catalog(self) -> None:
@@ -623,6 +641,9 @@ class CommittedEvidenceTests(SimpleTestCase):
         self.assertIn("pending maintainer review", catalog["data_terms"])
         for hero in catalog["heroes"]:
             self.assertEqual(set(hero), {"id", "slug", "name"})
+
+    def test_catalog_is_committed_once(self) -> None:
+        self.assertNotEqual(PROMOTED_CATALOG.is_file(), IMPORTED_CATALOG.is_file())
 
     @skipIf(PROMOTED_CATALOG.is_file(), "Catalog promoted into the registry.")
     def test_gated_catalog_is_not_loaded(self) -> None:

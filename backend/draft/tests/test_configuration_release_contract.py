@@ -183,7 +183,9 @@ class ProductionReleaseContractTests(SimpleTestCase):
             with self.subTest(profile=profile), self.assertRaises(AssertionError):
                 assert_release_contract(synthetic_registry(profile))
 
-    def test_production_metadata_never_exposes_candidates_or_fixtures(self) -> None:
+    def test_production_metadata_never_exposes_synthetic_or_fixture_keys(
+        self,
+    ) -> None:
         registry = get_registry()
         hidden = {c.order.key for c in registry.candidates} | {
             s.id for c in registry.candidates for s in c.provenance
@@ -500,17 +502,49 @@ class AccidentalActivationTests(SimpleTestCase):
         with TemporaryDirectory() as directory:
             data = Path(directory) / "data"
             shutil.copytree(registry_module.DATA_DIR, data)
-            blockers = json.loads((data / "blockers.json").read_text())
-            dropped = next(
+            orders = json.loads((data / "orders.json").read_text())
+            orders["presets"] = [
+                p for p in orders["presets"] if p["catalog_key"] == "dota"
+            ]
+            blockers = [
                 b
-                for b in blockers
-                if b["game_type"] == DEADLOCK_GAME_TYPE and _is_release(b)
-            )
-            (data / "blockers.json").write_text(
-                json.dumps([b for b in blockers if b is not dropped]),
-                encoding="utf-8",
-            )
+                for b in json.loads((data / "blockers.json").read_text())
+                if not (b["game_type"] == DEADLOCK_GAME_TYPE and _is_release(b))
+            ] + [
+                {
+                    "game_type": DEADLOCK_GAME_TYPE,
+                    "code": code,
+                    "detail": "Gate.",
+                    "kind": "release",
+                }
+                for code in sorted(GATED_RELEASE_BLOCKERS)[1:]
+            ]
+            (data / "orders.json").write_text(json.dumps(orders), encoding="utf-8")
+            (data / "blockers.json").write_text(json.dumps(blockers), encoding="utf-8")
             with patch("draft.catalogs.registry.DATA_DIR", data):
                 partial = load_archive()
         with self.assertRaisesRegex(AssertionError, "Partially closed gate"):
             assert_release_contract(partial)
+
+    def test_production_release_blocker_readded_is_rejected(self) -> None:
+        if get_registry().release_blockers(DEADLOCK_GAME_TYPE):
+            self.skipTest("Gated production has no Deadlock presets to reject.")
+        with TemporaryDirectory() as directory:
+            data = Path(directory) / "data"
+            shutil.copytree(registry_module.DATA_DIR, data)
+            blockers = json.loads((data / "blockers.json").read_text())
+            blockers.append(
+                {
+                    "game_type": DEADLOCK_GAME_TYPE,
+                    "code": "deadlock_asset_terms_unverified",
+                    "detail": "Reverted names and IDs approval.",
+                    "kind": "release",
+                }
+            )
+            (data / "blockers.json").write_text(json.dumps(blockers), encoding="utf-8")
+            with (
+                patch("draft.catalogs.registry.DATA_DIR", data),
+                self.assertRaises(ConfigurationError) as caught,
+            ):
+                load_archive()
+        self.assertEqual(caught.exception.code, "invalid_registry")

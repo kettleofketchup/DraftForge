@@ -223,29 +223,45 @@ describe('compatibility', () => {
     );
   });
   it('rejects explicit Deadlock with a colliding ID 1', () => {
-    expect(
-      evaluateCompatibility(
-        {
-          ...config,
-          game_type: 2,
-          catalog_key: 'deadlock',
-          eligible_hero_ids: [1],
-          pool_digest: canonicalDigest([1]),
-        },
-        1,
-        1,
-        1,
-      ),
-    ).toEqual({ status: 'unsupported', reason: 'unsupported_game' });
+    const colliding: DraftConfiguration = {
+      ...config,
+      game_type: 2,
+      catalog_key: 'deadlock',
+      eligible_hero_ids: [1],
+      pool_digest: canonicalDigest([1]),
+    };
+    expect(evaluateCompatibility(colliding, 1, 1, 1)).toEqual({
+      status: 'unsupported',
+      reason: 'unknown_configuration',
+    });
+    expect(evaluateCompatibility(colliding, 1, 1, 1, withGames(dota))).toEqual({
+      status: 'unsupported',
+      reason: 'unsupported_game',
+    });
   });
   it('returns unsupported_game when the game is absent from the archive', () => {
-    expect(evaluateCompatibility(deadlockConfig, 1, 1, 1)).toEqual({
+    expect(
+      evaluateCompatibility(deadlockConfig, 1, 1, 1, withGames(dota)),
+    ).toEqual({
       status: 'unsupported',
       reason: 'unsupported_game',
     });
     expect(evaluateCompatibility(config, 1, 1, 1, withGames(deadlock))).toEqual(
       { status: 'unsupported', reason: 'unsupported_game' },
     );
+  });
+  it('accepts every shipped Deadlock configuration', () => {
+    const shipped = archiveGame(2)?.configurations ?? [];
+    expect(shipped.map((c) => c.sequence_source.key)).toEqual([
+      'deadlock-16',
+      'deadlock-18',
+    ]);
+    for (const c of shipped) {
+      expect(evaluateCompatibility(c, 1, 1, 1)).toEqual({
+        status: 'supported',
+        config: c,
+      });
+    }
   });
   it('accepts a Deadlock configuration present in a test archive game', () => {
     expect(archiveGame(2, withDeadlock)).toBe(deadlock);

@@ -1,26 +1,32 @@
 [
   {
     "game_type": 2,
-    "code": "deadlock_catalog_unverified",
-    "detail": "The pinned Deadlock catalog (build 6899, 42 released heroes) and its --check record are committed under catalogs/data/imports but not yet loaded.",
-    "kind": "release"
-  },
-  {
-    "game_type": 2,
-    "code": "deadlock_eligibility_unverified",
-    "detail": "The eligible pool policy and the DCS S3 and APL S1/S2 hero clauses are recorded in the imported catalog but not yet bound to any preset.",
-    "kind": "release"
-  },
-  {
-    "game_type": 2,
-    "code": "deadlock_asset_terms_unverified",
-    "detail": "Steam Subscriber Agreement and video policy terms are cited in the imported catalog; no images ship and use of names and IDs is pending maintainer review.",
-    "kind": "release"
-  },
-  {
-    "game_type": 2,
     "code": "deadlock_top_event_coverage_incomplete",
     "detail": "Night Shift, 1win, Death Slam, R1 and Guildlock publish no quotable draft sequence; only College Deadlock S3 and APL S1/S2 are covered.",
+    "kind": "coverage"
+  },
+  {
+    "game_type": 2,
+    "code": "deadlock_eligibility_not_organizer_approved",
+    "detail": "The hero pool is derived from released game data; no organizer publishes an approved hero-ID list.",
+    "kind": "coverage"
+  },
+  {
+    "game_type": 2,
+    "code": "deadlock_source_unversioned",
+    "detail": "The College Deadlock S3 rules page is unversioned and may change; the order is pinned by a committed extract digest and the archive capture https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3.",
+    "kind": "coverage"
+  },
+  {
+    "game_type": 2,
+    "code": "deadlock_hero_art_unavailable",
+    "detail": "No hero images are shipped; the roster is text-only.",
+    "kind": "coverage"
+  },
+  {
+    "game_type": 2,
+    "code": "deadlock_names_ids_pending_review",
+    "detail": "Hero names and numeric IDs ship under the cited Steam Subscriber Agreement and video policy terms; use of names and numeric IDs is pending maintainer review.",
     "kind": "coverage"
   }
 ]

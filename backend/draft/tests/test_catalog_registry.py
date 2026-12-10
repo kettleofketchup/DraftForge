@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -65,11 +66,12 @@ ORDER_18 = (
     ("first", "pick"),
     ("second", "pick"),
 )
-BLOCKERS = {
-    "deadlock_catalog_unverified",
-    "deadlock_eligibility_unverified",
-    "deadlock_asset_terms_unverified",
+COVERAGE_BLOCKERS = {
     "deadlock_top_event_coverage_incomplete",
+    "deadlock_eligibility_not_organizer_approved",
+    "deadlock_source_unversioned",
+    "deadlock_hero_art_unavailable",
+    "deadlock_names_ids_pending_review",
 }
 
 
@@ -114,37 +116,164 @@ class CatalogRegistryTests(SimpleTestCase):
         )
         self.assertIn("10.7.0", dota_catalog(registry).build)
 
-    def test_deadlock_candidates_are_deduplicated_and_not_executable(self) -> None:
+    def test_promoted_orders_have_verified_provenance_and_no_candidates(
+        self,
+    ) -> None:
         registry = get_registry()
         options = registry.options(2)
-        self.assertEqual(options.availability, "unavailable")
-        self.assertEqual(options.presets, ())
-        self.assertEqual({b.code for b in options.blockers}, BLOCKERS)
-        self.assertEqual(len(registry.candidates), 2)
-        for candidate, expected in zip(
-            registry.candidates, (ORDER_16, ORDER_18), strict=True
+        self.assertEqual(options.availability, "supported")
+        self.assertEqual(registry.candidates, ())
+        self.assertEqual({b.code for b in options.blockers}, COVERAGE_BLOCKERS)
+        self.assertEqual({b.kind for b in options.blockers}, {"coverage"})
+        self.assertEqual(registry.release_blockers(2), ())
+        orders = {o.key: o for o in registry.orders if o.game_type == 2}
+        self.assertEqual(set(orders), {"deadlock-order-16", "deadlock-order-18"})
+        for key, expected in (
+            ("deadlock-order-16", ORDER_16),
+            ("deadlock-order-18", ORDER_18),
         ):
+            order = orders[key]
             self.assertEqual(
-                tuple((s.team, s.action) for s in candidate.order.sequence), expected
+                tuple((s.team, s.action) for s in order.sequence), expected
             )
+            self.assertEqual(order.team_size, 6)
             for team in ("first", "second"):
                 self.assertEqual(
-                    sum(
-                        s.team == team and s.action == "pick"
-                        for s in candidate.order.sequence
-                    ),
+                    sum(s.team == team and s.action == "pick" for s in order.sequence),
                     6,
                 )
             with self.assertRaises(ConfigurationError):
-                registry.resolve(
-                    PresetSelection(preset_key=candidate.order.key, preset_version="1")
-                )
-        for candidate in registry.candidates:
-            self.assertTrue(candidate.provenance)
-            self.assertEqual(
-                {p.order_key for p in candidate.provenance}, {candidate.order.key}
-            )
+                registry.resolve(PresetSelection(preset_key=key, preset_version="1"))
+        self.assertEqual(len({o.sequence_digest for o in orders.values()}), 2)
+        for source in registry.provenance:
+            if source.order_key in orders:
+                with self.subTest(source=source.id):
+                    self.assertTrue(source.verified)
+                    self.assertIsNotNone(source.source_digest)
         self.assertEqual(registry.options(99).availability, "unavailable")
+
+    def test_one_order_many_provenance_records(self) -> None:
+        registry = get_registry()
+        presets = {p.key: p for p in registry.presets if p.key.startswith("deadlock-")}
+        self.assertEqual(
+            presets["deadlock-16"].provenance_ids,
+            ("dcs-season-3-groups", "apl-season-1", "apl-season-2"),
+        )
+        self.assertEqual(
+            presets["deadlock-18"].provenance_ids, ("dcs-season-3-playoffs",)
+        )
+        sources = {p.id: p for p in registry.provenance}
+        for preset in presets.values():
+            for source_id in preset.provenance_ids:
+                self.assertEqual(
+                    (sources[source_id].order_key, sources[source_id].order_version),
+                    (preset.order_key, preset.order_version),
+                )
+
+    def test_new_preset_version_keeps_v1_recognized(self) -> None:
+        registry = get_registry()
+        selection = PresetSelection(preset_key="deadlock-16", preset_version="1")
+        stored = registry.resolve(selection)
+        v1 = next(p for p in registry.presets if p.key == "deadlock-16")
+        later = next(
+            p for p in registry.provenance if p.id == "dcs-season-3-groups"
+        ).model_copy(update={"id": "later-event-groups", "competition": "Later event"})
+        retired = v1.model_copy(
+            update={
+                "active": False,
+                "successor": PresetSelection(
+                    preset_key="deadlock-16", preset_version="2"
+                ),
+            }
+        )
+        v2 = v1.model_copy(
+            update={"version": "2", "provenance_ids": v1.provenance_ids + (later.id,)}
+        )
+        bumped = rebuild(
+            registry,
+            provenance=registry.provenance + (later,),
+            presets=tuple(retired if p is v1 else p for p in registry.presets) + (v2,),
+        )
+        self.assertEqual(bumped.recognize(stored), stored)
+        resolved = bumped.resolve(selection)
+        self.assertEqual(resolved.sequence_source.version, "2")
+        self.assertEqual(resolved.sequence_digest, stored.sequence_digest)
+        self.assertEqual(
+            [p.version for p in bumped.options(2).presets if p.key == "deadlock-16"],
+            ["2"],
+        )
+
+    def test_editing_v1_provenance_breaks_recognition(self) -> None:
+        registry = get_registry()
+        stored = registry.resolve(
+            PresetSelection(preset_key="deadlock-16", preset_version="1")
+        )
+        edited = rebuild(
+            registry,
+            presets=tuple(
+                p.model_copy(update={"provenance_ids": p.provenance_ids[:1]})
+                if p.key == "deadlock-16"
+                else p
+                for p in registry.presets
+            ),
+        )
+        with self.assertRaises(ConfigurationError) as caught:
+            edited.recognize(stored)
+        self.assertEqual(caught.exception.code, "unknown_configuration")
+
+    def test_deadlock_options_payload(self) -> None:
+        registry = get_registry()
+        options = registry.options(2)
+        self.assertEqual(options.availability, "supported")
+        self.assertIsNone(options.current_default)
+        self.assertEqual([c.key for c in options.catalogs], ["deadlock"])
+        catalog = options.catalogs[0]
+        self.assertTrue(
+            catalog.catalog_verified
+            and catalog.eligibility_verified
+            and catalog.terms_verified
+        )
+        self.assertEqual(
+            [(p.key, p.version, p.action_count) for p in options.presets],
+            [("deadlock-16", "1", 16), ("deadlock-18", "1", 18)],
+        )
+        pool = tuple(sorted(h.id for h in catalog.heroes))
+        for preset in options.presets:
+            with self.subTest(preset=preset.key):
+                self.assertEqual(preset.team_size, 6)
+                self.assertEqual(preset.catalog_key, "deadlock")
+                self.assertEqual(preset.eligible_count, len(catalog.heroes))
+                self.assertEqual(preset.eligibility_mode, "current_pool")
+                self.assertEqual(preset.side_labels, ("Side A", "Side B"))
+                snapshot = registry.resolve(
+                    PresetSelection(preset_key=preset.key, preset_version="1")
+                )
+                self.assertEqual(snapshot.eligible_hero_ids, pool)
+                self.assertFalse({86, 88} & set(pool))
+        self.assertEqual({b.kind for b in options.blockers}, {"coverage"})
+
+    def test_no_overclaim_in_labels(self) -> None:
+        overclaim = re.compile(r"\b(official|endorsed|sanctioned|approved)\b", re.I)
+        for source in get_registry().provenance:
+            for field in ("competition", "season", "stage"):
+                with self.subTest(source=source.id, field=field):
+                    self.assertIsNone(overclaim.search(getattr(source, field)))
+
+    def test_disclaimers_present(self) -> None:
+        sources = {p.id: p for p in get_registry().provenance}
+        for source_id in ("dcs-season-3-groups", "dcs-season-3-playoffs"):
+            with self.subTest(source=source_id):
+                self.assertTrue(
+                    any(
+                        "No publisher endorsement" in line
+                        for line in sources[source_id].limitations
+                    )
+                )
+        for source in sources.values():
+            if source.order_key.startswith("deadlock-"):
+                self.assertFalse(
+                    any("Candidate only" in line for line in source.limitations)
+                )
 
     def test_synthetic_orders_need_explicit_registry(self) -> None:
         registry = synthetic_registry()
@@ -164,7 +293,9 @@ class CatalogRegistryTests(SimpleTestCase):
             )
             with self.assertRaises(ConfigurationError):
                 validate_snapshot(snapshot.model_dump(mode="json"))
-        self.assertEqual(get_registry().options(2).presets, ())
+        self.assertFalse(
+            [p for p in get_registry().options(2).presets if "synthetic" in p.key]
+        )
 
     def test_canonical_digest_has_cross_language_encoding(self) -> None:
         value = {"z": ["é", 2, 1], "a": "名字"}
@@ -304,7 +435,10 @@ class CatalogRegistryTests(SimpleTestCase):
             ).catalog_version,
             "1",
         )
-        self.assertNotIn("1", [p.version for p in bumped.options(2).presets])
+        self.assertNotIn(
+            "1",
+            [p.version for p in bumped.options(2).presets if "synthetic" in p.key],
+        )
         with self.assertRaises(ConfigurationError) as caught:
             synthetic_registry("synthetic-withdrawn").resolve(selection)
         self.assertEqual(caught.exception.code, "hero_draft_preset_stale")
@@ -357,8 +491,9 @@ class CatalogRegistryTests(SimpleTestCase):
         source = registry.provenance[-1].model_copy(update={"verified": False})
         with self.assertRaises(ConfigurationError):
             rebuild(registry, provenance=registry.provenance[:-1] + (source,))
+        gate = Blocker(game_type=2, code="catalog_gate", detail="Gate.", kind="release")
         with self.assertRaises(ConfigurationError):
-            rebuild(registry, blockers=get_registry().blockers)
+            rebuild(registry, blockers=(gate,))
 
     def test_coverage_blockers_do_not_gate_presets(self) -> None:
         coverage = Blocker(
@@ -503,6 +638,13 @@ class ShippedArchiveTests(SimpleTestCase):
         self.assertEqual(shipped.games[0].game_type, 1)
         if get_registry().release_blockers(2):
             self.assertEqual([g.game_type for g in shipped.games], [1])
+        else:
+            self.assertEqual([g.game_type for g in shipped.games], [1, 2])
+            self.assertIsNone(shipped.games[1].current_default)
+            self.assertEqual(
+                [c.sequence_source.key for c in shipped.games[1].configurations],
+                ["deadlock-16", "deadlock-18"],
+            )
 
     def test_synthetic_archive_carries_each_game(self) -> None:
         shipped = self.assert_round_trips(synthetic_registry())

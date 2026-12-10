@@ -17,6 +17,7 @@ const ConfiguredDraftSchema = HeroDraftSchema.extend({
 
 export type ScenarioKind =
   | 'supported'
+  | 'deadlock_supported'
   | 'deadlock_collision'
   | 'missing_config'
   | 'malformed_config'
