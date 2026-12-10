@@ -6,7 +6,6 @@ from rest_framework import serializers
 
 from app.auth import InternalServiceUser
 from app.models import CustomUser
-from app.permissions_steam import VOUCH_EXCLUDED_STATUSES
 from common.game import GameType
 from events.constants import LINE_EXCLUDED_STATUSES, SignupStatus
 from events.mmr_suggestions import suggest_mmr
@@ -25,6 +24,7 @@ from tournament.serializers.users import _serialize_users_with_mmr
 from user.cache import serialize_users_core
 from user.display_names import user_display_name
 from user.serializers import TournamentUserSerializer
+from user.steam_verification.permissions import VOUCH_EXCLUDED_STATUSES
 
 
 def _history_user(

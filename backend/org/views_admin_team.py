@@ -13,7 +13,6 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
-from app.permissions_steam import VerifyGrant
 from common.game import GameType
 from discordbot.server_management.hooks import roster_guard_active
 from events.eligibility import (
@@ -49,6 +48,7 @@ from user.steam_accounts import (
     steam_account_id_conflict_payload,
     steam_account_id_holder,
 )
+from user.steam_verification.permissions import VerifyGrant
 
 ROSTER_GUARD_TEXT = "Server management is on for this org: an org admin must add you"
 

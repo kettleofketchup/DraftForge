@@ -11,7 +11,6 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from app.permissions_steam import VerifyGrant, can_verify_steam_account
 from events.models import Event
 from org.permissions import has_org_staff_access
 from steam.services.account_lookup import (
@@ -25,6 +24,7 @@ from user.steam_accounts import (
     mark_steam_account_verified,
     steam_account_id_holder,
 )
+from user.steam_verification.permissions import VerifyGrant, can_verify_steam_account
 
 log = get_logger(__name__)
 

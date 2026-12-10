@@ -16,7 +16,6 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory
 
 from app.models import CustomUser
-from app.permissions_steam import can_verify_steam_account
 from draft.models import Draft, DraftRound
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
@@ -131,6 +130,7 @@ from tests.test_org_features import (
 )
 from tournament.models import Tournament
 from user.steam_accounts import mark_steam_account_verified
+from user.steam_verification.permissions import can_verify_steam_account
 
 
 def _released_captains(event_pk: int) -> set[int]:
