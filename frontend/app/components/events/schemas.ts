@@ -518,7 +518,7 @@ function normalizeReason(value: unknown): unknown {
   return { params: {}, ...value, fixes, fix: fixes[0] ?? null };
 }
 
-// Generated from backend events/eligibility_contract/schemas.py ReasonPayload.
+// ReasonPayloadSchema is generated from backend events/eligibility_contract/schemas.py.
 export const eligibilityReasonSchema = z.preprocess(
   normalizeReason,
   ReasonPayloadSchema,

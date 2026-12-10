@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from org.models import OrgUser
 
 # events.signups.lifecycle is imported function-local (via
-# _shared._final_signup) to avoid the events.signups.lifecycle ->
+# _shared._direct_signup) to avoid the events.signups.lifecycle ->
 # events.discord(__init__) -> handlers cycle.
 
 log = get_logger(__name__)
