@@ -1,6 +1,6 @@
 from functools import cache
 
-from .registry import DOTA_GAME_TYPE, CatalogRegistry, get_registry
+from .registry import CatalogRegistry, get_registry
 from .schemas import (
     CatalogRecord,
     HeroRecord,
@@ -70,14 +70,21 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
     orders = production.orders
     provenance = production.provenance
     presets = production.presets
+    current = production.current_default
+    dota_version = current.preset_version
     bumped = profile == "synthetic-v2"
     if bumped:
+        base = next(
+            p
+            for p in presets
+            if (p.key, p.version) == (current.preset_key, current.preset_version)
+        )
         dota = next(
             c
             for c in production.catalogs
-            if c.game_type == DOTA_GAME_TYPE and c.key == "dota"
+            if (c.key, c.version) == (base.catalog_key, base.catalog_version)
         )
-        dota_preset = next(p for p in presets if p.key == "dota-captains")
+        dota_version = str(int(base.version) + 1)
         dota_heroes = dota.heroes + (
             HeroRecord(
                 id=32767, slug="synthetic-dota-added", name="Synthetic Dota addition"
@@ -85,31 +92,31 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
         )
         dota_bump = dota.model_copy(
             update={
-                "version": "2",
+                "version": dota_version,
                 "heroes": dota_heroes,
                 "digest": canonical_digest(
                     [hero.model_dump(mode="json") for hero in dota_heroes]
                 ),
-                "build": "Synthetic Dota version 2; not a shipped roster",
+                "build": f"Synthetic Dota version {dota_version}; not a shipped roster",
             }
         )
         catalogs += (dota_bump, _catalog("2", heroes[:31] + heroes[32:]))
-        previous_dota = dota_preset.model_copy(
+        previous_dota = base.model_copy(
             update={
                 "active": False,
                 "successor": PresetSelection(
-                    preset_key="dota-captains", preset_version="2"
+                    preset_key=base.key, preset_version=dota_version
                 ),
             }
         )
-        next_dota = dota_preset.model_copy(
+        next_dota = base.model_copy(
             update={
-                "version": "2",
-                "catalog_version": "2",
+                "version": dota_version,
+                "catalog_version": dota_version,
                 "eligible_hero_ids": tuple(hero.id for hero in dota_heroes),
             }
         )
-        presets = tuple(p for p in presets if p is not dota_preset) + (
+        presets = tuple(p for p in presets if p is not base) + (
             previous_dota,
             next_dota,
         )
@@ -177,6 +184,6 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
         presets=presets,
         provenance=provenance,
         current_default=PresetSelection(
-            preset_key="dota-captains", preset_version="2" if bumped else "1"
+            preset_key=current.preset_key, preset_version=dota_version
         ),
     )

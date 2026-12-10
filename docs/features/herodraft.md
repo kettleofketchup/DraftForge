@@ -1017,6 +1017,14 @@ pool. Dota v1 has 127 heroes and the existing 24-action Captain's Mode order.
 Dota null-selection creation uses the current-default pointer; archived versions
 remain recognized/renderable when later versions are added.
 
+The current default is `dota-captains@2` on catalog `dota@2`: the v1 pool plus
+Bex (ID 150, `dotaconstants` 10.10.0) with the same order. `dota-captains@1` is
+retired with v2 as its successor, so owners pinned to v1 create v2 drafts while
+existing v1 drafts keep their snapshot. A new hero follows the same path: append
+`dota-vN.json` (its `source_digest` is the sha256 of the package's
+`build/heroes.json`), add `dota-captains@N` and the successor link, move
+`current_default`, bump `dotaconstants`, then run `just py::gen-herodraft-archive`.
+
 An existing draft never auto-upgrades. In-place catalog lineage is
 `(game_type, catalog_key)` with stable ID-to-canonical-slug meaning across versions.
 An explicit staff reset may adopt newer same-lineage catalog/pool/order versions
