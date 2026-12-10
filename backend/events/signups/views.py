@@ -25,7 +25,7 @@ from events.models import Event, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
 from events.schemas import SignupInputPatch
-from events.signups.admission import SignupRefused, decide_signup, ensure_self_serve
+from events.signups.admission import SignupRefused, decide_signup
 from events.signups.history import (
     HISTORY_MAX_PAGE_SIZE,
     HISTORY_PAGE_SIZE,
@@ -501,8 +501,6 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
             return Response(status=status.HTTP_403_FORBIDDEN)
         reason = parse_staff_reason(request.data)
         try:
-            if not is_staff:
-                ensure_self_serve(signup.event, request.user)
             return Response(
                 EventSignupSerializer(
                     reinstate_signup(
@@ -516,6 +514,8 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                     context={"request": request},
                 ).data
             )
+        except SignupRefused as exc:
+            return _signup_refusal(exc)
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 

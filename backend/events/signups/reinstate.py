@@ -5,6 +5,7 @@ from enum import Enum
 from django.db import transaction
 
 from app.cache_utils import invalidate_after_commit
+from app.models import CustomUser
 from events import discord as events_discord
 from events.constants import Commitment, SignupAction, SignupStatus
 from events.eligibility import clear_eligibility, evaluate_signup, stamp_eligibility
@@ -14,7 +15,7 @@ from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntry
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
 from events.schemas import SignupSnapshot
-from events.signups.admission import NOT_ACCEPTING_MESSAGE
+from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
 from events.signups.ledger import SignupActor, latest_restorable_withdrawal
 from events.signups.line import (
@@ -63,6 +64,11 @@ def reinstate_signup(
     event = signup.event
     if signup.status == SignupStatus.DROPPED and not for_staff_placement:
         raise ValueError(DROPPED_SIGNUP_MESSAGE)
+    member_result: EligibilityResult | None = None
+    if not for_staff_placement:
+        event = lock_event(event)
+        fresh_user = CustomUser.objects.nocache().get(pk=signup.user_id)
+        member_result = ensure_self_serve(event, fresh_user, actor=actor)
     if event.state == "roll_call":
         if signup.status not in (
             SignupStatus.CANCELLED,
@@ -124,11 +130,14 @@ def reinstate_signup(
         signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
     )
     before = _ranked_snapshot(signup)
-    locked = lock_event(event)
+    locked = lock_event(event) if for_staff_placement else event
     delegate, voided = _restorable(signup, for_staff_placement=for_staff_placement)
-    result = evaluate_signup(
-        locked, signup.user, for_staff_placement=for_staff_placement
+    result = (
+        evaluate_signup(locked, signup.user, for_staff_placement=True)
+        if for_staff_placement
+        else member_result
     )
+    assert result is not None
     if delegate == _VoidDelegation.VOID and voided is not None:
         return _reinstate_in_place(
             signup, voided, before, locked, result=result, actor=actor, reason=reason

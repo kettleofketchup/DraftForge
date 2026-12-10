@@ -231,9 +231,11 @@ def ensure_self_serve(
     *,
     intent: Commitment = Commitment.MAIN,
     standing_cache: StandingCache | None = None,
-) -> None:
+    actor: SignupActor | None = None,
+) -> EligibilityResult:
     """Compatibility gate for restores/rechecks, without public duplicate policy."""
     decision = decide_signup(
         event, user, intent=intent, existing=None, standing_cache=standing_cache
     )
-    _refuse(decision, event, user, intent=intent)
+    _refuse(decision, event, user, intent=intent, actor=actor)
+    return decision.result

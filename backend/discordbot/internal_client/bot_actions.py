@@ -83,10 +83,9 @@ def reaction_signup(
     if resp is None or not resp.ok:
         return unreachable
     try:
-        payload = resp.json()
+        return ReactionResponse.model_validate(resp.json())
     except ValueError:
         return unreachable
-    return ReactionResponse.model_validate(payload)
 
 
 def reaction_cancel(

@@ -142,13 +142,13 @@ class KettleBot(discord.Client):
         self, recipient: ReactionRecipient, result: ReactionResponse
     ) -> None:
         """Best-effort private reasons for a refused or pending reaction RSVP."""
-        feedback = reaction_reply(result)
-        if feedback is None:
-            return
-        outcome, reply = feedback
-        if result.event_id is None or reply.embed is None:
-            return
         try:
+            feedback = reaction_reply(result)
+            if feedback is None:
+                return
+            outcome, reply = feedback
+            if result.event_id is None or reply.embed is None:
+                return
             await respond_to_reaction_signup_user(
                 recipient,
                 event_id=result.event_id,

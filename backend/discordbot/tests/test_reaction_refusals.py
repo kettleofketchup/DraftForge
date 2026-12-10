@@ -176,6 +176,22 @@ class ReactionWireRoundTripTests(_ReactionCase):
         self.assertEqual(result.action, "refused")
         self.assertTrue(all(r.fixes is not None for r in result.reasons or []))
 
+    def test_malformed_backend_payload_is_unreachable(self) -> None:
+        resp = MagicMock(ok=True)
+        resp.json.return_value = {
+            "success": False,
+            "detail": "signup_refused",
+            "action": "refused",
+            "reasons": [{"code": "x", "severity": "brand_new", "rule": "r"}],
+        }
+        with patch.object(transport, "post", return_value=resp):
+            result = reaction_signup(
+                discord_message_id=MESSAGE,
+                discord_user_id=DISCORD_ID,
+                attempt_id=str(uuid4()),
+            )
+        self.assertEqual(result.detail, "internal_api_unreachable")
+
     def test_invalid_attempt_is_rejected(self) -> None:
         self._bridge()
         result = reaction_signup(

@@ -421,17 +421,13 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
     def test_closed_event_is_refused_by_the_service_only(self) -> None:
         ev = self.make_event(state=EventState.CANCELLED)
         self.api.force_authenticate(self.make_user())
-        with (
-            patch("events.signups.views.ensure_self_serve") as view_check,
-            patch(
-                "events.signups.admission.decide_signup",
-                wraps=admission.decide_signup,
-            ) as refused,
-        ):
+        with patch(
+            "events.signups.admission.decide_signup",
+            wraps=admission.decide_signup,
+        ) as refused:
             resp = self._post(ev, "rsvp")
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertIn("not accepting signups", resp.json()["error"])
-        view_check.assert_not_called()
         self.assertEqual(refused.call_count, 1)
 
     def test_closed_event_refusal_writes_no_org_user_or_profile(self) -> None:
