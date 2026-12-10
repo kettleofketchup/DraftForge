@@ -11,6 +11,8 @@ import { ScrollArea } from '~/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserStrip } from '~/components/user/UserStrip';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import { RecordedAvailablePool } from '~/features/draft-history/RecordedAvailablePool';
 import {
   type LeagueStatsFilter,
   matchesLeagueFilter,
@@ -167,6 +169,16 @@ const AvailablePlayerStrip = memo(
 AvailablePlayerStrip.displayName = 'AvailablePlayerStrip';
 
 export const AvailablePlayersSection = memo(() => {
+  const context = useDraftDisplayContext();
+  if (context.mode === 'pinned')
+    return <RecordedAvailablePool context={context} />;
+  if (context.mode !== 'live') return null;
+  return <LiveAvailablePlayersSection />;
+});
+
+AvailablePlayersSection.displayName = 'AvailablePlayersSection';
+
+const LiveAvailablePlayersSection = memo(() => {
   const usersRemaining = useUserStore(selectUsersRemaining);
   const draftStyle = useUserStore(selectDraftStyle);
   const teams = useUserStore(selectTeams);
@@ -595,4 +607,4 @@ export const AvailablePlayersSection = memo(() => {
   );
 });
 
-AvailablePlayersSection.displayName = 'AvailablePlayersSection';
+LiveAvailablePlayersSection.displayName = 'LiveAvailablePlayersSection';

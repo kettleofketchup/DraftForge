@@ -285,8 +285,15 @@ class WatchedChannelSchema(BaseModel):
     model_config = {"extra": "ignore"}
 
 
+class DsmWatchedChannelSchema(BaseModel):
+    guild_id: DiscordId
+    channel_id: DiscordId
+    model_config = {"extra": "ignore"}
+
+
 class WatchedChannelsResponse(BaseModel):
     channels: list[WatchedChannelSchema] = []
+    dsm_channels: list[DsmWatchedChannelSchema] = []
     ttl_seconds: int = 60
     available: bool = True
     model_config = {"extra": "ignore"}

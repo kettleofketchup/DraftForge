@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  GameLineupSummarySchema,
+  LiveTeamIdsSchema,
+} from '~/features/game-lineups/schemas';
 
 // Match status enum
 export const MatchStatusSchema = z.enum(['pending', 'live', 'completed']);
@@ -42,6 +46,8 @@ export const BracketMatchSchema = z.object({
   loser_next_game_slot: z.enum(['radiant', 'dire']).nullable().optional(),
   swiss_record_wins: z.number().optional(),
   swiss_record_losses: z.number().optional(),
+  lineup: GameLineupSummarySchema.optional(), // Pinned display sides
+  live_team_ids: LiveTeamIdsSchema.optional(), // IDs progression/editing use
 });
 
 // API response for bracket

@@ -251,8 +251,10 @@ class SnapshotReader:
         *,
         budget_s: float = 15.0,
         read_timeout_s: float = 5.0,
+        live: bool = False,
     ) -> None:
         self.source: SnapshotSource = source
+        self.live: bool = live
         self.deadline: float = time.monotonic() + min(15.0, budget_s)
         self.read_timeout_s: float = min(5.0, read_timeout_s)
         self.token_fp: str = (
@@ -332,7 +334,7 @@ class SnapshotReader:
         with lock:
             if path in self.reads:
                 return self.reads[path]
-            bypass = self._refresh_allowed(guild_id, refresh)
+            bypass = self.live or self._refresh_allowed(guild_id, refresh)
             key = snapshot_key(self.token_fp, guild_id, kind)
             cached = None if bypass else cache.get(key)
             if cached is not None and channel_scope:
@@ -403,7 +405,8 @@ class SnapshotReader:
                     retry,
                 )
                 if (
-                    not foreign
+                    not self.live
+                    and not foreign
                     and not (refresh and not bypass)
                     and (
                         not bypass

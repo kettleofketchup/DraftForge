@@ -48,14 +48,14 @@ tests:
       - equal: {path: data.REDIS_HOST, value: redis}
       - equal: {path: data.SQLITE_PATH, value: /data/db.sqlite3}
       - equal: {path: data.MEDIA_ROOT, value: /data/media}
-      - equal: {path: data.EXTRA_ALLOWED_HOSTS, value: dota.kettle.sh}
-      - equal: {path: data.EXTRA_CSRF_TRUSTED_ORIGINS, value: "https://dota.kettle.sh"}
+      - equal: {path: data.EXTRA_ALLOWED_HOSTS, value: df.events}
+      - equal: {path: data.EXTRA_CSRF_TRUSTED_ORIGINS, value: "https://df.events"}
       - equal: {path: data.TRUST_X_FORWARDED_PROTO, value: "true"}
       - equal: {path: data.DEPLOY_VERSION, value: "0.9.70"}
       - equal: {path: data.NODE_ENV, value: production}
       - equal: {path: data.INTERNAL_API_URL, value: "http://backend:8000/api/internal"}
       - equal: {path: data.API_BASE_URL, value: "http://backend:8000/api"}
-      - equal: {path: data.SITE_URL, value: "https://dota.kettle.sh"}
+      - equal: {path: data.SITE_URL, value: "https://df.events"}
       - equal: {path: data.DEBUG, value: "false"}
 
   - it: sets DEPLOY_VERSION to the rendered image tag

@@ -6,6 +6,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from discordbot.models import DiscordEvent, DiscordMessageLog
+from discordbot.server_management import channels_service
 from events.constants import EVENT_STATE_TRANSITIONS, EventState, SignupAction
 from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
@@ -72,6 +73,7 @@ def cancel_event(event: Event, *, actor: CustomUser | None, reason: str = "") ->
     event.refresh_from_db(from_queryset=Event.objects.nocache().all())
     standing.on_event_closed(event, cancelled=True, source="cancel", actor=actor)
     survey_hooks.closed(event.pk, "cancelled", timezone.now())
+    channels_service.on_event_timing_change(event.pk, closed=True)
     for signup, before in signups:
         _reread_signup(signup)
         _record_leaf(

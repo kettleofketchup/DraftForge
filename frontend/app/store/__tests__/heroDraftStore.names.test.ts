@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../../../../backend/draft/tests/fixtures/configuration_full_state.json';
 
 type Handler = (msg: unknown) => void;
 const handlers: Handler[] = [];
@@ -61,6 +62,8 @@ const draftState = (extra: Record<string, unknown> = {}) => ({
   draft_teams: [team(1, dragon, [dragon, member])],
   rounds: [],
   current_round: null,
+  draft_config: fixture.draft_config,
+  configuration_revision: 1,
   created_at: '2026-05-19T00:00:00Z',
   updated_at: '2026-05-19T00:00:00Z',
   ...extra,

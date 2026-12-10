@@ -249,6 +249,8 @@ export interface WebSocketDraftState {
   latest_round: number | null;
   draft_style: string;
   organization_pk?: number | null;
+  /** Live history pointer; a selected historical checkpoint never follows it. */
+  history?: { active_run_id: string | null; latest_sequence: number | null };
   /** Deduplicated user map from slim serializer (consumed during hydration). */
   _users?: Record<number, Record<string, unknown>>;
   tournament?: {

@@ -2,10 +2,12 @@ from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from app.models import CustomUser
+from discordbot.models import DiscordRoleRevocation, DiscordServerManagement
 from org.discord_names import reset_org_guild_nicknames
-from org.models import Organization, OrgUser
+from org.models import Organization, OrgLog, OrgUser
 
 LOCMEM = {
     "default": {
@@ -14,6 +16,8 @@ LOCMEM = {
     }
 }
 APPLY = "user.tasks.discord_name_sync.sync_org_discord_names.apply_async"
+BOUND_GUILD = "100000000000000011"
+NEW_GUILD = "100000000000000012"
 
 
 @override_settings(CACHES=LOCMEM)
@@ -106,3 +110,89 @@ class DiscordServerChangeTest(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertEqual(reset_org_guild_nicknames(empty, enqueue=True), 0)
         apply_async.assert_called_once()
+
+
+@override_settings(CACHES=LOCMEM)
+class ServerIdManagementSwitchTest(TestCase):
+    def setUp(self) -> None:
+        cache.clear()
+        self.org = Organization.objects.create(
+            name="Bound Org", discord_server_id=BOUND_GUILD
+        )
+        self.management = DiscordServerManagement.objects.create(
+            organization=self.org,
+            state=DiscordServerManagement.State.ENABLED,
+            guild_id=BOUND_GUILD,
+            verified_at=timezone.now(),
+            admin_role_id="400000000000000011",
+            admin_role_origin=DiscordServerManagement.Origin.CREATED,
+            staff_role_id="400000000000000012",
+            staff_role_origin=DiscordServerManagement.Origin.ADOPTED,
+        )
+
+    def _save(self, value: str | None, org_pk: int | None = None) -> None:
+        with mock.patch(APPLY), self.captureOnCommitCallbacks(execute=True):
+            org = Organization.objects.nocache().get(pk=org_pk or self.org.pk)
+            org.discord_server_id = value
+            org.save()
+
+    def _row(self, pk: int | None = None) -> DiscordServerManagement:
+        return DiscordServerManagement.objects.get(pk=pk or self.management.pk)
+
+    def _switch_logs(self) -> int:
+        return (
+            OrgLog.objects.nocache()
+            .filter(organization=self.org, action="discord_management_guild_switch")
+            .count()
+        )
+
+    def test_patching_server_id_does_not_verify(self) -> None:
+        unbound_org = Organization.objects.create(name="Unbound Org")
+        unbound = DiscordServerManagement.objects.create(organization=unbound_org)
+
+        self._save(NEW_GUILD, org_pk=unbound_org.pk)
+
+        row = self._row(unbound.pk)
+        self.assertIsNone(row.guild_id)
+        self.assertIsNone(row.verified_at)
+        self.assertFalse(DiscordRoleRevocation.objects.exists())
+
+    def test_patching_server_id_away_from_bound_guild_switches_once(self) -> None:
+        self._save(NEW_GUILD)
+        self._save(NEW_GUILD)
+
+        self.assertEqual(self._switch_logs(), 1)
+        revocations = DiscordRoleRevocation.objects.all()
+        self.assertEqual(revocations.count(), 2)
+        self.assertEqual(
+            set(revocations.values_list("guild_id", flat=True)), {BOUND_GUILD}
+        )
+        row = self._row()
+        self.assertIsNone(row.guild_id)
+        self.assertIsNone(row.admin_role_id)
+        self.assertEqual(row.state, DiscordServerManagement.State.DISABLED)
+
+    def test_clearing_server_id_switches(self) -> None:
+        self._save(None)
+        self.assertEqual(self._switch_logs(), 1)
+        self.assertIsNone(self._row().guild_id)
+
+    def test_saving_same_server_id_does_not_switch(self) -> None:
+        self._save(BOUND_GUILD)
+        with mock.patch(APPLY), self.captureOnCommitCallbacks(execute=True):
+            org = Organization.objects.nocache().get(pk=self.org.pk)
+            org.name = "Renamed"
+            org.save(update_fields=["name"])
+
+        self.assertEqual(self._switch_logs(), 0)
+        self.assertEqual(self._row().guild_id, BOUND_GUILD)
+        self.assertFalse(DiscordRoleRevocation.objects.exists())
+
+    def test_queryset_update_leaves_row_stale(self) -> None:
+        Organization.objects.filter(pk=self.org.pk).update(discord_server_id=NEW_GUILD)
+
+        row = self._row()
+        self.assertEqual(row.guild_id, BOUND_GUILD)
+        self.assertEqual(row.admin_role_id, "400000000000000011")
+        self.assertFalse(row.is_verified_fresh(NEW_GUILD))
+        self.assertEqual(self._switch_logs(), 0)
