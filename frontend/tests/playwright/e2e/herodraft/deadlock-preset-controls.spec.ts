@@ -57,10 +57,6 @@ async function shot(field: Locator, testInfo: TestInfo, name: string) {
   await field.screenshot({ path: testInfo.outputPath(name) });
 }
 
-function selectionOf(body: { hero_draft_config: unknown }) {
-  return body.hero_draft_config;
-}
-
 test.describe('Deadlock hero-draft preset controls (@cicd)', () => {
   let scenario: ConfigurationScenario;
 
@@ -107,7 +103,7 @@ test.describe('Deadlock hero-draft preset controls (@cicd)', () => {
         context,
         defaultsPath,
       );
-      expect(selectionOf(saved)).toEqual(selection);
+      expect(saved.hero_draft_config).toEqual(selection);
     }
     await page.keyboard.press('Escape');
     await expect(settings).not.toBeVisible();
@@ -143,11 +139,9 @@ test.describe('Deadlock hero-draft preset controls (@cicd)', () => {
     await expect(
       presetItem(create).getByTestId('hero-draft-preset-select'),
     ).toContainText(LABEL_16);
-    await page
-      .getByTestId('event-tournament-name-input')
-      .fill(`Preset inheritance ${Date.now()}`);
-    await openTab(page, 'event-modal-tab-event');
     const name = `Preset inheritance ${Date.now()}`;
+    await page.getByTestId('event-tournament-name-input').fill(name);
+    await openTab(page, 'event-modal-tab-event');
     await page.getByTestId('event-name-input').fill(name);
     const tomorrow = new Date(Date.now() + 86_400_000);
     await page
@@ -170,7 +164,7 @@ test.describe('Deadlock hero-draft preset controls (@cicd)', () => {
       game_type: number;
     };
     expect(created.game_type).toBe(2);
-    expect(selectionOf(created)).toEqual(DEADLOCK_16);
+    expect(created.hero_draft_config).toEqual(DEADLOCK_16);
 
     await visitAndWaitForHydration(
       page,
