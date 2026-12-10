@@ -103,6 +103,9 @@ class UserAppRegistrationTests(SimpleTestCase):
                 "lobby_gamelobby",
                 "lobby_gamelobbyevent",
                 "opsnotices_opsnotice",
+                "notifications_orgnotificationpolicy",
+                "notifications_notificationpreference",
+                "notifications_messagedelivery",
                 "social_django_usersocialauth",
                 "social_django_nonce",
                 "social_django_association",
@@ -118,7 +121,7 @@ class UserAppRegistrationTests(SimpleTestCase):
         )
         self.assertEqual(
             str(app_list.pattern),
-            r"^(?P<app_label>auth|draft|app|tournament|events|discordbot|org|league|lobby|opsnotices|social_django|user)/$",
+            r"^(?P<app_label>auth|draft|app|tournament|events|discordbot|org|league|lobby|opsnotices|notifications|social_django|user)/$",
         )
 
     def test_celery_still_installs_user_once(self) -> None:

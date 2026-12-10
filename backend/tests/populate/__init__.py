@@ -59,6 +59,7 @@ from tests.populate.league_stats import (
 )
 from tests.populate.mmr_requests import populate_mmr_requests_data
 from tests.populate.mmr_sync import populate_mmr_sync_data
+from tests.populate.notifications import populate_notifications_data
 from tests.populate.org_api_connections import populate_org_api_connections_data
 from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
@@ -153,6 +154,8 @@ def populate_all(force: bool = False) -> None:
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),
+        # Auto-pk org and user, after every pk-sensitive step.
+        ("Notification Policy Data", populate_notifications_data),
     ]
 
     console = Console()
@@ -205,6 +208,7 @@ __all__ = [
     "populate_game_org_mmr_data",
     "populate_mmr_requests_data",
     "populate_mmr_sync_data",
+    "populate_notifications_data",
     "populate_org_api_connections_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
