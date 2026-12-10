@@ -4,6 +4,7 @@ import asyncio
 import sys
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 import discord
 from asgiref.sync import sync_to_async
@@ -19,6 +20,12 @@ from discordbot.internal_client.bot_actions import (
     reaction_signup,
     remove_legacy_rsvp,
     set_legacy_rsvp,
+)
+from discordbot.schemas import ReactionResponse
+from discordbot.signup_responses import (
+    ReactionRecipient,
+    reaction_reply,
+    respond_to_reaction_signup_user,
 )
 from discordbot.voice_feed import VoiceFeed
 from telemetry.logging import get_logger
@@ -131,6 +138,33 @@ class KettleBot(discord.Client):
     ) -> None:
         self.voice_feed.on_voice_state_update(member, before, after)
 
+    async def _send_reaction_feedback(
+        self, recipient: ReactionRecipient, result: ReactionResponse
+    ) -> None:
+        """Best-effort private reasons for a refused or pending reaction RSVP."""
+        try:
+            feedback = reaction_reply(result)
+            if feedback is None:
+                return
+            outcome, reply = feedback
+            if result.event_id is None or reply.embed is None:
+                return
+            await respond_to_reaction_signup_user(
+                recipient,
+                event_id=result.event_id,
+                result=outcome,
+                embed=reply.embed,
+                view=reply.view,
+            )
+        except Exception:
+            log.exception(
+                "reaction_signup_feedback_failed",
+                system="discord",
+                subsystem="bot",
+                discord_user_id=recipient.discord_user_id,
+                attempt_id=recipient.attempt_id,
+            )
+
     async def on_raw_reaction_add(
         self, payload: discord.RawReactionActionEvent
     ) -> None:
@@ -142,28 +176,29 @@ class KettleBot(discord.Client):
 
         # New events system: ✅ = signup, ❌ = cancel
         if emoji == "✅":
+            attempt_id = str(uuid4())
             result = await sync_to_async(reaction_signup, thread_sensitive=False)(
                 discord_message_id=str(payload.message_id),
                 discord_user_id=str(payload.user_id),
+                attempt_id=attempt_id,
             )
-            detail = result.get("detail") or ""
-            if result.get("success"):
+            if result.success or result.detail != "not_event_message":
                 log.info(
                     "reaction_signup",
                     system="discord",
                     subsystem="bot",
                     discord_user_id=str(payload.user_id),
-                    reason=detail,
+                    attempt_id=attempt_id,
+                    success=result.success,
+                    reason=result.detail,
                 )
-                return
-            elif detail != "not_event_message":
-                # Was an event message but signup failed (already signed up, event closed, etc.)
-                log.info(
-                    "reaction_signup_skipped",
-                    system="discord",
-                    subsystem="bot",
-                    discord_user_id=str(payload.user_id),
-                    reason=detail,
+                await self._send_reaction_feedback(
+                    ReactionRecipient(
+                        discord_user_id=str(payload.user_id),
+                        source_message_id=str(payload.message_id),
+                        attempt_id=attempt_id,
+                    ),
+                    result,
                 )
                 return
             # Fall through to old ScheduledEvent RSVP system

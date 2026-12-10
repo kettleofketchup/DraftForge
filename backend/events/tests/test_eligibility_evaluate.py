@@ -10,17 +10,19 @@ from events.constants import Commitment, SignupStatus
 from events.eligibility import (
     CHECKS,
     EvalContext,
-    FixKind,
     GatedMetric,
-    Reason,
-    ReasonCode,
-    Rule,
-    Severity,
     evaluate_signup,
     gated_metrics,
     has_registered_steam_id,
     is_skill_gated,
     unmet_codes,
+)
+from events.eligibility_contract.reasons import (
+    FixKind,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
 )
 from events.models import Event
 from events.schemas import DotaModalConfig, dota_require_screenshot
@@ -121,8 +123,12 @@ class PortedRuleTests(EvaluatorTestCase):
         self.assertEqual(reason.code, ReasonCode.STEAM_ID_MISSING)
         self.assertEqual(reason.rule, Rule.REQUIRE_STEAM_ID)
         assert reason.fix is not None
-        self.assertEqual(reason.fix.kind, FixKind.UPDATE_PROFILE)
-        self.assertEqual(reason.fix.url, PROFILE_URL)
+        self.assertEqual(reason.fix.kind, FixKind.LINK_STEAM)
+        self.assertEqual(
+            reason.fix.url, f"{settings.SITE_URL.rstrip('/')}/edit-profile"
+        )
+        self.assertEqual(reason.fix.label, "Add your Steam ID")
+        self.assertEqual(reason.fixes, (reason.fix,))
 
     def test_mmr_unverified(self) -> None:
         reason = self._only_reason(
@@ -221,7 +227,26 @@ class PortedRuleTests(EvaluatorTestCase):
                     "severity": "needs_approval",
                     "rule": "require-steam-id",
                     "message": result.reasons[0].message,
-                    "fix": {"kind": "update_profile", "url": PROFILE_URL},
+                    "fix": {
+                        "kind": "link_steam",
+                        "url": f"{settings.SITE_URL.rstrip('/')}/edit-profile",
+                        "label": "Add your Steam ID",
+                        "channel_id": None,
+                        "user_id": None,
+                        "discord_user_id": None,
+                        "available_at": None,
+                    },
+                    "fixes": [
+                        {
+                            "kind": "link_steam",
+                            "url": f"{settings.SITE_URL.rstrip('/')}/edit-profile",
+                            "label": "Add your Steam ID",
+                            "channel_id": None,
+                            "user_id": None,
+                            "discord_user_id": None,
+                            "available_at": None,
+                        }
+                    ],
                     "params": {},
                 }
             ],
@@ -450,5 +475,13 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
             for user in users.values():
                 seen.update(_legacy_unmet(ev, user))
         self.assertEqual(
-            seen, set(ReasonCode.values) - {ReasonCode.CONDUCT_BELOW_THRESHOLD}
+            seen,
+            set(ReasonCode.values)
+            - {
+                ReasonCode.CONDUCT_BELOW_THRESHOLD,
+                ReasonCode.EVENT_NOT_ACCEPTING_SIGNUPS,
+                ReasonCode.USER_SIGNUPS_DISABLED,
+                ReasonCode.ALREADY_SIGNED_UP,
+                ReasonCode.SIGNUP_DROPPED,
+            },
         )

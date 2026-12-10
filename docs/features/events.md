@@ -176,6 +176,8 @@ Players RSVP from the event page (web) or via the Discord signup post. The signu
 - **Main/Maybe switch** — switching between RSVP (Main) and tentative (Maybe) changes the same signup. Moving from Main to Maybe frees the seat for the next waitlisted signup
 - **Spot transfer** — when the event allows it, a member can give their place in line to another eligible member, or swap places with a member who already holds one. See [Spot transfer](#spot-transfer)
 
+Web and Discord signups share one admission decision. A refused signup lists every unmet rule with a next step, and the event's **ineligible signup handling** decides whether approval rules hold a signup for staff (default) or refuse it: see [Signup Admission and Refusals](events/signup-admission.md).
+
 Each signup keeps a place in line and its original sign-up, and the signup ledger records every change to it, with who made it and how: see [Signup Ledger & Line Position](events/signup-ledger.md).
 
 The **Signup Line** settings decide whether a returning or switching signup keeps its place in line. They sit on the event's approval tab, on the series' event tab and in the organization's New Event Defaults, and a series passes them on to its future events:
