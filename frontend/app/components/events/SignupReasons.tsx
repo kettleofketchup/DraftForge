@@ -1,0 +1,111 @@
+import { ExternalLink } from 'lucide-react';
+import { Link } from 'react-router';
+
+import { SecondaryButton } from '~/components/ui/buttons';
+
+import type { EligibilityReason, FixAction } from './schemas';
+
+const DEFAULT_LABELS: Record<string, string> = {
+  update_profile: 'Update your profile',
+  link_steam: 'Add your Steam ID',
+  open_ticket: 'Open help channel',
+  contact_host: 'Ask an event host',
+  view_event: 'Manage your RSVP',
+};
+
+const IN_APP_KINDS = new Set([
+  'update_profile',
+  'link_steam',
+  'contact_host',
+  'view_event',
+]);
+
+const DISCORD_CHANNEL =
+  /^https:\/\/discord\.com\/channels\/\d{17,20}\/\d{17,20}$/;
+
+/** Site fixes always open as an in-app path, whatever host the backend used. */
+function inAppPath(url: string): string | null {
+  if (url.startsWith('/') && !url.startsWith('//')) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+      return null;
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
+function label(fix: FixAction): string {
+  return fix.label || DEFAULT_LABELS[fix.kind] || 'Get help';
+}
+
+function FixAction({ code, fix }: { code: string; fix: FixAction }) {
+  const testId = `signup-reason-action-${code}-${fix.kind}`;
+  if (fix.kind === 'wait_until') {
+    if (!fix.available_at) return null;
+    const when = new Date(fix.available_at).toLocaleString();
+    return (
+      <p data-testid={testId} className="text-sm text-muted-foreground">
+        Signups open {when}.
+      </p>
+    );
+  }
+  if (!(fix.kind in DEFAULT_LABELS)) return null;
+  if (fix.kind === 'open_ticket' && fix.url && DISCORD_CHANNEL.test(fix.url)) {
+    return (
+      <SecondaryButton asChild size="sm" data-testid={testId}>
+        <a href={fix.url} target="_blank" rel="noopener noreferrer">
+          {label(fix)}
+          <ExternalLink className="size-3" />
+        </a>
+      </SecondaryButton>
+    );
+  }
+  const path =
+    IN_APP_KINDS.has(fix.kind) && fix.url ? inAppPath(fix.url) : null;
+  if (path) {
+    return (
+      <SecondaryButton asChild size="sm" data-testid={testId}>
+        <Link to={path}>{label(fix)}</Link>
+      </SecondaryButton>
+    );
+  }
+  return (
+    <p data-testid={testId} className="text-sm text-muted-foreground">
+      {label(fix)}
+    </p>
+  );
+}
+
+/** Each unmet requirement with the steps that resolve it. */
+export function SignupReasons({
+  reasons,
+}: {
+  reasons: readonly EligibilityReason[];
+}) {
+  return (
+    <ul className="flex flex-col gap-3" data-testid="signup-reasons">
+      {reasons.map((reason, index) => (
+        <li
+          key={`${reason.code}-${index}`}
+          data-testid={`signup-reason-${reason.code}`}
+          className="flex flex-col gap-2 rounded-md border border-border bg-base-200/40 p-3"
+        >
+          <p className="text-sm text-foreground">{reason.message}</p>
+          {reason.fixes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {reason.fixes.map((fix, fixIndex) => (
+                <FixAction
+                  key={`${fix.kind}-${fixIndex}`}
+                  code={reason.code}
+                  fix={fix}
+                />
+              ))}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

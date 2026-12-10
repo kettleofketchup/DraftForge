@@ -15,8 +15,14 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.eligibility import EligibilityResult, Reason, ReasonCode, Rule, Severity
 from events.eligibility.checks.requirements import MESSAGES
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
+)
 from events.exceptions import SpotTransferRefused
 from events.models import (
     Event,
@@ -68,9 +74,10 @@ GENERIC = {
     "rule": "eligibility",
     "message": "Not eligible for this event",
     "fix": None,
+    "fixes": [],
     "params": {},
 }
-E2_KEYS = {"code", "severity", "rule", "message", "fix", "params"}
+E2_KEYS = {"code", "severity", "rule", "message", "fix", "fixes", "params"}
 STEAM_REASON = Reason(
     code=ReasonCode.STEAM_ID_MISSING,
     severity=Severity.NEEDS_APPROVAL,
@@ -460,7 +467,7 @@ class MemberTransferEligibilityTests(_TransferFixtures):
         steam = next(r for r in exc.reasons if r["code"] == ReasonCode.STEAM_ID_MISSING)
         self.assertEqual(steam["severity"], Severity.NEEDS_APPROVAL)
         self.assertEqual(steam["message"], MESSAGES[ReasonCode.STEAM_ID_MISSING])
-        self.assertEqual(steam["fix"]["kind"], "update_profile")
+        self.assertEqual(steam["fix"]["kind"], "link_steam")
 
     def test_non_member_refused(self) -> None:
         event = self.transfer_event()

@@ -65,7 +65,8 @@ def _load_org_user(event: Event, user: CustomUser) -> OrgUser | None:
     if event.organization_id is None or user.pk is None:
         return None
     return (
-        OrgUser.objects.active()
+        OrgUser.objects.nocache()
+        .active()
         .select_related("dota_profile", "deadlock_profile")
         .filter(user=user, organization_id=event.organization_id)
         .first()

@@ -45,6 +45,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useQueryClient } from '@tanstack/react-query';
+import { SignupAdmissionError } from '~/components/api/eventsAPI';
 import { EventStateBadge } from '~/components/events';
 import { EditEventModal } from '~/components/events/EditEventModal';
 import { EventAdminActions } from '~/components/events/EventAdminActions';
@@ -54,6 +55,7 @@ import { EventSignupModal } from '~/components/events/EventSignupModal';
 import { evaluateSignupGap } from '~/components/events/EventSignupModal/evaluateSignupGap';
 import { EventStaffSection } from '~/components/events/EventStaffCard';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
 import { SignupHistorySection } from '~/components/events/SignupHistorySection';
 import {
   historySubjectFor,
@@ -69,6 +71,7 @@ import {
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
+  EligibilityReason,
   EventSignupType,
   HistorySubject,
 } from '~/components/events/schemas';
@@ -203,6 +206,11 @@ export default function EventPage() {
     enabled: orgMemberAccessSettled && !!canViewOrgMembers,
   });
   const signupMutation = useSignupMutation(id ?? 0);
+  const [signupFeedback, setSignupFeedback] = useState<{
+    eventId: number;
+    mode: 'refused' | 'pending';
+    reasons: EligibilityReason[];
+  } | null>(null);
   const actions = useEventActionMutation(id ?? 0);
   const signupActions = useSignupActionMutations(id ?? 0);
 
@@ -229,13 +237,27 @@ export default function EventPage() {
       const errorMsg =
         intent === 'rsvp' ? 'Failed to sign up' : 'Failed to mark tentative';
       if (gap === 'complete') {
+        const eventId = event.id;
         try {
           const created = await signupMutation.mutateAsync({
             intent,
             profile: {},
           });
-          toast.success(signupSuccessMessage(intent, created?.status));
+          const held = created?.eligibility_reasons ?? [];
+          if (created?.status === 'pending_approval' && held.length > 0) {
+            setSignupFeedback({ eventId, mode: 'pending', reasons: held });
+          } else {
+            toast.success(signupSuccessMessage(intent, created?.status));
+          }
         } catch (err) {
+          if (err instanceof SignupAdmissionError) {
+            setSignupFeedback({
+              eventId,
+              mode: 'refused',
+              reasons: err.reasons,
+            });
+            return;
+          }
           const refreshed = await profileQuery.refetch();
           const newGap = event
             ? evaluateSignupGap(event, refreshed.data, steamGate)
@@ -847,6 +869,14 @@ export default function EventPage() {
         }}
       />
 
+      <SignupFeedbackDialog
+        open={signupFeedback !== null && signupFeedback.eventId === event?.id}
+        mode={signupFeedback?.mode ?? 'refused'}
+        reasons={signupFeedback?.reasons ?? []}
+        onOpenChange={(next) => {
+          if (!next) setSignupFeedback(null);
+        }}
+      />
       {event && (
         <EventSignupModal
           event={event}

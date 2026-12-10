@@ -18,21 +18,20 @@ from discordbot.schemas import (
     MessageLogSchema,
     SyncDiscordStateSchema,
 )
+from events.models import Event
 from events.schemas import (
     EventTaskSchema,
     RepeaterSubscriberSchema,
     ScheduledEventDueSchema,
 )
+from events.serializers import EventSerializer
 from org.models import Organization
 
 
 class EventTaskSchemaDriftTest(TestCase):
     """Verify EventSerializer output validates against EventTaskSchema schema."""
 
-    def test_serializer_output_matches_schema(self):
-        from events.models import Event
-        from events.serializers import EventSerializer
-
+    def test_serializer_output_matches_schema(self) -> None:
         org = Organization.objects.create(
             name="Schema Test Org", discord_server_id="123456"
         )
@@ -57,7 +56,54 @@ class EventTaskSchemaDriftTest(TestCase):
         self.assertEqual(parsed.organization_discord_server_id, "123456")
         self.assertTrue(parsed.discord_announcement)
 
-    def test_missing_required_field_raises(self):
+    def test_admission_settings_survive_json_round_trip(self) -> None:
+        org = Organization.objects.create(name="Admission schema org")
+        event = Event.objects.create(
+            organization=org, name="Admission schema event", scheduled_at=timezone.now()
+        )
+        defaults = {
+            "ineligible_signup_handling": "pending_approval",
+            "refusal_fix_channel_id": "",
+            "refusal_fix_label": "Ask an event host",
+            "refusal_fix_host_fallback": True,
+        }
+        configured = {
+            "ineligible_signup_handling": "refuse",
+            "refusal_fix_channel_id": "123456789012345678",
+            "refusal_fix_label": "Ask for help",
+            "refusal_fix_host_fallback": False,
+        }
+        for expected in (defaults, configured):
+            for field, value in expected.items():
+                setattr(event, field, value)
+            event.save()
+            dumped = EventTaskSchema.model_validate(
+                EventSerializer(event).data
+            ).model_dump(mode="json")
+            self.assertEqual({key: dumped.get(key) for key in expected}, expected)
+        legacy = EventTaskSchema.model_validate(
+            {
+                "id": 1,
+                "name": "Legacy",
+                "state": "upcoming",
+                "scheduled_at": timezone.now(),
+            }
+        ).model_dump(mode="json")
+        self.assertEqual({key: legacy.get(key) for key in defaults}, defaults)
+
+    def test_unknown_admission_policy_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            EventTaskSchema.model_validate(
+                {
+                    "id": 1,
+                    "name": "Invalid",
+                    "state": "upcoming",
+                    "scheduled_at": timezone.now(),
+                    "ineligible_signup_handling": "unknown",
+                }
+            )
+
+    def test_missing_required_field_raises(self) -> None:
         """EventTaskSchema requires id and name at minimum."""
         with self.assertRaises(ValidationError):
             EventTaskSchema(state="upcoming", scheduled_at=timezone.now())
