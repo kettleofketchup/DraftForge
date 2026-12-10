@@ -44,17 +44,21 @@ function useViewerPk(): number | null {
 export function useChannelAccess(
   scope: TeamChannelScope,
   eventFlag?: boolean,
-): { allowed: boolean } {
+): { allowed: boolean; pending: boolean } {
   const viewerPk = useViewerPk();
   const tournament = scope.kind === 'tournament' && eventFlag === undefined;
-  const { data } = useQuery({
+  const enabled = tournament && !!scope.id && viewerPk != null;
+  const { data, isPending } = useQuery({
     queryKey: teamChannelKeys.access(scope, viewerPk ?? 0),
     queryFn: () => getTournamentChannelAccess(scope.id),
-    enabled: tournament && !!scope.id && viewerPk != null,
+    enabled,
   });
-  if (viewerPk == null) return { allowed: false };
-  if (!tournament) return { allowed: eventFlag === true };
-  return { allowed: data?.can_manage_discord_channels === true };
+  if (viewerPk == null) return { allowed: false, pending: false };
+  if (!tournament) return { allowed: eventFlag === true, pending: false };
+  return {
+    allowed: data?.can_manage_discord_channels === true,
+    pending: enabled && isPending,
+  };
 }
 
 export function useTeamChannels(
