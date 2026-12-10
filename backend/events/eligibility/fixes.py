@@ -69,8 +69,8 @@ _DISCORD_INVITE = re.compile(
 
 
 def _join(event: Event) -> FixAction | None:
-    """Discord-server membership joins by invite; org membership is shown on
-    the org page. A missing role has no self-serve fix: ask for help."""
+    """Discord-server membership joins by the org's invite link when it is one;
+    otherwise link the org page. A missing role has no self-serve fix."""
     org = event.organization
     mode = event.membership_requirement
     if org is None or mode == "discord_role":
