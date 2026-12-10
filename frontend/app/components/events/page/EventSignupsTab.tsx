@@ -17,6 +17,7 @@ import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { EventStateBadge } from '~/components/events';
 import { MmrApprovalModal } from '~/components/events/MmrApprovalModal';
 import { OverrideWarningDialog } from '~/components/events/OverrideWarningDialog';
+import { SignupFriendIdBadge } from '~/components/events/SignupFriendIdBadge';
 import {
   historySubjectFor,
   SignupHistoryButton,
@@ -506,6 +507,7 @@ export function EventSignupsTab({
                 eventTimezone={eventTimezone}
               />
               <ConductBadge member={conductMemberFor?.(signup.user)} />
+              {isAdmin && <SignupFriendIdBadge signup={signup} />}
               {holdReason && (
                 <span
                   className="text-xs text-muted-foreground"
