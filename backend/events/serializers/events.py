@@ -17,6 +17,7 @@ from draft.services.configuration.resolution import (
     validate_owner_configuration,
 )
 from events.constants import EventState
+from events.membership_settings import validate_membership_settings
 from events.models import (
     Event,
     EventRepeater,
@@ -370,6 +371,8 @@ class EventRepeaterSerializer(
             "refusal_fix_channel_id",
             "refusal_fix_label",
             "refusal_fix_host_fallback",
+            "membership_requirement",
+            "membership_discord_role_ids",
             "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
@@ -456,6 +459,7 @@ class EventRepeaterSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_membership_settings(data, self.instance)
         # Fixed: the series stores the password. Random: it stores none,
         # each event generates its own.
         mode = data.get(
@@ -647,6 +651,8 @@ class EventSerializer(
             "refusal_fix_channel_id",
             "refusal_fix_label",
             "refusal_fix_host_fallback",
+            "membership_requirement",
+            "membership_discord_role_ids",
             "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
@@ -801,6 +807,7 @@ class EventSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_membership_settings(data, self.instance)
 
         # Single events have no subscriber list — discord_signup_reminder DMs
         # subscribed users, which is a series-level concept on EventRepeater.
@@ -1013,6 +1020,8 @@ class OrgEventDefaultsSerializer(
             "refusal_fix_channel_id",
             "refusal_fix_label",
             "refusal_fix_host_fallback",
+            "membership_requirement",
+            "membership_discord_role_ids",
             "allow_spot_transfer",
             # DiscordEventConfigMixin
             "discord_create_event",
@@ -1066,6 +1075,7 @@ class OrgEventDefaultsSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_membership_settings(data, self.instance)
         return data
 
 
@@ -1183,6 +1193,7 @@ class OneOffEventCreateSerializer(
             )
         self.check_lobby_steam_league(data, repeater)
         validate_ready_check_settings(data, repeater, is_create=False)
+        validate_membership_settings(data, repeater)
         # The effective mode decides: fixed needs a password (typed here or
         # the series' fixed one); random generates one, so any typed
         # password is dropped.

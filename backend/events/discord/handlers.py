@@ -25,6 +25,7 @@ from app.cache_utils import invalidate_obj
 from app.models import CustomUser
 from events.constants import Commitment
 from events.discord._shared import (
+    _discord_user,
     _early_refusal,
     _final_signup,
     _get_org_user,
@@ -37,6 +38,7 @@ from events.discord._shared import (
 from events.discord.providers.dota import DotaHandler
 from events.discord.providers.registry import SIGNUP_HANDLERS, get_signup_handler
 from events.eligibility import precheck_friend_id
+from events.eligibility.membership import requires_membership
 from events.models import RepeaterSubscription
 from events.schemas import STALE_MODAL_MESSAGE
 from events.signups.ledger import SignupActor
@@ -70,6 +72,9 @@ def handle_signup_button(
     event_id: int,
     discord_user_id: str,
     discord_username: str | None = None,
+    *,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any]:
     """Handle Sign Up button click. Returns action dict."""
     log.info(
@@ -83,12 +88,19 @@ def handle_signup_button(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
+    refusal = _early_refusal(
+        event,
+        discord_user_id,
+        intent=Commitment.MAIN,
+        member_role_ids=member_role_ids,
+        guild_id=guild_id,
+    )
     if refusal is not None:
         return refusal
 
+    # Membership (if any) passed above, so creating is safe.
     org_user, user = _get_org_user(
-        event, discord_user_id, discord_username=discord_username
+        event, discord_user_id, discord_username=discord_username, create=True
     )
     if org_user is not None:
         bind_contextvars(org_user_id=org_user.pk)
@@ -154,6 +166,8 @@ def handle_signup_modal_submit(
     *,
     values: dict,
     game_type: int | None = None,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any]:
     """Handle modal form submission. Delegates to the per-game handler.
 
@@ -179,11 +193,17 @@ def handle_signup_modal_submit(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
+    refusal = _early_refusal(
+        event,
+        discord_user_id,
+        intent=Commitment.MAIN,
+        member_role_ids=member_role_ids,
+        guild_id=guild_id,
+    )
     if refusal is not None:
         return refusal
 
-    org_user, user = _get_org_user(event, discord_user_id)
+    org_user, user = _get_org_user(event, discord_user_id, create=True)
     if org_user is not None:
         bind_contextvars(org_user_id=org_user.pk)
     if user is not None:
@@ -377,15 +397,23 @@ def handle_decline_button(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    org_user, user = _get_org_user(
-        event, discord_user_id, discord_username=discord_username
-    )
-    if org_user is not None:
-        bind_contextvars(org_user_id=org_user.pk)
-    if user is not None:
-        bind_contextvars(user_id=user.pk)
-    if not user:
-        return {"action": "error", "message": "Could not create your account."}
+    if requires_membership(event):
+        # Joining the organization on decline would make the decliner a member.
+        user = _discord_user(discord_user_id, discord_username, create=False)
+        if user is None:
+            return {
+                "action": "already_declined",
+                "message": "You aren't signed up for this event.",
+            }
+    else:
+        org_user, user = _get_org_user(
+            event, discord_user_id, discord_username=discord_username
+        )
+        if org_user is not None:
+            bind_contextvars(org_user_id=org_user.pk)
+        if user is None:
+            return {"action": "error", "message": "Could not create your account."}
+    bind_contextvars(user_id=user.pk)
 
     try:
         decline_signup(event, user, actor=SignupActor.discord(user))
@@ -402,6 +430,9 @@ def handle_tentative_button(
     event_id: int,
     discord_user_id: str,
     discord_username: str | None = None,
+    *,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any]:
     """Handle Tentative button click. Routes through create_tentative_signup.
 
@@ -417,12 +448,18 @@ def handle_tentative_button(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAYBE)
+    refusal = _early_refusal(
+        event,
+        discord_user_id,
+        intent=Commitment.MAYBE,
+        member_role_ids=member_role_ids,
+        guild_id=guild_id,
+    )
     if refusal is not None:
         return refusal
 
     org_user, user = _get_org_user(
-        event, discord_user_id, discord_username=discord_username
+        event, discord_user_id, discord_username=discord_username, create=True
     )
     if org_user is not None:
         bind_contextvars(org_user_id=org_user.pk)

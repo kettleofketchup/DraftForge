@@ -13,7 +13,7 @@ creation leaves), so a top-level import here re-introduces the package cycle.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
@@ -23,19 +23,19 @@ from app.models import CustomUser
 from discordbot.models import DiscordEventLog
 from events.constants import Commitment, SignupMeans, SignupStatus
 from events.eligibility import unmet_labels
-from events.eligibility.fixes import resolve_result
+from events.eligibility.membership import membership_facts, requires_membership
 from events.eligibility_contract.reasons import EligibilityResult
 from events.eligibility_contract.schemas import EventPresentation
 from events.models import Event, EventSignup
-from events.signups.gates import event_gate_reasons, log_signup_refused
+from events.signups.gates import log_signup_refused
 from events.signups.ledger import SignupActor, current_interaction_id
 from org.membership import resolve_or_create_org_user
+from org.models import OrgUser
 from telemetry.logging import get_logger
 from user.models import PositionsModel
 
 if TYPE_CHECKING:
     from events.signups.admission import SignupRefused
-    from org.models import OrgUser
 
 log = get_logger(__name__)
 
@@ -127,19 +127,30 @@ def _early_refusal(
     *,
     intent: Commitment,
     means: SignupMeans = SignupMeans.DISCORD_BUTTON,
+    member_role_ids: Collection[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any] | None:
-    """Event-level refusal knowable before resolving or creating an account."""
-    reasons = event_gate_reasons(event)
-    if not reasons:
+    """Event gates and membership: refusals knowable before resolving or
+    creating an account. ``member_role_ids``/``guild_id`` come from the
+    interaction."""
+    # local: cycle: events.signups.admission -> creation -> events.discord
+    from events.signups.admission import decide_before_account
+
+    user = CustomUser.objects.nocache().filter(discordId=str(discord_user_id)).first()
+    facts = (
+        membership_facts(event, user, role_ids=member_role_ids, guild_id=guild_id)
+        if requires_membership(event)
+        else None
+    )
+    decision = decide_before_account(event, facts)
+    if decision.admissible:
         return None
-    result = resolve_result(EligibilityResult(reasons), event)
+    result = decision.result
     log_signup_refused(
         event,
         result,
         intent=intent,
-        user_id=CustomUser.objects.filter(discordId=str(discord_user_id))
-        .values_list("pk", flat=True)
-        .first(),
+        user_id=user.pk if user else None,
         means=means,
         correlation_id=current_interaction_id(),
     )
@@ -184,23 +195,21 @@ def _load_event(
         return None
 
 
-def _get_org_user(
-    event: Event,
-    discord_user_id: str,
-    discord_username: str | None = None,
-) -> tuple[OrgUser | None, CustomUser | None]:
-    """Look up or create OrgUser for the event's org + Discord user.
+def _discord_user(
+    discord_user_id: str, discord_username: str | None, *, create: bool
+) -> CustomUser | None:
+    """The account linked to this Discord ID; with ``create`` also claim an
+    unclaimed same-name account or create a phantom one.
 
-    If no CustomUser exists with this Discord ID, a "phantom" placeholder is
-    auto-created using the Discord username. A button click only carries a
-    Discord ID — it can't run the OAuth pipeline — so the phantom holds the
-    signup until the person logs in, at which point the social-auth pipeline
-    reclaims this exact row by discordId (see user/pipelines.py). The phantom is
-    a normal, immediately-loginable account — no restrictions.
-
-    Returns (org_user, user) or (None, None).
+    A button click only carries a Discord ID — it can't run the OAuth
+    pipeline — so the phantom holds the signup until the person logs in, at
+    which point the social-auth pipeline reclaims this exact row by discordId
+    (see user/pipelines.py). The phantom is a normal, immediately-loginable
+    account — no restrictions.
     """
     discord_id_str = str(discord_user_id)
+    if not create:
+        return CustomUser.objects.nocache().filter(discordId=discord_id_str).first()
 
     # 1) Primary: an account already linked to this Discord ID.
     user = CustomUser.objects.filter(discordId=discord_id_str).first()
@@ -252,9 +261,39 @@ def _get_org_user(
                     nickname=discord_username or f"discord_{discord_id_str}",
                     positions=fallback_positions,
                 )
+    return user
 
-    org_user = resolve_or_create_org_user(user, event.organization)
-    return org_user, user
+
+def _get_org_user(
+    event: Event,
+    discord_user_id: str,
+    discord_username: str | None = None,
+    *,
+    create: bool | None = None,
+) -> tuple[OrgUser | None, CustomUser | None]:
+    """The event org's OrgUser and account for a Discord user.
+
+    ``create=None`` lets the event decide: open events create the account
+    and membership as needed; members-only events only look up, so call
+    with ``create=True`` only after membership has been checked.
+
+    Returns (org_user, user); either may be None when not creating.
+    """
+    if create is None:
+        create = not requires_membership(event)
+    user = _discord_user(discord_user_id, discord_username, create=create)
+    if user is None:
+        return None, None
+    if not create:
+        org_user = (
+            OrgUser.objects.nocache()
+            .filter(user=user, organization=event.organization)
+            .first()
+        )
+        if org_user is not None:
+            org_user.user = user
+        return org_user, user
+    return resolve_or_create_org_user(user, event.organization), user
 
 
 def _existing_active_signup(event: Event, user: CustomUser) -> EventSignup | None:

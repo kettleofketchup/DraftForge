@@ -1,1 +1,1 @@
-0051_signup_admission_settings
+0052_membership_requirement

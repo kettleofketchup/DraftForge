@@ -20,6 +20,8 @@ from events.constants import (
 )
 from events.discord import notify_mark_interested, notify_signup_changed
 from events.eligibility import evaluate_signup
+from events.eligibility.context import MembershipFacts
+from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import EligibilityResult, ReasonCode, Severity
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup, ReadyCheck
@@ -282,11 +284,19 @@ def _is_org_member(event: Event, user: CustomUser) -> bool:
 
 
 def _member_recipient_eligibility(
-    event: Event, giver: EventSignup, recipient_user: CustomUser, actor: SignupActor
+    event: Event,
+    giver: EventSignup,
+    recipient_user: CustomUser,
+    actor: SignupActor,
+    membership: MembershipFacts | None,
 ) -> EligibilityResult:
     is_member = _is_org_member(event, recipient_user)
     result = evaluate_signup(
-        event, recipient_user, intent=giver.commitment, actor=actor.user
+        event,
+        recipient_user,
+        intent=giver.commitment,
+        actor=actor.user,
+        membership=membership,
     )
     if not is_member or not result.clean:
         raise _refuse_transfer(
@@ -508,9 +518,14 @@ def transfer_spot(
     actor: SignupActor,
     reason: str = "",
     acknowledged: Collection[str] = (),
+    recipient_membership: MembershipFacts | None = None,
 ) -> SpotTransferResult:
     """Hand the giver's exact place in line to another member, or swap
     places when the recipient already holds one. Nobody else moves."""
+    if recipient_membership is None:
+        recipient_membership = membership_facts(
+            giver.event, recipient_user, network=False
+        )
     locked = lock_event(giver.event)
     found, held = _lock_transfer_rows(locked, giver, recipient_user)
     if found is None:
@@ -570,7 +585,9 @@ def transfer_spot(
         )
         status = giver.status
     else:
-        result = _member_recipient_eligibility(locked, giver, recipient_user, actor)
+        result = _member_recipient_eligibility(
+            locked, giver, recipient_user, actor, recipient_membership
+        )
         status = _member_status_cap(giver.status, _decide_signup_status(locked, result))
         if swap and _seat_status_above(target.status, status):
             status = target.status

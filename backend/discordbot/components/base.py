@@ -40,6 +40,7 @@ from discordbot.internal_client.signup_actions import (
     tentative_button,
 )
 from discordbot.log_context import discord_log_context
+from discordbot.member_hint import member_hint
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
 from discordbot.signup_responses import (
     respond_to_refusal,
@@ -224,6 +225,7 @@ class SignupButton(ui.Button):
                 event_id=self.event_id,
                 discord_user_id=str(interaction.user.id),
                 discord_username=interaction.user.name,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result["action"])
 
@@ -303,6 +305,7 @@ class TentativeButton(ui.Button):
                 event_id=self.event_id,
                 discord_user_id=str(interaction.user.id),
                 discord_username=interaction.user.name,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result["action"])
 

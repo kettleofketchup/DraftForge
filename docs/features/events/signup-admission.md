@@ -12,6 +12,8 @@ Admission locks the event, re-reads it and the member, and collects reasons:
   or self-serve signups are off (`user_signups_disabled`).
 - **Existing signup:** the member already holds this kind of signup
   (`already_signed_up`), or staff dropped them (`signup_dropped`).
+- **Membership:** whether the event is open to members only (see
+  [Members-only signups](#members-only-signups)).
 - **Eligibility rules:** the event's requirements (MMR, verified MMR, Steam ID,
   complete profile, conduct and the rest).
 
@@ -47,6 +49,9 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
 | `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |
+| `account_unknown` | `log_in`: the event page, to log in with Discord; then `join_org` as for `not_a_member` |
+| `not_a_member` | `join_org`: the Discord invite (server mode, when the organization's Discord link is an invite) or the organization page; none in role mode |
+| `membership_unverified` | `sign_up_in_discord`: the event's signup post, else the organization's Discord server |
 
 After that come the event's contact options:
 
@@ -91,6 +96,56 @@ Content-Type: application/json
 ```
 
 Each endpoint keeps its existing permissions.
+
+## Members-only signups
+
+`membership_requirement` decides who may sign themselves up. Staff adding a member
+ignores it.
+
+| Value | Who may sign up |
+|---|---|
+| `none` (default) | Anyone. A Discord click from an unknown account creates the account and the organization membership, as before. |
+| `org_member` | People who were members of the organization before this attempt. |
+| `discord_guild` | Members of the organization's Discord server. |
+| `discord_role` | Holders of any role in `membership_discord_role_ids` (at least one role, up to 25). |
+
+The setting lives on events, series and organization defaults, with the other
+admission settings, and is edited under **Who can sign up** in the event, series and
+defaults forms. A series copies it to its events. The Discord modes can only be
+saved once the organization has a Discord server set.
+
+Membership refusals always block (`ineligible_signup_handling` does not soften them):
+
+- `not_a_member`: the person is not a member.
+- `account_unknown`: a Discord user with no DraftForge account. Members-only events
+  never create one; signing in on the site creates it.
+- `membership_unverified`: Discord could not be asked (the bot is unreachable, the
+  account has no linked Discord, or the organization has no Discord server). The fix
+  is to sign up from Discord, where the click carries the member's roles.
+
+A refused attempt writes nothing: no account, no organization membership, no signup.
+A member admitted by a Discord mode gets an organization membership on their first
+Discord step, so their profile can be collected across steps; a later rule can still
+refuse that attempt. A Decline click on a members-only event never creates an account or an organization
+membership.
+
+!!! note "Defining membership"
+    An organization membership comes from staff adding the person, or from any signup
+    to one of the organization's open (`none`) events. With `org_member`, a member of
+    an open event is a member for members-only ones too.
+
+### How membership is checked
+
+- **Discord:** buttons, the signup modal and ✅ reactions send the member's roles in
+  that server. The backend trusts them only when they come from the organization's
+  server.
+- **Web, or a Discord step without roles:** one Discord lookup of that member, cached
+  for 5 minutes (30 seconds when they are not in the server, so joining and retrying
+  works), with a 1.5 second timeout. When it fails, the cached server member
+  list is used; when that has no answer, the signup is refused as
+  `membership_unverified`.
+- The event page's preview and every check inside a database transaction read only
+  cached answers, never Discord.
 
 ## What members see
 
@@ -146,8 +201,8 @@ intent and IDs, not messages or profile data.
 
 ## Rollout
 
-1. Apply migration `events.0051`. It only adds columns with defaults, so existing
-   events keep today's behavior.
+1. Apply migrations `events.0051` and `events.0052`. They only add columns with
+   defaults, so existing events keep today's behavior.
 2. Deploy the backend, its internal API schemas and the Discord bot together: the bot
    and backend share the refusal and reaction response contracts.
 3. Older clients still parse the responses but show less: a refusal without the
@@ -167,6 +222,10 @@ To roll back, deploy the previous release and leave the columns in place.
   never re-evaluated for display.
 - `events/signups/creation.py`: the MAIN and Maybe write leaves.
 - `events/eligibility/fixes.py`: fix routing.
+- `events/eligibility/checks/membership.py` (reasons) and
+  `events/eligibility/membership.py` (facts, gathered before any write);
+  `discordbot/services/discord_members.py:get_member_role_ids` (lookup) and
+  `discordbot/member_hint.py` (roles sent by the bot).
 - `events/eligibility_contract/`: model-free reasons and wire schemas, shared by the
   backend, the bot and Celery. The frontend's Zod comes from it:
   `just py::gen-signup-eligibility`.

@@ -30,6 +30,7 @@ import {
   SeriesScheduleFields,
   TimezoneField,
 } from './form';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
@@ -41,6 +42,7 @@ import {
   Frequency,
   READY_CHECK_CONFIG_DEFAULTS,
   readyCheckConfigSchema,
+  refineMembership,
   refineReadyCheck,
   SIGNUP_OPEN_DEFAULTS,
   signupOpenSchema,
@@ -94,11 +96,13 @@ export function EditRepeaterModal({
   const { data: savedPassword } = useRepeaterLobbyPassword(repeater?.id, open);
   const schema = useMemo(
     () =>
-      editRepeaterSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(repeater),
-        }),
-      ),
+      editRepeaterSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(repeater),
+          }),
+        ),
     [repeater],
   );
 
@@ -253,6 +257,10 @@ export function EditRepeaterModal({
                 helpText={`${SERIES_POLICY_CHANGE_HELP} ${SERIES_IMMEDIATE_HELP}`}
               />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={repeater?.organization ?? 0}
+              />
               <SignupLineConfigSection control={form.control} />
             </>
           ),

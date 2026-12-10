@@ -25,6 +25,7 @@ from discordbot.custom_ids import (
 )
 from discordbot.internal_client.signup_actions import signup_modal_submit
 from discordbot.log_context import discord_log_context
+from discordbot.member_hint import member_hint
 from discordbot.signup_responses import respond_to_refusal, respond_to_signed_up
 from telemetry.logging import get_logger
 
@@ -109,6 +110,7 @@ class DeadlockSignupModal(ui.Modal):
                 discord_user_id=str(interaction.user.id),
                 game_type=GameType.DEADLOCK,
                 values=values,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result["action"])
 

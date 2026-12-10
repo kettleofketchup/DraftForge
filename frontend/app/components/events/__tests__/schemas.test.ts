@@ -15,6 +15,7 @@ import {
   localToUTC,
   READY_CHECK_CONFIG_DEFAULTS,
   refineEventEnd,
+  refineMembership,
   SIGNUP_LINE_DEFAULTS,
   SIGNUP_OPEN_DEFAULTS,
   signupLineSchema,
@@ -88,6 +89,84 @@ describe('signup admission configuration', () => {
         ineligible_signup_handling: 'unknown',
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('membership configuration', () => {
+  const ROLE = '111111111111111111';
+
+  it('defaults to anyone with no roles', () => {
+    expect(DISCORD_CONFIG_DEFAULTS).toMatchObject({
+      membership_requirement: 'none',
+      membership_discord_role_ids: [],
+    });
+  });
+
+  it('accepts each mode and snowflake roles', () => {
+    for (const mode of [
+      'none',
+      'org_member',
+      'discord_guild',
+      'discord_role',
+    ]) {
+      expect(
+        discordConfigSchema.safeParse({
+          ...baseDiscordConfig,
+          membership_requirement: mode,
+          membership_discord_role_ids: [ROLE],
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it('rejects unknown modes and malformed roles', () => {
+    for (const bad of [
+      { membership_requirement: 'friends' },
+      { membership_discord_role_ids: ['abc'] },
+      { membership_discord_role_ids: Array(26).fill(ROLE) },
+    ]) {
+      expect(
+        discordConfigSchema.safeParse({ ...baseDiscordConfig, ...bad }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('parses responses that predate the fields', () => {
+    const { success } = eventResponseSchema
+      .pick({ membership_requirement: true, membership_discord_role_ids: true })
+      .safeParse({});
+    expect(success).toBe(true);
+  });
+
+  it('role mode needs at least one role', () => {
+    const schema = z
+      .object({
+        membership_requirement: z.string(),
+        membership_discord_role_ids: z.array(z.string()),
+      })
+      .superRefine((values, ctx) =>
+        refineMembership(values as Parameters<typeof refineMembership>[0], ctx),
+      );
+    const refused = schema.safeParse({
+      membership_requirement: 'discord_role',
+      membership_discord_role_ids: [],
+    });
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0].path).toEqual([
+      'membership_discord_role_ids',
+    ]);
+    expect(
+      schema.safeParse({
+        membership_requirement: 'discord_role',
+        membership_discord_role_ids: [ROLE],
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        membership_requirement: 'org_member',
+        membership_discord_role_ids: [],
+      }).success,
+    ).toBe(true);
   });
 });
 
@@ -346,6 +425,8 @@ const DISCORD_KEYS = [
   'refusal_fix_channel_id',
   'refusal_fix_label',
   'refusal_fix_host_fallback',
+  'membership_requirement',
+  'membership_discord_role_ids',
   'allow_spot_transfer',
 ];
 const SIGNUP_OPEN_KEYS = ['signup_open_mode', 'signups_open_hours_before'];

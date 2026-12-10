@@ -112,6 +112,10 @@ class SignupButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    # The member's roles in the interaction's guild (minus @everyone); None
+    # outside a guild or from an older bot. Read by members-only events.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -123,6 +127,9 @@ class SignupModalSubmitRequest(BaseModel):
     # is rejected once the event belongs to a game with its own handler.
     game_type: int | None = None
     values: dict
+    # See SignupButtonRequest.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -172,6 +179,10 @@ class TentativeButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    # The member's roles in the interaction's guild (minus @everyone); None
+    # outside a guild or from an older bot. Read by members-only events.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -211,6 +222,10 @@ class ReactionSignupRequest(BaseModel):
     discord_message_id: str
     discord_user_id: str
     attempt_id: UUID
+    # The member's roles in the interaction's guild (minus @everyone); None
+    # outside a guild or from an older bot. Read by members-only events.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 

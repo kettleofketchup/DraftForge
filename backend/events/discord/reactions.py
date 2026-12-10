@@ -11,8 +11,13 @@ from typing import Any
 from app.models import CustomUser
 from discordbot.models import DiscordEventMsgSignup, DiscordMessageLog
 from discordbot.schemas import ReactionResponse
-from events.constants import SignupMeans, SignupStatus
-from events.discord._shared import event_presentation, refusal_response
+from events.constants import Commitment, SignupMeans, SignupStatus
+from events.discord._shared import (
+    _early_refusal,
+    event_presentation,
+    refusal_response,
+)
+from events.eligibility.membership import requires_membership
 from events.models import Event, EventSignup
 from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
@@ -27,7 +32,12 @@ def _refused(payload: dict[str, Any]) -> ReactionResponse:
 
 
 def handle_reaction_signup(
-    discord_message_id: int | str, discord_user_id: int | str, *, attempt_id: str
+    discord_message_id: int | str,
+    discord_user_id: int | str,
+    *,
+    attempt_id: str,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> ReactionResponse:
     """Process a reaction on an event announcement -> create EventSignup.
 
@@ -62,6 +72,18 @@ def handle_reaction_signup(
             event = Event.objects.get(pk=log_entry.source_id)
         except Event.DoesNotExist:
             return ReactionResponse(detail="event_not_found")
+
+    if requires_membership(event):
+        refusal = _early_refusal(
+            event,
+            discord_user_id,
+            intent=Commitment.MAIN,
+            means=SignupMeans.DISCORD_REACTION,
+            member_role_ids=member_role_ids,
+            guild_id=guild_id,
+        )
+        if refusal is not None:
+            return _refused(refusal)
 
     try:
         user = CustomUser.objects.get(discordId=str(discord_user_id))

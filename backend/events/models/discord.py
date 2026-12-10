@@ -24,6 +24,11 @@ class DiscordEventConfigMixin(models.Model):
         validators=[RegexValidator(r"\S", "Must not be blank")],
     )
     refusal_fix_host_fallback = models.BooleanField(default=True)
+    membership_discord_role_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Discord role IDs that count as membership (any one is enough)",
+    )
     discord_create_event = models.BooleanField(
         default=False, help_text="Create a Discord scheduled event"
     )

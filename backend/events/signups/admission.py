@@ -7,8 +7,11 @@ from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
 from events.constants import Commitment, SignupStatus
+from events.eligibility.checks.membership import membership_reasons
+from events.eligibility.context import MembershipFacts
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.fixes import resolve_result
+from events.eligibility.membership import membership_facts, requires_membership
 from events.eligibility_contract.reasons import (
     EligibilityResult,
     Reason,
@@ -112,6 +115,7 @@ def decide_signup(
     existing: EventSignup | None,
     discord_role_ids: Collection[str] | None = None,
     standing_cache: StandingCache | None = None,
+    membership: MembershipFacts | None = None,
 ) -> AdmissionDecision:
     """Preview public admission against the caller's supplied snapshot; never write."""
     intent = Commitment(intent)
@@ -121,6 +125,7 @@ def decide_signup(
         intent=intent,
         discord_role_ids=discord_role_ids,
         standing_cache=standing_cache,
+        membership=membership,
     )
     duplicate = _duplicate_reason(existing, intent)
     return _decision(
@@ -133,10 +138,20 @@ def decide_signup(
     )
 
 
+def decide_before_account(
+    event: Event, membership: MembershipFacts | None
+) -> AdmissionDecision:
+    """Event gates and membership: what is decidable before resolving or
+    creating an account or org membership."""
+    return _decision(
+        event, (*event_gate_reasons(event), *membership_reasons(event, membership))
+    )
+
+
 def _refuse(
     decision: AdmissionDecision,
     event: Event,
-    user: CustomUser,
+    user_id: int | None,
     *,
     intent: Commitment,
     actor: SignupActor | None = None,
@@ -147,7 +162,7 @@ def _refuse(
     log_signup_refused(
         event,
         result,
-        user_id=user.pk,
+        user_id=user_id,
         intent=intent,
         means=actor.means if actor else "",
         correlation_id=actor.correlation_id if actor else "",
@@ -185,8 +200,11 @@ def admit_signup(
     actor: SignupActor,
     discord_role_ids: Collection[str] | None = None,
     event_team: EventTeam | None = None,
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
     intent = Commitment(intent)
+    if membership is None and requires_membership(event):
+        membership = membership_facts(event, user, network=False)
     locked = lock_event(event)
     fresh_user = (
         CustomUser.objects.nocache().select_related("base_profile").get(pk=user.pk)
@@ -198,8 +216,9 @@ def admit_signup(
         intent=intent,
         existing=existing,
         discord_role_ids=discord_role_ids,
+        membership=membership,
     )
-    _refuse(decision, locked, fresh_user, intent=intent, actor=actor)
+    _refuse(decision, locked, fresh_user.pk, intent=intent, actor=actor)
     try:
         with transaction.atomic():
             if intent == Commitment.MAYBE:
@@ -221,7 +240,7 @@ def admit_signup(
         if duplicate is None:
             raise
         conflict = _decision(locked, (*decision.result.reasons, duplicate))
-        _refuse(conflict, locked, fresh_user, intent=intent, actor=actor)
+        _refuse(conflict, locked, fresh_user.pk, intent=intent, actor=actor)
         raise
 
 
@@ -232,10 +251,16 @@ def ensure_self_serve(
     intent: Commitment = Commitment.MAIN,
     standing_cache: StandingCache | None = None,
     actor: SignupActor | None = None,
+    membership: MembershipFacts | None = None,
 ) -> EligibilityResult:
     """Compatibility gate for restores/rechecks, without public duplicate policy."""
     decision = decide_signup(
-        event, user, intent=intent, existing=None, standing_cache=standing_cache
+        event,
+        user,
+        intent=intent,
+        existing=None,
+        standing_cache=standing_cache,
+        membership=membership,
     )
-    _refuse(decision, event, user, intent=intent, actor=actor)
+    _refuse(decision, event, user.pk, intent=intent, actor=actor)
     return decision.result

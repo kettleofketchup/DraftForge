@@ -145,6 +145,15 @@ export const SIGNUP_OPEN_DEFAULTS: z.input<typeof signupOpenSchema> = {
   signups_open_hours_before: 72,
 };
 
+export const MEMBERSHIP_REQUIREMENTS = [
+  'none',
+  'org_member',
+  'discord_guild',
+  'discord_role',
+] as const;
+export type MembershipRequirement = (typeof MEMBERSHIP_REQUIREMENTS)[number];
+export const MAX_MEMBERSHIP_ROLES = 25;
+
 export const signupAdmissionConfigSchema = z.object({
   ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
   refusal_fix_channel_id: z
@@ -154,7 +163,32 @@ export const signupAdmissionConfigSchema = z.object({
     .optional(),
   refusal_fix_label: z.string().trim().min(1).max(100).optional(),
   refusal_fix_host_fallback: z.boolean().optional(),
+  membership_requirement: z.enum(MEMBERSHIP_REQUIREMENTS).optional(),
+  membership_discord_role_ids: z
+    .array(z.string().regex(/^\d{17,20}$/))
+    .max(MAX_MEMBERSHIP_ROLES)
+    .optional(),
 });
+
+/** Mirrors validate_membership_settings: role mode needs at least one role. */
+export function refineMembership(
+  values: Pick<
+    z.input<typeof signupAdmissionConfigSchema>,
+    'membership_requirement' | 'membership_discord_role_ids'
+  >,
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    values.membership_requirement === 'discord_role' &&
+    !values.membership_discord_role_ids?.length
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['membership_discord_role_ids'],
+      message: 'Pick at least one Discord role.',
+    });
+  }
+}
 
 export const eventSchema = z
   .object({
@@ -870,6 +904,8 @@ export const DISCORD_CONFIG_DEFAULTS = {
   refusal_fix_channel_id: '',
   refusal_fix_label: 'Ask an event host',
   refusal_fix_host_fallback: true,
+  membership_requirement: 'none' as MembershipRequirement,
+  membership_discord_role_ids: [] as string[],
   discord_create_event: false,
   discord_sync_signups: false,
   discord_event_title: '',
