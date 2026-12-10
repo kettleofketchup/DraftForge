@@ -41,6 +41,9 @@ CONFIGURED: dict[str, Any] = {
 
 class SignupAdmissionSettingsTests(EventTestCase):
     def setUp(self) -> None:
+        # Discord membership modes need the organization's server.
+        self.org.discord_server_id = "876543210987654321"
+        self.org.save()
         self.repeater = EventRepeater.objects.create(
             organization=self.org,
             name="Admission series",
