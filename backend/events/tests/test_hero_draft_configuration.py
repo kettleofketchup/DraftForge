@@ -33,6 +33,12 @@ SELECTION = {
     "preset_key": "synthetic-deadlock-16",
     "preset_version": "1",
 }
+DOTA_SELECTION = {
+    "schema_version": 1,
+    "preset_key": "dota-captains",
+    "preset_version": "1",
+}
+PRESET_REQUIRED = "Choose a Deadlock hero-draft preset before enabling auto-create."
 
 
 @override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
@@ -76,7 +82,7 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         )
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(
-            response.data["hero_draft_config"][0].code, "hero_draft_preset_unavailable"
+            response.data["hero_draft_config"][0].code, "deadlock_preset_required"
         )
         repeater.refresh_from_db()
         event.refresh_from_db()
@@ -105,7 +111,7 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         )
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(
-            response.data["hero_draft_config"][0].code, "hero_draft_preset_unavailable"
+            response.data["hero_draft_config"][0].code, "deadlock_preset_required"
         )
         event.refresh_from_db()
         tournament.refresh_from_db()
@@ -150,7 +156,7 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         self.assertFalse(serializer.is_valid())
         self.assertEqual(
             serializer.errors["hero_draft_config"][0].code,
-            "hero_draft_preset_unavailable",
+            "deadlock_preset_required",
         )
 
     def test_effective_unchanged_legacy_patch_is_allowed(self) -> None:
@@ -479,7 +485,7 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         client.force_authenticate(self.admin)
         response = client.post(f"/api/events/repeaters/{repeater.pk}/reactivate/")
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(response.data["code"], "hero_draft_preset_unavailable")
+        self.assertEqual(response.data["code"], "deadlock_preset_required")
         repeater.refresh_from_db()
         self.assertFalse(repeater.is_active)
 
@@ -558,3 +564,87 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
             serializer.errors["hero_draft_config"][0].code,
             "hero_draft_team_size_mismatch",
         )
+
+    def _owner_urls(self) -> list[tuple[str, str]]:
+        event = self.make_event(
+            game_type=2,
+            people_per_team=6,
+            auto_create_hero_drafts=False,
+            hero_draft_config=SELECTION,
+        )
+        self.bind("event", event.pk)
+        defaults = self._defaults_with_selection()
+        return [
+            ("event", f"/api/events/{event.pk}/"),
+            ("defaults", f"/api/events/defaults/{defaults.pk}/"),
+        ]
+
+    def test_null_deadlock_selection_saves_with_auto_create_off(self) -> None:
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        for kind, url in self._owner_urls():
+            with self.subTest(owner=kind):
+                response = client.patch(
+                    url,
+                    {"hero_draft_config": None, "auto_create_hero_drafts": False},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertIsNone(response.data["hero_draft_config"])
+                self.assertEqual(
+                    response.data["hero_draft_config_status"]["code"],
+                    "deadlock_preset_required",
+                )
+
+    def test_null_deadlock_selection_with_auto_create_on_requires_preset(
+        self,
+    ) -> None:
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        for kind, url in self._owner_urls():
+            with self.subTest(owner=kind):
+                response = client.patch(
+                    url,
+                    {"hero_draft_config": None, "auto_create_hero_drafts": True},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertEqual(
+                    response.data["hero_draft_config"][0].code,
+                    "deadlock_preset_required",
+                )
+                self.assertEqual(
+                    response.json(), {"hero_draft_config": [PRESET_REQUIRED]}
+                )
+
+    def _post_dota_event(self, **body: Any) -> dict[str, Any]:
+        OrgEventDefaults.objects.create(
+            organization=self.org, game_type=1, hero_draft_config=DOTA_SELECTION
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        response = client.post(
+            "/api/events/",
+            {
+                "organization": self.org.pk,
+                "name": "Dota inheritance",
+                "scheduled_at": (timezone.now() + timedelta(days=5)).isoformat(),
+                "game_type": 1,
+                **body,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()
+
+    def test_event_create_without_key_inherits_org_default(self) -> None:
+        data = self._post_dota_event()
+        self.assertEqual(data["hero_draft_config"], DOTA_SELECTION)
+        self.assertEqual(
+            Event.objects.get(pk=data["id"]).hero_draft_config, DOTA_SELECTION
+        )
+
+    def test_event_create_with_explicit_null_does_not_inherit(self) -> None:
+        data = self._post_dota_event(hero_draft_config=None)
+        self.assertIsNone(data["hero_draft_config"])
+        self.assertIsNone(Event.objects.get(pk=data["id"]).hero_draft_config)

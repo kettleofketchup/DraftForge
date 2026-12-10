@@ -160,8 +160,8 @@ def validate_owner_configuration(
     registry = registry or get_registry()
     if selection is None and game_type != DOTA_GAME_TYPE:
         raise ConfigurationError(
-            "hero_draft_preset_unavailable",
-            "Choose a supported hero-draft preset before enabling auto-create.",
+            "deadlock_preset_required",
+            "Choose a Deadlock hero-draft preset before enabling auto-create.",
         )
     config = resolve_configuration(
         game_type=game_type,

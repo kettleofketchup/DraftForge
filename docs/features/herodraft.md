@@ -861,8 +861,9 @@ new (previously Dota) hero drafts; their status and attempted creation report
 
 Unrelated legacy edits remain possible when configuration values are unchanged.
 Changing relevant values or enabling auto-create without a supported preset returns
-a field-level 400 on `hero_draft_config`, including
-`hero_draft_preset_unavailable`. Each cascade destination is validated separately:
+a field-level 400 on `hero_draft_config`: `deadlock_preset_required` when no preset
+is selected, `hero_draft_preset_unavailable` when the selected preset is not
+enabled. Each cascade destination is validated separately:
 a name-only owner PATCH can still be rejected if its implicit cascade would turn
 on an unconfigured destination or otherwise change invalid configuration. Such
 rejection is atomic; it does not partially save the owner or destinations.
