@@ -1,9 +1,72 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { SHIPPED_DOTA_ARCHIVE } from '../archive.generated';
-import { canonicalDigest, evaluateCompatibility } from '../compatibility';
+import {
+  SHIPPED_ARCHIVE,
+  type ArchiveGame,
+  type CatalogRecord,
+  type DraftConfiguration,
+  type SequenceStep,
+  type ShippedArchive,
+} from '../archive.generated';
+import {
+  archiveGame,
+  canonicalDigest,
+  evaluateCompatibility,
+} from '../compatibility';
 
-const config = SHIPPED_DOTA_ARCHIVE.configurations[0];
+const dota = archiveGame(1)!;
+const config = dota.configurations[0];
+
+const withGames = (...games: ArchiveGame[]): ShippedArchive => ({
+  ...SHIPPED_ARCHIVE,
+  games,
+});
+
+const steps = (compact: string): SequenceStep[] =>
+  compact.split(' ').map((s) => ({
+    team: s[0] === 'F' ? 'first' : 'second',
+    action: s[1] === 'p' ? 'pick' : 'ban',
+  }));
+
+const deadlockHeroes = Array.from({ length: 20 }, (_, i) => ({
+  id: i + 1,
+  slug: `test_hero_${i + 1}`,
+  name: `Test Hero ${i + 1}`,
+}));
+const deadlockCatalog: CatalogRecord = {
+  ...dota.catalogs[0],
+  key: 'deadlock',
+  version: '1',
+  game_type: 2,
+  digest: canonicalDigest(deadlockHeroes),
+  heroes: deadlockHeroes,
+};
+const deadlockSequence = steps(
+  'Fb Sb Fp Sp Sp Fp Fp Sp Sb Fb Sp Fp Fp Sp Sp Fp',
+);
+const deadlockEligible = deadlockHeroes.map((h) => h.id);
+const deadlockConfig: DraftConfiguration = {
+  schema_version: 1,
+  game_type: 2,
+  catalog_key: 'deadlock',
+  catalog_version: '1',
+  catalog_digest: deadlockCatalog.digest,
+  pool_digest: canonicalDigest(deadlockEligible),
+  eligible_hero_ids: deadlockEligible,
+  sequence_source: { kind: 'preset', key: 'test-deadlock-16', version: '1' },
+  sequence_digest: canonicalDigest(deadlockSequence),
+  team_size: 6,
+  sequence: deadlockSequence,
+  provenance_ids: ['test-provenance'],
+  side_labels: ['Side A', 'Side B'],
+};
+const deadlock: ArchiveGame = {
+  game_type: 2,
+  current_default: null,
+  catalogs: [deadlockCatalog],
+  configurations: [deadlockConfig],
+};
+const withDeadlock = withGames(dota, deadlock);
 
 describe('canonical digest', () => {
   it.each([
@@ -91,7 +154,7 @@ describe('compatibility', () => {
     );
   });
   it('accepts every archived version of a bumped Dota lineage', () => {
-    const v1 = SHIPPED_DOTA_ARCHIVE.catalogs[0];
+    const v1 = dota.catalogs[0];
     const heroes = [
       ...v1.heroes.filter((h) => h.id !== 1),
       { id: 200, slug: 'synthetic_hero', name: 'Synthetic' },
@@ -114,11 +177,12 @@ describe('compatibility', () => {
       digest: v2.catalog_digest,
       heroes,
     };
-    const archive = {
-      ...SHIPPED_DOTA_ARCHIVE,
+    const bumped = {
+      ...dota,
       catalogs: [v1, v2Catalog],
       configurations: [config, v2],
     };
+    const archive = withGames(bumped);
     expect(evaluateCompatibility(config, 1, 1, 1, archive).status).toBe(
       'supported',
     );
@@ -127,10 +191,10 @@ describe('compatibility', () => {
     );
     expect(evaluateCompatibility(v2, 1, 1, 1).status).toBe('unsupported');
 
-    const tampered = {
-      ...archive,
+    const tampered = withGames({
+      ...bumped,
       catalogs: [v1, { ...v2Catalog, heroes: v1.heroes }],
-    };
+    });
     expect(evaluateCompatibility(v2, 1, 1, 1, tampered).status).toBe(
       'unsupported',
     );
@@ -142,8 +206,8 @@ describe('compatibility', () => {
       ...v2,
       catalog_digest: canonicalDigest(reusedHeroes),
     };
-    const reused = {
-      ...archive,
+    const reused = withGames({
+      ...bumped,
       catalogs: [
         v1,
         {
@@ -153,7 +217,7 @@ describe('compatibility', () => {
         },
       ],
       configurations: [config, reusedConfig],
-    };
+    });
     expect(evaluateCompatibility(reusedConfig, 1, 1, 1, reused).status).toBe(
       'unsupported',
     );
@@ -172,7 +236,80 @@ describe('compatibility', () => {
         1,
         1,
       ),
-    ).toMatchObject({ status: 'unsupported' });
+    ).toEqual({ status: 'unsupported', reason: 'unsupported_game' });
+  });
+  it('returns unsupported_game when the game is absent from the archive', () => {
+    expect(evaluateCompatibility(deadlockConfig, 1, 1, 1)).toEqual({
+      status: 'unsupported',
+      reason: 'unsupported_game',
+    });
+    expect(evaluateCompatibility(config, 1, 1, 1, withGames(deadlock))).toEqual(
+      { status: 'unsupported', reason: 'unsupported_game' },
+    );
+  });
+  it('accepts a Deadlock configuration present in a test archive game', () => {
+    expect(archiveGame(2, withDeadlock)).toBe(deadlock);
+    expect(
+      evaluateCompatibility(deadlockConfig, 1, 1, 1, withDeadlock),
+    ).toEqual({ status: 'supported', config: deadlockConfig });
+    expect(evaluateCompatibility(config, 1, 1, 1, withDeadlock).status).toBe(
+      'supported',
+    );
+  });
+  it('rejects an edited Deadlock configuration as unknown_configuration', () => {
+    const edited = deadlockConfig.sequence.map((s, i) =>
+      i === 0 ? { ...s, team: 'second' as const } : s,
+    );
+    for (const raw of [
+      { ...deadlockConfig, side_labels: ['Radiant', 'Dire'] },
+      {
+        ...deadlockConfig,
+        sequence: edited,
+        sequence_digest: canonicalDigest(edited),
+      },
+    ])
+      expect(evaluateCompatibility(raw, 1, 1, 1, withDeadlock)).toEqual({
+        status: 'unsupported',
+        reason: 'unknown_configuration',
+      });
+  });
+  it('scopes lineage checks to the same game', () => {
+    const collidingDota: ArchiveGame = {
+      ...dota,
+      catalogs: [
+        ...dota.catalogs,
+        {
+          ...dota.catalogs[0],
+          key: 'deadlock',
+          heroes: dota.catalogs[0].heroes.slice(0, 20),
+        },
+      ],
+    };
+    expect(
+      evaluateCompatibility(
+        deadlockConfig,
+        1,
+        1,
+        1,
+        withGames(collidingDota, deadlock),
+      ).status,
+    ).toBe('supported');
+    const collidingDeadlock: ArchiveGame = {
+      ...deadlock,
+      catalogs: [
+        { ...deadlockCatalog, version: '0', heroes: dota.catalogs[0].heroes },
+        deadlockCatalog,
+      ],
+    };
+    expect(
+      evaluateCompatibility(
+        deadlockConfig,
+        1,
+        1,
+        1,
+        withGames(dota, collidingDeadlock),
+      ),
+    ).toEqual({ status: 'unsupported', reason: 'catalog_lineage_mismatch' });
   });
   it('rejects mismatching draft IDs', () => {
     expect(evaluateCompatibility(config, 1, 1, 2).status).toBe('unsupported');

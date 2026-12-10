@@ -22,7 +22,12 @@ from draft.catalogs.registry import (
     get_registry,
     load_archive,
 )
-from draft.catalogs.schemas import CatalogRecord, HeroRecord, PresetSelection
+from draft.catalogs.schemas import (
+    ArchiveGame,
+    CatalogRecord,
+    HeroRecord,
+    PresetSelection,
+)
 from draft.catalogs.validation import (
     ConfigurationError,
     canonical_digest,
@@ -85,6 +90,10 @@ def _synthetic_snapshots() -> list[dict[str, Any]]:
                 if raw not in snapshots:
                     snapshots.append(raw)
     return snapshots
+
+
+def _dota_archive(registry: CatalogRegistry) -> ArchiveGame:
+    return next(g for g in archive(registry).games if g.game_type == DOTA_GAME_TYPE)
 
 
 def _production_only(raw: dict[str, Any]) -> bool:
@@ -248,13 +257,15 @@ class ProductionReleaseContractTests(SimpleTestCase):
         self.assertEqual(
             registry.options(DOTA_GAME_TYPE).current_default, registry.current_default
         )
-        self.assertEqual(archive(registry).current_default, registry.current_default)
+        self.assertEqual(
+            _dota_archive(registry).current_default, registry.current_default
+        )
 
     def test_historical_dota_backfill_identity_remains_covered(self) -> None:
         registry = get_registry()
         frozen = validate_snapshot(FROZEN_DOTA_V1)
         self.assertEqual(registry.recognize(frozen), frozen)
-        published = archive(registry)
+        published = _dota_archive(registry)
         self.assertIn(frozen, published.configurations)
         for snapshot in published.configurations:
             slugs = {

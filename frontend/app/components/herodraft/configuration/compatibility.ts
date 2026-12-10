@@ -1,4 +1,8 @@
-import { SHIPPED_DOTA_ARCHIVE, type DotaArchive } from './archive.generated';
+import {
+  SHIPPED_ARCHIVE,
+  type ArchiveGame,
+  type ShippedArchive,
+} from './archive.generated';
 import { canonicalDigest, canonicalJSON } from './digest';
 import {
   DraftConfigurationSchema,
@@ -10,12 +14,19 @@ export type CompatibilityResult =
   | { status: 'supported'; config: DraftConfiguration }
   | { status: 'unsupported'; reason: string };
 
+export function archiveGame(
+  gameType: number,
+  archive: ShippedArchive = SHIPPED_ARCHIVE,
+): ArchiveGame | undefined {
+  return archive.games.find((g) => g.game_type === gameType);
+}
+
 export function evaluateCompatibility(
   raw: unknown,
   revision: unknown,
   requestedDraftId: number,
   receivedDraftId: number,
-  archive: DotaArchive = SHIPPED_DOTA_ARCHIVE,
+  archive: ShippedArchive = SHIPPED_ARCHIVE,
 ): CompatibilityResult {
   const unsupported = (reason: string): CompatibilityResult => ({
     status: 'unsupported',
@@ -36,15 +47,16 @@ export function evaluateCompatibility(
   const parsed = DraftConfigurationSchema.safeParse(raw);
   if (!parsed.success) return unsupported('invalid_configuration');
   const config = parsed.data;
-  if (config.game_type !== 1) return unsupported('unsupported_game');
-  const catalog = archive.catalogs.find(
+  const game = archiveGame(config.game_type, archive);
+  if (!game) return unsupported('unsupported_game');
+  const catalog = game.catalogs.find(
     (c) =>
-      c.game_type === 1 &&
+      c.game_type === game.game_type &&
       c.key === config.catalog_key &&
       c.version === config.catalog_version,
   );
   if (!catalog) return unsupported('unknown_catalog');
-  const recognized = archive.configurations.some(
+  const recognized = game.configurations.some(
     (c) => canonicalJSON(c) === canonicalJSON(config),
   );
   if (!recognized) return unsupported('unknown_configuration');
@@ -69,8 +81,12 @@ export function evaluateCompatibility(
     )
   )
     return unsupported('invalid_configuration');
-  for (const historical of archive.catalogs) {
-    if (historical.game_type !== 1 || historical.key !== catalog.key) continue;
+  for (const historical of game.catalogs) {
+    if (
+      historical.game_type !== game.game_type ||
+      historical.key !== catalog.key
+    )
+      continue;
     if (
       historical.heroes.some(
         (h) => heroes.has(h.id) && heroes.get(h.id) !== h.slug,

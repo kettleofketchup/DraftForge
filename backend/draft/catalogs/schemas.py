@@ -263,11 +263,30 @@ class ConfigurationReadError(ResponseModel):
     detail: Text
 
 
-class DotaArchive(ValueModel):
-    game_type: Literal[1] = 1
-    current_default: PresetSelection
+class ArchiveGame(ValueModel):
+    game_type: GameType
+    current_default: PresetSelection | None
     catalogs: Annotated[tuple[CatalogRecord, ...], Field(min_length=1)]
-    configurations: Annotated[tuple[DraftConfiguration, ...], Field(min_length=1)]
+    configurations: tuple[DraftConfiguration, ...]
+
+    @model_validator(mode="after")
+    def same_game(self) -> Self:
+        if any(c.game_type != self.game_type for c in self.catalogs) or any(
+            c.game_type != self.game_type for c in self.configurations
+        ):
+            raise ValueError("archive records must belong to their game")
+        return self
+
+
+class ShippedArchive(VersionedModel):
+    games: Annotated[tuple[ArchiveGame, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def sorted_unique_games(self) -> Self:
+        types = [g.game_type for g in self.games]
+        if types != sorted(set(types)):
+            raise ValueError("games must be sorted by unique game_type")
+        return self
 
 
 class SubmitPickRequest(ValueModel):

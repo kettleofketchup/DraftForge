@@ -108,7 +108,7 @@ gen-herodraft-config *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/schemas.generated.ts")}} "$@"
 
-# Regenerate the complete shipped Dota archive; --check fails when stale
+# Regenerate the complete per-game shipped archive; --check fails when stale
 [group('py')]
 gen-herodraft-archive *args:
     {{quote(python)}} -I {{quote(backend / "draft/catalogs/export_archive.py")}} \

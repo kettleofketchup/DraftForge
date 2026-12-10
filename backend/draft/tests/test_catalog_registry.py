@@ -8,12 +8,15 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from pydantic import ValidationError
 
+from draft.catalogs.export_archive import archive
 from draft.catalogs.registry import CatalogRegistry, get_registry, load_archive
 from draft.catalogs.schemas import (
+    ArchiveGame,
     Blocker,
     CatalogRecord,
     HeroRecord,
     PresetSelection,
+    ShippedArchive,
 )
 from draft.catalogs.validation import (
     ConfigurationError,
@@ -471,3 +474,53 @@ class CatalogRegistryTests(SimpleTestCase):
             "a975b2272938b732b27a7c53c526bfcdf8377d68859457cd33b47a4d993bbb3a",
         )
         self.assertEqual(len(manifest["heroes"]), 127)
+
+
+class ShippedArchiveTests(SimpleTestCase):
+    def assert_round_trips(self, registry: CatalogRegistry) -> ShippedArchive:
+        shipped = archive(registry)
+        self.assertEqual(
+            ShippedArchive.model_validate(shipped.model_dump(mode="json")), shipped
+        )
+        self.assertEqual(
+            [g.game_type for g in shipped.games],
+            sorted({c.game_type for c in registry.catalogs}),
+        )
+        for game in shipped.games:
+            with self.subTest(game_type=game.game_type):
+                self.assertEqual(
+                    (game.catalogs, game.configurations),
+                    registry.archive(game.game_type),
+                )
+                self.assertEqual(
+                    game.current_default,
+                    registry.current_default if game.game_type == 1 else None,
+                )
+        return shipped
+
+    def test_shipped_archive_round_trips(self) -> None:
+        shipped = self.assert_round_trips(get_registry())
+        self.assertEqual(shipped.games[0].game_type, 1)
+        if get_registry().release_blockers(2):
+            self.assertEqual([g.game_type for g in shipped.games], [1])
+
+    def test_synthetic_archive_carries_each_game(self) -> None:
+        shipped = self.assert_round_trips(synthetic_registry())
+        self.assertEqual([g.game_type for g in shipped.games], [1, 2])
+
+    def test_shipped_archive_rejects_unsorted_duplicate_or_foreign_games(
+        self,
+    ) -> None:
+        dota = archive(get_registry()).games[0]
+        deadlock = archive(synthetic_registry()).games[1]
+        for games in ((deadlock, dota), (dota, dota), ()):
+            with self.subTest(games=[g.game_type for g in games]):
+                with self.assertRaises(ValidationError):
+                    ShippedArchive(games=games)
+        with self.assertRaises(ValidationError):
+            ArchiveGame(
+                game_type=2,
+                current_default=None,
+                catalogs=dota.catalogs,
+                configurations=(),
+            )

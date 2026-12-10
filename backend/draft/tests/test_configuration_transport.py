@@ -340,8 +340,12 @@ class ConfigurationExportTests(SimpleTestCase):
                 self.assertIn("$defs", bundle["schema"])
 
     def test_archive_keeps_old_dota_versions_across_bump(self) -> None:
-        before = archive(get_registry())
-        after = archive(synthetic_registry("synthetic-v2"))
+        (before,) = archive(get_registry()).games
+        after = next(
+            g
+            for g in archive(synthetic_registry("synthetic-v2")).games
+            if g.game_type == 1
+        )
         self.assertTrue(
             set(c.catalog_version for c in after.configurations) >= {"1", "2"}
         )

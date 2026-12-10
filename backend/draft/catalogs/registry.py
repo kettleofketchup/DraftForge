@@ -8,6 +8,7 @@ from types import MappingProxyType
 from pydantic import BaseModel, ValidationError
 
 from .schemas import (
+    ArchiveGame,
     Blocker,
     CandidateRecord,
     CatalogRecord,
@@ -378,6 +379,22 @@ class CatalogRegistry:
             if self._catalog_for(p).game_type == game_type
         )
         return catalogs, snapshots
+
+    def archive_games(self) -> tuple[ArchiveGame, ...]:
+        games: list[ArchiveGame] = []
+        for game_type in sorted({c.game_type for c in self.catalogs}):
+            catalogs, configurations = self.archive(game_type)
+            games.append(
+                ArchiveGame(
+                    game_type=game_type,
+                    current_default=(
+                        self.current_default if game_type == DOTA_GAME_TYPE else None
+                    ),
+                    catalogs=catalogs,
+                    configurations=configurations,
+                )
+            )
+        return tuple(games)
 
 
 def _load(name: str) -> object:

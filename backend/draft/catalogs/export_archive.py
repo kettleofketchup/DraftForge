@@ -1,4 +1,4 @@
-"""Print every shipped Dota catalog and draft snapshot as a Zod bundle with data.
+"""Print every shipped catalog and snapshot, per game, as a Zod bundle with data.
 
 `just py::gen-herodraft-archive [--check]` wraps this.
 """
@@ -13,32 +13,23 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.append(str(BACKEND_DIR))
 
 from common.zod_export import write_bundle, zod_bundle  # noqa: E402
-from draft.catalogs.registry import (  # noqa: E402
-    DOTA_GAME_TYPE,
-    CatalogRegistry,
-    get_registry,
-)
-from draft.catalogs.schemas import DotaArchive  # noqa: E402
+from draft.catalogs.registry import CatalogRegistry, get_registry  # noqa: E402
+from draft.catalogs.schemas import ShippedArchive  # noqa: E402
 
 REGEN_COMMAND = "just py::gen-herodraft-archive"
 
 
-def archive(registry: CatalogRegistry) -> DotaArchive:
-    catalogs, configurations = registry.archive(DOTA_GAME_TYPE)
-    return DotaArchive(
-        current_default=registry.current_default,
-        catalogs=catalogs,
-        configurations=configurations,
-    )
+def archive(registry: CatalogRegistry) -> ShippedArchive:
+    return ShippedArchive(games=registry.archive_games())
 
 
 def bundle() -> dict[str, Any]:
     return zod_bundle(
-        DotaArchive,
+        ShippedArchive,
         source="backend/draft/catalogs/data/",
         regen=REGEN_COMMAND,
         data=archive(get_registry()),
-        data_name="SHIPPED_DOTA_ARCHIVE",
+        data_name="SHIPPED_ARCHIVE",
     )
 
 
