@@ -37,8 +37,8 @@ def _is_generated(path: Path) -> bool:
 def _is_declared_test_name(
     alias: str, path: Path, live_names: Iterable[str | Path]
 ) -> bool:
-    """An explicit TEST NAME the parent runner registered, or one that no alias
-    uses as its live database."""
+    """An explicit TEST NAME the parent runner registered, or one outside a
+    non-empty set of the aliases' live database files."""
     if _RUNNER_DATABASES.get(alias) == path:
         return True
     live = {
