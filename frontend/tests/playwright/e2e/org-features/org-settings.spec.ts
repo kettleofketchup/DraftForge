@@ -147,6 +147,7 @@ test.describe('Org features: settings modal @cicd', () => {
     }) => {
       const pk = data.orgs.features.pk;
       await visitAndWaitForHydration(page, `/organizations/${pk}`);
+      await page.getByTestId('org-section-launcher').click();
       await page.getByTestId('org-settings-button').click();
       await expect(page.getByTestId('org-settings-modal')).toBeVisible();
       const toggle = page.getByTestId('org-settings-nav-toggle');
@@ -211,6 +212,7 @@ test.describe('Org features: settings modal @cicd', () => {
         page,
         `/organizations/${data.orgs.features.pk}`,
       );
+      await page.getByTestId('org-section-launcher').click();
       await expect(page.getByTestId('org-settings-button')).toBeVisible();
     });
 
@@ -221,6 +223,9 @@ test.describe('Org features: settings modal @cicd', () => {
         `/organizations/${data.orgs.features.pk}?settings=staff-placement`,
       );
       await expectNoSettingsAccess(page);
+      await page.getByTestId('org-section-launcher').click();
+      await expect(page.getByTestId('org-section-drawer')).toBeVisible();
+      await expect(page.getByTestId('org-settings-button')).toHaveCount(0);
     });
 
     test('section drawer switches sections and keeps unsaved edits @cicd', async ({

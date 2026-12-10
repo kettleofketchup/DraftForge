@@ -1,0 +1,1 @@
+- Org settings moved from the organization header into the sidebar, and the sidebar search now finds settings sections (such as Discord or Admin Team) and opens the settings dialog on them. Org staff with Discord server management see only the sections they can open.
