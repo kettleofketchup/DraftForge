@@ -122,7 +122,7 @@ test.describe('Events - Steam Friend ID check at signup (@cicd)', () => {
     await expect(field).toBeVisible();
     await expect(
       modal.getByText(
-        `Steam has no account with Friend ID ${STEAM_FRIEND_ID_CHECK_UNCHECKED_FRIEND_ID}.`,
+        `Steam couldn't find ${STEAM_FRIEND_ID_CHECK_UNCHECKED_FRIEND_ID}.`,
         { exact: false },
       ),
     ).toBeVisible();
