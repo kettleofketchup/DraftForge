@@ -226,9 +226,12 @@ the chosen player; every other checkpoint records the pool as it stood after the
 A pick made again after an undo gets its own checkpoint, and the history shows the undone
 and superseded attempts rather than merging them.
 
-The recorded draft MMR comes from the ranking of the draft's league, the same rating the
-recorded team states use. A draft with no league (including one created from an event)
-records no ranking, so its pool shows **N/A**.
+The recorded draft MMR is the organization MMR: what the league's organization holds for
+the tournament's game, the same `mmr` the live draft sums and sorts teams by. The
+recorded team states use the same value. It is not the league rating (`league_mmr`). A
+draft with no league organization, including one created from an event, records no
+organization MMR, so its pool shows **N/A**. Shuffle ordering in such a draft also uses
+no organization MMR, so the record matches the order the draft used.
 
 ### Viewing history
 
@@ -258,8 +261,8 @@ A pinned view shows, in this order:
   it was recorded: recorded names, captains, rosters and MMR totals.
 - **Available players before pick N (recorded)** (or **at this checkpoint** for other
   checkpoints): the recorded pool sorted by recorded draft MMR, with the chosen player
-  marked **Picked**. The line under the heading says the ratings come from the draft
-  league's ranking, or that the draft has no league (N/A).
+  marked **Picked**. The line under the heading says the ratings are the league
+  organization's MMR, or that the draft has no league organization (N/A).
 - **Picks so far**: one row per pick up to that checkpoint, with the phase, team,
   captain, picked player and a tie marker. **View** pins that pick's checkpoint. Picks
   made before history was recorded keep their names but show **No snapshot**.

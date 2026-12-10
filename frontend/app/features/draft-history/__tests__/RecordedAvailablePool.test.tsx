@@ -77,23 +77,49 @@ describe('RecordedAvailablePool', () => {
     expect(screen.queryByText('Picked')).toBeNull();
   });
 
-  it("states that ratings come from the draft league's ranking without naming it", () => {
+  it("names the league organization's MMR as the rating source", () => {
     show(pinnedContext());
     expect(
-      screen.getByText("Ratings from the draft league's ranking at this pick."),
+      screen.getByText(
+        "Ratings are the league organization's MMR for this game, as recorded.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/no league/)).toBeNull();
+    expect(screen.queryByText(/ranking/)).toBeNull();
+    expect(screen.queryByText(/no league organization/)).toBeNull();
   });
 
-  it('explains N/A ratings for a draft without a league', () => {
+  it('explains N/A ratings for a draft without a league organization', () => {
     show(pinnedContext(leagueless()));
     expect(
       screen.getByText(
-        'This draft has no league, so no league ranking was recorded (N/A).',
+        'This draft has no league organization, so no organization MMR was recorded (N/A).',
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId('recorded-pool-row-21')).toHaveTextContent('N/A');
-    expect(screen.queryByText(/league's ranking/)).toBeNull();
+    expect(screen.queryByText(/ranking/)).toBeNull();
+  });
+
+  it('explains N/A ratings for a league that has no organization', () => {
+    show(
+      pinnedContext(
+        checkpoint(2, {
+          available_pool: {
+            ...recordedPool(),
+            rating_context: {
+              organization_id: null,
+              league_id: 1,
+              game_type: 1,
+            },
+            players: [{ user_id: 21, draft_mmr: 0 }],
+          },
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        'This draft has no league organization, so no organization MMR was recorded (N/A).',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows a skeleton, never an empty table, while only the page summary is loaded', () => {
