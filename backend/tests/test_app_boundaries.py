@@ -23,7 +23,7 @@ class MovedSlice:
     moved: frozenset[tuple[str, str]]
     retired_modules: frozenset[str]
     model_labels: frozenset[str]
-    # None once the 0.24.0 squash removed the move migration.
+    # None when no models moved or the 0.24.0 squash removed the move migration.
     move_migration: tuple[str, str] | None
     cached_labels: frozenset[str]
     # None: every import of new_app is a back-edge; otherwise only these modules.

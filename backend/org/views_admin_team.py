@@ -98,7 +98,6 @@ def add_org_admin(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Don't add owner as admin
     if org.owner_id == user.pk:
         return Response(
             {"error": "Owner cannot be added as admin"},
@@ -122,7 +121,7 @@ def add_org_admin(request: Request, org_id: int) -> Response:
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
-    """Remove an admin from an organization. Requires owner access."""
+    """Remove an admin from an organization. Requires owner or superuser access."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -131,7 +130,6 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Only owner or superuser can remove admins
     if not (is_org_owner(request.user, org) or request.user.is_superuser):
         return Response(
             {"error": "Only owner can remove admins"},
@@ -266,7 +264,6 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Only owner or superuser can transfer ownership
     if not (is_org_owner(request.user, org) or request.user.is_superuser):
         return Response(
             {"error": "Only owner or site admin can transfer ownership"},
@@ -291,7 +288,7 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # New owner must be an admin (or current owner can transfer to anyone)
+    # New owner must be an admin (superusers may transfer to anyone)
     if (
         not org.admins.filter(pk=new_owner.pk).exists()
         and not request.user.is_superuser
