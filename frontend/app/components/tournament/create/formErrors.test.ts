@@ -153,6 +153,28 @@ describe('draft settings errors', () => {
     ]);
   });
 
+  it('maps hero_draft_config to the config tab', () => {
+    expect(tabForField('hero_draft_config')).toBe('config');
+  });
+
+  it('maps nested draft_options.hero_draft_config errors onto the field', () => {
+    const errors = fieldErrorsFrom({
+      draft_options: {
+        hero_draft_config: [
+          'Choose a Deadlock hero-draft preset before enabling auto-create.',
+        ],
+      },
+    });
+    expect(errors).toEqual([
+      {
+        field: 'hero_draft_config',
+        message:
+          'Choose a Deadlock hero-draft preset before enabling auto-create.',
+      },
+    ]);
+    expect(tabForField(errors[0]!.field)).toBe('config');
+  });
+
   it('defaults draft settings when the form omits them', () => {
     const v = CreateTournamentSchema.parse(minimalValid);
     expect(v.draft_timer_enabled).toBe(true);

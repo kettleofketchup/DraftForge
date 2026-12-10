@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import {
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
 } from '~/components/teamdraft/schemas';
 import {
   FormControl,
@@ -43,7 +44,13 @@ import {
   readyCheckResetValues,
   SeriesScheduleFields,
   TimezoneField,
+  type EventFormDialogHandle,
 } from './form';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
+import { presetDefaultFrom } from './form/heroDraftPresetDefaults';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createEventInputSchema,
@@ -92,6 +99,9 @@ export function CreateEventModal({
   const createRepeater = useCreateEventRepeaterMutation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [defaultsApplied, setDefaultsApplied] = useState(false);
+  // Set only by user input, so the server still inherits the org default otherwise.
+  const heroDraftPicked = useRef(false);
+  const tabs = useRef<EventFormDialogHandle>(null);
 
   const { data: orgDefaults, isLoading: orgDefaultsLoading } = useQuery({
     queryKey: ['org-event-defaults', organizationId],
@@ -180,7 +190,10 @@ export function CreateEventModal({
   }, [orgDefaults, open, defaultsApplied]);
 
   useEffect(() => {
-    if (!open) setDefaultsApplied(false);
+    if (!open) {
+      setDefaultsApplied(false);
+      heroDraftPicked.current = false;
+    }
   }, [open]);
 
   const isRecurring = form.watch('is_recurring');
@@ -210,19 +223,30 @@ export function CreateEventModal({
         hero_timer_enabled,
         hero_grace_time_s,
         hero_reserve_time_s,
+        hero_draft_config,
         ...rest
       } = data;
       const shared = {
         ...rest,
-        ...draftSettingsFormToEventFields({
-          draft_timer_enabled,
-          draft_grace_time_s,
-          draft_reserve_time_s,
-          draft_timeout_action,
-          hero_timer_enabled,
-          hero_grace_time_s,
-          hero_reserve_time_s,
-        }),
+        ...draftSettingsFormToEventFields(
+          {
+            draft_timer_enabled,
+            draft_grace_time_s,
+            draft_reserve_time_s,
+            draft_timeout_action,
+            hero_timer_enabled,
+            hero_grace_time_s,
+            hero_reserve_time_s,
+            hero_draft_config,
+          },
+          {
+            includeHeroDraftConfig: shouldSendHeroDraftConfig(
+              'create',
+              form,
+              heroDraftPicked.current,
+            ),
+          },
+        ),
         ...lobbyPasswordPayload({
           game_type: data.game_type,
           dota_lobby_password_mode,
@@ -269,7 +293,11 @@ export function CreateEventModal({
       onOpenChange(false);
       form.reset();
       setDefaultsApplied(false);
-    } catch {
+      heroDraftPicked.current = false;
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        tabs.current?.selectTab('tournament');
+      }
       toast.error('Failed to create event');
     } finally {
       setIsSubmitting(false);
@@ -286,6 +314,7 @@ export function CreateEventModal({
       onValid={onSubmit}
       isSubmitting={isSubmitting || !formReady}
       tabTestIdPrefix="event-modal"
+      tabRef={tabs}
       data-testid="create-event-modal"
       loading={
         !formReady ? (
@@ -371,6 +400,15 @@ export function CreateEventModal({
               league={{ organizationId }}
               tournamentName={{ placeholder: 'Inhouse #1' }}
               draftTypeTestId={ids.draftType}
+              heroDraft={{
+                presetDefault: presetDefaultFrom(orgDefaults),
+                onUserPick: () => {
+                  heroDraftPicked.current = true;
+                },
+                onPresetReset: (picked) => {
+                  heroDraftPicked.current = picked;
+                },
+              }}
             />
           ),
         },

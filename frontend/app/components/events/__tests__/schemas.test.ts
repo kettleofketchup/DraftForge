@@ -421,6 +421,7 @@ describe('event form schema key sets', () => {
           'hero_timer_enabled',
           'hero_grace_time_s',
           'hero_reserve_time_s',
+          'hero_draft_config',
         ],
       ].sort(),
     );

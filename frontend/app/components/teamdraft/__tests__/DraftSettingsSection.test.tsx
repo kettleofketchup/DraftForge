@@ -175,6 +175,7 @@ describe('draft settings conversion', () => {
       hero_timer_enabled: false,
       hero_grace_time_s: 15,
       hero_reserve_time_s: 60,
+      hero_draft_config: null,
     });
   });
 
