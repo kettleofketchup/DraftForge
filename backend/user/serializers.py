@@ -124,6 +124,7 @@ class UserSerializer(serializers.ModelSerializer):
     steam_account_verified = serializers.BooleanField(read_only=True)
     steam_account_verified_at = serializers.DateTimeField(read_only=True)
     steam_account_exists_checked = serializers.BooleanField(read_only=True)
+    steam_account_not_found = serializers.BooleanField(read_only=True)
     admin_organization_ids = serializers.SerializerMethodField()
     staff_organization_ids = serializers.SerializerMethodField()
     admin_league_ids = serializers.SerializerMethodField()
@@ -154,6 +155,7 @@ class UserSerializer(serializers.ModelSerializer):
             "discordId",
             "steam_account_id",
             *STEAM_VERIFICATION_READ_FIELDS,
+            "steam_account_not_found",
             "avatarUrl",
             "email",
             "date_joined",
