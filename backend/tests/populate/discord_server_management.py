@@ -1,5 +1,7 @@
 """Populate the server-management E2E organization (tests.data.discord_server_management)."""
 
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 from social_django.models import UserSocialAuth
@@ -8,6 +10,7 @@ from app.cache_utils import invalidate_obj
 from app.models import CustomUser
 from discordbot.models import (
     DiscordManagedCategory,
+    DiscordManagedChannel,
     DiscordRoleRevocation,
     DiscordServerManagement,
 )
@@ -15,24 +18,32 @@ from discordbot.server_management.constants import (
     DEFAULT_ADMIN_ALLOW,
     DEFAULT_STAFF_ALLOW,
 )
+from events.constants import DISCORD_SYNC_HORIZON, EventState
+from events.models import Event, EventTeam
 from league.models import League
 from org.models import Organization, OrgLog
 from tests.data.discord_server_management import (
     DSM_ADMIN,
     DSM_ADMIN_ROLE_ID,
     DSM_CATEGORY_ID,
+    DSM_EVENT_NAME,
+    DSM_EVENT_PK,
+    DSM_EVENT_TEAM_NAMES,
     DSM_GUILD_ID,
     DSM_LEAGUE,
     DSM_LEAGUE_STAFF,
     DSM_MEMBER,
     DSM_ORG,
     DSM_OWNER,
+    DSM_PLAYERS,
     DSM_STAFF,
     DSM_STAFF_ROLE_ID,
+    DSM_TOURNAMENT,
     DSM_USERS,
     DSM_VOICE_IDS,
 )
 from tests.populate.utils import ensure_org_user
+from tournament.models import Team, Tournament
 from user.models import PositionsModel
 
 
@@ -77,7 +88,7 @@ def populate_discord_server_management_data(
     Organization.objects.filter(pk=org.pk).update(discord_server_id=DSM_GUILD_ID)
     _set_roster(org, "admins", users[DSM_ADMIN.pk])
     _set_roster(org, "staff", users[DSM_STAFF.pk])
-    for data in (DSM_OWNER, DSM_ADMIN, DSM_STAFF, DSM_MEMBER):
+    for data in (DSM_OWNER, DSM_ADMIN, DSM_STAFF, DSM_MEMBER, *DSM_PLAYERS):
         ensure_org_user(users[data.pk], org)
     league, _ = League.objects.update_or_create(
         pk=DSM_LEAGUE.pk,
@@ -88,7 +99,43 @@ def populate_discord_server_management_data(
         },
     )
     league.staff.set([users[DSM_LEAGUE_STAFF.pk]])
+    tournament, _ = Tournament.objects.update_or_create(
+        pk=DSM_TOURNAMENT.pk,
+        defaults={
+            "name": DSM_TOURNAMENT.name,
+            "league": league,
+            "state": DSM_TOURNAMENT.state,
+            "date_played": timezone.now(),
+        },
+    )
+    for data in DSM_TOURNAMENT.teams:
+        team, _ = Team.objects.update_or_create(
+            tournament=tournament,
+            name=data.name,
+            defaults={"captain": users[data.captain.pk]},
+        )
+        team.members.set([users[u.pk] for u in data.members])
+    tournament.users.set([users[u.pk] for u in DSM_PLAYERS])
+    start = timezone.now() + DISCORD_SYNC_HORIZON + timedelta(days=14)
+    event, _ = Event.objects.update_or_create(
+        pk=DSM_EVENT_PK,
+        defaults={
+            "name": DSM_EVENT_NAME,
+            "organization": org,
+            "scheduled_at": start,
+            "ends_at": start + timedelta(hours=3),
+            "state": EventState.SIGNUPS_OPEN,
+            "created_by": users[DSM_ADMIN.pk],
+        },
+    )
+    for i, name in enumerate(DSM_EVENT_TEAM_NAMES):
+        members = DSM_PLAYERS[i * 5 : (i + 1) * 5]
+        team, _ = EventTeam.objects.update_or_create(
+            event=event, name=name, defaults={"captain": users[members[0].pk]}
+        )
+        team.members.set([users[u.pk] for u in members])
     if force:
+        DiscordManagedChannel.objects.filter(guild_id=DSM_GUILD_ID).delete()
         DiscordRoleRevocation.objects.filter(guild_id=DSM_GUILD_ID).delete()
         OrgLog.objects.filter(organization=org, action__startswith="discord_").delete()
     row, _ = DiscordServerManagement.objects.update_or_create(
@@ -126,5 +173,5 @@ def populate_discord_server_management_data(
             "lobby_channel_id": DSM_VOICE_IDS[0],
         },
     )
-    for obj in (org, league):
+    for obj in (org, league, tournament, event):
         invalidate_obj(obj)

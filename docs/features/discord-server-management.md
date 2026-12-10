@@ -142,11 +142,45 @@ owner or a roster admin stays read-only. **Recheck** refreshes live diagnostics 
 changing Discord. A stale server binding, a revoking state and a partial or failed sync
 are shown as alerts or status text, not as completion.
 
+## Team voice channels
+
+Open a tournament's **Teams** tab or an event's **Discord** tab to manage its team
+voice channels. The panel is separate from organization settings. It appears only
+when the server says the viewer can manage channels: org roster staff with access to
+that tournament or event. Website administrator status or league staff status alone
+does not grant this capability. Event Discord logs still require event staff access;
+a channel manager does not gain access to those logs or to event administration.
+
+- **Create team channels** uses the chosen managed category, the team names and the
+  configured team size. When that category has no lobby, **Also create a lobby channel**
+  optionally creates one. Otherwise an org admin can pick an existing lobby in
+  **Server management**. Existing unrelated channels and roles are left alone.
+- **Move players to team channels** affects rostered players with a verified Discord
+  link who are already in voice. Private channels require explicit approval in
+  settings; excluded channels and channels outside managed categories are not used.
+- **Return to lobby** moves eligible players back to the configured lobby. It is
+  unavailable until there is a lobby. A failed unmute is reported separately from a
+  successful move, so staff can unmute that player in Discord.
+- **Remove team channels** asks for confirmation and removes only DraftForge-created
+  channels. Occupied channels, including channels occupied by bots, are kept and
+  retried later. An in-progress tournament keeps its channels; otherwise the panel
+  shows the next automatic cleanup deadline. An abandoned removal needs manual
+  attention in Discord.
+
+Actions are manual. Accepting an action only queues it; the panel polls the job and
+shows progress, success, partial completion or failure. The per-player report shows
+moved and skipped players, with reasons such as no verified link, not in voice,
+outside the category or missing bot permissions. The channel report lists each
+creation/removal outcome. Server rejections (including an action already running,
+a changed configuration or a missing lobby) are shown rather than treated as success.
+A status read failure offers **Retry status**; check the report before repeating an
+action.
+
 ## Not in this release
 
 Powers are statically scoped to categories. Presence-gated powers (only while staff sit
 in a particular voice channel) are not supported. Holding a DF role never grants website
-permissions. Team voice channels and member moves are not part of these settings. There is no per-user on-duty switch and no second management bot.
+permissions. Team voice channels and member moves are on tournament and event pages, not in these settings. There is no per-user on-duty switch and no second management bot.
 
 ## Related documentation
 

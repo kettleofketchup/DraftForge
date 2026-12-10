@@ -9,10 +9,11 @@ export type EventTabOption = { value: string; label: string };
 
 const STAFF_TABS = new Set(['discord', 'history']);
 
-/** Phone page-nav options; Discord and History are staff-only. */
+/** Phone page-nav options; Discord is for staff and channel managers, History staff-only. */
 export function eventTabOptions(
   isAdmin: boolean,
   counts: EventTabCounts,
+  canManageChannels = false,
 ): EventTabOption[] {
   return [
     { value: 'details', label: 'Details' },
@@ -24,12 +25,19 @@ export function eventTabOptions(
     ...(counts.removed > 0
       ? [{ value: 'removed', label: `${counts.removed} Removed` }]
       : []),
-    ...(isAdmin ? [{ value: 'discord', label: 'Discord' }] : []),
+    ...(isAdmin || canManageChannels
+      ? [{ value: 'discord', label: 'Discord' }]
+      : []),
     ...(isAdmin ? [{ value: 'history', label: 'History' }] : []),
   ];
 }
 
-/** Falls back to Details when a non-staff viewer lands on a staff-only tab. */
-export function resolveEventTab(tab: string, isAdmin: boolean): string {
+/** Staff-only tabs fall back to Details for non-staff, except Discord for channel managers. */
+export function resolveEventTab(
+  tab: string,
+  isAdmin: boolean,
+  canManageChannels = false,
+): string {
+  if (tab === 'discord' && canManageChannels) return tab;
   return !isAdmin && STAFF_TABS.has(tab) ? 'details' : tab;
 }

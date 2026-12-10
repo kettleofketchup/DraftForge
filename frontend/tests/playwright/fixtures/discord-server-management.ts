@@ -11,6 +11,8 @@ export interface DsmWrite {
 export interface DsmData {
   org_pk: number;
   league_pk: number;
+  tournament_pk: number;
+  event_pk: number;
   category_id: string;
   voice_ids: string[];
   users: Record<
@@ -24,7 +26,8 @@ export type DsmScenario =
   | 'missing_manage_roles'
   | 'role_above_bot'
   | 'adoptable_role_with_permissions'
-  | 'private_child';
+  | 'private_child'
+  | 'no_lobby';
 const base = `${API_URL}/tests/discord-server-management`;
 
 export async function resetDsm(
@@ -54,7 +57,7 @@ export async function dsmScenario(
 
 export async function runDsmPending(
   context: BrowserContext,
-  body: { org_sync: true },
+  body: { org_sync: true } | { job_id: string },
 ) {
   const response = await postWithCsrf(context, `${base}/run-pending/`, body);
   expect(response.ok(), await response.text()).toBe(true);
@@ -72,4 +75,21 @@ export async function mockDsmBotStatus(
         json: { has_bot: true, reason: null, guild_name: 'Tournament Server' },
       }),
   );
+}
+
+export async function dsmJobClick(
+  page: Page,
+  context: BrowserContext,
+  testId: string,
+  url: string,
+  method = 'POST',
+) {
+  const accepted = page.waitForResponse(
+    (r) => r.url().endsWith(url) && r.request().method() === method,
+  );
+  await page.getByTestId(testId).click();
+  const response = await accepted;
+  expect(response.status(), await response.text()).toBe(202);
+  const { job_id } = await response.json();
+  return runDsmPending(context, { job_id });
 }

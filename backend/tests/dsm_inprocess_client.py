@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
-from discordbot.server_management import internal_views, plan
+from discordbot.server_management import internal_views, internal_views_channels, plan
 from discordbot.server_management.constants import pending_key
 from discordbot.server_management.internal_schemas import (
     LeaseResponse,
@@ -18,6 +18,18 @@ from discordbot.server_management.internal_schemas import (
     SyncPlan,
     SyncResult,
     SyncResultResponse,
+)
+from discordbot.server_management.internal_schemas_channels import (
+    ChannelPlan,
+    DueCleanup,
+    JobUpdate,
+    OccupancyEntry,
+    OccupancyResponse,
+    RecordUpdate,
+    RecordUpdateResponse,
+    RecordUpdates,
+    WriteFenceRequest,
+    WriteFenceResponse,
 )
 
 
@@ -99,3 +111,76 @@ class InProcessClient:
             ).status_code
             == 200
         )
+
+    def acquire_scope_lease(self, kind: str, pk: int) -> LeaseResponse | None:
+        response = _post(internal_views_channels.scope_lease, {}, kind=kind, pk=pk)
+        return (
+            LeaseResponse.model_validate(response.data)
+            if response.status_code in (200, 409) and "acquired" in response.data
+            else None
+        )
+
+    def release_scope_lease(self, kind: str, pk: int, lease_id: str) -> None:
+        _call(
+            internal_views_channels.scope_lease,
+            "delete",
+            kind=kind,
+            pk=pk,
+            lease_id=lease_id,
+        )
+
+    def fetch_channel_plan(
+        self,
+        scope_kind: str,
+        scope_id: int,
+        category_id: str | None = None,
+        *,
+        job_id: str | None = None,
+    ) -> ChannelPlan:
+        params: dict[str, Any] = {"scope": scope_kind, "id": scope_id}
+        if category_id:
+            params["category_id"] = category_id
+        if job_id:
+            params["job_id"] = job_id
+        response = _call(internal_views_channels.channel_plan, "get", params)
+        return ChannelPlan.model_validate(response.data)
+
+    def post_record_updates(self, updates: list[RecordUpdate]) -> RecordUpdateResponse:
+        response = _post(
+            internal_views_channels.channel_record,
+            RecordUpdates(updates=updates).model_dump(mode="json"),
+        )
+        return RecordUpdateResponse.model_validate(response.data)
+
+    def fetch_due_cleanup(self) -> DueCleanup:
+        response = _call(internal_views_channels.due_cleanup, "get")
+        return DueCleanup.model_validate(response.data)
+
+    def release_cleanup(self, lease_id: str) -> None:
+        _call(internal_views_channels.release_cleanup, "delete", lease_id=lease_id)
+
+    def fetch_occupancy(
+        self, channel_ids: list[str]
+    ) -> dict[str, OccupancyEntry | None]:
+        response = _call(
+            internal_views_channels.occupancy,
+            "get",
+            {"channel_ids": ",".join(channel_ids)},
+        )
+        return OccupancyResponse.model_validate(response.data).channels
+
+    def post_job(self, job_id: str, update: JobUpdate) -> bool:
+        return (
+            _post(
+                internal_views_channels.job_update,
+                update.model_dump(mode="json"),
+                job_id=job_id,
+            ).status_code
+            == 204
+        )
+
+    def check_write_fence(self, request: WriteFenceRequest) -> bool:
+        response = _post(
+            internal_views_channels.write_fence, request.model_dump(mode="json")
+        )
+        return WriteFenceResponse.model_validate(response.data).allowed
