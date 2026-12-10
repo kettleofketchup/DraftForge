@@ -3,7 +3,9 @@ import { ZodError } from 'zod';
 import fixture from '../../../../../backend/discordbot/tests/permission_checks_fixture.json';
 import {
   getEventPermissionChecks,
+  getOrgManagementChecks,
   postEventPermissionChecks,
+  postOrgManagementChecks,
   postOrgPermissionChecks,
 } from '../api';
 
@@ -53,4 +55,32 @@ it('rejects malformed successful responses', async () => {
   await expect(postOrgPermissionChecks(7, body)).rejects.toBeInstanceOf(
     ZodError,
   );
+});
+it('reads and previews org server management checks', async () => {
+  const signal = new AbortController().signal;
+  expect(await getOrgManagementChecks(7, true, signal)).toEqual(fixture);
+  expect(get).toHaveBeenCalledWith(
+    '/discord/organizations/7/server-management/checks/',
+    { params: { refresh: true }, signal },
+  );
+  const draft = {
+    admin_role_id: '900000000000000002',
+    category_ids: ['900000000000000003'],
+  };
+  expect(await postOrgManagementChecks(7, draft)).toEqual(fixture);
+  expect(post).toHaveBeenCalledWith(
+    '/discord/organizations/7/server-management/checks/',
+    { ...draft, refresh: false },
+    { signal: undefined },
+  );
+});
+it('rejects a management response with an unknown status', async () => {
+  const bad = {
+    ...fixture,
+    checks: [{ ...fixture.checks[0], status: 'green' }],
+  };
+  get.mockResolvedValue({ data: bad });
+  post.mockResolvedValue({ data: bad });
+  await expect(getOrgManagementChecks(7)).rejects.toBeInstanceOf(ZodError);
+  await expect(postOrgManagementChecks(7, {})).rejects.toBeInstanceOf(ZodError);
 });

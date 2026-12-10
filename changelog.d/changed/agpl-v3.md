@@ -1,0 +1,1 @@
+- License DraftForge under GNU AGPLv3 (AGPL-3.0-only). Commercial use remains allowed; modified versions offered over a network must offer their corresponding source to those users. Previously granted license rights and third-party licenses remain unchanged.

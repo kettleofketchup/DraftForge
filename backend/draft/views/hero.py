@@ -7,6 +7,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -14,8 +15,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
+from draft.catalogs.schemas import SubmitPickRequest
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftState
 from draft.serializers.hero import HeroDraftEventSerializer, HeroDraftSerializer
+from draft.services.configuration.errors import ConfigurationError, SubmissionError
+from draft.services.configuration.reset import reset_for_staff
 from draft.services.hero import (
     get_available_heroes,
     new_herodraft_for_game,
@@ -24,7 +28,6 @@ from draft.services.hero import (
     trigger_roll,
 )
 from draft.services.hero_broadcast import broadcast_herodraft_event
-from draft.services.hero_chat import reconcile_draft_memberships
 from draft.tasks import hero_tick
 from events.discord.tournament_dispatch import notify_herodraft_created
 from telemetry.logging import get_logger
@@ -78,6 +81,7 @@ def _is_game_captain(user: CustomUser | AnonymousUser, game: Game) -> bool:
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def create_herodraft(request: Request, game_pk: int) -> Response:
     """
     Create a hero draft for a game, or return the game's existing one.
@@ -93,7 +97,9 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
         404: Game not found
     """
     game = get_object_or_404(
-        Game.objects.select_related("tournament__league", "radiant_team", "dire_team"),
+        Game.objects.nocache()
+        .select_for_update(of=("self",))
+        .select_related("tournament__league", "radiant_team", "dire_team"),
         pk=game_pk,
     )
     is_manager = _can_manage_game_tournament(request.user, game)
@@ -103,8 +109,9 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    if hasattr(game, "herodraft"):
-        draft = _get_draft_with_prefetch(game.herodraft.pk)
+    existing = HeroDraft.objects.nocache().filter(game_id=game.pk).first()
+    if existing is not None:
+        draft = _get_draft_with_prefetch(existing.pk)
         return Response(HeroDraftSerializer(draft).data, status=status.HTTP_200_OK)
 
     radiant_team_id = request.data.get("radiant_team_id")
@@ -140,9 +147,6 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    if radiant_team_id or dire_team_id:
-        game.save()
-
     if not game.radiant_team or not game.dire_team:
         return Response(
             {"error": "Game must have both radiant and dire teams assigned"},
@@ -154,6 +158,9 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
             {"error": "Both teams must have captains assigned"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    if assigning:
+        game.save(update_fields=["radiant_team", "dire_team"])
 
     draft = new_herodraft_for_game(game)
 
@@ -171,12 +178,14 @@ def create_herodraft(request: Request, game_pk: int) -> Response:
         metadata={"created_by": request.user.pk},
     )
 
-    broadcast_herodraft_event(draft, "draft_created")
+    transaction.on_commit(lambda: broadcast_herodraft_event(draft, "draft_created"))
     bracket_changed_on_commit(game.tournament_id, game.pk)
 
     # Notify Discord if tournament has discord_send_herodraft_link enabled
     if game.tournament:
-        notify_herodraft_created(game.tournament, draft, game)
+        transaction.on_commit(
+            lambda: notify_herodraft_created(game.tournament, draft, game)
+        )
 
     draft = _get_draft_with_prefetch(draft.pk)
     return Response(HeroDraftSerializer(draft).data, status=status.HTTP_201_CREATED)
@@ -448,18 +457,20 @@ def do_submit_pick(request: Request, draft_pk: int) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    hero_id = request.data.get("hero_id")
-    if hero_id is None:
-        return Response(
-            {"error": "hero_id is required"}, status=status.HTTP_400_BAD_REQUEST
-        )
-
     try:
-        hero_id = int(hero_id)
-    except (ValueError, TypeError):
+        body = SubmitPickRequest.model_validate(request.data)
+    except ValidationError as exc:
+        invalid_hero = any(error["loc"][:1] == ("hero_id",) for error in exc.errors())
         return Response(
-            {"error": "hero_id must be an integer"}, status=status.HTTP_400_BAD_REQUEST
+            {
+                "error": "hero_id must be an integer"
+                if invalid_hero
+                else "Invalid pick request",
+                "code": "invalid_hero_id" if invalid_hero else "invalid_pick_request",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
         )
+    hero_id = body.hero_id
 
     # Optional — submit_pick degrades to server-receive time if missing.
     # `parse_datetime` returns None for malformed input (doesn't raise) and
@@ -467,8 +478,8 @@ def do_submit_pick(request: Request, draft_pk: int) -> Response:
     # subtracting a naive value from `timezone.now()` raises TypeError, so
     # reject both up front.
     client_picked_at = None
-    raw = request.data.get("client_picked_at")
-    if isinstance(raw, str) and raw:
+    raw = body.client_picked_at
+    if raw:
         parsed = parse_datetime(raw)
         if parsed is not None and parsed.tzinfo is not None:
             client_picked_at = parsed
@@ -482,10 +493,20 @@ def do_submit_pick(request: Request, draft_pk: int) -> Response:
 
     try:
         completed_round = submit_pick(
-            draft, draft_team, hero_id, client_picked_at=client_picked_at
+            draft,
+            draft_team,
+            hero_id,
+            client_picked_at=client_picked_at,
+            actor_user_id=request.user.pk,
         )
-    except ValueError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except (SubmissionError, ConfigurationError) as exc:
+        forbidden = isinstance(exc, SubmissionError) and exc.forbidden
+        return Response(
+            {"error": exc.detail, "code": exc.code},
+            status=status.HTTP_403_FORBIDDEN
+            if forbidden
+            else status.HTTP_400_BAD_REQUEST,
+        )
 
     log.info(
         "herodraft_pick_submitted",
@@ -609,7 +630,7 @@ def reset_draft(request: Request, draft_pk: int) -> Response:
     Reset a hero draft back to waiting_for_captains state.
 
     Requires tournament staff access.
-    Deletes all rounds and events, resets team states.
+    Clears rounds and team choices while preserving history and chat.
 
     Returns:
         200: Reset draft data
@@ -618,44 +639,27 @@ def reset_draft(request: Request, draft_pk: int) -> Response:
     """
     draft = get_object_or_404(HeroDraft, pk=draft_pk)
 
-    draft.rounds.all().delete()
+    with transaction.atomic():
+        draft = reset_for_staff(draft.pk)
+        HeroDraftEvent.objects.create(
+            draft=draft,
+            event_type="draft_reset",
+            metadata={"reset_by": request.user.pk},
+        )
 
-    draft.events.all().delete()
+        def publish_reset() -> None:
+            log.info(
+                "herodraft_reset",
+                system="herodraft",
+                subsystem="view",
+                draft_id=draft.pk,
+                user_id=request.user.pk,
+                configuration_revision=draft.configuration_revision,
+            )
+            broadcast_herodraft_event(draft, "draft_reset")
 
-    reserve = draft.snapshot_timer_options(draft.game.tournament)
-    for team in draft.draft_teams.all():
-        team.is_ready = False
-        team.is_connected = False
-        team.is_first_pick = None
-        team.is_radiant = None
-        team.reserve_time_remaining = reserve
-        team.save()
-
-    draft.state = HeroDraftState.WAITING_FOR_CAPTAINS
-    draft.roll_winner = None
-    draft.paused_at = None
-    draft.is_manual_pause = False
-    draft.save()
-    reconcile_draft_memberships(draft.pk)
-
-    log.info(
-        "herodraft_reset",
-        system="herodraft",
-        subsystem="view",
-        draft_id=draft.pk,
-        user_id=request.user.pk,
-    )
-
-    # Create event for audit trail
-    HeroDraftEvent.objects.create(
-        draft=draft,
-        event_type="draft_reset",
-        metadata={"reset_by": request.user.pk},
-    )
-
-    broadcast_herodraft_event(draft, "draft_reset")
-    bracket_changed_on_commit(draft.game.tournament_id, draft.game_id)
-
+        transaction.on_commit(publish_reset, robust=True)
+        bracket_changed_on_commit(draft.game.tournament_id, draft.game_id)
     draft = _get_draft_with_prefetch(draft.pk)
     return Response(HeroDraftSerializer(draft).data)
 

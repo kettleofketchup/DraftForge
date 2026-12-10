@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { UserSchema } from '~/components/user/schemas';
+import {
+  GameLineupSummarySchema,
+  LiveTeamIdsSchema,
+} from '~/features/game-lineups/schemas';
 
 // Lightweight org schema nested in league detail and tournament payloads
 export const LeagueOrganizationSchema = z.object({
@@ -90,6 +94,8 @@ export const LeagueMatchSchema = z.object({
   dire_captain: UserSchema.nullable(),
   winning_team: z.number().nullable(),
   gameid: z.number().nullable(),
+  lineup: GameLineupSummarySchema.optional(),
+  live_team_ids: LiveTeamIdsSchema.optional(),
 });
 
 export type LeagueMatchType = z.infer<typeof LeagueMatchSchema>;

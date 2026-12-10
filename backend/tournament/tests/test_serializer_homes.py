@@ -28,6 +28,8 @@ TEAM_SLIM_KEYS = [
 ]
 DRAFT_OPTIONS_KEYS = [
     "grace_time_ms",
+    "hero_draft_config",
+    "hero_draft_config_status",
     "hero_grace_time_ms",
     "hero_reserve_time_ms",
     "hero_timer_enabled",
@@ -72,6 +74,8 @@ EXPECTED_SHAPE: dict[str, list[str]] = {
         "dire_team",
         "gameid",
         "herodraft_id",
+        "lineup",
+        "live_team_ids",
         "pk",
         "radiant_team",
         "round",

@@ -29,6 +29,7 @@ log = get_logger(__name__)
 DEDUPE_KEY_MAX: int = 200
 CLOSE_NOTE_MAX: int = 200
 RETENTION_MIN: timedelta = timedelta(days=365)
+PURGE_BATCH_SIZE: int = 500
 _DUMMY_ENGINE: str = "django.db.backends.dummy"
 
 _Outcome = Literal["created", "repeated", "replayed"]
@@ -536,7 +537,10 @@ def resolve_notice_by_id(
 
 
 def purge_notices(
-    *, older_than: timedelta, organization: Organization | None = None
+    *,
+    older_than: timedelta,
+    organization: Organization | None = None,
+    batch_size: int = PURGE_BATCH_SIZE,
 ) -> int:
     if older_than < RETENTION_MIN:
         raise ValueError(f"older_than must be at least {RETENTION_MIN.days} days")
@@ -547,13 +551,21 @@ def purge_notices(
     )
     if organization is not None:
         rows = rows.filter(organization=organization)
-    _, per_model = rows.delete()
-    deleted = per_model.get(OpsNotice._meta.label, 0)
+    deleted = batches = 0
+    while pks := list(rows.order_by("pk").values_list("pk", flat=True)[:batch_size]):
+        with transaction.atomic():
+            _, per_model = rows.filter(pk__in=pks).delete()
+        count = per_model.get(OpsNotice._meta.label, 0)
+        if not count:
+            break
+        deleted += count
+        batches += 1
     log.info(
         "ops_notice_purged",
         system="opsnotices",
         subsystem="retention",
         deleted=deleted,
+        batches=batches,
         organization_id=getattr(organization, "pk", None),
         older_than_days=older_than.days,
     )

@@ -7,22 +7,18 @@ from django.dispatch import receiver
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from draft.models import (
-    Draft,
-    DraftRound,
-    DraftTeam,
-    HeroDraft,
-    HeroDraftRound,
-    HeroDraftState,
+from draft.models import Draft, DraftRound, HeroDraft, HeroDraftState
+from draft.services.configuration.reset import (
+    reset_for_lineup_correction,
+    reset_for_slot_change,
 )
 from draft.services.hero_chat import (
     chat_roster_field,
-    reconcile_draft_memberships,
-    repoint_draft_memberships,
     schedule_roster_tenure,
 )
 from telemetry.logging import get_logger
-from tournament.models import Game, Team
+from tournament.models import Game, GameLineupRevision, Team
+from tournament.services.game_lineup import LineupError, lineup_correcting
 
 log = get_logger(__name__)
 
@@ -110,161 +106,35 @@ def invalidate_rounds_for_deleted_team(
 def reset_herodraft_on_team_change(
     sender: type[Game], instance: Game, **kwargs: object
 ) -> None:
-    """Issue #235: bracket reset leaves stale HeroDraft with old captains.
-
-    A HeroDraft holds its captains via DraftTeam.tournament_team, captured
-    at draft-creation time. When the underlying Game's radiant_team or
-    dire_team is rewritten — by ``save_bracket`` (full bracket re-save) or
-    ``advance_winner`` (re-advancing a different winner into a downstream
-    match) — the Game's teams change but the DraftTeam rows still point at
-    the *previous* teams. The draft UI then renders the wrong captains and
-    no client reload recovers it.
-
-    Catch every team-mutation path in one place: just before Game.save()
-    commits, compare the new (radiant_team_id, dire_team_id) against what
-    is still in the DB. If either changed and the game has a HeroDraft,
-    reset the draft **in place**:
-
-      - Repoint each DraftTeam.tournament_team at the Game's new team so
-        captains resolve correctly.
-      - Wipe HeroDraftRound rows (the picks/bans were made by the *wrong*
-        captain — carrying them over is worse than starting fresh).
-      - Reset DraftTeam state (is_ready / is_connected / reserve_time) and
-        HeroDraft scheduling fields (roll_winner / paused_at / resuming_until /
-        is_manual_pause) back to defaults, transition to
-        WAITING_FOR_CAPTAINS.
-      - Keep HeroDraftEvent rows — they're the audit trail of the wrong
-        setup; clearing them would hide that it ever happened.
-
-    The HeroDraft PK is preserved, so any external reference (the Discord-
-    posted /herodraft/{pk}/ link from notify_herodraft_created, etc.)
-    keeps working after the reset.
-
-    Edge case — Game slot cleared to NULL: DraftTeam.tournament_team is
-    non-nullable, so the in-place reset can't repoint to None. Fall back
-    to deleting the HeroDraft. When the bracket is re-saved with real
-    teams create_herodraft rebuilds; the Discord link 404s in this narrow
-    window.
-    """
-    if not instance.pk:
+    """Issue #235: reset in place without converting the catalog snapshot."""
+    if instance.pk is None:
         return
-
-    try:
-        prior = sender.objects.only("radiant_team_id", "dire_team_id").get(
-            pk=instance.pk
-        )
-    except sender.DoesNotExist:
+    using = kwargs.get("using", "default")
+    effective = sender.objects.using(using).nocache().filter(pk=instance.pk).first()
+    if effective is None:
         return
-
-    if (
-        prior.radiant_team_id == instance.radiant_team_id
-        and prior.dire_team_id == instance.dire_team_id
-    ):
+    stored_slots = (effective.radiant_team_id, effective.dire_team_id)
+    written = kwargs.get("update_fields")
+    for field in ("radiant_team", "dire_team", "tournament"):
+        attname = f"{field}_id"
+        if written is None or field in written or attname in written:
+            setattr(effective, attname, getattr(instance, attname))
+    if (effective.radiant_team_id, effective.dire_team_id) == stored_slots:
         return
-
-    draft = HeroDraft.objects.filter(game_id=instance.pk).first()
-    if not draft:
-        return
-
-    teams_cleared = instance.radiant_team_id is None or instance.dire_team_id is None
-
-    if teams_cleared:
-        log.info(
-            "herodraft_deleted_on_team_cleared",
-            system="app",
-            subsystem="signals",
-            game_id=instance.pk,
-            herodraft_id=draft.pk,
-            prior_radiant_team_id=prior.radiant_team_id,
-            new_radiant_team_id=instance.radiant_team_id,
-            prior_dire_team_id=prior.dire_team_id,
-            new_dire_team_id=instance.dire_team_id,
-        )
-    else:
-        log.info(
-            "herodraft_reset_on_team_change",
-            system="app",
-            subsystem="signals",
-            game_id=instance.pk,
-            herodraft_id=draft.pk,
-            prior_radiant_team_id=prior.radiant_team_id,
-            new_radiant_team_id=instance.radiant_team_id,
-            prior_dire_team_id=prior.dire_team_id,
-            new_dire_team_id=instance.dire_team_id,
-        )
-
-    if teams_cleared:
-        draft_pk = draft.pk
-        draft.delete()
-        transaction.on_commit(
-            lambda: _broadcast_draft_event(draft_pk, "draft_invalidated", instance.pk),
-            robust=True,
-        )
-        return
-
-    # Repoint DraftTeams at the Game's new teams. The Game row hasn't been
-    # written yet (we're in pre_save), so the new IDs live on `instance`,
-    # not in the DB. Match prior assignments to new slots by the prior
-    # tournament_team_id.
-    reserve_ms = draft.snapshot_timer_options(instance.tournament)
-    updated_draft_teams = []
-    for dt in DraftTeam.objects.filter(draft=draft):
-        if dt.tournament_team_id == prior.radiant_team_id:
-            new_team_id = instance.radiant_team_id
-        elif dt.tournament_team_id == prior.dire_team_id:
-            new_team_id = instance.dire_team_id
-        else:
-            # Shouldn't happen — DraftTeam.tournament_team should always
-            # match one of the Game's two teams. Skip rather than crash.
-            continue
-        dt.tournament_team_id = new_team_id
-        dt.is_ready = False
-        dt.is_connected = False
-        # Clear roll-aftermath choices — leaving these set would make
-        # do_submit_choice reject the new captains with "already chosen"
-        # even though the draft is back at WAITING_FOR_CAPTAINS. Matches
-        # what reset_draft does in draft/views/hero.py.
-        dt.is_first_pick = None
-        dt.is_radiant = None
-        dt.reserve_time_remaining = reserve_ms
-        dt.save()
-        updated_draft_teams.append(dt)
-
-    repoint_draft_memberships(
-        draft.pk,
-        [prior.radiant_team_id, prior.dire_team_id],
-        [instance.radiant_team_id, instance.dire_team_id],
+    draft_pk = (
+        HeroDraft.objects.using(using)
+        .nocache()
+        .filter(game_id=instance.pk)
+        .values_list("pk", flat=True)
+        .first()
     )
-    reconcile_draft_memberships(draft.pk)
-
-    # Wipe picks/bans — they belong to the wrong captain. `draft.herodraftround`
-    # is NOT in CACHEOPS so the bulk delete doesn't need cache invalidation
-    # of its own; the parent HeroDraft invalidation below covers any
-    # consumer that re-prefetches rounds.
-    HeroDraftRound.objects.filter(draft=draft).delete()
-
-    # Reset HeroDraft scheduling fields and state. Keep HeroDraftEvent rows
-    # as the audit trail.
-    draft.state = HeroDraftState.WAITING_FOR_CAPTAINS
-    draft.roll_winner = None
-    draft.paused_at = None
-    draft.resuming_until = None
-    draft.is_manual_pause = False
-    draft.save()
-
-    # Model.save() → invalidate_obj fires while save_bracket's
-    # @transaction.atomic is still open, so a concurrent reader could re-cache
-    # the pre-update rows (old captains) before COMMIT, defeating the reset.
-    # `invalidate_after_commit` invalidates again on transaction.on_commit.
-    invalidate_after_commit(draft, *updated_draft_teams)
-
-    # Defer the broadcast to commit too. If we fired now, clients would
-    # receive draft_reset, immediately refetch from the API, and read the
-    # pre-commit rows (or repopulate cacheops with them) — defeating the
-    # whole reset for any reader that's faster than the COMMIT.
-    draft_pk = draft.pk
+    if draft_pk is None:
+        return
+    draft = reset_for_slot_change(effective)
+    event_type = "draft_reset" if draft is not None else "draft_invalidated"
     transaction.on_commit(
-        lambda: _broadcast_draft_event(draft_pk, "draft_reset", instance.pk),
+        lambda: _broadcast_draft_event(draft_pk, event_type, instance.pk),
+        using=using,
         robust=True,
     )
 
@@ -304,3 +174,82 @@ def _broadcast_draft_event(draft_pk: int, event_type: str, game_id: int) -> None
             herodraft_id=draft_pk,
             error=str(exc),
         )
+
+
+HERODRAFT_UNDERWAY: frozenset[str] = frozenset(
+    {HeroDraftState.DRAFTING, HeroDraftState.PAUSED, HeroDraftState.RESUMING}
+)
+HERODRAFT_FINISHED: frozenset[str] = frozenset(
+    {HeroDraftState.COMPLETED, HeroDraftState.ABANDONED}
+)
+
+
+def _pinned_captains(revision: GameLineupRevision) -> dict[int, int | None]:
+    return {
+        revision.radiant_team_identity_id: revision.radiant_state.payload["captain_id"],
+        revision.dire_team_identity_id: revision.dire_state.payload["captain_id"],
+    }
+
+
+@receiver(lineup_correcting, dispatch_uid="draft_herodraft_lineup_correcting")
+def herodraft_on_lineup_correcting(
+    sender: type,
+    game: Game,
+    previous: GameLineupRevision | None,
+    revision: GameLineupRevision | None,
+    pair: tuple[int | None, int | None],
+    using: str = "default",
+    **kwargs: object,
+) -> None:
+    """Reset a pregame hero draft the corrected lineup no longer matches.
+
+    Team changes are reset by ``reset_herodraft_on_team_change`` when the game
+    saves; a same-teams correction that changes a side's captain resets here.
+    A draft already under way is never reset by a correction.
+    """
+    draft = (
+        HeroDraft.objects.using(using)
+        .select_for_update()
+        .select_related("game__tournament")
+        .filter(game_id=game.pk)
+        .first()
+    )
+    if draft is None or draft.state in HERODRAFT_FINISHED:
+        return
+    pair_changed = (game.radiant_team_id, game.dire_team_id) != pair
+    if previous is not None:
+        before = _pinned_captains(previous)
+    else:
+        before = dict(
+            Team.objects.using(using)
+            .nocache()
+            .filter(pk__in=[game.radiant_team_id, game.dire_team_id])
+            .values_list("pk", "captain_id")
+        )
+    if not pair_changed and (revision is None or before == _pinned_captains(revision)):
+        return
+    if draft.state in HERODRAFT_UNDERWAY:
+        raise LineupError(
+            "lineup_herodraft_in_progress",
+            "This game's hero draft is under way; finish or reset it before "
+            "recording a different lineup.",
+            status_code=409,
+            details={"herodraft_state": draft.state},
+        )
+    if pair_changed:
+        return
+    reset_for_lineup_correction(draft, game)
+    log.info(
+        "herodraft_reset_on_lineup_correction",
+        system="herodraft",
+        subsystem="signals",
+        game_id=game.pk,
+        herodraft_id=draft.pk,
+        revision_id=str(revision.pk),
+    )
+    invalidate_after_commit(draft)
+    draft_pk, game_pk = draft.pk, game.pk
+    transaction.on_commit(
+        lambda: _broadcast_draft_event(draft_pk, "draft_reset", game_pk),
+        robust=True,
+    )

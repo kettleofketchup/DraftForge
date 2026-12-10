@@ -23,6 +23,7 @@ const adminEvent = {
   organization: 3,
   user_can_manage: true,
   user_can_manage_event_staff: true,
+  can_manage_discord_channels: true,
   manage_viewer_pk: ADMIN,
 } as EventType;
 
@@ -48,6 +49,7 @@ describe('useEvent manage flags follow the viewer', () => {
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data?.user_can_manage).toBe(true);
     expect(result.current.data?.user_can_manage_event_staff).toBe(true);
+    expect(result.current.data?.can_manage_discord_channels).toBe(true);
   });
 
   it('drops cached admin flags as soon as the viewer logs out', async () => {
@@ -58,6 +60,7 @@ describe('useEvent manage flags follow the viewer', () => {
     act(() => useUserStore.setState({ currentUser: {} as UserType }));
     expect(result.current.data?.user_can_manage).toBe(false);
     expect(result.current.data?.user_can_manage_event_staff).toBe(false);
+    expect(result.current.data?.can_manage_discord_channels).toBe(false);
   });
 
   it('drops flags cached for another signed-in viewer', async () => {
@@ -65,5 +68,6 @@ describe('useEvent manage flags follow the viewer', () => {
     const { result } = render();
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data?.user_can_manage).toBe(false);
+    expect(result.current.data?.can_manage_discord_channels).toBe(false);
   });
 });

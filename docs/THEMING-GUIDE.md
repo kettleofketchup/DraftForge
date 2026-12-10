@@ -17,8 +17,8 @@ This theme uses a violet/indigo primary palette with cyan accents for an esports
 | Token | Tailwind Classes | Usage |
 |-------|-----------------|-------|
 | `--primary` | `bg-primary` (violet-400 dark) | Base brand color: focus rings, links, badges |
-| `brandGradient` | `bg-gradient-to-r from-violet-500 to-blue-500 hover:from-violet-400 hover:to-blue-400 text-white` | Primary CTA buttons |
-| `brandSecondary` | `bg-gradient-to-r from-violet-500/30 to-blue-500/20 ring-1 ring-violet-300/60 text-violet-100 hover:from-violet-500/40 hover:to-blue-500/30` | Supporting/contextual actions |
+| `brandGradient` | `[background-image:var(--brand-gradient)] hover:brightness-110 text-white` | Primary CTA buttons |
+| `brandSecondary` | `bg-gradient-to-r from-selection/30 to-accent/25 inset-ring inset-ring-primary/70 text-foreground hover:from-selection/40 hover:to-accent/40` | Supporting/contextual actions |
 
 Primary CTA buttons use the brand gradient via `<PrimaryButton>`, not flat `bg-primary`. The `--primary` CSS variable remains the base brand color for non-button contexts.
 
@@ -239,16 +239,16 @@ All brand style constants are exported from `~/components/ui/buttons`:
 
 | Constant | Tailwind Classes | Usage |
 |----------|-----------------|-------|
-| `brandGradient` | `bg-gradient-to-r from-violet-500 to-blue-500 hover:from-violet-400 hover:to-blue-400 text-white` | Primary CTA color |
-| `brandSecondary` | `bg-gradient-to-r from-violet-500/30 to-blue-500/20 ring-1 ring-violet-300/60 text-violet-100 hover:from-violet-500/40 hover:to-blue-500/30` | Supporting actions |
-| `brandErrorBg` | `bg-gradient-to-r from-red-900/40 to-violet-900/40 border border-red-500/20` | Error container surfaces |
-| `brandErrorCard` | `bg-red-900/60 border border-red-500/15` | Error cards |
+| `brandGradient` | `[background-image:var(--brand-gradient)] hover:brightness-110 text-white` | Primary CTA color |
+| `brandSecondary` | `bg-gradient-to-r from-selection/30 to-accent/25 inset-ring inset-ring-primary/70 text-foreground hover:from-selection/40 hover:to-accent/40` | Supporting actions |
+| `brandErrorBg` | `bg-gradient-to-r from-error/20 to-selection/20 border border-error/20` | Error container surfaces |
+| `brandErrorCard` | `bg-error/30 border border-error/15` | Error cards |
 | `brandSuccessBg` | `[background-image:var(--brand-success-bg)]` | Success dialog surfaces (confirm dialogs) |
-| `brandSecondaryOpaque` | `bg-violet-950 border border-violet-400/30 text-violet-100 hover:bg-violet-900` | Secondary on colored backgrounds (dialogs) |
+| `brandSecondaryOpaque` | `bg-selection-surface border border-primary/30 text-foreground hover:brightness-125` | Secondary on colored backgrounds (dialogs) |
 | `brandBg` | `[background-image:var(--brand-bg)]` | Subtle surface background (default on dialogs) |
 | `brandGlow` | `shadow-brand-glow` | Brand glow shadow |
-| `brandToxic` | `bg-gradient-to-br from-violet-700 via-emerald-800 to-emerald-700 hover:from-violet-600 hover:via-emerald-700 hover:to-emerald-600 text-white` | Cyberpunk "toxic ooze" edit affordance — violet-700 → emerald-800 → emerald-700 diagonal blend (same palette family as `brandHighlight`, deeper and smoothly mixed). Used by `<EditButton>` / `<EditIconButton>`. |
-| `brandToxicGlowLift` | `shadow-emerald-950/60` | Deep-emerald shadow tint for the toxic gradient (`<EditButton>`). |
+| `brandToxic` | `bg-gradient-to-br from-selection/80 via-success/40 to-success/55 hover:from-selection/90 hover:via-success/55 hover:to-success/70 text-white` | Cyberpunk "toxic ooze" edit affordance — selection → success diagonal blend (same palette family as `brandHighlight`, deeper and smoothly mixed). Used by `<EditButton>` / `<EditIconButton>`. |
+| `brandToxicGlowLift` | `shadow-success/5` | Success-token shadow tint for the toxic gradient (`<EditButton>`). |
 | `buttonLift` | `shadow-lg shadow-black/30 transition-all duration-75` | The flat soft-shadow lift shared by every brand button — see [Button Lift](#button-lift-flat). |
 | `brandGlowLift` | `shadow-[0_8px_20px_-8px_var(--glow-violet),inset_0_1px_0_rgba(255,255,255,0.18)]` | Brand-violet glow + inset top highlight for the gradient primary. |
 
@@ -271,32 +271,33 @@ import { brandBg } from '~/components/ui/buttons/styles';
 
 ### Dialog Widths
 
-The shadcn `DialogContent` default is `sm:max-w-lg` (32rem). That's right for **decision dialogs** (one question, two buttons), but too narrow for **form-heavy modals** with multiple sections — they wrap awkwardly or spawn a horizontal scrollbar inside the modal.
+The bare shadcn `DialogContent` and `AlertDialogContent` default to `sm:max-w-lg` (32rem). Canonical **decision dialogs** use `ConfirmDialog` (or `DeleteDialog`), which narrows that to `sm:max-w-md` (28rem). **Form-heavy modals** with multiple sections need `sm:max-w-2xl` so fields do not wrap awkwardly or spawn a horizontal scrollbar.
 
 | Dialog kind | Width | Examples |
 |---|---|---|
 | Form-heavy (edit/signup/create with multiple sections) | `sm:max-w-2xl` | `EditProfileModal`, `EventSignupModal`, `CreateEventModal` |
-| Decision (single question, two buttons) | *default* (`sm:max-w-lg`) — no override | `ConfirmDialog`, `AlertDialog` |
+| Decision (single question, two buttons; or typed-name gate) | `sm:max-w-md`, owned by the wrapper | `ConfirmDialog`, `DeleteDialog` |
 | Wide picker / table / chart (rare) | `sm:max-w-3xl`+ with a justification comment | bracket pickers, large team rosters |
 
 ```tsx
 // Form-heavy modal — bump to max-w-2xl
-<DialogContent className="flex max-h-[90vh] flex-col sm:max-w-2xl">...</DialogContent>
+<DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">...</DialogContent>
 
-// Decision dialog — keep the default
-<AlertDialogContent>...</AlertDialogContent>
+// Decision dialog — the wrapper owns its width, buttons and keyboard shortcuts
+<ConfirmDialog open={open} onOpenChange={setOpen} title="Continue?"
+  description="Confirm this change." onConfirm={confirm} />
 ```
 
 **Scrollable body.** When a form-heavy modal's content exceeds `max-h-[90vh]`, use `<ScrollArea>` from `~/components/ui/scroll-area`, not raw `overflow-y-auto`. The shadcn `ScrollArea` wraps the content in a Radix Viewport with a brand-styled thin scrollbar that matches the rest of the app; the chunky OS-default scrollbar inside an otherwise-themed dialog reads as visual drift.
 
 ```tsx
 // Inside DialogContent, when the body scrolls:
-<ScrollArea className="flex-1 min-h-0 -mx-6 px-6">
+<ScrollArea className="flex-1 min-h-0 -mx-6" viewportProps={{ className: 'px-6' }}>
   <div className="flex flex-col gap-4 pb-4">…</div>
 </ScrollArea>
 ```
 
-The `-mx-6 px-6` cancels the dialog's `p-6` for the viewport so the scrollbar sits flush against the edge without chopping content.
+The root's `-mx-6` cancels the dialog's `p-6`; put `px-6` on the viewport via `viewportProps` so controls keep their focus-ring room and the scrollbar sits flush against the edge.
 
 See [`theming-guide/ai/references/scrollbars-dialogs.md`](theming-guide/ai/references/scrollbars-dialogs.md) for the full ScrollArea-inside-Dialog contract (the `overflow-hidden` rule, why Radix Viewport's `size-full` needs a definite parent height, and how to verify the dialog actually clips).
 

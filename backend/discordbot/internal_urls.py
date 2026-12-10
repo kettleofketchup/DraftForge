@@ -10,7 +10,7 @@ The internal view modules handle signup, voice, DM ledger, leadership review,
 and live message operations.
 """
 
-from django.urls import URLPattern, path
+from django.urls import URLPattern, URLResolver, include, path
 
 from . import internal_dm_views as _dm_views
 from . import internal_leadership_views as _leadership_views
@@ -19,7 +19,12 @@ from . import internal_signup_views as _signup_views
 from . import internal_voice_views as _voice_views
 from .activity_launch import activity_launch, activity_notification_invite
 
-urlpatterns: list[URLPattern] = [
+urlpatterns: list[URLPattern | URLResolver] = [
+    path(
+        "server-management/",
+        include("discordbot.server_management.internal_urls_channels"),
+    ),
+    path("server-management/", include("discordbot.server_management.internal_urls")),
     path("live-messages/claim/", _live_views.claim, name="internal_live_edit_claim"),
     path(
         "live-messages/<int:pk>/finish/",

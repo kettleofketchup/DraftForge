@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from app.models import CustomUser
 from events.models import Event
 from league.models import League
 from lobby import services, states
@@ -339,7 +340,11 @@ class LobbyCreateCloseTests(LobbyViewTestCase):
 
     def test_failed_replace_keeps_the_old_lobby(self, create_delay, close_delay):
         row = self.make_lobby(state=states.WAITING)
-        self.game.dire_team.members.add(make_user(steam=False))
+        # The replacement re-sends the pinned lineup: a pinned player who
+        # lost their Steam account blocks it.
+        dire = self.game.dire_team
+        pinned = next(u for u in dire.members.all() if u.pk != dire.captain_id)
+        CustomUser.objects.filter(pk=pinned.pk).update(steam_account_id=None)
         with self.captureOnCommitCallbacks(execute=True):
             resp = self.as_user(self.staff).post(
                 _url(self.game.pk), {"replace": True}, format="json"
