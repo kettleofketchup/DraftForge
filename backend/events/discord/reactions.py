@@ -6,14 +6,18 @@ announcement messages. These are synchronous functions — the bot calls
 them from async handlers via sync_to_async or database_sync_to_async.
 """
 
-from dataclasses import dataclass, field
 from typing import Any
 
 from app.models import CustomUser
 from discordbot.models import DiscordEventMsgSignup, DiscordMessageLog
-from events.constants import SignupMeans
-from events.discord._shared import _discord_self_serve_refusal, friend_id_notice
-from events.discord.friend_id import NOT_FOUND_CODE, discord_friend_id_check
+from discordbot.schemas import ReactionResponse
+from events.constants import SignupMeans, SignupStatus
+from events.discord._shared import (
+    event_presentation,
+    friend_id_notice,
+    refusal_response,
+)
+from events.discord.friend_id import discord_friend_id_check
 from events.models import Event, EventSignup
 from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
@@ -21,39 +25,25 @@ from telemetry.logging import get_logger
 logger = get_logger(__name__)
 
 
-@dataclass(frozen=True)
-class ReactionSignupOutcome:
-    success: bool
-    detail: str
-    payload: dict[str, Any] = field(default_factory=dict)
+def _refused(payload: dict[str, Any]) -> ReactionResponse:
+    return ReactionResponse.model_validate(
+        {"success": False, "detail": "signup_refused", **payload}
+    )
 
 
 def handle_reaction_signup(
-    discord_message_id: int | str, discord_user_id: int | str
-) -> tuple[bool, str]:
+    discord_message_id: int | str, discord_user_id: int | str, *, attempt_id: str
+) -> ReactionResponse:
     """Process a reaction on an event announcement -> create EventSignup.
 
-    Returns (success: bool, detail: str) tuple.
-    """
-    outcome = reaction_signup(discord_message_id, discord_user_id)
-    return outcome.success, outcome.detail
-
-
-def reaction_signup(
-    discord_message_id: int | str, discord_user_id: int | str
-) -> ReactionSignupOutcome:
-    """``handle_reaction_signup`` plus the reply payload the bot DMs.
-
-    A Friend ID Steam could not find carries the re-entry modal payload
-    (``event_id``, ``message``, ``game_type``, ``prefill``, ``modal_config``);
-    a signup admitted with an unconfirmed Friend ID carries ``notice`` and
-    ``event_id``.
+    ``detail == "not_event_message"`` is the bot's cue for the legacy RSVP path.
+    A Friend ID Steam could not find is refused with the re-entry modal
+    payload; a signup admitted with an unconfirmed Friend ID carries ``notice``.
     """
     # local: cycle: events.signups.lifecycle -> events.discord -> reactions
+    from events.signups.admission import SignupRefused
     from events.signups.lifecycle import process_rsvp
 
-    # 1. Find the event from the announcement message
-    # Try new model first
     signup_msg = (
         DiscordEventMsgSignup.objects.filter(
             message_id=str(discord_message_id),
@@ -73,32 +63,26 @@ def reaction_signup(
             success=True,
         ).first()
         if not log_entry:
-            return ReactionSignupOutcome(False, "not_event_message")
+            return ReactionResponse(detail="not_event_message")
 
         try:
             event = Event.objects.get(pk=log_entry.source_id)
         except Event.DoesNotExist:
-            return ReactionSignupOutcome(False, "event_not_found")
+            return ReactionResponse(detail="event_not_found")
 
-    # 2. Find the user by Discord ID
     try:
         user = CustomUser.objects.get(discordId=str(discord_user_id))
     except CustomUser.DoesNotExist:
-        return ReactionSignupOutcome(False, "user_not_linked")
-
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
-    if refusal is not None:
-        return ReactionSignupOutcome(False, refusal)
+        return ReactionResponse(detail="user_not_linked")
 
     check = discord_friend_id_check(None, user, event, handler="reaction_signup")
     if isinstance(check, dict):
-        if check["action"] == "friend_id_not_found":
-            payload = {k: v for k, v in check.items() if k != "action"}
-            payload["event_id"] = event.pk
-            return ReactionSignupOutcome(False, NOT_FOUND_CODE, payload)
-        return ReactionSignupOutcome(False, check["message"])
+        if check["action"] == "refused":
+            return _refused(check)
+        return ReactionResponse(
+            detail=check.get("message") or "", action="error", event_id=event.pk
+        )
 
-    # 3. Process the RSVP
     try:
         signup = process_rsvp(
             event,
@@ -109,20 +93,8 @@ def reaction_signup(
                 correlation_id=f"reaction:{discord_message_id}:{discord_user_id}",
             ),
         )
-        logger.info(
-            "reaction_signup_created",
-            system="events",
-            subsystem="discord",
-            user_id=user.pk,
-            event_id=event.pk,
-            status=signup.status,
-        )
-        notice = friend_id_notice(event, user)
-        return ReactionSignupOutcome(
-            True,
-            signup.status,
-            {"notice": notice, "event_id": event.pk} if notice else {},
-        )
+    except SignupRefused as exc:
+        return _refused(refusal_response(event, exc))
     except ValueError as e:
         logger.info(
             "reaction_signup_skipped",
@@ -130,9 +102,32 @@ def reaction_signup(
             subsystem="discord",
             user_id=user.pk,
             event_id=event.pk,
+            attempt_id=attempt_id,
             reason=str(e),
         )
-        return ReactionSignupOutcome(False, str(e))
+        return ReactionResponse(detail=str(e), action="error", event_id=event.pk)
+
+    logger.info(
+        "reaction_signup_created",
+        system="events",
+        subsystem="discord",
+        user_id=user.pk,
+        event_id=event.pk,
+        attempt_id=attempt_id,
+        status=signup.status,
+    )
+    pending = signup.status == SignupStatus.PENDING_APPROVAL
+    return ReactionResponse.model_validate(
+        {
+            "success": True,
+            "detail": signup.status,
+            "action": "signed_up",
+            "event_id": event.pk,
+            "event": event_presentation(event),
+            "reasons": list(signup.eligibility_reasons or []) if pending else None,
+            "notice": friend_id_notice(event, user),
+        }
+    )
 
 
 def handle_reaction_cancel(

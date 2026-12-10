@@ -15,22 +15,38 @@ from discordbot.dm_ledger import ClaimResult
 from discordbot.internal_client import bot_actions
 from discordbot.models import DMStatus
 from discordbot.reaction_friend_id import dm_reaction_friend_id_result
-from discordbot.schemas import DMClaimBody
+from discordbot.schemas import DMClaimBody, ReactionResponse
 
 MOD = "discordbot.gateway_dm"
 LOG = "discordbot.reaction_friend_id.log"
 USER_ID = 4321
 EVENT_ID = 17
-NOT_FOUND = {
+NOT_FOUND_MESSAGE = (
+    'Steam has no account with Friend ID 880001. Press "Re-enter Friend ID".'
+)
+NOT_FOUND_PAYLOAD = {
     "success": False,
-    "detail": "steam_account_not_found",
+    "detail": "signup_refused",
+    "action": "refused",
     "event_id": EVENT_ID,
-    "message": "Steam has no account with Friend ID 880001. Press **Re-enter Friend ID**.",
+    "event": {"event_id": EVENT_ID, "title": "Inhouse", "url": "https://x/e/17"},
+    "reasons": [
+        {
+            "code": "steam_account_not_found",
+            "severity": "block",
+            "rule": "steam-account-exists",
+            "message": NOT_FOUND_MESSAGE,
+            "fixes": [],
+            "params": {"account_id": 880001},
+        }
+    ],
+    "message": NOT_FOUND_MESSAGE,
     "game_type": 1,
     "prefill": {"friend_id": ""},
-    "modal_config": {"game": "dota2", "require_steam_id": True},
+    "modal_config": {"kind": "default", "require_steam_id": True},
     "notice": None,
 }
+NOT_FOUND = ReactionResponse.model_validate(NOT_FOUND_PAYLOAD)
 GRANTED = ClaimResult(
     id=51, granted=True, status=DMStatus.PENDING, attempts=1, created=True
 )
@@ -70,7 +86,8 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
         send = member.create_dm.return_value.send
         send.assert_awaited_once()
         kwargs = send.await_args.kwargs
-        self.assertTrue(kwargs["content"].startswith("❌ Steam has no account"))
+        self.assertIsNone(kwargs["content"])
+        self.assertIn(NOT_FOUND_MESSAGE, kwargs["embed"].fields[0].value)
         view = kwargs["view"]
         self.assertIsInstance(view, FriendIdReentryView)
         button = view.children[0]
@@ -112,15 +129,13 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
         member = _member()
         notice = "Steam couldn't be reached to confirm your Friend ID 880001."
         with _ledger() as claim:
-            await dm_reaction_friend_id_result(
+            handled = await dm_reaction_friend_id_result(
                 member,
-                {
-                    "success": True,
-                    "detail": "approved",
-                    "event_id": EVENT_ID,
-                    "notice": notice,
-                },
+                ReactionResponse(
+                    success=True, detail="approved", event_id=EVENT_ID, notice=notice
+                ),
             )
+        self.assertFalse(handled)
         kwargs = member.create_dm.return_value.send.await_args.kwargs
         self.assertEqual(kwargs["content"], f"⚠️ {notice}")
         self.assertIsNone(kwargs["view"])
@@ -130,18 +145,23 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
         member = _member()
         for result in (
             {"success": True, "detail": "approved", "notice": None},
-            {"success": False, "detail": "already_signed_up"},
+            {"success": False, "detail": "signup_refused", "action": "refused"},
             {"success": False, "detail": "not_event_message"},
+            {**NOT_FOUND_PAYLOAD, "modal_config": None},
         ):
             with self.subTest(result=result), _ledger() as claim:
-                await dm_reaction_friend_id_result(member, result)
+                handled = await dm_reaction_friend_id_result(
+                    member, ReactionResponse.model_validate(result)
+                )
                 claim.assert_not_called()
+                self.assertFalse(handled)
         member.create_dm.assert_not_awaited()
 
     async def test_missing_member_is_logged_not_sent(self) -> None:
         with _ledger() as claim, patch(LOG) as log:
-            await dm_reaction_friend_id_result(None, NOT_FOUND)
+            handled = await dm_reaction_friend_id_result(None, NOT_FOUND)
         claim.assert_not_called()
+        self.assertFalse(handled)
         self.assertEqual(log.warning.call_args.args[0], "reaction_friend_id_dm_skipped")
 
     async def test_dm_send_flags_gateway_choke_point(self) -> None:
@@ -161,29 +181,26 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
 class ReactionClientPayloadTests(SimpleTestCase):
     def test_reaction_signup_keeps_reentry_payload(self) -> None:
         resp = MagicMock(ok=True)
-        resp.json.return_value = {**NOT_FOUND, "unknown": 1}
+        resp.json.return_value = {**NOT_FOUND_PAYLOAD, "unknown": 1}
         with patch.object(bot_actions.transport, "post", return_value=resp):
             result = bot_actions.reaction_signup(
-                discord_message_id="1", discord_user_id="2"
+                discord_message_id="1", discord_user_id="2", attempt_id="a"
             )
-        for key in (
-            "detail",
-            "event_id",
-            "message",
-            "game_type",
-            "prefill",
-            "modal_config",
-        ):
-            self.assertEqual(result[key], NOT_FOUND[key])
-        self.assertNotIn("unknown", result)
+        for key in ("detail", "event_id", "message", "game_type", "prefill"):
+            self.assertEqual(getattr(result, key), NOT_FOUND_PAYLOAD[key])
+        self.assertEqual(result.modal_config, NOT_FOUND_PAYLOAD["modal_config"])
+        self.assertEqual(result.reasons[0].code, "steam_account_not_found")
 
 
 class ReactionHandlerWiringTests(IsolatedAsyncioTestCase):
-    async def _react(self, result: dict[str, Any]) -> AsyncMock:
+    async def _react(
+        self, result: ReactionResponse, *, handled: bool
+    ) -> tuple[AsyncMock, MagicMock]:
         from discordbot import bot as bot_module
 
         client = MagicMock()
         client.user.id = 1
+        client._send_reaction_feedback = AsyncMock()
         payload = MagicMock()
         payload.user_id = USER_ID
         payload.message_id = 99
@@ -192,15 +209,23 @@ class ReactionHandlerWiringTests(IsolatedAsyncioTestCase):
         with (
             patch.object(bot_module, "reaction_signup", return_value=result),
             patch.object(
-                bot_module, "dm_reaction_friend_id_result", new_callable=AsyncMock
+                bot_module,
+                "dm_reaction_friend_id_result",
+                new_callable=AsyncMock,
+                return_value=handled,
             ) as dm,
         ):
             await bot_module.KettleBot.on_raw_reaction_add(client, payload)
         dm.assert_awaited_once_with(payload.member, result)
-        return dm
+        return dm, client._send_reaction_feedback
 
-    async def test_not_found_reaction_dms_member(self) -> None:
-        await self._react(NOT_FOUND)
+    async def test_not_found_reaction_skips_generic_feedback(self) -> None:
+        _, feedback = await self._react(NOT_FOUND, handled=True)
+        feedback.assert_not_awaited()
 
-    async def test_success_reaction_hands_result_to_dm(self) -> None:
-        await self._react({"success": True, "detail": "approved", "notice": "n"})
+    async def test_success_reaction_also_gets_generic_feedback(self) -> None:
+        _, feedback = await self._react(
+            ReactionResponse(success=True, detail="approved", notice="n"),
+            handled=False,
+        )
+        feedback.assert_awaited_once()

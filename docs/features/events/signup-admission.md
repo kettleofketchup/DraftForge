@@ -1,0 +1,182 @@
+# Signup Admission and Refusals
+
+Every self-serve signup, from the web or from Discord, goes through one admission
+decision. A member gets the same answer on every path, sees every rule they missed,
+and gets a next step for each one.
+
+## How a signup is decided
+
+Admission locks the event, re-reads it and the member, and collects reasons:
+
+- **Event gates:** the event is not accepting signups (`event_not_accepting_signups`)
+  or self-serve signups are off (`user_signups_disabled`).
+- **Existing signup:** the member already holds this kind of signup
+  (`already_signed_up`), or staff dropped them (`signup_dropped`).
+- **Eligibility rules:** the event's requirements (MMR, verified MMR, Steam ID,
+  complete profile, conduct and the rest).
+- **Steam Friend ID:** for events that need a Friend ID, Steam has no account with
+  the member's ID (`steam_account_not_found`, `block`). Steam lookups cannot run
+  under the event lock, so this one step runs just before it, and only when nothing
+  else would refuse the signup. When Steam cannot be reached the member is let in
+  and staff see the ID as unconfirmed.
+
+Each reason has a severity. A `block` reason always refuses the signup. A
+`needs_approval` reason depends on the event's **ineligible signup handling**:
+
+| Handling | Value | A member who misses an approval rule |
+|---|---|---|
+| **Pending approval** (default) | `pending_approval` | is signed up; auto-approval events hold them as pending staff approval, with the reasons attached |
+| **Refuse** | `refuse` | is refused; no signup is written |
+
+The default name describes the policy, not the status every signup gets: with
+manual approval (`auto_approve` off), an eligible signup is still an RSVP waiting
+for staff, exactly as before. Maybe (tentative) signups follow the same refusal
+rules, but a Maybe that is admitted stays a Maybe, not pending approval.
+
+Staff adding a member is a separate path: it does not apply the `refuse` policy and
+keeps the existing staff override and reason rules.
+
+A refused attempt writes nothing: no signup, line place, roster change, ledger entry
+or signup notification. On the web, profile and membership changes sent with the
+signup roll back with it. In Discord, a profile step the member already completed in
+an earlier request (for example a rank picked before the final screenshot) stays
+saved; only the final submission is rolled back.
+
+## Fixes
+
+Each reason carries a primary `fix` and the full ordered `fixes` list:
+
+| Reason | First fix |
+|---|---|
+| `steam_id_missing` | `link_steam`: the profile editor (`/edit-profile`). There is no Steam sign-in link. |
+| `steam_account_not_found` | `link_steam`: the profile editor, to fix the Friend ID. The web modal also shows the error on its Friend ID field; Discord adds a **Re-enter Friend ID** button to a Sign Up refusal. |
+| `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
+| `already_signed_up` | `view_event`: the event page, to manage the RSVP |
+| `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |
+
+After that come the event's contact options:
+
+- With a **help channel** set, an `open_ticket` fix points to it (a Discord link when
+  the organization has a Discord server), followed by the host unless the host
+  fallback is off.
+- With no help channel, the host alone, whatever the fallback setting says.
+- The host is the event's host, else the organization owner. A host without a linked
+  Discord account is still offered by profile link; with neither, the fix reads
+  "Contact the event organizers".
+
+`open_ticket` is guidance to ask in that channel. DraftForge does not create a
+ticket.
+
+## Settings
+
+The four settings live on events, series (repeaters) and the organization's new
+event defaults. A series copies them to the events it creates and cascades changes to
+future events like its other settings; organization defaults prefill new events.
+There is no editor for them in this release, so set them through the existing
+authorized APIs:
+
+| Field | Default | Validation |
+|---|---|---|
+| `ineligible_signup_handling` | `pending_approval` | `pending_approval` or `refuse` |
+| `refusal_fix_channel_id` | empty | empty or a Discord channel ID (17-20 digits) |
+| `refusal_fix_label` | `Ask an event host` | up to 100 characters, not blank |
+| `refusal_fix_host_fallback` | `true` | boolean |
+
+```http
+PATCH /api/events/{id}/
+PATCH /api/events/repeaters/{id}/
+PATCH /api/events/defaults/{id}/
+Content-Type: application/json
+
+{
+  "ineligible_signup_handling": "refuse",
+  "refusal_fix_channel_id": "123456789012345678",
+  "refusal_fix_label": "Open a rank help ticket",
+  "refusal_fix_host_fallback": true
+}
+```
+
+Each endpoint keeps its existing permissions.
+
+## What members see
+
+### Web
+
+`POST /api/events/{id}/signup/` answers a refusal with `400`:
+
+```json
+{
+  "error": "We couldn't sign you up.",
+  "reasons": [
+    {
+      "code": "mmr_unverified",
+      "severity": "needs_approval",
+      "rule": "require-mmr-verified",
+      "message": "This event requires staff-verified MMR.",
+      "params": {},
+      "fix": {"kind": "open_ticket", "channel_id": "123456789012345678", "label": "Rank help"},
+      "fixes": [
+        {"kind": "open_ticket", "channel_id": "123456789012345678", "label": "Rank help"},
+        {"kind": "contact_host", "url": "https://df.events/user/3", "label": "Ask an event host"}
+      ]
+    }
+  ]
+}
+```
+
+The signup form stays open with the member's input, and a focused alert lists every
+reason with its actions. The one-click signup on the event page opens the same list
+in a dialog. A pending success shows a dialog naming the reasons staff will review.
+
+`reasons` keeps the existing shape: `fix` is still the first fix, and `fixes` is
+additive. Older reasons without `fixes` are read as a one-item list.
+
+### Discord
+
+Buttons, the signup modal and the final Dota rank, Battle Cup and screenshot steps
+reply privately: a DM through the DM ledger, or an ephemeral reply when DMs are
+closed. The reply is an embed listing each reason, with link buttons to the site or
+the help channel. A pending signup gets the same embed titled "Your RSVP is pending
+staff approval".
+
+A ✅ reaction now gets the full set of reasons, the same as the web. Its reply can
+only be a DM; with DMs closed nothing else is sent, and the reaction never posts the
+reasons publicly. Each reaction is one attempt with its own ID, so a retry of that
+attempt sends one DM, while removing and re-adding the reaction is a new attempt.
+Reactions on messages that are not signup posts, and reactions from members without
+a linked account, behave as before.
+
+Reasons and fixes are personal. They go only to the member, never to event-wide
+WebSocket groups or public channels. The `signup_refused` log records codes, means,
+intent and IDs, not messages or profile data.
+
+## Rollout
+
+1. Apply migration `events.0051`. It only adds columns with defaults, so existing
+   events keep today's behavior.
+2. Deploy the backend, its internal API schemas and the Discord bot together: the bot
+   and backend share the refusal and reaction response contracts.
+3. Older clients still parse the responses but show less: a refusal without the
+   fix list, or a plain reply in Discord.
+
+To roll back, deploy the previous release and leave the columns in place.
+
+!!! note "Concurrency evidence"
+    Admission runs under the event row lock. The test suite runs on SQLite, which does
+    not exercise concurrent row locks, so the two-requests-at-once case is covered by
+    design and ordering tests rather than a true race test.
+
+## For developers
+
+- `events/signups/admission.py`: `admit_signup` (lock, decide, refuse or create) and
+  `decide_signup`. `SignupRefused` carries the exact evaluated result; refusals are
+  never re-evaluated for display.
+- `events/signups/creation.py`: the MAIN and Maybe write leaves.
+- `events/eligibility/fixes.py`: fix routing.
+- `events/eligibility_contract/`: model-free reasons and wire schemas, shared by the
+  backend, the bot and Celery. The frontend's Zod comes from it:
+  `just py::gen-signup-eligibility`.
+- `discordbot/refusals.py`: the private embed and link buttons;
+  `discordbot/signup_responses.py`: interaction and reaction delivery.
+- Frontend: `SignupReasons`, `SignupFeedbackDialog` and `SignupAdmissionError` under
+  `app/components/events/` and `app/components/api/eventsAPI.ts`.

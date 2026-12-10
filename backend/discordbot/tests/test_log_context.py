@@ -37,11 +37,19 @@ class TagsAndIdsTests(TestCase):
         from discordbot.log_context import resolve_tags
 
         signup_prefixes = [
-            "event_signup:42", "event_notify:42", "event_tentative:42", "event_decline:42",
-            "signup_friend_id:42", "signup_rank_status:42",
-            "pos_select_1:42", "pos_confirm:42",
-            "rank_medal:42", "rank_star:7:Herald",
-            "bcup_tier:42", "screenshot_upload:42:rank", "screenshot_file:42:rank",
+            "event_signup:42",
+            "event_notify:42",
+            "event_tentative:42",
+            "event_decline:42",
+            "signup_friend_id:42",
+            "signup_rank_status:42",
+            "pos_select_1:42",
+            "pos_confirm:42",
+            "rank_medal:42",
+            "rank_star:7:Herald",
+            "bcup_tier:42",
+            "screenshot_upload:42:rank",
+            "screenshot_file:42:rank",
         ]
         for cid in signup_prefixes:
             self.assertEqual(resolve_tags(cid), ["events", "signup"], cid)
@@ -93,15 +101,26 @@ class TagsAndIdsTests(TestCase):
     def test_span_name(self):
         from discordbot.log_context import span_name
 
-        self.assertEqual(span_name("event_signup:42"), "discord.interaction.event_signup")
-        self.assertEqual(span_name("rank_star:7:Herald"), "discord.interaction.rank_star")
+        self.assertEqual(
+            span_name("event_signup:42"), "discord.interaction.event_signup"
+        )
+        self.assertEqual(
+            span_name("rank_star:7:Herald"), "discord.interaction.rank_star"
+        )
         self.assertEqual(span_name(None), "discord.interaction.unknown")
         self.assertEqual(span_name(""), "discord.interaction.unknown")
 
 
-def _mock_interaction(*, interaction_id=12345, user_id=67890, username="testuser",
-                     channel_id=111, guild_id=222, interaction_type="component",
-                     custom_id="event_signup:42"):
+def _mock_interaction(
+    *,
+    interaction_id=12345,
+    user_id=67890,
+    username="testuser",
+    channel_id=111,
+    guild_id=222,
+    interaction_type="component",
+    custom_id="event_signup:42",
+):
     """Build a discord.Interaction-like mock."""
     interaction = MagicMock()
     interaction.id = interaction_id
@@ -148,7 +167,9 @@ class DiscordLogContextTests(IsolatedAsyncioTestCase):
     async def test_clears_contextvars_on_exit(self):
         from discordbot.log_context import discord_log_context
 
-        async with discord_log_context(_mock_interaction(), custom_id="event_signup:42"):
+        async with discord_log_context(
+            _mock_interaction(), custom_id="event_signup:42"
+        ):
             pass
         self.assertEqual(get_contextvars(), {})
 
@@ -157,7 +178,9 @@ class DiscordLogContextTests(IsolatedAsyncioTestCase):
         from discordbot.log_context import discord_log_context
 
         with capture_logs() as logs:
-            async with discord_log_context(_mock_interaction(), custom_id="event_signup:42") as ctx:
+            async with discord_log_context(
+                _mock_interaction(), custom_id="event_signup:42"
+            ) as ctx:
                 ctx.set_outcome("signed_up")
                 ctx.add(signup_id=99)
 
@@ -177,7 +200,9 @@ class DiscordLogContextTests(IsolatedAsyncioTestCase):
         from discordbot.log_context import discord_log_context
 
         with capture_logs() as logs:
-            async with discord_log_context(_mock_interaction(), custom_id="event_signup:42"):
+            async with discord_log_context(
+                _mock_interaction(), custom_id="event_signup:42"
+            ):
                 pass
 
         finished = [log for log in logs if log["event"] == "interaction_finished"]
@@ -222,7 +247,9 @@ class DiscordLogContextTests(IsolatedAsyncioTestCase):
 
         with capture_logs() as logs:
             with self.assertRaises(ValueError):
-                async with discord_log_context(_mock_interaction(), custom_id="event_signup:42") as ctx:
+                async with discord_log_context(
+                    _mock_interaction(), custom_id="event_signup:42"
+                ) as ctx:
                     ctx.add(signup_id=99)
                     raise ValueError("boom")
 
@@ -239,7 +266,9 @@ class DiscordLogContextTests(IsolatedAsyncioTestCase):
 
         with capture_logs() as logs:
             with self.assertRaises(ValueError):
-                async with discord_log_context(_mock_interaction(), custom_id="event_signup:42"):
+                async with discord_log_context(
+                    _mock_interaction(), custom_id="event_signup:42"
+                ):
                     raise ValueError("boom")
 
         finished = [log for log in logs if log["event"] == "interaction_finished"]
@@ -249,7 +278,9 @@ class DiscordLogContextTests(IsolatedAsyncioTestCase):
         from discordbot.log_context import discord_log_context
 
         with self.assertRaises(ValueError):
-            async with discord_log_context(_mock_interaction(), custom_id="event_signup:42"):
+            async with discord_log_context(
+                _mock_interaction(), custom_id="event_signup:42"
+            ):
                 raise ValueError("boom")
 
         self.assertEqual(get_contextvars(), {})
@@ -266,7 +297,9 @@ class DiscordLogContextSpanTests(IsolatedAsyncioTestCase):
         from opentelemetry import trace
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+            InMemorySpanExporter,
+        )
 
         clear_contextvars()
         self.exporter = InMemorySpanExporter()
@@ -296,7 +329,9 @@ class DiscordLogContextSpanTests(IsolatedAsyncioTestCase):
     async def test_opens_span_with_all_attributes(self):
         from discordbot.log_context import discord_log_context
 
-        async with discord_log_context(_mock_interaction(), custom_id="event_signup:42"):
+        async with discord_log_context(
+            _mock_interaction(), custom_id="event_signup:42"
+        ):
             pass
 
         spans = self.exporter.get_finished_spans()
@@ -323,9 +358,15 @@ class DiscordLogContextSpanTests(IsolatedAsyncioTestCase):
         from discordbot.log_context import discord_log_context
 
         with self.assertRaises(ValueError):
-            async with discord_log_context(_mock_interaction(), custom_id="event_signup:42"):
+            async with discord_log_context(
+                _mock_interaction(), custom_id="event_signup:42"
+            ):
                 raise ValueError("boom")
 
-        ours = [s for s in self.exporter.get_finished_spans() if s.name == "discord.interaction.event_signup"]
+        ours = [
+            s
+            for s in self.exporter.get_finished_spans()
+            if s.name == "discord.interaction.event_signup"
+        ]
         self.assertEqual(len(ours), 1)
         self.assertEqual(ours[0].status.status_code, StatusCode.ERROR)

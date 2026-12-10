@@ -10,14 +10,14 @@ CACHEOPS model) outside ``transaction.atomic``, so it must call
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from structlog.contextvars import bind_contextvars
 
 from app.cache_utils import invalidate_obj
 from events.discord._shared import (
-    _direct_signup,
+    _final_signup,
     _get_org_user,
     _log_interaction,
     _log_signup,
@@ -179,42 +179,33 @@ class DotaHandler:
         if not org_user:
             return {"action": "error", "message": "Not found."}
 
-        try:
-            profile = apply_signup_input(
-                org_user=org_user,
-                event=event,
-                patch=SignupInputPatch(rank_medal=medal),
-            )
-        except DjangoValidationError as exc:
-            msg = exc.messages[0] if hasattr(exc, "messages") else str(exc)
-            return {"action": "error", "message": msg}
-
-        if _awaiting_rank_screenshot(event, profile):
-            _log_interaction(event.pk, "awaiting_rank_screenshot", discord_user_id)
-            return {
-                "action": "needs_screenshot",
-                "screenshot_type": "rank",
-            }
+        def prepare() -> dict[str, Any] | None:
+            try:
+                profile = apply_signup_input(
+                    org_user=org_user,
+                    event=event,
+                    patch=SignupInputPatch(rank_medal=medal),
+                )
+            except DjangoValidationError as exc:
+                return {"action": "error", "message": exc.messages[0]}
+            if _awaiting_rank_screenshot(event, profile):
+                _log_interaction(event.pk, "awaiting_rank_screenshot", discord_user_id)
+                return {"action": "needs_screenshot", "screenshot_type": "rank"}
+            return None
 
         try:
-            result = _direct_signup(event, user)
-            _log_signup(event.pk, f"signup_ranked:{medal}", discord_user_id)
+            result = _final_signup(event, user, prepare=prepare)
+            if result["action"] == "signed_up":
+                _log_signup(event.pk, f"signup_ranked:{medal}", discord_user_id)
             return result
-        except ValueError as e:
+        except ValueError as exc:
             log.warning(
                 "signup_rejected",
                 system="discord",
                 subsystem="interaction",
-                reason=str(e),
+                reason=str(exc),
             )
-            _log_signup(
-                event.pk,
-                "signup_failed",
-                discord_user_id,
-                success=False,
-                error_message=str(e),
-            )
-            return {"action": "error", "message": str(e)}
+            return {"action": "error", "message": str(exc)}
 
     def battle_cup_submit(self, event: Event, discord_user_id: str, tier: str) -> dict:
         """Handle battle cup modal submission. Saves tier and signs up."""
@@ -239,41 +230,36 @@ class DotaHandler:
         except Exception:  # pydantic.ValidationError (range 1..8)
             return {"action": "error", "message": "Invalid tier. Must be 1-8."}
 
-        try:
-            profile = apply_signup_input(org_user=org_user, event=event, patch=patch)
-        except DjangoValidationError as exc:
-            msg = exc.messages[0] if hasattr(exc, "messages") else str(exc)
-            return {"action": "error", "message": msg}
+        def prepare() -> dict[str, Any] | None:
+            try:
+                profile = apply_signup_input(
+                    org_user=org_user, event=event, patch=patch
+                )
+            except DjangoValidationError as exc:
+                return {"action": "error", "message": exc.messages[0]}
+            if (
+                event.discord_require_battlecup_screenshot
+                and not profile.battlecup_screenshot
+            ):
+                _log_interaction(
+                    event.pk, "awaiting_battlecup_screenshot", discord_user_id
+                )
+                return {"action": "needs_screenshot", "screenshot_type": "battlecup"}
+            return None
 
-        if (
-            event.discord_require_battlecup_screenshot
-            and not profile.battlecup_screenshot
-        ):
-            _log_interaction(event.pk, "awaiting_battlecup_screenshot", discord_user_id)
-            return {
-                "action": "needs_screenshot",
-                "screenshot_type": "battlecup",
-            }
-
         try:
-            result = _direct_signup(event, user)
-            _log_signup(event.pk, f"signup_battlecup:T{tier}", discord_user_id)
+            result = _final_signup(event, user, prepare=prepare)
+            if result["action"] == "signed_up":
+                _log_signup(event.pk, f"signup_battlecup:T{tier}", discord_user_id)
             return result
-        except ValueError as e:
+        except ValueError as exc:
             log.warning(
                 "signup_rejected",
                 system="discord",
                 subsystem="interaction",
-                reason=str(e),
+                reason=str(exc),
             )
-            _log_signup(
-                event.pk,
-                "signup_failed",
-                discord_user_id,
-                success=False,
-                error_message=str(e),
-            )
-            return {"action": "error", "message": str(e)}
+            return {"action": "error", "message": str(exc)}
 
     def screenshot_upload(
         self,
@@ -304,51 +290,44 @@ class DotaHandler:
         if not org_user:
             return {"success": False, "message": "User not found."}
 
+        def prepare() -> dict[str, Any] | None:
+            try:
+                apply_signup_input(
+                    org_user=org_user,
+                    event=event,
+                    patch=SignupInputPatch(**{key: attachment_url}),
+                )
+            except DjangoValidationError as exc:
+                return {"success": False, "message": exc.messages[0]}
+            return None
+
         try:
-            apply_signup_input(
-                org_user=org_user,
-                event=event,
-                patch=SignupInputPatch(**{key: attachment_url}),
+            result = _final_signup(event, user, prepare=prepare)
+            if result.get("action") == "refused":
+                return {"success": False, "signed_up": False, **result}
+            if result.get("action") != "signed_up":
+                return result
+            _log_interaction(
+                event.pk, f"screenshot_uploaded:{screenshot_type}", discord_user_id
             )
-        except DjangoValidationError as exc:
-            msg = exc.messages[0] if hasattr(exc, "messages") else str(exc)
-            return {"success": False, "message": msg}
-
-        _log_interaction(
-            event.pk, f"screenshot_uploaded:{screenshot_type}", discord_user_id
-        )
-
-        # Complete the signup now that screenshot is provided
-        _, user = _get_org_user(event, discord_user_id)
-        if not user:
-            return {"success": True, "signed_up": False, "message": "Screenshot saved."}
-
-        try:
-            result = _direct_signup(event, user)
             _log_signup(
                 event.pk, f"signup_after_screenshot:{screenshot_type}", discord_user_id
             )
-            reply: dict = {
+            return {
+                **result,
                 "success": True,
                 "signed_up": True,
                 "message": "Screenshot saved! "
                 + signed_up_text(result["status"], result.get("unmet_labels")),
             }
-            if result.get("notice"):
-                reply["notice"] = result["notice"]
-            return reply
-        except ValueError as e:
+        except ValueError as exc:
             log.warning(
                 "signup_rejected",
                 system="discord",
                 subsystem="interaction",
-                reason=str(e),
+                reason=str(exc),
             )
-            return {
-                "success": True,
-                "signed_up": False,
-                "message": f"Screenshot saved. {str(e)}",
-            }
+            return {"success": False, "signed_up": False, "message": str(exc)}
 
     def save_positions(
         self, event: Event, discord_user_id: str, positions: list[int]

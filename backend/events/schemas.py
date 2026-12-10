@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
 from user.schemas import TournamentUserSchema
 
 # Error ``message`` returned by ``handle_signup_modal_submit`` when the modal
@@ -65,6 +66,12 @@ class EventTaskSchema(BaseModel):
     description: str = ""
     state: str
     allow_user_signups: bool = True
+    ineligible_signup_handling: Literal["pending_approval", "refuse"] = (
+        "pending_approval"
+    )
+    refusal_fix_channel_id: str = ""
+    refusal_fix_label: str = "Ask an event host"
+    refusal_fix_host_fallback: bool = True
     scheduled_at: datetime
     ends_at: datetime | None = None
     signups_open_at: Optional[datetime] = None
@@ -388,17 +395,22 @@ class SignupActionResponse(BaseModel):
     so a single pydantic model can validate every signup-flow response.
     """
 
+    event_id: int | None = None
+    event: EventPresentation | None = None
+    reasons: list[ReasonPayload] | None = None
+
     # Common fields
     action: str | None = None  # signed_up | needs_modal | needs_screenshot |
     # needs_rank_details | needs_rank_status | error | tentative | declined |
     # already_declined | already_tentative | positions_saved |
-    # position_set | friend_id_not_found | confirm_signup
+    # position_set | refused | needs_modal_followup | confirm_signup
     status: str | None = None  # SignupStatus value when action == "signed_up"
     unmet_labels: list[str] | None = None  # set when status is pending_approval
     message: str | None = None  # human-readable for error / already_declined / etc.
     notice: str | None = None  # unconfirmed Friend ID notice on a signup
 
-    # signup_modal_submit / signup_button: needs_modal / friend_id_not_found payload
+    # needs_modal / needs_modal_followup payload, and the Friend ID re-entry
+    # modal on a refused signup
     game_type: int | None = None
     prefill: dict | None = None
     modal_config: "ModalConfig | None" = None  # discriminated (was 8 flat flags)
@@ -452,7 +464,10 @@ class SignupSnapshot(BaseModel):
 
 def signed_up_text(status: str, unmet_labels: list[str] | None) -> str:
     """Discord reply after a signup; lists why it is held for approval."""
-    text = f"You're signed up! Status: **{status}**"
+    if status == "pending_approval":
+        text = "Your RSVP is pending staff approval"
+    else:
+        text = f"You're signed up! Status: **{status}**"
     if unmet_labels:
         text += "\nPending approval: " + ", ".join(unmet_labels)
     return text

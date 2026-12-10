@@ -22,27 +22,26 @@ from structlog.contextvars import bind_contextvars
 
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser
-from events.constants import Commitment, SignupStatus
+from events.constants import Commitment
 from events.discord._shared import (
-    _direct_signup,
-    _discord_self_serve_refusal,
-    _existing_active_signup,
+    _early_refusal,
+    _final_signup,
     _get_org_user,
     _load_event,
     _log_interaction,
     _log_signup,
+    _preflight_refusal,
     friend_id_notice,
+    refusal_response,
 )
 from events.discord.friend_id import (
-    NEEDS_DETAILS_MESSAGE,
     discord_friend_id_check,
-    friend_id_not_found,
+    needs_modal_followup,
 )
 from events.discord.providers.dota import DotaHandler
 from events.discord.providers.registry import SIGNUP_HANDLERS, get_signup_handler
 from events.eligibility import FriendIdCheck, event_requires_friend_id
 from events.models import RepeaterSubscription
-from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.schemas import STALE_MODAL_MESSAGE
 from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
@@ -94,9 +93,9 @@ def handle_signup_button(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
     if refusal is not None:
-        return {"action": "error", "message": refusal}
+        return refusal
 
     org_user, user = _get_org_user(
         event, discord_user_id, discord_username=discord_username
@@ -111,15 +110,9 @@ def handle_signup_button(
             "message": "Could not create your account. Please try again.",
         }
 
-    # Check if already signed up (tentative can upgrade to full signup)
-    existing = _existing_active_signup(event, user)
-    if existing and existing.status == SignupStatus.DROPPED:
-        return {"action": "error", "message": DROPPED_SIGNUP_MESSAGE}
-    if existing:
-        return {
-            "action": "error",
-            "message": f"You're already signed up (status: {existing.status}).",
-        }
+    refusal = _preflight_refusal(event, user, intent=Commitment.MAIN)
+    if refusal is not None:
+        return refusal
 
     handler = get_signup_handler(event.game_type)
 
@@ -132,10 +125,17 @@ def handle_signup_button(
         if check is FriendIdCheck.NEEDS_LOOKUP:
             return {"action": "confirm_signup"}
         try:
-            result = _direct_signup(event, user)
-            _log_signup(event_id, "signup_direct", discord_user_id, discord_username)
-            # notify_signup_changed is dispatched by _create_signup's on_commit
-            # hook — do NOT call directly or the embed updates twice.
+            result = _final_signup(event, user)
+            _log_signup(
+                event_id,
+                "signup_direct" if result["action"] == "signed_up" else "signup_failed",
+                discord_user_id,
+                discord_username,
+                success=result["action"] == "signed_up",
+                error_message=result.get("message") or "",
+            )
+            # notify_signup_changed is dispatched by the creation leaf's
+            # on_commit hook — do NOT call directly or the embed updates twice.
             return result
         except ValueError as e:
             log.warning(
@@ -161,9 +161,7 @@ def handle_signup_button(
         if isinstance(check, dict):
             return check
     if deferred:
-        return friend_id_not_found(
-            event, NEEDS_DETAILS_MESSAGE, prefill=handler.prefill(org_user)
-        )
+        return needs_modal_followup(event, handler.prefill(org_user))
     _log_interaction(event_id, "signup_modal_opened", discord_user_id, discord_username)
     # Needs modal — return prefill data + typed per-game modal_config
     return {
@@ -205,9 +203,9 @@ def handle_signup_modal_submit(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
     if refusal is not None:
-        return {"action": "error", "message": refusal}
+        return refusal
 
     org_user, user = _get_org_user(event, discord_user_id)
     if org_user is not None:
@@ -266,7 +264,7 @@ def handle_rank_status_select(
     handler = _dota_handler(event, event_id, "rank_status_select")
     if handler is None:
         return None
-    if _discord_self_serve_refusal(event, discord_user_id) is not None:
+    if _early_refusal(event, discord_user_id, intent=Commitment.MAIN) is not None:
         return None
     return handler.rank_status_select(event, discord_user_id, rank_status)
 
@@ -289,9 +287,9 @@ def handle_rank_medal_select(
     handler = _dota_handler(event, event_id, "rank_medal_select")
     if handler is None:
         return {"action": "error", "message": "Not applicable."}
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
     if refusal is not None:
-        return {"action": "error", "message": refusal}
+        return refusal
     return handler.rank_medal_select(event, discord_user_id, medal)
 
 
@@ -313,9 +311,9 @@ def handle_battle_cup_submit(
     handler = _dota_handler(event, event_id, "battle_cup_submit")
     if handler is None:
         return {"action": "error", "message": "Not applicable."}
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
     if refusal is not None:
-        return {"action": "error", "message": refusal}
+        return refusal
     return handler.battle_cup_submit(event, discord_user_id, tier)
 
 
@@ -338,9 +336,9 @@ def handle_screenshot_upload(
     handler = _dota_handler(event, event_id, "screenshot_upload")
     if handler is None:
         return {"success": False, "message": "Not applicable."}
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
     if refusal is not None:
-        return {"success": False, "message": refusal}
+        return {"success": False, **refusal}
     return handler.screenshot_upload(
         event, discord_user_id, screenshot_type, attachment_url
     )
@@ -442,9 +440,9 @@ def handle_tentative_button(
     if event is None:
         return {"action": "error", "message": "Event not found."}
 
-    refusal = _discord_self_serve_refusal(event, discord_user_id)
+    refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAYBE)
     if refusal is not None:
-        return {"action": "error", "message": refusal}
+        return refusal
 
     org_user, user = _get_org_user(
         event, discord_user_id, discord_username=discord_username
@@ -457,6 +455,7 @@ def handle_tentative_button(
         return {"action": "error", "message": "Could not create your account."}
 
     # local: cycle: events.signups.lifecycle -> events.discord -> handlers
+    from events.signups.admission import SignupRefused
     from events.signups.lifecycle import create_tentative_signup
 
     check = discord_friend_id_check(
@@ -467,12 +466,15 @@ def handle_tentative_button(
 
     try:
         signup = create_tentative_signup(event, user, actor=SignupActor.discord(user))
+    except SignupRefused as exc:
+        refused = refusal_response(event, exc)
+        if exc.result.codes == ["already_signed_up"]:
+            refused["action"] = "already_tentative"
+        return refused
     except ValueError as e:
         log.warning(
             "signup_rejected", system="discord", subsystem="interaction", reason=str(e)
         )
-        if "already marked as tentative" in str(e).lower():
-            return {"action": "already_tentative", "message": str(e)}
         return {"action": "error", "message": str(e)}
 
     _log_signup(event_id, "tentative", discord_user_id, discord_username)

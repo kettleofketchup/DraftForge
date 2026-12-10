@@ -26,12 +26,9 @@ from discordbot.components.base import (
     GameComponentProvider,
     ScreenshotUploadPromptView,
     build_friend_id_input,
-    respond_to_signup_user,
-    send_friend_id_not_found,
+    respond_to_signup_refusal,
     send_modal_error,
     send_unexpected_modal_result,
-    signed_up_reply,
-    with_notice,
 )
 from discordbot.custom_ids import (
     BattleCupTierId,
@@ -51,7 +48,12 @@ from discordbot.internal_client.signup_actions import (
     signup_modal_submit,
 )
 from discordbot.log_context import discord_log_context
-from events.schemas import DotaModalConfig, dota_require_screenshot, signed_up_text
+from discordbot.signup_responses import (
+    refusal_reply,
+    respond_to_signed_up,
+    signed_up_reply,
+)
+from events.schemas import DotaModalConfig, dota_require_screenshot
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -407,12 +409,11 @@ class DotaComponents(GameComponentProvider):
                     view=None,
                 )
             else:
-                await interaction.edit_original_response(
-                    content=with_notice(
-                        f"✅ {label} set to **{medal_with_star}**. {signed_up_text(result['status'], result.get('unmet_labels'))}",
-                        result.get("notice"),
-                    ),
-                    view=None,
+                await _edit_final_step(
+                    interaction,
+                    result,
+                    event_id=cid.event_id,
+                    saved=f"{label} set to **{medal_with_star}**.",
                 )
 
     async def battle_cup_select(
@@ -461,13 +462,29 @@ class DotaComponents(GameComponentProvider):
                     view=None,
                 )
             else:
-                await interaction.edit_original_response(
-                    content=with_notice(
-                        f"✅ Battle Cup tier {tier} saved. {signed_up_text(result['status'], result.get('unmet_labels'))}",
-                        result.get("notice"),
-                    ),
-                    view=None,
+                await _edit_final_step(
+                    interaction,
+                    result,
+                    event_id=cid.event_id,
+                    saved=f"Battle Cup tier {tier} saved.",
                 )
+
+
+async def _edit_final_step(
+    interaction: discord.Interaction,
+    result: dict[str, Any],
+    *,
+    event_id: int,
+    saved: str,
+) -> None:
+    """Replace the private rank step with the admission outcome."""
+    if result.get("action") == "refused":
+        reply = refusal_reply(result, event_id=event_id)
+    else:
+        reply = signed_up_reply(result, event_id=event_id, prefix=f"{saved} ")
+    await interaction.edit_original_response(
+        content=reply.content, embed=reply.embed, view=reply.view
+    )
 
 
 _PROVIDER = DotaComponents()
@@ -626,14 +643,9 @@ class DotaSignupModal(ui.Modal):
                     ephemeral=True,
                 )
             elif result["action"] == "signed_up":
-                await respond_to_signup_user(
-                    interaction,
-                    event_id=self.event_id,
-                    result="signed_up",
-                    content=signed_up_reply(result),
-                )
-            elif result["action"] == "friend_id_not_found":
-                await send_friend_id_not_found(
+                await respond_to_signed_up(interaction, result, event_id=self.event_id)
+            elif result["action"] == "refused":
+                await respond_to_signup_refusal(
                     interaction, result, event_id=self.event_id
                 )
             elif result["action"] == "error":

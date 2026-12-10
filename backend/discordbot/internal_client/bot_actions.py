@@ -63,27 +63,29 @@ def reaction_signup(
     *,
     discord_message_id: str,
     discord_user_id: str,
-) -> dict[str, Any]:
+    attempt_id: str,
+) -> ReactionResponse:
     """Run the new-style event reaction-signup flow over HTTP.
 
-    Returns ``{success, detail}`` plus the ``ReactionResponse`` reply fields.
     ``detail == "not_event_message"`` tells the bot to fall through to the
-    legacy RSVP path.
+    legacy RSVP path. ``attempt_id`` is fixed per gateway event so transport
+    retries reuse it.
     """
+    unreachable = ReactionResponse(detail="internal_api_unreachable")
     resp = transport.post(
         "/discord/reaction-signup/",
         {
             "discord_message_id": str(discord_message_id),
             "discord_user_id": str(discord_user_id),
+            "attempt_id": attempt_id,
         },
     )
     if resp is None or not resp.ok:
-        return {"success": False, "detail": "internal_api_unreachable"}
+        return unreachable
     try:
-        payload = resp.json()
+        return ReactionResponse.model_validate(resp.json())
     except ValueError:
-        return {"success": False, "detail": "internal_api_unreachable"}
-    return ReactionResponse.model_validate(payload).model_dump()
+        return unreachable
 
 
 def reaction_cancel(

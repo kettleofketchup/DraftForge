@@ -7,13 +7,18 @@ from rest_framework.test import APIClient
 from events.constants import EventState, RepeatFrequency, SignupStatus
 from events.models import Event, EventRepeater, EventSignup
 from events.repeater import generate_events_for_repeater
-from events.signups.admission import NOT_ACCEPTING_MESSAGE, SELF_SERVE_DISABLED_MESSAGE
+from events.signups.admission import (
+    NOT_ACCEPTING_MESSAGE,
+    SELF_SERVE_DISABLED_MESSAGE,
+    SignupRefused,
+)
 from events.signups.lifecycle import (
     create_tentative_signup,
     decline_signup,
     process_rsvp,
     staff_add_signup,
 )
+from events.signups.reinstate import reinstate_signup
 from events.signups.window import user_signups_open_tournament_ids
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
@@ -81,6 +86,32 @@ class SelfServeAdmissionTests(EventTestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         signup.refresh_from_db()
         self.assertEqual(signup.status, SignupStatus.APPROVED)
+
+    def test_owner_reinstate_refusal_lists_actionable_reasons(self) -> None:
+        event = self.make_event(
+            require_steam_id=True, ineligible_signup_handling="refuse"
+        )
+        signup = EventSignup.objects.create(
+            event=event, user=self.player, status=SignupStatus.CANCELLED
+        )
+        resp = self._reinstate(signup, self.player)
+        self.assertEqual(resp.status_code, 400, resp.content)
+        reasons = resp.json()["reasons"]
+        self.assertEqual([r["code"] for r in reasons], ["steam_id_missing"])
+        self.assertTrue(reasons[0]["fixes"])
+        signup.refresh_from_db()
+        self.assertEqual(signup.status, SignupStatus.CANCELLED)
+
+    def test_owner_reinstate_rechecks_admission_under_the_lock(self) -> None:
+        event = self.make_event()
+        signup = decline_signup(event, self.player, actor=SYSTEM)
+        self.assertTrue(signup.event.allow_user_signups)
+        Event.objects.filter(pk=event.pk).update(allow_user_signups=False)
+        with self.assertRaises(SignupRefused) as refused:
+            reinstate_signup(signup, actor=SYSTEM, for_staff_placement=False)
+        self.assertEqual(refused.exception.result.codes, ["user_signups_disabled"])
+        signup.refresh_from_db()
+        self.assertEqual(signup.status, SignupStatus.CANCELLED)
 
     def test_owner_reinstate_allowed_when_self_serve_on(self) -> None:
         event = self.make_event()

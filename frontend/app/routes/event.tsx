@@ -54,6 +54,7 @@ import { EventSignupModal } from '~/components/events/EventSignupModal';
 import { fastPathSignup } from '~/components/events/EventSignupModal/fastPathSignup';
 import { EventStaffSection } from '~/components/events/EventStaffCard';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
 import { SignupHistorySection } from '~/components/events/SignupHistorySection';
 import {
   historySubjectFor,
@@ -69,6 +70,7 @@ import {
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
+  EligibilityReason,
   EventSignupType,
   HistorySubject,
 } from '~/components/events/schemas';
@@ -202,6 +204,11 @@ export default function EventPage() {
     enabled: orgMemberAccessSettled && !!canViewOrgMembers,
   });
   const signupMutation = useSignupMutation(id ?? 0);
+  const [signupFeedback, setSignupFeedback] = useState<{
+    eventId: number;
+    mode: 'refused' | 'pending';
+    reasons: EligibilityReason[];
+  } | null>(null);
   const actions = useEventActionMutation(id ?? 0);
   const signupActions = useSignupActionMutations(id ?? 0);
 
@@ -230,6 +237,8 @@ export default function EventPage() {
         signup: signupMutation.mutateAsync,
         refetchProfile: profileQuery.refetch,
         openModal: (i) => setSignupModal({ open: true, intent: i }),
+        showFeedback: (mode, reasons) =>
+          setSignupFeedback({ eventId: event.id, mode, reasons }),
         toastSuccess: toast.success,
         toastError: toast.error,
       });
@@ -832,6 +841,14 @@ export default function EventPage() {
         }}
       />
 
+      <SignupFeedbackDialog
+        open={signupFeedback !== null && signupFeedback.eventId === event?.id}
+        mode={signupFeedback?.mode ?? 'refused'}
+        reasons={signupFeedback?.reasons ?? []}
+        onOpenChange={(next) => {
+          if (!next) setSignupFeedback(null);
+        }}
+      />
       {event && (
         <EventSignupModal
           event={event}

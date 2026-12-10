@@ -43,8 +43,14 @@ from discordbot.internal_client.signup_actions import (
 )
 from discordbot.log_context import InteractionContext, discord_log_context
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
-from discordbot.signup_responses import respond_to_signup_user
-from events.schemas import STALE_MODAL_MESSAGE, signed_up_text
+from discordbot.signup_responses import (
+    refusal_reply,
+    respond_to_refusal,
+    respond_to_signed_up,
+    respond_to_signup_user,
+)
+from events.eligibility_contract.reasons import ReasonCode
+from events.schemas import STALE_MODAL_MESSAGE
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -149,34 +155,61 @@ def with_notice(text: str, notice: str | None) -> str:
     return f"{text}\n⚠️ {notice}" if notice else text
 
 
-def signed_up_reply(result: Mapping[str, Any]) -> str:
-    return with_notice(
-        f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
-        result.get("notice"),
+def friend_id_not_found(result: Mapping[str, Any]) -> bool:
+    """A refusal because Steam has no account with the member's Friend ID."""
+    return result.get("action") == "refused" and any(
+        reason.get("code") == ReasonCode.STEAM_ACCOUNT_NOT_FOUND
+        for reason in result.get("reasons") or []
     )
 
 
-async def send_friend_id_not_found(
-    interaction: discord.Interaction,
-    result: Mapping[str, Any],
-    *,
-    event_id: int,
-    reentry: bool = True,
-) -> None:
-    """Tell the member Steam has no such Friend ID; ``reentry`` adds the re-entry button."""
-    content = f"❌ {result.get('message') or ''}"
-    if not reentry:
-        if interaction.response.is_done():
-            await interaction.followup.send(content, ephemeral=True)
-        else:
-            await interaction.response.send_message(content, ephemeral=True)
-        return
+def offers_friend_id_reentry(result: Mapping[str, Any]) -> bool:
+    """A not-found Friend ID refusal that carries a signup modal to reopen."""
+    return friend_id_not_found(result) and bool(result.get("modal_config"))
+
+
+def friend_id_reentry_view(
+    result: Mapping[str, Any], event_id: int, links: discord.ui.View | None = None
+) -> FriendIdReentryView:
+    """The re-entry button, followed by any fix links from the refusal."""
     view = FriendIdReentryView(
         event_id,
         result.get("game_type"),
         result.get("prefill") or {"friend_id": ""},
         result.get("modal_config") or {},
     )
+    for item in links.children if links is not None else ():
+        view.add_item(item)
+    return view
+
+
+async def respond_to_signup_refusal(
+    interaction: discord.Interaction,
+    result: Mapping[str, Any],
+    *,
+    event_id: int,
+) -> None:
+    """Privately explain a refusal; a not-found Friend ID also gets re-entry."""
+    if not offers_friend_id_reentry(result):
+        await respond_to_refusal(interaction, result, event_id=event_id)
+        return
+    reply = refusal_reply(result, event_id=event_id)
+    await respond_to_signup_user(
+        interaction,
+        event_id=event_id,
+        result="refused",
+        content=reply.content,
+        embed=reply.embed,
+        view=friend_id_reentry_view(result, event_id, reply.view),
+    )
+
+
+async def send_modal_followup(
+    interaction: discord.Interaction, result: Mapping[str, Any], *, event_id: int
+) -> None:
+    """A deferred Sign Up that needs the modal: a button that opens it."""
+    view = friend_id_reentry_view(result, event_id)
+    content = f"ℹ️ {result.get('message') or ''}"
     if interaction.response.is_done():
         view.message = await interaction.followup.send(
             content, view=view, ephemeral=True, wait=True
@@ -221,12 +254,9 @@ async def reply_to_signup_button(
 
     action = result.get("action")
     if action == "signed_up":
-        await respond_to_signup_user(
-            interaction,
-            event_id=event_id,
-            result="signed_up",
-            content=signed_up_reply(result),
-        )
+        await respond_to_signed_up(interaction, result, event_id=event_id)
+    elif action == "refused":
+        await respond_to_signup_refusal(interaction, result, event_id=event_id)
     elif action == "needs_modal" and not interaction.response.is_done():
         await open_signup_modal(
             interaction,
@@ -235,8 +265,8 @@ async def reply_to_signup_button(
             result.get("prefill") or {},
             result.get("modal_config") or {},
         )
-    elif action == "friend_id_not_found":
-        await send_friend_id_not_found(interaction, result, event_id=event_id)
+    elif action == "needs_modal_followup":
+        await send_modal_followup(interaction, result, event_id=event_id)
     elif action == "error":
         await send_modal_error(interaction, result.get("message") or "")
     else:
@@ -396,7 +426,7 @@ class FriendIdReentryButton(ui.Button):
                 discord_username=interaction.user.name,
             )
             ctx.set_outcome(result.get("action") or "unknown")
-            if result.get("action") != "friend_id_not_found":
+            if not friend_id_not_found(result):
                 await reply_to_signup_button(interaction, self.event_id, result, ctx)
                 return
             ctx.set_outcome("modal_sent")
@@ -478,11 +508,11 @@ class TentativeButton(ui.Button):
                         result.get("notice"),
                     ),
                 )
-            elif result["action"] == "friend_id_not_found":
-                await send_friend_id_not_found(
-                    interaction, result, event_id=self.event_id, reentry=False
+            elif result["action"] in ("refused", "already_tentative"):
+                await respond_to_signup_refusal(
+                    interaction, result, event_id=self.event_id
                 )
-            elif result["action"] in ("error", "already_tentative"):
+            elif result["action"] == "error":
                 await interaction.followup.send(
                     result.get("message") or "Something went wrong.",
                     ephemeral=True,
@@ -660,7 +690,9 @@ class ScreenshotUploadModal(ui.Modal):
                 attachment_url=attachment_url,
             )
             ctx.set_outcome(
-                "signed_up"
+                "refused"
+                if result.get("action") == "refused"
+                else "signed_up"
                 if result.get("signed_up")
                 else "screenshot_saved"
                 if result.get("success")
@@ -668,16 +700,18 @@ class ScreenshotUploadModal(ui.Modal):
             )
             ctx.add(screenshot_type=self.screenshot_type)
 
-            if result.get("success"):
+            if result.get("action") == "refused":
+                await respond_to_signup_refusal(
+                    interaction, result, event_id=self.event_id
+                )
+            elif result.get("success"):
                 if result.get("signed_up"):
-                    await respond_to_signup_user(
+                    await respond_to_signed_up(
                         interaction,
+                        result,
                         event_id=self.event_id,
-                        result="signed_up",
-                        content=with_notice(
-                            f"✅ {result.get('message') or 'Screenshot uploaded! You are signed up.'}",
-                            result.get("notice"),
-                        ),
+                        text=result.get("message")
+                        or "Screenshot uploaded! You are signed up.",
                     )
                 else:
                     await respond_to_signup_user(

@@ -257,7 +257,7 @@ class ModalSubmitSteamLookupTests(EventTestCase):
             with self.subTest(game_type=game_type):
                 with patch(self.ENSURE, return_value=False):
                     result, user = self._submit(game_type, extra, "646464")
-                self.assertEqual(result["action"], "friend_id_not_found")
+                self.assertEqual(result["action"], "refused")
                 self.assertIn("Friend ID 646464", result["message"])
                 self.assertIsNone(user.steam_account_id)
 
@@ -275,7 +275,7 @@ class ModalSubmitSteamLookupTests(EventTestCase):
 
 
 DISCORD_NOT_FOUND = (
-    "Steam has no account with Friend ID {id}. Press **Re-enter Friend ID** and "
+    'Steam has no account with Friend ID {id}. Press "Re-enter Friend ID" and '
     "type the number from your Dota 2 profile or Steam friends page. Entering the "
     "same number checks it with Steam again."
 )
@@ -319,12 +319,24 @@ class DiscordFriendIdBase(EventTestCase):
         return rows[user.pk]["friend_id_status"]
 
     def assert_not_found_reply(
-        self, result: dict, account_id: int, template: str = DISCORD_NOT_FOUND
+        self,
+        result: dict,
+        account_id: int,
+        template: str = DISCORD_NOT_FOUND,
+        *,
+        reentry: bool = True,
     ) -> None:
-        self.assertEqual(result["action"], "friend_id_not_found", result)
+        self.assertEqual(result["action"], "refused", result)
         self.assertEqual(result["message"], template.format(id=account_id))
-        self.assertEqual(result["prefill"], {"friend_id": ""})
-        self.assertTrue(result["modal_config"]["require_steam_id"])
+        self.assertEqual(
+            [reason["code"] for reason in result["reasons"]],
+            ["steam_account_not_found"],
+        )
+        if reentry:
+            self.assertEqual(result["prefill"], {"friend_id": ""})
+            self.assertTrue(result["modal_config"]["require_steam_id"])
+        else:
+            self.assertNotIn("modal_config", result)
         SignupActionResponse.model_validate(result)
 
 
@@ -450,7 +462,7 @@ class SignupButtonFriendIdTests(DiscordFriendIdBase):
         with patch(ENSURE) as ensure:
             result = self.press(user, deferred=True)
         ensure.assert_not_called()
-        self.assertEqual(result["action"], "friend_id_not_found")
+        self.assertEqual(result["action"], "needs_modal_followup")
         self.assertEqual(
             result["message"],
             "Your signup needs a few more details. Press the button to continue.",
@@ -469,8 +481,8 @@ class SignupButtonFriendIdTests(DiscordFriendIdBase):
             already = self.press(user, deferred=True)
             shut = handle_signup_button(closed.pk, user.discordId, deferred=True)
         ensure.assert_not_called()
-        self.assertEqual(already["action"], "error")
-        self.assertEqual(shut["action"], "error")
+        self.assertEqual(already["action"], "refused")
+        self.assertEqual(shut["action"], "refused")
 
 
 @override_settings(STEAM_ACCOUNT_LOOKUP_ENABLED=True, CACHES=LOCMEM)
@@ -564,9 +576,7 @@ class ModalSubmitFriendIdCheckTests(DiscordFriendIdBase):
                     result, _ = self.submit(
                         user, game_type, {"friend_id": str(fid), **extra}
                     )
-                self.assertNotIn(
-                    result["action"], ("error", "friend_id_not_found"), result
-                )
+                self.assertNotIn(result["action"], ("error", "refused"), result)
                 row = self.row(user)
                 self.assertEqual(row.steam_account_id, fid)
                 self.assertFalse(row.steam_account_not_found)
@@ -594,7 +604,9 @@ class TentativeFriendIdTests(DiscordFriendIdBase):
                 {"intent": "tentative", "profile": {}},
                 format="json",
             )
-        self.assert_not_found_reply(result, 872001, TENTATIVE_NOT_FOUND_MESSAGE)
+        self.assert_not_found_reply(
+            result, 872001, TENTATIVE_NOT_FOUND_MESSAGE, reentry=False
+        )
         self.assertNotIn("Re-enter", result["message"])
         self.assertEqual(web.status_code, 400)
         self.assertEqual(web.json()["code"], "steam_account_not_found")
@@ -681,7 +693,7 @@ class SignupActionResponseShapeTests(SimpleTestCase):
         SignupActionResponse.model_validate({"action": "confirm_signup"})
         SignupActionResponse.model_validate(
             {
-                "action": "friend_id_not_found",
+                "action": "refused",
                 "message": "m",
                 "game_type": GameType.DOTA2,
                 "prefill": {"friend_id": ""},
@@ -783,7 +795,7 @@ class DiscordFriendIdTransportTests(TransactionTestCase):
         self.user.steam_account_not_found_at = timezone.now()
         self.user.save()
         result = handle_signup_button(self.event().pk, self.user.discordId)
-        self.assertEqual(result["action"], "friend_id_not_found")
+        self.assertEqual(result["action"], "refused")
         self.assertEqual(self.fetch.call_count, 0)
 
     def test_deferred_not_found_one_fetch(self) -> None:
@@ -792,7 +804,7 @@ class DiscordFriendIdTransportTests(TransactionTestCase):
         result = handle_signup_button(
             self.event().pk, self.user.discordId, deferred=True
         )
-        self.assertEqual(result["action"], "friend_id_not_found")
+        self.assertEqual(result["action"], "refused")
         self.assertEqual(result["prefill"], {"friend_id": ""})
         self.fetch.assert_called_once()
 

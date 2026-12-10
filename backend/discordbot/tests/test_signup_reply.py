@@ -4,10 +4,14 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock
 from unittest.mock import patch as mock_patch
 
+import discord
+
 from discordbot.components.base import (
     FriendIdReentryView,
     SignupButton,
-    send_friend_id_not_found,
+    friend_id_reentry_view,
+    offers_friend_id_reentry,
+    send_modal_followup,
     with_notice,
 )
 from events.discord._shared import _direct_signup
@@ -43,7 +47,7 @@ class DirectSignupLabelsTests(EventTestCase):
 class SignedUpTextTests(IsolatedAsyncioTestCase):
     def test_lists_labels_when_pending(self) -> None:
         text = signed_up_text("pending_approval", ["Rank not declared"])
-        self.assertIn("pending_approval", text)
+        self.assertIn("Your RSVP is pending staff approval", text)
         self.assertIn("Rank not declared", text)
 
     def test_plain_without_labels(self) -> None:
@@ -64,7 +68,7 @@ class SignedUpTextTests(IsolatedAsyncioTestCase):
                 },
             ),
             mock_patch(
-                "discordbot.components.base.respond_to_signup_user",
+                "discordbot.signup_responses.respond_to_signup_user",
                 new_callable=AsyncMock,
             ) as respond,
             mock_patch(
@@ -76,12 +80,32 @@ class SignedUpTextTests(IsolatedAsyncioTestCase):
 
 
 NOTICE = "Steam couldn't be reached to confirm your Friend ID 880001."
+NOT_FOUND_MESSAGE = "Steam has no account with Friend ID 880001."
 NOT_FOUND = {
-    "action": "friend_id_not_found",
-    "message": "Steam has no account with Friend ID 880001.",
+    "action": "refused",
+    "message": NOT_FOUND_MESSAGE,
+    "event_id": 5,
+    "reasons": [
+        {
+            "code": "steam_account_not_found",
+            "severity": "block",
+            "rule": "steam-account-exists",
+            "message": NOT_FOUND_MESSAGE,
+            "fix": None,
+            "fixes": [],
+            "params": {"account_id": 880001},
+        }
+    ],
     "game_type": 1,
     "prefill": {"friend_id": ""},
-    "modal_config": {"game": "dota2", "require_steam_id": True},
+    "modal_config": {"kind": "default", "require_steam_id": True},
+}
+FOLLOWUP = {
+    "action": "needs_modal_followup",
+    "message": "Your signup needs a few more details.",
+    "game_type": 1,
+    "prefill": {"friend_id": "880001"},
+    "modal_config": {"kind": "default", "require_steam_id": True},
 }
 
 
@@ -120,14 +144,13 @@ class SignupButtonFriendIdTests(IsolatedAsyncioTestCase):
             deferred_at_call.append(interaction.response.is_done())
             return results.pop(0)
 
+        respond = AsyncMock()
         with (
             mock_patch(
                 "discordbot.components.base.signup_button", side_effect=backend
             ) as client,
-            mock_patch(
-                "discordbot.components.base.respond_to_signup_user",
-                new_callable=AsyncMock,
-            ) as respond,
+            mock_patch("discordbot.components.base.respond_to_signup_user", respond),
+            mock_patch("discordbot.signup_responses.respond_to_signup_user", respond),
             mock_patch(
                 "discordbot.components.base.discord_log_context", _fake_log_context
             ),
@@ -151,17 +174,15 @@ class SignupButtonFriendIdTests(IsolatedAsyncioTestCase):
         content = respond.await_args.kwargs["content"]
         self.assertTrue(content.endswith(f"\n⚠️ {NOTICE}"))
 
-    async def test_confirm_then_not_found_uses_followup_view(self) -> None:
-        interaction, _, respond, _ = await self._click(
+    async def test_confirm_then_not_found_refuses_with_reentry(self) -> None:
+        _, _, respond, _ = await self._click(
             [{"action": "confirm_signup"}, dict(NOT_FOUND)]
         )
-        respond.assert_not_awaited()
-        interaction.response.send_message.assert_not_awaited()
-        interaction.followup.send.assert_awaited_once()
-        args, kwargs = interaction.followup.send.await_args
-        self.assertEqual(args[0], f"❌ {NOT_FOUND['message']}")
-        self.assertTrue(kwargs["ephemeral"])
+        kwargs = respond.await_args.kwargs
+        self.assertEqual(kwargs["result"], "refused")
+        self.assertIn(NOT_FOUND_MESSAGE, kwargs["embed"].fields[0].value)
         self.assertIsInstance(kwargs["view"], FriendIdReentryView)
+        self.assertEqual(kwargs["view"].children[0].label, "Re-enter Friend ID")
 
     async def test_confirm_then_error_uses_followup(self) -> None:
         interaction, _, _, _ = await self._click(
@@ -169,13 +190,18 @@ class SignupButtonFriendIdTests(IsolatedAsyncioTestCase):
         )
         interaction.followup.send.assert_awaited_once_with("❌ closed", ephemeral=True)
 
-    async def test_flagged_member_gets_view_without_defer(self) -> None:
-        interaction, client, _, _ = await self._click([dict(NOT_FOUND)])
+    async def test_flagged_member_gets_reentry_refusal(self) -> None:
+        interaction, client, respond, _ = await self._click([dict(NOT_FOUND)])
         client.assert_called_once()
-        interaction.response.defer.assert_not_awaited()
-        interaction.response.send_message.assert_awaited_once()
-        args, kwargs = interaction.response.send_message.await_args
-        self.assertEqual(args[0], f"❌ {NOT_FOUND['message']}")
+        interaction.response.send_message.assert_not_awaited()
+        self.assertIsInstance(respond.await_args.kwargs["view"], FriendIdReentryView)
+
+    async def test_needs_modal_followup_offers_button(self) -> None:
+        interaction, _, respond, _ = await self._click(
+            [{"action": "confirm_signup"}, dict(FOLLOWUP)]
+        )
+        respond.assert_not_awaited()
+        kwargs = interaction.followup.send.await_args.kwargs
         self.assertTrue(kwargs["ephemeral"])
         self.assertIsInstance(kwargs["view"], FriendIdReentryView)
 
@@ -186,33 +212,39 @@ class SignupButtonFriendIdTests(IsolatedAsyncioTestCase):
         self.assertIn(NOTICE, respond.await_args.kwargs["content"])
 
 
-class SendFriendIdNotFoundTests(IsolatedAsyncioTestCase):
-    async def test_after_defer_uses_followup_and_keeps_message(self) -> None:
-        interaction = _interaction()
-        interaction.response.is_done.return_value = True
-        await send_friend_id_not_found(interaction, NOT_FOUND, event_id=5)
-        kwargs = interaction.followup.send.await_args.kwargs
-        self.assertTrue(kwargs["ephemeral"])
-        self.assertTrue(kwargs["wait"])
-        view = kwargs["view"]
-        self.assertEqual(view.message, interaction.followup.send.return_value)
+class FriendIdReentryViewTests(IsolatedAsyncioTestCase):
+    def test_offered_only_for_main_not_found_refusal(self) -> None:
+        self.assertTrue(offers_friend_id_reentry(NOT_FOUND))
+        self.assertFalse(offers_friend_id_reentry({**NOT_FOUND, "modal_config": None}))
+        other = {**NOT_FOUND["reasons"][0], "code": "below_min_mmr"}  # type: ignore[index]
+        self.assertFalse(offers_friend_id_reentry({**NOT_FOUND, "reasons": [other]}))
+
+    async def test_view_has_button_then_links(self) -> None:
+        links = discord.ui.View()
+        for url in ("https://example.com/a", "https://example.com/b"):
+            links.add_item(
+                discord.ui.Button(style=discord.ButtonStyle.link, url=url, label="x")
+            )
+        view = friend_id_reentry_view(NOT_FOUND, 5, links)
         self.assertEqual(view.timeout, 300)
         self.assertEqual(view.children[0].custom_id, "signup_friend_id_retry:5")
-        self.assertEqual(view.children[0].label, "Re-enter Friend ID")
-        interaction.response.send_message.assert_not_awaited()
-
-    async def test_without_defer_uses_response(self) -> None:
-        interaction = _interaction()
-        await send_friend_id_not_found(interaction, NOT_FOUND, event_id=5)
-        kwargs = interaction.response.send_message.await_args.kwargs
-        self.assertTrue(kwargs["ephemeral"])
-        self.assertIs(kwargs["view"].origin, interaction)
-        interaction.followup.send.assert_not_awaited()
+        self.assertEqual(len(view.children), 3)
 
     async def test_missing_prefill_forces_empty_friend_id(self) -> None:
+        view = friend_id_reentry_view({**NOT_FOUND, "prefill": None}, 5)
+        self.assertEqual(view.children[0].prefill, {"friend_id": ""})
+
+    async def test_followup_after_defer_keeps_message(self) -> None:
         interaction = _interaction()
-        await send_friend_id_not_found(
-            interaction, {**NOT_FOUND, "prefill": None}, event_id=5
-        )
-        button = interaction.response.send_message.await_args.kwargs["view"].children[0]
-        self.assertEqual(button.prefill, {"friend_id": ""})
+        interaction.response.is_done.return_value = True
+        await send_modal_followup(interaction, FOLLOWUP, event_id=5)
+        kwargs = interaction.followup.send.await_args.kwargs
+        self.assertTrue(kwargs["wait"])
+        self.assertEqual(kwargs["view"].message, interaction.followup.send.return_value)
+        interaction.response.send_message.assert_not_awaited()
+
+    async def test_followup_without_defer_uses_response(self) -> None:
+        interaction = _interaction()
+        await send_modal_followup(interaction, FOLLOWUP, event_id=5)
+        kwargs = interaction.response.send_message.await_args.kwargs
+        self.assertIs(kwargs["view"].origin, interaction)

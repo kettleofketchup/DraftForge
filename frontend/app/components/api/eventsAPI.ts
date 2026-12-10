@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 
 import type {
+  EligibilityReason,
   EventEligibility,
   EventListItem,
   EventResponse,
@@ -10,6 +11,7 @@ import type {
   EventType,
   RollCallMode,
   SignupOpenMode,
+  SignupRefusal,
   StaffReasonPolicy,
   StartMentionScope,
 } from '~/components/events/schemas';
@@ -19,10 +21,9 @@ import {
   eventListItemSchema,
   eventResponseSchema,
   eventSignupSchema,
-  signupErrorSchema,
+  signupRefusalSchema,
   signupResponseSchema,
   type DiscordEventState,
-  type SignupErrorBody,
   type SignupResponse,
 } from '~/components/events/schemas';
 import {
@@ -151,12 +152,51 @@ export async function deleteEvent(
   }
 }
 
-export type { SignupErrorBody, SignupResponse };
+export type { SignupResponse };
 
 export type SignupBody = {
   intent: 'rsvp' | 'tentative';
   profile?: Record<string, unknown>;
 };
+
+/** 400 body from POST /events/<id>/signup/. */
+export type SignupErrorBody = SignupRefusal;
+
+/** A signup the backend refused for eligibility reasons, with how to fix each. */
+export class SignupAdmissionError extends Error {
+  readonly reasons: EligibilityReason[];
+  /** Kept so extractApiError still reads the refusal message. */
+  readonly response: { status: number; data: SignupRefusal };
+
+  constructor(refusal: SignupRefusal, status: number) {
+    super(refusal.error);
+    this.name = 'SignupAdmissionError';
+    this.reasons = refusal.reasons;
+    this.response = { status, data: refusal };
+  }
+}
+
+function hasReasons(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'reasons' in data &&
+    (!Array.isArray(data.reasons) || data.reasons.length > 0)
+  );
+}
+
+function parseContract<T>(
+  schema: z.ZodType<T>,
+  data: unknown,
+  what: string,
+): T {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    log.error(`Signup ${what} broke the API contract`, parsed.error);
+    throw parsed.error;
+  }
+  return parsed.data;
+}
 
 /** GET /events/<id>/eligibility/?intent=… */
 export type EligibilityIntent = 'main' | 'maybe';
@@ -170,16 +210,18 @@ export async function signupForEvent(
   try {
     ({ data } = await axios.post(`/events/${eventId}/signup/`, body));
   } catch (err) {
-    const errorBody = isAxiosError(err) ? err.response?.data : undefined;
-    if (errorBody && !signupErrorSchema.safeParse(errorBody).success) {
-      log.warn('signup error body did not match schema', {
-        eventId,
-        status: isAxiosError(err) ? err.response?.status : undefined,
-      });
+    const response = isAxiosError(err) ? err.response : undefined;
+    if (response?.status === 400 && hasReasons(response.data)) {
+      const refusal = parseContract(
+        signupRefusalSchema,
+        response.data,
+        'refusal',
+      );
+      throw new SignupAdmissionError(refusal, response.status);
     }
     throw err;
   }
-  return signupResponseSchema.parse(data);
+  return parseContract(signupResponseSchema, data, 'response');
 }
 
 export async function openSignups(eventId: number): Promise<EventType> {

@@ -13,6 +13,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from app.permissions_steam import VerifyGrant, can_verify_steam_account
+from events.eligibility_contract.reasons import Reason, ReasonCode, Rule, Severity
 from events.models import Event
 from org.permissions import has_org_staff_access
 from steam.services.account_lookup import (
@@ -103,6 +104,17 @@ def _verified_elsewhere_error(user: CustomUser) -> ValidationError:
         f"Friend ID {user.steam_account_id} was verified by {verifier}. Only "
         f"{verifier} or site staff can change or clear it.",
         code="steam_account_verified_elsewhere",
+    )
+
+
+def friend_id_not_found_reason(account_id: int, message: str) -> Reason:
+    """The signup refusal for a Friend ID Steam has no account for."""
+    return Reason(
+        ReasonCode.STEAM_ACCOUNT_NOT_FOUND,
+        Severity.BLOCK,
+        Rule.STEAM_ACCOUNT_EXISTS,
+        message,
+        params={"account_id": account_id},
     )
 
 

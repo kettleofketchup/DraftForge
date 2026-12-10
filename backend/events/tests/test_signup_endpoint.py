@@ -10,17 +10,15 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
 from events.constants import Commitment, SignupStatus
-from events.eligibility import (
+from events.eligibility import evaluate_signup, friend_id_check_needed
+from events.eligibility_contract.reasons import (
     EligibilityResult,
     Reason,
     ReasonCode,
     Rule,
     Severity,
-    evaluate_signup,
-    friend_id_check_needed,
 )
 from events.models import Event, EventSignup, EventState
-from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from events.signups import admission
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
@@ -372,8 +370,12 @@ class SignupRefusalReasonsTests(EventTestCase):
         self.assertEqual(resp.status_code, 400, resp.content)
         body = resp.json()
         self.assertIn("not accepting signups", body["error"])
-        self.assertEqual([r["code"] for r in body["reasons"]], ["steam_id_missing"])
-        self.assertEqual(body["reasons"][0]["severity"], "needs_approval")
+        self.assertEqual(
+            [r["code"] for r in body["reasons"]],
+            ["event_not_accepting_signups", "steam_id_missing"],
+        )
+        self.assertEqual(body["reasons"][0]["severity"], "block")
+        self.assertEqual(body["reasons"][1]["severity"], "needs_approval")
 
     def test_400_on_eligible_user_has_empty_reasons(self) -> None:
         ev = self.make_event()
@@ -436,17 +438,13 @@ class SignupEndpointAdmissionOnceTests(EventTestCase):
     def test_closed_event_is_refused_by_the_service_only(self) -> None:
         ev = self.make_event(state=EventState.CANCELLED)
         self.api.force_authenticate(self.make_user())
-        with (
-            patch("events.signups.views.ensure_self_serve") as view_check,
-            patch(
-                "events.signups.admission.self_serve_refusal",
-                wraps=admission.self_serve_refusal,
-            ) as refused,
-        ):
+        with patch(
+            "events.signups.admission.decide_signup",
+            wraps=admission.decide_signup,
+        ) as refused:
             resp = self._post(ev, "rsvp")
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertIn("not accepting signups", resp.json()["error"])
-        view_check.assert_not_called()
         self.assertEqual(refused.call_count, 1)
 
     def test_closed_event_refusal_writes_no_org_user_or_profile(self) -> None:
@@ -722,7 +720,9 @@ class SignupEndpointFriendIdCheckTests(EventTestCase):
         with patch(ENSURE, side_effect=fake_ensure(False)) as ensure:
             resp = self.post()
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertEqual(resp.json()["error"], admission.ALREADY_SIGNED_UP_MESSAGE)
+        self.assertEqual(
+            resp.json()["error"], "User has already signed up for this event."
+        )
         ensure.assert_not_called()
         self.assertIsNone(self.row(user).steam_account_not_found_at)
 
@@ -762,23 +762,22 @@ class FriendIdCheckGateTests(EventTestCase):
             event=self.ev, user=self.member, defaults={"status": status}
         )
 
-    def test_existing_signup_refusal(self) -> None:
-        self.assertIsNone(admission.existing_signup_refusal(self.ev, self.member))
+    def test_existing_signup_follows_admission(self) -> None:
         cases = (
-            (SignupStatus.DROPPED, DROPPED_SIGNUP_MESSAGE, DROPPED_SIGNUP_MESSAGE),
-            (SignupStatus.CANCELLED, None, None),
-            (SignupStatus.TENTATIVE, None, admission.ALREADY_TENTATIVE_MESSAGE),
-            (SignupStatus.APPROVED, admission.ALREADY_SIGNED_UP_MESSAGE, None),
+            (SignupStatus.DROPPED, False, False),
+            (SignupStatus.CANCELLED, True, True),
+            (SignupStatus.TENTATIVE, True, False),
+            (SignupStatus.APPROVED, False, True),
         )
         for status, main, maybe in cases:
             with self.subTest(status=status):
                 self.with_status(status)
                 self.assertEqual(
-                    admission.existing_signup_refusal(self.ev, self.member), main
+                    admission.friend_id_check_applies(self.ev, self.member), main
                 )
                 self.assertEqual(
-                    admission.existing_signup_refusal(
-                        self.ev, self.member, intent=Commitment.MAYBE
+                    admission.friend_id_check_applies(
+                        self.ev, self.member, Commitment.MAYBE
                     ),
                     maybe,
                 )

@@ -8,7 +8,7 @@ import datetime
 from collections.abc import Collection
 
 from events.eligibility.context import EvalContext
-from events.eligibility.reasons import Reason, ReasonCode, Rule, Severity
+from events.eligibility_contract.reasons import Reason, ReasonCode, Rule, Severity
 from org.conduct.eligibility import (
     CONDUCT_BLOCK_MESSAGE,
     Tier,

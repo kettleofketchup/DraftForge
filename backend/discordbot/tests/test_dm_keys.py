@@ -6,6 +6,7 @@ from discordbot.dm_keys import (
     friend_id_check_key,
     leadership_review_key,
     lobby_info_key,
+    reaction_signup_confirmation_key,
     signup_confirmation_key,
     signup_reminder_key,
     tournament_draft_link_key,
@@ -46,6 +47,16 @@ class DMKeyTests(SimpleTestCase):
         self.assertEqual(
             signup_confirmation_key(interaction_id=99),
             "signup_confirmation:interaction:99",
+        )
+
+    def test_reaction_signup_confirmation_key(self) -> None:
+        self.assertEqual(
+            reaction_signup_confirmation_key(attempt_id="a-1"),
+            "signup_confirmation:reaction:a-1",
+        )
+        self.assertNotEqual(
+            reaction_signup_confirmation_key(attempt_id="a-1"),
+            signup_confirmation_key(interaction_id="a-1"),
         )
 
     def test_leadership_review_key(self) -> None:

@@ -1,9 +1,10 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMediaQuery } from '@uidotdev/usehooks';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
+import { SignupAdmissionError } from '~/components/api/eventsAPI';
 import { Badge } from '~/components/ui/badge';
 import { CancelButton, SubmitButton } from '~/components/ui/buttons';
 import {
@@ -51,10 +52,16 @@ import {
 } from './EventSignupModal/schema';
 import { ScreenshotUrlField } from './EventSignupModal/ScreenshotUrlField';
 import { toPatch } from './EventSignupModal/toPatch';
+import { REFUSED_TITLE, SignupFeedbackDialog } from './SignupFeedbackDialog';
+import { SignupReasons } from './SignupReasons';
 
 import { GAME_TYPE } from '~/components/game/constants';
 import type { DotaProfileData } from '~/components/user';
-import { FRIEND_ID_NOT_FOUND_CODE, type EventType } from './schemas';
+import {
+  FRIEND_ID_NOT_FOUND_CODE,
+  type EligibilityReason,
+  type EventType,
+} from './schemas';
 
 const log = getLogger('EventSignupModal');
 
@@ -246,6 +253,29 @@ export function EventSignupModal({
   });
   const mutation = useSignupMutation(event.id);
 
+  // A late answer for an earlier event/intent or a superseded attempt is dropped.
+  const attemptKey = `${event.id}:${intent}`;
+  const attempt = useRef(0);
+  const [refusal, setRefusal] = useState<{
+    key: string;
+    reasons: EligibilityReason[];
+  } | null>(null);
+  const [pendingReasons, setPendingReasons] = useState<
+    EligibilityReason[] | null
+  >(null);
+  const refusalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    attempt.current += 1;
+    setRefusal(null);
+  }, [attemptKey]);
+
+  const currentRefusal = refusal?.key === attemptKey ? refusal : null;
+
+  useEffect(() => {
+    if (currentRefusal) refusalRef.current?.focus();
+  }, [currentRefusal]);
+
   const onSubmit = form.handleSubmit(async (values) => {
     const merged: SignupInputPatch = { ...(values as SignupInputPatch) };
     const v = values as Record<string, unknown>;
@@ -259,10 +289,18 @@ export function EventSignupModal({
     delete (merged as Record<string, unknown>).rank_medal_star;
 
     const patch = toPatch(merged, profile, currentUserPositions);
+    const mine = ++attempt.current;
+    setRefusal(null);
     try {
-      await mutation.mutateAsync({ intent, profile: patch });
+      const created = await mutation.mutateAsync({ intent, profile: patch });
+      if (mine !== attempt.current) return;
+      const held = created.eligibility_reasons ?? [];
+      if (created.status === 'pending_approval' && held.length > 0) {
+        setPendingReasons(held);
+      }
       onOpenChange(false);
     } catch (err) {
+      if (mine !== attempt.current) return;
       if (extractApiErrorCode(err).code === FRIEND_ID_NOT_FOUND_CODE) {
         setRefusedFriendId(true);
         setPendingFriendIdError(
@@ -270,7 +308,12 @@ export function EventSignupModal({
         );
         return;
       }
-      log.warn('signup submit failed', err);
+      if (err instanceof SignupAdmissionError) {
+        setRefusal({ key: attemptKey, reasons: err.reasons });
+        return;
+      }
+      // Error surfaces via mutation.error inline; modal stays open for retry.
+      log.error('submit failed', err);
     }
   });
 
@@ -333,6 +376,7 @@ export function EventSignupModal({
 
   const errorMessage =
     mutation.error &&
+    !(mutation.error instanceof SignupAdmissionError) &&
     extractApiErrorCode(mutation.error).code !== FRIEND_ID_NOT_FOUND_CODE
       ? extractApiError(mutation.error) || 'Something went wrong'
       : null;
@@ -453,6 +497,20 @@ export function EventSignupModal({
             )}
           </section>
         )}
+        {currentRefusal && (
+          <div
+            ref={refusalRef}
+            tabIndex={-1}
+            role="alert"
+            data-testid="signup-refusal-summary"
+            className="flex flex-col gap-3 rounded-md border border-destructive/50 bg-destructive/10 p-3 outline-none"
+          >
+            <p className="text-sm font-semibold text-destructive">
+              {REFUSED_TITLE}
+            </p>
+            <SignupReasons reasons={currentRefusal.reasons} />
+          </div>
+        )}
         {errorMessage && (
           <div
             data-testid="event-signup-error"
@@ -504,29 +562,46 @@ export function EventSignupModal({
     </Form>
   );
 
+  const pendingDialog = (
+    <SignupFeedbackDialog
+      open={pendingReasons !== null}
+      mode="pending"
+      reasons={pendingReasons ?? []}
+      onOpenChange={(next) => {
+        if (!next) setPendingReasons(null);
+      }}
+    />
+  );
+
   if (isDesktop) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
-          {body}
-        </DialogContent>
-      </Dialog>
+      <>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+          <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+            </DialogHeader>
+            {body}
+          </DialogContent>
+        </Dialog>
+        {pendingDialog}
+      </>
     );
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className={cn('flex flex-col', '[height:100svh]', 'max-h-[100dvh]')}
-      >
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-        </SheetHeader>
-        {body}
-      </SheetContent>
-    </Sheet>
+    <>
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="bottom"
+          className={cn('flex flex-col', '[height:100svh]', 'max-h-[100dvh]')}
+        >
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+          </SheetHeader>
+          {body}
+        </SheetContent>
+      </Sheet>
+      {pendingDialog}
+    </>
   );
 }

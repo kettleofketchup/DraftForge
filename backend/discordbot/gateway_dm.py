@@ -286,6 +286,7 @@ async def send_user_dm(
     subject: tuple[DMSubject, int] | None,
     context: Mapping[str, object],
     content: str | None = None,
+    embed: discord.Embed | None = None,
     view: discord.ui.View | None = None,
 ) -> GatewayDMResult:
     """DM a member outside an interaction, such as after a gateway reaction."""
@@ -297,6 +298,6 @@ async def send_user_dm(
         subject=subject,
         context=context,
         content=content,
-        embed=None,
+        embed=embed,
         view=view,
     )

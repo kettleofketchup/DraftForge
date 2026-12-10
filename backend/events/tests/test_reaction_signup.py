@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from discordbot.models import DiscordMessageLog
+from discordbot.schemas import ReactionResponse
 from events.constants import EventState, SignupAction, SignupMeans, SignupStatus
 from events.discord import handle_reaction_cancel, handle_reaction_signup
 from events.models import Event, EventSignup, SignupLedgerEntry
@@ -21,6 +22,8 @@ from steam.services import account_lookup
 from user.models import PositionsModel
 
 INTERNAL_TOKEN = "reaction-test-token"
+
+ATTEMPT = "0b6f0b52-2a43-4b8e-9d71-8a1f2a9f9c11"
 
 
 class HandleReactionSignupTest(EventTestCase):
@@ -46,41 +49,55 @@ class HandleReactionSignupTest(EventTestCase):
         self.user.save()
 
     def test_creates_signup_on_checkmark_reaction(self):
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertTrue(success)
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertTrue(result.success)
         self.assertTrue(
             EventSignup.objects.filter(event=self.event, user=self.user).exists()
         )
 
     def test_returns_signup_status(self):
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertTrue(success)
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertTrue(result.success)
         # Returns the resulting signup status (varies based on requirements)
         valid_statuses = [s.value for s in SignupStatus]
-        self.assertIn(detail, valid_statuses)
+        self.assertIn(result.detail, valid_statuses)
 
     def test_skips_unknown_message(self):
-        success, detail = handle_reaction_signup("000000000", "100000000000000001")
-        self.assertFalse(success)
-        self.assertEqual(detail, "not_event_message")
+        result = handle_reaction_signup(
+            "000000000", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "not_event_message")
 
     def test_skips_unlinked_discord_user(self):
-        success, detail = handle_reaction_signup("999888777", "999999999999999999")
-        self.assertFalse(success)
-        self.assertEqual(detail, "user_not_linked")
+        result = handle_reaction_signup(
+            "999888777", "999999999999999999", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "user_not_linked")
 
     def test_skips_duplicate_signup(self):
-        handle_reaction_signup("999888777", "100000000000000001")
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertFalse(success)
-        self.assertIn("already", detail.lower())
+        handle_reaction_signup("999888777", "100000000000000001", attempt_id=ATTEMPT)
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "signup_refused")
+        self.assertIn("already_signed_up", [r.code for r in result.reasons])
 
     def test_skips_closed_event(self):
         self.event.state = EventState.COMPLETED
         self.event.save()
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertFalse(success)
-        self.assertIn("not accepting", detail.lower())
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "signup_refused")
+        self.assertEqual(result.reasons[0].code, "event_not_accepting_signups")
 
 
 class HandleReactionCancelTest(EventTestCase):
@@ -105,7 +122,7 @@ class HandleReactionCancelTest(EventTestCase):
 
     def test_cancels_existing_signup(self):
         # First sign up
-        handle_reaction_signup("999888777", "100000000000000001")
+        handle_reaction_signup("999888777", "100000000000000001", attempt_id=ATTEMPT)
         self.assertTrue(
             EventSignup.objects.filter(event=self.event, user=self.user).exists()
         )
@@ -163,8 +180,10 @@ class ReactionSignupFriendIdTest(EventTestCase):
         self.member.save()
         self.client_api = APIClient()
 
-    def react(self) -> tuple[bool, str]:
-        return handle_reaction_signup("555444333", self.member.discordId)
+    def react(self) -> ReactionResponse:
+        return handle_reaction_signup(
+            "555444333", self.member.discordId, attempt_id=ATTEMPT
+        )
 
     def view(self) -> dict:
         self.client_api.credentials(HTTP_X_INTERNAL_TOKEN=INTERNAL_TOKEN)
@@ -173,6 +192,7 @@ class ReactionSignupFriendIdTest(EventTestCase):
             {
                 "discord_message_id": "555444333",
                 "discord_user_id": self.member.discordId,
+                "attempt_id": "3f0c5f1e-1c1a-4c51-9f8e-1b2a3c4d5e6f",
             },
             format="json",
         )
@@ -181,7 +201,12 @@ class ReactionSignupFriendIdTest(EventTestCase):
 
     def test_not_found_refuses(self) -> None:
         with patch(ENSURE, side_effect=fake_ensure(False)):
-            self.assertEqual(self.react(), (False, "steam_account_not_found"))
+            result = self.react()
+        self.assertFalse(result.success)
+        self.assertEqual(result.action, "refused")
+        self.assertEqual(
+            [r.code for r in result.reasons or []], ["steam_account_not_found"]
+        )
         self.assertFalse(
             EventSignup.objects.filter(event=self.event_fid, user=self.member).exists()
         )
@@ -195,7 +220,8 @@ class ReactionSignupFriendIdTest(EventTestCase):
         with patch(ENSURE, side_effect=fake_ensure(False)):
             body = self.view()
         self.assertFalse(body["success"])
-        self.assertEqual(body["detail"], "steam_account_not_found")
+        self.assertEqual(body["action"], "refused")
+        self.assertEqual(body["reasons"][0]["code"], "steam_account_not_found")
         self.assertIn("Friend ID 880001", body["message"])
         self.assertEqual(body["prefill"], {"friend_id": ""})
         self.assertEqual(body["game_type"], self.event_fid.game_type)
@@ -218,7 +244,7 @@ class ReactionSignupFriendIdTest(EventTestCase):
         with patch(ENSURE, side_effect=fake_ensure(True)):
             body = self.view()
         self.assertTrue(body["success"])
-        self.assertNotIn("notice", body)
+        self.assertIsNone(body["notice"])
 
 
 @override_settings(
@@ -261,8 +287,10 @@ class ReactionSignupTransportTest(TransactionTestCase):
         self.addCleanup(fetch_patcher.stop)
 
     def test_unreachable_one_fetch_outside_atomic(self) -> None:
-        success, _ = handle_reaction_signup("555444999", self.user.discordId)
-        self.assertTrue(success)
+        result = handle_reaction_signup(
+            "555444999", self.user.discordId, attempt_id=ATTEMPT
+        )
+        self.assertTrue(result.success)
         self.fetch.assert_called_once()
         logged = [
             c.args[0]

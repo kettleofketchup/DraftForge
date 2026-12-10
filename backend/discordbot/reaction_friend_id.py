@@ -2,44 +2,52 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Literal
 from uuid import uuid4
 
 import discord
 
-from discordbot.components.base import FriendIdReentryView
+from discordbot.components.base import (
+    FriendIdReentryView,
+    friend_id_reentry_view,
+    offers_friend_id_reentry,
+)
 from discordbot.dm_keys import friend_id_check_key
 from discordbot.gateway_dm import send_user_dm
 from discordbot.models import DMKind, DMSubject
+from discordbot.schemas import ReactionResponse
+from discordbot.signup_responses import refusal_reply
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
-NOT_FOUND_DETAIL = "steam_account_not_found"
 _DELIVERED = frozenset({"sent", "duplicate"})
 
 
 async def dm_reaction_friend_id_result(
-    member: discord.abc.User | None, result: Mapping[str, Any]
-) -> None:
+    member: discord.abc.User | None, result: ReactionResponse
+) -> bool:
     """DM the re-entry prompt on not found, or the unconfirmed notice on success.
 
-    Never posts in the channel: a member with closed DMs only gets a log line.
+    Returns True when it owned a not-found refusal, so the caller skips the
+    generic refusal DM. Never posts in the channel: a member with closed DMs
+    only gets a log line.
     """
     outcome: Literal["not_found", "unconfirmed"]
+    payload = result.model_dump(mode="json")
+    embed: discord.Embed | None = None
     view: FriendIdReentryView | None = None
-    event_id = result.get("event_id")
-    if result.get("success"):
-        if not result.get("notice"):
-            return
+    content: str | None = None
+    event_id = result.event_id
+    if result.success:
+        if not result.notice:
+            return False
         outcome = "unconfirmed"
-        content = f"⚠️ {result['notice']}"
-    elif result.get("detail") == NOT_FOUND_DETAIL:
+        content = f"⚠️ {result.notice}"
+    elif offers_friend_id_reentry(payload):
         outcome = "not_found"
-        content = f"❌ {result.get('message') or ''}"
     else:
-        return
+        return False
 
     fields = {
         "system": "discord",
@@ -53,14 +61,20 @@ async def dm_reaction_friend_id_result(
             **fields,
             reason="no_member" if member is None else "no_event",
         )
-        return
+        return False
     if outcome == "not_found":
-        view = FriendIdReentryView(
-            event_id,
-            result.get("game_type"),
-            result.get("prefill") or {"friend_id": ""},
-            result.get("modal_config") or {},
+        reply = refusal_reply(
+            {
+                "action": result.action,
+                "event_id": event_id,
+                "event": payload["event"],
+                "reasons": payload["reasons"],
+                "message": result.message,
+            },
+            event_id=event_id,
         )
+        content, embed = reply.content, reply.embed
+        view = friend_id_reentry_view(payload, event_id, reply.view)
 
     sent = await send_user_dm(
         member,
@@ -71,6 +85,7 @@ async def dm_reaction_friend_id_result(
         subject=(DMSubject.EVENT, event_id),
         context={"result": outcome},
         content=content,
+        embed=embed,
         view=view,
     )
     if view is not None:
@@ -82,7 +97,7 @@ async def dm_reaction_friend_id_result(
             discord_user_id=str(member.id),
             dm_outcome=sent.outcome,
         )
-        return
+        return outcome == "not_found"
     log.warning(
         "reaction_friend_id_dm_failed",
         **fields,
@@ -91,3 +106,4 @@ async def dm_reaction_friend_id_result(
     )
     if view is not None:
         view.stop()
+    return outcome == "not_found"
