@@ -1,5 +1,5 @@
 import { Trophy, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { PlayerPopover } from '~/components/player';
 import {
   LeadershipProblemBadge,
@@ -104,6 +104,12 @@ const LiveTeamModal: React.FC<LiveTeamModalProps> = ({
   });
   const canManage = managed.data?.can_manage_team === true;
   const [manageOpen, setManageOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // The first tabbable is the position-coverage hover trigger, which opens on focus.
+  const focusDialog = useCallback((e: Event) => {
+    e.preventDefault();
+    contentRef.current?.focus({ preventScroll: true });
+  }, []);
   useInvalidateOnRosterChange(team.pk, rosterSignature(team));
 
   const tournamentPk = managed.data?.tournament?.pk;
@@ -128,8 +134,10 @@ const LiveTeamModal: React.FC<LiveTeamModalProps> = ({
 
   return (
     <InfoDialog
+      ref={contentRef}
       open={open}
       onOpenChange={onOpenChange}
+      onOpenAutoFocus={focusDialog}
       title={teamName}
       size="lg"
       showClose={false}
