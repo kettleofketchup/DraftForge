@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Final
 
 from django.conf import settings
@@ -17,7 +18,9 @@ from org.permissions import has_org_staff_access
 from steam.services.account_lookup import (
     SteamLookupRateLimited,
     ensure_steam_account_exists,
+    lookup_enabled_for,
     steam_account_exists,
+    steam_account_unreachable,
 )
 from telemetry.logging import get_logger
 from user.steam_accounts import (
@@ -31,6 +34,24 @@ log = get_logger(__name__)
 # Steam account IDs are unsigned 32-bit; 0 is never assigned.
 STEAM_ACCOUNT_ID_RANGE: Final[range] = range(1, 2**32)
 FRIEND_ID_MAX_LENGTH: Final[int] = 20
+
+UNCONFIRMED_NOTICE: Final[str] = (
+    "Steam couldn't be reached to confirm your Friend ID {id}. "
+    "You're signed up; organizers will see it as unconfirmed."
+)
+
+_OUTCOME_FIELDS: Final[tuple[str, ...]] = (
+    "steam_account_exists_checked_at",
+    "steam_account_not_found_at",
+    "steam_account_lookup_failed_at",
+)
+
+
+class FriendIdCheck(StrEnum):
+    CONFIRMED = "confirmed"
+    UNCONFIRMED = "unconfirmed"
+    SKIPPED = "skipped"
+    NEEDS_LOOKUP = "needs_lookup"
 
 
 def _duplicate_error(account_id: int) -> ValidationError:
@@ -50,6 +71,30 @@ def _not_found_error(account_id: int) -> ValidationError:
     )
 
 
+def _stored_not_found_error(account_id: int) -> ValidationError:
+    return ValidationError(
+        f"Steam has no account with Friend ID {account_id}. Check the number on "
+        "your Dota 2 profile or Steam friends page and enter it again. Entering "
+        "the same number checks it again.",
+        code="steam_account_not_found",
+    )
+
+
+def _unreachable_recheck_error(account_id: int) -> ValidationError:
+    return ValidationError(
+        f"Steam couldn't be reached to re-check Friend ID {account_id}. Try again "
+        "in a few minutes or enter a different number.",
+        code="steam_unreachable_recheck",
+    )
+
+
+def _rate_limited_error() -> ValidationError:
+    return ValidationError(
+        "Too many Friend ID checks. Try again in an hour.",
+        code="steam_lookup_rate_limited",
+    )
+
+
 def _verified_elsewhere_error(user: CustomUser) -> ValidationError:
     verifier = user.steam_account_verified_org_name or "site staff"
     return ValidationError(
@@ -63,6 +108,7 @@ def friend_id_error_status(code: str | None) -> int:
     return {
         "steam_lookup_rate_limited": 429,
         "steam_account_verified_elsewhere": 403,
+        "steam_unreachable_recheck": 503,
     }.get(code or "", 400)
 
 
@@ -108,11 +154,18 @@ def _local_checks(
     if account_id is None or user.steam_account_id == account_id:
         return None
     if user.steam_account_id is not None and not allow_change:
-        raise ValidationError(
-            f"Your Friend ID is already set to {user.steam_account_id}; "
-            "contact an admin to change it.",
-            code="friend_id_already_set",
-        )
+        if user.steam_account_verified:
+            verifier = user.steam_account_verified_org_name or "site staff"
+            message = (
+                f"Your Friend ID {user.steam_account_id} was verified by "
+                f"{verifier}; contact them to change it."
+            )
+        else:
+            message = (
+                f"Your Friend ID is already set to {user.steam_account_id}; "
+                "change it from your profile."
+            )
+        raise ValidationError(message, code="friend_id_already_set")
     if steam_account_id_holder(account_id, exclude_pk=user.pk) is not None:
         raise _duplicate_error(account_id)
     return account_id
@@ -137,13 +190,182 @@ def precheck_friend_id(
             account_id, budget_user=budget_user or user
         )
     except SteamLookupRateLimited as exc:
-        raise ValidationError(
-            "Too many Friend ID checks. Try again in an hour.",
-            code="steam_lookup_rate_limited",
-        ) from exc
+        raise _rate_limited_error() from exc
     if exists is False:
         raise _not_found_error(account_id)
     return account_id
+
+
+def event_requires_friend_id(event: Event) -> bool:
+    return bool(event.require_steam_id or event.require_profile_complete)
+
+
+def friend_id_replaceable(user: CustomUser) -> bool:
+    return user.steam_account_not_found
+
+
+def unconfirmed_notice(user: CustomUser) -> str:
+    return UNCONFIRMED_NOTICE.format(id=user.steam_account_id)
+
+
+def record_friend_id_lookup(user: CustomUser, exists: bool | None) -> None:
+    """Store Steam's answer for the user's current Friend ID.
+
+    Writes nothing when the ID changed since the lookup. A not-found flag is
+    only cleared by a definite answer. Call outside atomic or inside one.
+    """
+    account_id = user.steam_account_id
+    if account_id is None:
+        return
+    user.refresh_from_db(
+        fields=[
+            "steam_account_id",
+            "steamid",
+            "steam_account_verified_at",
+            *_OUTCOME_FIELDS,
+        ],
+        from_queryset=CustomUser.objects.nocache(),
+    )
+    if user.steam_account_id != account_id:
+        log.info(
+            "steam_friend_id_lookup_record_skipped",
+            system="events",
+            subsystem="services",
+            user_id=user.pk,
+            reason="friend_id_changed",
+        )
+        return
+    now = timezone.now()
+    if exists is True:
+        outcome = "exists"
+        values: dict[str, object] = {
+            "steam_account_exists_checked_at": now,
+            "steam_account_not_found_at": None,
+            "steam_account_lookup_failed_at": None,
+        }
+    elif exists is False:
+        outcome = "not_found"
+        values = {
+            "steam_account_exists_checked_at": None,
+            "steam_account_not_found_at": now,
+            "steam_account_lookup_failed_at": None,
+        }
+    elif user.steam_account_not_found_at is None:
+        outcome = "lookup_failed"
+        values = {"steam_account_lookup_failed_at": now}
+    else:
+        outcome = "lookup_failed_flag_kept"
+        values = {}
+    for name, value in values.items():
+        setattr(user, name, value)
+    if values:
+        user.save(update_fields=list(values))
+        invalidate_after_commit(user)
+    log.info(
+        "steam_friend_id_lookup_recorded",
+        system="events",
+        subsystem="services",
+        user_id=user.pk,
+        outcome=outcome,
+    )
+
+
+def _resolve_stored(
+    user: CustomUser, account_id: int, exists: bool | None, *, flagged: bool
+) -> FriendIdCheck:
+    if exists is True:
+        record_friend_id_lookup(user, True)
+        return FriendIdCheck.CONFIRMED
+    if exists is False:
+        record_friend_id_lookup(user, False)
+        raise _stored_not_found_error(account_id)
+    if flagged:
+        raise _unreachable_recheck_error(account_id)
+    record_friend_id_lookup(user, None)
+    return FriendIdCheck.UNCONFIRMED
+
+
+def recheck_stored_friend_id(
+    user: CustomUser, *, explicit: bool, network: bool = True
+) -> FriendIdCheck:
+    """Check the user's stored, not yet confirmed Friend ID with Steam.
+
+    ``explicit`` is a member re-entering the same ID: a fresh, budgeted lookup
+    that raises on the rate limit, and a flagged ID Steam can't re-check is
+    refused. An implicit recheck is uncharged and never refuses on an outage.
+    Every UNCONFIRMED is recorded as a failed lookup. Call outside atomic.
+    """
+    account_id = user.steam_account_id
+    if account_id is None:
+        return FriendIdCheck.SKIPPED
+    if user.steam_account_confirmed:
+        return FriendIdCheck.CONFIRMED
+    flagged = user.steam_account_not_found
+    if flagged and not explicit:
+        raise _stored_not_found_error(account_id)
+    if not lookup_enabled_for(account_id):
+        return FriendIdCheck.SKIPPED
+    if not network:
+        cached = None if explicit else steam_account_exists(account_id, cache_only=True)
+        if cached is None and not steam_account_unreachable(account_id):
+            return FriendIdCheck.NEEDS_LOOKUP
+        return _resolve_stored(user, account_id, cached, flagged=flagged)
+    try:
+        exists = ensure_steam_account_exists(
+            account_id, budget_user=user, fresh=explicit, charge_budget=explicit
+        )
+    except SteamLookupRateLimited as exc:
+        raise _rate_limited_error() from exc
+    return _resolve_stored(user, account_id, exists, flagged=flagged)
+
+
+def _check_new_friend_id(
+    account_id: int, user: CustomUser, event: Event, *, network: bool
+) -> FriendIdCheck:
+    allow_change = friend_id_replaceable(user)
+    if network:
+        precheck_friend_id(str(account_id), user, allow_change=allow_change)
+    else:
+        validate_friend_id(str(account_id), user, allow_change=allow_change)
+    if not event_requires_friend_id(event) or not lookup_enabled_for(account_id):
+        return FriendIdCheck.SKIPPED
+    if steam_account_exists(account_id, cache_only=True) is True:
+        return FriendIdCheck.CONFIRMED
+    if steam_account_unreachable(account_id):
+        return FriendIdCheck.UNCONFIRMED
+    return FriendIdCheck.SKIPPED if network else FriendIdCheck.NEEDS_LOOKUP
+
+
+def check_signup_friend_id(
+    fid: str | None, user: CustomUser, event: Event, *, network: bool = True
+) -> FriendIdCheck:
+    """The Friend ID check for a self-serve signup. Call outside atomic.
+
+    Raises ValidationError (steam_account_not_found, steam_lookup_rate_limited,
+    steam_unreachable_recheck, friend_id_already_set, duplicate_friend_id,
+    invalid_friend_id). ``network=False`` never calls Steam and returns
+    NEEDS_LOOKUP when an answer is missing.
+    """
+    typed = _normalise_friend_id(fid)
+    stored = user.steam_account_id
+    if typed is not None and typed != stored:
+        return _check_new_friend_id(typed, user, event, network=network)
+    if stored is None:
+        return FriendIdCheck.SKIPPED
+    required = event_requires_friend_id(event)
+    if typed is not None and not user.steam_account_confirmed:
+        try:
+            result = recheck_stored_friend_id(user, explicit=True, network=network)
+        except ValidationError:
+            if required:
+                raise
+            return FriendIdCheck.SKIPPED
+        return result if required else FriendIdCheck.SKIPPED
+    if not required:
+        return FriendIdCheck.SKIPPED
+    if user.steam_account_confirmed:
+        return FriendIdCheck.CONFIRMED
+    return recheck_stored_friend_id(user, explicit=False, network=network)
 
 
 def admin_precheck_steam_account_id(
@@ -218,13 +440,22 @@ def claim_friend_id(
     *,
     event: Event | None = None,
     verified_by: CustomUser | None = None,
+    allow_change: bool = False,
 ) -> int | None:
     """Validate ``fid`` and store it on an empty ``user.steam_account_id``.
 
-    A ``verified_by`` actor allowed to vouch for ``user`` verifies the ID in
-    the same save. Returns the stored ID, or None when nothing was written.
+    With ``allow_change`` it also replaces an ID Steam reported as not found.
+    The stored ID is stamped as checked from a cached Steam answer, or as a
+    failed lookup when Steam was just unreachable. A ``verified_by`` actor
+    allowed to vouch for ``user`` verifies the ID in the same save. Returns
+    the stored ID, or None when nothing was written.
     """
-    account_id = validate_friend_id(fid, user, check_exists=False)
+    account_id = validate_friend_id(
+        fid,
+        user,
+        allow_change=allow_change and friend_id_replaceable(user),
+        check_exists=False,
+    )
     if account_id is None:
         return None
     grant = can_verify_steam_account(verified_by, user)
@@ -237,6 +468,9 @@ def claim_friend_id(
             if steam_account_exists(account_id, cache_only=True) is True:
                 user.steam_account_exists_checked_at = timezone.now()
                 update_fields.append("steam_account_exists_checked_at")
+            elif steam_account_unreachable(account_id):
+                user.steam_account_lookup_failed_at = timezone.now()
+                update_fields.append("steam_account_lookup_failed_at")
             if grant is not None:
                 mark_steam_account_verified(
                     user, verified_by, org_id=grant.org_id, save=False

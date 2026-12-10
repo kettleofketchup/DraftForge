@@ -353,6 +353,41 @@ class FriendIdInputTests(EventTestCase):
         u.refresh_from_db()
         self.assertEqual(u.steam_account_id, 383838)
 
+    def test_flagged_id_is_replaced(self) -> None:
+        ev = self.make_event(require_steam_id=True)
+        u = self.make_user()
+        u.steam_account_id = 383839
+        u.steam_account_not_found_at = timezone.now()
+        u.save()
+        apply_signup_input(
+            org_user=resolve_or_create_org_user(u, self.org),
+            event=ev,
+            patch=SignupInputPatch(steam_account_id="393940"),
+        )
+        u.refresh_from_db()
+        self.assertEqual(u.steam_account_id, 393940)
+        self.assertIsNone(u.steam_account_not_found_at)
+
+    def test_unflagged_id_is_not_replaced(self) -> None:
+        ev = self.make_event(require_steam_id=True)
+        u = self.make_user()
+        u.steam_account_id = 383840
+        u.steam_account_lookup_failed_at = timezone.now()
+        u.save()
+        with self.assertRaises(DjangoValidationError) as cm:
+            apply_signup_input(
+                org_user=resolve_or_create_org_user(u, self.org),
+                event=ev,
+                patch=SignupInputPatch(steam_account_id="393941"),
+            )
+        self.assertEqual(cm.exception.code, "friend_id_already_set")
+        self.assertEqual(
+            cm.exception.messages[0],
+            "Your Friend ID is already set to 383840; change it from your profile.",
+        )
+        u.refresh_from_db()
+        self.assertEqual(u.steam_account_id, 383840)
+
     def test_schema_strips_friend_id(self) -> None:
         patch = SignupInputPatch(steam_account_id=" 123 ")
         self.assertEqual(patch.steam_account_id, "123")
