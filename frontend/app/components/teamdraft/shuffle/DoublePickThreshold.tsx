@@ -1,6 +1,8 @@
 import { Zap } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { Card, CardContent } from '~/components/ui/card';
+import { useDraftDisplayContext } from '~/features/draft-history/context';
+import { LiveOnlyNotice } from '~/features/draft-history/PinnedDraftViews';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
 import { DisplayName, type TeamType, type UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
@@ -28,6 +30,18 @@ const selectCurrentUserPk = (state: ReturnType<typeof useUserStore.getState>) =>
   state.currentUser?.pk;
 
 export const DoublePickThreshold: React.FC = memo(() => {
+  const context = useDraftDisplayContext();
+  const draftStyle = useUserStore(selectDraftStyle);
+  if (context.mode !== 'live')
+    return draftStyle !== 'shuffle' ? null : (
+      <LiveOnlyNotice>
+        Double-pick projections are available in live view only.
+      </LiveOnlyNotice>
+    );
+  return <LiveDoublePickThreshold />;
+});
+
+const LiveDoublePickThreshold: React.FC = memo(() => {
   // Use granular selectors - component only re-renders when these specific values change
   const draftStyle = useUserStore(selectDraftStyle);
   const latestRoundPk = useUserStore(selectLatestRoundPk);
@@ -157,3 +171,4 @@ export const DoublePickThreshold: React.FC = memo(() => {
 });
 
 DoublePickThreshold.displayName = 'DoublePickThreshold';
+LiveDoublePickThreshold.displayName = 'LiveDoublePickThreshold';

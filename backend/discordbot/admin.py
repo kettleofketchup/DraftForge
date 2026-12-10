@@ -14,7 +14,11 @@ from .models import (
     DiscordEventLog,
     DiscordEventMsgAnnouncement,
     DiscordEventMsgSignup,
+    DiscordManagedCategory,
+    DiscordManagedChannel,
     DiscordMessageLog,
+    DiscordRoleRevocation,
+    DiscordServerManagement,
     DiscordTournamentLog,
     DMKind,
     DMStatus,
@@ -248,3 +252,64 @@ class LiveDiscordMessageAdmin(admin.ModelAdmin):
         self, request: HttpRequest, obj: LiveDiscordMessage | None = None
     ) -> bool:
         return False
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: object | None = None
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: object | None = None
+    ) -> bool:
+        return False
+
+
+@admin.register(DiscordServerManagement)
+class DiscordServerManagementAdmin(ReadOnlyAdmin):
+    list_display = [
+        "organization",
+        "state",
+        "guild_id",
+        "sync_state",
+        "sync_generation",
+        "last_sync_finished_at",
+    ]
+    list_filter = ["state", "sync_state"]
+    search_fields = ["=guild_id", "organization__name"]
+
+
+@admin.register(DiscordManagedCategory)
+class DiscordManagedCategoryAdmin(ReadOnlyAdmin):
+    list_display = ["name", "management", "guild_id", "channel_id", "state", "origin"]
+    list_filter = ["state", "origin"]
+    search_fields = ["=guild_id", "=channel_id", "name"]
+
+
+@admin.register(DiscordManagedChannel)
+class DiscordManagedChannelAdmin(ReadOnlyAdmin):
+    list_display = [
+        "name",
+        "kind",
+        "state",
+        "guild_id",
+        "channel_id",
+        "tournament",
+        "event",
+        "delete_after",
+        "delete_attempts",
+    ]
+    list_filter = ["kind", "state"]
+    search_fields = ["=guild_id", "=channel_id", "name"]
+    raw_id_fields = ["tournament", "event", "team", "event_team"]
+
+
+@admin.register(DiscordRoleRevocation)
+class DiscordRoleRevocationAdmin(ReadOnlyAdmin):
+    list_display = ["role_id", "guild_id", "org_id", "reason", "state", "attempts"]
+    list_filter = ["reason", "state"]
+    search_fields = ["=guild_id", "=role_id"]

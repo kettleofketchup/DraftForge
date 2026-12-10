@@ -2,6 +2,7 @@ from datetime import timedelta
 from typing import Any
 
 from django.utils import timezone
+from structlog.testing import capture_logs
 
 from events.tests.base import EventTestCase
 from opsnotices.models import OpsNotice
@@ -113,6 +114,47 @@ class RetentionTests(EventTestCase):
 
         self.assertTrue(self._exists(notice))
         self.assertEqual(purge_notices(older_than=RETENTION_MIN), 1)
+
+    def test_boundary_at_retention_minimum(self) -> None:
+        now = timezone.now()
+        minute = timedelta(minutes=1)
+        past_closed = self._emit("test.alert", 1)
+        self._close(past_closed)
+        self._backdate(past_closed, closed_at=now - RETENTION_MIN - minute)
+        inside_closed = self._emit("test.alert", 2)
+        self._close(inside_closed)
+        self._backdate(inside_closed, closed_at=now - RETENTION_MIN + minute)
+        past_log = self._emit("test.log", 3)
+        self._backdate(past_log, last_seen_at=now - RETENTION_MIN - minute)
+        inside_log = self._emit("test.log", 4)
+        self._backdate(inside_log, last_seen_at=now - RETENTION_MIN + minute)
+
+        deleted = RETENTION.purge(older_than=RETENTION.minimum)
+
+        self.assertEqual(deleted, 2)
+        self.assertFalse(self._exists(past_closed))
+        self.assertFalse(self._exists(past_log))
+        self.assertTrue(self._exists(inside_closed))
+        self.assertTrue(self._exists(inside_log))
+
+    def test_deletes_in_batches(self) -> None:
+        old = [self._emit("test.log", member) for member in range(5)]
+        for notice in old:
+            self._backdate(notice, last_seen_at=self.old)
+        recent = self._emit("test.log", 99)
+        self._backdate(recent, last_seen_at=self.recent)
+
+        with capture_logs() as logs:
+            deleted = purge_notices(older_than=YEAR, batch_size=2)
+
+        self.assertEqual(deleted, 5)
+        self.assertTrue(self._exists(recent))
+        purged = [entry for entry in logs if entry["event"] == "ops_notice_purged"]
+        self.assertEqual(len(purged), 1)
+        self.assertEqual(purged[0]["system"], "opsnotices")
+        self.assertEqual(purged[0]["subsystem"], "retention")
+        self.assertEqual(purged[0]["deleted"], 5)
+        self.assertEqual(purged[0]["batches"], 3)
 
     def test_declaration_points_at_real_purge(self) -> None:
         self.assertIs(RETENTION.purge, purge_notices)

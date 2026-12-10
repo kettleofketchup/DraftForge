@@ -428,6 +428,7 @@ class HeroDraftPickTest(TestCase):
         response = self.client.post(
             f"/api/herodraft/{draft_id}/submit-pick/",
             {"hero_id": 1},  # Anti-Mage
+            format="json",
         )
 
         self.assertEqual(response.status_code, 200)
@@ -448,6 +449,7 @@ class HeroDraftPickTest(TestCase):
         response = self.client.post(
             f"/api/herodraft/{draft_id}/submit-pick/",
             {"hero_id": 1},
+            format="json",
         )
 
         self.assertEqual(response.status_code, 400)
@@ -462,12 +464,14 @@ class HeroDraftPickTest(TestCase):
         self.client.post(
             f"/api/herodraft/{draft_id}/submit-pick/",
             {"hero_id": 1},
+            format="json",
         )
 
         # Second ban is also first pick team - try to ban same hero
         response = self.client.post(
             f"/api/herodraft/{draft_id}/submit-pick/",
             {"hero_id": 1},
+            format="json",
         )
 
         self.assertEqual(response.status_code, 400)
@@ -490,6 +494,7 @@ class HeroDraftPickTest(TestCase):
         self.client.post(
             f"/api/herodraft/{draft_id}/submit-pick/",
             {"hero_id": 1},
+            format="json",
         )
 
         # Check available heroes after ban

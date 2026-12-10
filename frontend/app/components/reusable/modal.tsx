@@ -10,6 +10,10 @@ export const DIALOG_CSS =
 export const DIALOG_MOBILE_FULL_CSS =
   'h-full max-w-full rounded-none top-0 left-0 translate-x-0 translate-y-0 sm:max-w-[calc(100%-2rem)] sm:rounded-lg sm:top-[50%] sm:left-[50%] sm:translate-x-[-50%] sm:translate-y-[-50%]';
 
+// Sub-task editor stacked over a screen dialog: wider than max-w-2xl so pull
+// mappings and the sidebar fit side by side.
+export const DIALOG_WIDE_CSS = `${DIALOG_MOBILE_FULL_CSS} flex flex-col overflow-hidden sm:h-[80vh] sm:max-h-[80vh] sm:w-[80vw] sm:max-w-[80vw] 2xl:max-w-7xl`;
+
 /**
  * FormDialog size="screen" (settings dialogs): full-screen on phones, 95vh
  * and full width on desktop, a flex column whose ScrollArea takes the rest.

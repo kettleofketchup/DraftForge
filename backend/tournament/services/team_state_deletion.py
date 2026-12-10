@@ -72,6 +72,15 @@ def require_team_deletion_owner(
         raise RuntimeError("Team deletion requires the team state deletion owner.")
 
 
+def deletion_collector_active(using: str) -> bool:
+    return any(
+        scope.using == using
+        and scope.thread_id == get_ident()
+        and scope.connection is connections[using]
+        for scope in _scopes.get()
+    )
+
+
 @contextmanager
 def _deletion_scope(using: str, ids: dict[str, frozenset[int]]) -> Iterator[None]:
     token = _scopes.set(

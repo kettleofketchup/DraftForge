@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { replayIntegration } from '@sentry-internal/replay';
-import { init } from '@sentry/browser';
+import { init, replayIntegration } from '@sentry/browser';
 import { act, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';

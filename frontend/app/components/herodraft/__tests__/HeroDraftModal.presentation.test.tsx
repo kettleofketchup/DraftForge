@@ -16,10 +16,16 @@ import { useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
 import { submitChoice, submitPick } from '../api';
 import { initialChatState } from '../chat/chatState';
-import { HeroDraftModal } from '../HeroDraftModal';
+import { HeroDraftContent } from '../HeroDraftContent';
 import type { HeroDraftPresentation } from '../presentation';
+import { DOTA_PRESENTATION } from '../presentation';
 import { SYNTHETIC_PRESENTATION } from '../presentation/__tests__/fixtures';
 import type { ChatMessage, HeroDraft } from '../types';
+import {
+  ACCEPTED_DOTA_CONFIG,
+  TEST_DISPATCH_TOKEN,
+  acceptedDraftState,
+} from './supportedDraft';
 
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
@@ -27,6 +33,7 @@ vi.mock('sonner', () => ({
     error: vi.fn(),
     warning: vi.fn(),
     info: vi.fn(),
+    dismiss: vi.fn(),
   }),
 }));
 vi.mock('../api', () => ({
@@ -52,6 +59,8 @@ function draftIn(state: HeroDraft['state'] = 'drafting'): HeroDraft {
   return {
     id: 7,
     game: 99,
+    draft_config: ACCEPTED_DOTA_CONFIG,
+    configuration_revision: 1,
     tournament_id: 8,
     state,
     roll_winner: null,
@@ -130,7 +139,7 @@ beforeEach(() => {
     reset,
     startHeartbeat: vi.fn(),
     status: 'connected',
-    draft: draftIn(),
+    ...acceptedDraftState(draftIn()),
     lastEvent: null,
     selectedHeroId: null,
     chat: {
@@ -160,13 +169,13 @@ function tree(
     <MemoryRouter>
       <TooltipProvider>
         <SharedPopoverProvider>
-          <HeroDraftModal
+          <HeroDraftContent
             draftId={7}
-            open
+            token={TEST_DISPATCH_TOKEN}
+            onReconnect={() => {}}
             onClose={() => {}}
-            presentation={presentation ?? undefined}
+            presentation={presentation ?? DOTA_PRESENTATION}
             embedded={embedded}
-            activityHeader={embedded ? <div>Activity</div> : undefined}
           />
         </SharedPopoverProvider>
       </TooltipProvider>
@@ -246,7 +255,7 @@ describe('complete modal presentation', () => {
         screen.getByTestId('herodraft-confirm-hero').querySelector('img'),
       ).toHaveAttribute('src', '/updated-icon.png');
       fireEvent.click(screen.getByTestId('herodraft-confirm-cancel'));
-      expect(connect).toHaveBeenCalledTimes(1);
+      expect(connect).not.toHaveBeenCalled();
       expect(reset).not.toHaveBeenCalled();
 
       act(() =>
@@ -343,7 +352,7 @@ describe('complete modal presentation', () => {
       fireEvent.click(screen.getByTestId('herodraft-confirm-choice-submit')),
     );
     expect(submitChoice).toHaveBeenCalledWith(
-      7,
+      TEST_DISPATCH_TOKEN,
       value === 'first' || value === 'second' ? 'pick_order' : 'side',
       value,
     );
@@ -421,7 +430,7 @@ describe('complete modal presentation', () => {
     await act(async () =>
       fireEvent.click(screen.getByTestId('herodraft-confirm-submit')),
     );
-    expect(submitPick).toHaveBeenCalledWith(7, 1);
+    expect(submitPick).toHaveBeenCalledWith(TEST_DISPATCH_TOKEN, 1);
   });
 
   it('keeps unknown confirmation and toast fallbacks scoped instead of leaking Dota metadata', () => {

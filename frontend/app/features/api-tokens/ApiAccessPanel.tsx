@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -117,9 +117,22 @@ export function ApiAccessPanel({
   useConnectionQueryHygiene(orgId, access);
   const connections = useConnections(orgId, access, enabled);
   const [target, setTarget] = useState<ConnectionTarget>(null);
-  const onManage = useCallback(
-    (row: ApiConnection) => setTarget({ id: row.id }),
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openConnection = useCallback(
+    (id: number | null, opener?: HTMLElement) => {
+      openerRef.current =
+        opener ??
+        (document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null);
+      setTarget({ id });
+    },
     [],
+  );
+  const onManage = useCallback(
+    (row: ApiConnection, opener?: HTMLElement) =>
+      openConnection(row.id, opener),
+    [openConnection],
   );
   const closeConnection = useCallback(() => setTarget(null), []);
   const onConnectionDirty = useCallback(
@@ -219,7 +232,7 @@ export function ApiAccessPanel({
                 size="sm"
                 data-testid="api-connection-create"
                 disabled={!canManageConnections(access)}
-                onClick={() => setTarget({ id: null })}
+                onClick={(e) => openConnection(null, e.currentTarget)}
               >
                 Add connection
               </PrimaryButton>
@@ -323,6 +336,7 @@ export function ApiAccessPanel({
         onCreated={(id) => setTarget({ id })}
         onDirtyChange={onConnectionDirty}
         memberCount={memberCount}
+        returnFocusRef={openerRef}
       />
       <CreateTokenDialog
         orgId={orgId}
