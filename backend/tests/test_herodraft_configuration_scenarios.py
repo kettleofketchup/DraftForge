@@ -23,7 +23,7 @@ from draft.services.configuration.registry import (
 )
 from draft.services.configuration.resolution import configuration_for_new_game
 from draft.tasks import draft_tick, hero_tick
-from events.models import Event
+from events.models import Event, EventRepeater, OrgEventDefaults
 from league.models import League
 from org.models import Organization
 from tests.populate.constants import DTX_STEAM_LEAGUE_ID
@@ -160,6 +160,114 @@ class ConfigurationScenarioTests(TransactionTestCase):
         self.assertFalse(Tournament.objects.filter(pk=data["tournament_id"]).exists())
         self.assertFalse(Event.objects.filter(pk=data["event_id"]).exists())
         self.assertFalse(CustomUser.objects.filter(pk__in=data["captain_ids"]).exists())
+
+    def test_deadlock_preset_controls_scenario_is_isolated_and_cleaned_up(
+        self,
+    ) -> None:
+        other_orgs = set(Organization.objects.values_list("pk", flat=True))
+        other_events = set(Event.objects.values_list("pk", flat=True))
+        data = self.scenario("deadlock_preset_controls")
+        selection = {
+            "schema_version": 1,
+            "preset_key": "deadlock-16",
+            "preset_version": "1",
+        }
+        self.assertFalse(data["synthetic_only"])
+        self.assertEqual(data["selection"], selection)
+        self.assertNotIn(data["org_id"], other_orgs)
+        org = Organization.objects.get(pk=data["org_id"])
+        admin = CustomUser.objects.get(pk=data["org_admin_id"])
+        self.assertFalse(admin.is_staff)
+        self.assertTrue(org.admins.filter(pk=admin.pk).exists())
+        defaults = OrgEventDefaults.objects.get(organization=org)
+        self.assertEqual(
+            (defaults.game_type, defaults.people_per_team, defaults.hero_draft_config),
+            (2, 6, selection),
+        )
+        repeater = EventRepeater.objects.get(pk=data["repeater_id"])
+        self.assertEqual(
+            (
+                repeater.organization_id,
+                repeater.game_type,
+                repeater.people_per_team,
+                repeater.hero_draft_config,
+                repeater.is_active,
+            ),
+            (org.pk, 2, 6, selection, False),
+        )
+        event = Event.objects.get(pk=data["event_id"])
+        self.assertEqual(
+            (event.organization_id, event.hero_draft_config),
+            (org.pk, selection),
+        )
+        self.assertFalse(event.auto_create_hero_drafts)
+        self.assertEqual(event.tournament_id, data["tournament_id"])
+        game = Game.objects.get(pk=data["game_id"])
+        self.assertEqual(
+            [game.radiant_team.members.count(), game.dire_team.members.count()],
+            [6, 6],
+        )
+        self.assertEqual(data["draft_config"]["sequence_source"]["key"], "deadlock-16")
+        self.assertEqual(data["draft_config"]["team_size"], 6)
+        five = Event.objects.get(pk=data["five_player_event_id"])
+        self.assertEqual(
+            (five.organization_id, five.game_type, five.people_per_team),
+            (org.pk, 2, 5),
+        )
+        self.assertIsNone(five.hero_draft_config)
+        self.assertIsNone(five.tournament_id)
+        self.assertFalse(
+            get_redis_client().exists(
+                fixture_binding_key(RegistrySubject("event", data["event_id"]))
+            )
+        )
+        client = APIClient()
+        client.force_authenticate(admin)
+        status = client.get(f"/api/events/defaults/?organization={org.pk}").data[
+            "hero_draft_config_status"
+        ]
+        self.assertEqual((status["state"], status["code"]), ("current", None))
+        self.assertEqual(
+            set(Event.objects.exclude(organization=org).values_list("pk", flat=True)),
+            other_events,
+        )
+        created = client.post(
+            "/api/events/",
+            {
+                "organization": org.pk,
+                "name": "Created in the fixture org",
+                "scheduled_at": (timezone.now() + timedelta(days=2)).isoformat(),
+                "game_type": 2,
+                "people_per_team": 6,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["hero_draft_config"], selection)
+        extra = Tournament.objects.create(
+            name="Created for a fixture event", date_played=timezone.now()
+        )
+        Event.objects.filter(pk=created.data["id"]).update(tournament=extra)
+        response = APIClient().delete(
+            URL, {"cleanup_token": data["cleanup_token"]}, format="json"
+        )
+        self.assertEqual(response.status_code, 204)
+        self.scenarios.remove(data)
+        self.assertFalse(Organization.objects.filter(pk=org.pk).exists())
+        self.assertFalse(OrgEventDefaults.objects.filter(pk=defaults.pk).exists())
+        self.assertFalse(EventRepeater.objects.filter(pk=repeater.pk).exists())
+        self.assertFalse(
+            Event.objects.filter(
+                pk__in=[event.pk, five.pk, created.data["id"]]
+            ).exists()
+        )
+        self.assertFalse(
+            Tournament.objects.filter(pk__in=[data["tournament_id"], extra.pk]).exists()
+        )
+        self.assertFalse(CustomUser.objects.filter(pk=admin.pk).exists())
+        self.assertEqual(
+            set(Organization.objects.values_list("pk", flat=True)), other_orgs
+        )
 
     def test_rejects_arbitrary_profiles_snapshots_and_cleanup_targets(self) -> None:
         before = Tournament.objects.count()
