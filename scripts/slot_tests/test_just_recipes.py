@@ -26,6 +26,7 @@ APPS = [
     "user",
     "lobby",
     "opsnotices",
+    "notifications",
     "league",
     "draft",
     "tournament",
