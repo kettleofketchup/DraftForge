@@ -236,7 +236,8 @@ class CelerySettingsBootTest(SimpleTestCase):
             "app.loader.import_default_modules()\n"
             "names = ['user.models', 'bracket.models', 'events.tournament_tasks',"
             " 'tournament.signals', 'social_django.models', 'user.discord_accounts',"
-            " 'user.pipelines']\n"
+            " 'user.pipelines', 'user.steam_verification.permissions',"
+            " 'user.steam_verification.schemas']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -260,6 +261,8 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "social_django.models": False,
                 "user.discord_accounts": False,
                 "user.pipelines": False,
+                "user.steam_verification.permissions": True,
+                "user.steam_verification.schemas": False,
             },
         )
 

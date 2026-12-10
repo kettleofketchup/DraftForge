@@ -14,6 +14,16 @@ class UserModuleHomeTests(SimpleTestCase):
             ),
             "user.schemas": ("TournamentUserSchema",),
             "user.cache": ("serialize_users_core",),
+            "user.steam_verification.permissions": (
+                "VerifyGrant",
+                "can_verify_steam_account",
+                "can_view_steam_verification",
+            ),
+            "user.steam_verification.schemas": (
+                "SteamVerificationOut",
+                "SteamVerificationIn",
+                "SteamVerificationApi",
+            ),
         }
         for module_name, names in definitions.items():
             with self.subTest(module=module_name):
