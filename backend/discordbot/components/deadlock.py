@@ -15,7 +15,6 @@ from app.models import GameType
 from discordbot.components.base import (
     GameComponentProvider,
     build_friend_id_input,
-    respond_to_signup_user,
     send_modal_error,
     send_unexpected_modal_result,
 )
@@ -26,7 +25,7 @@ from discordbot.custom_ids import (
 )
 from discordbot.internal_client.signup_actions import signup_modal_submit
 from discordbot.log_context import discord_log_context
-from events.schemas import signed_up_text
+from discordbot.signup_responses import respond_to_refusal, respond_to_signed_up
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -114,12 +113,9 @@ class DeadlockSignupModal(ui.Modal):
             ctx.set_outcome(result["action"])
 
             if result["action"] == "signed_up":
-                await respond_to_signup_user(
-                    interaction,
-                    event_id=self.event_id,
-                    result="signed_up",
-                    content=f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
-                )
+                await respond_to_signed_up(interaction, result, event_id=self.event_id)
+            elif result["action"] == "refused":
+                await respond_to_refusal(interaction, result, event_id=self.event_id)
             elif result["action"] == "error":
                 await send_modal_error(interaction, result["message"])
             else:

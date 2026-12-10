@@ -5,31 +5,36 @@ per-game handler providers (``events/discord/providers/``) share one copy of
 org-user resolution, event loading, logging, the dedupe check, and the
 direct-signup happy path.
 
-Load-bearing invariant: every ``from events.signups.lifecycle import ...``
-stays **function-local**. The package cycle
-``events.signups.lifecycle -> events.discord(__init__) -> handlers`` is broken
-by deferring those imports to call time; a top-level import here re-introduces
-it.
+Load-bearing invariant: every ``from events.signups.lifecycle import ...`` and
+``from events.signups.admission import ...`` stays **function-local**. Both
+modules reach ``events.discord(__init__) -> handlers`` (admission through its
+creation leaves), so a top-level import here re-introduces the package cycle.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
 from discordbot.models import DiscordEventLog
-from events.constants import SignupStatus
+from events.constants import Commitment, SignupMeans, SignupStatus
 from events.eligibility import unmet_labels
+from events.eligibility.fixes import resolve_result
+from events.eligibility_contract.reasons import EligibilityResult
+from events.eligibility_contract.schemas import EventPresentation
 from events.models import Event, EventSignup
-from events.signups.admission import self_serve_refusal
-from events.signups.ledger import SignupActor
+from events.signups.gates import event_gate_reasons, log_signup_refused
+from events.signups.ledger import SignupActor, current_interaction_id
 from org.membership import resolve_or_create_org_user
 from telemetry.logging import get_logger
 from user.models import PositionsModel
 
 if TYPE_CHECKING:
+    from events.signups.admission import SignupRefused
     from org.models import OrgUser
 
 log = get_logger(__name__)
@@ -92,21 +97,76 @@ def _log_signup(
         )
 
 
-def _discord_self_serve_refusal(event: Event, discord_user_id: int | str) -> str | None:
-    """Refusal message when members may not add themselves, logged; else None."""
-    reason = self_serve_refusal(event)
-    if reason is not None:
-        log.info(
-            "signup_self_serve_refused",
-            system="discord",
-            subsystem="interaction",
-            tags=["events", "signup"],
-            tags_csv="events,signup",
-            event_id=event.pk,
-            discord_user_id=str(discord_user_id),
-            reason=reason,
-        )
-    return reason
+def event_presentation(event: Event) -> EventPresentation:
+    return EventPresentation(
+        event_id=event.pk,
+        title=event.name,
+        url=f"{settings.SITE_URL.rstrip('/')}/events/{event.pk}",
+    )
+
+
+def refusal_payload(
+    event: Event, result: EligibilityResult, message: str
+) -> dict[str, Any]:
+    return {
+        "action": "refused",
+        "message": message,
+        "event_id": event.pk,
+        "event": event_presentation(event).model_dump(mode="json"),
+        "reasons": result.as_dicts(),
+    }
+
+
+def refusal_response(event: Event, exc: SignupRefused) -> dict[str, Any]:
+    return refusal_payload(event, exc.result, str(exc))
+
+
+def _early_refusal(
+    event: Event,
+    discord_user_id: int | str,
+    *,
+    intent: Commitment,
+    means: SignupMeans = SignupMeans.DISCORD_BUTTON,
+) -> dict[str, Any] | None:
+    """Event-level refusal knowable before resolving or creating an account."""
+    reasons = event_gate_reasons(event)
+    if not reasons:
+        return None
+    result = resolve_result(EligibilityResult(reasons), event)
+    log_signup_refused(
+        event,
+        result,
+        intent=intent,
+        user_id=CustomUser.objects.filter(discordId=str(discord_user_id))
+        .values_list("pk", flat=True)
+        .first(),
+        means=means,
+        correlation_id=current_interaction_id(),
+    )
+    return refusal_payload(event, result, result.reasons[0].message)
+
+
+def _preflight_refusal(
+    event: Event, user: CustomUser, *, intent: Commitment
+) -> dict[str, Any] | None:
+    """Refuse blocking reasons before collecting a profile that cannot help."""
+    # local: cycle: events.signups.admission -> creation -> events.discord
+    from events.signups.admission import decide_signup
+
+    existing = EventSignup.objects.nocache().filter(event=event, user=user).first()
+    result = decide_signup(event, user, intent=intent, existing=existing).result
+    if not result.blocking:
+        return None
+    actor = SignupActor.discord(user)
+    log_signup_refused(
+        event,
+        result,
+        intent=intent,
+        user_id=user.pk,
+        means=actor.means,
+        correlation_id=actor.correlation_id,
+    )
+    return refusal_payload(event, result, result.blocking[0].message)
 
 
 def _load_event(
@@ -216,12 +276,12 @@ def _existing_active_signup(event: Event, user: CustomUser) -> EventSignup | Non
     )
 
 
-def _direct_signup(event: Event, user: CustomUser) -> dict[str, object]:
+def _direct_signup(event: Event, user: CustomUser) -> dict[str, Any]:
     """process_rsvp happy path: persist + log signup_persisted, return dict.
 
-    Raises ValueError on rejection so callers can attach endpoint-specific
-    failure logging. notify_signup_changed is dispatched by _create_signup's
-    on_commit hook — do NOT call it directly or the embed updates twice.
+    Raises SignupRefused / ValueError so callers own failure handling.
+    notify_signup_changed is dispatched by the creation leaf's on_commit hook —
+    do NOT call it directly or the embed updates twice.
     """
     # local: cycle: events.signups.lifecycle -> events.discord -> _shared
     from events.signups.lifecycle import process_rsvp
@@ -234,7 +294,36 @@ def _direct_signup(event: Event, user: CustomUser) -> dict[str, object]:
         signup_id=signup.pk,
         signup_status=signup.status,
     )
-    result: dict[str, object] = {"action": "signed_up", "status": signup.status}
+    result: dict[str, Any] = {
+        "action": "signed_up",
+        "status": signup.status,
+        "event_id": event.pk,
+        "event": event_presentation(event).model_dump(mode="json"),
+    }
     if signup.status == SignupStatus.PENDING_APPROVAL:
         result["unmet_labels"] = unmet_labels(signup.unmet_requirements)
+        result["reasons"] = list(signup.eligibility_reasons or [])
     return result
+
+
+def _final_signup(
+    event: Event,
+    user: CustomUser,
+    *,
+    prepare: Callable[[], dict[str, Any] | None] | None = None,
+) -> dict[str, Any]:
+    """Apply this request's profile writes and admit together.
+
+    A refusal rolls back the writes made by ``prepare``; a dict returned by
+    ``prepare`` ends the step without admitting. Other ValueErrors propagate.
+    """
+    # local: cycle: events.signups.admission -> creation -> events.discord
+    from events.signups.admission import SignupRefused
+
+    try:
+        with transaction.atomic():
+            if prepare is not None and (stop := prepare()) is not None:
+                return stop
+            return _direct_signup(event, user)
+    except SignupRefused as exc:
+        return refusal_response(event, exc)
