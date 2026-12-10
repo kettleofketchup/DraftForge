@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.db import connection, transaction
 from django.test import SimpleTestCase, override_settings
@@ -238,21 +239,15 @@ class EnforcementHooksTest(ConductTestCase):
         client = APIClient()
         client.force_authenticate(user)
 
-        with (
-            patch(
-                "events.signups.admission.evaluate_signup", wraps=evaluate_signup
-            ) as admitted,
-            patch(
-                "events.signups.views.evaluate_signup", wraps=evaluate_signup
-            ) as reevaluated,
-        ):
+        with patch(
+            "events.signups.admission.evaluate_signup", wraps=evaluate_signup
+        ) as admitted:
             resp = client.post(
                 f"/api/events/{event.pk}/signup/", {"intent": "rsvp"}, format="json"
             )
 
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertEqual(admitted.call_count, 1)
-        reevaluated.assert_not_called()
 
     def test_block_discord_button(self) -> None:
         user = self.blocked_member()
@@ -265,7 +260,9 @@ class EnforcementHooksTest(ConductTestCase):
 
         result = handle_signup_button(event.pk, DISCORD_ID, user.username)
 
-        self.assertEqual(result, {"action": "error", "message": CONDUCT_BLOCK_MESSAGE})
+        self.assertEqual(result["action"], "refused")
+        self.assertEqual(result["message"], CONDUCT_BLOCK_MESSAGE)
+        self.assertEqual([r["code"] for r in result["reasons"]], [CODE])
         self.assertFalse(EventSignup.objects.filter(event=event).exists())
 
     def test_block_reaction_add(self) -> None:
@@ -282,10 +279,13 @@ class EnforcementHooksTest(ConductTestCase):
             success=True,
         )
 
-        success, detail = handle_reaction_signup("555000777", DISCORD_ID)
+        result = handle_reaction_signup(
+            "555000777", DISCORD_ID, attempt_id=str(uuid4())
+        )
 
-        self.assertFalse(success)
-        self.assertEqual(detail, CONDUCT_BLOCK_MESSAGE)
+        self.assertFalse(result.success)
+        self.assertEqual(result.action, "refused")
+        self.assertEqual(result.reasons[0].message, CONDUCT_BLOCK_MESSAGE)
         self.assertFalse(EventSignup.objects.filter(event=event).exists())
 
     def test_block_tentative(self) -> None:
@@ -650,7 +650,7 @@ class QueryBudgetTest(ConductTestCase):
         self.assert_budget(
             lambda: process_rsvp(event, user, actor=SYSTEM),
             lambda: self._signups(event),
-            gates_built=2,
+            gates_built=1,
         )
 
     def test_promote_from_waitlist(self) -> None:

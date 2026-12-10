@@ -138,7 +138,22 @@ runs:
       shell: bash
       env:
         COMPOSE_IGNORE_ORPHANS: 'true'
-      run: docker compose --project-directory . -f docker/docker-compose.test.yaml -f docker/docker-compose.ci.override.yaml up -d --no-build
+      run: |
+        port_owners() {
+          echo "--- listeners on :80/:443 ($1)"
+          sudo ss -ltnpH '( sport = :80 or sport = :443 )' || true
+          echo "--- containers"
+          docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Ports}}' || true
+        }
+        port_owners "before compose up"
+        if ! docker compose --project-directory . -f docker/docker-compose.test.yaml -f docker/docker-compose.ci.override.yaml up -d --no-build; then
+          port_owners "after failed compose up"
+          for pid in $(sudo ss -ltnpH '( sport = :80 or sport = :443 )' | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u); do
+            echo "--- pid $pid"
+            ps -o pid,ppid,user,lstart,args -p "$pid" || true
+          done
+          exit 1
+        fi
 
     - name: Wait for services to be ready
       shell: bash

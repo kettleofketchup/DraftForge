@@ -6,13 +6,12 @@ import os
 import socket
 import sqlite3
 import tomllib
-from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import requests
 from opentelemetry import metrics, trace
 from opentelemetry._logs import set_logger_provider
-from opentelemetry.exporter.otlp.proto.common._log_encoder import encode_logs
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -20,8 +19,8 @@ from opentelemetry.instrumentation.celery import CeleryInstrumentor
 from opentelemetry.instrumentation.dbapi import trace_integration
 from opentelemetry.instrumentation.django import DjangoInstrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
-from opentelemetry.sdk._logs import LoggerProvider, ReadableLogRecord
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogExportResult
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.metrics.view import DropAggregation, View
@@ -35,7 +34,6 @@ from telemetry.logging import get_logger
 from telemetry.otel_django import OTEL_MIDDLEWARE_PATH
 
 if TYPE_CHECKING:
-    import requests
     from django.http import HttpRequest, HttpResponse
     from opentelemetry.trace import Span
 
@@ -46,6 +44,20 @@ _tracing_initialized = False
 _log_export_initialized = False
 _log_provider: LoggerProvider | None = None
 _tracer_provider: TracerProvider | None = None
+
+
+def _log_rejected_metric_batch(
+    resp: requests.Response, *args: Any, **kwargs: Any
+) -> None:
+    if 400 <= resp.status_code < 500:
+        get_logger(__name__).error(
+            "otlp_metric_export_rejected",
+            system="telemetry",
+            subsystem="otlp",
+            status_code=resp.status_code,
+            reason=resp.reason,
+            body=(resp.text or "")[:1000].replace("\x00", "?"),
+        )
 
 
 def _get_otel_config() -> tuple[str, dict[str, str]] | None:
@@ -139,32 +151,14 @@ def _setup_provider(
     # Don't reintroduce that map. If a specific metric needs DELTA in the
     # future, override it with a per-instrument View, not globally.
     try:
-        # Wrap the exporter so that when Grafana Cloud rejects a batch with a
-        # 4xx the response body is captured to our logs. The stock SDK only
-        # logs `code: 400, reason: Bad Request` which is useless — Grafana's
-        # body carries the actual reason (e.g. "invalid temporality and type
-        # combination for metric X"). Without this, diagnosing future
-        # regressions required SSH + monkey-patching requests at runtime.
-        # `_export` is private and its signature changed across SDK releases
-        # (1.20 takes no timeout), so pass arguments through untouched.
-        class _DiagnosticMetricExporter(OTLPMetricExporter):
-            def _export(self, *args: Any, **kwargs: Any) -> "requests.Response":
-                resp = super()._export(*args, **kwargs)
-                if 400 <= resp.status_code < 500:
-                    body = (resp.text or "")[:1000].replace("\x00", "?")
-                    get_logger(__name__).error(
-                        "otlp_metric_export_rejected",
-                        system="telemetry",
-                        subsystem="otlp",
-                        status_code=resp.status_code,
-                        reason=resp.reason,
-                        body=body,
-                    )
-                return resp
-
-        metric_exporter = _DiagnosticMetricExporter(
+        # Grafana Cloud explains a rejected batch only in the 4xx response body,
+        # which the SDK drops; a response hook on the exporter's session logs it.
+        metric_session = requests.Session()
+        metric_session.hooks["response"].append(_log_rejected_metric_batch)
+        metric_exporter = OTLPMetricExporter(
             endpoint=endpoint + "/v1/metrics",
             headers=header_dict or None,
+            session=metric_session,
         )
         metric_reader = PeriodicExportingMetricReader(metric_exporter)
 
@@ -332,25 +326,10 @@ def init_log_export() -> LoggerProvider | None:
     endpoint, header_dict = config
 
     try:
-        # SDK 1.20.0 only accepts 200/202; Grafana Cloud returns 204.
-        # Accept all 2xx until we upgrade to a version that handles this.
-        class _PatchedLogExporter(OTLPLogExporter):
-            def export(self, batch: Sequence[ReadableLogRecord]) -> LogExportResult:
-                if self._shutdown:
-                    return LogExportResult.FAILURE
-                serialized_data = encode_logs(batch).SerializeToString()
-                resp = self._export(serialized_data)
-                if 200 <= resp.status_code < 300:
-                    return LogExportResult.SUCCESS
-                _log.warning(
-                    "OTLP log export failed: %s %s", resp.status_code, resp.reason
-                )
-                return LogExportResult.FAILURE
-
         _log_provider = LoggerProvider(resource=_build_resource())
         set_logger_provider(_log_provider)
 
-        exporter = _PatchedLogExporter(
+        exporter = OTLPLogExporter(
             endpoint=endpoint + "/v1/logs", headers=header_dict or None
         )
         _log_provider.add_log_record_processor(BatchLogRecordProcessor(exporter))

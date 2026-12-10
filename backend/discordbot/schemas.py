@@ -35,6 +35,7 @@ from discordbot.delivery_types import (
     FailureCategory,
     FailurePhase,
 )
+from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
 from surveys.internal_schemas import SurveyClaimBinding
 
 DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
@@ -210,6 +211,7 @@ class CheckSiteAdminRequest(BaseModel):
 class ReactionSignupRequest(BaseModel):
     discord_message_id: str
     discord_user_id: str
+    attempt_id: UUID
     model_config = {"extra": "ignore"}
 
 
@@ -256,6 +258,10 @@ class SiteAdminCheckResponse(BaseModel):
 class ReactionResponse(BaseModel):
     success: bool = False
     detail: str = ""
+    action: str | None = None
+    event_id: int | None = None
+    event: EventPresentation | None = None
+    reasons: list[ReasonPayload] | None = None
     model_config = {"extra": "ignore"}
 
 

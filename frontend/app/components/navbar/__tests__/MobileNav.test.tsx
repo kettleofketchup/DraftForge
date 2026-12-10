@@ -68,7 +68,7 @@ describe('MobileNav account row', () => {
     expect(row.textContent).toContain('login');
     expect(row.textContent).toContain('account.logged_out');
     expect(row.getAttribute('href')).toBe(
-      `/login/discord/?next=${encodeURIComponent('/leagues/3?tab=info')}`,
+      `/login/discord/launch/?next=${encodeURIComponent('/leagues/3?tab=info')}`,
     );
     expect(screen.queryByTestId('mobile-nav-account')).toBeNull();
     expect(screen.queryByTestId('mobile-nav-surveys')).toBeNull();
