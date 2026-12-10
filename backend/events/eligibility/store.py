@@ -12,7 +12,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_after_commit
 from events.constants import UNMET_TRACKED_STATUSES, EventState
 from events.eligibility.evaluate import evaluate_signup, prime_checks
-from events.eligibility.reasons import EligibilityResult
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import EventSignup
 from org.models import OrgUser
 from org.standing import restamp

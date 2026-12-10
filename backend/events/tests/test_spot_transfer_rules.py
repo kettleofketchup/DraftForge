@@ -3,7 +3,7 @@ import json
 from django.test import SimpleTestCase
 
 from events.constants import EventState, SignupStatus
-from events.eligibility import (
+from events.eligibility_contract.reasons import (
     EligibilityResult,
     FixAction,
     FixKind,
@@ -27,9 +27,10 @@ GENERIC = {
     "rule": "eligibility",
     "message": "Not eligible for this event",
     "fix": None,
+    "fixes": [],
     "params": {},
 }
-E2_KEYS = {"code", "severity", "rule", "message", "fix", "params"}
+E2_KEYS = {"code", "severity", "rule", "message", "fix", "fixes", "params"}
 
 
 def _row(pk: int, status: str, line_seq: int | None) -> EventSignup:
