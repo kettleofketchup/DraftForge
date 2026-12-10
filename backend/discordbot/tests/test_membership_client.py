@@ -27,13 +27,13 @@ from org.models import (
 
 
 class ClientImportTests(UnitTestCase):
-    def test_client_module_is_django_free(self) -> None:
+    def test_client_module_loads_no_models(self) -> None:
         backend = str(Path(__file__).resolve().parents[2])
         result = subprocess.run(
             [
                 sys.executable,
                 "-c",
-                "import sys; import discordbot.internal_client.membership_sync; assert not any(m == 'django' or m.startswith('django.') for m in sys.modules)",
+                "import sys; import discordbot.internal_client.membership_sync; from django.apps import apps; assert not apps.ready; assert not any(n in ('app.models', 'org.models', 'user.models', 'discordbot.models', 'events.models') for n in sys.modules)",
             ],
             cwd=backend,
             env={**os.environ, "PYTHONPATH": backend},

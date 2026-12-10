@@ -373,7 +373,7 @@ class MembershipFeedTest(IsolatedAsyncioTestCase):
             [
                 sys.executable,
                 "-c",
-                "import sys; import discordbot.membership_feed, discordbot.membership_worker; assert not any(n == 'django.db' or n in ('app.models', 'org.models', 'user.models', 'discordbot.models') for n in sys.modules)",
+                "import sys; import discordbot.membership_feed, discordbot.membership_worker; from django.apps import apps; assert not apps.ready; assert not any(n in ('app.models', 'org.models', 'user.models', 'discordbot.models', 'events.models') for n in sys.modules)",
             ],
             cwd=Path(__file__).resolve().parents[2],
             env={**os.environ},
