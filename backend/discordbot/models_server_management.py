@@ -184,6 +184,7 @@ class DiscordManagedCategory(models.Model):
         validators=[validate_overwrite_bits],
     )
     excluded_channel_ids = models.JSONField(default=list, blank=True)
+    approved_private_channel_ids = models.JSONField(default=list, blank=True)
     lobby_channel_id = _snowflake(null=True, blank=True)
     last_applied_at = models.DateTimeField(null=True, blank=True)
     last_apply_error = models.JSONField(default=dict, blank=True)

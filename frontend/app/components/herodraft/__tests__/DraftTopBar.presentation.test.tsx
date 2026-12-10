@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { DraftTopBar } from '../DraftTopBar';
@@ -7,6 +7,7 @@ import { HeroDraftPresentationProvider } from '../presentation';
 import { SYNTHETIC_PRESENTATION } from '../presentation/__tests__/fixtures';
 import { HeroDraftSchema } from '../schemas';
 import type { HeroDraft } from '../types';
+import { renderSupported as render } from './supportedDraft';
 
 const player = (pk: number) => ({
   pk,

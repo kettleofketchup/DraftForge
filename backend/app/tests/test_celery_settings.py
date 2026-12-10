@@ -114,7 +114,7 @@ class CelerySettingsBootTest(SimpleTestCase):
         code = (
             "from config.celery_light import app\n"
             "app.loader.import_default_modules()\n"
-            "prefix = 'discordbot.server_management.tasks.'\n"
+            "prefix = 'discordbot.server_management.'\n"
             "names = [n for n in app.tasks if n.startswith(prefix)]\n"
             "print(','.join(sorted(names)))"
         )
@@ -132,6 +132,13 @@ class CelerySettingsBootTest(SimpleTestCase):
             "discordbot.server_management.tasks.sync_org_discord_management", names
         )
         self.assertIn("discordbot.server_management.tasks.revoke_discord_role", names)
+        for name in (
+            "channel_tasks.create_team_channels",
+            "channel_tasks.remove_team_channels",
+            "channel_tasks.cleanup_due_team_channels",
+            "move_tasks.move_players",
+        ):
+            self.assertIn(f"discordbot.server_management.{name}", names)
 
     def test_user_tasks_registered(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
@@ -208,6 +215,7 @@ class CelerySettingsBootTest(SimpleTestCase):
         self.assertIn("discordbot.tasks.sweep_stale_discord_leases", registered)
         self.assertIn("org.tasks.purge_expired_mmr_screenshots", registered)
         self.assertIn("events.tasks.purge_expired_signup_records", registered)
+        self.assertIn("opsnotices.tasks.purge_expired_ops_notices", registered)
         self.assertEqual(scheduled - registered, set())
 
     def test_worker_registers_org_api_sync_tasks(self) -> None:
@@ -396,6 +404,38 @@ class WorkerTaskSettingsTest(SimpleTestCase):
             result.stdout.strip().splitlines()[-1],
             str(settings.SIGNUP_RECORDS_PURGE_MAX_CALLS),
         )
+
+
+class OpsNoticePurgeWorkerTest(SimpleTestCase):
+    SCRIPT = (
+        "import django; django.setup()\n"
+        "import sys\n"
+        "from unittest import mock\n"
+        "from opsnotices import tasks\n"
+        "with mock.patch.object(tasks, 'purge_ops_notices',"
+        " return_value={'deleted': 0}) as purge:\n"
+        "    tasks.purge_expired_ops_notices()\n"
+        "print(purge.call_count, 'opsnotices.models' in sys.modules,"
+        " 'opsnotices.services' in sys.modules)\n"
+    )
+
+    def test_runs_under_worker_settings_without_services(self) -> None:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("RUNNING_TESTS", "DF_RUNNING_TESTS")
+        }
+        env["DJANGO_SETTINGS_MODULE"] = "config.settings_celery"
+        result = subprocess.run(
+            [sys.executable, "-c", self.SCRIPT],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "1 True False")
 
 
 class ResolveRedisHostTest(SimpleTestCase):

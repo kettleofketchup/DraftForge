@@ -146,6 +146,10 @@ class AccountMergeRepointTests(RepointFixture, TestCase):
             pk=picked.team_state_ids()[picked.drafting_team_id]
         )
 
+        pool = picked.available_pool
+        pool_ids = [row["user_id"] for row in pool["players"]]
+        self.assertIn(drop_id, pool_ids)
+
         merge_discord_accounts(keep, drop)
 
         self.assertEqual(self.fx.round(2).choice_id, keep.pk)
@@ -154,6 +158,9 @@ class AccountMergeRepointTests(RepointFixture, TestCase):
             TeamState.objects.get(pk=team_state.pk).payload, team_state.payload
         )
         self.assertIn(drop_id, team_state.payload["member_ids"])
+        kept = DraftCheckpoint.objects.get(pk=picked.pk).available_pool
+        self.assertEqual(kept, pool)
+        self.assertNotIn(keep.pk, [row["user_id"] for row in kept["players"]])
 
     def test_merge_failure_rolls_back_the_repoint(self) -> None:
         drop = self.fx.captains[2]
