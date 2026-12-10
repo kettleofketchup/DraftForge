@@ -246,6 +246,29 @@ class WebMembershipTests(MembershipTestCase):
         self.assertEqual(_codes(resp.json()), ["not_a_member"])
         self.assertEqual(self.counts(), before)
 
+    def test_discord_modes_refuse_rsvp_and_tentative_without_writes(self) -> None:
+        cases = (
+            ("discord_guild", GuildMemberRoles(False, frozenset())),
+            ("discord_role", GuildMemberRoles(True, frozenset({OTHER_ROLE}))),
+            ("discord_role", GuildMemberRoles(False, frozenset())),
+        )
+        for n, (mode, roles) in enumerate(cases):
+            for intent in ("rsvp", "tentative"):
+                with self.subTest(mode=mode, roles=roles, intent=intent):
+                    event = self.members_only(mode)
+                    user = self.outsider(
+                        f"web_{mode}_{n}_{intent}",
+                        f"30000000000000{n}{len(intent):03d}",
+                    )
+                    self.api.force_authenticate(user)
+                    before = self.counts()
+                    with patch(LOOKUP, return_value=roles):
+                        resp = self.post(event, intent)
+                    self.assertEqual(resp.status_code, 400, resp.content)
+                    self.assertEqual(_codes(resp.json()), ["not_a_member"])
+                    self.assertEqual(self.counts(), before)
+                    self.assertFalse(OrgUser.objects.filter(user=user).exists())
+
     def test_discord_unavailable_fails_closed_with_discord_fix(self) -> None:
         event = self.members_only("discord_guild")
         DiscordMessageLog.objects.create(
