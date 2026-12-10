@@ -265,7 +265,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "backend.wsgi.application"
 ASGI_APPLICATION = "backend.asgi.application"
-SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS = ["dota.kettle.sh", "localhost"]
+SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS = [
+    "dota.kettle.sh",
+    "df.events",
+    "draftforge.events",
+    "localhost",
+]
 
 AUTHENTICATION_BACKENDS = (
     "social_core.backends.discord.DiscordOAuth2",
@@ -568,6 +573,10 @@ WHITENOISE_USE_FINDERS = DEBUG
 ALLOWED_HOSTS = [
     "dota.kettle.sh",
     "www.dota.kettle.sh",
+    "df.events",
+    "www.df.events",
+    "draftforge.events",
+    "www.draftforge.events",
     "localhost",
     "nginx",
     "backend",
@@ -603,6 +612,10 @@ CSRF_TRUSTED_ORIGINS = [
     "http://dtx.kettle.sh",
     "https://kettle.sh",
     "http://kettle.sh",
+    "https://df.events",
+    "https://www.df.events",
+    "https://draftforge.events",
+    "https://www.draftforge.events",
     *env_list("DF_EXTRA_CSRF_ORIGINS"),
 ]
 CSRF_TRUSTED_ORIGINS += env_list("EXTRA_CSRF_TRUSTED_ORIGINS")

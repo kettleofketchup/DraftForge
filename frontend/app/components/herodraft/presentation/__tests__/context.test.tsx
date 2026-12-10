@@ -11,8 +11,10 @@ import { afterEach, expect, it } from 'vitest';
 import {
   DOTA_PRESENTATION,
   HeroDraftPresentationProvider,
+  presentationForConfiguration,
   useHeroDraftPresentation,
 } from '..';
+import { ACCEPTED_DOTA_CONFIG } from '../../__tests__/supportedDraft';
 import { SYNTHETIC_PRESENTATION } from './fixtures';
 
 afterEach(cleanup);
@@ -32,9 +34,10 @@ const Probe = memo(function Probe({ label }: { label: string }) {
   );
 });
 
-it('context_defaults_isolates_and_updates', () => {
-  const { result } = renderHook(() => useHeroDraftPresentation());
-  expect(result.current).toBe(DOTA_PRESENTATION);
+it('requires a provider and isolates supplied presentations', () => {
+  expect(() => renderHook(() => useHeroDraftPresentation())).toThrow(
+    'Hero draft presentation requires supported content',
+  );
 
   const changedHero = {
     ...SYNTHETIC_PRESENTATION.catalog.heroes[0],
@@ -93,4 +96,18 @@ it('context_defaults_isolates_and_updates', () => {
   expect(dota.getByAltText('icon').getAttribute('src')).toBe(
     DOTA_PRESENTATION.catalog.getHero(1)?.iconUrl,
   );
+});
+
+it('limits the Dota grid to the accepted eligible pool without hiding history lookups', () => {
+  const scoped = presentationForConfiguration({
+    ...ACCEPTED_DOTA_CONFIG,
+    eligible_hero_ids: [2, 1],
+  });
+  expect(scoped?.catalog.heroes.map((hero) => hero.id)).toEqual([1, 2]);
+  expect(scoped?.catalog.getHero(3)?.name).toBe(
+    DOTA_PRESENTATION.catalog.getHero(3)?.name,
+  );
+  expect(
+    presentationForConfiguration({ ...ACCEPTED_DOTA_CONFIG, game_type: 2 }),
+  ).toBeNull();
 });

@@ -86,6 +86,9 @@ export const TeamLogSchema = z.object({
   team_name: z.string(),
   team_id: z.number().nullable(),
   created_at: z.string(),
+  before_state_id: z.uuid().nullable(),
+  after_state_id: z.uuid().nullable(),
+  state_availability: z.enum(['recorded', 'unavailable_pre_capture']),
 });
 export type TeamLog = z.infer<typeof TeamLogSchema>;
 

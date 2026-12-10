@@ -1,5 +1,5 @@
 import { InfoDialog } from '~/components/ui/dialogs';
-import { DisplayName } from '~/components/user/avatar';
+import { draftTeamLabel } from './pinnedTeam';
 import { useHeroDraftPresentation } from './presentation';
 import type { DraftTeam, HeroDraftRound } from './types';
 
@@ -24,12 +24,8 @@ export function HeroDraftHistoryModal({
   draftTeams,
 }: HeroDraftHistoryModalProps) {
   const { catalog } = useHeroDraftPresentation();
-  const getTeamName = (draftTeamId: number): string => {
-    const team = draftTeams.find((t) => t.id === draftTeamId);
-    return team?.captain
-      ? DisplayName(team.captain)
-      : team?.team_name || 'Unknown';
-  };
+  const getTeamName = (draftTeamId: number): string =>
+    draftTeamLabel(draftTeams.find((t) => t.id === draftTeamId)) || 'Unknown';
 
   const sortedRounds = [...rounds].sort(
     (a, b) => a.round_number - b.round_number,

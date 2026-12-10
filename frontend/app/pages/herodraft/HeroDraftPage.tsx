@@ -1,7 +1,7 @@
 // frontend/app/pages/herodraft/HeroDraftPage.tsx
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import axios from '~/components/api/axios';
+import { getHeroDraft } from '~/components/herodraft/api';
 import { HeroDraftModal } from '~/components/herodraft/HeroDraftModal';
 import type { HeroDraft } from '~/components/herodraft/types';
 import { getLogger } from '~/lib/logger';
@@ -31,13 +31,15 @@ export const HeroDraftPage: React.FC = () => {
   const fetchDraft = useCallback(async () => {
     if (!draftId) return;
     try {
-      const response = await axios.get(`/herodraft/${draftId}/`);
-      const draftData = response.data as HeroDraft;
+      const draftData = await getHeroDraft(draftId);
       setDraft(draftData);
       setError(null);
       log.debug('Draft loaded:', draftData.state);
     } catch (err) {
-      log.error('Failed to fetch draft:', err);
+      log.error('herodraft_fetch_failed', {
+        draft_id: draftId,
+        error: err instanceof Error ? err.name : 'unknown',
+      });
       setError('Failed to load hero draft');
     } finally {
       setLoading(false);

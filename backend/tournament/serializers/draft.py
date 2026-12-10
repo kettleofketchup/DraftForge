@@ -1,6 +1,9 @@
 from rest_framework import serializers
 
 from draft.models import Draft, DraftOptions, DraftRound, round_history_availability
+from draft.services.configuration.registry import RegistrySubject
+from draft.services.configuration.resolution import owner_configuration_status
+from draft.services.pool import locked_user_ids
 from tournament.models import Tournament
 from tournament.serializers.team import TeamSerializerForTournament, TeamSerializerSlim
 from tournament.serializers.users import serialize_user_with_mmr
@@ -27,7 +30,7 @@ def users_remaining_pks(draft: Draft) -> list[int]:
     remaining = (
         tournament.users.nocache()
         .exclude(id__in=excluded)
-        .exclude(id__in=tournament.draft_locked_user_ids())
+        .exclude(id__in=locked_user_ids(tournament.pk, using=tournament._state.db))
         .distinct()
     )
     return [u.pk for u in remaining]
@@ -153,6 +156,17 @@ class TournamentSerializerForWebSocket(serializers.ModelSerializer):
 
 
 class DraftOptionsSerializer(serializers.ModelSerializer):
+    hero_draft_config_status = serializers.SerializerMethodField()
+
+    def get_hero_draft_config_status(self, options: DraftOptions) -> dict[str, object]:
+        tournament = self.context.get("tournament") or options.tournament
+        return owner_configuration_status(
+            game_type=tournament.game_type,
+            selection=options.hero_draft_config,
+            subject=RegistrySubject(kind="tournament", pk=tournament.pk),
+            people_per_team=tournament.people_per_team,
+        ).model_dump(mode="json")
+
     grace_time_ms = serializers.IntegerField(min_value=1000, required=False)
     reserve_time_ms = serializers.IntegerField(min_value=0, required=False)
     hero_grace_time_ms = serializers.IntegerField(min_value=1000, required=False)
@@ -168,6 +182,8 @@ class DraftOptionsSerializer(serializers.ModelSerializer):
             "hero_timer_enabled",
             "hero_grace_time_ms",
             "hero_reserve_time_ms",
+            "hero_draft_config",
+            "hero_draft_config_status",
         )
         read_only_fields = ("timeout_action",)
 
@@ -209,7 +225,8 @@ class DraftSerializerForTournament(serializers.ModelSerializer):
 
     def get_draft_options(self, draft: Draft) -> dict:
         return DraftOptionsSerializer(
-            _shared_draft_options(self, draft.tournament)
+            _shared_draft_options(self, draft.tournament),
+            context={"tournament": draft.tournament},
         ).data
 
     class Meta:

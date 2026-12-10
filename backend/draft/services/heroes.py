@@ -1,9 +1,7 @@
 """Hero ID catalogue and availability; no execution-service dependencies."""
 
 from draft.models import HeroDraft
-from draft.rules import DOTA_RULES, get_draft_rules
-
-ALL_HERO_IDS: tuple[int, ...] = DOTA_RULES.hero_ids
+from draft.rules import get_draft_rules
 
 
 def get_available_heroes(draft: HeroDraft) -> list[int]:

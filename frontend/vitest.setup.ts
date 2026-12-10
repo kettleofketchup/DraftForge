@@ -57,8 +57,16 @@ function failOnUnmockedRequests(): void {
   );
 }
 
-afterEach(() => {
+// Radix FocusScope restores focus in a setTimeout(0) after unmount. Run it before the
+// jsdom environment is torn down, or it dispatches a non-jsdom CustomEvent and throws.
+async function flushUnmountTimers(): Promise<void> {
+  if (vi.isFakeTimers()) return;
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+afterEach(async () => {
   cleanup();
+  await flushUnmountTimers();
   failOnUnmockedRequests();
 });
 

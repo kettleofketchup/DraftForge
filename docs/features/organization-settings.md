@@ -42,10 +42,11 @@ An **Org Settings** button (cog icon) in the organization header opens the modal
 Desktop fields start beside the sidebar with a fixed gutter rather than centering
 across the window; their width is capped for readability:
 
-| Group                  | Sections                                                                                                                                                  |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Organization**       | General, Discord, Members, Rules, Admin Team, Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
-| **New Event Defaults** | Event, Tournament, Lobby, Discord, Ready check                                                                                                            |
+| Group                  | Sections                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Organization**       | General, Members, Rules, Admin Team, Staff placement, Sign-up records, Conduct (when the [conduct](organization-conduct.md) feature is unlocked) |
+| **Discord**            | Discord (connection), [Server management](discord-server-management.md)                                                                          |
+| **New Event Defaults** | Event, Tournament, Lobby, Discord, Ready check                                                                                                   |
 
 The **New Event Defaults** sections hold the values the create-event form pre-fills (see
 [Events: Organization Event Defaults](events.md#organization-event-defaults)). They used
@@ -62,7 +63,7 @@ field error is marked in the sidebar and opens on save.
 
 The open section is kept in the URL as `?settings=<section>`, so a link such as
 `/organizations/12?settings=staff-placement` opens the modal on that section. Section
-ids are `general`, `discord`, `members`, `rules`, `admins`, `staff-placement`, `signup-records`, `conduct`,
+ids are `general`, `discord`, `discord-server-management`, `members`, `rules`, `admins`, `staff-placement`, `signup-records`, `conduct`,
 `defaults-event`, `defaults-tournament`, `defaults-lobby`, `defaults-discord` and
 `defaults-ready`. The older `?tab=settings&section=<id>` links are rewritten to
 `?settings=<id>`.
@@ -71,10 +72,16 @@ ids are `general`, `discord`, `members`, `rules`, `admins`, `staff-placement`, `
 
 ## Who can see and edit settings
 
-The Org Settings button and the modal are limited to org admins, the org owner and
-site admins. Org staff and members do not see the button, so org staff can no longer edit
-event defaults in the UI. A viewer without access who opens a `?settings=` link
-has the parameter removed once their permissions load, and the modal does not open.
+Org admins, the org owner and site admins can open the full settings modal. Once
+Discord server management is **enabled or revoking**, org staff can also open it, but
+see only **Server management**, read-only. They cannot edit event defaults in the UI.
+Members without staff access do not see the button. A viewer without access who opens
+a `?settings=` link has the parameter removed once permissions load, and the modal
+does not open.
+
+[Discord Server Management](discord-server-management.md) has its own access rule:
+only the owner and roster org admins can edit it. Site admins who are not on the org's
+admin roster can read it but not edit it.
 
 The org settings API (`/api/organizations/<id>/settings/`) and the event defaults API
 (`PATCH /api/events/defaults/<id>/`) enforce the same rule. Org staff can still read the
@@ -252,7 +259,7 @@ decides for itself who can see it. Register it in `ORG_SETTINGS_SECTIONS` in
   remove entries at runtime.
 
 The Org Settings button and the `?settings=` handling use `useOrgSettingsAccess`, which allows the modal
-once access has settled and the viewer is an organization admin. The section must still gate its own edit controls,
+once access has settled and the viewer is an organization admin, or is staff with a visible registered section. The section must still gate its own edit controls,
 and its endpoints must enforce the same permission.
 
 A section can store its data somewhere other than `OrgSettings`, with its own model and
