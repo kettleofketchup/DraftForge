@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
+import type { HeroDraft } from '../../../app/components/herodraft/types';
 import type { UserInfo } from './auth';
 import { loginAsUser, waitForHydration } from './auth';
 import { API_URL, BASE_URL } from './base-url';
@@ -12,6 +13,8 @@ import { test as base } from './external-apis';
  */
 
 export interface HeroDraftInfo {
+  draft_config: HeroDraft['draft_config'];
+  configuration_revision: number;
   pk: number;
   state: string;
   draft_teams: Array<{

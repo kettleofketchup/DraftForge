@@ -91,6 +91,31 @@ vi.mock('~/features/discord-connect/api', () => ({
   }),
   getDiscordInstallLink: vi.fn(),
 }));
+vi.mock('~/features/discord-server-management/api', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('~/features/discord-server-management/api')
+  >()),
+  getServerManagement: vi.fn(async () =>
+    (
+      await import('~/features/discord-server-management/__tests__/fixtures')
+    ).config({
+      state: 'enabled',
+      enabled: true,
+      viewer: { can_manage: false },
+    }),
+  ),
+}));
+vi.mock('~/features/discord-permissions/api', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('~/features/discord-permissions/api')
+  >()),
+  getOrgManagementChecks: vi.fn(async () => ({ guild_id: null, checks: [] })),
+}));
+vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
+  getDiscordChannels: vi.fn(async () => []),
+  getDiscordRoles: vi.fn(async () => []),
+}));
 vi.mock('~/hooks/useEvent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/hooks/useEvent')>()),
   useUpdateOrgDefaultsMutation: () => ({ mutateAsync, isPending: false }),
@@ -123,6 +148,7 @@ vi.mock('sonner', () => ({
 }));
 
 import * as api from '~/components/api/api';
+import * as dsmApi from '~/features/discord-server-management/api';
 import { useOrgSettingsParam } from '../hooks/useOrgSettingsParam';
 import { OrgSettingsDialog } from '../OrgSettingsDialog';
 
@@ -299,6 +325,7 @@ beforeEach(() => {
   toastWarning.mockReset();
   staffPlacementEnabled.mockReset();
   vi.mocked(api.getOrgEventDefaults).mockClear();
+  vi.mocked(dsmApi.getServerManagement).mockClear();
   onOpenChangeSpy.mockReset();
 });
 afterEach(cleanup);
@@ -323,27 +350,32 @@ describe('OrgSettingsDialog', () => {
     ).toBeInTheDocument();
     await defaultsLoaded();
   });
-  it('admin sees both group headings and all twelve sections in order', async () => {
+  it('admin sees the three group headings and all thirteen sections in order', async () => {
     renderDialog();
     expect(screen.getByTestId('org-settings-modal')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Organization Settings' }),
     ).toBeInTheDocument();
     const sidebar = screen.getByTestId('org-settings-sidebar');
-    expect(within(sidebar).getByText('Organization')).toBeInTheDocument();
-    expect(within(sidebar).getByText('New Event Defaults')).toBeInTheDocument();
+    expect(
+      within(sidebar)
+        .getAllByRole('group')
+        .map((g) => g.getAttribute('aria-labelledby'))
+        .map((id) => (id ? document.getElementById(id)?.textContent : null)),
+    ).toEqual(['Organization', 'Discord', 'New Event Defaults']);
     expect(
       within(sidebar)
         .getAllByRole('tab')
         .map((t) => t.getAttribute('data-testid')),
     ).toEqual([
       'org-settings-tab-general',
-      'org-settings-tab-discord',
       'org-settings-tab-members',
       'org-settings-tab-rules',
       'org-settings-tab-admins',
       'org-settings-tab-staff-placement',
       'org-settings-tab-signup-records',
+      'org-settings-tab-discord',
+      'org-settings-tab-discord-server-management',
       'org-settings-tab-defaults-event',
       'org-settings-tab-defaults-tournament',
       'org-settings-tab-defaults-lobby',
@@ -482,7 +514,7 @@ describe('OrgSettingsDialog', () => {
     await defaultsLoaded();
   });
 
-  it('renders nothing and fetches no settings for a viewer who is not an org admin', async () => {
+  it('renders nothing and fetches no settings for staff of an org that never set up server management', async () => {
     renderDialog(null, {
       ...ORG,
       admin_ids: [],
@@ -492,6 +524,40 @@ describe('OrgSettingsDialog', () => {
     expect(screen.queryByTestId('org-settings-modal')).toBeNull();
     expect(api.getOrgEventDefaults).not.toHaveBeenCalled();
     expect(staffPlacementEnabled).not.toHaveBeenCalledWith(true);
+    expect(dsmApi.getServerManagement).not.toHaveBeenCalled();
+  });
+
+  describe('staff while server management is enabled', () => {
+    const STAFF_ORG = {
+      ...ORG,
+      admin_ids: [],
+      staff_ids: [VIEWER],
+      discord_management_state: 'enabled',
+    } as OrganizationType;
+    const tabIds = () =>
+      within(screen.getByTestId('org-settings-sidebar'))
+        .getAllByRole('tab')
+        .map((t) => t.getAttribute('data-testid'));
+
+    it('opens with no section param on server management only, without a save bar', async () => {
+      renderDialog(null, STAFF_ORG);
+      expect(screen.getByTestId('org-settings-modal')).toBeInTheDocument();
+      expect(tabIds()).toEqual(['org-settings-tab-discord-server-management']);
+      expect(isActive('discord-server-management')).toBe(true);
+      expect(screen.queryByTestId('org-settings-tab-admins')).toBeNull();
+      expect(await screen.findByTestId('org-dsm-setup')).toBeInTheDocument();
+      expect(dsmApi.getServerManagement).toHaveBeenCalledWith(7);
+      expect(screen.queryByTestId('org-settings-save-bar')).toBeNull();
+      expect(api.getOrgEventDefaults).not.toHaveBeenCalled();
+      expect(staffPlacementEnabled).not.toHaveBeenCalledWith(true);
+    });
+
+    it('falls back to server management when the requested section is not visible', async () => {
+      renderDialog('general', STAFF_ORG);
+      expect(isActive('discord-server-management')).toBe(true);
+      expect(screen.queryByTestId('org-name-input')).toBeNull();
+      await screen.findByTestId('org-dsm-setup');
+    });
   });
 
   it('after a successful save, closing does not prompt and success toasts once', async () => {

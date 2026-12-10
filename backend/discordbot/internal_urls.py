@@ -21,6 +21,10 @@ from . import internal_voice_views as _voice_views
 from .activity_launch import activity_launch, activity_notification_invite
 
 urlpatterns: list[URLPattern | URLResolver] = [
+    path(
+        "server-management/",
+        include("discordbot.server_management.internal_urls_channels"),
+    ),
     path("server-management/", include("discordbot.server_management.internal_urls")),
     path(
         "membership-sync/targets/",

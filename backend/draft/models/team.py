@@ -19,6 +19,7 @@ from draft.round_writes import (
     _owned_round_writes,
     require_round_write,
 )
+from draft.services.pool import remaining_pool_queryset
 from org.mmr import game_for_tournament, org_mmr_map
 from telemetry.logging import get_logger
 from tournament.models import (
@@ -448,14 +449,11 @@ class Draft(models.Model):
             subsystem="draft",
             excluded_count=len(excluded_ids),
         )
-        return (
-            self.tournament.users.nocache()
-            .exclude(id__in=excluded_ids)
-            .exclude(id__in=self.tournament.draft_locked_user_ids())
-            .exclude(teams_as_member__tournament=self.tournament)
-            .exclude(teams_as_dropin__tournament=self.tournament)
-            .exclude(teams_as_left__tournament=self.tournament)
-            .distinct()
+        return remaining_pool_queryset(
+            self.tournament_id,
+            using=self._state.db or router.db_for_read(CustomUser),
+            picked_ids=picked_user_ids,
+            captain_ids=captain_ids,
         )
 
     @property
@@ -1174,6 +1172,7 @@ class DraftOptions(models.Model):
     hero_timer_enabled = models.BooleanField(default=True)
     hero_grace_time_ms = models.IntegerField(default=30000)
     hero_reserve_time_ms = models.IntegerField(default=90000)
+    hero_draft_config = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         db_table = "app_draftoptions"

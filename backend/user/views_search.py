@@ -1,6 +1,6 @@
 """User search API view."""
 
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -9,9 +9,15 @@ from rest_framework.response import Response
 
 from app.models import CustomUser
 from league.models import League, LeagueUser
-from org.models import Organization, OrgUser
+from org.models import OrgUser
 from org.permissions import has_org_staff_access
-from org.user_search import user_name_q
+from user.member_search import (
+    MAX_RESULTS,
+    ORG_MEMBERS_SCOPE,
+    name_or_steam_q,
+    parse_org,
+    search_org_members,
+)
 from user.querysets import with_user_profiles
 from user.serializers import TournamentUserSerializer
 
@@ -27,6 +33,8 @@ def search_users(request: Request) -> Response:
     - org_id: Optional org ID; also matches that org's server nicknames,
       ranks its members first and annotates membership (org staff only)
     - league_id: Optional league ID for membership annotation
+    - scope: "org_members" returns only members of `org_id`, without
+      annotations, to anyone who may view that org's member list
 
     Returns max 20 results.
     """
@@ -38,13 +46,16 @@ def search_users(request: Request) -> Response:
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    org: Organization | None = None
-    org_id = request.query_params.get("org_id")
-    if org_id:
-        try:
-            org = Organization.objects.get(pk=int(org_id))
-        except (Organization.DoesNotExist, ValueError):
-            org = None
+    scope = request.query_params.get("scope")
+    if scope == ORG_MEMBERS_SCOPE:
+        return search_org_members(request, query)
+    if scope:
+        return Response(
+            {"error": "Unknown search scope"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    org = parse_org(request.query_params.get("org_id"))
 
     if org and not has_org_staff_access(request.user, org):
         return Response(
@@ -52,10 +63,7 @@ def search_users(request: Request) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    q_filter = user_name_q(query, org_id=org.pk if org else None)
-    if query.isdigit():
-        q_filter |= Q(steamid=int(query)) | Q(steam_account_id=int(query))
-
+    q_filter = name_or_steam_q(query, org.pk if org else None)
     users_qs = with_user_profiles(CustomUser.objects.all(), dota=True).filter(q_filter)
     if org:
         users_qs = users_qs.annotate(
@@ -63,7 +71,7 @@ def search_users(request: Request) -> Response:
                 OrgUser.objects.active().filter(user=OuterRef("pk"), organization=org)
             )
         ).order_by("-is_org_member", "username")
-    data = TournamentUserSerializer(users_qs[:20], many=True).data
+    data = TournamentUserSerializer(users_qs[:MAX_RESULTS], many=True).data
 
     if org:
         league = None

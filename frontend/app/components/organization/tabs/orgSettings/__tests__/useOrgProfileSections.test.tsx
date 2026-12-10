@@ -5,6 +5,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -275,5 +276,40 @@ describe('useOrgProfileSections unit', () => {
     act(() => unit.discard());
     expect(unit.isDirty).toBe(false);
     expect(screen.getByTestId('org-name-input')).toHaveValue('Org');
+  });
+
+  it('puts Discord in its own group and the rest under Organization', () => {
+    const { result } = renderHook(
+      () => useOrgProfileSections(ORG, sectionsRef),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={new QueryClient()}>
+            {children}
+          </QueryClientProvider>
+        ),
+      },
+    );
+    expect(
+      result.current.sections.map(({ value, group }) => [value, group]),
+    ).toEqual([
+      ['general', 'Organization'],
+      ['discord', 'Discord'],
+      ['members', 'Organization'],
+      ['rules', 'Organization'],
+    ]);
+  });
+
+  it('returns no sections when not visible', () => {
+    const { result } = renderHook(
+      () => useOrgProfileSections(ORG, sectionsRef, false),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={new QueryClient()}>
+            {children}
+          </QueryClientProvider>
+        ),
+      },
+    );
+    expect(result.current.sections).toEqual([]);
   });
 });

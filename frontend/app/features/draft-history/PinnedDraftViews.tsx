@@ -1,13 +1,13 @@
-import { History, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TeamPopover } from '~/components/team';
 import { TeamTable } from '~/components/team/teamTable/teamTable';
 import { Badge } from '~/components/ui/badge';
-import { SecondaryButton } from '~/components/ui/buttons';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { RecordedStateLabel } from '~/features/team-states/RecordedStateLabel';
 import { pinnedTeamName, toDisplayTeam } from '~/features/team-states/view';
 import { cn } from '~/lib/utils';
-import { useReturnToLive } from './context';
+import { RecordedPickSummary } from './RecordedPickSummary';
 import {
   personName,
   personRef,
@@ -17,10 +17,9 @@ import {
   selectDraftTeams,
   unreadableTeamIds,
   type DraftDisplayContext,
+  type PinnedContext,
   type UnavailableReason,
 } from './selection';
-
-export type PinnedContext = Extract<DraftDisplayContext, { mode: 'pinned' }>;
 
 const MAX_RECORDED_PICKS = 8;
 
@@ -53,11 +52,12 @@ export function HistoryLoadingNotice() {
 export function HistoricalUnavailableNotice({
   reason,
   pickNumber,
+  children,
 }: {
   reason: UnavailableReason;
   pickNumber: number | null;
+  children?: ReactNode;
 }) {
-  const returnToLive = useReturnToLive();
   const heading =
     pickNumber != null
       ? `Pick ${pickNumber} · Historical team state unavailable`
@@ -74,40 +74,18 @@ export function HistoricalUnavailableNotice({
           ? "This pick predates team-state capture. Today's roster is not its history."
           : 'This recorded draft state is not available to you.'}
       </p>
-      <SecondaryButton size="sm" onClick={returnToLive}>
-        View current teams
-      </SecondaryButton>
+      {children}
     </div>
   );
 }
 
-/** Shared notice for loading or unavailable draft history. */
+/** Loading notice for a draft section; the history navigation owns the unavailable notice. */
 export function HistoricalFallback({
   context,
-  children,
 }: {
   context: Exclude<DraftDisplayContext, { mode: 'live' | 'pinned' }>;
-  children?: ReactNode;
 }) {
-  if (context.mode === 'loading') return <HistoryLoadingNotice />;
-  return (
-    <>
-      <HistoricalUnavailableNotice
-        reason={context.reason}
-        pickNumber={context.pickNumber}
-      />
-      {children}
-    </>
-  );
-}
-
-function RevisionBadge({ revision }: { revision: number }) {
-  return (
-    <Badge variant="outline" className="text-[10px]">
-      <History className="mr-1 h-3 w-3" aria-hidden />
-      Historical · state {revision}
-    </Badge>
-  );
+  return context.mode === 'loading' ? <HistoryLoadingNotice /> : null;
 }
 
 export function PinnedCurrentTeam({ context }: { context: PinnedContext }) {
@@ -123,15 +101,9 @@ export function PinnedCurrentTeam({ context }: { context: PinnedContext }) {
         <h3 className="text-xs md:text-sm font-medium text-muted-foreground">
           {team ? pinnedTeamName(team) : 'No drafting team at this checkpoint'}
         </h3>
-        {team && <RevisionBadge revision={team.revision} />}
+        {team && <RecordedStateLabel team={team} />}
       </div>
-      {checkpoint.picker_id != null && (
-        <p className="text-xs text-muted-foreground text-center lg:text-left">
-          Picked by {personName(context.people, checkpoint.picker_id)}
-          {checkpoint.choice_id != null &&
-            ` · chose ${personName(context.people, checkpoint.choice_id)}`}
-        </p>
-      )}
+      <RecordedPickSummary context={context} />
       {team ? (
         <TeamTable pinned={team} compact />
       ) : checkpoint.drafting_team_id != null ? (
@@ -215,9 +187,20 @@ function CaptainFace({
   );
 }
 
+export function PickOrderName({ name }: { name: string }) {
+  return (
+    <span
+      className="min-w-0 text-[10px] font-medium break-words [overflow-wrap:anywhere] md:text-center"
+      title={name}
+    >
+      {name}
+    </span>
+  );
+}
+
 const cardClass = (current: boolean, muted = false) =>
   cn(
-    'flex flex-row md:flex-col items-center p-1 md:p-1.5 rounded-lg transition-all gap-1.5 md:gap-0 md:min-w-[70px]',
+    'flex min-w-0 flex-row md:flex-col items-center p-1 md:p-1.5 rounded-lg transition-all gap-1.5 md:gap-0 md:min-w-[96px] md:max-w-[160px]',
     muted
       ? 'bg-muted/20 border border-muted/50 opacity-50'
       : current
@@ -259,9 +242,7 @@ export function PinnedPickOrder({ context }: { context: PinnedContext }) {
                       captainId={team.captain?.pk ?? null}
                       current={status.isPicking}
                     />
-                    <span className="text-[10px] font-medium truncate max-w-[65px]">
-                      {pinnedTeamName(team)}
-                    </span>
+                    <PickOrderName name={pinnedTeamName(team)} />
                     <span className="text-xs text-muted-foreground">
                       {status.totalMmr.toLocaleString()} · {status.picksMade}{' '}
                       picks
@@ -301,9 +282,9 @@ export function PinnedPickOrder({ context }: { context: PinnedContext }) {
                 captainId={pick.round.captain_id}
                 current={pick.isThisPick}
               />
-              <span className="text-[10px] font-medium truncate max-w-[65px]">
-                {personName(context.people, pick.round.captain_id)}
-              </span>
+              <PickOrderName
+                name={personName(context.people, pick.round.captain_id)}
+              />
               <span className="text-xs text-muted-foreground">
                 {team
                   ? `${team.totalDraftMmr?.toLocaleString() ?? 'N/A'} · ${Math.max(team.roster.length - 1, 0)}/4`

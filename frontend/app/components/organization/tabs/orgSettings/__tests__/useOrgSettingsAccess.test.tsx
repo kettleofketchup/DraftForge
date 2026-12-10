@@ -38,12 +38,37 @@ function access(o: OrganizationType | undefined) {
 describe('useOrgSettingsAccess', () => {
   beforeEach(() => setViewer(VIEWER));
 
-  it('denies org staff', () => {
+  it('denies org staff of an org that never set up server management', () => {
     expect(access(org({ staff_ids: [VIEWER] }))).toEqual({
       settled: true,
       canOpen: false,
+      isAdmin: false,
       visibleSectionIds: [],
     });
+    expect(
+      access(org({ staff_ids: [VIEWER], discord_management_state: 'disabled' }))
+        .canOpen,
+    ).toBe(false);
+  });
+
+  it.each(['enabled', 'revoking'] as const)(
+    'lets org staff open only server management while it is %s',
+    (state) => {
+      expect(
+        access(org({ staff_ids: [VIEWER], discord_management_state: state })),
+      ).toEqual({
+        settled: true,
+        canOpen: true,
+        isAdmin: false,
+        visibleSectionIds: ['discord-server-management'],
+      });
+    },
+  );
+
+  it('denies a plain member even while server management is enabled', () => {
+    const result = access(org({ discord_management_state: 'enabled' }));
+    expect(result.canOpen).toBe(false);
+    expect(result.visibleSectionIds).toEqual([]);
   });
 
   it('denies a plain member', () => {
@@ -56,7 +81,12 @@ describe('useOrgSettingsAccess', () => {
     expect(access(org({ owner_id: VIEWER }))).toEqual({
       settled: true,
       canOpen: true,
-      visibleSectionIds: ['staff-placement', 'signup-records'],
+      isAdmin: true,
+      visibleSectionIds: [
+        'staff-placement',
+        'signup-records',
+        'discord-server-management',
+      ],
     });
   });
 
@@ -65,13 +95,23 @@ describe('useOrgSettingsAccess', () => {
       {
         settled: true,
         canOpen: true,
-        visibleSectionIds: ['staff-placement', 'signup-records', 'conduct'],
+        isAdmin: true,
+        visibleSectionIds: [
+          'staff-placement',
+          'signup-records',
+          'conduct',
+          'discord-server-management',
+        ],
       },
     );
     expect(
       access(org({ owner_id: VIEWER, can_manage_conduct: false }))
         .visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'discord-server-management',
+    ]);
   });
 
   it('shows the leadership section only with leadership manage access', () => {
@@ -92,7 +132,12 @@ describe('useOrgSettingsAccess', () => {
           standing_tracks: [track(true)],
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records', 'leadership']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'leadership',
+      'discord-server-management',
+    ]);
     expect(
       access(
         org({
@@ -100,17 +145,30 @@ describe('useOrgSettingsAccess', () => {
           standing_tracks: [track(false)],
         } as Partial<OrganizationType>),
       ).visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'discord-server-management',
+    ]);
   });
 
   it('shows the api access section only while mmr_sync is on', () => {
     expect(
       access(org({ owner_id: VIEWER, features: ['mmr_sync'] }))
         .visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records', 'api-access']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'api-access',
+      'discord-server-management',
+    ]);
     expect(
       access(org({ owner_id: VIEWER, features: [] })).visibleSectionIds,
-    ).toEqual(['staff-placement', 'signup-records']);
+    ).toEqual([
+      'staff-placement',
+      'signup-records',
+      'discord-server-management',
+    ]);
   });
 
   it('shows the api access section to a site admin while locked', () => {
@@ -133,6 +191,7 @@ describe('useOrgSettingsAccess', () => {
     expect(access(undefined)).toEqual({
       settled: false,
       canOpen: false,
+      isAdmin: false,
       visibleSectionIds: [],
     });
   });

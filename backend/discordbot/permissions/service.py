@@ -59,11 +59,16 @@ def run_checks(
     *,
     refresh: bool,
     now: datetime | None = None,
+    reader: SnapshotReader | None = None,
+    max_checks: int = 20,
 ) -> PermissionChecksResponse:
-    if len(checks) > 20 or any(len(c.role_ids) > 25 for c in checks):
+    if len(checks) > max_checks or any(len(c.role_ids) > 25 for c in checks):
         raise ValueError("Permission batch exceeds limits")
     active = [c for c in checks if REGISTRY[c.action].scope in ("channel", "guild")]
-    reader = SnapshotReader(source_for(guild_id)) if guild_id and active else None
+    if not (guild_id and active):
+        reader = None
+    elif reader is None:
+        reader = SnapshotReader(source_for(guild_id))
     bundle = (
         reader.guild_bundle(guild_id, refresh)
         if reader and guild_id

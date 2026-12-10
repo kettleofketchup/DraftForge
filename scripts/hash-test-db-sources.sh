@@ -9,6 +9,8 @@
 # (the listed events/signups modules, roster, tournament_sync, event_lifecycle,
 # lobby_password, repeater), because populate drives the signup write path
 # through them.
+# Draft catalog/configuration code and manifests are hashed too: HeroDraft.save
+# resolves and freezes its configuration snapshot through them.
 # Not the transitive closure: that is most of the backend, so every PR would
 # repopulate. Modules that never change rows (app/cache_utils.py) are left out.
 # scripts/slot_tests/test_hash_test_db_sources.py fails when populate gains a
@@ -27,6 +29,8 @@ populate_imports=(
     backend/common/game.py
     backend/config/promotion_sync.py
     backend/discordbot/permissions/flags.py
+    backend/discordbot/server_management/constants.py
+    backend/draft/services/pool.py
     backend/draft/services/team_history.py
     backend/draft/services/team_reset.py
     backend/discordbot/services/users.py
@@ -95,6 +99,9 @@ files=$({
                 backend/tests/helpers/tournament_config.py | \
                 backend/app/management/commands/populate_*.py | \
                 backend/*/migrations/*.py | \
+                backend/draft/catalogs/*.py | \
+                backend/draft/catalogs/data/*.json | \
+                backend/draft/services/configuration/*.py | \
                 backend/*/models/*.py | \
                 backend/*/models_*.py | \
                 */models.py) echo "$f" ;;

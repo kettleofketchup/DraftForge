@@ -65,24 +65,32 @@ export type OrgProfileSection = 'general' | 'discord' | 'members' | 'rules';
 
 const META: Record<
   OrgProfileSection,
-  { label: string; icon: LucideIcon; keywords: string[] }
+  { label: string; icon: LucideIcon; keywords: string[]; group: string }
 > = {
   general: {
     label: 'General',
     icon: Building2,
     keywords: ['name', 'logo', 'description', 'timezone'],
+    group: 'Organization',
   },
   discord: {
     label: 'Discord',
     icon: DiscordIcon as LucideIcon,
     keywords: ['server', 'guild', 'invite'],
+    group: 'Discord',
   },
   members: {
     label: 'Members',
     icon: Users,
     keywords: ['privacy', 'private', 'member list'],
+    group: 'Organization',
   },
-  rules: { label: 'Rules', icon: ScrollText, keywords: ['template', 'league'] },
+  rules: {
+    label: 'Rules',
+    icon: ScrollText,
+    keywords: ['template', 'league'],
+    group: 'Organization',
+  },
 };
 
 const PROFILE_SECTIONS = Object.keys(META);
@@ -106,6 +114,7 @@ function valuesFrom(
 export function useOrgProfileSections(
   organization: OrganizationType,
   sectionsRef: RefObject<SettingsDialogHandle<string> | null>,
+  visible = true,
 ): { sections: SettingsSection<OrgProfileSection>[]; unit: SettingsFormUnit } {
   const queryClient = useQueryClient();
   const canManageSync = useIsOrganizationAdmin(organization);
@@ -179,24 +188,34 @@ export function useOrgProfileSections(
     discard: () => form.reset(valuesFrom(organization)),
   };
   // Memoized: dirty and error changes re-render the dialog, not these fields.
-  const { pk, discord_server_id: serverId } = organization;
+  const {
+    pk,
+    discord_server_id: serverId,
+    discord_management_state: managementState,
+  } = organization;
   const content = useMemo(
-    () => profileContent(form, pk ?? null, serverId, canManageSync),
-    [form, pk, serverId, canManageSync],
+    () =>
+      profileContent(
+        form,
+        pk ?? null,
+        serverId,
+        managementState,
+        canManageSync,
+      ),
+    [form, pk, serverId, managementState, canManageSync],
   );
 
   const errorKeys = Object.keys(form.formState.errors).filter(
     (k) => k !== 'root',
   );
-  const sections = (Object.keys(content) as OrgProfileSection[]).map(
-    (value) => ({
-      value,
-      ...META[value],
-      group: 'Organization',
-      content: content[value],
-      invalid: errorKeys.some((k) => sectionFor(k) === value),
-    }),
-  );
+  const sections = visible
+    ? (Object.keys(content) as OrgProfileSection[]).map((value) => ({
+        value,
+        ...META[value],
+        content: content[value],
+        invalid: errorKeys.some((k) => sectionFor(k) === value),
+      }))
+    : [];
 
   return { sections, unit };
 }
@@ -211,11 +230,13 @@ function DiscordConnection({
   form,
   orgId,
   serverId,
+  managementState,
   canManageSync,
 }: {
   form: ProfileForm;
   orgId: number;
   serverId: string | null | undefined;
+  managementState: OrganizationType['discord_management_state'];
   canManageSync: boolean;
 }) {
   const { isDirty } = useFormState({ control: form.control });
@@ -225,6 +246,7 @@ function DiscordConnection({
       <DiscordConnectionCard
         orgId={orgId}
         serverId={serverId}
+        managementState={managementState}
         hasUnsavedChanges={isDirty}
       />
       {canManageSync && (
@@ -242,6 +264,7 @@ function profileContent(
   form: ProfileForm,
   orgId: number | null,
   serverId: string | null | undefined,
+  managementState: OrganizationType['discord_management_state'],
   canManageSync: boolean,
 ): Record<OrgProfileSection, ReactNode> {
   const wrap = (children: ReactNode) => (
@@ -350,6 +373,7 @@ function profileContent(
             form={form}
             orgId={orgId}
             serverId={serverId}
+            managementState={managementState}
             canManageSync={canManageSync}
           />
         )}

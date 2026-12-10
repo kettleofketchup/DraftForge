@@ -1,8 +1,8 @@
 import { createContext, use, type ReactNode } from 'react';
-import { DOTA_PRESENTATION } from './dota';
 import type { HeroDraftPresentation } from './types';
 
-const HeroDraftPresentationContext = createContext(DOTA_PRESENTATION);
+const HeroDraftPresentationContext =
+  createContext<HeroDraftPresentation | null>(null);
 
 export function HeroDraftPresentationProvider({
   value,
@@ -19,5 +19,8 @@ export function HeroDraftPresentationProvider({
 }
 
 export function useHeroDraftPresentation(): HeroDraftPresentation {
-  return use(HeroDraftPresentationContext);
+  const presentation = use(HeroDraftPresentationContext);
+  if (!presentation)
+    throw new Error('Hero draft presentation requires supported content');
+  return presentation;
 }

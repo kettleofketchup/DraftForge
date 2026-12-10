@@ -1,4 +1,5 @@
 import { heroes, heroMatchesSearch } from '~/lib/dota/heroes';
+import type { DraftConfiguration } from '../configuration/schemas.generated';
 import type { DraftHero, HeroDraftPresentation } from './types';
 
 const dotaHeroes: readonly DraftHero[] = Object.values(heroes).map((hero) => ({
@@ -43,3 +44,18 @@ export const DOTA_PRESENTATION: HeroDraftPresentation = {
   },
   rosterDisplayLimit: 5,
 };
+
+/** Dota presentation limited to an accepted snapshot's eligible pool; history lookups keep every hero. */
+export function presentationForConfiguration(
+  config: DraftConfiguration,
+): HeroDraftPresentation | null {
+  if (config.game_type !== 1 || config.catalog_key !== 'dota') return null;
+  const eligible = new Set(config.eligible_hero_ids);
+  return {
+    ...DOTA_PRESENTATION,
+    catalog: {
+      ...DOTA_PRESENTATION.catalog,
+      heroes: dotaHeroes.filter((hero) => eligible.has(hero.id)),
+    },
+  };
+}

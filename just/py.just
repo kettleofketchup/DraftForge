@@ -101,6 +101,27 @@ gen-discord-permissions-api *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/discord-permissions/api.generated.ts")}} "$@"
 
+# Regenerate hero-draft config bindings; --check fails instead of writing when stale
+[group('py')]
+gen-herodraft-config *args:
+    {{quote(python)}} -I {{quote(backend / "draft/catalogs/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/components/herodraft/configuration/schemas.generated.ts")}} "$@"
+
+# Regenerate the complete shipped Dota archive; --check fails when stale
+[group('py')]
+gen-herodraft-archive *args:
+    {{quote(python)}} -I {{quote(backend / "draft/catalogs/export_archive.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/components/herodraft/configuration/archive.generated.ts")}} "$@"
+
+# Regenerate Discord server-management settings API schemas; --check fails when stale
+[group('py')]
+gen-discord-server-management-api *args:
+    {{quote(python)}} -I {{quote(backend / "discordbot/server_management/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/discord-server-management/api.generated.ts")}} "$@"
+
 # Regenerate Discord membership sync API schemas; --check fails when stale
 [group('py')]
 gen-discord-membership-sync-api *args:
