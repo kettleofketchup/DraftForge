@@ -133,3 +133,40 @@ describe('SignupFeedbackDialog', () => {
     expect(screen.getByTestId('signup-reason-mmr_unverified')).toBeVisible();
   });
 });
+
+describe('SignupReasons sign up as Maybe', () => {
+  const restricted = () =>
+    eligibilityReasonSchema.parse({
+      code: 'rsvp_restricted',
+      severity: 'block',
+      rule: 'rsvp-restricted-maybe-only',
+      message: 'Your RSVPs for this organization are limited to Maybe.',
+      fixes: [{ kind: 'sign_up_maybe', label: 'Sign up as Maybe' }],
+    });
+
+  it('renders a button that signs up as Maybe', () => {
+    const onSignUpMaybe = vi.fn();
+    show(
+      <form onSubmit={() => onSignUpMaybe('submitted')}>
+        <SignupReasons reasons={[restricted()]} onSignUpMaybe={onSignUpMaybe} />
+      </form>,
+    );
+    const button = screen.getByRole('button', { name: 'Sign up as Maybe' });
+    expect(button).toHaveAttribute('type', 'button');
+    fireEvent.click(button);
+    expect(onSignUpMaybe).toHaveBeenCalledTimes(1);
+    expect(onSignUpMaybe).not.toHaveBeenCalledWith('submitted');
+  });
+
+  it('hides the action when no Maybe handler is available', () => {
+    show(<SignupReasons reasons={[restricted()]} />);
+    expect(
+      screen.queryByRole('button', { name: 'Sign up as Maybe' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Your RSVPs for this organization are limited to Maybe.',
+      ),
+    ).toBeVisible();
+  });
+});

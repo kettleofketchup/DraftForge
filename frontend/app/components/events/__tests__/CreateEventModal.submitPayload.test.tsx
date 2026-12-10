@@ -157,6 +157,7 @@ describe('CreateEventModal submit payloads', () => {
 
 const REPEATER_PAYLOAD = {
   ineligible_signup_handling: 'pending_approval',
+  restricted_member_policy: 'ignore',
   refusal_fix_channel_id: '',
   refusal_fix_label: 'Ask an event host',
   refusal_fix_host_fallback: true,

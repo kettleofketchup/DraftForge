@@ -89,6 +89,8 @@ interface Props {
   leagueId?: number;
   /** Forwarded to UserCard. */
   showSteamVerification?: boolean;
+  /** Forwarded to UserCard. */
+  showRsvpRestrictions?: boolean;
 }
 
 export function VirtualizedUserGrid({
@@ -101,6 +103,7 @@ export function VirtualizedUserGrid({
   organizationId,
   leagueId,
   showSteamVerification,
+  showRsvpRestrictions,
 }: Props) {
   const parentRef = useRef<HTMLDivElement | null>(null);
   const [columns, setColumns] = useState(() => cols.base);
@@ -206,6 +209,7 @@ export function VirtualizedUserGrid({
                 organizationId={organizationId}
                 leagueId={leagueId}
                 showSteamVerification={showSteamVerification}
+                showRsvpRestrictions={showRsvpRestrictions}
               />
             ))}
           </div>
