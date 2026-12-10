@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
+import { toast } from 'sonner';
 
 import type {
   CancelEventOptions,
@@ -50,7 +51,9 @@ import type {
   EventListItem,
   EventSignupType,
   EventType,
+  SignupUserSteam,
 } from '~/components/events/schemas';
+import { FRIEND_ID_NOT_FOUND_CODE } from '~/components/events/schemas';
 import type {
   PendingSignupAction,
   SignupAction,
@@ -76,6 +79,7 @@ import {
   invalidatePromotionQueries,
 } from '~/features/org-features/queryKeys';
 import { nextCursor } from '~/hooks/useTournamentList';
+import { extractApiErrorCode } from '~/lib/apiError';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
 
@@ -209,13 +213,21 @@ export function removeSignupHistoryQueries(
 const SignupPositionsSchema = PositionSchema.omit({ pk: true }).partial();
 
 /** Mirror what a signup writes to the user (Friend ID, positions) into the stores. */
-export function syncCurrentUserFromSignup(body: SignupBody): void {
+export function syncCurrentUserFromSignup(
+  body: SignupBody,
+  userSteam?: SignupUserSteam | null,
+): void {
   const { currentUser, patchCurrentUser } = useUserStore.getState();
   if (!currentUser?.pk) return;
   const submitted = String(body.profile?.steam_account_id ?? '').trim();
-  if (submitted && currentUser.steam_account_id == null) {
+  if (
+    submitted &&
+    (currentUser.steam_account_id == null ||
+      currentUser.steam_account_not_found)
+  ) {
     patchCurrentUser({ steam_account_id: Number(submitted) });
   }
+  if (userSteam) patchCurrentUser({ ...userSteam });
   const raw = body.profile?.positions;
   const parsed = raw == null ? null : SignupPositionsSchema.safeParse(raw);
   if (!parsed?.success) return;
@@ -229,6 +241,19 @@ export function syncCurrentUserFromSignup(body: SignupBody): void {
   cache.upsert({ ...base, positions } as UserType);
 }
 
+/** A refusal of the stored (unchanged) Friend ID flags it on the current user. */
+export function markStoredFriendIdNotFound(
+  err: unknown,
+  body: SignupBody,
+): void {
+  if (extractApiErrorCode(err).code !== FRIEND_ID_NOT_FOUND_CODE) return;
+  const { currentUser, patchCurrentUser } = useUserStore.getState();
+  if (currentUser?.steam_account_id == null) return;
+  const submitted = String(body.profile?.steam_account_id ?? '').trim();
+  if (submitted && Number(submitted) !== currentUser.steam_account_id) return;
+  patchCurrentUser({ steam_account_not_found: true });
+}
+
 export function useSignupMutation(eventId: number) {
   const queryClient = useQueryClient();
   // Use a Zustand selector so the hook reactively tracks user changes.
@@ -236,8 +261,12 @@ export function useSignupMutation(eventId: number) {
 
   return useMutation({
     mutationFn: (body: SignupBody) => signupForEvent(eventId, body),
-    onSuccess: (_signup, body) => {
-      syncCurrentUserFromSignup(body);
+    onError: (err, body) => {
+      markStoredFriendIdNotFound(err, body);
+    },
+    onSuccess: (signup, body) => {
+      syncCurrentUserFromSignup(body, signup?.user_steam);
+      if (signup?.friend_id_notice) toast.warning(signup.friend_id_notice);
       queryClient.invalidateQueries({ queryKey: ['event', eventId] });
       queryClient.invalidateQueries({ queryKey: ['event-signups', eventId] });
       void invalidateEventLists(queryClient);

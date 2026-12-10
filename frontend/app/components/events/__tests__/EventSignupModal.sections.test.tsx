@@ -73,7 +73,7 @@ describe('EventSignupModal sections follow the event configuration', () => {
     expect(screen.queryByTestId('signup-friend-id')).toBeNull();
     const stored = screen.getByTestId('signup-prefilled-summary-friend-id');
     expect(stored).toHaveTextContent('4294967295');
-    expect(stored).toHaveTextContent('Contact an admin to change it');
+    expect(stored).toHaveTextContent('Change it from your profile');
   });
 
   it('hides the friend ID entry when the event does not require it', () => {

@@ -3,6 +3,7 @@ import { GAME_TYPE } from '~/components/game/constants';
 import type { DotaProfileData } from '~/components/user';
 import { type EventType } from '../schemas';
 import {
+  eventRequiresFriendId,
   hasFriendId,
   isRankSectionComplete,
   type SteamGateOptions,
@@ -54,7 +55,7 @@ export function buildSignupPatchSchema(
     );
   // A stored Friend ID is shown read-only and never sent.
   if (!hasFriendId(opts)) {
-    fields.steam_account_id = event.require_steam_id
+    fields.steam_account_id = eventRequiresFriendId(event)
       ? friendId.min(1)
       : friendId.optional();
   }

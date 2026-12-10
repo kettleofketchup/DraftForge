@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 
 import type {
-  EligibilityReason,
   EventEligibility,
   EventListItem,
   EventResponse,
@@ -20,7 +19,11 @@ import {
   eventListItemSchema,
   eventResponseSchema,
   eventSignupSchema,
+  signupErrorSchema,
+  signupResponseSchema,
   type DiscordEventState,
+  type SignupErrorBody,
+  type SignupResponse,
 } from '~/components/events/schemas';
 import {
   signupHistoryPageSchema,
@@ -32,8 +35,12 @@ import {
   type SignupRecordsResponse,
 } from '~/components/events/signupRecordsSchemas';
 
+import { getLogger } from '~/lib/logger';
+
 import axios from './axios';
 import type { ReadyCheckSettings } from './eventRepeatersAPI';
+
+const log = getLogger('eventsAPI');
 
 export {
   createEventRepeater,
@@ -144,15 +151,11 @@ export async function deleteEvent(
   }
 }
 
+export type { SignupErrorBody, SignupResponse };
+
 export type SignupBody = {
   intent: 'rsvp' | 'tentative';
   profile?: Record<string, unknown>;
-};
-
-/** 400 body from POST /events/<id>/signup/. */
-export type SignupErrorBody = {
-  error: string;
-  reasons: EligibilityReason[];
 };
 
 /** GET /events/<id>/eligibility/?intent=… */
@@ -162,12 +165,21 @@ export type EventEligibilityResponse = EventEligibility;
 export async function signupForEvent(
   eventId: number,
   body: SignupBody,
-): Promise<EventSignupType> {
-  const { data } = await axios.post<EventSignupType>(
-    `/events/${eventId}/signup/`,
-    body,
-  );
-  return data;
+): Promise<SignupResponse> {
+  let data: unknown;
+  try {
+    ({ data } = await axios.post(`/events/${eventId}/signup/`, body));
+  } catch (err) {
+    const errorBody = isAxiosError(err) ? err.response?.data : undefined;
+    if (errorBody && !signupErrorSchema.safeParse(errorBody).success) {
+      log.warn('signup error body did not match schema', {
+        eventId,
+        status: isAxiosError(err) ? err.response?.status : undefined,
+      });
+    }
+    throw err;
+  }
+  return signupResponseSchema.parse(data);
 }
 
 export async function openSignups(eventId: number): Promise<EventType> {

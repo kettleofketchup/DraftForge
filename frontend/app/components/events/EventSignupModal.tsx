@@ -1,7 +1,7 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMediaQuery } from '@uidotdev/usehooks';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { Badge } from '~/components/ui/badge';
@@ -20,7 +20,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '~/components/ui/sheet';
-import { extractApiError } from '~/lib/apiError';
+import { extractApiError, extractApiErrorCode } from '~/lib/apiError';
+import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
 
 import {
@@ -32,7 +33,11 @@ import { PositionFormFields } from '~/pages/profile/forms/position';
 import { selectPositions } from '~/store/selectPositions';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
-import { isRankSectionComplete } from './EventSignupModal/evaluateSignupGap';
+import {
+  eventRequiresFriendId,
+  hasFriendId,
+  isRankSectionComplete,
+} from './EventSignupModal/evaluateSignupGap';
 import {
   FriendIdField,
   FriendIdReadOnly,
@@ -49,7 +54,9 @@ import { toPatch } from './EventSignupModal/toPatch';
 
 import { GAME_TYPE } from '~/components/game/constants';
 import type { DotaProfileData } from '~/components/user';
-import { type EventType } from './schemas';
+import { FRIEND_ID_NOT_FOUND_CODE, type EventType } from './schemas';
+
+const log = getLogger('EventSignupModal');
 
 type PositionPriorities = {
   carry: number;
@@ -94,6 +101,7 @@ export type EventSignupModalProps = {
   intent: 'rsvp' | 'tentative';
   profile: DotaProfileData | null | undefined;
   steamAccountId?: number | null;
+  steamAccountNotFound?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
@@ -103,10 +111,29 @@ export function EventSignupModal({
   intent,
   profile,
   steamAccountId,
+  steamAccountNotFound,
   open,
   onOpenChange,
 }: EventSignupModalProps) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  const [refusedFriendId, setRefusedFriendId] = useState(false);
+  const [pendingFriendIdError, setPendingFriendIdError] = useState<
+    string | null
+  >(null);
+  useEffect(() => {
+    if (!open) setRefusedFriendId(false);
+  }, [open]);
+  const friendIdNotFound = !!steamAccountNotFound || refusedFriendId;
+  const friendIdEditable = !hasFriendId({
+    steamAccountId,
+    steamAccountNotFound: friendIdNotFound,
+  });
+  const steamVerified = useUserStore(
+    (s) => !!s.currentUser?.steam_account_verified,
+  );
+  const steamVerifiedBy = useUserStore(
+    (s) => s.currentUser?.steam_account_verified_org_name ?? null,
+  );
 
   // Read the current user's positions BEFORE useMemo so the schema can consult
   // it. Route through the gameType-aware selector over the list-populated entity
@@ -134,17 +161,20 @@ export function EventSignupModal({
       buildSignupPatchSchema(event, profile, {
         userPositions: currentUserPositions,
         steamAccountId,
+        steamAccountNotFound: friendIdNotFound,
       }),
     // Specific deps that drive section visibility:
     [
       event.id,
       event.require_steam_id,
+      event.require_profile_complete,
       event.allow_active_mmr,
       event.allow_previous_rank,
       event.allow_battlecup_rating,
       event.discord_require_rank_screenshot,
       event.discord_require_battlecup_screenshot,
       steamAccountId != null,
+      friendIdNotFound,
       profile?.rank_status,
       profile?.rank_medal != null,
       profile?.battle_cup_tier != null,
@@ -185,6 +215,7 @@ export function EventSignupModal({
     mode: 'onChange',
     shouldUnregister: true,
     defaultValues: {
+      steam_account_id: knownFriendId,
       positions: defaultPositions,
       rank_status: profile?.rank_status as
         | 'active'
@@ -199,6 +230,15 @@ export function EventSignupModal({
       battlecup_screenshot: profile?.battlecup_screenshot ?? '',
     } as never,
   });
+
+  useEffect(() => {
+    if (!pendingFriendIdError || !friendIdEditable) return;
+    form.setError('steam_account_id' as never, {
+      type: 'server',
+      message: pendingFriendIdError,
+    });
+    setPendingFriendIdError(null);
+  }, [pendingFriendIdError, friendIdEditable, form]);
 
   const watchedRankStatus = useWatch({
     control: form.control,
@@ -223,15 +263,19 @@ export function EventSignupModal({
       await mutation.mutateAsync({ intent, profile: patch });
       onOpenChange(false);
     } catch (err) {
-      // Error surfaces via mutation.error inline; modal stays open for retry.
-      // Log non-mutation failures (e.g. network throw before request) so they're findable.
-      console.error('[EventSignupModal] submit failed', err);
+      if (extractApiErrorCode(err).code === FRIEND_ID_NOT_FOUND_CODE) {
+        setRefusedFriendId(true);
+        setPendingFriendIdError(
+          extractApiError(err) ?? 'Steam has no account with that Friend ID.',
+        );
+        return;
+      }
+      log.warn('signup submit failed', err);
     }
   });
 
   const isDota = event.game_type === GAME_TYPE.DOTA2;
-  const showFriendId = event.require_steam_id;
-  const friendIdPrefilled = !!knownFriendId;
+  const showFriendId = eventRequiresFriendId(event);
   const showRankStatus = isDota;
   // Same check evaluateSignupGap uses — default `rank_status="never"` from
   // get_or_create doesn't count as a real user pick.
@@ -287,9 +331,11 @@ export function EventSignupModal({
   const title = buildSignupModalTitle(intent, event.name);
   const banner = buildSignupModalBanner(intent);
 
-  const errorMessage = mutation.error
-    ? extractApiError(mutation.error) || 'Something went wrong'
-    : null;
+  const errorMessage =
+    mutation.error &&
+    extractApiErrorCode(mutation.error).code !== FRIEND_ID_NOT_FOUND_CODE
+      ? extractApiError(mutation.error) || 'Something went wrong'
+      : null;
 
   const scrollableBody = (
     <ScrollArea
@@ -317,15 +363,21 @@ export function EventSignupModal({
         {showFriendId && (
           <section className="flex flex-col gap-2">
             {heading('Steam Friend ID')}
-            {friendIdPrefilled ? (
-              <FriendIdReadOnly
-                friendId={knownFriendId}
-                gameType={event.game_type}
-              />
-            ) : (
+            {friendIdEditable ? (
               <FriendIdField
                 control={form.control as never}
                 gameType={event.game_type}
+                notFoundId={
+                  friendIdNotFound && knownFriendId ? knownFriendId : undefined
+                }
+              />
+            ) : (
+              <FriendIdReadOnly
+                friendId={knownFriendId}
+                gameType={event.game_type}
+                userPk={currentUserPk}
+                verified={steamVerified}
+                verifiedBy={steamVerifiedBy}
               />
             )}
           </section>
