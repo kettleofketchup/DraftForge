@@ -109,16 +109,15 @@ def _offer_maybe_only_if_admissible(
     return _without_maybe_fix(result)
 
 
+def _strip_maybe_fix(reason: Reason) -> Reason:
+    fixes = tuple(f for f in reason.fixes if f.kind != FixKind.SIGN_UP_MAYBE)
+    return replace(reason, fix=fixes[0] if fixes else None, fixes=fixes)
+
+
 def _without_maybe_fix(result: EligibilityResult) -> EligibilityResult:
     return EligibilityResult(
         tuple(
-            replace(
-                r,
-                fix=None,
-                fixes=tuple(f for f in r.fixes if f.kind != FixKind.SIGN_UP_MAYBE),
-            )
-            if r.code == ReasonCode.RSVP_RESTRICTED
-            else r
+            _strip_maybe_fix(r) if r.code == ReasonCode.RSVP_RESTRICTED else r
             for r in result.reasons
         )
     )

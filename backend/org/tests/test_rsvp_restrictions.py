@@ -262,3 +262,21 @@ class RestrictionMergeTests(TestCase):
             (row.org_user_id, row.created_by_id, row.lifted_by_id),
             (keep_ou.pk, keep_user.pk, keep_user.pk),
         )
+
+    def test_profile_merge_leaves_one_active_restriction(self) -> None:
+        org = Organization.objects.create(name="Merge Org")
+        drop_user, keep_user = _user("drop2"), _user("keep2")
+        drop_ou = OrgUser.objects.create(user=drop_user, organization=org)
+        keep_ou = OrgUser.objects.create(user=keep_user, organization=org)
+        older = MemberRsvpRestriction.objects.create(org_user=keep_ou, reason="old")
+        newer = MemberRsvpRestriction.objects.create(org_user=drop_ou, reason="new")
+        MemberRsvpRestriction.objects.filter(pk=older.pk).update(
+            created_at=timezone.now() - timedelta(days=1)
+        )
+        merge_member_dependents(drop_ou, keep_ou, discard=lambda obj: obj.delete())
+        now = timezone.now()
+        rows = MemberRsvpRestriction.objects.nocache().filter(org_user=keep_ou)
+        self.assertEqual(rows.count(), 2)
+        self.assertEqual(list(rows.active(now)), [newer])
+        older.refresh_from_db()
+        self.assertIsNotNone(older.lifted_at)

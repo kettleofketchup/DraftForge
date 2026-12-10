@@ -157,12 +157,23 @@ export function RsvpRestrictionDialog({
       description="Restricted members are handled by each event's restricted members setting. Existing sign-ups are not changed."
       submitLabel={active ? 'Lift restriction' : 'Add restriction'}
       isSubmitting={add.isPending || lift.isPending}
-      onSubmit={active ? onLift : form.handleSubmit(onAdd)}
+      showFooter={query.isSuccess}
+      onSubmit={
+        !query.isSuccess
+          ? () => undefined
+          : active
+            ? onLift
+            : form.handleSubmit(onAdd)
+      }
       submitTestId="rsvp-restriction-submit"
       data-testid="rsvp-restriction-dialog"
     >
       <div className="flex flex-col gap-4">
-        {active ? (
+        {!query.isSuccess ? (
+          <p className="text-sm text-muted-foreground">
+            {query.isError ? 'Could not load restrictions.' : 'Loading…'}
+          </p>
+        ) : active ? (
           <div
             className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm"
             data-testid="rsvp-restriction-active"
@@ -216,11 +227,7 @@ export function RsvpRestrictionDialog({
         )}
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">History</h3>
-          {query.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : (
-            <History rows={query.data?.history ?? []} />
-          )}
+          {query.isSuccess && <History rows={query.data.history} />}
         </div>
       </div>
     </FormDialog>

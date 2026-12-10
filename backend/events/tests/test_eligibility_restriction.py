@@ -115,6 +115,8 @@ class RestrictionAdmissionTests(EventTestCase):
         self.assertIn("rsvp_restricted", result.codes)
         kinds = [f.kind for r in result.reasons for f in r.fixes]
         self.assertNotIn("sign_up_maybe", kinds)
+        for reason in result.reasons:
+            self.assertEqual(reason.fix, reason.fixes[0] if reason.fixes else None)
 
     def test_message_names_the_expiry(self) -> None:
         event = self.make_event(
@@ -205,6 +207,8 @@ class RestrictionAdmissionTests(EventTestCase):
         reason = caught.exception.result.reasons[0]
         self.assertEqual(reason.code, ReasonCode.RSVP_RESTRICTED)
         self.assertNotIn("sign_up_maybe", [f.kind for f in reason.fixes])
+        self.assertIsNotNone(reason.fix)
+        self.assertEqual(reason.fix, reason.fixes[0])
         signup = EventSignup.objects.get(event=event, user=user)
         self.assertEqual(signup.status, SignupStatus.TENTATIVE)
 

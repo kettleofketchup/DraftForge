@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from django.db.models import Model, Q
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -115,7 +116,17 @@ def merge_member_dependents(
     for restriction in restrictions:
         restriction.org_user = keep_ou
         restriction.save(update_fields=["org_user"])
-    invalidate_after_commit(*restrictions)
+    now = timezone.now()
+    superseded = list(
+        MemberRsvpRestriction.objects.nocache()
+        .filter(org_user=keep_ou)
+        .active(now)
+        .order_by("-created_at", "-pk")[1:]
+    )
+    for restriction in superseded:
+        restriction.lifted_at = now
+        restriction.save(update_fields=["lifted_at"])
+    invalidate_after_commit(*restrictions, *superseded)
 
     for dm in DiscordEventDM.objects.nocache().filter(org_user=drop_ou):
         dm.org_user = keep_ou
