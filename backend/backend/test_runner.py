@@ -3,12 +3,14 @@ import copy
 import faulthandler
 import multiprocessing
 import os
+import pickle
 import secrets
 import signal
 import sys
 import tempfile
 import threading
 import time
+import unittest
 from multiprocessing.reduction import ForkingPickler
 from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
@@ -23,7 +25,12 @@ from django.core.signals import setting_changed
 from django.db import connections
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.test import TransactionTestCase
-from django.test.runner import DiscoverRunner, ParallelTestSuite
+from django.test.runner import (
+    DiscoverRunner,
+    ParallelTestSuite,
+    RemoteTestResult,
+    RemoteTestRunner,
+)
 from django.test.utils import override_settings, setup_test_environment
 
 from backend.settings import test_process_namespace
@@ -279,8 +286,35 @@ def checkpoint_before_clone(connection: BaseDatabaseWrapper) -> None:
     connection.creation.clone_test_db = checkpointed_clone_test_db
 
 
+class BackendRemoteTestResult(RemoteTestResult):
+    def addSubTest(
+        self, test: unittest.TestCase, subtest: unittest.TestCase, err: Any
+    ) -> None:
+        """Send a failed subtest with the test case as it was when it failed.
+
+        Django pickles a running SimpleTestCase without its unpicklable attributes,
+        but a finished one in full, and the worker pickles its events only after
+        the test ends. A mock kept on self then loses the whole batch, and with it
+        the failing test's name.
+        """
+        if err is not None:
+            try:
+                frozen = pickle.loads(pickle.dumps(subtest.test_case))  # type: ignore[attr-defined]
+            except Exception:
+                pass  # Django's own picklability check reports it
+            else:
+                subtest = copy.copy(subtest)
+                subtest.test_case = frozen  # type: ignore[attr-defined]
+        super().addSubTest(test, subtest, err)
+
+
+class BackendRemoteTestRunner(RemoteTestRunner):
+    resultclass = BackendRemoteTestResult
+
+
 class BackendParallelTestSuite(ParallelTestSuite):
     init_worker = init_worker
+    runner_class = BackendRemoteTestRunner
 
 
 class BackendDiscoverRunner(DiscoverRunner):
