@@ -21,7 +21,8 @@ on its own and stays in the history. Restricted members carry an **RSVP restrict
 badge on their member card and on the event signups tab, visible to org staff only.
 
 Adding and lifting are written to the organization log (`add_rsvp_restriction`,
-`lift_rsvp_restriction`). A profile merge moves the restrictions to the kept profile.
+`lift_rsvp_restriction`). A profile merge moves the restrictions to the kept profile; if both profiles had an
+active one, the newest stays active and the other is lifted.
 
 ## What a restriction does
 
