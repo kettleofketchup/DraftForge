@@ -1,11 +1,12 @@
 import re
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
 from django.db import connections
 from django.db.backends.base.base import BaseDatabaseWrapper
+from django.db.backends.sqlite3.creation import DatabaseCreation
 
 IMMUTABLE_TRIGGERS: dict[str, tuple[str, ...]] = {
     "tournament_teamstate": ("teamstate_no_update", "teamstate_no_delete"),
@@ -22,45 +23,83 @@ IMMUTABLE_TRIGGERS: dict[str, tuple[str, ...]] = {
         "draftcheckpoint_no_delete",
     ),
 }
-_RUNNER_DATABASES: dict[str, Path] = {}
+# None marks an in-memory test DB, which cannot be a live database.
+_RUNNER_DATABASES: dict[str, Path | None] = {}
+_GENERATED_NAME = re.compile(r"draftforge-test-(?:\d+-[0-9a-f]{16}|keepdb)\.sqlite3")
+
+
+def _is_generated(path: Path) -> bool:
+    return path.parent == Path(tempfile.gettempdir()).resolve() and bool(
+        _GENERATED_NAME.fullmatch(path.name)
+    )
+
+
+def _is_declared_test_name(
+    alias: str, path: Path, live_names: Iterable[str | Path]
+) -> bool:
+    """An explicit TEST NAME the parent runner registered, or one that no alias
+    uses as its live database."""
+    if _RUNNER_DATABASES.get(alias) == path:
+        return True
+    live = {
+        Path(name).resolve()
+        for name in live_names
+        if name and not DatabaseCreation.is_in_memory_db(name)
+    }
+    return bool(live) and path not in live
 
 
 def register_runner_database(
-    alias: str, name: str, *, worker_id: int | None = None
+    alias: str,
+    name: str | Path,
+    *,
+    live_names: Iterable[str | Path] = (),
+    worker_id: int | None = None,
 ) -> None:
+    """Mark `name`, the alias's TEST NAME, as a disposable DB immutable teardown may flush.
+
+    `live_names` are the aliases' non-test NAMEs; an explicit TEST NAME must not be one.
+    """
+    if worker_id is not None and worker_id < 1:
+        raise RuntimeError("Invalid test worker identity.")
+    if DatabaseCreation.is_in_memory_db(name):
+        _RUNNER_DATABASES[alias] = None
+        return
     path = Path(name).resolve()
-    if path.parent != Path(tempfile.gettempdir()).resolve() or not re.fullmatch(
-        r"draftforge-test-(?:\d+-[0-9a-f]{16}|keepdb)\.sqlite3", path.name
-    ):
+    if not (_is_generated(path) or _is_declared_test_name(alias, path, live_names)):
         raise RuntimeError(
             "Immutable teardown requires a runner-owned disposable SQLite database."
         )
     if worker_id is not None:
-        if worker_id < 1:
-            raise RuntimeError("Invalid test worker identity.")
         path = path.with_name(f"{path.stem}_{worker_id}{path.suffix}")
     _RUNNER_DATABASES[alias] = path
 
 
-def validate_test_connection(alias: str) -> BaseDatabaseWrapper:
-    root = _RUNNER_DATABASES.get(alias)
-    if root is None or alias not in connections:
-        raise RuntimeError("Database alias is not owned by this test runner.")
-    connection = connections[alias]
-    path = Path(str(connection.settings_dict["NAME"])).resolve()
-    if connection.vendor != "sqlite" or path != root:
-        raise RuntimeError("Refusing immutable teardown on a non-test database.")
+def _main_database_file(connection: BaseDatabaseWrapper) -> str:
     with connection.cursor() as cursor:
         cursor.execute("PRAGMA database_list")
-        actual = next(
-            (
-                Path(row[2]).resolve()
-                for row in cursor.fetchall()
-                if row[1] == "main" and row[2]
-            ),
-            None,
-        )
-    if actual != path:
+        return next((row[2] for row in cursor.fetchall() if row[1] == "main"), "")
+
+
+def validate_test_connection(alias: str) -> BaseDatabaseWrapper:
+    if alias not in _RUNNER_DATABASES or alias not in connections:
+        raise RuntimeError("Database alias is not owned by this test runner.")
+    root = _RUNNER_DATABASES[alias]
+    connection = connections[alias]
+    name = connection.settings_dict["NAME"]
+    if connection.vendor != "sqlite":
+        raise RuntimeError("Refusing immutable teardown on a non-test database.")
+    if root is None:
+        if not DatabaseCreation.is_in_memory_db(name) or _main_database_file(
+            connection
+        ):
+            raise RuntimeError("Refusing immutable teardown on a non-test database.")
+        return connection
+    path = Path(str(name)).resolve()
+    if path != root:
+        raise RuntimeError("Refusing immutable teardown on a non-test database.")
+    actual = _main_database_file(connection)
+    if not actual or Path(actual).resolve() != path:
         raise RuntimeError("The open database is not the runner-owned test schema.")
     return connection
 
