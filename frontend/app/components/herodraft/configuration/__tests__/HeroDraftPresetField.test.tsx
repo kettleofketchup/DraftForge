@@ -288,6 +288,41 @@ describe('HeroDraftPresetField', () => {
     ).toHaveTextContent('could not be loaded');
   });
 
+  const CURRENT: ConfigurationStatus = {
+    state: 'current',
+    resolved_preset_version: '1',
+    code: null,
+  };
+
+  it('does not flag a valid stored selection while loading', () => {
+    mockedOptions.mockReturnValue(new Promise(() => undefined));
+    renderField({ initial: SELECTION_18, status: CURRENT });
+    expect(screen.getByTestId('hero-draft-preset-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('hero-draft-preset-invalid')).toBeNull();
+  });
+
+  it('shows only the unavailable notice for a valid selection when options fail', async () => {
+    mockedOptions.mockRejectedValue(new Error('boom'));
+    renderField({ initial: SELECTION_18, status: CURRENT });
+    await screen.findByTestId('hero-draft-preset-unavailable');
+    expect(screen.queryByTestId('hero-draft-preset-invalid')).toBeNull();
+  });
+
+  it('flags a schema-invalid stored value while loading', () => {
+    mockedOptions.mockReturnValue(new Promise(() => undefined));
+    renderField({
+      initial: { preset_key: 'withdrawn-x', junk: true },
+      status: {
+        state: 'invalid',
+        resolved_preset_version: null,
+        code: 'hero_draft_preset_unknown',
+      },
+    });
+    expect(screen.getByTestId('hero-draft-preset-invalid')).toHaveTextContent(
+      'not recognized',
+    );
+  });
+
   it('lists Deadlock presets by label', async () => {
     mockedOptions.mockResolvedValue(DEADLOCK_OPTIONS);
     renderField();

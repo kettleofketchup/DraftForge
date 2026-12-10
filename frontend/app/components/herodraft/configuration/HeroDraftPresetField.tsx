@@ -58,16 +58,20 @@ export interface HeroDraftPresetFieldProps {
 interface Resolved {
   selection: PresetSelection | null;
   preset: SupportedPreset | undefined;
-  stored: 'none' | 'invalid' | 'unlisted' | 'listed';
+  stored: 'none' | 'invalid' | 'pending' | 'unlisted' | 'listed';
 }
 
-function resolve(value: unknown, presets: SupportedPreset[]): Resolved {
+function resolve(
+  value: unknown,
+  presets: SupportedPreset[] | undefined,
+): Resolved {
   const parsed = HeroDraftSelectionWriteSchema.safeParse(value ?? null);
   if (!parsed.success) {
     return { selection: null, preset: undefined, stored: 'invalid' };
   }
   const selection = parsed.data;
   if (!selection) return { selection, preset: undefined, stored: 'none' };
+  if (!presets) return { selection, preset: undefined, stored: 'pending' };
   const key = selectionValue(selection);
   const preset = presets.find((p) => presetValue(p) === key);
   return { selection, preset, stored: preset ? 'listed' : 'unlisted' };
@@ -129,7 +133,8 @@ export function HeroDraftPresetField({
       render={({ field }) => {
         const data = options.data;
         const presets = data?.presets ?? [];
-        const resolved = resolve(field.value, presets);
+        const loaded = data !== undefined && !options.isError;
+        const resolved = resolve(field.value, loaded ? presets : undefined);
         const defaultPreset = data?.current_default
           ? presets.find(
               (p) => presetValue(p) === selectionValue(data.current_default!),
