@@ -268,7 +268,7 @@ function cardSpills(): Spill[] {
   });
 }
 
-/** Cards whose header sits more than one content inset below the card's top edge. */
+/** Cards whose header trophy icon sits more than 24px below the card's top edge. */
 function headerBands(): string[] {
   return [
     ...document.querySelectorAll<HTMLElement>(

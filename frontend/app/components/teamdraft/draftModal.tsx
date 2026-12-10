@@ -230,8 +230,6 @@ export const DraftModal: React.FC<DraftModalParams> = ({
     setOpen(live);
   }, [live]);
 
-  // Enable live updates when modal is open and draft exists
-
   const setDraftRoundToLatest = () => {
     const newDraft: DraftRoundType =
       draft?.draft_rounds?.find(
