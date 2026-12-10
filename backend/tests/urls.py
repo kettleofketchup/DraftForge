@@ -80,6 +80,7 @@ from .test_org_api_connections import (
 )
 from .test_org_features import login_org_features, org_features_data, reset_org_features
 from .test_org_navigation import org_navigation_data, reset_org_navigation
+from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -453,6 +454,16 @@ urlpatterns = [
         "signup-history/reset/",
         reset_signup_history,
         name="test-signup-history-reset",
+    ),
+    path(
+        "rsvp-restrictions/data/",
+        rsvp_restrictions_data,
+        name="test-rsvp-restrictions-data",
+    ),
+    path(
+        "rsvp-restrictions/reset/",
+        reset_rsvp_restrictions,
+        name="test-rsvp-restrictions-reset",
     ),
     path(
         "signup-refusals/data/",

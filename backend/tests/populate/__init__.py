@@ -67,6 +67,7 @@ from tests.populate.organizations import (
     populate_discord_name_sync_users,
     populate_organizations_and_leagues,
 )
+from tests.populate.rsvp_restrictions import populate_rsvp_restrictions_data
 from tests.populate.shuffle_tie import populate_shuffle_tie_data
 from tests.populate.signup_delivery import populate_signup_delivery
 from tests.populate.signup_history import populate_signup_history_data
@@ -148,6 +149,8 @@ def populate_all(force: bool = False) -> None:
         ("Organization Navigation Data", populate_org_navigation_data),
         # Explicit pks (org 91, users 9600-9605), after every auto-pk step.
         ("Signup Refusals Data", populate_signup_refusals_data),
+        # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
+        ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),
     ]
@@ -205,6 +208,7 @@ __all__ = [
     "populate_org_api_connections_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
+    "populate_rsvp_restrictions_data",
     "populate_team_history_data",
     "populate_signup_delivery",
     "populate_discord_permissions_data",

@@ -13,7 +13,8 @@ Admission locks the event, re-reads it and the member, and collects reasons:
 - **Existing signup:** the member already holds this kind of signup
   (`already_signed_up`), or staff dropped them (`signup_dropped`).
 - **Eligibility rules:** the event's requirements (MMR, verified MMR, Steam ID,
-  complete profile, conduct and the rest).
+  complete profile, conduct, [RSVP restrictions](../member-rsvp-restrictions.md)
+  and the rest).
 
 Each reason has a severity. A `block` reason always refuses the signup. A
 `needs_approval` reason depends on the event's **ineligible signup handling**:
@@ -47,6 +48,7 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
 | `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |
+| `rsvp_restricted` (Maybe only) | `sign_up_maybe`: retries the signup as a Maybe (no URL). Offered only when the restriction is the sole obstacle. |
 
 After that come the event's contact options:
 
