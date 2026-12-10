@@ -5,6 +5,7 @@
  */
 
 import { isAxiosError } from 'axios';
+import { z } from 'zod';
 import type { SteamAccountIdHolder } from '~/components/user/userCard/steamAccountIdConflict';
 import type { GuildMembers, UsersType, UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
@@ -69,17 +70,30 @@ export async function deleteUser(userId: number): Promise<void> {
 }
 
 // Profile
+const ProfileUpdateResponseSchema = z
+  .object({
+    pk: z.number(),
+    nickname: z.string().nullable().optional(),
+    steam_account_id: z.number().nullable().optional(),
+    steam_account_verified: z.boolean().optional(),
+    steam_account_exists_checked: z.boolean().optional(),
+    steam_account_not_found: z.boolean().optional(),
+  })
+  .passthrough();
+
 export async function UpdateProfile(
   data: Partial<UserType>,
 ): Promise<UserType> {
   const response = await axios.post(`/profile_update`, data);
-  return response.data as UserType;
+  return ProfileUpdateResponseSchema.parse(response.data) as UserType;
 }
 
 const PROFILE_FRIEND_ID_CODES: ReadonlySet<string> = new Set([
   'steam_account_not_found',
   'invalid_friend_id',
   'steam_lookup_rate_limited',
+  'steam_unreachable_recheck',
+  'steam_account_verified_elsewhere',
 ]);
 
 /** Friend ID message from a failed UpdateProfile, for the form field; else null. */
