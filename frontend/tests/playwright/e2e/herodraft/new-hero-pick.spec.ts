@@ -4,12 +4,6 @@ import { API_URL, BASE_URL } from '../../fixtures/base-url';
 import { launchChromium } from '../../fixtures/browser';
 import { HeroDraftPage } from '../../helpers/HeroDraftPage';
 
-/**
- * Heroes added after the original roster (Largo 155, Bex 150) can be picked in
- * Captain's Mode. Largo regressed when ALL_HERO_IDS was hardcoded to 1-138; Bex
- * arrived with the dota@2 catalog. The first two actions both belong to the
- * first team, so one captain takes both heroes.
- */
 test.describe('@cicd New Hero Pick', () => {
   test('should be able to pick Largo (ID 155) and Bex (ID 150) in draft', async () => {
     // Set longer timeout for this test
@@ -165,6 +159,7 @@ test.describe('@cicd New Hero Pick', () => {
       await expect(largoButton).toHaveAttribute('data-hero-available', 'false');
       console.log('   Largo correctly marked as unavailable after pick');
 
+      // The first two actions both belong to the first team.
       const bexButton = currentPicker.page.locator(
         '[data-testid="herodraft-hero-150"]',
       );
