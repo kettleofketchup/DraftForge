@@ -56,6 +56,7 @@ from org.models_promotion_sync import (
     ExternalPromotionReceipt,  # noqa: F401
     PromotionContactOutbox,  # noqa: F401
 )
+from org.models_restrictions import MemberRsvpRestriction  # noqa: F401
 from org.models_settings import OrgSettings  # noqa: F401
 from tournament.services.team_state_deletion import (
     TeamStateDeletionModel,

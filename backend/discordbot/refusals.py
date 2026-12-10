@@ -1,8 +1,9 @@
 """Private Discord rendering of signup refusal and pending-approval reasons.
 
 Pure: input is the backend's wire payload, never an ORM object. Every
-displayed string is escaped, buttons only link to the configured site or
-Discord, and the embed stays inside Discord's size limits.
+displayed string is escaped, link buttons only point at the configured site or
+Discord, the only other button is the event's existing tentative button, and
+the embed stays inside Discord's size limits.
 """
 
 import re
@@ -13,6 +14,7 @@ import discord
 from discord.utils import escape_markdown, escape_mentions
 from django.conf import settings
 
+from discordbot.custom_ids import TentativeId
 from events.eligibility_contract.reasons import ReasonCode
 from events.eligibility_contract.schemas import (
     EventPresentation,
@@ -39,6 +41,7 @@ _DEFAULT_LABELS: dict[str, str] = {
     "open_ticket": "Open help channel",
     "contact_host": "Ask an event host",
     "view_event": "Manage your RSVP",
+    "sign_up_maybe": "Sign up as Maybe",
 }
 
 
@@ -82,6 +85,8 @@ def _guidance(fix: FixActionPayload) -> str | None:
     if fix.kind == "contact_host":
         user = _snowflake(fix.discord_user_id)
         return f"Or ask <@{user}>." if user else f"Or: {label}."
+    if fix.kind == "sign_up_maybe":
+        return f"Use **{label}** below."
     if fix.kind == "wait_until" and fix.available_at is not None:
         return f"Signups open <t:{int(fix.available_at.timestamp())}:R>."
     if fix.kind in _DEFAULT_LABELS:
@@ -154,20 +159,35 @@ def build_pending_embed(
 def build_fix_view(
     reasons: Sequence[ReasonPayload], event: EventPresentation
 ) -> discord.ui.View:
-    """Link buttons for each distinct allowed destination, then the event."""
+    """A Sign up as Maybe button when offered, then link buttons for each
+    distinct allowed destination, then the event."""
+    maybe: FixActionPayload | None = None
     links: dict[str, str] = {}
     for reason in reasons:
         for fix in reason.fixes:
+            if fix.kind == "sign_up_maybe":
+                maybe = maybe or fix
+                continue
             url = safe_url(fix.url)
             if url and url not in links:
                 links[url] = _label(fix)
     if (event_url := safe_url(event.url)) and event_url not in links:
         links[event_url] = "View event"
-    if len(links) > MAX_BUTTONS:
+    room = MAX_BUTTONS - (1 if maybe else 0)
+    if len(links) > room:
         tail = [event_url] if event_url in links else []
-        keep = [u for u in links if u not in tail][: MAX_BUTTONS - len(tail)] + tail
+        keep = [u for u in links if u not in tail][: room - len(tail)] + tail
         links = {url: links[url] for url in keep}
     view = discord.ui.View(timeout=None)
+    if maybe is not None:
+        # Routed by interaction_router like the event post's Tentative button.
+        view.add_item(
+            discord.ui.Button(
+                style=discord.ButtonStyle.secondary,
+                custom_id=TentativeId(event_id=event.event_id).encode(),
+                label=_clip(_label(maybe), MAX_BUTTON_LABEL),
+            )
+        )
     for url, label in links.items():
         view.add_item(
             discord.ui.Button(
