@@ -5,11 +5,13 @@ import { launchChromium } from '../../fixtures/browser';
 import { HeroDraftPage } from '../../helpers/HeroDraftPage';
 
 /**
- * Quick test to verify Largo (hero ID 155) can be picked in Captain's Mode.
- * This was a regression where ALL_HERO_IDS was hardcoded to 1-138.
+ * Heroes added after the original roster (Largo 155, Bex 150) can be picked in
+ * Captain's Mode. Largo regressed when ALL_HERO_IDS was hardcoded to 1-138; Bex
+ * arrived with the dota@2 catalog. The first two actions both belong to the
+ * first team, so one captain takes both heroes.
  */
-test.describe('@cicd Largo Hero Pick', () => {
-  test('should be able to pick Largo (ID 155) in draft', async () => {
+test.describe('@cicd New Hero Pick', () => {
+  test('should be able to pick Largo (ID 155) and Bex (ID 150) in draft', async () => {
     // Set longer timeout for this test
     test.setTimeout(120000);
 
@@ -163,9 +165,15 @@ test.describe('@cicd Largo Hero Pick', () => {
       await expect(largoButton).toHaveAttribute('data-hero-available', 'false');
       console.log('   Largo correctly marked as unavailable after pick');
 
-      console.log(
-        "\n   TEST PASSED: Largo (ID 155) can be picked in Captain's Mode!",
+      const bexButton = currentPicker.page.locator(
+        '[data-testid="herodraft-hero-150"]',
       );
+      await expect(bexButton).toBeVisible({ timeout: 5000 });
+      await expect(bexButton).toHaveAttribute('data-hero-available', 'true');
+
+      await currentPicker.pickHero(150);
+      await expect(bexButton).toHaveAttribute('data-hero-available', 'false');
+      console.log('   Bex picked and marked unavailable');
     } finally {
       await browser.close();
     }
