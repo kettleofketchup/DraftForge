@@ -28,7 +28,7 @@ from discordbot.components import (
     StarSelect,
     TentativeButton,
 )
-from discordbot.components.base import ScreenshotUploadModal
+from discordbot.components.base import STALE_SIGNUP_MESSAGE, ScreenshotUploadModal
 from discordbot.custom_ids import SignupFriendId
 from events.discord.handlers import handle_save_positions
 from events.schemas import DeadlockModalConfig, DotaModalConfig, SignupInputPatch
@@ -929,13 +929,34 @@ class TentativeButtonFriendIdTest(IsolatedAsyncioTestCase):
         _, respond, _ = await self._press({"action": "tentative", "notice": NOTICE})
         self.assertTrue(respond.await_args.kwargs["content"].endswith(NOTICE))
 
-    async def test_not_found_sends_reentry_view(self) -> None:
+    async def test_not_found_sends_no_reentry_view(self) -> None:
         interaction, respond, _ = await self._press(dict(NOT_FOUND))
         respond.assert_not_awaited()
-        self.assertIsInstance(
-            interaction.followup.send.await_args.kwargs["view"], FriendIdReentryView
+        interaction.followup.send.assert_awaited_once_with(
+            f"❌ {NOT_FOUND['message']}", ephemeral=True
         )
         _assert_private(self, interaction)
+
+    async def test_not_found_never_reaches_signup_button(self) -> None:
+        with mock_patch("discordbot.components.base.signup_button") as signup:
+            interaction, _, _ = await self._press(dict(NOT_FOUND))
+        signup.assert_not_called()
+        self.assertNotIn("view", interaction.followup.send.await_args.kwargs)
+
+    async def test_already_tentative_replies_privately(self) -> None:
+        interaction, respond, _ = await self._press(
+            {"action": "already_tentative", "message": "Already tentative."}
+        )
+        respond.assert_not_awaited()
+        interaction.followup.send.assert_awaited_once_with(
+            "Already tentative.", ephemeral=True
+        )
+
+    async def test_unknown_action_replies_with_stale_message(self) -> None:
+        interaction, _, _ = await self._press({"action": "position_set"})
+        interaction.followup.send.assert_awaited_once_with(
+            STALE_SIGNUP_MESSAGE, ephemeral=True
+        )
 
 
 class SignupModalFriendIdTest(IsolatedAsyncioTestCase):

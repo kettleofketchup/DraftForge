@@ -157,16 +157,26 @@ def signed_up_reply(result: Mapping[str, Any]) -> str:
 
 
 async def send_friend_id_not_found(
-    interaction: discord.Interaction, result: Mapping[str, Any], *, event_id: int
+    interaction: discord.Interaction,
+    result: Mapping[str, Any],
+    *,
+    event_id: int,
+    reentry: bool = True,
 ) -> None:
-    """Tell the member Steam has no such Friend ID and offer the re-entry button."""
+    """Tell the member Steam has no such Friend ID; ``reentry`` adds the re-entry button."""
+    content = f"❌ {result.get('message') or ''}"
+    if not reentry:
+        if interaction.response.is_done():
+            await interaction.followup.send(content, ephemeral=True)
+        else:
+            await interaction.response.send_message(content, ephemeral=True)
+        return
     view = FriendIdReentryView(
         event_id,
         result.get("game_type"),
         result.get("prefill") or {"friend_id": ""},
         result.get("modal_config") or {},
     )
-    content = f"❌ {result.get('message') or ''}"
     if interaction.response.is_done():
         view.message = await interaction.followup.send(
             content, view=view, ephemeral=True, wait=True
@@ -470,13 +480,15 @@ class TentativeButton(ui.Button):
                 )
             elif result["action"] == "friend_id_not_found":
                 await send_friend_id_not_found(
-                    interaction, result, event_id=self.event_id
+                    interaction, result, event_id=self.event_id, reentry=False
                 )
-            elif result["action"] == "error":
+            elif result["action"] in ("error", "already_tentative"):
                 await interaction.followup.send(
                     result.get("message") or "Something went wrong.",
                     ephemeral=True,
                 )
+            else:
+                await send_unexpected_modal_result(interaction)
 
 
 class DeclineButton(ui.Button):

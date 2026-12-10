@@ -17,6 +17,7 @@ from events.discord import (
     handle_tentative_button,
 )
 from events.discord._shared import _direct_signup
+from events.discord.friend_id import TENTATIVE_NOT_FOUND_MESSAGE
 from events.discord.providers.base import DefaultHandler
 from events.discord.providers.deadlock import DeadlockHandler
 from events.discord.providers.dota import DotaHandler
@@ -317,9 +318,11 @@ class DiscordFriendIdBase(EventTestCase):
         rows = {row["user"]: row for row in resp.json()}
         return rows[user.pk]["friend_id_status"]
 
-    def assert_not_found_reply(self, result: dict, account_id: int) -> None:
+    def assert_not_found_reply(
+        self, result: dict, account_id: int, template: str = DISCORD_NOT_FOUND
+    ) -> None:
         self.assertEqual(result["action"], "friend_id_not_found", result)
-        self.assertEqual(result["message"], DISCORD_NOT_FOUND.format(id=account_id))
+        self.assertEqual(result["message"], template.format(id=account_id))
         self.assertEqual(result["prefill"], {"friend_id": ""})
         self.assertTrue(result["modal_config"]["require_steam_id"])
         SignupActionResponse.model_validate(result)
@@ -356,6 +359,20 @@ class SignupButtonFriendIdTests(DiscordFriendIdBase):
         self.assertEqual(result["modal_config"]["kind"], "dota")
         self.assertIsNotNone(self.row(user).steam_account_not_found_at)
         self.assertFalse(self.signed_up(user, self.event_fid))
+
+    def test_not_found_keeps_the_provider_prefill(self) -> None:
+        user = self.member(870020)
+        self.complete_dota(user)
+        with (
+            patch(ENSURE, side_effect=fake_ensure(False)),
+            patch.object(
+                DotaHandler,
+                "prefill",
+                return_value={"friend_id": "870020", "positions": "1"},
+            ),
+        ):
+            result = self.press(user, deferred=True)
+        self.assertEqual(result["prefill"], {"friend_id": "", "positions": "1"})
 
     def test_deferred_unreachable_signs_up_unconfirmed(self) -> None:
         user = self.member(870003)
@@ -577,7 +594,8 @@ class TentativeFriendIdTests(DiscordFriendIdBase):
                 {"intent": "tentative", "profile": {}},
                 format="json",
             )
-        self.assert_not_found_reply(result, 872001)
+        self.assert_not_found_reply(result, 872001, TENTATIVE_NOT_FOUND_MESSAGE)
+        self.assertNotIn("Re-enter", result["message"])
         self.assertEqual(web.status_code, 400)
         self.assertEqual(web.json()["code"], "steam_account_not_found")
         self.assertFalse(self.signed_up(discord_user, event))
