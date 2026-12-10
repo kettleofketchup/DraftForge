@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from draft.models import Draft, DraftRound, TeamDraftState
 from draft.services.team import emit_event, team_for_round, team_payload
 from draft.services.team_timeout import TIMEOUT_ACTIONS
@@ -529,9 +529,10 @@ class TeamDraftTickDriver:
         if ticks % PAUSED_FRESHNESS_EVERY_TICKS == 0:
             await broadcast_paused_freshness(draft_id)
 
-    async def check_timeout(self, draft_id: int) -> None:
+    async def check_timeout(self, draft_id: int) -> str | None:
         if not self._paused(draft_id):
             await check_timeout(draft_id)
+        return None
 
     def should_continue(self, draft_id: int) -> tuple[bool, str]:
         keep_going, reason, state = read_loop_state(draft_id)

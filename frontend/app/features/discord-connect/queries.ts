@@ -5,7 +5,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { getDiscordBotStatus, getDiscordInstallLink } from './api';
-import type { DiscordBotStatus } from './schemas';
+import type { DiscordBotStatus, InstallTier } from './schemas';
 
 export const discordConnectKeys = {
   botStatus: (orgId: number) => ['discordBotStatus', orgId] as const,
@@ -26,11 +26,12 @@ export function useDiscordBotStatus(
 /** Fetch a fresh install link and send the browser to Discord. */
 export function useStartDiscordConnect(
   orgId: number,
+  tier: InstallTier = 'base',
   navigate: (url: string) => void = (url) => window.location.assign(url),
 ): UseMutationResult<void, Error, void> {
   return useMutation({
     mutationFn: async () => {
-      const { url } = await getDiscordInstallLink(orgId);
+      const { url } = await getDiscordInstallLink(orgId, tier);
       navigate(url);
     },
   });

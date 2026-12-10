@@ -16,10 +16,13 @@ from rest_framework.response import Response
 from app.models import CustomUser
 from app.permissions import IsStaff
 from discordbot.models import DiscordTournamentLog
+from discordbot.server_management.channels_service import (
+    tournament_channel_flag_payload,
+)
 from draft.models import Draft, DraftRound
 from draft.services.team import apply_draft_options
 from events.models import Event
-from events.signup_window import user_signups_open_tournament_ids
+from events.signups.window import user_signups_open_tournament_ids
 from league.models import League
 from org.membership import viewer_member_organization_ids
 from org.models import Organization, OrgUserGameMmr
@@ -55,6 +58,7 @@ from tournament.serializers.tournament import (
     TournamentsSerializer,
 )
 from tournament.serializers.users import build_users_dict
+from tournament.state import game_prefetches
 from user.models import BaseUserProfile, DotaUserProfile
 
 log = get_logger(__name__)
@@ -99,6 +103,7 @@ class TournamentView(viewsets.ModelViewSet):
             "teams__dropin_members__base_profile__dota_user_profile__positions",
             "teams__left_members",
             "teams__left_members__base_profile__dota_user_profile__positions",
+            *game_prefetches("games", fresh=False),
         )
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -173,7 +178,10 @@ class TournamentView(viewsets.ModelViewSet):
             Tournament.objects.nocache().select_related("league"), pk=pk
         )
         return Response(
-            {"can_edit_tournament": can_edit_tournament(request.user, tournament)}
+            {
+                "can_edit_tournament": can_edit_tournament(request.user, tournament),
+                **tournament_channel_flag_payload(request.user, tournament.pk),
+            }
         )
 
     def perform_update(self, serializer: TournamentSerializer) -> None:

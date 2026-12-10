@@ -33,6 +33,7 @@ from config.leagues import app_config
 from config.promotion_sync import PromotionAdaptorConfig, PromotionSyncConfig
 from config.redis_host import is_docker, resolve_redis_host
 from config.signup_post import SignupPostConfig
+from config.signup_records import SIGNUP_RECORDS_PURGE_MAX_CALLS  # noqa: F401
 from telemetry.config import init_telemetry
 
 warnings.filterwarnings("once", message=r".*cacheops cache is unreachable.*")
@@ -42,6 +43,7 @@ load_dotenv()
 SOCIAL_AUTH_DISCORD_KEY = os.environ.get("client_id")
 SOCIAL_AUTH_DISCORD_SECRET = os.environ.get("discord_secret")
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
+DISCORD_BOT_CLIENT_SECRET = os.environ.get("DISCORD_BOT_CLIENT_SECRET")
 DISCORD_GUILD_ID = 734185035623825559
 DISCORD_ADMIN_CHANNEL_ID = os.environ.get("DISCORD_ADMIN_CHANNEL_ID")
 DISCORD_PUBLIC_KEY = os.environ.get("DISCORD_PUBLIC_KEY")
@@ -57,6 +59,12 @@ INTERNAL_SERVICE_TOKEN = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
 _raw_ips = os.environ.get("INTERNAL_SERVICE_ALLOWED_IPS", "")
 INTERNAL_SERVICE_ALLOWED_IPS = [
     ip.strip() for ip in _raw_ips.split(",") if ip.strip()
+] or None
+# Comma-separated IP/CIDR list of reverse proxies whose X-Forwarded-For is read
+# (empty = use defaults: localhost + Docker/pod networks)
+_raw_proxies = os.environ.get("INTERNAL_SERVICE_TRUSTED_PROXIES", "")
+INTERNAL_SERVICE_TRUSTED_PROXIES = [
+    ip.strip() for ip in _raw_proxies.split(",") if ip.strip()
 ] or None
 
 # dota_lobby integration (lobby app). Off unless DOTA_LOBBY_ENABLED is set.
@@ -105,6 +113,10 @@ SECRET_KEY_FALLBACKS = env_list("DJANGO_SECRET_KEY_FALLBACKS")
 NODE_ENV = "dev"
 TEST = env_bool("TEST")
 RELEASE = env_bool("RELEASE")
+# Scheduled org API connection pulls; test stacks skip them unless enabled.
+ORG_API_SCHEDULED_PULLS = env_bool(
+    "ORG_API_SCHEDULED_PULLS", default=not TEST or RELEASE
+)
 DEBUG = env_bool("DEBUG")
 
 # Concurrent test runs share one Redis and number their drafts from 1, so each
@@ -253,7 +265,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "backend.wsgi.application"
 ASGI_APPLICATION = "backend.asgi.application"
-SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS = ["dota.kettle.sh", "localhost"]
+SOCIAL_AUTH_ALLOWED_REDIRECT_HOSTS = [
+    "dota.kettle.sh",
+    "df.events",
+    "draftforge.events",
+    "localhost",
+]
 
 AUTHENTICATION_BACKENDS = (
     "social_core.backends.discord.DiscordOAuth2",
@@ -298,7 +315,7 @@ SOCIAL_AUTH_PIPELINE = (
 # Database
 # https://docs.djangoproject.com/en/1.10/ref/settings/#databases
 
-db_name = "prod.db.sqlite3"  # Default to prod
+db_name = "prod.db.sqlite3"
 match os.environ.get("NODE_ENV", "").lower():
     case "dev":
         db_name = "dev.db.sqlite3"
@@ -327,7 +344,7 @@ if sqlite_path := os.environ.get("SQLITE_PATH"):
 
 IN_DOCKER = is_docker()
 REDIS_HOST = resolve_redis_host(in_docker=IN_DOCKER)
-# Prefix for raw Redis keys (app.redis_keys) when deployments share one Redis.
+# Prefix for raw Redis keys (common.redis_keys) when deployments share one Redis.
 REDIS_KEY_SCOPE: str = os.environ.get("REDIS_KEY_SCOPE", "")
 # Discord signup-post debounce and lock (config/signup_post.py), shared with
 # config/settings_celery.py. Off under the test runner unless a test opts in.
@@ -464,7 +481,7 @@ CACHEOPS_PREFIX = lambda _query: _CACHE_KEY_PREFIX  # noqa: E731
 
 # Channel Layers for WebSocket support
 if env_bool("DISABLE_CACHE"):
-    # In-memory channel layer when Redis is unavailable (populate, local tests)
+    # In-memory channels when caching is disabled (populate, local tests).
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels.layers.InMemoryChannelLayer",
@@ -473,7 +490,7 @@ if env_bool("DISABLE_CACHE"):
 else:
     CHANNEL_LAYERS = {
         "default": {
-            "BACKEND": "app.channel_layers.LoopSafeRedisChannelLayer",
+            "BACKEND": "common.channel_layers.LoopSafeRedisChannelLayer",
             "CONFIG": {
                 "hosts": [(REDIS_HOST, 6379)],
             },
@@ -556,6 +573,10 @@ WHITENOISE_USE_FINDERS = DEBUG
 ALLOWED_HOSTS = [
     "dota.kettle.sh",
     "www.dota.kettle.sh",
+    "df.events",
+    "www.df.events",
+    "draftforge.events",
+    "www.draftforge.events",
     "localhost",
     "nginx",
     "backend",
@@ -591,6 +612,10 @@ CSRF_TRUSTED_ORIGINS = [
     "http://dtx.kettle.sh",
     "https://kettle.sh",
     "http://kettle.sh",
+    "https://df.events",
+    "https://www.df.events",
+    "https://draftforge.events",
+    "https://www.draftforge.events",
     *env_list("DF_EXTRA_CSRF_ORIGINS"),
 ]
 CSRF_TRUSTED_ORIGINS += env_list("EXTRA_CSRF_TRUSTED_ORIGINS")
@@ -623,6 +648,13 @@ LEAGUE_MMR_MIN_GAMES = int(os.environ.get("LEAGUE_MMR_MIN_GAMES", "5"))
 MMR_SCREENSHOT_RETENTION_DAYS = int(
     os.environ.get("MMR_SCREENSHOT_RETENTION_DAYS", "7")
 )
+
+SIGNUP_RECORD_MIN_RETENTION_DAYS = int(
+    os.environ.get("SIGNUP_RECORD_MIN_RETENTION_DAYS", "30")
+)
+SIGNUP_RECORD_MAX_RETENTION_DAYS = 36500
+SIGNUP_RECORDS_MAX_ROWS = int(os.environ.get("SIGNUP_RECORDS_MAX_ROWS", "50000"))
+SIGNUP_RECORDS_PURGE_BUDGET_S = 20.0
 
 # League configuration
 LEAGUE_CHOICES = app_config.league_choices

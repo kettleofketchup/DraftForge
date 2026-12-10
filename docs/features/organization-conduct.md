@@ -15,11 +15,12 @@ ranking is also served by the generic
 
 ## On the organization page
 
-The organization page shows one tab per enabled standing track, so an org with
-Conduct unlocked has a **Conduct** tab next to **Contributions**. A track with more
-than one metric gets a metric switcher above its leaderboard. The tab is shown to
-anyone who can see the ranking or their own record; outsiders of an org with a
-private ranking get no tab, and a `?tab=conduct` link falls back to the default tab.
+The organization page navigation lists one section per enabled standing track,
+including **Conduct** when it is unlocked. Find it in the desktop sidebar or the
+**Sections** drawer on phones. A track with more than one metric gets a metric
+switcher above its leaderboard. The section is shown to anyone who can see the
+ranking or their own record; outsiders of an org with a private ranking get no
+section, and a `?tab=conduct` link falls back to the default section.
 
 - **Leaderboard.** Ranked members with rank, show rate and counted events. Members
   with fewer than the minimum counted events show **New** instead of a rate and are

@@ -2,7 +2,7 @@
 
 This chart deploys DraftForge on Kubernetes: the backend (Daphne), the frontend (SSR), the
 celery worker, celery beat, the Discord bot and redis. It is used today for per-PR preview
-environments. Its defaults are prod-shaped for a future `dota.kettle.sh` cutover.
+environments. Its defaults are prod-shaped for a future `df.events` cutover.
 
 ArgoCD renders this directory straight from a pinned commit. Read the render-safety contract
 below before you change anything under `helm/`.
@@ -11,7 +11,7 @@ below before you change anything under `helm/`.
 
 | Profile | Values | What renders |
 |---|---|---|
-| **default** (prod-shaped) | `values.yaml` | The application only. Backend data is on a PVC (cluster default StorageClass) and the backend uses a `Recreate` strategy. Celery beat and the Discord bot are on. An IngressRoute is rendered for `dota.kettle.sh`. No Namespace, quota, LimitRange or NetworkPolicy. |
+| **default** (prod-shaped) | `values.yaml` | The application only. Backend data is on a PVC (cluster default StorageClass) and the backend uses a `Recreate` strategy. Celery beat and the Discord bot are on. An IngressRoute is rendered for `df.events`. No Namespace, quota, LimitRange or NetworkPolicy. |
 | **preview** | `values.yaml` + `values-preview.yaml` (`preview.enabled: true`) + the deploying ApplicationSet's `valuesObject` | Also renders the namespace controls at sync-wave `-1`: the Namespace with PSA `restricted`, a ResourceQuota, a LimitRange and four NetworkPolicies, plus a rate-limit Middleware ahead of forward-auth. SQLite is on an `emptyDir`, data is seeded, beat and the bot are off, rollouts use `maxSurge 1 / maxUnavailable 0`, and `progressDeadlineSeconds` is 1500 everywhere. A guard fails the render unless the security-relevant values are present, and also fails any `draftforge-pr-*` namespace rendered without `preview.enabled`. |
 
 `values-preview.yaml` holds only the non-security preview settings. The ApplicationSet sets
@@ -50,7 +50,8 @@ Render either profile locally with `just helm::template default` or
 | `secrets.create` / `.djangoSecretKey` / `.internalServiceToken` | `false` / `""` / `""` | Previews create the Secret with dummy values. Prod uses `extraEnvSecrets`. Outside preview mode one of `secrets.create` or `extraEnvSecrets` is required, or the render fails: without `DJANGO_SECRET_KEY` the backend falls back to the development key, which is public in this repo. |
 | `secrets.dotaLobbyApiKey` / `.dotaLobbyWebhookSecret` | `""` / `""` | `DOTA_LOBBY_API_KEY` and `DOTA_LOBBY_WEBHOOK_SECRET` for the dota_lobby integration, added to the chart's Secret only when set (and only with `secrets.create`; otherwise put them in an `extraEnvSecrets` Secret). The webhook secret may be a comma-separated list while rotating. The feature stays off until `env.extra` sets `DOTA_LOBBY_ENABLED: "true"` and `DOTA_LOBBY_URL`. `ingress.blockInternalApi` blocks the webhook receiver path (`/api/internal/`) from outside the cluster, so dota_lobby must deliver to the backend Service in-cluster. |
 | `extraEnvSecrets` | `[]` | Extra Secrets loaded with `envFrom` after the ConfigMap, so their keys win (prod). Previews leave this empty. The chart cannot see Secret contents: keep `TEST`, `DEBUG` and `CI` out of them. |
-| `ingress.enabled` / `.host` | `true` / `dota.kettle.sh` | Previews: the host must be `<namespace>.<preview.hostSuffix>`. |
+| `backend.extraEnvSecrets` | `[]` | Secrets loaded with `envFrom` only into the backend (Daphne) container, after the shared list. Use it for server-only secrets such as `ORG_API_CREDENTIAL_KEYS`, which must not reach the frontend, Celery or Discord bot pods. The migrate and seed init containers do not get them. |
+| `ingress.enabled` / `.host` | `true` / `df.events` | Previews: the host must be `<namespace>.<preview.hostSuffix>`. |
 | `ingress.entryPoints` / `.entryPoint` | `[]` / `websecure` | The Traefik entry points the IngressRoute binds to. A non-empty `entryPoints` list (unique, non-empty names) wins; otherwise the single `entryPoint` is used, so existing values keep working. The render fails when both are empty. Every route keeps the same middlewares on every entry point. |
 | `ingress.tls.secretName` | `""` | The `tls` key is emitted only when this is set. |
 | `ingress.authentik.enabled` / `.middlewareName` / `.middlewareNamespace` | `false` / `""` / `""` | The forward-auth middleware, listed on every route after the rate limit. All three are required in preview mode. |

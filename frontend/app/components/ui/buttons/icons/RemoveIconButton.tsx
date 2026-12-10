@@ -27,10 +27,10 @@ const RemoveIconButton = React.forwardRef<
     ref={ref}
     type={type}
     variant="ghost"
-    size="icon"
+    size="icon-2xs"
     aria-label={label}
     className={cn(
-      '-mr-0.5 size-5 rounded-full text-muted-foreground hover:bg-base-300 hover:text-foreground',
+      '-mr-0.5 rounded-full text-muted-foreground hover:bg-base-300 hover:text-foreground',
       className,
     )}
     {...props}

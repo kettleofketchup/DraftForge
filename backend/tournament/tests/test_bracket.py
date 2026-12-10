@@ -15,7 +15,8 @@ from app.models import CustomUser
 from app.tests.test_bracket_placement import single_elim_matches
 from steam.functions.game_linking import _link_game_to_match
 from steam.models import GameMatchSuggestion, Match
-from tournament.models import Game, Team, TeamLog, Tournament
+from tournament.models import Game, GameLineupRevision, Team, TeamLog, Tournament
+from tournament.models.game_lineup import LineupKind
 from tournament.models.team_log import TeamLogAction, TeamLogVia
 from tournament.services.bracket_placement import (
     PlacementRosterConflict,
@@ -559,8 +560,9 @@ class ManualPlacementOverrideTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200, response.data)
-        row = TeamLog.objects.get(team=self.team)
-        self.assertEqual(row.action, TeamLogAction.SET_PLACEMENT)
+        row = TeamLog.objects.get(team=self.team, action=TeamLogAction.SET_PLACEMENT)
+        self.assertEqual(row.before_state.payload["placement"], None)
+        self.assertEqual(row.after_state.payload["placement"], 4)
         self.assertEqual(row.actor, self.admin)
         self.assertEqual(row.via, TeamLogVia.WEB)
         self.assertEqual(row.reason, "lost the lower final")
@@ -572,6 +574,7 @@ class ManualPlacementOverrideTest(TestCase):
     def test_unchanged_placement_writes_no_team_log(self) -> None:
         self.team.placement = 2
         self.team.save()
+        marker = set(TeamLog.objects.values_list("pk", flat=True))
 
         response = self.client.patch(
             f"/api/bracket/tournaments/{self.tournament.pk}/teams/{self.team.pk}/placement/",
@@ -580,7 +583,9 @@ class ManualPlacementOverrideTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertFalse(TeamLog.objects.filter(team=self.team).exists())
+        self.assertFalse(
+            TeamLog.objects.filter(team=self.team).exclude(pk__in=marker).exists()
+        )
 
     def test_non_text_reason_rejected(self) -> None:
         response = self.client.patch(
@@ -1137,6 +1142,25 @@ class PlacementRequestGuardTests(SingleEliminationGuardBracket):
         self.assertEqual(detail.status_code, 200)
         others = next(t for t in detail.data["teams"] if t["pk"] == self.other.pk)
         self.assertEqual(others["placement"], 3)
+
+    def test_reseed_over_pinned_result_refused_without_new_revisions(self) -> None:
+        self.conflict_setup()
+        pinned = self.game(self.semi1).active_lineup
+        self.assertEqual(pinned.kind, LineupKind.UNPLAYED_RESULT)
+        revisions = GameLineupRevision.objects.count()
+        t = self.teams4
+
+        response = self.save(single_elim_matches([t[1], t[2], t[0], t[3]]))
+
+        self._assert_conflict(response, self.other, [self.o1])
+        self.assertEqual(GameLineupRevision.objects.count(), revisions)
+        semi1 = self.game(self.semi1)
+        self.assertEqual(semi1.active_lineup_id, pinned.pk)
+        self.assertEqual(
+            (semi1.radiant_team_id, semi1.dire_team_id), (t[0].pk, t[1].pk)
+        )
+        self.assertEqual(semi1.winning_team_id, self.team.pk)
+        self.assertEqual(self.refresh(self.other).placement, 3)
 
     def test_save_deleting_eliminating_game_refused(self) -> None:
         self.conflict_setup()

@@ -4,15 +4,35 @@ from typing import Literal
 from discordbot.permissions.flags import PermissionFlag as F
 from discordbot.permissions.schemas import ActionKind
 
-PUBLIC_PREVIEW_ACTIONS: frozenset[ActionKind] = frozenset(ActionKind) - {
-    ActionKind.ADMIN_CHANNEL_POST,
-    ActionKind.SIGNUP_EDIT,
-    ActionKind.ANNOUNCEMENT_EDIT,
-}
-EVENT_ACTIONS: frozenset[ActionKind] = frozenset(ActionKind) - {
-    ActionKind.ADMIN_CHANNEL_POST,
-    ActionKind.TEMPLATE_POST,
-}
+SERVER_MANAGEMENT_ACTIONS: frozenset[ActionKind] = frozenset(
+    {
+        ActionKind.SERVER_MANAGE_ROLES,
+        ActionKind.SERVER_MANAGE_CHANNELS,
+        ActionKind.SERVER_MOVE_MEMBERS,
+        ActionKind.CATEGORY_MANAGE,
+        ActionKind.VOICE_CHANNEL_MANAGE,
+    }
+)
+MANAGEMENT_CHANNEL_ACTIONS: frozenset[ActionKind] = frozenset(
+    {ActionKind.CATEGORY_MANAGE, ActionKind.VOICE_CHANNEL_MANAGE}
+)
+PUBLIC_PREVIEW_ACTIONS: frozenset[ActionKind] = (
+    frozenset(ActionKind)
+    - {
+        ActionKind.ADMIN_CHANNEL_POST,
+        ActionKind.SIGNUP_EDIT,
+        ActionKind.ANNOUNCEMENT_EDIT,
+    }
+    - SERVER_MANAGEMENT_ACTIONS
+)
+EVENT_ACTIONS: frozenset[ActionKind] = (
+    frozenset(ActionKind)
+    - {
+        ActionKind.ADMIN_CHANNEL_POST,
+        ActionKind.TEMPLATE_POST,
+    }
+    - SERVER_MANAGEMENT_ACTIONS
+)
 
 
 @dataclass(frozen=True)
@@ -82,6 +102,28 @@ REGISTRY[ActionKind.MARK_INTERESTED] = ActionProfile(
 )
 for _kind in (ActionKind.SIGNUP_REMINDER_DM, ActionKind.TOURNAMENT_DM):
     REGISTRY[_kind] = ActionProfile(_kind, "recipient", (), (), frozenset(), False)
+for _kind, _flag in (
+    (ActionKind.SERVER_MANAGE_ROLES, F.MANAGE_ROLES),
+    (ActionKind.SERVER_MANAGE_CHANNELS, F.MANAGE_CHANNELS),
+    (ActionKind.SERVER_MOVE_MEMBERS, F.MOVE_MEMBERS),
+):
+    REGISTRY[_kind] = ActionProfile(_kind, "guild", (_flag,), (), frozenset(), False)
+REGISTRY[ActionKind.CATEGORY_MANAGE] = ActionProfile(
+    ActionKind.CATEGORY_MANAGE,
+    "channel",
+    (F.VIEW_CHANNEL, F.MANAGE_CHANNELS, F.MANAGE_ROLES),
+    (),
+    frozenset({4}),
+    False,
+)
+REGISTRY[ActionKind.VOICE_CHANNEL_MANAGE] = ActionProfile(
+    ActionKind.VOICE_CHANNEL_MANAGE,
+    "channel",
+    (F.VIEW_CHANNEL, F.CONNECT, F.MANAGE_CHANNELS, F.MANAGE_ROLES),
+    (),
+    frozenset({2, 13}),
+    False,
+)
 
 
 def profile_for(
@@ -90,8 +132,21 @@ def profile_for(
     in_thread: bool,
     include_rsvp: bool,
     own_event: bool | None,
+    extra_required: tuple[F, ...] = (),
 ) -> ActionProfile:
     profile = REGISTRY[kind]
+    if kind in MANAGEMENT_CHANNEL_ACTIONS and extra_required:
+        profile = replace(
+            profile,
+            required_all=(
+                *profile.required_all,
+                *(
+                    flag
+                    for flag in F
+                    if flag in extra_required and flag not in profile.required_all
+                ),
+            ),
+        )
     if profile.thread_send and in_thread:
         profile = replace(
             profile,

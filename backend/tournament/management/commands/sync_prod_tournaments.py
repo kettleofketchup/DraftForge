@@ -7,6 +7,7 @@ from django.db import transaction
 from app.models import CustomUser
 from common.game import GameType
 from draft.models import Draft, DraftOptions, DraftRound
+from draft.services.team_history import import_uncaptured_rounds
 from telemetry.logging import get_logger
 from tournament.management.prod_payload import (
     TeamLookup,
@@ -16,15 +17,21 @@ from tournament.management.prod_payload import (
     resolve_user,
 )
 from tournament.models import Game, Team, Tournament
+from tournament.models.game_lineup import LineupStatus
+from tournament.services.team_state_recording import (
+    PROD_IMPORT_REASON,
+    delete_recorded_teams,
+    team_state_change,
+)
 from user.management.prod_payload import steam_account_id
 
 log = get_logger(__name__)
 
-PROD_API_URL = "https://dota.kettle.sh/api/tournaments/"
+PROD_API_URL = "https://df.events/api/tournaments/"
 
 
 class Command(BaseCommand):
-    help = "Sync tournaments from production (dota.kettle.sh) to local database"
+    help = "Sync tournaments from production (df.events) to local database"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -80,7 +87,10 @@ class Command(BaseCommand):
             DraftRound.objects.all().delete()
             Draft.objects.all().delete()
             Game.objects.all().delete()
-            Team.objects.all().delete()
+            delete_recorded_teams(
+                Team.objects.nocache().values_list("pk", flat=True),
+                reason="Replaced by production sync",
+            )
             Tournament.objects.all().delete()
 
             created_count = 0
@@ -152,6 +162,10 @@ class Command(BaseCommand):
 
     def _create_tournament(self, tournament_data: dict[str, Any]) -> Tournament:
         """Create a tournament from production API data."""
+        with team_state_change([], reason=PROD_IMPORT_REASON):
+            return self._create_tournament_records(tournament_data)
+
+    def _create_tournament_records(self, tournament_data: dict[str, Any]) -> Tournament:
         self.prod_users = index_users(tournament_data)
         self.teams = TeamLookup()
 
@@ -215,18 +229,21 @@ class Command(BaseCommand):
             draft_style=draft_data.get("draft_style", "snake"),
         )
 
+        rows = []
         for round_data in draft_data.get("draft_rounds", []):
             captain = self._find_local_user(round_data.get("captain"))
             choice = self._find_local_user(round_data.get("choice"))
 
             if captain:
-                DraftRound.objects.create(
-                    draft=draft,
-                    captain=captain,
-                    choice=choice,
-                    pick_number=round_data.get("pick_number", 1),
-                    pick_phase=round_data.get("pick_phase", 1),
+                rows.append(
+                    {
+                        "captain": captain,
+                        "choice": choice,
+                        "pick_number": round_data.get("pick_number", 1),
+                        "pick_phase": round_data.get("pick_phase", 1),
+                    }
                 )
+        import_uncaptured_rounds(draft, rows)
 
         draft.state = draft.derive_legacy_state()
         draft.save(update_fields=["state"])
@@ -241,4 +258,5 @@ class Command(BaseCommand):
             radiant_team=self.teams.get(game_data.get("radiant_team")),
             dire_team=self.teams.get(game_data.get("dire_team")),
             winning_team=self.teams.get(game_data.get("winning_team")),
+            historical_lineup_status=LineupStatus.UNKNOWN_PRE_ROLLOUT,
         )

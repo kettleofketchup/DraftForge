@@ -42,7 +42,7 @@ just dev::run '<cmd>' [svc]  # One-off shell command in a new container (default
 just dev::sync-all [--dry-run]   # sync-users then sync-tournaments from production
 just dev::live               # tmux panes for frontend, backend and nginx
 just dev::local-prod         # Migrate prod, then run the production images locally
-just dev::release            # Deploy: pull the :VERSION images (fail early), stop the stack, migrate, start it
+just dev::release            # Deploy: pull the :VERSION images (fail early), stop the stack, migrate, baseline team states, start it
 ```
 
 ## Docker Commands (`just docker::*`)
@@ -59,6 +59,7 @@ just docker::frontend::build      # frontend and frontend-dev
 just docker::frontend::build-dev  # frontend-dev only (dev/test stack image)
 just docker::frontend::build-pw   # playwright-runner (CI Playwright tests; pushed by all-push)
 just docker::nginx::build
+just docker::nginx::test          # SSR cache key/bypass tests against stub upstreams (docker)
 just docker::release::build       # version-tagged release images
 ```
 

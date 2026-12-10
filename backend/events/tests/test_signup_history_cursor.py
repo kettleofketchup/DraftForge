@@ -3,7 +3,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 from app.models import CustomUser
 from events.constants import SignupAction
-from events.history import (
+from events.models import Event, EventSignup, SignupLedgerEntry
+from events.signups.history import (
     HISTORY_EXTRA_KEYS,
     HISTORY_MAX_PAGE_SIZE,
     HISTORY_PAGE_SIZE,
@@ -13,8 +14,7 @@ from events.history import (
     history_after_q,
     signup_history_queryset,
 )
-from events.ledger import SignupActor, record_signup_change
-from events.models import Event, EventSignup, SignupLedgerEntry
+from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
 
 

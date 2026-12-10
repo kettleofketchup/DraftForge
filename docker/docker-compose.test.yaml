@@ -13,6 +13,7 @@ services:
       - frontend_react_router:/app/.react-router
       - frontend_vite:/app/node_modules/.vite
       - frontend_vite_temp:/app/node_modules/.vite-temp
+      - frontend-build:/run/df
     restart: always
     # Uses docker-entrypoint-frontend.sh, which clears the Vite cache when VITE_FORCE_OPTIMIZE=true
     networks:
@@ -66,6 +67,7 @@ services:
       - ./nginx/data/ssl/cert.crt:/etc/letsencrypt/live/dota.kettle.sh/fullchain.pem
       - ./nginx/data/ssl/cert.key:/etc/letsencrypt/live/dota.kettle.sh/privkey.pem
       - ./nginx/data/user_conf.d:/etc/nginx/user_conf.d
+      - frontend-build:/run/df:ro
     depends_on:
       - frontend
       - backend
@@ -158,6 +160,8 @@ services:
       - test-network
 
 volumes:
+  # frontend build id for nginx's SSR cache key (nginx/entrypoint.sh)
+  frontend-build:
   redis_data:
   frontend_react_router:
   frontend_vite:

@@ -3,8 +3,9 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from events.serializers import EventSignupSerializer, EventSlimSerializer
-from events.services import process_rsvp
+from events.serializers import EventSlimSerializer
+from events.signups.lifecycle import process_rsvp
+from events.signups.serializers import EventSignupSerializer
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 
@@ -33,7 +34,7 @@ class EventSlimSerializerReminderFieldsTest(TestCase):
         self.assertEqual(missing, [], f"EventSlimSerializer missing: {missing}")
 
 
-@patch("events.services.notify_signup_changed")
+@patch("events.discord.notify_signup_changed")
 class EligibilityReasonsVisibilityTests(EventTestCase):
     def test_reasons_hidden_from_other_members(self, _notify: object) -> None:
         ev = self.make_event(require_steam_id=True)

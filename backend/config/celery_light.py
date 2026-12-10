@@ -26,6 +26,7 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 app.autodiscover_tasks(["events"], related_name="tournament_tasks")
 app.autodiscover_tasks(["org.leadership"], related_name="tasks")
+app.autodiscover_tasks(["config"], related_name="tasks_org_api_sync")
 
 # Beat schedule — copied from config/celery.py
 _beat_schedule = {
@@ -76,9 +77,35 @@ _beat_schedule = {
         "task": "org.tasks.purge_expired_mmr_screenshots",
         "schedule": crontab(hour=3, minute=30),
     },
+    "purge-signup-records-nightly": {
+        "task": "events.tasks.purge_expired_signup_records",
+        "schedule": crontab(hour=4, minute=30),
+    },
+    "purge-ops-notices-nightly": {
+        "task": "opsnotices.tasks.purge_expired_ops_notices",
+        "schedule": crontab(hour=4, minute=45),
+    },
     "sync-active-org-discord-names": {
         "task": "user.tasks.discord_name_sync.sync_active_org_discord_names",
         "schedule": 1800.0,
+    },
+    "sync-all-discord-management": {
+        "task": "discordbot.server_management.tasks.sync_all_discord_management",
+        "schedule": 1800.0,
+    },
+    "cleanup-due-team-channels": {
+        "task": "discordbot.server_management.channel_tasks.cleanup_due_team_channels",
+        "schedule": 3600.0,
+    },
+    # Org API connection syncs: claim due pulls, tests and deliveries, and
+    # purge run history past its 90-day retention. Keep both files in step.
+    "org-api-sync-sweep": {
+        "task": "config.tasks_org_api_sync.org_api_sync_sweep",
+        "schedule": 60.0,
+    },
+    "org-api-sync-cleanup-daily": {
+        "task": "config.tasks_org_api_sync.org_api_sync_cleanup",
+        "schedule": crontab(hour=3, minute=30),
     },
 }
 

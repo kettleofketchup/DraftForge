@@ -16,7 +16,7 @@ from typing import Any, cast
 import requests
 from django.conf import settings
 
-from app.redis_keys import namespaced_key
+from common.redis_keys import namespaced_key
 from discordbot.utils import redis_client
 from telemetry.logging import get_logger
 

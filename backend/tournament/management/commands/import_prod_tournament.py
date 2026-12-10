@@ -6,7 +6,8 @@ from django.db import transaction
 
 from app.models import CustomUser
 from common.game import GameType
-from draft.models import Draft, DraftOptions, DraftRound
+from draft.models import Draft, DraftOptions
+from draft.services.team_history import import_uncaptured_rounds
 from league.models import League
 from org.mmr import OrgMmrError, bulk_set_org_mmrs, resolve_game_type, validate_org_mmr
 from org.models import Organization, OrgUser
@@ -19,11 +20,16 @@ from tournament.management.prod_payload import (
     resolve_user,
 )
 from tournament.models import Game, Team, Tournament
+from tournament.models.game_lineup import LineupStatus
+from tournament.services.team_state_recording import (
+    PROD_IMPORT_REASON,
+    team_state_change,
+)
 from user.management.prod_payload import create_positions, steam_account_id
 
 log = get_logger(__name__)
 
-PROD_BASE_URL = "https://dota.kettle.sh/api"
+PROD_BASE_URL = "https://df.events/api"
 
 
 class Command(BaseCommand):
@@ -237,7 +243,20 @@ class Command(BaseCommand):
         league: League | None = None,
         organization: Organization | None = None,
     ) -> Tournament:
-        """Create tournament and related objects."""
+        """Create tournament and related objects; each team records one creation."""
+        with team_state_change([], reason=PROD_IMPORT_REASON):
+            return self._create_tournament_records(
+                data, include_draft, league=league, organization=organization
+            )
+
+    def _create_tournament_records(
+        self,
+        data: dict[str, Any],
+        include_draft: bool,
+        *,
+        league: League | None,
+        organization: Organization | None,
+    ) -> Tournament:
         self.prod_users = index_users(data)
         game_type = resolve_game_type(data.get("game_type"))
 
@@ -311,18 +330,21 @@ class Command(BaseCommand):
             draft_style=draft_data.get("draft_style", "snake"),
         )
 
+        rows = []
         for round_data in draft_data.get("draft_rounds", []):
             captain = self.get_or_create_user_by_discord(round_data.get("captain"))
             choice = self.get_or_create_user_by_discord(round_data.get("choice"))
 
             if captain:
-                DraftRound.objects.create(
-                    draft=draft,
-                    captain=captain,
-                    choice=choice,
-                    pick_number=round_data.get("pick_number", 1),
-                    pick_phase=round_data.get("pick_phase", 1),
+                rows.append(
+                    {
+                        "captain": captain,
+                        "choice": choice,
+                        "pick_number": round_data.get("pick_number", 1),
+                        "pick_phase": round_data.get("pick_phase", 1),
+                    }
                 )
+        import_uncaptured_rounds(draft, rows)
 
         draft.state = draft.derive_legacy_state()
         draft.save(update_fields=["state"])
@@ -341,4 +363,5 @@ class Command(BaseCommand):
             radiant_team=self.teams.get(game_data.get("radiant_team")),
             dire_team=self.teams.get(game_data.get("dire_team")),
             winning_team=self.teams.get(game_data.get("winning_team")),
+            historical_lineup_status=LineupStatus.UNKNOWN_PRE_ROLLOUT,
         )

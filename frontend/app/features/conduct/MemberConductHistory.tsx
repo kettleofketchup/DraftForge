@@ -110,8 +110,7 @@ export function MemberConductHistory({
   const closeButton = (
     <SecondaryButton
       type="button"
-      size="icon"
-      className="size-8"
+      size="icon-sm"
       aria-label="Close attendance history"
       onClick={onClose}
       data-testid="conduct-history-close"
@@ -224,7 +223,6 @@ export function MemberConductHistory({
             <div className="flex items-center justify-end gap-2">
               <SecondaryButton
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={offset === 0 || isPlaceholderData}
                 onClick={() =>
                   setOffset((o) => Math.max(0, o - HISTORY_PAGE_SIZE))
@@ -235,7 +233,6 @@ export function MemberConductHistory({
               </SecondaryButton>
               <SecondaryButton
                 size="sm"
-                className="min-h-11 sm:min-h-8"
                 disabled={
                   data.history.length < HISTORY_PAGE_SIZE || isPlaceholderData
                 }

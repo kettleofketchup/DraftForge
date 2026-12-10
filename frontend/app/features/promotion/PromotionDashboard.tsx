@@ -253,8 +253,9 @@ export function PromotionDashboard({ orgId, access }: PromotionDashboardProps) {
               type="button"
               onClick={() => selectEvent(event)}
               aria-pressed={event.id === eventId}
+              size="content"
               className={cn(
-                'h-auto flex-col items-start py-2',
+                'flex-col items-start',
                 event.id === eventId && 'ring-2 ring-primary',
               )}
               data-testid={`promo-event-${event.id}`}

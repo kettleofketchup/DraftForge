@@ -16,18 +16,18 @@ The dev stack is separate. It is always compose project `df-dev`, one per machin
 
 ## Slot model
 
-| | Slot 0 | Slot N (1-9) |
+| | Slot 0 | Slot N (1-11) |
 |---|---|---|
 | Compose project | `df` | `df-sN` |
 | Containers | `frontend`, `backend`, `redis`, `nginx`, `df-celery-*-1`, `df-discord-bot-1` | `frontend-sN`, `backend-sN`, `redis-sN`, `nginx-sN`, `df-sN-celery-*-1` |
-| HTTPS port | 443 | `10443 + N*1000` (11443, 12443, ... 19443) |
+| HTTPS port | 443 | `10443 + N*1000` (11443, 12443, ... 21443) |
 | HTTP port | 80 | not published |
-| Base URL | `https://localhost` | `https://localhost:1N443` |
+| Base URL | `https://localhost` | `https://localhost:<10443+N*1000>` |
 | Discord bot + celery beat | on | off (`just test::background on` to enable) |
 | Discord/Steam tokens | real | blanked while background is off |
 | Redis data | volume `df_redis_data` | volume `df-sN_redis_data` |
 
-There are 10 slots (0-9). Slot 0 is exactly the stack CI and older docs assume.
+There are 12 slots (0-11). Slot 0 is exactly the stack CI and older docs assume.
 Slots N ≥ 1 publish HTTPS only: nginx's HTTP→HTTPS redirect drops the port, so an HTTP
 port would send the browser to slot 0.
 

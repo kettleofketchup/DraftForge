@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from app.consumer_db import consumer_db
+from common.consumer_db import consumer_db
 from draft.consumers.base import BaseDraftConsumer
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftState
 from draft.serializers.hero import HeroDraftSerializer
@@ -184,7 +184,7 @@ class HeroDraftConsumer(BaseDraftConsumer):
                 )
         except ChatError as e:
             return viewer, e
-        return viewer, result
+        return result.viewer, result
 
     @consumer_db
     def _chat_history_messages(self, viewer: ChatViewer) -> list[dict[str, Any]]:

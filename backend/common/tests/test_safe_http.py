@@ -3,6 +3,7 @@ import http.client
 import json
 import logging
 import os
+import re
 import socket
 import ssl
 import tempfile
@@ -20,10 +21,18 @@ from django.test import SimpleTestCase
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic import ValidationError
 from urllib3.util import connection as urllib3_connection
 
 from common.safe_http import client, tls
-from common.safe_http.client import SafeHttpError, canonical_url, request_json
+from common.safe_http.client import (
+    SafeHttpError,
+    _render,
+    canonical_url,
+    public_origin,
+    request_bytes,
+    request_json,
+)
 from common.safe_http.origin import InvalidOriginError, canonical_origin
 from common.safe_http.types import SafeHttpRequest
 from common.tests.fixtures.safe_http.certs import make_tls_pair
@@ -85,6 +94,14 @@ class TlsFixture:
                     if not chunk:
                         return
                     self.request += chunk
+                head, _, body = self.request.partition(b"\r\n\r\n")
+                length = re.search(rb"(?im)^content-length:\s*(\d+)\s*$", head)
+                while length and len(body) < int(length.group(1)):
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        return
+                    body += chunk
+                    self.request += chunk
                 sock.sendall(self.response)
                 if self.observe_eof and not sock.recv(1):
                     self.eof.set()
@@ -144,6 +161,51 @@ class SafeHttpTests(SimpleTestCase):
         with self.assertRaises(SafeHttpError) as caught:
             request_json(request, deadline=time.monotonic() + 2, **kwargs)
         self.assertEqual(caught.exception.code, code)
+
+    def test_public_origin_rejects_missing_host(self) -> None:
+        with (
+            patch.object(client, "canonical_url", return_value="https:///a"),
+            self.assertRaises(SafeHttpError) as caught,
+        ):
+            public_origin("https://adaptor.example/a")
+        self.assertEqual(caught.exception.code, "invalid_url")
+
+    def test_public_origin_checks_every_answer_without_sending(self) -> None:
+        with (
+            patch.object(tls, "_resolve", return_value=(PUBLIC,)),
+            patch.object(
+                urllib3_connection, "create_connection", side_effect=AssertionError
+            ),
+        ):
+            self.assertEqual(
+                public_origin("https://Sync.example/a"), "https://sync.example:443"
+            )
+        with (
+            patch.object(tls, "_resolve", return_value=(PUBLIC, "10.0.0.1")),
+            self.assertRaises(SafeHttpError) as caught,
+        ):
+            public_origin(URL)
+        self.assertEqual(caught.exception.code, "unsafe_address")
+
+    def test_request_bytes_returns_raw_body_and_canonical_encoding(self) -> None:
+        response = (
+            b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: "
+            + b"9" * 80
+            + b"\r\nContent-Length: 5\r\n\r\nnot{}"
+        )
+        request = SafeHttpRequest(
+            url=URL,
+            method="POST",
+            body={"b": "\u00e9", "a": 1},
+            body_encoding="canonical",
+        )
+        with self.fixture(response) as server, self.connected(server):
+            raw = request_bytes(request, deadline=time.monotonic() + 2)
+        self.assertEqual((raw.status, raw.body), (429, b"not{}"))
+        self.assertEqual(raw.retry_after, "9" * 64)
+        self.assertIn(b"Content-Type: application/json; charset=utf-8", server.request)
+        _, body, _ = client._render(request, canonical_url(URL))
+        self.assertEqual(body, '{"a":1,"b":"\u00e9"}'.encode())
 
     def test_canonical_idna_ip_and_url_policy(self) -> None:
         self.assertEqual(
@@ -248,6 +310,26 @@ class SafeHttpTests(SimpleTestCase):
                 deadline=time.monotonic() + 2,
                 **kwargs,
             )
+
+    def test_idempotency_header_and_non_json_bodies(self) -> None:
+        key = "0f8c2b6e-1d2a-4c3b-9e5f-7a6b5c4d3e2f"
+        with self.fixture() as server:
+            self.call_fixture(server, SafeHttpRequest(url=URL, idempotency_key=key))
+        self.assertIn(f"Idempotency-Key: {key}".encode(), server.request)
+        with self.assertRaises(ValueError):
+            SafeHttpRequest(url=URL, idempotency_key="bad\r\nX-Injected: 1")
+        with self.fixture(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nnope"
+        ) as server:
+            with self.assertRaises(SafeHttpError) as caught:
+                self.call_fixture(server)
+        self.assertEqual(caught.exception.code, "invalid_json")
+        with self.fixture(
+            b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 4\r\n\r\nnope"
+        ) as server:
+            response = self.call_fixture(server)
+        self.assertEqual(response.status, 502)
+        self.assertIsNone(response.data)
 
     def test_rebinding_never_redials_hostname(self) -> None:
         with (
@@ -541,3 +623,25 @@ class SafeHttpTests(SimpleTestCase):
         self.assertNotIn("super-secret", serialized)
         self.assertNotIn("?page", serialized)
         provider.shutdown()
+
+
+class RequestBudgetTests(SimpleTestCase):
+    def test_survey_opt_in_does_not_expand_default_budget(self) -> None:
+        for limit in (0, -1, 8388609, True, "8388608"):
+            with self.subTest(limit=limit), self.assertRaises(ValidationError):
+                SafeHttpRequest(
+                    url="https://receiver.example", request_body_limit=limit
+                )
+        body = {"answer": "x" * 33000}
+        default = SafeHttpRequest(
+            url="https://receiver.example/", method="POST", body=body
+        )
+        with self.assertRaises(SafeHttpError):
+            _render(default, default.url)
+        large = SafeHttpRequest(
+            url=default.url, method="POST", body=body, request_body_limit=8388608
+        )
+        self.assertGreater(len(_render(large, large.url)[1]), 33000)
+        oversized = large.model_copy(update={"body": {"answer": "x" * 8388608}})
+        with self.assertRaises(SafeHttpError):
+            _render(oversized, oversized.url)

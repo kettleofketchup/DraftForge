@@ -198,6 +198,96 @@ All carry `pick_number` (the lowest unpicked round, or `null`) except `draft_lob
 just test::run 'python manage.py test draft.tests.test_team_options draft.tests.test_team_timer draft.tests.test_team_timeout -v 2'
 ```
 
+## Draft history
+
+Each draft keeps an immutable history, so you can look at an earlier round and see every
+team as it was right **after that pick**, even after later picks, undos, substitutions,
+captain changes or renames.
+
+### Runs and checkpoints
+
+A **run** is one go at the draft. Initialising or restarting the draft starts a new run;
+earlier runs stay in the history. A **checkpoint** is saved in a run when:
+
+| Kind | When |
+|------|------|
+| `initialized` | The draft is set up (timed or not) |
+| `pick_committed` | A pick is made, after the roster, the next shuffle captain and the draft's advance have all settled |
+| `pick_undone` | A pick is undone; the earlier pick checkpoint is kept and marked undone |
+| `pick_skipped` | A timeout skips or reassigns a turn |
+| `roster_rebuilt` | The rosters are rebuilt from the rounds |
+
+Every checkpoint records all teams, including the ones the pick did not change, using
+[recorded team states](team-management.md#recorded-team-states). It also records the
+pick order, who picked, which team was drafting, who was chosen and the **available
+players**: every player still in the pool, with the draft MMR each one had at that
+moment. A pick checkpoint records the pool the captain chose from, so it still contains
+the chosen player; every other checkpoint records the pool as it stood after the change.
+A pick made again after an undo gets its own checkpoint, and the history shows the undone
+and superseded attempts rather than merging them.
+
+The recorded draft MMR comes from the ranking of the draft's league, the same rating the
+recorded team states use. A draft with no league (including one created from an event)
+records no ranking, so its pool shows **N/A**.
+
+### Viewing history
+
+In the draft modal, **Previous** and **Next** in the footer move between rounds. Moving
+to a picked round pins the view to that round's checkpoint; a later undo or re-pick does
+not move it. Pinning turns **Auto advance** off. **Latest**, **Return to live** and
+closing the modal go back to the live draft, and Return to live turns Auto advance back
+on.
+
+The history bar has a run picker (for restarted drafts), Previous/Next (also the arrow
+keys), a list of checkpoints and **Return to live**. A pinned view adds
+`?history_run=<run id>&checkpoint=<checkpoint id>` to the URL, so it can be shared and
+reloaded.
+
+While history is shown, the modal header replaces the **Live** and **Auto** controls and
+the round counter with a history badge: **Recorded pick N of M** (or **Recorded
+checkpoint** for one that is not a pick), **Loading history…**, or **History · Pick N not
+recorded**.
+
+A pinned view shows, in this order:
+
+- **The pick**: "Pick N · Phase P", who picked whom for which team, the player's
+  recorded draft MMR and a **Won tie roll** badge when the pick came from a tie roll,
+  next to the recorded pick order. Pick-order names are shown in full and wrap rather
+  than being cut off.
+- **Every team** at that checkpoint, labelled **Historical · Revision N** with the time
+  it was recorded: recorded names, captains, rosters and MMR totals.
+- **Available players before pick N (recorded)** (or **at this checkpoint** for other
+  checkpoints): the recorded pool sorted by recorded draft MMR, with the chosen player
+  marked **Picked**. The line under the heading says the ratings come from the draft
+  league's ranking, or that the draft has no league (N/A).
+- **Picks so far**: one row per pick up to that checkpoint, with the phase, team,
+  captain, picked player and a tie marker. **View** pins that pick's checkpoint. Picks
+  made before history was recorded keep their names but show **No snapshot**.
+
+Player names and avatars are current; a deleted player shows as "Player #id". The double-pick
+threshold, the clock, the pause overlay and the balance stay hidden with a "live view
+only" note, because they are not recorded.
+
+The completed-draft summary is always live and labelled **Current teams (live)**.
+
+### History gaps
+
+Rounds picked before draft history existed show **Historical team state unavailable**
+once, in the history bar: "This pick predates team-state capture. Today's roster is not
+its history." The view never shows today's roster in its place. **View first recorded
+pick** opens the run's earliest recorded pick (or its start, when no pick was recorded)
+and **Return to live** goes back to the live draft. A draft that was running when
+history was switched on starts a run at its next pick, undo, skip or rebuild, and only
+picks from then on have checkpoints.
+
+Checkpoints recorded before available players were captured show "Available players
+were not recorded for this checkpoint." The pool is never rebuilt from today's
+tournament roster.
+
+Who can read a run follows where it was recorded, like
+[recorded team states](team-management.md#recorded-team-states): moving the tournament
+to another organization does not open its old history to the new organization.
+
 ## Data Models
 
 ### Draft
@@ -401,6 +491,16 @@ Shown while the draft is `paused` or `resuming`, with a 3 s resume countdown. Re
 | `turn-indicator` | Turn indicator (mounted by `DraftRoundView`) |
 | `turn-indicator-deferred` | Deferred-turn indicator |
 | `available-players-section` | Available players |
+| `draft-header-history` | History badge in the modal header |
+| `history-unavailable` | Unavailable-pick notice in the history bar |
+| `draft-history-first-recorded` | View first recorded pick |
+| `recorded-pick-summary` | Recorded pick summary |
+| `recorded-pool` | Recorded available players |
+| `recorded-pool-row-<pk>` | Recorded available player row |
+| `recorded-pool-loading` | Recorded pool loading |
+| `recorded-pool-not-recorded` | Pool not recorded notice |
+| `recorded-pick-log` | Picks so far |
+| `recorded-pick-log-row-<pickNumber>` | Pick log row |
 | `prevRoundButton` / `nextRoundButton` / `latestRoundButton` | Round navigation |
 | `pick-duration-<userPk>` | Pick duration in completed view and history |
 | `pick-skips-<userPk>` | Skip count in completed view and history |

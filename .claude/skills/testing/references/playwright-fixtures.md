@@ -80,6 +80,9 @@ default `context`/`page` fixtures and contexts a spec opens with `browser.newCon
 It fulfills `https://api.github.com/**` with `{ stargazers_count: STUB_GITHUB_STARS }`
 (the navbar star badge, `data-testid="githubStarCount"`), so a GitHub rate-limit 403
 can't log a console error into specs that assert on console output (#418).
+`IMAGE_HOST_PATTERNS` also stubs third-party images, including Brandfetch logos.
+`e2e/external-api-stubs.spec.ts` verifies Brandfetch images load with `x-e2e-stub: 1`
+even when the browser context is offline.
 
 - `auth.ts`, `herodraft.ts` and `role-contexts.ts` extend it; a spec that imports `test`
   straight from `@playwright/test` gets no stub, so import from `../fixtures` (or

@@ -237,7 +237,7 @@ tests:
         documentSelector: *ingressRoute
       - notExists: {path: "spec.routes[3].middlewares"}
         documentSelector: *ingressRoute
-      - equal: {path: "spec.routes[3].match", value: "Host(`dota.kettle.sh`) && !PathPrefix(`/external/`)"}
+      - equal: {path: "spec.routes[3].match", value: "Host(`df.events`) && !PathPrefix(`/external/`)"}
         documentSelector: *ingressRoute
 
   - it: "defaults: a single websecure entry point from ingress.entryPoint"

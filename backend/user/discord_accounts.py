@@ -25,17 +25,25 @@ from social_django.models import UserSocialAuth
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
+from discordbot.server_management.hooks import (
+    enqueue_on_commit,
+    managed_org_ids_for_user,
+)
+from draft.models import DraftRound
 from draft.services.hero_chat import repoint_chat_attribution
-from events.ledger import SignupActor
-from events.merge import merge_user_signups
+from draft.services.team_history import repoint_draft_identity
+from events.signups.ledger import SignupActor
+from events.signups.merge import merge_user_signups
 from events.staff import dedupe_host_helpers
 from league.mmr import merge_user_league_memberships
 from league.models import LeagueUser
 from org.accounts import (
     delete_counts,
+    lock_account_memberships,
     merge_member_dependents,
     repoint_org_attribution,
 )
+from org.api_connections.identity import batch_identity_changes
 from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
@@ -45,6 +53,10 @@ from org.models import OrgUser
 from org.promotion.services import demote_colliding_earning_sends
 from org.standing import api as standing
 from telemetry.logging import get_logger
+from tournament.services.team_state_recording import (
+    team_ids_for_people,
+    team_state_change,
+)
 from user.models import PositionsModel
 
 logger = get_logger(__name__)
@@ -61,6 +73,10 @@ _CARRYOVER_COLUMN_FIELDS = (
 )
 
 _POSITION_FIELDS = ("carry", "mid", "offlane", "soft_support", "hard_support")
+
+_REPOINTED_ELSEWHERE: frozenset[tuple[type[Model], str]] = frozenset(
+    {(DraftRound, "captain"), (DraftRound, "choice")}
+)
 
 
 @dataclass(frozen=True)
@@ -179,124 +195,137 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
     # Both Discord IDs, before the merge rewrites either account, for the
     # promotion points settled once the sends have moved.
     merged_discord_ids = {keep.discordId or "", drop.discordId or ""}
+    management_org_ids = [
+        *managed_org_ids_for_user(keep.pk),
+        *managed_org_ids_for_user(drop.pk),
+    ]
 
     # All-or-nothing: a failure mid-loop must not leave a half-merged state
     # (some relations moved, both accounts still alive). (select_for_update is
     # a no-op on this project's SQLite, so atomicity is what guards us here.)
-    with transaction.atomic():
+    with transaction.atomic(), batch_identity_changes():
+        lock_account_memberships([drop, keep])
         handle_credential_owner_loss(drop)
-        keep_org_users = {
-            ou.organization_id: ou for ou in OrgUser.objects.filter(user=keep)
-        }
-        pairs: list[tuple[OrgUser, OrgUser]] = []
-        for drop_ou in OrgUser.objects.filter(user=drop):
-            keep_ou = keep_org_users.get(drop_ou.organization_id)
-            if keep_ou is not None:
-                if not keep_ou.guild_nickname and drop_ou.guild_nickname:
-                    keep_ou.guild_nickname = drop_ou.guild_nickname
-                    keep_ou.save(update_fields=["guild_nickname"])
-                    invalidate_after_commit(keep)
-                merge_org_mmrs(drop_ou, keep_ou)
-                pairs.append((drop_ou, keep_ou))
-        standing.merge_users(drop, keep, member_pairs=pairs)
-        repoint_org_attribution(drop, keep)
-        repoint_chat_attribution(drop, keep)
-        league_pairs = merge_user_league_memberships(drop, keep, pairs)
-        repoint_mmr_requests(keep, drop, pairs, league_pairs)
-        for drop_ou, keep_ou in pairs:
-            merge_member_dependents(drop_ou, keep_ou, discard=_discard)
-            _discard(drop_ou)
-        LeagueUser.objects.filter(pk__in=[lu.pk for lu, _ in league_pairs]).delete()
-        demote_colliding_earning_sends(keep, drop)
-        reconcile_promotion_identity(keep, drop)
-        merge_user_signups(
-            drop,
-            keep,
-            actor=SignupActor.system(correlation_id=f"merge-{uuid4().hex[:12]}"),
-        )
-
-        for rel in drop._meta.related_objects:
-            accessor = rel.get_accessor_name()
-            field_name = rel.field.name
-
-            if rel.one_to_one:
-                # Reverse O2O accessor yields a single object (or raises if
-                # absent), not a manager — handle it on its own.
-                try:
-                    obj = getattr(drop, accessor)
-                except ObjectDoesNotExist:
-                    continue
-                if obj is not None:
-                    _repoint(obj, field_name)
-                continue
-
-            manager = getattr(drop, accessor, None)
-            if manager is None:
-                continue
-
-            if rel.many_to_many:
-                for obj in list(manager.all()):
-                    related_manager = getattr(obj, field_name)
-                    related_manager.add(keep)
-                    related_manager.remove(drop)
-                    invalidate_obj(obj)
-                continue
-
-            # Reverse FK (one-to-many): repoint each row at ``keep``.
-            for obj in list(manager.all()):
-                _repoint(obj, field_name)
-
-        dedupe_host_helpers(keep)
-        promotion_points.settle_after_merge(keep, merged_discord_ids)
-
-        # Purge keep's reverse-relation caches before reading/writing through
-        # them in the carryover loop. The related-objects loop above poisoned
-        # some of those caches with deleted (pk=None) references via the
-        # bidirectional O2O descriptor — see _repoint docstring.
-        keep.refresh_from_db()
-
-        # Carry over Discord profile fields the kept account is missing.
-        # Read from carryover_snapshot (captured pre-loop) rather than
-        # drop.<field>, because the related-objects loop above destroyed
-        # drop.base_profile via IntegrityError → delete, so a fresh read
-        # of drop.avatar would return None.
-        # Property fields persist via their setters (no CustomUser.save needed);
-        # column fields collect into `changed` for one batched save.
-        for field in _CARRYOVER_PROPERTY_FIELDS:
-            value = carryover_snapshot.get(field)
-            if not getattr(keep, field, None) and value:
-                setattr(keep, field, value)
-
-        _carry_over_game_profiles(keep, game_snapshot)
-
-        changed = []
-        for field in _CARRYOVER_COLUMN_FIELDS:
-            value = carryover_snapshot.get(field)
-            if not getattr(keep, field, None) and value:
-                setattr(keep, field, value)
-                changed.append(field)
-        if keep.steam_account_id is None and dropped_steam_account_id is not None:
-            # steam_account_id is unique: free it on drop before keep takes it.
-            CustomUser.objects.filter(pk=drop.pk).update(
-                steam_account_id=None, steamid=None
+        repoint_draft_identity(drop.pk, keep.pk)
+        with team_state_change(
+            lambda: team_ids_for_people([keep.pk, drop.pk]),
+            reason="Discord account merge",
+        ):
+            keep_org_users = {
+                ou.organization_id: ou for ou in OrgUser.objects.filter(user=keep)
+            }
+            pairs: list[tuple[OrgUser, OrgUser]] = []
+            for drop_ou in OrgUser.objects.filter(user=drop):
+                keep_ou = keep_org_users.get(drop_ou.organization_id)
+                if keep_ou is not None:
+                    if not keep_ou.guild_nickname and drop_ou.guild_nickname:
+                        keep_ou.guild_nickname = drop_ou.guild_nickname
+                        keep_ou.save(update_fields=["guild_nickname"])
+                        invalidate_after_commit(keep)
+                    merge_org_mmrs(drop_ou, keep_ou)
+                    pairs.append((drop_ou, keep_ou))
+            standing.merge_users(drop, keep, member_pairs=pairs)
+            repoint_org_attribution(drop, keep)
+            repoint_chat_attribution(drop, keep)
+            league_pairs = merge_user_league_memberships(drop, keep, pairs)
+            repoint_mmr_requests(keep, drop, pairs, league_pairs)
+            for drop_ou, keep_ou in pairs:
+                merge_member_dependents(drop_ou, keep_ou, discard=_discard)
+                _discard(drop_ou)
+            LeagueUser.objects.filter(pk__in=[lu.pk for lu, _ in league_pairs]).delete()
+            demote_colliding_earning_sends(keep, drop)
+            reconcile_promotion_identity(keep, drop)
+            merge_user_signups(
+                drop,
+                keep,
+                actor=SignupActor.system(correlation_id=f"merge-{uuid4().hex[:12]}"),
             )
-            keep.steam_account_id = dropped_steam_account_id
-            changed.extend(["steam_account_id", "steamid"])
-        if changed:
-            keep.save(update_fields=changed)
 
-        logger.info(
-            "discord_accounts_merged",
-            system="auth",
-            subsystem="merge",
-            dropped_user_id=drop.pk,
-            dropped_username=drop.username,
-            kept_user_id=keep.pk,
-            kept_username=keep.username,
-            discord_id=keep.discordId,
-            dropped_steam_account_id=dropped_steam_account_id,
-        )
-        drop.delete()
+            for rel in drop._meta.related_objects:
+                accessor = rel.get_accessor_name()
+                field_name = rel.field.name
+                if (rel.related_model, field_name) in _REPOINTED_ELSEWHERE:
+                    continue
+
+                if rel.one_to_one:
+                    # Reverse O2O accessor yields a single object (or raises if
+                    # absent), not a manager — handle it on its own.
+                    try:
+                        obj = getattr(drop, accessor)
+                    except ObjectDoesNotExist:
+                        continue
+                    if obj is not None:
+                        _repoint(obj, field_name)
+                    continue
+
+                manager = getattr(drop, accessor, None)
+                if manager is None:
+                    continue
+
+                if rel.many_to_many:
+                    for obj in list(manager.all()):
+                        related_manager = getattr(obj, field_name)
+                        related_manager.add(keep)
+                        related_manager.remove(drop)
+                        invalidate_obj(obj)
+                    continue
+
+                # Reverse FK (one-to-many): repoint each row at ``keep``.
+                for obj in list(manager.all()):
+                    _repoint(obj, field_name)
+
+            enqueue_on_commit(management_org_ids, "accounts_merged")
+            dedupe_host_helpers(keep)
+            promotion_points.settle_after_merge(keep, merged_discord_ids)
+
+            # Purge keep's reverse-relation caches before reading/writing through
+            # them in the carryover loop. The related-objects loop above poisoned
+            # some of those caches with deleted (pk=None) references via the
+            # bidirectional O2O descriptor — see _repoint docstring.
+            keep.refresh_from_db()
+
+            # Carry over Discord profile fields the kept account is missing.
+            # Read from carryover_snapshot (captured pre-loop) rather than
+            # drop.<field>, because the related-objects loop above destroyed
+            # drop.base_profile via IntegrityError → delete, so a fresh read
+            # of drop.avatar would return None.
+            # Property fields persist via their setters (no CustomUser.save needed);
+            # column fields collect into `changed` for one batched save.
+            for field in _CARRYOVER_PROPERTY_FIELDS:
+                value = carryover_snapshot.get(field)
+                if not getattr(keep, field, None) and value:
+                    setattr(keep, field, value)
+
+            _carry_over_game_profiles(keep, game_snapshot)
+
+            changed = []
+            for field in _CARRYOVER_COLUMN_FIELDS:
+                value = carryover_snapshot.get(field)
+                if not getattr(keep, field, None) and value:
+                    setattr(keep, field, value)
+                    changed.append(field)
+            if keep.steam_account_id is None and dropped_steam_account_id is not None:
+                # steam_account_id is unique: free it on drop before keep takes it.
+                CustomUser.objects.filter(pk=drop.pk).update(
+                    steam_account_id=None, steamid=None
+                )
+                keep.steam_account_id = dropped_steam_account_id
+                changed.extend(["steam_account_id", "steamid"])
+            if changed:
+                keep.save(update_fields=changed)
+
+            logger.info(
+                "discord_accounts_merged",
+                system="auth",
+                subsystem="merge",
+                dropped_user_id=drop.pk,
+                dropped_username=drop.username,
+                kept_user_id=keep.pk,
+                kept_username=keep.username,
+                discord_id=keep.discordId,
+                dropped_steam_account_id=dropped_steam_account_id,
+            )
+            drop.delete()
     invalidate_obj(keep)
     return keep
 

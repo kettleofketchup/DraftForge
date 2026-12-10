@@ -1,4 +1,5 @@
 import {
+  Archive,
   ClipboardCheck,
   Crown,
   KeyRound,
@@ -9,12 +10,14 @@ import type { ReactNode, RefObject } from 'react';
 import type { OrganizationType } from '~/components/organization/schemas';
 import type { SettingsDialogHandle } from '~/components/patterns/SettingsDialog';
 import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
+import { DISCORD_SETTINGS_SECTIONS } from '~/features/discord-server-management/access';
 import { leadershipAccess } from '~/features/leadership/access';
 import { useOrgFeatureAccess } from '~/features/org-features';
 import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 import { useApiAccessSection } from './ApiAccessSection';
 import { useConductSection } from './ConductSection';
 import { useLeadershipSection } from './LeadershipSection';
+import { useSignupRecordsRetentionSection } from './SignupRecordsRetentionSection';
 import { useStaffPlacementSection } from './StaffPlacementSection';
 
 export interface OrgSettingsSection {
@@ -59,6 +62,15 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     useVisible: useIsOrganizationAdmin,
   },
   {
+    id: 'signup-records',
+    label: 'Sign-up records',
+    icon: Archive,
+    keywords: ['retention', 'records', 'purge', 'rsvp', 'sign-up'],
+    group: 'Organization',
+    useSection: useSignupRecordsRetentionSection,
+    useVisible: useIsOrganizationAdmin,
+  },
+  {
     id: 'conduct',
     label: 'Conduct',
     icon: ClipboardCheck,
@@ -84,10 +96,15 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
   },
   {
     id: 'api-access',
-    label: 'API access',
+    label: 'API connections',
     icon: KeyRound,
     keywords: [
       'api',
+      'access',
+      'connection',
+      'key',
+      'pull',
+      'push',
       'token',
       'mmr',
       'sync',
@@ -100,4 +117,5 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     useSection: useApiAccessSection,
     useVisible: useCanUseApiTokens,
   },
+  ...DISCORD_SETTINGS_SECTIONS,
 ];

@@ -1,5 +1,6 @@
-from django.urls import path
+from django.urls import include, path
 
+from .herodraft_configuration_scenarios import configuration_scenario
 from .test_auth import (
     bulk_rsvp_for_event,
     create_claim_request,
@@ -70,13 +71,36 @@ from .test_herodraft import (
 )
 from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
+from .test_org_api_connections import (
+    drive_org_api_connections,
+    login_org_api_connections,
+    org_api_connections_state,
+    reset_org_api_connections,
+    seed_org_api_promotion_backlog,
+)
 from .test_org_features import login_org_features, org_features_data, reset_org_features
+from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
+from .test_signup_records_export import (
+    reset_signup_records_export,
+    signup_records_export_data,
+)
 from .test_steam import create_test_match
+from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("discord-server-management/", include("tests.test_discord_server_management")),
+    path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
+    path(
+        "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
+    path(
+        "herodraft-configuration/scenario/",
+        configuration_scenario,
+        name="herodraft-configuration-scenario",
+    ),
     path(
         "login-admin/",
         login_admin,
@@ -188,6 +212,12 @@ urlpatterns = [
         "login-mmr-sync/<str:role>/",
         login_mmr_sync,
         name="test-login-mmr-sync",
+    ),
+    # Org API connections E2E users (tests.data.org_api_connections)
+    path(
+        "login-org-api-connections/<str:role>/",
+        login_org_api_connections,
+        name="test-login-org-api-connections",
     ),
     path(
         "login-as/",
@@ -385,6 +415,26 @@ urlpatterns = [
     path("org-features/data/", org_features_data, name="test-org-features-data"),
     path("org-features/reset/", reset_org_features, name="test-org-features-reset"),
     path("mmr-sync/reset/", reset_mmr_sync, name="test-mmr-sync-reset"),
+    path(
+        "org-api-connections/reset/",
+        reset_org_api_connections,
+        name="test-org-api-connections-reset",
+    ),
+    path(
+        "org-api-connections/drive/",
+        drive_org_api_connections,
+        name="test-org-api-connections-drive",
+    ),
+    path(
+        "org-api-connections/state/",
+        org_api_connections_state,
+        name="test-org-api-connections-state",
+    ),
+    path(
+        "org-api-connections/promotion-backlog/",
+        seed_org_api_promotion_backlog,
+        name="test-org-api-connections-promotion-backlog",
+    ),
     path("game-org-mmr/data/", game_org_mmr_data, name="test-game-org-mmr-data"),
     path(
         "game-org-mmr/approve-setup/",
@@ -403,9 +453,29 @@ urlpatterns = [
         reset_signup_history,
         name="test-signup-history-reset",
     ),
+    path(
+        "team-history/<str:key>/",
+        team_history_data,
+        name="test-team-history-data",
+    ),
+    path(
+        "team-history/<str:key>/reset/",
+        reset_team_history,
+        name="test-team-history-reset",
+    ),
     path("signup-records/data/", signup_records_data, name="test-signup-records-data"),
     path(
         "signup-records/reset/", reset_signup_records, name="test-signup-records-reset"
+    ),
+    path(
+        "signup-records-export/data/",
+        signup_records_export_data,
+        name="test-signup-records-export-data",
+    ),
+    path(
+        "signup-records-export/reset/",
+        reset_signup_records_export,
+        name="test-signup-records-export-reset",
     ),
     path(
         "discord-permissions/data/",

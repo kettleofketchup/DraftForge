@@ -1,17 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  BadgeCheck,
   Building2,
-  Calendar,
   CalendarDays,
-  ClipboardList,
   ExternalLink,
-  Megaphone,
   Plus,
   Repeat,
   Settings,
   Upload,
-  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ShouldRevalidateFunctionArgs } from 'react-router';
@@ -36,10 +31,10 @@ import { organizationQueryKey } from '~/components/organization/hooks/useOrganiz
 import { useOrgSettingsParam } from '~/components/organization/hooks/useOrgSettingsParam';
 import { orgUsersQueryKey } from '~/components/organization/hooks/useOrgUsersQuery';
 import { OrganizationHeaderTitle } from '~/components/organization/OrganizationHeaderTitle';
-import { buildOrgPageNavOptions } from '~/components/organization/orgPageNavOptions';
+import { buildOrgSections } from '~/components/organization/orgNavigation';
+import { OrgSectionNavigation } from '~/components/organization/OrgSectionNavigation';
 import { OrgSettingsDialog } from '~/components/organization/OrgSettingsDialog';
 import { useOrgSettingsAccess } from '~/components/organization/tabs/orgSettings/useOrgSettingsAccess';
-import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import {
   EntityBreadcrumb,
@@ -56,7 +51,7 @@ import { UserList } from '~/components/user';
 import { AddUserModal } from '~/components/user/AddUserModal';
 import { CSVImportModal } from '~/components/user/CSVImportModal';
 import type { UserType } from '~/components/user/types';
-import { PendingClaimsBadge, usePendingClaimsCount } from '~/features/claims';
+import { usePendingClaimsCount } from '~/features/claims';
 import {
   useDiscordBotStatus,
   useDiscordConnectResult,
@@ -68,6 +63,7 @@ import {
   useOrgFeatureAccess,
 } from '~/features/org-features';
 import { PromotionTab } from '~/features/promotion';
+import { ExportSignupRecordsButton } from '~/features/signup-records';
 import {
   isStandingTabValue,
   TrackTab,
@@ -81,11 +77,12 @@ import {
 } from '~/hooks/useEvent';
 import { useMemberAccess } from '~/hooks/useMemberAccess';
 import { useOrgUsers } from '~/hooks/useOrgUsers';
-import { usePageNav } from '~/hooks/usePageNav';
+import { useOutletHeightVar } from '~/hooks/useOutletHeightVar';
 import {
   useIsOrganizationAdmin,
   useIsOrganizationOwner,
   useIsOrganizationStaff,
+  useIsSuperuser,
 } from '~/hooks/usePermissions';
 import { memberCountDisplay } from '~/lib/memberCountDisplay';
 import { generateMeta } from '~/lib/seo';
@@ -213,6 +210,8 @@ export default function OrganizationDetailPage() {
   const { organization, isLoading: orgLoading, refetch } = useOrganization(pk);
   const { leagues, isLoading: leaguesLoading } = useLeagues(pk);
   const currentUser = useUserStore((state) => state.currentUser);
+  const canManageFeatures = useIsSuperuser();
+  const layoutRef = useOutletHeightVar();
   const [createLeagueOpen, setCreateLeagueOpen] = useState(false);
   const [createEventOpen, setCreateEventOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventListItem | null>(null);
@@ -224,7 +223,11 @@ export default function OrganizationDetailPage() {
   const [showCSVImport, setShowCSVImport] = useState(false);
   const [urlTab, setActiveTab] = useUrlTabs('leagues');
   // Legacy ?tab=settings is rewritten to ?settings= by useOrgSettingsParam.
-  const activeTab = urlTab === 'settings' ? 'leagues' : urlTab;
+  const activeTab =
+    urlTab === 'settings' ||
+    (urlTab === 'locked-features' && !canManageFeatures)
+      ? 'leagues'
+      : urlTab;
 
   const { data: events = [], isLoading: eventsLoading } = useEvents(
     { organization: pk },
@@ -292,6 +295,14 @@ export default function OrganizationDetailPage() {
 
   const settingsAccess = useOrgSettingsAccess(organization ?? undefined);
   const settingsParam = useOrgSettingsParam(settingsAccess);
+  useEffect(() => {
+    if (
+      settingsAccess.settled &&
+      urlTab === 'locked-features' &&
+      !canManageFeatures
+    )
+      setActiveTab('leagues');
+  }, [settingsAccess.settled, urlTab, canManageFeatures, setActiveTab]);
 
   const isOwner = useIsOrganizationOwner(organization);
   const isOrgAdmin = useIsOrganizationAdmin(organization);
@@ -300,6 +311,7 @@ export default function OrganizationDetailPage() {
   const canAddMembers = isOrgStaff;
   const canViewClaims = isOrgStaff;
   const canReviewMmr = isOrgStaff && !!pk;
+  const canExportRecords = isOrgStaff && !!pk;
   const mmrPendingCount =
     useMmrPendingCount({ org: pk ?? 0 }, canReviewMmr).data?.count ?? 0;
   const pendingClaimsCount = usePendingClaimsCount(pk, !!canViewClaims);
@@ -339,7 +351,6 @@ export default function OrganizationDetailPage() {
   const hasBotAccess = botStatus?.has_bot ?? null;
   useDiscordConnectResult(pk);
 
-  // Page nav options for mobile navbar dropdown
   const userCountDisplay = memberCountDisplay({
     entityId: pk,
     loadedForId: orgUsersEnabled && orgUsersLoaded ? pk : null,
@@ -347,9 +358,9 @@ export default function OrganizationDetailPage() {
     loadedCount: orgUserPks.length,
     fallbackCount: organization?.users_count,
   });
-  const pageNavOptions = useMemo(
+  const sections = useMemo(
     () =>
-      buildOrgPageNavOptions({
+      buildOrgSections({
         leaguesCount: leagues.length,
         eventsCount: events.length,
         userCountDisplay,
@@ -360,6 +371,7 @@ export default function OrganizationDetailPage() {
         canReviewMmr,
         mmrPendingCount,
         pendingClaimsCount,
+        canManageFeatures,
       }),
     [
       leagues.length,
@@ -372,10 +384,9 @@ export default function OrganizationDetailPage() {
       canReviewMmr,
       mmrPendingCount,
       pendingClaimsCount,
+      canManageFeatures,
     ],
   );
-
-  usePageNav(organization ? pageNavOptions : null, activeTab, setActiveTab);
 
   const breadcrumbSegments = useMemo((): BreadcrumbSegment[] => {
     if (!organization) return [];
@@ -399,149 +410,128 @@ export default function OrganizationDetailPage() {
   }
 
   return (
-    <div className="container mx-auto p-4">
-      <EntityBreadcrumb segments={breadcrumbSegments} />
-      {/* Organization Header */}
-      <div className="bg-base-200 shadow-lg mb-8 p-8">
-        <div className="flex flex-col gap-2 p-6">
-          <div className="flex flex-col md:flex-row gap-6">
-            {/* Organization Logo */}
-            <div className="flex-shrink-0">
-              {organization.logo ? (
-                <img
-                  src={organization.logo}
-                  alt={organization.name}
-                  className="w-32 h-32 rounded-xl object-cover shadow-md"
-                />
-              ) : (
-                <div className="w-32 h-32 rounded-xl bg-base-300 flex items-center justify-center shadow-md">
-                  <Building2 className="w-16 h-16 text-muted-foreground" />
+    <div className="w-full">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        orientation="vertical"
+        ref={layoutRef}
+        className="grid min-h-[var(--outlet-height,calc(100dvh-4rem))] grid-cols-1 content-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-x-0"
+      >
+        <div
+          className="min-w-0 px-4 pt-4 md:col-start-2 md:px-6"
+          data-testid="org-page-header"
+        >
+          <EntityBreadcrumb segments={breadcrumbSegments} />
+          {/* Organization Header */}
+          <div className="py-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col md:flex-row gap-6">
+                {/* Organization Logo */}
+                <div className="shrink-0 md:hidden">
+                  {organization.logo ? (
+                    <img
+                      src={organization.logo}
+                      alt={organization.name}
+                      className="size-20 rounded-xl object-cover shadow-md"
+                    />
+                  ) : (
+                    <div className="size-20 rounded-xl bg-base-300 flex items-center justify-center shadow-md">
+                      <Building2 className="size-10 text-muted-foreground" />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {/* Organization Info */}
-            <div className="flex-1">
-              <OrganizationHeaderTitle
-                name={organization.name}
-                action={
-                  settingsAccess.canOpen && (
-                    <SecondaryButton
-                      size="sm"
-                      data-testid="org-settings-button"
-                      onClick={() => settingsParam.openSettings()}
-                    >
-                      <Settings className="h-4 w-4" />
-                      Org Settings
-                    </SecondaryButton>
-                  )
-                }
-              />
+                {/* Organization Info */}
+                <div className="flex-1">
+                  <OrganizationHeaderTitle
+                    name={organization.name}
+                    action={
+                      (settingsAccess.canOpen || canExportRecords) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canExportRecords && pk && (
+                            <ExportSignupRecordsButton orgId={pk} />
+                          )}
+                          {settingsAccess.canOpen && (
+                            <SecondaryButton
+                              size="sm"
+                              data-testid="org-settings-button"
+                              onClick={() =>
+                                settingsParam.openSettings(
+                                  settingsAccess.isAdmin
+                                    ? undefined
+                                    : settingsAccess.visibleSectionIds[0],
+                                )
+                              }
+                            >
+                              <Settings className="h-4 w-4" />
+                              Org Settings
+                            </SecondaryButton>
+                          )}
+                        </div>
+                      )
+                    }
+                  />
 
-              {/* Discord Link + Bot Status */}
-              <div className="flex flex-wrap items-center gap-3 mb-4">
-                {organization.discord_link && (
-                  <a
-                    href={organization.discord_link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-discord hover:text-discord/80 transition-colors"
-                  >
-                    <DiscordIcon className="w-5 h-5" />
-                    <span>Join our Discord</span>
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                )}
-                {isOrgAdmin && hasBotAccess === false && (
-                  <SecondaryButton
-                    size="sm"
-                    onClick={() => settingsParam.openSettings('discord')}
-                    data-testid="org-connect-discord-button"
-                  >
-                    <DiscordIcon className="h-4 w-4" />
-                    {hasDiscordServer ? 'Add Discord bot' : 'Connect Discord'}
-                  </SecondaryButton>
-                )}
+                  {/* Discord Link + Bot Status */}
+                  <div className="flex flex-wrap items-center gap-3 mb-4">
+                    {organization.discord_link && (
+                      <a
+                        href={organization.discord_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 text-discord hover:text-discord/80 transition-colors"
+                      >
+                        <DiscordIcon className="w-5 h-5" />
+                        <span>Join our Discord</span>
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    )}
+                    {isOrgAdmin && hasBotAccess === false && (
+                      <SecondaryButton
+                        size="sm"
+                        onClick={() => settingsParam.openSettings('discord')}
+                        data-testid="org-connect-discord-button"
+                      >
+                        <DiscordIcon className="h-4 w-4" />
+                        {hasDiscordServer
+                          ? 'Add Discord bot'
+                          : 'Connect Discord'}
+                      </SecondaryButton>
+                    )}
+                  </div>
+
+                  {/* Description */}
+                  {organization.description && (
+                    <div className="max-w-none">
+                      <p className="text-base-content/80 whitespace-pre-wrap">
+                        {organization.description}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
-
-              {/* Description */}
-              {organization.description && (
-                <div className="max-w-none">
-                  <p className="text-base-content/80 whitespace-pre-wrap">
-                    {organization.description}
-                  </p>
-                </div>
-              )}
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Tabs Section */}
-      <div className="rounded-lg border border-border bg-base-200/50 p-4 md:p-6">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="hidden md:flex mb-4">
-            <TabsTrigger value="leagues" data-testid="org-tab-leagues">
-              Leagues ({leagues.length})
-            </TabsTrigger>
-            <TabsTrigger value="events" data-testid="org-tab-events">
-              <Calendar className="w-4 h-4 mr-2" />
-              Events ({events.length})
-            </TabsTrigger>
-            {canViewMembers && (
-              <TabsTrigger value="users" data-testid="org-tab-users">
-                <Users className="w-4 h-4 mr-2" />
-                Users ({userCountDisplay})
-              </TabsTrigger>
-            )}
-            {standingTabs.map(({ value, label, icon: Icon }) => (
-              <TabsTrigger
-                key={value}
-                value={value}
-                data-testid={`org-tab-${value}`}
-              >
-                <Icon className="w-4 h-4 mr-2" />
-                {label}
-              </TabsTrigger>
-            ))}
-            {canUsePromotion && (
-              <TabsTrigger value="promotion" data-testid="org-tab-promotion">
-                <Megaphone className="w-4 h-4 mr-2" />
-                Promotion
-              </TabsTrigger>
-            )}
-            {canViewClaims && (
-              <TabsTrigger value="claims" data-testid="org-tab-claims">
-                <ClipboardList className="w-4 h-4 mr-2" />
-                Claims
-                <PendingClaimsBadge
-                  count={pendingClaimsCount}
-                  testId="org-tab-claims-pending-count"
-                />
-              </TabsTrigger>
-            )}
-            {canReviewMmr && (
-              <TabsTrigger
-                value="mmr-requests"
-                data-testid="org-tab-mmr-requests"
-              >
-                <BadgeCheck className="w-4 h-4 mr-2" />
-                MMR requests
-                {mmrPendingCount > 0 && (
-                  <Badge
-                    variant="secondary"
-                    className="ml-2 text-xs"
-                    data-testid="org-tab-mmr-requests-count"
-                  >
-                    {mmrPendingCount}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            )}
-          </TabsList>
-
+        <OrgSectionNavigation
+          organizationId={pk!}
+          organizationName={organization.name}
+          organizationLogo={organization.logo}
+          sections={sections}
+          activeValue={activeTab}
+          onValueChange={setActiveTab}
+        />
+        <div
+          className="@container min-w-0 px-4 pb-4 md:col-start-2 md:row-start-2 md:px-6"
+          data-testid="org-page-content"
+        >
           {/* Leagues Tab */}
-          <TabsContent value="leagues">
+          <TabsContent
+            value="leagues"
+            aria-label="Leagues"
+            aria-labelledby={undefined}
+          >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Leagues</h2>
               {isOrgStaff && (
@@ -564,7 +554,10 @@ export default function OrganizationDetailPage() {
                 No leagues found
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div
+                className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3"
+                data-testid="org-league-grid"
+              >
                 {leagues.map((league) => (
                   <LeagueCard key={league.pk} league={league} />
                 ))}
@@ -573,7 +566,11 @@ export default function OrganizationDetailPage() {
           </TabsContent>
 
           {/* Events Tab */}
-          <TabsContent value="events">
+          <TabsContent
+            value="events"
+            aria-label="Events"
+            aria-labelledby={undefined}
+          >
             <div className="flex items-center justify-between mb-4">
               <h2
                 className="text-xl font-semibold"
@@ -650,10 +647,14 @@ export default function OrganizationDetailPage() {
           </TabsContent>
 
           {canViewMembers && (
-            <TabsContent value="users">
-              <div className="flex items-center justify-between mb-4">
+            <TabsContent
+              value="users"
+              aria-label="Users"
+              aria-labelledby={undefined}
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-xl font-semibold">Organization Members</h2>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <span className="text-sm text-muted-foreground">
                     {orgUsers.length}{' '}
                     {orgUsers.length === 1 ? 'member' : 'members'}
@@ -686,6 +687,7 @@ export default function OrganizationDetailPage() {
                 isLoading={orgUsersLoading}
                 showSearch={orgUsers.length > 5}
                 searchPlaceholder="Search members..."
+                searchTestId="org-member-search"
                 emptyMessage="No members in this organization"
                 organizationId={pk}
               />
@@ -694,7 +696,12 @@ export default function OrganizationDetailPage() {
 
           {pk &&
             standingTabs.map((t) => (
-              <TabsContent key={t.value} value={t.value}>
+              <TabsContent
+                key={t.value}
+                value={t.value}
+                aria-label={t.label}
+                aria-labelledby={undefined}
+              >
                 <TrackTab
                   key={pk}
                   orgId={pk}
@@ -707,7 +714,11 @@ export default function OrganizationDetailPage() {
             ))}
 
           {canUsePromotion && pk && (
-            <TabsContent value="promotion">
+            <TabsContent
+              value="promotion"
+              aria-label="Promotion"
+              aria-labelledby={undefined}
+            >
               <PromotionTab
                 key={pk}
                 orgId={pk}
@@ -723,24 +734,40 @@ export default function OrganizationDetailPage() {
 
           {/* Claims Tab (Staff+) */}
           {canViewClaims && pk && (
-            <TabsContent value="claims">
+            <TabsContent
+              value="claims"
+              aria-label="Claims"
+              aria-labelledby={undefined}
+            >
               <ClaimsTab organizationId={pk} />
             </TabsContent>
           )}
 
           {canReviewMmr && pk && (
-            <TabsContent value="mmr-requests">
+            <TabsContent
+              value="mmr-requests"
+              aria-label="MMR requests"
+              aria-labelledby={undefined}
+            >
               <MmrRequestsTab scope={{ org: pk }} />
             </TabsContent>
           )}
-        </Tabs>
-      </div>
-
-      {organization && isOwner && (
-        <DeleteOrganizationDangerZone organization={organization} />
-      )}
-
-      {pk && <LockedFeaturesPanel orgId={pk} />}
+          {canManageFeatures && pk && (
+            <TabsContent
+              value="locked-features"
+              aria-label="Locked features"
+              aria-labelledby={undefined}
+            >
+              <LockedFeaturesPanel orgId={pk} />
+            </TabsContent>
+          )}
+        </div>
+        {organization && isOwner && (
+          <div className="min-w-0 px-4 pb-4 md:col-start-2 md:px-6">
+            <DeleteOrganizationDangerZone organization={organization} />
+          </div>
+        )}
+      </Tabs>
 
       {pk && (
         <CreateLeagueModal

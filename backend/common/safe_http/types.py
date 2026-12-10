@@ -2,6 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from common.safe_http.limits import MAX_REQUEST_BODY_BYTES, REQUEST_BODY_BYTES
+
 
 class SafeHttpRecord(BaseModel):
     model_config = ConfigDict(
@@ -23,9 +25,28 @@ class SafeHttpRequest(SafeHttpRecord):
     credential: str | None = Field(default=None, repr=False)
     credential_origin: str | None = Field(default=None, repr=False)
     credential_field: CredentialField | None = None
+    request_body_limit: Annotated[int, Field(ge=1, le=MAX_REQUEST_BODY_BYTES)] = (
+        REQUEST_BODY_BYTES
+    )
+    body_encoding: Literal["compact", "canonical", "canonical_ascii"] = "compact"
+    idempotency_key: (
+        Annotated[
+            str,
+            Field(
+                pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            ),
+        ]
+        | None
+    ) = None
 
 
 class SafeHttpResponse(SafeHttpRecord):
     status: int
     data: JsonValue = Field(repr=False)
     bytes_received: int
+
+
+class SafeHttpRawResponse(SafeHttpRecord):
+    status: int
+    body: bytes = Field(repr=False)
+    retry_after: str | None = None

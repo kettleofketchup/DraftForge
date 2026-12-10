@@ -9,7 +9,12 @@ export const MAX_POOL_N = 10;
 export const DEFAULT_DAYS = 30;
 export const DAYS_OPTIONS: readonly number[] = [7, 14, 30, 90];
 
-export const CANDIDATE_SOURCES = ['recent', 'active', 'discord'] as const;
+export const CANDIDATE_SOURCES = [
+  'all',
+  'recent',
+  'active',
+  'discord',
+] as const;
 export type CandidateSource = (typeof CANDIDATE_SOURCES)[number];
 export const PROMOTABLE_STATES: readonly string[] = [
   'upcoming',
@@ -72,6 +77,7 @@ export const EXTERNAL_WRITEBACK_STATES = [
   'in_flight',
   'retry',
   'paused',
+  'backlog_held',
   'reconciliation_required',
   'applied',
   'canceled',
@@ -141,7 +147,7 @@ export interface CandidateFilters {
 }
 
 export const DEFAULT_CANDIDATE_FILTERS: CandidateFilters = {
-  source: 'recent',
+  source: 'all',
   n: DEFAULT_POOL_N,
   days: DEFAULT_DAYS,
   hideSignedUp: true,

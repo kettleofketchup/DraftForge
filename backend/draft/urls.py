@@ -2,6 +2,7 @@
 
 from django.urls import URLPattern, path
 
+from draft.views.configuration import supported_options
 from draft.views.hero import (
     abandon_draft,
     create_herodraft,
@@ -24,6 +25,7 @@ from draft.views.team import (
     teamdraft_start,
 )
 from draft.views.team_api import DraftCreateView, DraftRoundCreateView
+from draft.views.team_history import draft_checkpoint_detail, draft_history
 from draft.views.team_picks import pick_player_for_round, undo_last_pick
 from draft.views.team_setup import (
     generate_draft_rounds,
@@ -36,6 +38,11 @@ urlpatterns: list[URLPattern] = [
         "api/games/<int:game_pk>/create-herodraft/",
         create_herodraft,
         name="create_herodraft",
+    ),
+    path(
+        "api/herodraft/options/",
+        supported_options,
+        name="herodraft_supported_options",
     ),
     path("api/herodraft/<int:draft_pk>/", get_herodraft, name="get_herodraft"),
     path(
@@ -102,4 +109,10 @@ urlpatterns: list[URLPattern] = [
     path("api/draft/<int:draft_pk>/start/", teamdraft_start, name="teamdraft_start"),
     path("api/draft/<int:draft_pk>/pause/", teamdraft_pause, name="teamdraft_pause"),
     path("api/draft/<int:draft_pk>/resume/", teamdraft_resume, name="teamdraft_resume"),
+    path("api/draft/<int:draft_pk>/history/", draft_history, name="draft_history"),
+    path(
+        "api/draft/<int:draft_pk>/checkpoints/<uuid:checkpoint_id>/",
+        draft_checkpoint_detail,
+        name="draft_checkpoint_detail",
+    ),
 ]

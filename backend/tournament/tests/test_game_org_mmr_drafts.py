@@ -9,10 +9,12 @@ from common.game import GameType
 from draft.models import Draft
 from draft.services.shuffle import get_lowest_mmr_team, get_team_total_mmr
 from events.models import Event
-from events.services import create_tournament_for_event
+from events.tournament_sync import create_tournament_for_event
 from league.models import League
 from org.mmr import set_org_mmr
 from org.models import Organization, OrgUser, OrgUserGameMmr
+from tests.helpers.team_writes import save_team_fields
+from tests.legacy_team_data import legacy_remove_member
 from tests.populate.utils import ensure_org_user
 from tournament.models import Team, Tournament
 from tournament.services.team_leadership import successor_after_removal
@@ -41,13 +43,11 @@ class CaptainSuccessionRegressionTests(TestCase):
         self.users = [_make_user(f"pin_{i}") for i in range(4)]
         self.team = Team.objects.create(tournament=self.tournament, name="Pin Team")
         self.team.members.set(self.users)
-        Team.objects.filter(pk=self.team.pk).update(captain=self.users[0])
+        save_team_fields(self.team, captain=self.users[0])
         self.team.refresh_from_db()
 
     def _remove_captain(self) -> set[int]:
-        Team.members.through.objects.filter(
-            team=self.team, customuser=self.users[0]
-        ).delete()
+        legacy_remove_member(self.team, self.users[0])
         return {self.users[0].pk}
 
     def test_all_zero_team_returns_org_user_member(self) -> None:
@@ -215,7 +215,7 @@ class GameOrgMmrSuccessionTests(GameOrgMmrFixtures, TestCase):
     ) -> tuple[Team, set[int]]:
         captain = _make_user(f"gm_old_cap_{tournament.pk}")
         team = self.team(tournament, f"Succ {tournament.pk}", captain, members)
-        Team.members.through.objects.filter(team=team, customuser=captain).delete()
+        legacy_remove_member(team, captain)
         return team, {captain.pk}
 
     def test_captain_succession_deadlock(self) -> None:
@@ -292,7 +292,7 @@ class GameOrgMmrEdgeTests(GameOrgMmrFixtures, TestCase):
         team = self.team(tournament, "Leagueless", captain, [low, high])
         self.assertEqual(get_team_total_mmr(team), 0)
 
-        Team.members.through.objects.filter(team=team, customuser=captain).delete()
+        legacy_remove_member(team, captain)
         self.assertEqual(
             successor_after_removal(team, {captain.pk}), (low, None, "lowest_pk")
         )

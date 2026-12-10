@@ -22,8 +22,8 @@ from asgiref.sync import ThreadSensitiveContext, sync_to_async
 from channels.db import database_sync_to_async
 from opentelemetry import trace
 
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -131,7 +131,7 @@ class TickDriver(Protocol):
 
     async def broadcast_tick(self, draft_id: int) -> None: ...
 
-    async def check_timeout(self, draft_id: int) -> None: ...
+    async def check_timeout(self, draft_id: int) -> str | None: ...
 
     def should_continue(self, draft_id: int) -> tuple[bool, str]: ...
 
@@ -178,7 +178,7 @@ async def _run_tick_loop(
     tick_count = 0
     last_tick_start: float | None = None
 
-    async def _timed_step(step_name: str, coro: Coroutine[Any, Any, None]) -> None:
+    async def _timed_step[T](step_name: str, coro: Coroutine[Any, Any, T]) -> T:
         """Span + duration log per sub-step. Warns past TICK_STEP_SLOW_THRESHOLD_S."""
         with tracer.start_as_current_span(
             f"{driver.prefix}.tick.{step_name}",
@@ -189,7 +189,7 @@ async def _run_tick_loop(
             },
         ) as span:
             step_start = time.time()
-            await coro
+            result = await coro
             step_duration = time.time() - step_start
             span.set_attribute("tick.step_duration_s", round(step_duration, 4))
             if step_duration > TICK_STEP_SLOW_THRESHOLD_S:
@@ -202,6 +202,7 @@ async def _run_tick_loop(
                     tick_count=tick_count + 1,
                     duration_s=round(step_duration, 3),
                 )
+            return result
 
     while not stop_event.is_set():
         tick_start = time.time()
@@ -248,7 +249,21 @@ async def _run_tick_loop(
                 "captain_heartbeats", driver.check_captain_heartbeats(draft_id)
             )
             await _timed_step("broadcast_tick", driver.broadcast_tick(draft_id))
-            await _timed_step("check_timeout", driver.check_timeout(draft_id))
+            stop_reason = await _timed_step(
+                "check_timeout", driver.check_timeout(draft_id)
+            )
+            if stop_reason is not None:
+                iter_span.set_attribute("tick.outcome", "stopping")
+                iter_span.set_attribute("tick.stop_reason", stop_reason)
+                log.info(
+                    "tick_loop_stopping",
+                    system=driver.system,
+                    subsystem="timer",
+                    draft_id=draft_id,
+                    reason=stop_reason,
+                    tick_count=tick_count,
+                )
+                break
             await _timed_step("extend_lock", extend_lock())
 
             tick_duration = time.time() - tick_start

@@ -4,7 +4,7 @@ from typing import Any, ClassVar, Self
 
 import requests
 from django.conf import settings
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -13,12 +13,27 @@ from app.cache_utils import invalidate_after_commit
 from common.game import GameType  # noqa: F401
 from discordbot.services.member_names import normalise_name
 from telemetry.logging import get_logger
-from user.models import BaseUserProfile, DotaUserProfile, PositionsModel
+from tournament.services.team_state_deletion import (
+    TeamStateDeletionModel,
+    TeamStateDeletionQuerySet,
+)
+from user.models import (
+    BaseUserProfile,
+    DotaUserProfile,
+    PositionsModel,
+    track_user_identity,
+)
 
 log = get_logger(__name__)
 
 
-class CustomUser(AbstractUser):
+class CustomUserManager(UserManager.from_queryset(TeamStateDeletionQuerySet)):
+    use_in_migrations = True
+
+
+class CustomUser(TeamStateDeletionModel, AbstractUser):
+    objects = CustomUserManager()
+
     # Override username to allow blank (users can be created from Steam only)
     username = models.CharField(max_length=150, unique=True, blank=True, null=True)
 
@@ -85,6 +100,7 @@ class CustomUser(AbstractUser):
     )
 
     _steam_snapshot: dict[str, Any]
+    _identity_snapshot: dict[str, Any]
 
     @property
     def steam_account_verified(self) -> bool:
@@ -114,6 +130,11 @@ class CustomUser(AbstractUser):
             for a in cls._STEAM_SNAPSHOT_ATTNAMES
             if a in instance.__dict__
         }
+        instance._identity_snapshot = {
+            name: instance.__dict__[name]
+            for name in ("steam_account_id", "steamid", "discordId")
+            if name in instance.__dict__
+        }
         return instance
 
     def refresh_from_db(
@@ -124,6 +145,10 @@ class CustomUser(AbstractUser):
     ) -> None:
         fields = list(fields) if fields is not None else None
         super().refresh_from_db(using=using, fields=fields, from_queryset=from_queryset)
+        identity = self.__dict__.setdefault("_identity_snapshot", {})
+        for name in ("steam_account_id", "steamid", "discordId"):
+            if name in self.__dict__ and (fields is None or name in fields):
+                identity[name] = self.__dict__[name]
         snapshot = self.__dict__.setdefault("_steam_snapshot", {})
         for attname in self._STEAM_SNAPSHOT_ATTNAMES:
             if attname not in self.__dict__:
@@ -196,9 +221,17 @@ class CustomUser(AbstractUser):
                 }
             kwargs["update_fields"] = names
             return
-        if final_changed or any(touched.values()):
-            return
-        excluded = set(self.STEAM_VERIFICATION_FIELDS)
+        excluded = (
+            set()
+            if final_changed or any(touched.values())
+            else set(self.STEAM_VERIFICATION_FIELDS)
+        )
+        identity_snapshot = self.__dict__.get("_identity_snapshot", {})
+        if (
+            "discordId" in identity_snapshot
+            and self.discordId == identity_snapshot["discordId"]
+        ):
+            excluded.add("discordId")
         if (
             self.steam_account_id == loaded_id
             and self.steamid == loaded_steamid
@@ -458,6 +491,10 @@ class CustomUser(AbstractUser):
             return False
 
     def save(self, *args: object, **kwargs: object) -> None:
+        with track_user_identity(self, kwargs):
+            self._save_profile(*args, **kwargs)
+
+    def _save_profile(self, *args: object, **kwargs: object) -> None:
         """Keep steam ids in sync, auto-create BaseUserProfile (which in turn
         auto-creates the game profiles + default positions), invalidate
         cacheops, and flush pending nickname/avatar/positions/mmr values
@@ -470,6 +507,13 @@ class CustomUser(AbstractUser):
         self._sync_steam_ids_and_verification(kwargs)
 
         super().save(*args, **kwargs)
+        snapshot = self.__dict__.setdefault("_identity_snapshot", {})
+        update_fields = kwargs.get("update_fields")
+        for name in ("steam_account_id", "steamid", "discordId"):
+            if name in self.__dict__ and (
+                update_fields is None or name in update_fields
+            ):
+                snapshot[name] = self.__dict__[name]
         self._take_steam_snapshot()
         # Cacheops auto-fires invalidation for `self` via post_save signal
         # (model is registered with ops="all"). No explicit call needed.
@@ -548,6 +592,7 @@ class CustomUser(AbstractUser):
         return "https://cdn.discordapp.com/embed/avatars/0.png"
 
     class Meta:
+        base_manager_name = "objects"
         indexes = [
             models.Index(fields=["discordNickname"]),
             models.Index(fields=["guildNickname"]),

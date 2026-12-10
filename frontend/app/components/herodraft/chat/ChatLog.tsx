@@ -83,8 +83,8 @@ export function ChatLog({
       </ScrollArea>
       {hasNewBelow && (
         <SecondaryButton
-          size="sm"
-          className="absolute bottom-2 left-1/2 h-7 -translate-x-1/2 text-xs"
+          size="xs"
+          className="absolute bottom-2 left-1/2 -translate-x-1/2"
           onClick={scrollToBottom}
           data-testid="herodraft-chat-new-messages"
         >

@@ -69,7 +69,7 @@ export function MmrRequestsTab({ scope }: MmrRequestsTabProps) {
           className="mb-4 md:hidden"
         />
         <TabsList
-          className="hidden md:flex"
+          className="hidden w-full flex-wrap justify-start md:flex"
           data-testid="mmr-queue-status-filter"
         >
           {STATUS_OPTIONS.map((option) => (

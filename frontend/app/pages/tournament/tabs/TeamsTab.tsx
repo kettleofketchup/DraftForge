@@ -6,6 +6,7 @@ import { TeamCard } from '~/components/teamdraft/CompletedTeamDraftView';
 import { DraftModal } from '~/components/teamdraft/draftModal';
 import { CaptainSelectionModal } from '~/components/tournament/captains/captainSelectionModal';
 import { useSharedPopoverActions } from '~/components/ui/shared-popover-context';
+import { DiscordTeamChannelsPanel } from '~/features/discord-team-channels/DiscordTeamChannelsPanel';
 import { userMatchesQuery } from '~/lib/userSearch';
 
 import type { UserType } from '~/components/user/types';
@@ -62,6 +63,12 @@ export const TeamsTab: React.FC = memo(() => {
         onReview={openTeamModal}
       />
       {teamButtonsView()}
+      {tournament?.pk != null && (
+        <DiscordTeamChannelsPanel
+          scope={{ kind: 'tournament', id: tournament.pk }}
+          orgId={tournament.organization_pk}
+        />
+      )}
       <div className="w-full">
         <SearchTeamsDropdown
           teams={tournament?.teams || []}

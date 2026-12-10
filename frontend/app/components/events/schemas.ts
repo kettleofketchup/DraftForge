@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { refineLobbyPassword } from '~/components/lobby/password';
-import { DraftSettingsFormSchema } from '~/components/teamdraft/schemas';
+import {
+  DraftSettingsFormSchema,
+  HeroDraftConfigStatusSchema,
+  HeroDraftSelectionSchema,
+} from '~/components/teamdraft/schemas';
 
 export const EventState = {
   UPCOMING: 'upcoming',
@@ -233,6 +237,7 @@ export const eventSchema = z
     line_withdraw_forfeits: z.boolean().optional(),
     line_switch_restamps: z.boolean().optional(),
     staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+    allow_spot_transfer: z.boolean().optional(),
     event_voice_channel_id: z.string().optional(),
     voice_presence_confirms: z.boolean().optional(),
     is_off_schedule: z.boolean().optional(),
@@ -249,6 +254,8 @@ export const eventSchema = z
     hero_timer_enabled: z.boolean().optional(),
     hero_grace_time_ms: z.number().int().optional(),
     hero_reserve_time_ms: z.number().int().optional(),
+    hero_draft_config: HeroDraftSelectionSchema.optional(),
+    hero_draft_config_status: HeroDraftConfigStatusSchema.optional(),
     user_can_manage: z.boolean().default(false),
     // Leadership viewer flags, absent while locked or anonymous.
     can_review_captains: z.boolean().optional(),
@@ -261,6 +268,7 @@ export const eventSchema = z
     // Viewer the user_can_manage* flags were computed for.
     manage_viewer_pk: z.number().int().nullable().optional(),
     user_is_event_operator: z.boolean().default(false),
+    can_manage_discord_channels: z.boolean().optional(),
     _warning: z.string().optional(),
   })
   .superRefine((val, ctx) => {
@@ -354,6 +362,7 @@ export const eventResponseSchema = z.object({
   line_withdraw_forfeits: z.boolean().optional(),
   line_switch_restamps: z.boolean().optional(),
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+  allow_spot_transfer: z.boolean().optional(),
   discord_create_event: z.boolean(),
   discord_sync_signups: z.boolean(),
   discord_event_title: z.string(),
@@ -385,6 +394,8 @@ export const eventResponseSchema = z.object({
   event_voice_channel_id: z.string(),
   voice_presence_confirms: z.boolean(),
   auto_create_hero_drafts: z.boolean(),
+  hero_draft_config: HeroDraftSelectionSchema.optional(),
+  hero_draft_config_status: HeroDraftConfigStatusSchema.optional(),
   discord_send_draft_link: z.boolean(),
   discord_send_herodraft_link: z.boolean(),
   dota_lobby_mode: z.enum(['off', 'manual', 'auto']),
@@ -396,6 +407,7 @@ export const eventResponseSchema = z.object({
   user_can_manage_event_staff: z.boolean(),
   manage_viewer_pk: z.number().int().nullable(),
   user_is_event_operator: z.boolean().default(false),
+  can_manage_discord_channels: z.boolean().optional(),
   is_off_schedule: z.boolean(),
   can_review_captains: z.boolean().optional(),
   pending_captain_reviews: z.number().int().optional(),
@@ -743,11 +755,12 @@ export const SIGNUP_RULES_DEFAULTS = {
   allow_user_signups: true,
 } as const;
 
-/** Whether withdrawing or switching Main/Maybe sends a signup to the back of the line. */
+/** Line-order rules, the staff reason policy and whether members may give their place away. */
 export const signupLineSchema = z.object({
   line_withdraw_forfeits: z.boolean(),
   line_switch_restamps: z.boolean(),
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES),
+  allow_spot_transfer: z.boolean(),
 });
 
 export type SignupLineFields = z.infer<typeof signupLineSchema>;
@@ -756,6 +769,7 @@ export const SIGNUP_LINE_DEFAULTS = {
   line_withdraw_forfeits: true,
   line_switch_restamps: true,
   staff_reason_policy: 'optional',
+  allow_spot_transfer: false,
 } as const;
 
 export const discordConfigSchema = z
@@ -1114,80 +1128,14 @@ export const editEventFormSchema = eventIdentitySchema
 
 export type EditEventFormInput = z.infer<typeof editEventFormSchema>;
 
-export const discordEventMsgSchema = z.object({
-  id: z.number(),
-  channel_id: z.string(),
-  channel_type: z.string(),
-  message_id: z.string().nullable(),
-  thread_id: z.string().nullable(),
-  has_posted: z.boolean(),
-  message_last_updated: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export const LogCategory = {
-  SYSTEM: 1,
-  INTERACTION: 2,
-  SIGNUP: 3,
-  NOTIFICATION: 4,
-} as const;
-
-export const LOG_CATEGORY_LABELS: Record<number, string> = {
-  [LogCategory.SYSTEM]: 'System',
-  [LogCategory.INTERACTION]: 'Interaction',
-  [LogCategory.SIGNUP]: 'Signup',
-  [LogCategory.NOTIFICATION]: 'Notification',
-};
-
-export const discordEventLogSchema = z.object({
-  id: z.number(),
-  category: z.number(),
-  category_display: z.string(),
-  action: z.string(),
-  target_type: z.string(),
-  discord_user_id: z.string(),
-  discord_username: z.string(),
-  nickname: z.string().nullable(),
-  username: z.string().nullable(),
-  avatar: z.string().nullable(),
-  message_id: z.string().nullable(),
-  status_code: z.number().nullable(),
-  error_message: z.string(),
-  success: z.boolean(),
-  created_at: z.string(),
-});
-
-export const discordEventDMSchema = z.object({
-  id: z.number(),
-  dm_type: z.number(),
-  dm_type_display: z.string(),
-  username: z.string().nullable(),
-  nickname: z.string().nullable(),
-  avatar: z.string().nullable(),
-  discord_user_id: z.string().nullable(),
-  can_send: z.boolean(),
-  message_id: z.string(),
-  sent_at: z.string().nullable(),
-  delivered: z.boolean(),
-  responded: z.boolean(),
-  response_text: z.string(),
-  responded_at: z.string().nullable(),
-  created_at: z.string(),
-});
-
-export const discordEventStateSchema = z.object({
-  id: z.number(),
-  guild_id: z.string(),
-  scheduled_event_id: z.string().nullable(),
-  signup_message: discordEventMsgSchema.nullable(),
-  announcement: discordEventMsgSchema.nullable(),
-  logs: z.array(discordEventLogSchema),
-  dms: z.array(discordEventDMSchema),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-export type DiscordEventState = z.infer<typeof discordEventStateSchema>;
+export {
+  discordEventDMSchema,
+  discordEventLogSchema,
+  discordEventMsgSchema,
+  discordEventStateSchema,
+  LOG_CATEGORY_LABELS,
+  LogCategory,
+} from './schemas/discordState';
+export type { DiscordEventState } from './schemas/discordState';
 
 export * from './signupHistorySchemas';

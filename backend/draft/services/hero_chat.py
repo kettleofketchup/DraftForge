@@ -16,8 +16,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from app.models import CustomUser
-from app.redis_client import get_redis_client
-from app.redis_keys import namespaced_key
+from common.redis_client import get_redis_client
+from common.redis_keys import namespaced_key
+from draft.catalogs.validation import ConfigurationError
 from draft.models import (
     DraftTeam,
     HeroDraft,
@@ -592,6 +593,51 @@ def _open_draft(draft_id: int) -> HeroDraft:
     return draft
 
 
+def _lock_active_draft(draft_id: int) -> HeroDraft:
+    draft = HeroDraft.objects.nocache().select_for_update().filter(pk=draft_id).first()
+    if draft is None or draft.state in _CLOSED_STATES:
+        raise ChatError("draft_closed")
+    if draft.state != HeroDraftState.DRAFTING:
+        raise ChatError("draft_inactive")
+    return draft
+
+
+def _recheck_member(draft_id: int, user: CustomUser, viewer: ChatViewer) -> ChatViewer:
+    if _member_team_ids(draft_id, user.pk) != [viewer.team_id]:
+        raise ChatError("not_participant")
+    joined_at = (
+        HeroDraftChatMembership.objects.nocache()
+        .filter(
+            draft_id=draft_id,
+            user_id=user.pk,
+            team_id=viewer.team_id,
+            left_at__isnull=True,
+        )
+        .values_list("joined_at", flat=True)
+        .first()
+    )
+    if joined_at is None:
+        raise ChatError("not_participant")
+    return ChatViewer(
+        user_id=user.pk, team_id=viewer.team_id, role="member", joined_at=joined_at
+    )
+
+
+def _suggestable_heroes(draft: HeroDraft) -> list[int]:
+    try:
+        return get_available_heroes(draft)
+    except ConfigurationError as exc:
+        log.error(
+            "suggestion_configuration_invalid",
+            system="herodraft",
+            subsystem="chat",
+            draft_id=draft.pk,
+            configuration_revision=draft.configuration_revision,
+            code=exc.code,
+        )
+        raise ChatError("unavailable") from None
+
+
 def _persist(
     draft_id: int,
     user: CustomUser,
@@ -644,18 +690,18 @@ def post_suggestion(
     viewer: ChatViewer,
 ) -> PostResult:
     _authorize_sender(user, viewer)
-    draft = _open_draft(draft_id)
-    if draft.state != HeroDraftState.DRAFTING:
-        raise ChatError("draft_inactive")
-    if not isinstance(kind, str) or kind not in _SUGGESTION_KINDS:
-        raise ChatError("bad_request")
-    if (
-        not isinstance(hero_id, int)
-        or isinstance(hero_id, bool)
-        or hero_id not in get_available_heroes(draft)
-    ):
-        raise ChatError("hero_unavailable")
-    return _persist(draft_id, user, viewer, "team", kind, "", hero_id)
+    with transaction.atomic():
+        draft = _lock_active_draft(draft_id)
+        if not isinstance(kind, str) or kind not in _SUGGESTION_KINDS:
+            raise ChatError("bad_request")
+        viewer = _recheck_member(draft_id, user, viewer)
+        if (
+            not isinstance(hero_id, int)
+            or isinstance(hero_id, bool)
+            or hero_id not in _suggestable_heroes(draft)
+        ):
+            raise ChatError("hero_unavailable")
+        return _persist(draft_id, user, viewer, "team", kind, "", hero_id)
 
 
 def withdraw_suggestion(
@@ -666,27 +712,27 @@ def withdraw_suggestion(
     viewer: ChatViewer,
 ) -> PostResult:
     _authorize_sender(user, viewer)
-    draft = _open_draft(draft_id)
-    if draft.state != HeroDraftState.DRAFTING:
-        raise ChatError("draft_inactive")
-    if not isinstance(kind, str) or kind not in _WITHDRAW_KIND:
-        raise ChatError("bad_request")
-    if not isinstance(hero_id, int) or isinstance(hero_id, bool):
-        raise ChatError("bad_request")
-    withdraw_kind = _WITHDRAW_KIND[kind]
-    latest = (
-        HeroDraftChatMessage.objects.nocache()
-        .filter(
-            draft_id=draft_id,
-            team_id=viewer.team_id,
-            sender=user,
-            hero_id=hero_id,
-            kind__in=[kind, withdraw_kind],
+    with transaction.atomic():
+        _lock_active_draft(draft_id)
+        if not isinstance(kind, str) or kind not in _WITHDRAW_KIND:
+            raise ChatError("bad_request")
+        if not isinstance(hero_id, int) or isinstance(hero_id, bool):
+            raise ChatError("bad_request")
+        viewer = _recheck_member(draft_id, user, viewer)
+        withdraw_kind = _WITHDRAW_KIND[kind]
+        latest = (
+            HeroDraftChatMessage.objects.nocache()
+            .filter(
+                draft_id=draft_id,
+                team_id=viewer.team_id,
+                sender=user,
+                hero_id=hero_id,
+                kind__in=[kind, withdraw_kind],
+            )
+            .order_by("-id")
+            .values_list("kind", flat=True)
+            .first()
         )
-        .order_by("-id")
-        .values_list("kind", flat=True)
-        .first()
-    )
-    if latest != kind:
-        raise ChatError("not_suggested")
-    return _persist(draft_id, user, viewer, "team", withdraw_kind, "", hero_id)
+        if latest != kind:
+            raise ChatError("not_suggested")
+        return _persist(draft_id, user, viewer, "team", withdraw_kind, "", hero_id)

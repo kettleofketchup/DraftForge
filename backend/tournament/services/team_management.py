@@ -14,7 +14,6 @@ from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
 from draft.models import (
     Draft,
-    DraftRound,
     DraftTeam,
     HeroDraft,
     HeroDraftState,
@@ -23,8 +22,9 @@ from draft.models import (
 from draft.services.hero_broadcast import broadcast_herodraft_state
 from draft.services.hero_chat import apply_captain_tenure
 from draft.services.team import emit_event
+from draft.services.team_history import follow_team_round_captain
 from events.eligibility import unmet_codes, unmet_labels
-from events.overrides import (
+from events.signups.overrides import (
     REASON_MAX_LENGTH,
     OverrideReasonRequired,
     OverrideRequired,
@@ -49,6 +49,7 @@ from tournament.services.team_signals import (
     owning_team_audit,
     send_roster_changed_on_commit,
 )
+from tournament.services.team_state_recording import team_state_change
 
 log = get_logger(__name__)
 
@@ -246,16 +247,7 @@ def follow_captain(
             new_captain_id=new.pk,
         )
     else:
-        rounds = DraftRound.objects.nocache().filter(
-            draft__tournament_id=team.tournament_id, captain=old
-        )
-        updated = 0
-        picked = 0
-        for draft_round in rounds.order_by("pk"):
-            draft_round.captain = new
-            draft_round.save(update_fields=["captain"])
-            updated += 1
-            picked += draft_round.choice_id is not None
+        updated, picked = follow_team_round_captain(team.pk, old.pk, new.pk)
         extras["draft_rounds_updated"] = updated
         extras["draft_picked_rounds_updated"] = picked
 
@@ -400,7 +392,15 @@ def _apply(
         "actor_id": actor.pk if actor is not None else None,
     }
     try:
-        with transaction.atomic(), owning_team_audit():
+        with (
+            team_state_change(
+                [team.pk],
+                actor_id=actor.pk if actor else None,
+                action=action,
+                reason=reason,
+            ),
+            owning_team_audit(),
+        ):
             locked = (
                 Team.objects.nocache()
                 .select_for_update()

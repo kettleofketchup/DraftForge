@@ -229,7 +229,7 @@ how it is set, on the series or on the event:
 
 **Where it lives.** The series stores the mode and, in fixed mode, the password. Each event
 stores its effective password (`Event.dota_lobby_password`) and copies it, with the lobby
-settings, onto its tournament (`events.services.LOBBY_CONFIG_FIELDS`). Claiming a lobby
+settings, onto its tournament (`events.tournament_sync.LOBBY_CONFIG_FIELDS`). Claiming a lobby
 copies the tournament's password onto the `GameLobby` row (`GameLobby.password`), so a
 retried create sends the same request and dota_lobby answers it as a repeat rather than a
 conflict. A standalone tournament (no event) gets a random password when its lobbies are
@@ -384,8 +384,11 @@ dota_lobby docs: [Kubernetes](https://kettleofketchup.github.io/dota_lobby/deplo
     ```
 - **Webhooks:** the instance posts every event to production's
   `/api/internal/lobbies/events/` with `X-Internal-Token`, signed with
-  `DOTA_LOBBY_WEBHOOK_SECRET`. The internal API reads the caller's address from the first
-  `X-Forwarded-For` value, so the instance's public address must stay in
+  `DOTA_LOBBY_WEBHOOK_SECRET`. Deliveries reach the backend through Cloudflare and nginx. nginx takes
+  the caller from `CF-Connecting-IP` for Cloudflare edges and appends it to
+  `X-Forwarded-For`, and the internal API uses that entry (see
+  [Internal API](../../api/endpoints.md#internal)), so the instance's public address must
+  stay in
   `INTERNAL_SERVICE_ALLOWED_IPS`; if it changes, deliveries get `403` and the reconcile task
   catches up every minute until the allowlist is updated.
 

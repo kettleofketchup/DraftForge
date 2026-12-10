@@ -12,7 +12,6 @@ from events.constants import (
     SignupStatus,
     VoicePresenceSource,
 )
-from events.ledger import SignupActor, record_signup_change
 from events.models import (
     Event,
     EventSignup,
@@ -25,6 +24,7 @@ from events.ready_check_constants import (
     ReadyCheckOutcome,
     ReadyCheckPhase,
 )
+from events.signups.ledger import SignupActor, record_signup_change
 from org.conduct.constants import Outcome, OutcomeSource
 from org.conduct.sources import _voice_user_ids, automatic_outcomes
 from org.models import OrgUser
