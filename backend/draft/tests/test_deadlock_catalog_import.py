@@ -204,7 +204,9 @@ class BuildCatalogTests(SimpleTestCase):
                     _build(editorial)
 
     def test_editorial_fields_carry_over(self) -> None:
-        catalog, _ = _build(
+        _, first = _build()
+        verification = {"result": "match", "files": first["files"]}
+        catalog, manifest = _build(
             {
                 "eligibility_policy": "Policy.",
                 "data_terms": "Terms.",
@@ -212,12 +214,58 @@ class BuildCatalogTests(SimpleTestCase):
                 "catalog_verified": True,
                 "eligibility_verified": True,
                 "terms_verified": False,
+                "verification": verification,
+                "source_commit": COMMIT,
+                "normalized_digest": first["normalized_digest"],
             }
         )
         self.assertEqual(catalog["eligibility_policy"], "Policy.")
         self.assertEqual(catalog["data_terms"], "Terms.")
         self.assertTrue(catalog["catalog_verified"])
+        self.assertTrue(catalog["eligibility_verified"])
         self.assertFalse(catalog["terms_verified"])
+        self.assertEqual(manifest["verification"], verification)
+
+    def test_catalog_verified_requires_a_matching_check_record(self) -> None:
+        _, first = _build()
+        files = first["files"]
+        other_files = [dict(files[0], sha256="0" * 64), *files[1:]]
+        for label, extra in (
+            ("no record", {}),
+            ("not a match", {"verification": {"result": "drift", "files": files}}),
+            (
+                "other files",
+                {"verification": {"result": "match", "files": other_files}},
+            ),
+            (
+                "other commit",
+                {
+                    "verification": {"result": "match", "files": files},
+                    "source_commit": "f" * 40,
+                },
+            ),
+            (
+                "other digest",
+                {
+                    "verification": {"result": "match", "files": files},
+                    "normalized_digest": "stale",
+                },
+            ),
+            (
+                "other importer",
+                {
+                    "verification": {
+                        "result": "match",
+                        "files": files,
+                        "importer_version": "0",
+                    }
+                },
+            ),
+        ):
+            with self.subTest(label):
+                catalog, manifest = _build({"catalog_verified": True, **extra})
+                self.assertFalse(catalog["catalog_verified"])
+                self.assertIsNone(manifest["verification"])
 
     def test_git_blob_ids_and_sha256_recorded(self) -> None:
         _, manifest = _build()
@@ -310,18 +358,59 @@ class CliTests(SimpleTestCase):
             catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest["notes"] = ["Spot-checked."]
-            manifest["verification"] = {"result": "match"}
-            manifest["include_in_development"] = [86]
+            verification = {"result": "match", "files": manifest["files"]}
+            manifest["verification"] = verification
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             self.assertEqual(main(_cli_args(out)), 0)
             catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(catalog["data_terms"], "Cited terms.")
             self.assertTrue(catalog["catalog_verified"])
-            self.assertEqual([h["id"] for h in catalog["heroes"]], [1, 86])
             self.assertEqual(manifest["notes"], ["Spot-checked."])
-            self.assertEqual(manifest["verification"], {"result": "match"})
+            self.assertEqual(manifest["verification"], verification)
+            self.assertEqual(manifest["verification"]["files"], manifest["files"])
             self.assertEqual(main([*_cli_args(out), "--check"]), 0)
+
+    def test_rerun_with_editorial_include_list_rebuilds_heroes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            main(_cli_args(out))
+            manifest_path = out / "deadlock-v1.manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["include_in_development"] = [86]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(main(_cli_args(out)), 0)
+            catalog = json.loads((out / "deadlock-v1.json").read_text(encoding="utf-8"))
+            self.assertEqual([h["id"] for h in catalog["heroes"]], [1, 86])
+
+    def test_rerun_with_changed_inputs_clears_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            main(_cli_args(out))
+            catalog_path = out / "deadlock-v1.json"
+            manifest_path = out / "deadlock-v1.manifest.json"
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog["catalog_verified"] = True
+            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["verification"] = {"result": "match", "files": manifest["files"]}
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            renamed = Path(tmp) / NAMES.name
+            renamed.write_bytes(
+                NAMES.read_bytes().replace(b"Alpha Prime", b"Alpha Renamed")
+            )
+            args = _cli_args(out)
+            args[args.index("--names") + 1] = str(renamed)
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                self.assertEqual(main(args), 0)
+            self.assertIn("run --check", stderr.getvalue())
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(catalog["heroes"][0]["name"], "Alpha Renamed")
+            self.assertFalse(catalog["catalog_verified"])
+            self.assertIsNone(manifest["verification"])
 
     def test_unreadable_inputs_fail_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

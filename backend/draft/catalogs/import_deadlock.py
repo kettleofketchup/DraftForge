@@ -28,6 +28,7 @@ from draft.catalogs.validation import canonical_digest  # noqa: E402
 ExcludedReason = Literal["debug_only", "disabled", "not_released", "in_development"]
 Scalar = str | int | bool
 KV3Value = Scalar | float | None | list["KV3Value"] | dict[str, "KV3Value"]
+KV1Value = str | dict[str, "KV1Value"]
 
 IMPORTER_VERSION = "1"
 DEFAULT_OUT_DIR = BACKEND_DIR / "draft/catalogs/data/imports"
@@ -265,9 +266,9 @@ def parse_localization(text: str) -> dict[str, str]:
     tokens = _tokens(text.lstrip("﻿"), _KV1_TOKEN)
     index = 0
 
-    def block() -> dict[str, str | dict]:
+    def block() -> dict[str, KV1Value]:
         nonlocal index
-        result: dict[str, str | dict] = {}
+        result: dict[str, KV1Value] = {}
         while index < len(tokens):
             kind, raw, pos = tokens[index]
             index += 1
@@ -371,6 +372,30 @@ def _decode(content: bytes, label: str) -> str:
         raise ImportFormatError(f"{label} is not UTF-8") from exc
 
 
+def _current_verification(
+    editorial: Mapping[str, object],
+    files: list[dict[str, object]],
+    commit: str,
+    digest: str,
+) -> Mapping[str, object] | None:
+    """Keep the --check record only while it describes exactly these inputs."""
+    record = editorial.get("verification")
+    if not isinstance(record, Mapping) or record.get("result") != "match":
+        return None
+    if record.get("files") != files:
+        return None
+    expected = {
+        "source_commit": commit,
+        "normalized_digest": digest,
+        "importer_version": IMPORTER_VERSION,
+    }
+    for key, value in expected.items():
+        for source in (editorial, record):
+            if key in source and source[key] != value:
+                return None
+    return record
+
+
 def build_catalog(
     *,
     vdata: bytes,
@@ -429,6 +454,12 @@ def build_catalog(
     excluded.sort(key=_by_id)
 
     digest = canonical_digest(heroes)
+    files = [
+        _file_record(VDATA_PATH, vdata),
+        _file_record(NAMES_PATH, names),
+        _file_record(STEAM_INF_PATH, steam_inf),
+    ]
+    verification = _current_verification(editorial, files, commit, digest)
     catalog: dict[str, object] = {
         "key": "deadlock",
         "version": "1",
@@ -442,6 +473,8 @@ def build_catalog(
         "retrieved_at": retrieved_at,
         "source_digest": hashlib.sha256(vdata).hexdigest(),
         **{k: editorial.get(k, v) for k, v in EDITORIAL_DEFAULTS.items()},
+        "catalog_verified": verification is not None
+        and editorial.get("catalog_verified") is True,
         "heroes": heroes,
     }
     try:
@@ -451,11 +484,7 @@ def build_catalog(
     manifest: dict[str, object] = {
         "source_repo": SOURCE_REPO,
         "source_commit": commit,
-        "files": [
-            _file_record(VDATA_PATH, vdata),
-            _file_record(NAMES_PATH, names),
-            _file_record(STEAM_INF_PATH, steam_inf),
-        ],
+        "files": files,
         "steam_inf": inf,
         "normalized_digest": digest,
         "importer_version": IMPORTER_VERSION,
@@ -463,7 +492,7 @@ def build_catalog(
         "templates": sorted(templates),
         "include_in_development": sorted(include),
         "notes": _notes(editorial),
-        "verification": editorial.get("verification"),
+        "verification": verification,
     }
     return catalog, manifest
 
@@ -495,7 +524,13 @@ def _editorial(
     if catalog is not None:
         editorial |= {k: catalog[k] for k in EDITORIAL_DEFAULTS if k in catalog}
     if manifest is not None:
-        for key in ("include_in_development", "notes", "verification"):
+        for key in (
+            "include_in_development",
+            "notes",
+            "verification",
+            "source_commit",
+            "normalized_digest",
+        ):
             if key in manifest:
                 editorial[key] = manifest[key]
     return editorial
@@ -573,6 +608,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     if args.check:
         return _check(out_dir, catalog, manifest, committed_catalog, committed_manifest)
+    was_verified = bool(
+        (committed_manifest or {}).get("verification")
+        or (committed_catalog or {}).get("catalog_verified")
+    )
+    if was_verified and manifest["verification"] is None:
+        print(
+            "inputs changed since the recorded --check: verification cleared and "
+            "catalog_verified set to false; run --check and record it again",
+            file=sys.stderr,
+        )
     out_dir.mkdir(parents=True, exist_ok=True)
     catalog_path.write_text(_dump(catalog), encoding="utf-8")
     manifest_path.write_text(_dump(manifest), encoding="utf-8")
