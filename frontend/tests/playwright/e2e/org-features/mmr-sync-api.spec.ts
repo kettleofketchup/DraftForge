@@ -59,13 +59,9 @@ async function expectMmrDirectionsLocked(
     ).toBeVisible();
   }
   for (const direction of ['push', 'pull']) {
-    await page.getByTestId(`api-connection-tab-${direction}`).click();
     await expect(
-      page.getByTestId(`api-connection-mmr-${direction}-enabled`),
-    ).toBeDisabled();
-    await expect(
-      page.getByTestId(`api-connection-mmr-${direction}-enabled-locked`),
-    ).toBeVisible();
+      page.getByTestId(`api-connection-tab-${direction}`),
+    ).toHaveCount(0);
   }
   await page.getByTestId('api-connection-tab-surveys').click();
   await expect(page.getByTestId('api-connection-survey-tab')).toBeVisible();

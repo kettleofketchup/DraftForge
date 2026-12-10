@@ -22,6 +22,70 @@ The connection's own **Enabled** switch gates every direction. Turning a connect
 stops inbound calls and outbound work but keeps its configuration, stored credential,
 run history and deliveries.
 
+## Editing a connection
+
+Choose **Manage** on a connection, or **Add connection**, to open its editor over Org
+Settings. On desktop it uses about 80% of the viewport's width and height, with a
+maximum width on large screens. On phones it fills the screen and replaces the sidebar
+with horizontally scrollable section strips. The content scrolls independently of the
+Save and Cancel footer.
+
+The navigation has three groups:
+
+| Group | Sections |
+|-------|----------|
+| Connection | **General**: name, connection enabled switch, outbound destination, authentication and credential |
+| Directions | **Inbound access**, **MMR push**, **MMR pull**, **Promotion push**, **Survey push** |
+| Activity | **Run history**, **Delivery recovery** (saved connections only) |
+
+General, Inbound access and Survey push are always available. MMR and promotion sections normally
+hide when their feature is locked and the direction is off in both the saved settings
+and the draft. A direction that was saved on stays visible even after you switch it
+off in the draft or lose its feature unlock. Promotion push also stays visible for
+the connection that owns the promotion stream, or while its event bindings have unsaved
+changes. Delivery recovery remains available for every saved connection, even with all
+directions off or no destination configured, so older paused deliveries remain reachable.
+
+Status badges describe the current draft where applicable, not a guarantee that work
+can run:
+
+- **On** / **Off**: the connection or direction's switch. **On · manual** means MMR
+  pull is on without a schedule.
+- **Locked**: the direction's feature is unavailable; showing the section does not
+  unlock its controls. Survey push shows Locked until the saved connection reports that
+  survey export is available.
+- **No key** / **No grants**: inbound is on but lacks a live key or selected operations.
+- **Stream owner**: this connection owns the promotion stream but promotion push is off.
+- **Error** / **Archived**: the saved connection has a last error or is archived.
+- **Running** / **Failed**: the latest saved run is queued/running or failed. Other run
+  states have no navigation badge; Delivery recovery has no status badge.
+
+On phones, compact status marks have accessible text labels. **Has errors** marks
+sections with validation errors. If Save finds an error in a normally hidden section,
+the editor reveals it, selects the first invalid section and focuses an invalid control
+(or its heading and error summary). Revealed sections remain reachable until you close
+the editor, even after you correct the error; locked actions remain locked.
+
+### Save versus immediate actions
+
+**Save** applies the connection settings: switches, grants, destination, authentication,
+credential replacement or clearing, request mappings and scheduling. Selecting
+**Replace** or **Clear** for the outbound credential only prepares that change for Save.
+
+Key issue, rotation and revocation, **Test configuration**, **Pull now**, recovery,
+archiving and event-binding saves take effect through their own actions; they do not
+wait for the connection's Save button. Actions that require saved settings ask you to
+save the connection first. **Saved inbound grants** in Promotion push reflects the
+saved operations, with a hint when the draft grants differ. Event-binding drafts are
+separate: use their own save action; saving the connection does not save those bindings.
+
+Switching sections or resizing the editor keeps unsaved settings, binding drafts and
+any show-once key. Closing with unsaved settings or bindings asks you to discard them;
+discarding does not undo actions already applied. Escape acts on the top layer only:
+it closes an open menu or confirmation first, asks before discarding a dirty editor,
+and otherwise closes the editor. Closing the editor returns focus to its Manage or Add button while Org Settings
+stays open.
+
 ---
 
 ## Two separate credentials
@@ -130,7 +194,7 @@ Content-Type: application/json
               "mmr": 4800, "revision": 5}]}
 ```
 
-- The path is configurable on the **MMR push** tab (`{org_id}` and `{game_type}` are the
+- The path is configurable in the **MMR push** section (`{org_id}` and `{game_type}` are the
   only path slots). IDs are decimal strings.
 - `mmr: 0` means the value was cleared.
 - `revision` comes from one counter per org and game, so it only increases for a
@@ -163,9 +227,9 @@ connections, its next delivery for that member pauses with `sync_loop_suspected`
 **Turning off while a request is in flight.** Disabling a connection or direction holds
 every queued delivery, but a request already on the wire may still reach the service.
 
-### Recovery
+### Delivery recovery
 
-The **Recovery** tab lists paused deliveries with their reasons (counted over every
+The **Delivery recovery** section lists paused deliveries with their reasons (counted over every
 paused delivery, not just the shown page).
 
 | Action | Use it when |
@@ -302,7 +366,7 @@ Archived connections cannot be tested.
 
 ## Runs and history
 
-The **Runs** tab lists tests and pulls, newest first, 50 per page, with counters
+The **Run history** section lists tests and pulls, newest first, 50 per page, with counters
 (updated, unchanged, unmatched, invalid, conflicts, skipped by policy, missing
 identifier, verified) and fixed error codes. Each run keeps at most 100 example issues
 and the total counts. Runs are kept for 90 days. A run that is queued but not picked up
@@ -313,8 +377,8 @@ shows that the worker is waiting or unavailable.
 An org has one promotion contact stream. Promotion read and write grants live on that
 connection only. Until a site operator adopts the org's deployment promotion setup (see
 the [operator guide](../deployment/org-api-connections.md#adopting-legacy-promotion-sync)),
-the **Promotion** tab shows "managed by deployment" and promotion push cannot be turned
-on (`not_promotion_stream`). After adoption the tab edits the event bindings and
+the **Promotion push** section shows "managed by deployment" and promotion push cannot be turned
+on (`not_promotion_stream`). After adoption the section edits the event bindings and
 promotion push (bearer auth only).
 
 Sends recorded before an event's binding took effect are held as `backlog_held`.
@@ -332,11 +396,11 @@ paused receipts back to pending with the same delivery ID and payload.
     `survey_push_enabled` is refused with `survey_writeback_unavailable`. Neither an
     MMR/promotion toggle, a health check nor a mocked successful send removes this gate.
 
-The connection dialog's **Survey push** tab contains **Survey response push**, a
+The connection dialog's **Survey push** section contains **Survey response push**, a
 **Survey receiver path** (default
 `/api/v1/organizations/{org_id}/survey-responses`) and an optional **Remote organization
 ID**; blank uses the local organization ID. This is an independent direction, off by
-default, using the General tab's outbound credential and authority. It adds no inbound
+default, using the General section's outbound credential and authority. It adds no inbound
 DraftForge key operation and does not reuse promotion write authorization.
 
 An org admin explicitly binds a same-org connection in a survey template. Event survey
@@ -355,7 +419,7 @@ respondent identity, not identifying text or small-cohort inference. See the
 ### Survey recovery
 
 Event survey **Delivery status** exposes opaque delivery IDs, state and safe reason
-codes; it is not the MMR **Recovery** tab. Org staff may read delivery status through the
+codes; it is not the connection's **Delivery recovery** section. Org staff may read delivery status through the
 survey API; the recovery UI and **Retry after connection repair** mutation require an
 org admin. No recipient names, individual completion lists, raw remote bodies or
 precise attempt timestamps are exposed.

@@ -54,16 +54,8 @@ test.describe('League Steam Matches (e2e)', () => {
     const leaguePage = new LeaguePage(page);
     await leaguePage.goto(testLeagueId, 'matches');
 
-    // If matches exist, verify they display properly
-    const matchCardCount = await leaguePage.getMatchCardCount();
-
-    if (matchCardCount > 0) {
-      await expect(leaguePage.matchCards.first()).toBeVisible();
-    } else {
-      console.log(
-        'No match cards found - this is expected if no matches exist',
-      );
-    }
+    await expect(leaguePage.matchCards.first()).toBeVisible();
+    await expect(leaguePage.matchesEmptyState).toBeHidden();
   });
 
   test('should filter matches by Steam linked status', async ({ page }) => {

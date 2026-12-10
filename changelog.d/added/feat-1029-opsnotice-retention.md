@@ -1,0 +1,1 @@
+- A nightly job now deletes operations notices older than the 365-day retention period: closed notices and log notices. Open urgent and task notices are kept (#1029).

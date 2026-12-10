@@ -184,7 +184,7 @@ class HeroDraftConsumer(BaseDraftConsumer):
                 )
         except ChatError as e:
             return viewer, e
-        return viewer, result
+        return result.viewer, result
 
     @consumer_db
     def _chat_history_messages(self, viewer: ChatViewer) -> list[dict[str, Any]]:

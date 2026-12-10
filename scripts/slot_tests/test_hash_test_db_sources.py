@@ -145,6 +145,30 @@ def test_hashes_the_event_model_package() -> None:
     } <= listed
 
 
+def test_hashes_draft_configuration_sources() -> None:
+    listed = set(_list(ROOT))
+    expected = {
+        str(p.relative_to(ROOT))
+        for pattern in (
+            "draft/catalogs/*.py",
+            "draft/catalogs/data/*.json",
+            "draft/services/configuration/*.py",
+        )
+        for p in BACKEND.glob(pattern)
+    }
+    assert (
+        {
+            "backend/draft/catalogs/fixture_profiles.py",
+            "backend/draft/catalogs/registry.py",
+            "backend/draft/catalogs/data/dota-v1.json",
+            "backend/draft/services/configuration/persistence.py",
+            "backend/draft/services/configuration/registry.py",
+        }
+        <= expected
+        <= listed
+    )
+
+
 def _workflow_paths() -> list[str]:
     text = (ROOT / ".github" / "workflows" / "build-test-db.yml").read_text()
     block = text.split("paths:", 1)[1].split("workflow_dispatch:", 1)[0]

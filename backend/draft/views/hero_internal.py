@@ -1,6 +1,9 @@
 """Internal hero draft endpoints for celery workers (InternalServiceAuth)."""
 
+from collections import Counter
+
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import (
     api_view,
@@ -12,10 +15,15 @@ from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
 from app.cache_utils import invalidate_after_commit
+from draft.catalogs.validation import ConfigurationError
+from draft.models import HeroDraft
+from draft.services.configuration.resolution import configuration_for_new_game
 from draft.services.hero import new_herodraft_for_game
+from telemetry.logging import get_logger
 from tournament.broadcast import bracket_changed_on_commit
 from tournament.models import Game
 
+log = get_logger(__name__)
 _auth = [InternalServiceAuth]
 _perm = [IsInternalService]
 
@@ -24,11 +32,7 @@ _perm = [IsInternalService]
 @authentication_classes(_auth)
 @permission_classes(_perm)
 def list_auto_herodraft_games(request: Request) -> Response:
-    """Games the auto-create sweep should draft, across every tournament.
-
-    The tournament has auto_create_hero_drafts on and is in_progress; both
-    teams are assigned, both have a captain, and the game has no hero draft yet.
-    """
+    """Return ready games whose owner configuration permits new drafts."""
     games = (
         Game.objects.nocache()
         .filter(
@@ -41,48 +45,49 @@ def list_auto_herodraft_games(request: Request) -> Response:
         .select_related("tournament", "radiant_team", "dire_team")
         .order_by("pk")
     )
-    return Response(
-        [
+    eligible: list[dict[str, object]] = []
+    skipped: Counter[tuple[int, str]] = Counter()
+    for game in games:
+        try:
+            configuration_for_new_game(game)
+        except ConfigurationError as exc:
+            skipped[(game.tournament_id, exc.code)] += 1
+            continue
+        eligible.append(
             {
-                "id": g.pk,
-                "tournament_id": g.tournament_id,
-                "discord_send_herodraft_link": g.tournament.discord_send_herodraft_link,
-                "radiant_team_id": g.radiant_team_id,
-                "radiant_team_name": g.radiant_team.name,
-                "dire_team_id": g.dire_team_id,
-                "dire_team_name": g.dire_team.name,
-                "round": g.round,
+                "id": game.pk,
+                "tournament_id": game.tournament_id,
+                "discord_send_herodraft_link": game.tournament.discord_send_herodraft_link,
+                "radiant_team_id": game.radiant_team_id,
+                "radiant_team_name": game.radiant_team.name,
+                "dire_team_id": game.dire_team_id,
+                "dire_team_name": game.dire_team.name,
+                "round": game.round,
                 "has_captains": True,
             }
-            for g in games
-        ]
-    )
+        )
+    for (tournament_id, reason), count in skipped.items():
+        log.warning(
+            "herodraft_sweep_skipped",
+            system="herodraft",
+            subsystem="configuration",
+            tournament_id=tournament_id,
+            reason=reason,
+            skipped_games=count,
+        )
+    return Response(eligible)
 
 
 @api_view(["POST"])
 @authentication_classes(_auth)
 @permission_classes(_perm)
 def create_herodraft_for_game(request: Request, game_id: int) -> Response:
-    """Atomically create a HeroDraft for a game (select_for_update guard).
-
-    Returns existing herodraft if one already exists (idempotent).
-    Returns 400 if teams missing captains.
-    """
+    """Create once under the shared Game lock; existing snapshots stay unchanged."""
     with transaction.atomic():
-        game = (
-            Game.objects.select_for_update()
-            .select_related("radiant_team", "dire_team")
-            .get(pk=game_id)
-        )
-
-        if hasattr(game, "herodraft"):
-            return Response({"id": game.herodraft.pk, "created": False})
-
-        if not game.radiant_team.captain or not game.dire_team.captain:
-            return Response(
-                {"error": "Both teams must have captains"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        game = get_object_or_404(Game.objects.nocache().select_for_update(), pk=game_id)
+        existing = HeroDraft.objects.nocache().filter(game_id=game.pk).first()
+        if existing is not None:
+            return Response({"id": existing.pk, "created": False})
 
         herodraft = new_herodraft_for_game(game)
         invalidate_after_commit(game)

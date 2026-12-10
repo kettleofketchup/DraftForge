@@ -13,6 +13,7 @@ import {
   NO_SUGGESTIONS,
   type HeroSuggestions,
 } from './chat/suggestions';
+import { useDraftDispatchToken } from './configuration/tokenContext';
 import { isOverlaidByOtherLayer } from './keyboardLayers';
 import { useHeroDraftPresentation, type DraftHero } from './presentation';
 import { SuggesterStack } from './SuggesterStack';
@@ -129,6 +130,7 @@ export function HeroGrid({
   canSuggest = false,
 }: HeroGridProps) {
   const { catalog } = useHeroDraftPresentation();
+  const token = useDraftDispatchToken();
   const heroList = catalog.heroes;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -329,8 +331,12 @@ export function HeroGrid({
 
       <HeroSuggestMenu
         enabled={canSuggest}
-        onSuggest={suggestHero}
-        onUnsuggest={unsuggestHero}
+        onSuggest={(kind, id) => {
+          if (token) suggestHero(kind, id, token);
+        }}
+        onUnsuggest={(kind, id) => {
+          if (token) unsuggestHero(kind, id, token);
+        }}
         ownSuggestions={ownSuggestions}
       >
         {heroListEl}

@@ -10,7 +10,10 @@ import { GAME_SHORT_LABEL, toGameType } from '~/components/game/constants';
 import { PlayerLeagueSummary } from '~/components/player/PlayerLeagueSummary';
 import { PlayerModal } from '~/components/player/PlayerModal';
 import { TeamModal } from '~/components/team/TeamModal';
-import { TeamPopoverContent } from '~/components/team/TeamPopoverContent';
+import {
+  PinnedTeamPopoverContent,
+  TeamPopoverContent,
+} from '~/components/team/TeamPopoverContent';
 import { RolePositions } from '~/components/user/positions';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
@@ -90,7 +93,8 @@ export const SharedPopoverRenderer: React.FC = () => {
 
   const currentOrg = useOrgStore((s) => s.currentOrg);
   const currentLeague = useLeagueStore((s) => s.currentLeague);
-  const snapshotTeam = teamModalState.team;
+  const modalTarget = teamModalState.team;
+  const snapshotTeam = modalTarget?.mode === 'live' ? modalTarget.team : null;
   const liveTeam = useUserStore((s) =>
     snapshotTeam?.pk != null
       ? s.tournament?.teams?.find((t) => t.pk === snapshotTeam.pk)
@@ -164,7 +168,7 @@ export const SharedPopoverRenderer: React.FC = () => {
         statsLeagueId: state.context?.statsLeagueId,
       });
     } else if (state.type === 'team' && state.team) {
-      openTeamModal(state.team);
+      openTeamModal(state.team.mode === 'live' ? state.team.team : state.team);
     }
   }, [
     state,
@@ -185,12 +189,22 @@ export const SharedPopoverRenderer: React.FC = () => {
           organizationId={playerModalState.context?.organizationId}
         />
       )}
-      {teamModalTeam && (
+      {modalTarget?.mode === 'pinned' ? (
         <TeamModal
-          team={teamModalTeam}
+          key={modalTarget.stateId}
+          reference={modalTarget}
           open={teamModalState.open}
           onOpenChange={setTeamModalOpen}
+          onViewCurrent={openTeamModal}
         />
+      ) : (
+        teamModalTeam && (
+          <TeamModal
+            team={teamModalTeam}
+            open={teamModalState.open}
+            onOpenChange={setTeamModalOpen}
+          />
+        )
       )}
     </>
   );
@@ -217,13 +231,16 @@ export const SharedPopoverRenderer: React.FC = () => {
           statsLeagueId={state.context?.statsLeagueId}
         />
       )}
-      {state.type === 'team' && state.team && (
+      {state.type === 'team' && state.team?.mode === 'live' && (
         <TeamPopoverContent
-          team={state.team}
+          team={state.team.team}
           onPlayerHover={showPlayerPopover}
           onPlayerLeave={scheduleHidePopover}
           onPlayerClick={openPlayerModal}
         />
+      )}
+      {state.type === 'team' && state.team?.mode === 'pinned' && (
+        <PinnedTeamPopoverContent reference={state.team} />
       )}
     </div>
   );

@@ -80,8 +80,8 @@ unsigned callback permission parameters are not evidence. See
 ### Internal management permission profiles
 
 These profiles support permission and hierarchy detection. They are not accepted by
-organization previews or event endpoints; no public management-checks endpoint is
-available yet.
+organization previews or event endpoints; use the dedicated server-management
+`checks/` endpoint for saved or draft settings.
 
 | Profile | Requirements |
 |---|---|
@@ -165,3 +165,69 @@ Organization previews require organization staff access. Saved event checks and 
 | POST | `/api/events/{id}/permission-checks/` | Draft checks for an existing event; only server-held references establish ownership. |
 
 POST requests contain `checks` and optional `refresh`; each check has a unique key, action, optional channel ID and role IDs, and optional RSVP flag. Clients cannot assert a guild, message ownership or scheduled-event ownership. Diagnostic errors never prevent a configuration save.
+
+
+## Backend roster synchronization lifecycle
+
+Server management has backend persistence, a role-sync worker and a settings API
+([endpoints](../../api/endpoints.md#discord-server-management-settings)). Configuration
+is disabled by default. There is no settings UI yet; the registered Django admin pages
+are read-only. Organization roster owners and admins use the API to:
+
+- create dedicated roles or adopt existing ones, and rename them;
+- create or adopt up to five categories and include excluded child channels;
+- choose the permissions each role gets in managed categories;
+- preview checks for a draft before saving, then enable, disable, sync now or reset.
+
+Organization staff can read the config and run checks. Adopting a role or category
+needs the caller's linked Discord account to hold that authority in the live server,
+so DraftForge never grants more than the person handing it over could. Adopted
+categories record only the permission bits the caller held; widening permissions
+later extends that mask only for categories where the caller has the authority.
+Adoption reads the server live rather than from the shared permission snapshot cache,
+and only trusts a Discord account proven by Discord login. Private child channels created
+in or moved into a managed category later are not managed until someone with authority
+over that channel includes it; public children inherit the category settings.
+Cancelling this org's own pending revocation of a role, by adopting it again, takes
+the org's sync lease, so it cannot race a running revocation.
+
+Installing the management tier records a verified guild and actor but never enables
+sync by itself. The optional dedicated bot OAuth secret and matching-application
+credential checks described in the API guide still apply.
+
+When enabled, the worker reconciles roster role assignments and selected category
+permission overwrites. It respects bot hierarchy, configured permission masks and
+excluded channels. It never grants server-wide Administrator permissions. A created
+role's unexpected server-wide bits are cleared before adding holders; an adopted
+role with such bits is blocked instead of changed. Read failures do not become
+empty desired rosters.
+
+Admin/staff membership changes, ownership changes, account relinks, deactivation,
+deletion and account merges request reconciliation after the database transaction
+commits. While enabled or revoking, admin-team writes require an organization
+roster admin or owner; site-admin status alone cannot add privileged roster members.
+Organization responses include `discord_management_state` for consumers.
+
+A role can be bound to only one management slot across all organizations. The
+database rejects reuse in the same slot or both slots of one org; validation rejects
+cross-slot reuse, and sync plans refuse any conflicting configuration written outside
+model validation. If removing an unwanted holder from a role fails, or a fresh member
+read shows an unwanted holder on an adopted role, that role gets no new members or
+permission-expanding overwrites in that run. Other roles continue.
+
+Changing or clearing the configured server invalidates management verification and
+disables it. A successful base-tier install can switch servers, but management-tier
+upgrades remain locked to the configured server. Only a current roster admin/owner
+can verify management, including when reauthorizing through the base tier.
+
+Server switches, resets, organization deletion and install-time guild switches
+dispatch their revocation tasks after commit; the beat sweep remains the recovery
+path. Switch/reset and organization deletion preserve detached revocation records so old
+roles can be cleaned up even after the organization disappears. Revocation removes
+holders and overwrites, deletes only roles created by the application, and records
+blocked or incomplete work for retry. A zero-holder count alone does not hide an
+overwrite-removal failure. Managed-channel records are reserved for later channel
+capabilities; this slice adds no channel creation, occupancy, movement or cleanup
+endpoints or schedules.
+
+See the [internal sync API](../../api/endpoints.md#internal-discord-role-sync).

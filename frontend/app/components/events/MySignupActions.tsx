@@ -71,7 +71,7 @@ export function MySignupActions({
         onClick={onTransfer}
         data-testid="event-transfer-spot-btn"
       >
-        <ArrowLeftRight className="h-4 w-4 mr-1.5" />
+        <ArrowLeftRight className="mr-1.5" aria-hidden />
         Give my place
       </SecondaryButton>
     );
