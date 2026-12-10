@@ -75,6 +75,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "tournament/signals.py": "I",
     "tournament/views/csv_import.py": "I",
     "user/discord_accounts.py": "H",  # Identity merge preserves history.
+    "user/member_search.py": "A",
     "user/serializers.py": "H",  # Cache invalidation covers every membership.
     "user/views_account.py": "H",  # Admin view of a target's memberships.
     "user/views_search.py": "A",

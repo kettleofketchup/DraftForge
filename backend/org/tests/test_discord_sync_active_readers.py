@@ -119,6 +119,16 @@ class ActiveReaderTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.data[0]["membership"])
 
+    def test_org_members_search_scope_excludes_departed(self) -> None:
+        params = {"q": "readers_", "org_id": self.org.pk, "scope": "org_members"}
+        before = self.client.get("/api/users/search/", params)
+        self.assertEqual(before.status_code, 200)
+        self.assertIn(self.user.pk, {row["pk"] for row in before.data})
+        self.depart()
+        after = self.client.get("/api/users/search/", params)
+        self.assertEqual(after.status_code, 200)
+        self.assertEqual({row["pk"] for row in after.data}, {self.other.pk})
+
     def test_current_user_snapshot_excludes_departed_org(self) -> None:
         self.depart()
         self.assertNotIn(self.org.pk, viewer_member_organization_ids(self.user))

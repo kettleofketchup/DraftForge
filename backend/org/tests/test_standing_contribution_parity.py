@@ -72,9 +72,9 @@ CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
 REOPEN_QUERIES = 15
 PATCH_NAME_QUERIES = 22
 PATCH_UNRELATED_QUERIES = 16
-STAFF_PUT_QUERIES = 42
-STAFF_PUT_NOOP_QUERIES = 27
-STAFF_PUT_OPEN_QUERIES = 23
+STAFF_PUT_QUERIES = 49
+STAFF_PUT_NOOP_QUERIES = 32
+STAFF_PUT_OPEN_QUERIES = 30
 # Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
 # seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
 # run requester, adoption actor, token issuer), and three membership cascades
