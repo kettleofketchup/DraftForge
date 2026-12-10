@@ -47,6 +47,7 @@ from events.eligibility.steam import (
     precheck_friend_id,
     recheck_stored_friend_id,
     record_friend_id_lookup,
+    refuse_verified_friend_id_change,
     unconfirmed_notice,
     validate_friend_id,
 )
@@ -110,6 +111,7 @@ __all__ = [
     "recheck_signup",
     "recheck_stored_friend_id",
     "record_friend_id_lookup",
+    "refuse_verified_friend_id_change",
     "refresh_members_eligibility",
     "refresh_org_eligibility",
     "refresh_unmet_requirements",

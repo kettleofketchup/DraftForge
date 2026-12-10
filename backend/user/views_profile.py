@@ -7,9 +7,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-# Create your views here.
-from events.eligibility import precheck_friend_id, validate_friend_id
-from steam.services.account_lookup import steam_account_exists
+from events.eligibility import (
+    friend_id_error_status,
+    precheck_friend_id,
+    recheck_stored_friend_id,
+    refuse_verified_friend_id_change,
+    validate_friend_id,
+)
+from steam.services.account_lookup import (
+    steam_account_exists,
+    steam_account_unreachable,
+)
 from telemetry.logging import get_logger
 from user.models import PositionsModel
 from user.serializers import (
@@ -27,12 +35,10 @@ DUPLICATE_FRIEND_ID_BODY: dict[str, str] = {
 def _friend_id_error(exc: ValidationError) -> Response:
     if exc.code == "duplicate_friend_id":
         return Response(DUPLICATE_FRIEND_ID_BODY, status=status.HTTP_409_CONFLICT)
-    http_status = (
-        status.HTTP_429_TOO_MANY_REQUESTS
-        if exc.code == "steam_lookup_rate_limited"
-        else status.HTTP_400_BAD_REQUEST
+    return Response(
+        {"error": exc.messages[0], "code": exc.code},
+        status=friend_id_error_status(exc.code),
     )
-    return Response({"error": exc.messages[0], "code": exc.code}, status=http_status)
 
 
 class ProfileUpdateSerializer(serializers.Serializer):
@@ -65,6 +71,15 @@ def profile_update(request: Request) -> Response:
         subsystem="functions",
         user_id=user.pk,
     )
+    if steam_account_id is not None:
+        try:
+            refuse_verified_friend_id_change(user, steam_account_id, actor=user)
+            if steam_account_id != user.steam_account_id:
+                precheck_friend_id(str(steam_account_id), user, allow_change=True)
+            elif user.steam_account_not_found:
+                recheck_stored_friend_id(user, explicit=True)
+        except ValidationError as exc:
+            return _friend_id_error(exc)
 
     # DotaUserProfile.positions is SET_NULL, so the shim getter can be None.
     # Create on demand to match the prior null=False behavior.
@@ -82,11 +97,6 @@ def profile_update(request: Request) -> Response:
         for field, value in positions.items():
             setattr(posObj, field, value)
         user.positions = posObj
-    if steam_account_id is not None:
-        try:
-            precheck_friend_id(str(steam_account_id), user, allow_change=True)
-        except ValidationError as exc:
-            return _friend_id_error(exc)
     if nickname is not None:
         user.nickname = nickname
     log.debug(
@@ -108,6 +118,8 @@ def profile_update(request: Request) -> Response:
                     user.steam_account_id = new_id
                     if steam_account_exists(new_id, cache_only=True) is True:
                         user.steam_account_exists_checked_at = timezone.now()
+                    elif steam_account_unreachable(new_id):
+                        user.steam_account_lookup_failed_at = timezone.now()
             posObj.save()
             user.save()
     except ValidationError as exc:

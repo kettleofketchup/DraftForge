@@ -379,6 +379,14 @@ def check_signup_friend_id(
     return recheck_stored_friend_id(user, explicit=False, network=network)
 
 
+def refuse_verified_friend_id_change(
+    user: CustomUser, new_id: int | None, *, actor: CustomUser | None
+) -> None:
+    """Raise steam_account_verified_elsewhere when ``actor`` may not change a verified ID."""
+    if new_id != user.steam_account_id and not _may_replace_verified_id(user, actor):
+        raise _verified_elsewhere_error(user)
+
+
 def admin_precheck_steam_account_id(
     user: CustomUser, new_id: int | None, *, actor: CustomUser | None
 ) -> None:
@@ -390,8 +398,7 @@ def admin_precheck_steam_account_id(
     """
     if new_id == user.steam_account_id:
         return
-    if not _may_replace_verified_id(user, actor):
-        raise _verified_elsewhere_error(user)
+    refuse_verified_friend_id_change(user, new_id, actor=actor)
     if new_id is None:
         return
     if can_verify_steam_account(actor, user) is not None:
