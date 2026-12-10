@@ -26,28 +26,25 @@ export default function TournamentTabs() {
     [pk, navigate],
   );
 
-  const tournament = useUserStore(useShallow((state) => state.tournament)); // Zustand setter
+  const tournament = useUserStore(useShallow((state) => state.tournament));
 
   const playerCount = useMemo(() => {
-    // Assuming you have a way to get the players array, e.g., from props or context
     if (!tournament || !tournament.users) {
-      return 0; // Return 0 if tournament or users is not defined
+      return 0;
     }
     return tournament.users.length;
   }, [tournament.users]);
 
   const teamCount = useMemo(() => {
-    // Assuming you have a way to get the players array, e.g., from props or context
     if (!tournament || !tournament.teams) {
-      return 0; // Return 0 if tournament or users is not defined
+      return 0;
     }
     return tournament.teams.length;
   }, [tournament.teams]);
 
   const gameCount = useMemo(() => {
-    // Assuming you have a way to get the players array, e.g., from props or context
     if (!tournament || !tournament.games) {
-      return 0; // Return 0 if tournament or users is not defined
+      return 0;
     }
     return tournament.games.length;
   }, [tournament.games]);

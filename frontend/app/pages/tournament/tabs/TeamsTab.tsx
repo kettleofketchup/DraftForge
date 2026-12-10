@@ -20,7 +20,6 @@ export const TeamsTab: React.FC = memo(() => {
   const canEdit = useCanEditCurrentTournament();
   const { openTeamModal } = useSharedPopoverActions();
 
-  // Memoize filtered teams to prevent recalculation on every render
   const filteredTeams = useMemo(() => {
     if (!tournament.teams) return [];
     if (query === '') return tournament.teams;
@@ -28,12 +27,10 @@ export const TeamsTab: React.FC = memo(() => {
     const q = query.toLowerCase();
     return tournament.teams
       .filter((team: TeamType) => {
-        // Check if any user in the team matches the query
         const userMatches = team.members?.some((user: UserType) =>
           userMatchesQuery(user, q),
         );
 
-        // Check if team name matches
         const teamNameMatch = team.name?.toLowerCase().includes(q);
 
         return userMatches || teamNameMatch;
