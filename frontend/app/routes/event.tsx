@@ -45,15 +45,17 @@ import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useQueryClient } from '@tanstack/react-query';
+import { SignupAdmissionError } from '~/components/api/eventsAPI';
 import { EventStateBadge } from '~/components/events';
-import { DiscordLogSection } from '~/components/events/DiscordLogSection';
 import { EditEventModal } from '~/components/events/EditEventModal';
 import { EventAdminActions } from '~/components/events/EventAdminActions';
+import { EventDiscordTab } from '~/components/events/EventDiscordTab';
 import { EventOpsNoticesSlot } from '~/components/events/EventOpsNoticesSlot';
 import { EventSignupModal } from '~/components/events/EventSignupModal';
 import { evaluateSignupGap } from '~/components/events/EventSignupModal/evaluateSignupGap';
 import { EventStaffSection } from '~/components/events/EventStaffCard';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
 import { SignupHistorySection } from '~/components/events/SignupHistorySection';
 import {
   historySubjectFor,
@@ -69,6 +71,7 @@ import {
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
+  EligibilityReason,
   EventSignupType,
   HistorySubject,
 } from '~/components/events/schemas';
@@ -163,6 +166,7 @@ export default function EventPage() {
   );
   // Permission check uses backend-derived flag (covers org staff AND league staff).
   const isAdmin = event?.user_can_manage ?? false;
+  const canManageChannels = event?.can_manage_discord_channels ?? false;
   const eventOrgAccess = useOrgFeatureAccess(eventOrg ?? undefined);
   const isEventOrgAdmin = useIsOrganizationAdmin(eventOrg);
   const isEventOrgStaff = useIsOrganizationStaff(eventOrg);
@@ -202,6 +206,11 @@ export default function EventPage() {
     enabled: orgMemberAccessSettled && !!canViewOrgMembers,
   });
   const signupMutation = useSignupMutation(id ?? 0);
+  const [signupFeedback, setSignupFeedback] = useState<{
+    eventId: number;
+    mode: 'refused' | 'pending';
+    reasons: EligibilityReason[];
+  } | null>(null);
   const actions = useEventActionMutation(id ?? 0);
   const signupActions = useSignupActionMutations(id ?? 0);
 
@@ -228,13 +237,27 @@ export default function EventPage() {
       const errorMsg =
         intent === 'rsvp' ? 'Failed to sign up' : 'Failed to mark tentative';
       if (gap === 'complete') {
+        const eventId = event.id;
         try {
           const created = await signupMutation.mutateAsync({
             intent,
             profile: {},
           });
-          toast.success(signupSuccessMessage(intent, created?.status));
+          const held = created?.eligibility_reasons ?? [];
+          if (created?.status === 'pending_approval' && held.length > 0) {
+            setSignupFeedback({ eventId, mode: 'pending', reasons: held });
+          } else {
+            toast.success(signupSuccessMessage(intent, created?.status));
+          }
         } catch (err) {
+          if (err instanceof SignupAdmissionError) {
+            setSignupFeedback({
+              eventId,
+              mode: 'refused',
+              reasons: err.reasons,
+            });
+            return;
+          }
           const refreshed = await profileQuery.refetch();
           const newGap = event
             ? evaluateSignupGap(event, refreshed.data, steamGate)
@@ -323,21 +346,28 @@ export default function EventPage() {
   // Mobile tab nav goes through usePageNav → centered navbar dropdown.
   const pageNavOptions = useMemo(
     () =>
-      eventTabOptions(isAdmin, {
-        active: activeSignups.length,
-        tentative: tentativeSignups.length,
-        waitlisted: waitlistedSignups.length,
-        removed: removedSignups.length,
-      }),
+      eventTabOptions(
+        isAdmin,
+        {
+          active: activeSignups.length,
+          tentative: tentativeSignups.length,
+          waitlisted: waitlistedSignups.length,
+          removed: removedSignups.length,
+        },
+        canManageChannels,
+      ),
     [
       isAdmin,
+      canManageChannels,
       activeSignups.length,
       tentativeSignups.length,
       waitlistedSignups.length,
       removedSignups.length,
     ],
   );
-  const shownTab = event ? resolveEventTab(activeTab, isAdmin) : activeTab;
+  const shownTab = event
+    ? resolveEventTab(activeTab, isAdmin, canManageChannels)
+    : activeTab;
   usePageNav(event ? pageNavOptions : null, shownTab, handleTabChange);
 
   const [historyFor, setHistoryFor] = useState<HistorySubject | null>(null);
@@ -625,7 +655,7 @@ export default function EventPage() {
                 Removed ({removedSignups.length})
               </TabsTrigger>
             )}
-            {isAdmin && (
+            {(isAdmin || canManageChannels) && (
               <TabsTrigger value="discord" data-testid="event-tab-discord">
                 Discord
               </TabsTrigger>
@@ -730,14 +760,13 @@ export default function EventPage() {
             />
           </TabsContent>
 
-          {isAdmin && (
+          {(isAdmin || canManageChannels) && (
             <TabsContent value="discord">
-              <DiscordLogSection
-                eventId={event.id}
+              <EventDiscordTab
+                event={event}
+                isAdmin={isAdmin}
                 guildId={eventOrg?.discord_server_id ?? null}
                 canCheckPermissions={isAdmin && Boolean(eventOrg)}
-                isAdmin={isAdmin}
-                eventTimezone={event.timezone}
               />
             </TabsContent>
           )}
@@ -840,6 +869,14 @@ export default function EventPage() {
         }}
       />
 
+      <SignupFeedbackDialog
+        open={signupFeedback !== null && signupFeedback.eventId === event?.id}
+        mode={signupFeedback?.mode ?? 'refused'}
+        reasons={signupFeedback?.reasons ?? []}
+        onOpenChange={(next) => {
+          if (!next) setSignupFeedback(null);
+        }}
+      />
       {event && (
         <EventSignupModal
           event={event}

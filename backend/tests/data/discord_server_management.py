@@ -9,6 +9,8 @@ from discordbot.server_management.constants import MANAGEABLE_OVERWRITE_MASK
 from tests.data.models import (
     TestLeague,
     TestOrganization,
+    TestTeam,
+    TestTournament,
     TestUser,
 )
 
@@ -47,6 +49,7 @@ DSM_MEMBER = _user(7402, "member")
 DSM_LEAGUE_STAFF = _user(7403, "league_staff")
 DSM_SITE_ADMIN = _user(7404, "site_admin", is_staff=True, is_superuser=True)
 DSM_OWNER = _user(7405, "owner")
+DSM_PLAYERS = tuple(_user(pk, f"player_{pk - 7409}") for pk in range(7410, 7420))
 DSM_USERS = (
     DSM_ADMIN,
     DSM_STAFF,
@@ -54,7 +57,26 @@ DSM_USERS = (
     DSM_LEAGUE_STAFF,
     DSM_SITE_ADMIN,
     DSM_OWNER,
+    *DSM_PLAYERS,
 )
+DSM_EVENT_PK: Final[int] = 980
+DSM_TOURNAMENT = TestTournament(
+    pk=280,
+    name="Server Management Tournament",
+    organization_pk=80,
+    league_name=DSM_LEAGUE.name,
+    state="in_progress",
+    teams=[
+        TestTeam(
+            name="DSM Team Alpha", captain=DSM_PLAYERS[0], members=list(DSM_PLAYERS[:5])
+        ),
+        TestTeam(
+            name="DSM Team Beta", captain=DSM_PLAYERS[5], members=list(DSM_PLAYERS[5:])
+        ),
+    ],
+)
+DSM_EVENT_NAME: Final[str] = "Server Management Team Event"
+DSM_EVENT_TEAM_NAMES: Final[tuple[str, str]] = ("DSM Event Alpha", "DSM Event Beta")
 DSM_SCENARIO_NAMES: Final[frozenset[str]] = frozenset(
     {
         "all_granted",
@@ -62,6 +84,7 @@ DSM_SCENARIO_NAMES: Final[frozenset[str]] = frozenset(
         "role_above_bot",
         "adoptable_role_with_permissions",
         "private_child",
+        "no_lobby",
     }
 )
 
@@ -166,6 +189,10 @@ def dsm_scenario(name: str) -> dict[str, Any]:
             "roles": roles,
             "channels": channels,
             "members": members,
+            "voice_states": {
+                u.discord_id: DSM_VOICE_IDS[i // 5]
+                for i, u in enumerate(DSM_PLAYERS[:-1])
+            },
             "next_id": 900000000000080000,
         }
     )

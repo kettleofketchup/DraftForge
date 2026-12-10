@@ -29,14 +29,16 @@ from django.core.cache import caches
 from django.db.backends.sqlite3.creation import DatabaseCreation
 from django.db.utils import ConnectionHandler
 from django.test import SimpleTestCase
-from django.test.runner import DiscoverRunner, RemoteTestResult
+from django.test.runner import DiscoverRunner, RemoteTestResult, RemoteTestRunner
 from django.test.utils import get_runner
 
+from app.tests import runner_cases
 from backend.test_runner import (
     HANG_DUMP_ENV,
     KEEPDB_TEST_DB_NAME,
     STALE_TEST_DB_SECONDS,
     BackendDiscoverRunner,
+    BackendParallelTestSuite,
     checkpoint_before_clone,
     init_worker,
     isolated_db_name,
@@ -300,6 +302,27 @@ class ParallelPicklingTests(SimpleTestCase):
         case = AsyncCase("test_it")
         sent = pickle.loads(ForkingPickler.dumps(case._asyncioTestContext))
         self.assertIsInstance(sent, contextvars.Context)
+
+    def _failed_subtest_events(self, runner_class: type[RemoteTestRunner]) -> list[Any]:
+        suite = unittest.TestSuite([runner_cases.MockHoldingSubtestCase("test_it")])
+        return runner_class().run(suite).events
+
+    def test_djangos_worker_cannot_send_a_failed_subtest_of_a_mock_holding_case(
+        self,
+    ) -> None:
+        events = self._failed_subtest_events(RemoteTestRunner)
+        with self.assertRaises(pickle.PicklingError):
+            pickle.dumps(events)
+
+    def test_worker_sends_a_failed_subtest_of_a_mock_holding_case(self) -> None:
+        events = pickle.loads(
+            pickle.dumps(
+                self._failed_subtest_events(BackendParallelTestSuite.runner_class)
+            )
+        )
+        (subtest_event,) = [e for e in events if e[0] == "addSubTest"]
+        self.assertIn("(kind='sync')", str(subtest_event[2]))
+        self.assertIn("test_it", str(subtest_event[2]))
 
 
 def _redis_names() -> dict[str, Any]:
