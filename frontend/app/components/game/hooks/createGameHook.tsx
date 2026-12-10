@@ -29,7 +29,7 @@ export const createGameHook = async ({ game }: hookParams) => {
 
   const data: GameType = {
     radiant_team_id: game.radiant_team?.pk,
-    dire_team_id: game.radiant_team?.pk,
+    dire_team_id: game.dire_team?.pk,
     ...game,
   };
 
