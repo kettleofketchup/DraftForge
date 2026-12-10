@@ -1,9 +1,13 @@
 import hashlib
+import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest import skipUnless
 
 from django.test import SimpleTestCase
 
@@ -23,6 +27,8 @@ NAMES = FIXTURES / "citadel_gc_hero_names_english.txt"
 STEAM_INF = FIXTURES / "steam.inf"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 MODULE = Path(import_deadlock.__file__).resolve()
+REPO_ROOT = MODULE.parents[3]
+JUST = shutil.which("just")
 
 
 def _build(
@@ -69,6 +75,37 @@ class ParserTests(SimpleTestCase):
         )
         self.assertEqual(heroes["hero_base"]["_not_pickable"], 2)
         self.assertNotIn("m_eHeroDevelopmentState", heroes["hero_bomber"])
+
+    def test_flags_resolve_through_base_chain(self) -> None:
+        heroes = parse_kv3_heroes(VDATA.read_text(encoding="utf-8"))
+        self.assertEqual(
+            heroes["hero_inherits"],
+            {
+                "m_HeroID": 90,
+                "m_eHeroDevelopmentState": "EHeroDevState_Release",
+                "m_bDisabled": False,
+                "m_bInDevelopment": True,
+            },
+        )
+
+    def test_hero_id_and_template_marker_are_not_inherited(self) -> None:
+        heroes = parse_kv3_heroes(
+            "{\n\thero_t = { _not_pickable = 2 m_HeroID = 7 m_bDisabled = true }\n"
+            '\thero_x = { _base = "hero_t" }\n}\n'
+        )
+        self.assertEqual(heroes["hero_x"], {"m_bDisabled": True})
+
+    def test_bad_base_references_fail_loudly(self) -> None:
+        bad = [
+            '{\n\thero_x = { m_HeroID = 1 _base = "hero_missing" }\n}\n',
+            '{\n\thero_x = { m_HeroID = 1 _base = "generic_data_type" }\n'
+            '\tgeneric_data_type = "CitadelHeroData_t"\n}\n',
+            '{\n\thero_x = { _base = "hero_y" }\n\thero_y = { _base = "hero_x" }\n}\n',
+            "{\n\thero_x = { m_HeroID = 1 _base = 5 }\n}\n",
+        ]
+        for text in bad:
+            with self.subTest(text=text), self.assertRaises(ImportFormatError):
+                parse_kv3_heroes(text)
 
     def test_unknown_top_level_syntax_fails_loudly(self) -> None:
         bad = [
@@ -135,8 +172,13 @@ class BuildCatalogTests(SimpleTestCase):
                 {"id": 56, "class_name": "hero_bomber", "reason": "disabled"},
                 {"id": 61, "class_name": "hero_shelved", "reason": "not_released"},
                 {"id": 86, "class_name": "hero_prototype", "reason": "in_development"},
+                {"id": 90, "class_name": "hero_inherits", "reason": "in_development"},
             ],
         )
+
+    def test_templates_are_recorded(self) -> None:
+        _, manifest = _build()
+        self.assertEqual(manifest["templates"], ["hero_base", "hero_wip_base"])
 
     def test_include_in_development_override(self) -> None:
         catalog, manifest = _build({"include_in_development": (86,)})
@@ -148,6 +190,18 @@ class BuildCatalogTests(SimpleTestCase):
         for hero_id in (1, 56, 999):
             with self.subTest(hero_id=hero_id), self.assertRaises(ImportFormatError):
                 _build({"include_in_development": (hero_id,)})
+
+    def test_editorial_lists_are_type_checked(self) -> None:
+        for editorial in (
+            {"include_in_development": ["86"]},
+            {"include_in_development": [True]},
+            {"include_in_development": 86},
+            {"notes": "Spot-checked."},
+            {"notes": [1]},
+        ):
+            with self.subTest(editorial=editorial):
+                with self.assertRaisesRegex(ImportFormatError, "must be a list"):
+                    _build(editorial)
 
     def test_editorial_fields_carry_over(self) -> None:
         catalog, _ = _build(
@@ -268,6 +322,57 @@ class CliTests(SimpleTestCase):
             self.assertEqual(manifest["notes"], ["Spot-checked."])
             self.assertEqual(manifest["verification"], {"result": "match"})
             self.assertEqual(main([*_cli_args(out), "--check"]), 0)
+
+    def test_unreadable_inputs_fail_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            args = _cli_args(out)
+            args[args.index("--vdata") + 1] = str(out / "missing.vdata")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                self.assertEqual(main(args), 1)
+            self.assertIn("import failed:", stderr.getvalue())
+            self.assertIn("missing.vdata", stderr.getvalue())
+
+            (out / "deadlock-v1.json").write_text("{not json", encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                self.assertEqual(main(_cli_args(out)), 1)
+            self.assertIn("import failed:", stderr.getvalue())
+
+    @skipUnless(JUST and (REPO_ROOT / "justfile").is_file(), "needs just on the host")
+    def test_just_recipe_resolves_paths_from_invocation_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = Path(tmp)
+            for source in (VDATA, NAMES, STEAM_INF):
+                (cwd / source.name).write_bytes(source.read_bytes())
+            result = subprocess.run(
+                [
+                    str(JUST),
+                    "--justfile",
+                    str(REPO_ROOT / "justfile"),
+                    "py::import-deadlock-catalog",
+                    "--vdata",
+                    VDATA.name,
+                    "--names",
+                    NAMES.name,
+                    "--steam-inf",
+                    STEAM_INF.name,
+                    "--commit",
+                    COMMIT,
+                    "--retrieved-at",
+                    "2026-12-10",
+                    "--out-dir",
+                    "out",
+                ],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((cwd / "out" / "deadlock-v1.json").is_file())
+            self.assertFalse((REPO_ROOT / "just" / "out").exists())
 
     def test_cli_runs_isolated_from_any_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

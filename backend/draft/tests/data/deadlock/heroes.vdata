@@ -74,6 +74,21 @@
 		m_HeroID = 61
 		_base = "hero_base"
 	}
+	hero_wip_base =
+	{
+		_not_pickable = 2
+		_class = "CitadelHeroData_t"
+		_base = "hero_base"
+		m_bInDevelopment = true
+		m_HeroID = 0
+	}
+	hero_inherits =
+	{
+		_class = "CitadelHeroData_t"
+		m_HeroID = 90
+		_base = "hero_wip_base"
+		m_eHeroDevelopmentState = "EHeroDevState_Release"
+	}
 	hero_prototype =
 	{
 		_class = "CitadelHeroData_t"

@@ -10,6 +10,7 @@
 		"hero_bomber:n" "Bomber"
 		"hero_shelved:n" "Shelved"
 		"hero_prototype:n" "Prototype"
+		"hero_inherits:n" "Inherits"
 		// Hero names for rich presence
 		"Steam_RP_hero_alpha"			"Alpha Prime"
 	}

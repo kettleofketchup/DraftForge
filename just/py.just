@@ -117,6 +117,7 @@ gen-herodraft-archive *args:
 
 # Import the Deadlock catalog from pinned local game files; --check diffs instead of writing
 [group('py')]
+[no-cd]
 import-deadlock-catalog *args:
     {{quote(python)}} -I {{quote(backend / "draft/catalogs/import_deadlock.py")}} "$@"
 

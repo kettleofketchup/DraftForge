@@ -49,6 +49,7 @@ HERO_FIELDS: dict[str, type] = {
     "m_bInDevelopment": bool,
     "_not_pickable": int,
 }
+INHERITED_FIELDS = ("m_eHeroDevelopmentState", "m_bDisabled", "m_bInDevelopment")
 EDITORIAL_DEFAULTS: dict[str, object] = {
     "eligibility_policy": (
         "Released heroes (EHeroDevState_Release), excluding heroes flagged "
@@ -72,6 +73,7 @@ CHECKED_MANIFEST_FIELDS = (
     "normalized_digest",
     "importer_version",
     "excluded",
+    "templates",
     "include_in_development",
 )
 
@@ -196,24 +198,56 @@ class _KV3Parser:
         return root
 
 
+def _scalar(key: str, name: str, value: KV3Value, expected: type) -> Scalar:
+    if type(value) is not expected or not isinstance(value, str | int | bool):
+        raise ImportFormatError(f"{key}.{name} is not {expected.__name__}")
+    return value
+
+
+def _resolve_inherited(
+    key: str,
+    own: Mapping[str, dict[str, Scalar]],
+    bases: Mapping[str, str],
+) -> dict[str, Scalar]:
+    """Fill the state flags from the `_base` chain; m_HeroID is never inherited."""
+    fields = dict(own[key])
+    chain = [key]
+    current = key
+    while current in bases:
+        current = bases[current]
+        if current not in own:
+            raise ImportFormatError(
+                f"{chain[-1]}._base {current!r} is not a hero block"
+            )
+        if current in chain:
+            raise ImportFormatError(f"_base cycle: {' -> '.join([*chain, current])}")
+        chain.append(current)
+        for name in INHERITED_FIELDS:
+            if name not in fields and name in own[current]:
+                fields[name] = own[current][name]
+    return fields
+
+
 def parse_kv3_heroes(text: str) -> dict[str, dict[str, Scalar]]:
     root = _KV3Parser(text).document()
-    heroes: dict[str, dict[str, Scalar]] = {}
+    own: dict[str, dict[str, Scalar]] = {}
+    bases: dict[str, str] = {}
     for key, block in root.items():
         if key == "generic_data_type" and isinstance(block, str):
             continue
         if not key.startswith("hero_") or not isinstance(block, dict):
             raise ImportFormatError(f"unknown top-level entry {key!r}")
-        fields: dict[str, Scalar] = {}
-        for name, expected in HERO_FIELDS.items():
-            if name not in block:
-                continue
-            value = block[name]
-            if type(value) is not expected:
-                raise ImportFormatError(f"{key}.{name} is not {expected.__name__}")
-            fields[name] = value  # type: ignore[assignment]
-        heroes[key] = fields
-    return heroes
+        own[key] = {
+            name: _scalar(key, name, block[name], expected)
+            for name, expected in HERO_FIELDS.items()
+            if name in block
+        }
+        if "_base" in block:
+            base = block["_base"]
+            if not isinstance(base, str):
+                raise ImportFormatError(f"{key}._base is not str")
+            bases[key] = base
+    return {key: _resolve_inherited(key, own, bases) for key in own}
 
 
 _KV1_TOKEN = re.compile(
@@ -262,7 +296,7 @@ def parse_localization(text: str) -> dict[str, str]:
         not isinstance(v, str) for v in entries.values()
     ):
         raise ImportFormatError("localization has no flat lang.Tokens block")
-    return dict(entries)  # type: ignore[arg-type]
+    return {k: v for k, v in entries.items() if isinstance(v, str)}
 
 
 def parse_steam_inf(text: str) -> dict[str, str]:
@@ -305,6 +339,31 @@ def _excluded_reason(fields: Mapping[str, Scalar]) -> ExcludedReason | None:
     return None
 
 
+def _include_in_development(editorial: Mapping[str, object]) -> tuple[int, ...]:
+    value = editorial.get("include_in_development", ())
+    if not isinstance(value, list | tuple) or any(
+        type(item) is not int for item in value
+    ):
+        raise ImportFormatError("include_in_development must be a list of hero IDs")
+    return tuple(value)
+
+
+def _notes(editorial: Mapping[str, object]) -> list[str]:
+    value = editorial.get("notes", ())
+    if not isinstance(value, list | tuple) or any(
+        not isinstance(item, str) for item in value
+    ):
+        raise ImportFormatError("notes must be a list of strings")
+    return list(value)
+
+
+def _by_id(entry: Mapping[str, object]) -> int:
+    hero_id = entry["id"]
+    if not isinstance(hero_id, int):
+        raise ImportFormatError(f"non-integer hero id {hero_id!r}")
+    return hero_id
+
+
 def _decode(content: bytes, label: str) -> str:
     try:
         return content.decode("utf-8-sig")
@@ -331,14 +390,16 @@ def build_catalog(
     ]
     if missing:
         raise ImportFormatError(f"steam.inf is missing {', '.join(missing)}")
-    include = tuple(editorial.get("include_in_development", ()))  # type: ignore[call-overload]
+    include = _include_in_development(editorial)
 
     heroes: list[dict[str, object]] = []
     excluded: list[dict[str, object]] = []
+    templates: list[str] = []
     seen: set[int] = set()
     overridden: set[int] = set()
     for class_name, fields in hero_blocks.items():
         if "_not_pickable" in fields:
+            templates.append(class_name)
             continue
         hero_id = fields.get("m_HeroID")
         if type(hero_id) is not int:
@@ -364,8 +425,8 @@ def build_catalog(
             raise ImportFormatError(
                 f"include_in_development {hero_id} is not an in-development hero"
             )
-    heroes.sort(key=lambda h: h["id"])  # type: ignore[arg-type, return-value]
-    excluded.sort(key=lambda e: e["id"])  # type: ignore[arg-type, return-value]
+    heroes.sort(key=_by_id)
+    excluded.sort(key=_by_id)
 
     digest = canonical_digest(heroes)
     catalog: dict[str, object] = {
@@ -399,17 +460,29 @@ def build_catalog(
         "normalized_digest": digest,
         "importer_version": IMPORTER_VERSION,
         "excluded": excluded,
+        "templates": sorted(templates),
         "include_in_development": sorted(include),
-        "notes": list(editorial.get("notes", ())),  # type: ignore[call-overload]
+        "notes": _notes(editorial),
         "verification": editorial.get("verification"),
     }
     return catalog, manifest
 
 
+def _read(path: Path) -> bytes:
+    resolved = path.resolve()
+    try:
+        return resolved.read_bytes()
+    except OSError as exc:
+        raise ImportFormatError(f"{resolved}: {exc.strerror or exc}") from exc
+
+
 def _load(path: Path) -> dict[str, object] | None:
     if not path.is_file():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(_read(path).decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ImportFormatError(f"{path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ImportFormatError(f"{path} is not a JSON object")
     return data
@@ -484,13 +557,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_dir: Path = args.out_dir.resolve()
     catalog_path = out_dir / CATALOG_FILE
     manifest_path = out_dir / MANIFEST_FILE
-    committed_catalog = _load(catalog_path)
-    committed_manifest = _load(manifest_path)
     try:
+        committed_catalog = _load(catalog_path)
+        committed_manifest = _load(manifest_path)
         catalog, manifest = build_catalog(
-            vdata=args.vdata.resolve().read_bytes(),
-            names=args.names.resolve().read_bytes(),
-            steam_inf=args.steam_inf.resolve().read_bytes(),
+            vdata=_read(args.vdata),
+            names=_read(args.names),
+            steam_inf=_read(args.steam_inf),
             commit=args.commit,
             retrieved_at=args.retrieved_at,
             editorial=_editorial(committed_catalog, committed_manifest),
