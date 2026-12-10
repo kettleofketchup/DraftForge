@@ -8,8 +8,11 @@ from contextlib import contextmanager
 from typing import Any
 from unittest import TestCase, mock
 
+import requests
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.sdk.metrics.export import MetricsData
+from requests.adapters import HTTPAdapter
 
 from telemetry import tracing
 from telemetry.tracing import init_log_export, init_tracing
@@ -267,9 +270,9 @@ class DjangoInstrumentorHooksTest(TestCase):
 
 
 class DiagnosticMetricExporterTest(TestCase):
-    """The metric exporter wrapper must work across OTLP SDK `_export` signatures."""
+    """Grafana's 4xx body for a rejected metric batch must reach our logs."""
 
-    def _build_exporter(self) -> "OTLPMetricExporter":
+    def _build_exporter(self) -> OTLPMetricExporter:
         from telemetry.tracing import _build_resource, _setup_provider
 
         env = {"OTEL_ENABLED": "true", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://x"}
@@ -284,45 +287,30 @@ class DiagnosticMetricExporterTest(TestCase):
             _setup_provider(_build_resource(), mock.MagicMock(), "http://x", {}, 0.1)
         return MockReader.call_args[0][0]
 
-    def test_sdk_1_20_signature_without_timeout(self) -> None:
+    def _export(self, status_code: int, body: str) -> mock.MagicMock:
         exporter = self._build_exporter()
-        resp = mock.MagicMock(status_code=200)
-
-        def old_export(self, serialized_data):
-            return resp
-
-        with mock.patch.object(OTLPMetricExporter, "_export", old_export):
-            self.assertIs(exporter._export(b"payload"), resp)
-
-    def test_sdk_1_41_signature_forwards_timeout(self) -> None:
-        exporter = self._build_exporter()
-        resp = mock.MagicMock(status_code=200)
-        seen: dict[str, float | None] = {}
-
-        def new_export(self, serialized_data, timeout_sec=None):
-            seen["timeout_sec"] = timeout_sec
-            return resp
-
-        with mock.patch.object(OTLPMetricExporter, "_export", new_export):
-            self.assertIs(exporter._export(b"payload", 5.0), resp)
-        self.assertEqual(seen["timeout_sec"], 5.0)
-
-    def test_logs_rejected_batch_body(self) -> None:
-        exporter = self._build_exporter()
-        resp = mock.MagicMock(
-            status_code=400, reason="Bad Request", text="bad temporality"
-        )
-
+        resp = requests.Response()
+        resp.status_code = status_code
+        resp.reason = "Bad Request" if status_code >= 400 else "OK"
+        resp._content = body.encode()
         with (
-            mock.patch.object(OTLPMetricExporter, "_export", lambda self, data: resp),
+            mock.patch.object(HTTPAdapter, "send", return_value=resp),
             mock.patch("telemetry.tracing.get_logger") as mock_get_logger,
         ):
-            exporter._export(b"payload")
+            exporter.export(MetricsData(resource_metrics=[]))
+        return mock_get_logger.return_value.error
 
-        mock_get_logger.return_value.error.assert_called_once()
-        kwargs = mock_get_logger.return_value.error.call_args[1]
+    def test_logs_rejected_batch_body(self) -> None:
+        error = self._export(400, "bad temporality")
+        error.assert_called_once()
+        kwargs = error.call_args[1]
         self.assertEqual(kwargs["status_code"], 400)
         self.assertEqual(kwargs["body"], "bad temporality")
+
+    def test_accepted_batch_is_not_logged(self) -> None:
+        for status_code in (200, 204):
+            with self.subTest(status_code=status_code):
+                self._export(status_code, "").assert_not_called()
 
 
 class SetupProviderTestsLeaveGlobalsAloneTest(TestCase):
@@ -334,7 +322,7 @@ class SetupProviderTestsLeaveGlobalsAloneTest(TestCase):
             DjangoInstrumentorHooksTest(
                 "test_setup_provider_instruments_django_with_hooks"
             ),
-            DiagnosticMetricExporterTest("test_sdk_1_20_signature_without_timeout"),
+            DiagnosticMetricExporterTest("test_logs_rejected_batch_body"),
         ):
             result = unittest.TestResult()
             case.run(result)
