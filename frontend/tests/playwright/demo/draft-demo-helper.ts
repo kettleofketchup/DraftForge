@@ -8,7 +8,7 @@
 import { chromium, expect } from '@playwright/test';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { loginAdminFromPage, waitForHydration } from '../fixtures/auth';
+import { loginAdmin, waitForHydration } from '../fixtures/auth';
 import { API_URL, BASE_URL } from '../fixtures/base-url';
 import { isCsrfCookie, isSessionCookie } from '../fixtures/cookies';
 import {
@@ -111,15 +111,12 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   );
   console.log(`Demo: Reset response: ${resetResp.status()}`);
 
-  // Create page FIRST, then login from within page context
+  // Log in before the first navigation so the page's current_user fetch is authenticated
+  await loginAdmin(setupContext);
+  console.log('Setup: Logged in as admin (kettleofketchup)');
+
   const setupPage = await setupContext.newPage();
-
-  // Navigate to tournament first to establish origin
   await setupPage.goto(`${BASE_URL}/tournament/${tournament.pk}`);
-
-  // Login from within the page so browser handles cookies natively
-  await loginAdminFromPage(setupPage);
-  console.log('Setup: Logged in as admin (kettleofketchup) from page context');
   await waitForHydration(setupPage);
   await waitForDemoReady(setupPage, { timeout: 30000 });
 
@@ -388,12 +385,10 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
     (window as Window & { playwright?: boolean }).playwright = true;
   });
 
+  await loginAdmin(videoContext);
   const page = await videoContext.newPage();
   console.log('Video: Recording started');
 
-  // Navigate first to establish origin, then login from page
-  await page.goto(`${BASE_URL}/`);
-  await loginAdminFromPage(page);
   const videoCookies = await videoContext.cookies();
   const hasSession = videoCookies.some((c) => isSessionCookie(c.name));
   const hasCSRF = videoCookies.some((c) => isCsrfCookie(c.name));
