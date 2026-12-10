@@ -729,6 +729,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               state={event.state}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
@@ -745,6 +746,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               state={event.state}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}

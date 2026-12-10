@@ -100,5 +100,12 @@ test.describe('Member RSVP restrictions (@cicd)', () => {
         ),
       )
       .toEqual(['tentative']);
+
+    await loginAsUser(context, data.host_pk);
+    await page.goto(`/events/${data.event_pk}`);
+    await page.getByTestId('event-tab-tentative').click();
+    await expect(
+      page.getByRole('tabpanel').getByTestId('rsvp-restriction-badge'),
+    ).toBeVisible();
   });
 });
