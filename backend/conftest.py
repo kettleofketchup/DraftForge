@@ -10,9 +10,15 @@ from backend.test_runner import (
     DOTA_LOBBY_ENV_PREFIX,
     assign_isolated_db_names,
     default_dota_lobby_settings,
+    flush_run_cache_after_transaction_tests,
     remove_isolated_db_files,
     remove_stale_isolated_dbs,
 )
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Same TransactionTestCase teardown as BackendDiscoverRunner.setup_test_environment."""
+    flush_run_cache_after_transaction_tests()
 
 
 @pytest.fixture(scope="session")
