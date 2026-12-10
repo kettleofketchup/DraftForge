@@ -73,7 +73,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
 
   const browser = await chromium.launch(browserOptions);
 
-  // Create video output directory
   await fs.mkdir(VIDEO_OUTPUT_DIR, { recursive: true });
 
   // =========================================================================
@@ -89,7 +88,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
     (window as Window & { playwright?: boolean }).playwright = true;
   });
 
-  // Get tournament by key
   const response = await setupContext.request.get(
     `${API_URL}/tests/tournament-by-key/${tournamentKey}/`,
     { failOnStatusCode: false, timeout: 10000 },
@@ -120,7 +118,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   await waitForHydration(setupPage);
   await waitForDemoReady(setupPage, { timeout: 30000 });
 
-  // Click Teams tab
   const teamsTab = setupPage.locator('[data-testid="teamsTab"]');
   await teamsTab.click();
   await setupPage.waitForTimeout(500);
@@ -135,13 +132,11 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   await expect(dialog).toBeVisible();
   await setupPage.waitForTimeout(500);
 
-  // Get CSRF token from cookies
   const cookies = await setupContext.cookies();
   const csrfCookie = cookies.find((c) => isCsrfCookie(c.name));
   const csrfToken = csrfCookie?.value || '';
   console.log(`Setup: CSRF token available: ${!!csrfToken}`);
 
-  // Initialize the draft via API
   console.log('Setup: Initializing draft via API...');
   const initResponse = await setupContext.request.post(
     `${API_URL}/tournaments/init-draft`,
@@ -212,7 +207,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   const draftPk = updatedTournament.draft?.pk;
 
   if (draftPk) {
-    // Set draft style via API
     const styleResponse = await setupContext.request.patch(
       `${API_URL}/drafts/${draftPk}/`,
       {
@@ -433,7 +427,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   // Pause for title shot
   await page.waitForTimeout(1500);
 
-  // Click Teams tab
   await page.locator('[data-testid="teamsTab"]').click();
   await page.waitForTimeout(1500);
 
@@ -448,14 +441,13 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   await waitForDraftReady(page, { timeout: 15000 });
   await waitForLoadingComplete(page, { timeout: 5000 });
 
-  // THIS is the actual trim point - when draft modal is ready with Pick buttons
+  // Trim point: draft modal ready with Pick buttons
   const contentVisibleTime = Date.now();
   const trimStartSeconds = (contentVisibleTime - recordingStartTime) / 1000;
   console.log(
     `Video: Draft modal ready (trim first ${trimStartSeconds.toFixed(2)}s)`,
   );
 
-  // Save trim metadata
   await fs.mkdir(VIDEO_OUTPUT_DIR, { recursive: true });
   await fs.writeFile(
     DEMO_METADATA_FILE,
@@ -519,10 +511,9 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
     const avatar = firstPlayerRow.locator('img').first();
     if (await avatar.isVisible().catch(() => false)) {
       await avatar.hover();
-      await page.waitForTimeout(1000); // Show player popover
+      await page.waitForTimeout(1000);
     }
 
-    // Click the pick button
     const firstPickBtn = firstPlayerRow.locator('button:has-text("Pick")');
     await firstPickBtn.click();
     await page.waitForTimeout(300);
@@ -540,7 +531,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
 
     await page.waitForTimeout(1000);
 
-    // Fail fast on 403 errors
     if (networkError) {
       throw new Error(`Network error during pick: ${networkError}`);
     }
@@ -555,7 +545,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
       break;
     }
 
-    // Check if there are more picks available
     const remainingPicks = await dialogEl
       .locator(
         '[data-testid="available-player"]:visible button:has-text("Pick")',
