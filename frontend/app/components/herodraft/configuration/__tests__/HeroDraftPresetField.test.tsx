@@ -137,9 +137,17 @@ const DOTA_PRESET: SupportedPreset = {
     'dota-captains',
     22,
     [
-      provenance('dota-base', 'DraftForge Dota baseline', 'Any', 'Ordinary', [
-        'Compatibility baseline only.',
-      ]),
+      {
+        ...provenance(
+          'dota-base',
+          'DraftForge Dota baseline',
+          'Any',
+          'Ordinary',
+          ['Compatibility baseline only.'],
+        ),
+        rulebook_version: 'Repository baseline b5b843a98',
+        source_url: 'repository:backend/draft/rules/dota.py@b5b843a98',
+      },
     ],
     5,
   ),
@@ -343,6 +351,19 @@ describe('HeroDraftPresetField', () => {
     ).toHaveTextContent(`Default — ${presetOptionLabel(DOTA_PRESET)}`);
   });
 
+  it('describes the Dota default as a baseline without tournament wording', async () => {
+    mockedOptions.mockResolvedValue(DOTA_OPTIONS);
+    renderField({ gameType: 1, peoplePerTeam: 5 });
+    const card = await screen.findByTestId('hero-draft-preset-details');
+    expect(card).toHaveTextContent('DraftForge Dota baseline.');
+    expect(card).toHaveTextContent('Repository baseline b5b843a98');
+    expect(card).toHaveTextContent('Compatibility baseline only.');
+    expect(card).not.toHaveTextContent('Order used by');
+    expect(card).not.toHaveTextContent('Not Valve-official');
+    expect(card).not.toHaveTextContent('historical order');
+    expect(within(card).queryByRole('link')).toBeNull();
+  });
+
   it('renders the details card and coverage notices', async () => {
     mockedOptions.mockResolvedValue(DEADLOCK_OPTIONS);
     renderField({ initial: SELECTION_18, peoplePerTeam: 6 });
@@ -509,6 +530,18 @@ describe('HeroDraftPresetField', () => {
     expect(form.getValues('hero_draft_config')).toEqual(SELECTION_18);
     expect(form.getFieldState('hero_draft_config').isDirty).toBe(true);
     expect(onUserPick).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels the explicit default option as a pinned version', async () => {
+    mockedOptions.mockResolvedValue(DOTA_OPTIONS);
+    renderField({ gameType: 1, peoplePerTeam: 5 });
+    await screen.findByTestId('hero-draft-preset-select');
+    openSelect();
+    expect(
+      screen.getByRole('option', {
+        name: `${presetOptionLabel(DOTA_PRESET)} (pinned to v1)`,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('sets null when the Dota default is picked', async () => {

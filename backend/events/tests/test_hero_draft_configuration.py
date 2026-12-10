@@ -38,7 +38,8 @@ SELECTION = {
     "preset_key": "synthetic-deadlock-16",
     "preset_version": "1",
 }
-DOTA_SELECTION = {
+DOTA_SELECTION = get_registry().current_default.model_dump(mode="json")
+SUPERSEDED_DOTA_SELECTION = {
     "schema_version": 1,
     "preset_key": "dota-captains",
     "preset_version": "1",
@@ -627,9 +628,11 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
                     response.json(), {"hero_draft_config": [PRESET_REQUIRED]}
                 )
 
-    def _post_dota_event(self, **body: Any) -> dict[str, Any]:
+    def _post_dota_event(
+        self, default: dict[str, Any] = DOTA_SELECTION, **body: Any
+    ) -> dict[str, Any]:
         OrgEventDefaults.objects.create(
-            organization=self.org, game_type=1, hero_draft_config=DOTA_SELECTION
+            organization=self.org, game_type=1, hero_draft_config=default
         )
         client = APIClient()
         client.force_authenticate(self.admin)
@@ -652,6 +655,32 @@ class HeroDraftOwnerConfigurationTests(EventTestCase):
         self.assertEqual(data["hero_draft_config"], DOTA_SELECTION)
         self.assertEqual(
             Event.objects.get(pk=data["id"]).hero_draft_config, DOTA_SELECTION
+        )
+
+    def test_event_create_upgrades_superseded_org_default(self) -> None:
+        self.assertNotEqual(SUPERSEDED_DOTA_SELECTION, DOTA_SELECTION)
+        data = self._post_dota_event(default=SUPERSEDED_DOTA_SELECTION)
+        self.assertEqual(data["hero_draft_config"], DOTA_SELECTION)
+        self.assertEqual(data["hero_draft_config_status"]["state"], "current")
+
+    def test_event_create_rejects_explicit_superseded_selection(self) -> None:
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        response = client.post(
+            "/api/events/",
+            {
+                "organization": self.org.pk,
+                "name": "Explicit superseded",
+                "scheduled_at": (timezone.now() + timedelta(days=5)).isoformat(),
+                "game_type": 1,
+                "hero_draft_config": SUPERSEDED_DOTA_SELECTION,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.data["hero_draft_config"][0].code,
+            "hero_draft_preset_superseded",
         )
 
     def test_event_create_with_explicit_null_does_not_inherit(self) -> None:

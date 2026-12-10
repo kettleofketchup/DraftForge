@@ -50,7 +50,10 @@ import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
 } from './form/applyServerFieldErrors';
-import { presetDefaultFrom } from './form/heroDraftPresetDefaults';
+import {
+  currentDefaultSelection,
+  presetDefaultFrom,
+} from './form/heroDraftPresetDefaults';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createEventInputSchema,
@@ -179,6 +182,7 @@ export function CreateEventModal({
         // off and a random password.
         ...DOTA_LOBBY_CONFIG_DEFAULTS,
         ...eventFieldsToDraftSettingsFormInput(orgDefaults),
+        hero_draft_config: currentDefaultSelection(orgDefaults),
         ...readyCheckResetValues(
           Object.fromEntries(
             READY_CHECK_PREFILL_KEYS.map((key) => [key, orgDefaults[key]]),

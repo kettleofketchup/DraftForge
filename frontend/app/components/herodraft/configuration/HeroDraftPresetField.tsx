@@ -239,7 +239,9 @@ export function HeroDraftPresetField({
                   )}
                   {presets.map((p) => (
                     <SelectItem key={presetValue(p)} value={presetValue(p)}>
-                      {presetOptionLabel(p)}
+                      {p === defaultPreset
+                        ? `${presetOptionLabel(p)} (pinned to v${p.version})`
+                        : presetOptionLabel(p)}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -215,6 +215,21 @@ def owner_configuration_status(
     )
 
 
+def current_owner_selection(
+    *, game_type: object, selection: object | None, subject: RegistrySubject | None
+) -> object | None:
+    """Upgrade a stored selection whose preset has a reviewed successor."""
+    status = owner_configuration_status(
+        game_type=game_type, selection=selection, subject=subject
+    )
+    if status.state != "superseded" or status.resolved_preset_version is None:
+        return selection
+    return {
+        **validate_selection(selection).model_dump(mode="json"),
+        "preset_version": status.resolved_preset_version,
+    }
+
+
 def _owner_selection(tournament: "Tournament") -> object | None:
     options = tournament._meta.get_field("draft_options").related_model
     return (
