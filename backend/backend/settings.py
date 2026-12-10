@@ -447,6 +447,9 @@ CACHEOPS = {
     "discordbot.discordeventlog": {"ops": "all", "timeout": 60 * 60},
     "discordbot.discordeventdm": {"ops": "all", "timeout": 60 * 60},
     "discordbot.discordmessagelog": {"ops": "all", "timeout": 60 * 60},
+    # Member notification policy and preferences; MessageDelivery is not cached.
+    "notifications.orgnotificationpolicy": {"ops": "all", "timeout": 60 * 60},
+    "notifications.notificationpreference": {"ops": "all", "timeout": 60 * 60},
 }
 
 # DISABLE_CACHE turns off all cacheops Redis I/O (no connection attempts). We
