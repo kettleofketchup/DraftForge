@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from app.models import CustomUser
 from org.models import Organization
+from user.steam_accounts import mark_steam_account_verified
 
 BASE = CustomUser.STEAM_ID_64_BASE
 
@@ -162,3 +163,122 @@ class SteamVerificationModelTests(TestCase):
         self.assertFalse(self._reload().steam_account_verified)
         self._verify_in_db()
         self.assertTrue(self._reload().steam_account_verified)
+
+
+class SteamLookupOutcomeColumnTests(TestCase):
+    def setUp(self) -> None:
+        self.staff = CustomUser.objects.create(username="so-staff")
+        self.user = CustomUser.objects.create(username="so-user", steam_account_id=111)
+
+    def _reload(self) -> CustomUser:
+        return CustomUser.objects.get(pk=self.user.pk)
+
+    def _flag_in_db(self) -> None:
+        now = timezone.now()
+        CustomUser.objects.filter(pk=self.user.pk).update(
+            steam_account_not_found_at=now,
+            steam_account_lookup_failed_at=now,
+        )
+
+    def _assert_outcomes_cleared(self, u: CustomUser) -> None:
+        self.assertIsNone(u.steam_account_not_found_at)
+        self.assertIsNone(u.steam_account_lookup_failed_at)
+
+    def test_outcome_columns_cleared_when_id_changes(self) -> None:
+        self._flag_in_db()
+        u = self._reload()
+        u.steam_account_id = 222
+        u.save()
+        self._assert_outcomes_cleared(self._reload())
+
+    def test_outcome_columns_cleared_when_id_cleared(self) -> None:
+        self._flag_in_db()
+        u = self._reload()
+        u.steam_account_id = None
+        u.save()
+        self._assert_outcomes_cleared(self._reload())
+
+    def test_outcome_columns_kept_when_explicitly_touched_with_id_change(
+        self,
+    ) -> None:
+        u = self._reload()
+        u.steam_account_id = 222
+        u.steam_account_not_found_at = timezone.now()
+        u.save()
+        u = self._reload()
+        self.assertEqual(u.steam_account_id, 222)
+        self.assertIsNotNone(u.steam_account_not_found_at)
+
+    def test_outcome_columns_kept_on_noop_save(self) -> None:
+        self._flag_in_db()
+        u = self._reload()
+        u.discordNickname = "z"
+        u.save()
+        u = self._reload()
+        self.assertIsNotNone(u.steam_account_not_found_at)
+        self.assertIsNotNone(u.steam_account_lookup_failed_at)
+
+    def test_update_fields_widened_for_outcome_columns(self) -> None:
+        self._flag_in_db()
+        u = self._reload()
+        u.steam_account_id = 222
+        u.save(update_fields=["steam_account_id"])
+        u = self._reload()
+        self.assertEqual(u.steam_account_id, 222)
+        self._assert_outcomes_cleared(u)
+
+    def test_mark_verified_clears_outcomes_save_true(self) -> None:
+        self._flag_in_db()
+        u = self._reload()
+        self.assertTrue(mark_steam_account_verified(u, self.staff, org_id=None))
+        self._assert_outcomes_cleared(u)
+        u = self._reload()
+        self.assertTrue(u.steam_account_verified)
+        self._assert_outcomes_cleared(u)
+
+    def test_mark_verified_clears_outcomes_save_false(self) -> None:
+        self._flag_in_db()
+        u = self._reload()
+        self.assertTrue(
+            mark_steam_account_verified(u, self.staff, org_id=None, save=False)
+        )
+        u.save()
+        u = self._reload()
+        self.assertTrue(u.steam_account_verified)
+        self._assert_outcomes_cleared(u)
+
+    def test_not_found_false_when_verified(self) -> None:
+        u = CustomUser(
+            steam_account_not_found_at=timezone.now(),
+            steam_account_verified_at=timezone.now(),
+        )
+        self.assertFalse(u.steam_account_not_found)
+        u.steam_account_verified_at = None
+        self.assertTrue(u.steam_account_not_found)
+        u.steam_account_not_found_at = None
+        self.assertFalse(u.steam_account_not_found)
+
+    def test_unconfirmed_property(self) -> None:
+        now = timezone.now()
+        u = CustomUser()
+        self.assertFalse(u.steam_account_unconfirmed)
+        u.steam_account_lookup_failed_at = now
+        self.assertTrue(u.steam_account_unconfirmed)
+        u.steam_account_not_found_at = now
+        self.assertFalse(u.steam_account_unconfirmed)
+        u.steam_account_not_found_at = None
+        u.steam_account_exists_checked_at = now
+        self.assertFalse(u.steam_account_unconfirmed)
+        u.steam_account_exists_checked_at = None
+        u.steam_account_verified_at = now
+        self.assertFalse(u.steam_account_unconfirmed)
+
+    def test_confirmed_property(self) -> None:
+        now = timezone.now()
+        u = CustomUser()
+        self.assertFalse(u.steam_account_confirmed)
+        u.steam_account_exists_checked_at = now
+        self.assertTrue(u.steam_account_confirmed)
+        u.steam_account_exists_checked_at = None
+        u.steam_account_verified_at = now
+        self.assertTrue(u.steam_account_confirmed)
