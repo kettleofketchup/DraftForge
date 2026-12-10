@@ -11,9 +11,9 @@ import {
 } from './selection';
 
 export const ORG_MMR_SOURCE =
-  "Ratings are the league organization's MMR for this game, as recorded.";
+  "Ratings are the organization's MMR for this game, as recorded.";
 export const NO_ORG_MMR_SOURCE =
-  'This draft has no league organization, so no organization MMR was recorded (N/A).';
+  'No organization MMR was recorded for this draft (N/A).';
 
 function poolHeading(context: PinnedContext, recorded: boolean): string {
   const { kind, pick_number: pick } = context.checkpoint;

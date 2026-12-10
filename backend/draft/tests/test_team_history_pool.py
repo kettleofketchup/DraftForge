@@ -275,7 +275,7 @@ class PoolCaptureTests(HistoryFixtureMixin, TestCase):
             self.assertTrue(pool["players"])
             self.assertTrue(all(row["draft_mmr"] == 0 for row in pool["players"]))
 
-    def test_event_spawned_leagueless_pool_ignores_run_org(self) -> None:
+    def test_event_spawned_leagueless_pool_uses_event_org(self) -> None:
         fx = self.make()
         org = Organization.objects.create(name="pc event org")
         Event.objects.create(
@@ -292,9 +292,10 @@ class PoolCaptureTests(HistoryFixtureMixin, TestCase):
         run = DraftHistoryRun.objects.get(pk=initial.run_id)
         self.assertEqual(run.organization_id, org.pk)
         pool = initial.available_pool
-        self.assertIsNone(pool["rating_context"]["organization_id"])
+        self.assertEqual(pool["rating_context"]["organization_id"], org.pk)
+        self.assertIsNone(pool["rating_context"]["league_id"])
         self.assertTrue(pool["players"])
-        self.assertTrue(all(row["draft_mmr"] == 0 for row in pool["players"]))
+        self.assertTrue(all(row["draft_mmr"] == 2800 for row in pool["players"]))
 
     def test_event_spawned_leagueless_record_matches_shuffle_ordering(self) -> None:
         fx = self.make(style="shuffle", prefix="pcshuf")
@@ -308,24 +309,28 @@ class PoolCaptureTests(HistoryFixtureMixin, TestCase):
         )
         for rating, person in enumerate([*fx.captains, *fx.players], start=1):
             ensure_org_user(person, org, mmr=1000 + rating * 100)
-        with self.captureOnCommitCallbacks(execute=True):
-            fx.start()
+        fx.draft.build_rounds()
         self.pick(1)
         recorded = checkpoints(fx.draft)
         self.assertGreaterEqual(len(recorded), 2)
         for checkpoint in recorded:
             context = checkpoint.available_pool["rating_context"]
-            self.assertIsNone(context["organization_id"])
+            self.assertEqual(context["organization_id"], org.pk)
             self.assertIsNone(context["league_id"])
+            self.assertTrue(
+                all(
+                    row["draft_mmr"] > 0 for row in checkpoint.available_pool["players"]
+                )
+            )
             for team in fx.teams:
                 state = payload(checkpoint, team)
                 self.assertEqual(state["rating_context"], context)
         latest = recorded[-1]
         for team in fx.teams:
             live = Team.objects.nocache().get(pk=team.pk)
-            self.assertEqual(
-                payload(latest, team)["total_draft_mmr"], get_team_total_mmr(live)
-            )
+            total = payload(latest, team)["total_draft_mmr"]
+            self.assertGreater(total, 0)
+            self.assertEqual(total, get_team_total_mmr(live))
 
     def test_negative_rating_available_player_does_not_block_pick(self) -> None:
         fx = self.make(captain_mmrs=MMRS)

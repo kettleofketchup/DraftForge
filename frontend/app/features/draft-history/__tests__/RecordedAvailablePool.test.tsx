@@ -77,29 +77,29 @@ describe('RecordedAvailablePool', () => {
     expect(screen.queryByText('Picked')).toBeNull();
   });
 
-  it("names the league organization's MMR as the rating source", () => {
+  it("names the organization's MMR as the rating source", () => {
     show(pinnedContext());
     expect(
       screen.getByText(
-        "Ratings are the league organization's MMR for this game, as recorded.",
+        "Ratings are the organization's MMR for this game, as recorded.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/ranking/)).toBeNull();
-    expect(screen.queryByText(/no league organization/)).toBeNull();
+    expect(screen.queryByText(/N\/A/)).toBeNull();
   });
 
-  it('explains N/A ratings for a draft without a league organization', () => {
+  it('explains N/A ratings for a draft with no recorded organization', () => {
     show(pinnedContext(leagueless()));
     expect(
       screen.getByText(
-        'This draft has no league organization, so no organization MMR was recorded (N/A).',
+        'No organization MMR was recorded for this draft (N/A).',
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId('recorded-pool-row-21')).toHaveTextContent('N/A');
     expect(screen.queryByText(/ranking/)).toBeNull();
   });
 
-  it('explains N/A ratings for a league that has no organization', () => {
+  it('explains N/A ratings for a league recorded without an organization', () => {
     show(
       pinnedContext(
         checkpoint(2, {
@@ -117,7 +117,7 @@ describe('RecordedAvailablePool', () => {
     );
     expect(
       screen.getByText(
-        'This draft has no league organization, so no organization MMR was recorded (N/A).',
+        'No organization MMR was recorded for this draft (N/A).',
       ),
     ).toBeInTheDocument();
   });
