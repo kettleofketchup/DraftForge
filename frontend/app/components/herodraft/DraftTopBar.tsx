@@ -174,7 +174,10 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
   ) => (
     <PlayerPopover key={`player-${player.pk}`} player={captainToUser(player)}>
       <button
-        className="flex flex-col items-center hover:bg-white/10 rounded p-0.5 sm:p-1 min-w-[32px] sm:min-w-[48px]"
+        className={cn(
+          'flex flex-col items-center hover:bg-white/10 rounded p-0.5 sm:p-1 min-w-[32px]',
+          isCaptain ? 'sm:min-w-[48px]' : 'sm:min-w-[40px] xl:min-w-[48px]',
+        )}
         data-testid={`${testIdPrefix}-button`}
       >
         <UserAvatar
@@ -190,8 +193,10 @@ export function DraftTopBar({ draft, tick }: DraftTopBarProps) {
         />
         <span
           className={cn(
-            'text-[10px] sm:text-xs truncate max-w-[40px] sm:max-w-[56px] mt-0.5 sm:mt-1 hidden sm:block',
-            isCaptain ? 'font-semibold text-captain' : 'text-muted-foreground',
+            'text-[10px] sm:text-xs truncate mt-0.5 sm:mt-1 hidden sm:block',
+            isCaptain
+              ? 'max-w-[40px] sm:max-w-[56px] font-semibold text-captain'
+              : 'max-w-[32px] xl:max-w-[40px] text-muted-foreground',
           )}
           data-testid={`${testIdPrefix}-name`}
         >
