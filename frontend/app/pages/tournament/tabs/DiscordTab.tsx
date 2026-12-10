@@ -4,6 +4,7 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import {
   DiscordTeamChannelsPanel,
   SERVER_MANAGEMENT_SETTINGS,
+  TOUCH_TARGET,
 } from '~/features/discord-team-channels/DiscordTeamChannelsPanel';
 import { useUserStore } from '~/store/userStore';
 
@@ -22,7 +23,7 @@ export function DiscordTab() {
           </p>
         </div>
         {orgId != null && (
-          <SecondaryButton asChild>
+          <SecondaryButton asChild className={TOUCH_TARGET}>
             <Link
               to={`/organizations/${orgId}?settings=${SERVER_MANAGEMENT_SETTINGS}`}
               data-testid="tournament-discord-server-management-link"
@@ -36,6 +37,7 @@ export function DiscordTab() {
       <DiscordTeamChannelsPanel
         scope={{ kind: 'tournament', id: tournament.pk }}
         orgId={orgId}
+        hideSettingsLink
       />
     </div>
   );

@@ -38,6 +38,9 @@ import {
 /** Org settings section id of the server-management UI (`SERVER_MANAGEMENT_SECTION_ID`). */
 export const SERVER_MANAGEMENT_SETTINGS = 'discord-server-management';
 
+/** 44px at every width; brand buttons otherwise drop to 36px from `sm`. */
+export const TOUCH_TARGET = 'min-h-11 sm:min-h-11';
+
 const LIVE_RECORD_STATES: readonly TeamChannelRecord['state'][] = [
   'creating',
   'active',
@@ -97,6 +100,8 @@ interface DiscordTeamChannelsPanelProps {
   orgId: number | null | undefined;
   /** The event payload's `can_manage_discord_channels`; tournaments read their viewer flags. */
   canManage?: boolean;
+  /** Drop the no-lobby note's settings link when the host already links there. */
+  hideSettingsLink?: boolean;
 }
 
 /** Team voice channels for one tournament or event; renders only for server-approved managers. */
@@ -114,6 +119,7 @@ function TeamChannelsPanel({
   scope,
   orgId,
   canManage,
+  hideSettingsLink = false,
 }: DiscordTeamChannelsPanelProps) {
   const qc = useQueryClient();
   const { allowed } = useChannelAccess(scope, canManage);
@@ -206,7 +212,7 @@ function TeamChannelsPanel({
             disabled={busy}
           >
             <BrandSelectTrigger
-              className="w-full sm:w-64"
+              className="min-h-11 w-full sm:w-64"
               data-testid="discord-team-channels-category"
               aria-label="Category"
             >
@@ -264,6 +270,8 @@ function TeamChannelsPanel({
 
       <div className="flex flex-wrap gap-2">
         <PrimaryButton
+          // eslint-disable-next-line draftforge/no-button-size-override -- tablet touch target
+          className={TOUCH_TARGET}
           disabled={busy || !category}
           onClick={() =>
             categoryId &&
@@ -280,6 +288,8 @@ function TeamChannelsPanel({
           Create team channels
         </PrimaryButton>
         <SecondaryButton
+          // eslint-disable-next-line draftforge/no-button-size-override -- tablet touch target
+          className={TOUCH_TARGET}
           disabled={busy}
           onClick={() => void run({ action: 'move_to_teams' })}
           data-testid="discord-team-channels-move-teams"
@@ -287,6 +297,8 @@ function TeamChannelsPanel({
           Move players to team channels
         </SecondaryButton>
         <SecondaryButton
+          // eslint-disable-next-line draftforge/no-button-size-override -- tablet touch target
+          className={TOUCH_TARGET}
           disabled={busy || !data.lobby}
           onClick={() => void run({ action: 'move_to_lobby' })}
           data-testid="discord-team-channels-move-lobby"
@@ -294,6 +306,8 @@ function TeamChannelsPanel({
           Return to lobby
         </SecondaryButton>
         <DestructiveButton
+          // eslint-disable-next-line draftforge/no-button-size-override -- tablet touch target
+          className={TOUCH_TARGET}
           disabled={busy}
           onClick={() => setConfirmRemove(true)}
           data-testid="discord-team-channels-remove"
@@ -308,9 +322,9 @@ function TeamChannelsPanel({
           data-testid="discord-team-channels-no-lobby"
         >
           No lobby channel. An org admin can pick one in{' '}
-          {orgId ? (
+          {orgId && !hideSettingsLink ? (
             <Link
-              className="text-primary underline"
+              className="inline-flex min-h-11 items-center text-primary underline"
               to={`/organizations/${orgId}?settings=${SERVER_MANAGEMENT_SETTINGS}`}
             >
               Server management
@@ -379,6 +393,7 @@ function TeamChannelsPanel({
           void run({ action: 'remove' });
         }}
         confirmTestId="discord-team-channels-remove-confirm"
+        largeTouchTargets
       />
     </section>
   );

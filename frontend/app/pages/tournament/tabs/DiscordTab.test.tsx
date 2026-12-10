@@ -7,13 +7,16 @@ import { useUserStore } from '~/store/userStore';
 import { DiscordTab } from './DiscordTab';
 
 const panel = vi.hoisted(() => vi.fn());
-vi.mock('~/features/discord-team-channels/DiscordTeamChannelsPanel', () => ({
-  SERVER_MANAGEMENT_SETTINGS: 'discord-server-management',
-  DiscordTeamChannelsPanel: (props: unknown) => {
-    panel(props);
-    return <p data-testid="discord-team-channels" />;
-  },
-}));
+vi.mock(
+  '~/features/discord-team-channels/DiscordTeamChannelsPanel',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    DiscordTeamChannelsPanel: (props: unknown) => {
+      panel(props);
+      return <p data-testid="discord-team-channels" />;
+    },
+  }),
+);
 
 afterEach(cleanup);
 
@@ -41,7 +44,16 @@ it('shows a header, the server-management link and the team channel controls', (
   expect(panel).toHaveBeenCalledWith({
     scope: { kind: 'tournament', id: 7 },
     orgId: 4,
+    hideSettingsLink: true,
   });
+});
+
+it('keeps the server-management link a 44px touch target at every width', () => {
+  renderTab(4);
+  expect(screen.getByRole('link', { name: 'Server management' })).toHaveClass(
+    'min-h-11',
+    'sm:min-h-11',
+  );
 });
 
 it('omits the server-management link without an organization', () => {
