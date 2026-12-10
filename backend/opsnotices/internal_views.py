@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from app.auth import InternalServiceAuth, IsInternalService
 from app.models import CustomUser
 from events.models import Event
+from opsnotices.retention import RETENTION
 from opsnotices.schemas import EmitNoticeRequest, ResolveNoticeRequest
 from opsnotices.services import (
     EventRef,
@@ -139,3 +140,11 @@ def resolve(request: Request) -> Response:
     except ValueError:
         return _invalid_request()
     return Response({"id": getattr(notice, "pk", None), "resolved": notice is not None})
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def purge(request: Request) -> Response:
+    deleted = RETENTION.purge(older_than=RETENTION.minimum)
+    return Response({"deleted": deleted, "older_than_days": RETENTION.minimum.days})

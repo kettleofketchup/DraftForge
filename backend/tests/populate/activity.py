@@ -18,6 +18,9 @@ DOUBLE_ELIM_4_TEAMS: list[dict[str, object]] = [
     {"round": 2, "bracket_type": "losers", "position": 0},
     {"round": 1, "bracket_type": "grand_finals", "position": 0},
 ]
+# Live draft is Alpha vs Gamma; e2e/activity/external-images needs Alpha's
+# avatar-less members.
+ACTIVITY_RADIANT_WIN_PATTERN: tuple[bool, ...] = (True, True)
 
 
 def populate_activity_bracket_data(force: bool = False) -> None:
@@ -40,5 +43,6 @@ def populate_activity_bracket_data(force: bool = False) -> None:
         ACTIVITY_BRACKET_CONFIG,
         DOUBLE_ELIM_4_TEAMS,
         steam_league_id=DTX_STEAM_LEAGUE_ID,
+        radiant_win_pattern=ACTIVITY_RADIANT_WIN_PATTERN,
     )
     flush_redis_cache()

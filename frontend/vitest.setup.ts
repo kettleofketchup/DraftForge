@@ -57,14 +57,16 @@ function failOnUnmockedRequests(): void {
   );
 }
 
-// Captured before any test can install fake timers, so the flush below never waits on a fake clock.
-const realSetTimeout = globalThis.setTimeout;
+// Radix FocusScope restores focus in a setTimeout(0) after unmount. Run it before the
+// jsdom environment is torn down, or it dispatches a non-jsdom CustomEvent and throws.
+async function flushUnmountTimers(): Promise<void> {
+  if (vi.isFakeTimers()) return;
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
 
 afterEach(async () => {
   cleanup();
-  // Unmounting an open Radix dialog queues FocusScope's 0 ms focus-restore timer, which
-  // builds a CustomEvent. Run it now, while jsdom's globals are still installed.
-  await new Promise((resolve) => realSetTimeout(resolve, 0));
+  await flushUnmountTimers();
   failOnUnmockedRequests();
 });
 

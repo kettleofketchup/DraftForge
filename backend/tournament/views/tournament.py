@@ -16,6 +16,9 @@ from rest_framework.response import Response
 from app.models import CustomUser
 from app.permissions import IsStaff
 from discordbot.models import DiscordTournamentLog
+from discordbot.server_management.channels_service import (
+    tournament_channel_flag_payload,
+)
 from draft.models import Draft, DraftRound
 from draft.services.team import apply_draft_options
 from events.models import Event
@@ -175,7 +178,10 @@ class TournamentView(viewsets.ModelViewSet):
             Tournament.objects.nocache().select_related("league"), pk=pk
         )
         return Response(
-            {"can_edit_tournament": can_edit_tournament(request.user, tournament)}
+            {
+                "can_edit_tournament": can_edit_tournament(request.user, tournament),
+                **tournament_channel_flag_payload(request.user, tournament.pk),
+            }
         )
 
     def perform_update(self, serializer: TournamentSerializer) -> None:

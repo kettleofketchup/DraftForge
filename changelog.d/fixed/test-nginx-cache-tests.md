@@ -1,2 +1,0 @@
-- The previous release's nginx page-cache fix did not work on Docker. A recreated frontend container gets the address of the one it replaced, so nginx kept serving the old build's cached pages. The cache is now keyed by the frontend's build id, which the frontend writes to a volume shared with nginx.
-- nginx SSR page caching is enabled only in production. Development and test requests bypass the cache, so live HMR changes are visible on fresh navigations without restarting the frontend.
