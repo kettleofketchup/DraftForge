@@ -1,1 +1,0 @@
-- A server-management install tier requests additional permissions for the existing bot, with DraftForge link generation restricted to organization roster admins and owners and upgrades locked to the connected server. Completion prompts a permission recheck rather than claiming every permission was granted.

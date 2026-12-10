@@ -48,6 +48,7 @@ import {
 import { DisplayName } from '~/components/user/avatar';
 import { useDraftDisplayContext } from '~/features/draft-history/context';
 import { DraftHistoryNavigation } from '~/features/draft-history/DraftHistoryNavigation';
+import { HistoryHeaderBadge } from '~/features/draft-history/HistoryHeaderBadge';
 import { LiveOnlyNotice } from '~/features/draft-history/PinnedDraftViews';
 import { selectionForRound } from '~/features/draft-history/selection';
 import { useCanManageCurrentTournament } from '~/hooks/useCanManageTournament';
@@ -762,8 +763,17 @@ export const DraftModal: React.FC<DraftModalParams> = ({
           {embedded && activityHeader}
           {/* Top bar: Live/Auto buttons left, Draft round centered */}
           <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
-            <LiveAutoButtons isPolling={livePolling} />
-            <DraftRoundIndicator />
+            {historyContext.mode === 'live' ? (
+              <>
+                <LiveAutoButtons isPolling={livePolling} />
+                <DraftRoundIndicator />
+              </>
+            ) : (
+              <>
+                <HistoryHeaderBadge context={historyContext} />
+                <h3 className="text-base font-semibold">Draft</h3>
+              </>
+            )}
             {/* Spacer to balance (close button is on right) */}
             <div className="w-[120px]" />
           </div>

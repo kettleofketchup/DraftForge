@@ -2,7 +2,7 @@
 
 A tournament management platform for Dota 2 gaming communities.
 
-**Website:** [dota.kettle.sh](https://dota.kettle.sh)
+**Website:** [df.events](https://df.events)
 
 **Documentation:** [kettleofketchup.github.io/DraftForge](https://kettleofketchup.github.io/DraftForge/)
 
@@ -14,6 +14,7 @@ A tournament management platform for Dota 2 gaming communities.
 - [Screenshots](#screenshots)
 - [Demo Videos](#demo-videos)
 - [Development](#development)
+- [License](#license)
 
 ## Features
 
@@ -148,3 +149,21 @@ Full development documentation is available at [kettleofketchup.github.io/DraftF
 - [Draft System](https://kettleofketchup.github.io/DraftForge/features/draft/)
 - [Hero Draft](https://kettleofketchup.github.io/DraftForge/features/herodraft/)
 - [Telemetry](https://kettleofketchup.github.io/DraftForge/dev/telemetry/)
+
+## License
+
+DraftForge is free and open-source software licensed under the
+[GNU Affero General Public License version 3 only (AGPL-3.0-only)](LICENSE).
+See [NOTICE](NOTICE) for the copyright and license notice.
+
+Commercial use, paid events, self-hosting, modification, and redistribution are
+allowed, subject to the license. If you modify DraftForge and let users interact
+with that modified version over a network, you must prominently offer those
+users access to the corresponding source code of your version at no charge,
+as required by section 13. Distributing covered copies also carries the
+license's source-code and notice obligations. See LICENSE for the complete terms.
+
+This change applies to this version and subsequent versions unless otherwise
+specified. It does not revoke rights granted for copies previously released
+under another license. Third-party dependencies and assets retain their
+respective licenses.

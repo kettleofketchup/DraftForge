@@ -38,7 +38,10 @@ export async function initSentry() {
         }),
       ],
       tracesSampleRate: 0.2,
-      tracePropagationTargets: [/^\//, /^https:\/\/dota\.kettle\.sh\/api/],
+      tracePropagationTargets: [
+        /^\//,
+        /^https:\/\/(dota\.kettle\.sh|(www\.)?(df|draftforge)\.events)\/api/,
+      ],
       replaysSessionSampleRate: 0.1,
       replaysOnErrorSampleRate: 1.0,
       environment: import.meta.env.MODE,
