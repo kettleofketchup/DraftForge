@@ -115,6 +115,11 @@ gen-herodraft-archive *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/archive.generated.ts")}} "$@"
 
+# Import the Deadlock catalog from pinned local game files; --check diffs instead of writing
+[group('py')]
+import-deadlock-catalog *args:
+    {{quote(python)}} -I {{quote(backend / "draft/catalogs/import_deadlock.py")}} "$@"
+
 # Regenerate Discord server-management settings API schemas; --check fails when stale
 [group('py')]
 gen-discord-server-management-api *args:

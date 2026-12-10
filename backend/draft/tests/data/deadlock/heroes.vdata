@@ -1,0 +1,86 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->
+{
+	generic_data_type = "CitadelHeroData_t"
+	hero_base =
+	{
+		_not_pickable = 2
+		_class = "CitadelHeroData_t"
+		m_bDisabled = false
+		m_bInDevelopment = false
+		m_HeroID = 0
+		m_strModelName = resource_name:"models/heroes_wip/gen_man/gen_man.vmdl"
+		m_mapStartingStats =
+		{
+			EMaxMoveSpeed = 7.2
+			EMaxHealth = 740.0
+		}
+	}
+	hero_alpha =
+	{
+		_class = "CitadelHeroData_t"
+		_base = "hero_base"
+		m_bDisabled = false
+		m_bInDevelopment = false
+		m_bNeedsTesting = false
+		m_HeroID = 1
+		m_eHeroDevelopmentState = "EHeroDevState_Release"
+		m_colorUI = [ 132, 103, 60 ]
+		m_strLastHitSound = soundevent:"LastHit.Default"
+		m_strIconImageSmall = panorama:"file://{images}/heroes/alpha_sm.psd"
+		m_mapGeneratedItemPopularity = null
+		m_mapScalingStats = { }
+		m_vecDisplayStats =
+		[
+			{
+				m_eStatType = "EWeaponAttribute_MediumRange | EWeaponAttribute_HeavyHitter"
+			},
+			"EMaxHealth",
+		]
+		m_mapLevelInfo =
+		{
+			"1" =
+			{
+				m_unRequiredGold = 0
+			}
+			"2" =
+			{
+				m_unRequiredGold = 800
+				m_bUseStandardUpgrade = true
+			}
+		}
+	}
+	hero_targetdummy =
+	{
+		_class = "CitadelHeroData_t"
+		m_bDisabled = false
+		m_bInDevelopment = false
+		m_HeroID = 55
+		_base = "hero_base"
+		m_eHeroDevelopmentState = "EHeroDevState_DebugOnly"
+	}
+	hero_bomber =
+	{
+		_class = "CitadelHeroData_t"
+		m_bDisabled = true
+		m_bInDevelopment = true
+		m_HeroID = 56
+		_base = "hero_base"
+	}
+	hero_shelved =
+	{
+		_class = "CitadelHeroData_t"
+		m_bDisabled = false
+		m_bInDevelopment = false
+		m_HeroID = 61
+		_base = "hero_base"
+	}
+	hero_prototype =
+	{
+		_class = "CitadelHeroData_t"
+		m_bDisabled = false
+		m_bInDevelopment = true
+		m_HeroID = 86
+		_base = "hero_base"
+		m_eHeroDevelopmentState = "EHeroDevState_Release"
+	}
+}
