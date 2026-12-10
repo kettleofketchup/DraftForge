@@ -735,7 +735,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
 
   const choiceButtons = () => {
     return (
-      <div className="w-full flex gap-4 justify-center">
+      <div className="w-full flex gap-2 sm:gap-4 justify-center">
         <PrevRoundButton goToPrevRound={prevRound} />
         <LatestRoundButton goToLatestRound={goToLatestRound} />
         <NextRoundButton goToNextRound={nextRound} />
@@ -799,7 +799,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
                   onOpenChange={setFooterDrawerOpen}
                 >
                   {/* Top row: Moderation (always visible) + Navigation + Actions toggle */}
-                  <div className="flex items-center justify-between p-2 gap-2">
+                  <div className="flex flex-wrap items-center justify-between p-2 gap-2">
                     {/* Moderation actions - always visible on left (staff only) */}
                     {canManage ? (
                       <div className="flex items-center gap-1 shrink-0">

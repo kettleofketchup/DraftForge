@@ -268,6 +268,21 @@ function cardSpills(): Spill[] {
   });
 }
 
+/** Cards whose header sits more than one content inset below the card's top edge. */
+function headerBands(): string[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-testid^="league-match-card-"]',
+    ),
+  ].flatMap((card) => {
+    const header = card.querySelector('svg.lucide-trophy');
+    if (!header) return [`${card.dataset.testid}: no header`];
+    const gap =
+      header.getBoundingClientRect().top - card.getBoundingClientRect().top;
+    return gap > 24 ? [`${card.dataset.testid}: ${Math.round(gap)}px`] : [];
+  });
+}
+
 /** Captain names squeezed to under four letters per line on average. */
 function squeezedNames(): string[] {
   return [...document.querySelectorAll<HTMLElement>('[data-captain-name]')]
@@ -301,6 +316,10 @@ test.describe('league match cards fit at every width (@cicd)', () => {
         expect(
           await page.evaluate(cardSpills),
           'match card content painted past the card border',
+        ).toEqual([]);
+        expect(
+          await page.evaluate(headerBands),
+          'empty band above the match card header',
         ).toEqual([]);
         expect(
           await page.evaluate(squeezedNames),
