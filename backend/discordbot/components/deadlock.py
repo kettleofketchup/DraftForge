@@ -16,8 +16,10 @@ from discordbot.components.base import (
     GameComponentProvider,
     build_friend_id_input,
     respond_to_signup_user,
+    send_friend_id_not_found,
     send_modal_error,
     send_unexpected_modal_result,
+    signed_up_reply,
 )
 from discordbot.custom_ids import (
     CustomId,
@@ -26,7 +28,6 @@ from discordbot.custom_ids import (
 )
 from discordbot.internal_client.signup_actions import signup_modal_submit
 from discordbot.log_context import discord_log_context
-from events.schemas import signed_up_text
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -118,7 +119,11 @@ class DeadlockSignupModal(ui.Modal):
                     interaction,
                     event_id=self.event_id,
                     result="signed_up",
-                    content=f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
+                    content=signed_up_reply(result),
+                )
+            elif result["action"] == "friend_id_not_found":
+                await send_friend_id_not_found(
+                    interaction, result, event_id=self.event_id
                 )
             elif result["action"] == "error":
                 await send_modal_error(interaction, result["message"])

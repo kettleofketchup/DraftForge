@@ -20,6 +20,7 @@ from discordbot.internal_client.bot_actions import (
     remove_legacy_rsvp,
     set_legacy_rsvp,
 )
+from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.voice_feed import VoiceFeed
 from telemetry.logging import get_logger
 
@@ -155,6 +156,7 @@ class KettleBot(discord.Client):
                     discord_user_id=str(payload.user_id),
                     reason=detail,
                 )
+                await dm_reaction_friend_id_result(payload.member, result)
                 return
             elif detail != "not_event_message":
                 # Was an event message but signup failed (already signed up, event closed, etc.)
@@ -165,6 +167,7 @@ class KettleBot(discord.Client):
                     discord_user_id=str(payload.user_id),
                     reason=detail,
                 )
+                await dm_reaction_friend_id_result(payload.member, result)
                 return
             # Fall through to old ScheduledEvent RSVP system
 

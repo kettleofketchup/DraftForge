@@ -3,6 +3,7 @@ from django.test import SimpleTestCase
 from discordbot.dm_context import LeadershipReviewContext, validate_context
 from discordbot.dm_keys import (
     KEY_BUILDERS,
+    friend_id_check_key,
     leadership_review_key,
     lobby_info_key,
     signup_confirmation_key,
@@ -59,6 +60,12 @@ class DMKeyTests(SimpleTestCase):
             "test_notification:event:1:discord:d:req:r",
         )
 
+    def test_friend_id_check_key(self) -> None:
+        self.assertEqual(
+            friend_id_check_key(event_id=3, discord_id="d", request_id="r"),
+            "friend_id_check:event:3:discord:d:req:r",
+        )
+
     def test_every_kind_has_builder(self) -> None:
         self.assertEqual(set(KEY_BUILDERS), set(DMKind))
 
@@ -101,6 +108,20 @@ class DMContextTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             validate_context(
                 DMKind.SIGNUP_CONFIRMATION, {"result": "maybe", "interaction_id": "5"}
+            )
+
+    def test_friend_id_check_result_choices(self) -> None:
+        for result in ("not_found", "unconfirmed"):
+            with self.subTest(result=result):
+                self.assertEqual(
+                    validate_context(DMKind.FRIEND_ID_CHECK, {"result": result}),
+                    {"result": result},
+                )
+        with self.assertRaises(ValueError):
+            validate_context(DMKind.FRIEND_ID_CHECK, {"result": "exists"})
+        with self.assertRaises(ValueError):
+            validate_context(
+                DMKind.FRIEND_ID_CHECK, {"result": "not_found", "friend_id": "1"}
             )
 
     def test_legacy_flag_backfill_only(self) -> None:

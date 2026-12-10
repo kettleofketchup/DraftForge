@@ -199,6 +199,7 @@ class ReactionSignupFriendIdTest(EventTestCase):
         self.assertIn("Friend ID 880001", body["message"])
         self.assertEqual(body["prefill"], {"friend_id": ""})
         self.assertEqual(body["game_type"], self.event_fid.game_type)
+        self.assertEqual(body["event_id"], self.event_fid.pk)
         self.assertTrue(body["modal_config"]["require_steam_id"])
 
     def test_unreachable_admits_with_notice(self) -> None:
@@ -206,6 +207,7 @@ class ReactionSignupFriendIdTest(EventTestCase):
             body = self.view()
         self.assertTrue(body["success"])
         self.assertEqual(body["notice"], NOTICE.format(id=880001))
+        self.assertEqual(body["event_id"], self.event_fid.pk)
         self.assertTrue(
             CustomUser.objects.nocache()
             .get(pk=self.member.pk)

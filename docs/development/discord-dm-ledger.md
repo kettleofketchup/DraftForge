@@ -45,6 +45,7 @@ row. `DiscordDM.delete()` and `DiscordDM.objects.delete()` raise
 | `signup_confirmation` | the gateway bot, after a signup button or modal | `signup_confirmation:interaction:{interaction_id}` | `result`, `interaction_id` |
 | `leadership_review` | `org/leadership/tasks.py send_leadership_review_dms` | `leadership_review:snapshot:{snapshot_id}:rater:{org_user_id}:part:{n}` | `snapshot_id`, `part`, `parts`, `trait_ids` |
 | `test_notification` | the TEST-only `send_test_notification` view | `test_notification:event:{event_pk}:discord:{discord_id}:req:{uuid}` | none |
+| `friend_id_check` | the gateway bot, after a reaction signup whose Friend ID Steam could not find or could not reach | `friend_id_check:event:{event_id}:discord:{discord_id}:req:{uuid}` | `result` (`not_found` or `unconfirmed`) |
 
 Keys are built by one helper per kind in `discordbot/dm_keys.py`, and `context` is
 validated per kind in `discordbot/dm_context.py`; unknown keys are refused. Tournament
@@ -138,7 +139,7 @@ every gateway view, modal and component callback and fails if a DM is sent outsi
 `send_interaction_dm`.
 
 To add a DM: add a `DMKind`, a key helper in `dm_keys.py`, a context model in
-`dm_context.py` and send through `send_dm` or `send_interaction_dm`. The coverage test
+`dm_context.py` and send through `send_dm`, `send_interaction_dm` or, outside an interaction, `send_user_dm`. The coverage test
 fails until all three exist.
 
 Successful subscriber reminders carrying the `live_v2` marker also register their Discord receipt for in-place updates. See [Live Discord messages](live-discord-messages.md) for the renderers, tracked changes and worker behavior.

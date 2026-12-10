@@ -11,7 +11,8 @@ over HTTP via discordbot.internal_client.signup_actions.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from collections.abc import Mapping
+from typing import Any, Protocol, runtime_checkable
 
 import discord
 from asgiref.sync import sync_to_async
@@ -29,6 +30,7 @@ from discordbot.custom_ids import (
     ScreenshotUploadId,
     ScreenshotUrlId,
     SignupFriendId,
+    SignupFriendIdRetryId,
     SignupId,
     TentativeId,
 )
@@ -39,7 +41,7 @@ from discordbot.internal_client.signup_actions import (
     signup_button,
     tentative_button,
 )
-from discordbot.log_context import discord_log_context
+from discordbot.log_context import InteractionContext, discord_log_context
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
 from discordbot.signup_responses import respond_to_signup_user
 from events.schemas import STALE_MODAL_MESSAGE, signed_up_text
@@ -142,6 +144,95 @@ async def send_modal_error(interaction: discord.Interaction, message: str) -> No
     await interaction.response.send_message(f"❌ {message}", ephemeral=True)
 
 
+def with_notice(text: str, notice: str | None) -> str:
+    """Append the unconfirmed Friend ID notice to a success reply."""
+    return f"{text}\n⚠️ {notice}" if notice else text
+
+
+def signed_up_reply(result: Mapping[str, Any]) -> str:
+    return with_notice(
+        f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
+        result.get("notice"),
+    )
+
+
+async def send_friend_id_not_found(
+    interaction: discord.Interaction, result: Mapping[str, Any], *, event_id: int
+) -> None:
+    """Tell the member Steam has no such Friend ID and offer the re-entry button."""
+    view = FriendIdReentryView(
+        event_id,
+        result.get("game_type"),
+        result.get("prefill") or {"friend_id": ""},
+        result.get("modal_config") or {},
+    )
+    content = f"❌ {result.get('message') or ''}"
+    if interaction.response.is_done():
+        view.message = await interaction.followup.send(
+            content, view=view, ephemeral=True, wait=True
+        )
+        return
+    await interaction.response.send_message(content, view=view, ephemeral=True)
+    view.origin = interaction
+
+
+async def open_signup_modal(
+    interaction: discord.Interaction,
+    event_id: int,
+    game_type: int | None,
+    prefill: dict[str, Any],
+    config: dict[str, Any],
+) -> None:
+    # local: cycle: registry -> base
+    from discordbot.components.registry import get_component_provider
+
+    provider = get_component_provider(game_type)
+    modal = provider.build_signup_modal(event_id, prefill, config)
+    await send_modal_v2(interaction, modal)
+
+
+async def reply_to_signup_button(
+    interaction: discord.Interaction,
+    event_id: int,
+    result: dict[str, Any],
+    ctx: InteractionContext,
+) -> None:
+    """Act on a ``signup_button`` result; ``confirm_signup`` defers and calls again."""
+    if result.get("action") == "confirm_signup":
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        result = await sync_to_async(signup_button, thread_sensitive=False)(
+            event_id=event_id,
+            discord_user_id=str(interaction.user.id),
+            discord_username=interaction.user.name,
+            deferred=True,
+        )
+        ctx.set_outcome(result.get("action") or "unknown")
+        ctx.add(deferred=True)
+
+    action = result.get("action")
+    if action == "signed_up":
+        await respond_to_signup_user(
+            interaction,
+            event_id=event_id,
+            result="signed_up",
+            content=signed_up_reply(result),
+        )
+    elif action == "needs_modal" and not interaction.response.is_done():
+        await open_signup_modal(
+            interaction,
+            event_id,
+            result.get("game_type"),
+            result.get("prefill") or {},
+            result.get("modal_config") or {},
+        )
+    elif action == "friend_id_not_found":
+        await send_friend_id_not_found(interaction, result, event_id=event_id)
+    elif action == "error":
+        await send_modal_error(interaction, result.get("message") or "")
+    else:
+        await send_unexpected_modal_result(interaction)
+
+
 @runtime_checkable
 class GameComponentProvider(Protocol):
     """UI-layer provider protocol (stateless singleton, no ORM).
@@ -222,30 +313,91 @@ class SignupButton(ui.Button):
                 discord_username=interaction.user.name,
             )
             ctx.set_outcome(result["action"])
+            await reply_to_signup_button(interaction, self.event_id, result, ctx)
 
-            if result["action"] == "signed_up":
-                await respond_to_signup_user(
-                    interaction,
-                    event_id=self.event_id,
-                    result="signed_up",
-                    content=f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
-                )
-            elif result["action"] == "needs_modal":
-                # local: cycle: registry -> base
-                from discordbot.components.registry import get_component_provider
 
-                provider = get_component_provider(result["game_type"])
-                modal = provider.build_signup_modal(
-                    self.event_id,
-                    result.get("prefill", {}),
-                    result.get("modal_config", {}) or {},
+class FriendIdReentryView(ui.View):
+    """Ephemeral or DM prompt to re-enter a Friend ID Steam could not find."""
+
+    def __init__(
+        self,
+        event_id: int,
+        game_type: int | None = None,
+        prefill: dict[str, Any] | None = None,
+        modal_config: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(timeout=300)
+        self.message: discord.Message | None = None
+        self.origin: discord.Interaction | None = None
+        self.add_item(FriendIdReentryButton(event_id, game_type, prefill, modal_config))
+
+    async def on_timeout(self) -> None:
+        for item in self.children:
+            item.disabled = True  # type: ignore[attr-defined]
+        try:
+            if self.message is not None:
+                await self.message.edit(view=self)
+            elif self.origin is not None:
+                await self.origin.edit_original_response(view=self)
+        except discord.HTTPException:
+            log.info(
+                "friend_id_reentry_disable_failed",
+                system="discord",
+                subsystem="interaction",
+                exc_info=True,
+            )
+
+
+class FriendIdReentryButton(ui.Button):
+    """Reopens the signup modal with an empty Friend ID field."""
+
+    def __init__(
+        self,
+        event_id: int,
+        game_type: int | None = None,
+        prefill: dict[str, Any] | None = None,
+        modal_config: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            label="Re-enter Friend ID",
+            style=discord.ButtonStyle.primary,
+            custom_id=SignupFriendIdRetryId(event_id=event_id).encode(),
+        )
+        self.event_id = event_id
+        self.game_type = game_type
+        self.prefill = prefill or {"friend_id": ""}
+        self.modal_config = modal_config or {}
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        async with discord_log_context(
+            interaction, custom_id=self.custom_id, event_id=self.event_id
+        ) as ctx:
+            if interaction.response.is_done():
+                log.warning(
+                    "friend_id_reentry_already_acknowledged",
+                    system="discord",
+                    subsystem="interaction",
                 )
-                await send_modal_v2(interaction, modal)
-            elif result["action"] == "error":
-                await interaction.response.send_message(
-                    f"❌ {result['message']}",
-                    ephemeral=True,
-                )
+                ctx.set_outcome("already_acknowledged")
+                return
+            result = await sync_to_async(signup_button, thread_sensitive=False)(
+                event_id=self.event_id,
+                discord_user_id=str(interaction.user.id),
+                discord_username=interaction.user.name,
+            )
+            ctx.set_outcome(result.get("action") or "unknown")
+            if result.get("action") != "friend_id_not_found":
+                await reply_to_signup_button(interaction, self.event_id, result, ctx)
+                return
+            ctx.set_outcome("modal_sent")
+            game_type = result.get("game_type")
+            await open_signup_modal(
+                interaction,
+                self.event_id,
+                self.game_type if game_type is None else game_type,
+                result.get("prefill") or self.prefill,
+                result.get("modal_config") or self.modal_config,
+            )
 
 
 class NotifyButton(ui.Button):
@@ -298,6 +450,7 @@ class TentativeButton(ui.Button):
         async with discord_log_context(
             interaction, custom_id=self.custom_id, event_id=self.event_id
         ) as ctx:
+            await interaction.response.defer(ephemeral=True, thinking=True)
             result = await sync_to_async(tentative_button, thread_sensitive=False)(
                 event_id=self.event_id,
                 discord_user_id=str(interaction.user.id),
@@ -310,11 +463,18 @@ class TentativeButton(ui.Button):
                     interaction,
                     event_id=self.event_id,
                     result="tentative",
-                    content="❓ Marked as tentative. We'll count you as interested!",
+                    content=with_notice(
+                        "❓ Marked as tentative. We'll count you as interested!",
+                        result.get("notice"),
+                    ),
+                )
+            elif result["action"] == "friend_id_not_found":
+                await send_friend_id_not_found(
+                    interaction, result, event_id=self.event_id
                 )
             elif result["action"] == "error":
-                await interaction.response.send_message(
-                    result.get("message", "Something went wrong."),
+                await interaction.followup.send(
+                    result.get("message") or "Something went wrong.",
                     ephemeral=True,
                 )
 
@@ -502,7 +662,10 @@ class ScreenshotUploadModal(ui.Modal):
                         interaction,
                         event_id=self.event_id,
                         result="signed_up",
-                        content=f"✅ {result.get('message', 'Screenshot uploaded! You are signed up.')}",
+                        content=with_notice(
+                            f"✅ {result.get('message') or 'Screenshot uploaded! You are signed up.'}",
+                            result.get("notice"),
+                        ),
                     )
                 else:
                     await respond_to_signup_user(

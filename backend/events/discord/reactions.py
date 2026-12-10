@@ -45,8 +45,9 @@ def reaction_signup(
     """``handle_reaction_signup`` plus the reply payload the bot DMs.
 
     A Friend ID Steam could not find carries the re-entry modal payload
-    (``message``, ``game_type``, ``prefill``, ``modal_config``); a signup
-    admitted with an unconfirmed Friend ID carries ``notice``.
+    (``event_id``, ``message``, ``game_type``, ``prefill``, ``modal_config``);
+    a signup admitted with an unconfirmed Friend ID carries ``notice`` and
+    ``event_id``.
     """
     # local: cycle: events.signups.lifecycle -> events.discord -> reactions
     from events.signups.lifecycle import process_rsvp
@@ -93,6 +94,7 @@ def reaction_signup(
     if isinstance(check, dict):
         if check["action"] == "friend_id_not_found":
             payload = {k: v for k, v in check.items() if k != "action"}
+            payload["event_id"] = event.pk
             return ReactionSignupOutcome(False, NOT_FOUND_CODE, payload)
         return ReactionSignupOutcome(False, check["message"])
 
@@ -117,7 +119,9 @@ def reaction_signup(
         )
         notice = friend_id_notice(event, user)
         return ReactionSignupOutcome(
-            True, signup.status, {"notice": notice} if notice else {}
+            True,
+            signup.status,
+            {"notice": notice, "event_id": event.pk} if notice else {},
         )
     except ValueError as e:
         logger.info(

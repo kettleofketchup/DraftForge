@@ -256,6 +256,12 @@ class SiteAdminCheckResponse(BaseModel):
 class ReactionResponse(BaseModel):
     success: bool = False
     detail: str = ""
+    event_id: int | None = None
+    message: str | None = None
+    notice: str | None = None
+    game_type: int | None = None
+    prefill: dict[str, Any] | None = None
+    modal_config: dict[str, Any] | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -349,6 +355,7 @@ DMKindValue = Literal[
     "signup_confirmation",
     "leadership_review",
     "test_notification",
+    "friend_id_check",
 ]
 DMStatusValue = Literal[
     "pending",

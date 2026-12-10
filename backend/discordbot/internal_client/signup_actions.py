@@ -48,10 +48,13 @@ def signup_button(
     event_id: int,
     discord_user_id: str,
     discord_username: str | None = None,
+    deferred: bool = False,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {"event_id": event_id, "discord_user_id": discord_user_id}
     if discord_username is not None:
         payload["discord_username"] = discord_username
+    if deferred:
+        payload["deferred"] = True
     return _validated(
         transport.post("/discord/signup-button/", payload),
         default={"action": "error", "message": "Signup service unavailable."},

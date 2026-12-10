@@ -66,8 +66,9 @@ def reaction_signup(
 ) -> dict[str, Any]:
     """Run the new-style event reaction-signup flow over HTTP.
 
-    Returns ``{success, detail}``. ``detail == "not_event_message"`` tells
-    the bot to fall through to the legacy RSVP path.
+    Returns ``{success, detail}`` plus the ``ReactionResponse`` reply fields.
+    ``detail == "not_event_message"`` tells the bot to fall through to the
+    legacy RSVP path.
     """
     resp = transport.post(
         "/discord/reaction-signup/",

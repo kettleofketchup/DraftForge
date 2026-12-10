@@ -27,8 +27,11 @@ from discordbot.components.base import (
     ScreenshotUploadPromptView,
     build_friend_id_input,
     respond_to_signup_user,
+    send_friend_id_not_found,
     send_modal_error,
     send_unexpected_modal_result,
+    signed_up_reply,
+    with_notice,
 )
 from discordbot.custom_ids import (
     BattleCupTierId,
@@ -405,7 +408,10 @@ class DotaComponents(GameComponentProvider):
                 )
             else:
                 await interaction.edit_original_response(
-                    content=f"✅ {label} set to **{medal_with_star}**. {signed_up_text(result['status'], result.get('unmet_labels'))}",
+                    content=with_notice(
+                        f"✅ {label} set to **{medal_with_star}**. {signed_up_text(result['status'], result.get('unmet_labels'))}",
+                        result.get("notice"),
+                    ),
                     view=None,
                 )
 
@@ -456,7 +462,10 @@ class DotaComponents(GameComponentProvider):
                 )
             else:
                 await interaction.edit_original_response(
-                    content=f"✅ Battle Cup tier {tier} saved. {signed_up_text(result['status'], result.get('unmet_labels'))}",
+                    content=with_notice(
+                        f"✅ Battle Cup tier {tier} saved. {signed_up_text(result['status'], result.get('unmet_labels'))}",
+                        result.get("notice"),
+                    ),
                     view=None,
                 )
 
@@ -621,7 +630,11 @@ class DotaSignupModal(ui.Modal):
                     interaction,
                     event_id=self.event_id,
                     result="signed_up",
-                    content=f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
+                    content=signed_up_reply(result),
+                )
+            elif result["action"] == "friend_id_not_found":
+                await send_friend_id_not_found(
+                    interaction, result, event_id=self.event_id
                 )
             elif result["action"] == "error":
                 await send_modal_error(interaction, result["message"])
