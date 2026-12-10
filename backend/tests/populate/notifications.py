@@ -3,7 +3,7 @@ from django.db import transaction
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser
 from notifications.models import Granularity, OrgNotificationPolicy
-from notifications.policy import update_policy
+from notifications.policy.store import update_policy
 from org.models import Organization
 from tests.data.notifications import (
     ADMIN_USERNAME,
