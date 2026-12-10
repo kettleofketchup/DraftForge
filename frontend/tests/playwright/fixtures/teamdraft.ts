@@ -210,41 +210,77 @@ export function activeRound(t: TimerTournament): TimerRound {
 }
 
 /**
- * Resolves once a draft socket on `page` receives `initial_state`. The server registers a
+ * Tracks the first draft socket on `page` to receive `initial_state`. The server registers a
  * captain's heartbeat and channel before sending it, so a test that changes heartbeats or
  * expects this socket's broadcasts must wait for it, not just for the modal.
+ *
+ * The budget starts when a draft socket opens, so a slow page load does not consume it.
+ * `wait()` starts it too if no socket has opened yet.
  */
-function draftSocketReady(page: Page, timeoutMs = 15_000): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const onSocket = (ws: WebSocket): void => {
-      if (!/\/api\/draft\/\d+\/$/.test(new URL(ws.url()).pathname)) return;
-      ws.on('framereceived', ({ payload }) => {
-        try {
-          if (JSON.parse(String(payload)).type !== 'initial_state') return;
-        } catch {
-          return;
-        }
-        clearTimeout(timer);
-        page.off('websocket', onSocket);
-        resolve();
+function watchDraftSocketReady(
+  page: Page,
+  timeoutMs: number,
+): { wait(): Promise<void> } {
+  let opened = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let settle: { resolve(): void; reject(e: Error): void } | undefined;
+  let outcome: Error | null | undefined;
+
+  const finish = (error: Error | null): void => {
+    if (outcome !== undefined) return;
+    outcome = error;
+    clearTimeout(timer);
+    page.off('websocket', onSocket);
+    if (error) settle?.reject(error);
+    else settle?.resolve();
+  };
+  const startBudget = (): void => {
+    if (timer !== undefined) return;
+    timer = setTimeout(
+      () =>
+        finish(
+          new Error(
+            opened
+              ? `draft socket opened but sent no initial_state within ${timeoutMs} ms`
+              : `no draft socket opened within ${timeoutMs} ms of the draft modal rendering`,
+          ),
+        ),
+      timeoutMs,
+    );
+  };
+  function onSocket(ws: WebSocket): void {
+    if (!/\/api\/draft\/\d+\/$/.test(new URL(ws.url()).pathname)) return;
+    opened = true;
+    startBudget();
+    ws.on('framereceived', ({ payload }) => {
+      try {
+        if (JSON.parse(String(payload)).type !== 'initial_state') return;
+      } catch {
+        return;
+      }
+      finish(null);
+    });
+  }
+  page.on('websocket', onSocket);
+
+  return {
+    wait(): Promise<void> {
+      if (outcome === null) return Promise.resolve();
+      if (outcome) return Promise.reject(outcome);
+      return new Promise<void>((resolve, reject) => {
+        settle = { resolve, reject };
+        startBudget();
       });
-    };
-    const timer = setTimeout(() => {
-      page.off('websocket', onSocket);
-      reject(
-        new Error(`no initial_state on a draft socket within ${timeoutMs} ms`),
-      );
-    }, timeoutMs);
-    page.on('websocket', onSocket);
-  });
+    },
+  };
 }
 
 export async function openDraftModal(
   page: Page,
   tournamentPk: number,
+  { socketTimeoutMs = 15_000 }: { socketTimeoutMs?: number } = {},
 ): Promise<void> {
-  const socketReady = draftSocketReady(page);
-  socketReady.catch(() => undefined);
+  const socket = watchDraftSocketReady(page, socketTimeoutMs);
   const tournamentPage = new TournamentPage(page);
   await tournamentPage.goto(tournamentPk, 'teams');
   await page
@@ -254,7 +290,7 @@ export async function openDraftModal(
     .first()
     .click();
   await tournamentPage.waitForDraftModal();
-  await socketReady;
+  await socket.wait();
 }
 
 export async function openCaptainPage(
