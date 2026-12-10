@@ -1,1 +1,0 @@
-- Event series that repeat every two weeks now stay on the weeks set by their start date. Generating only a day or a few days ahead no longer creates events on the off weeks (#1110).

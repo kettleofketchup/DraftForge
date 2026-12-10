@@ -23,6 +23,25 @@ Hero Draft runs through several phases:
 4. **Drafting** - 24 rounds of bans and picks with timers
 5. **Completed** - Draft finished, results saved
 
+## Pinned lineups
+
+When the game's [lineup is locked](bracket.md#game-lineups), the hero draft shows the
+locked teams: the top bar and history use the recorded team names, captains and members,
+even after a substitution or captain change. A pending game with no lock shows the live
+teams.
+
+The pinned view changes only what is displayed. Turns, ready-up, heartbeats, chat and
+other permissions keep using the draft's live team, not the recorded lineup.
+
+Each `draft_teams` entry in the API carries both views. `captain` and `members` are
+live; `team_state_id`, `team_name`, `pinned_captain_id`, `pinned_member_ids` and
+`pinned_members` describe the locked lineup and are `null` (or the live name) when the
+game has no readable lock. The draft also returns the game's `lineup` summary (see
+[Game lineup endpoints](../api/endpoints.md#game-lineups)).
+
+A lineup correction never restarts a hero draft that is under way; it is refused until
+the draft finishes or is reset.
+
 ## Data Models
 
 ### HeroDraft
@@ -456,7 +475,19 @@ All chat logs use `system="herodraft"`, `subsystem="chat"`. Message text and her
 GET /api/herodraft/<draft_id>/
 ```
 
-Returns full draft state including teams, rounds, and current phase.
+Returns full draft state including teams, rounds, current phase, the frozen
+`draft_config` snapshot, `configuration_revision` and `configuration_error`
+(see [draft snapshot](#draft-snapshot-revision-and-transport)).
+
+### Supported Hero-Draft Options
+
+```
+GET /api/herodraft/options/?game_type=<1|2>
+```
+
+Lists reviewed executable presets and open blockers for one game. Deadlock
+currently returns `availability: "unavailable"` with no presets
+(see [supported-options endpoint](#supported-options-endpoint)).
 
 ### Submit Pick/Ban
 
@@ -708,198 +739,364 @@ All components have `data-testid` attributes for Playwright testing:
 | `herodraft-hero-{heroId}-pick-suggesters` / `-ban-suggesters` | Suggester avatar stack on a hero (`data-count` = total suggesters) |
 | `herodraft-chat-withdrawal-{id}` | A "removed suggestion" row in the log |
 
-## Shared foundations and game support
+## Game support and gated preset rollout
 
-!!! warning "Dota only in PR1"
+!!! warning "No Deadlock presets enabled"
 
-    The shared-foundations PR does **not support Deadlock drafts**. Dota remains the
-    only production rules definition and presentation adapter. A synthetic second
-    catalog exists only in tests; injecting presentation does not enable another
-    game or grant mutation permissions.
+    PR2 adds backend configuration and a fail-closed frontend gate, not usable
+    Deadlock drafting. The production registry contains **zero executable Deadlock
+    presets**. Its end state is a **draft PR**, blocked on the four evidence gates
+    below. Supported by this project does not mean Valve-official, affiliated with,
+    or endorsed by a tournament organizer. This is not a complete top-tournament
+    collection or a security-audit claim.
 
-### Backend rules boundary
+PR1 (#1148) supplied the shared rules/presentation/chat foundations. PR2 replaces
+its unconditional Dota resolver and implicit presentation defaults. The earlier
+provisional organizer-defined-order fallback is superseded: the initial offering
+must be curated, tournament-sourced presets. Missing evidence never permits a
+custom-order fallback. PR3 supplies the Deadlock UI; reusable custom templates
+remain future work.
 
-`backend/draft/rules/types.py` defines frozen, slotted `DraftRules`: ordered
-`hero_ids: tuple[int, ...]` and `sequence: tuple[tuple[bool, DraftAction], ...]`,
-where `DraftAction` is `pick` or `ban`. Each sequence boolean selects the first-pick
-team (`True`) or second-pick team (`False`), independently of stored side.
-`backend/draft/rules/dota.py` owns `DOTA_RULES`, the exact shipped Dota catalog and
-24 actions (14 bans, 10 picks), not a refreshed or newly verified patch roster.
+### Shared engine boundary
 
-`get_draft_rules(draft)` in `backend/draft/rules/__init__.py` unconditionally returns
-`DOTA_RULES` in PR1, even for a non-Dota tournament. The package has no runtime ORM,
-execution-service or task imports. `backend/draft/services/hero.py` enumerates the
-resolved sequence from one to build planned rounds, preserving team ownership and
-snapshotted round grace. `backend/draft/services/heroes.py` removes persisted used
-IDs from the resolved catalog, preserving catalog order and the list result.
+`backend/draft/rules/types.py` still defines frozen `DraftRules`: ordered
+`hero_ids` and `sequence` of `(is_first_pick_team, pick|ban)` steps, independent
+of stored side. `DOTA_RULES` remains the exact Dota v1 baseline used by tests and
+the archived manifest. Rounds, timers, availability, timeout selection, chat and
+suggestions reuse one execution path; there is no Deadlock-specific engine, store,
+route or renderer. Frontend presentation remains catalog scoped
+(`frontend/app/components/herodraft/presentation/`); integer hero IDs mean nothing
+outside their accepted snapshot and must never be cached globally by numeric ID.
 
-Compatibility exports remain intact: `hero.ALL_HERO_IDS is heroes.ALL_HERO_IDS`
-and `hero.get_available_heroes is heroes.get_available_heroes`.
-`hero.CAPTAINS_MODE_SEQUENCE` remains an import-compatible mapping derived from
-Dota rules. Chat and timeout selection continue using the existing availability
-service; chat does not import the execution service.
+### Configuration owners and API-only selection
 
-### Scoped frontend presentation
+`hero_draft_config` is a nullable selection on organization event defaults,
+repeaters, events and tournament `DraftOptions`. A new standalone event or
+series that omits the field takes the organization default when both are for the
+same game, validated like an explicit selection; an explicit value, including
+`null`, wins. Repeaters copy/cascade it to their events; event synchronization
+carries it into future tournaments. These settings never silently rewrite an existing draft. Hero-draft
+presets remain separate from Dota-only lobby modes.
 
-The public exports live in
-`frontend/app/components/herodraft/presentation/index.ts`:
+A concrete supported Dota selection, usable in an authorized owner PATCH body:
 
-| File | Contract |
-|------|----------|
-| `types.ts` | Readonly `HeroDraftPresentation`, hero/group records and side descriptors |
-| `dota.ts` | `DOTA_PRESENTATION`, the sole production adapter; existing Dota ordering, groups, names, assets and alias/search behavior |
-| `context.tsx` | `HeroDraftPresentationProvider({value, children})` and `useHeroDraftPresentation()`; standalone consumers default to Dota |
+```json
+{
+  "hero_draft_config": {
+    "schema_version": 1,
+    "preset_key": "dota-captains",
+    "preset_version": "1"
+  }
+}
+```
 
-`HeroDraftPresentation` supplies an ordered catalog (`key`, `heroes`, `groups`,
-`getHero`, `matchesSearch`), stored-side descriptors and `rosterDisplayLimit`.
-Hero records contain `id`, `name`, `iconUrl`, `portraitUrl` and `groupId`.
-`getHero(id)` returns `undefined` when absent. Numeric IDs are scoped to their
-catalog: two providers may resolve ID 1 differently. Never cache metadata globally
-by numeric ID or fall back to Dota when another catalog lacks a record.
+Only references are accepted: no raw sequence, eligible-ID override, asset URL or
+custom-template payload. Versions are strings. Unknown keys, malformed schema,
+unsupported games, mismatched game/team size and unavailable presets are rejected.
+A null Dota selection uses the current bundled Dota default for new drafts;
+unconfigured legacy Dota retains its existing roster behavior. A null Deadlock
+selection cannot create a draft. There is currently **no valid production Deadlock
+selection** to put in a PATCH example.
 
-`HeroDraftModal` accepts optional `presentation?: HeroDraftPresentation` and wraps
-its private content with the provider **above** all consuming hooks. Existing
-callers omit the prop and retain Dota. Grid, timeline, confirmation/toasts,
-history/completion and chat suggestion/withdrawal/menu/preview use that scope;
-portals retain it, and memoized metadata consumers observe provider updates.
-Independently rendered components can be wrapped explicitly.
+Owner reads include read-only `hero_draft_config_status`:
 
-Fallbacks remain local to each surface: the timeline leaves unknown/null heroes
-blank without a portrait; history keeps its null dash and unknown-hero placeholder;
-chat keeps its unknown-hero/placeholder behavior; completion retains its existing
-unknown labels and icon policy. Do not replace these with a cross-catalog lookup.
+```json
+{
+  "state": "unconfigured",
+  "resolved_preset_version": null,
+  "code": "deadlock_preset_required"
+}
+```
 
-Side keys `radiant` and `dire` describe stored `is_radiant === true` and `false`,
-not pick order. Descriptor labels/classes do not change choice payloads. Timeline
-keeps first-pick-left ordering; completion keeps radiant-left ordering; history
-sorts by round number. Classes are trusted, bundled semantic tokens, not CSS supplied
-by an organizer or server. The Dota roster limit is five: captain plus at most four
-noncaptains. The noncaptain limit is `Math.max(0, rosterDisplayLimit - 1)`;
-suggestion-avatar stack caps are separate and unchanged.
+| State | Meaning |
+|-------|---------|
+| `unconfigured` | Null selection; Dota has no error code, Deadlock reports `deadlock_preset_required` |
+| `current` | The selection resolves to the stored preset version |
+| `superseded` | A reviewed successor resolves to a newer version; `resolved_preset_version` names it |
+| `stale` | Retired selection has no usable successor (`hero_draft_preset_stale`) |
+| `invalid` | Malformed, unknown, wrong-game/team-size or otherwise unavailable configuration; inspect `code` |
 
-### Unchanged production contracts
+Stored owner selections are not rewritten when a successor appears. New creation
+and explicit staff reset resolve reviewed successors; an explicit new selection of
+a superseded version is rejected with `hero_draft_preset_superseded`. Withdrawal
+removes new-creation availability, not recognition of valid existing snapshots.
 
-PR1 adds no migration, persisted configuration, API field, route, consumer, store
-or game selector. HTTP GET and WebSocket continue sharing `/api/herodraft/<id>/`;
-there is no `/ws/` route. Existing creation, ready/roll/choice/pick/availability,
-reset/pause/resume/abandon/event endpoints and response status behavior remain
-unchanged. Hero IDs remain numeric; side/order request values remain
-`radiant|dire` and `first|second`. Clock anchors, reserve accounting, subscriptions,
-reconnect, pending ACK handling and suggestion replay are unchanged.
+#### Supported-options endpoint
 
-Presentation is not authority. Teammate selection remains distinct from captain
-confirmation; paused, unavailable and spectator restrictions still apply. Team
-suggestions, withdrawals and history retain server-resolved membership, delivery
-checks and tenure boundaries; staff status alone grants no team-chat access.
-No catalog data is added to chat frames, and cache invalidation and after-commit
-reset/broadcast behavior stay unchanged.
+`GET /api/herodraft/options/?game_type=1` (Dota) or `game_type=2` (Deadlock) is public
+and uses only shipped manifests, never a live upstream API. Supply exactly one
+supported integer query value. Malformed/missing/repeated values return 400.
+The current Deadlock response is:
 
-## Follow-up series contracts (not implemented in PR1)
+```json
+{
+  "schema_version": 1,
+  "game_type": 2,
+  "availability": "unavailable",
+  "blockers": [
+    {"game_type": 2, "code": "deadlock_catalog_unverified", "detail": "A complete pinned Deadlock hero catalog has not been verified."},
+    {"game_type": 2, "code": "deadlock_eligibility_unverified", "detail": "No explicit organizer-compatible eligible hero pool has been verified."},
+    {"game_type": 2, "code": "deadlock_asset_terms_unverified", "detail": "Actual data and image-use terms remain unverified; no images are included."},
+    {"game_type": 2, "code": "deadlock_top_event_coverage_incomplete", "detail": "The requested top-professional-tournament collection remains incomplete."}
+  ],
+  "catalogs": [],
+  "presets": [],
+  "current_default": null
+}
+```
 
-The series has three independently buildable/testable slices. PR2 depends on PR1;
-PR3 depends on PR2. Later PRs remain **drafts until their prerequisites merge**.
-The contracts below are a tracked handoff, not a claim of shipped Deadlock support.
+Only executable reviewed selections appear in `presets`. Supported responses also
+provide versioned catalogs (records, digests, source/build/retrieval/terms and
+eligibility metadata), preset catalog references, sequence digest, team size,
+action count and edition-specific provenance. Candidate orders below are not API
+choices. Public options cannot select the synthetic test registry.
 
-### PR2: configuration, snapshots and backend execution
+#### Upgrade behavior for legacy Deadlock owners
 
-- Add validated configuration through organization defaults, repeaters (including
-  cascade), events and tournament draft options. Preserve changed-field-only
-  updates and future-tournament sync; event edits must not silently mutate a running
-  draft. Hero-draft format is separate from Dota-only lobby modes.
-- Use a bundled, versioned pinned catalog and organizer-defined pick/ban order unless
-  an exact sourced preset is verified. Validate schema/version, game/catalog/format
-  agreement, positive unique IDs, field ID ranges, teams/actions, bounded sequence,
-  available unique hero count and picks matching configured team size. Initial
-  Deadlock scope is six players per team; Dota retains its current five-pick format.
-  Use Pydantic-first validation, synchronized Zod and field-level API errors; no
-  organizer-supplied asset URLs or general executable rules language.
-- Persist an immutable-in-use draft snapshot of game, catalog key/version, eligible
-  IDs, format key/version and resolved sequence. Backfill **all** historical drafts
-  to the Dota behavior they actually used, including drafts in mislabeled non-Dota
-  tournaments. Never infer historical identity from tournament game alone. Cover
-  public/internal creation, auto-create, team-slot replacement and direct fixture
-  constructors. Append migrations and update affected `migrations/max_migration.txt`.
-- Same-catalog explicit reset/team replacement may adopt validated format/order and
-  timer settings. Catalog identity is game, catalog key/version and eligible-ID set.
-  Any identity change or invalid settings must reject atomically **before** deleting
-  rounds/events, changing teams/timers/configuration or broadcasting, through both
-  public reset and internal team-replacement paths. Preserve numeric-ID chat history,
-  suggestion replay and continuing membership tenure. Catalog conversion requires a
-  **new draft**, not an in-place reset or silent chat deletion. Terminal slot removal
-  may still delete its draft.
-- Validate catalog eligibility and availability inside the locked submission service,
-  shared by direct callers, HTTP, suggestions and timeout selection. Unknown catalog,
-  version or configuration fails closed rather than selecting Dota.
+Existing Deadlock events/repeaters/tournaments with auto-create on and null
+selection are **not silently repaired or switched to Dota**. They stop receiving
+new (previously Dota) hero drafts; their status and attempted creation report
+`deadlock_preset_required`. The internal sweep omits those games and logs
+`herodraft_sweep_skipped` with the configuration code.
 
-PR1 preserves two **pre-existing defects**, owned by PR2: creation paths lack a
-proper game/configuration eligibility gate, and direct `submit_pick` lacks the
-catalog-availability validation performed by HTTP. The unconditional PR1 resolver
-preserves these behaviors; neither is evidence of Deadlock support or a PR1 fix.
+Unrelated legacy edits remain possible when configuration values are unchanged.
+Changing relevant values or enabling auto-create without a supported preset returns
+a field-level 400 on `hero_draft_config`, including
+`hero_draft_preset_unavailable`. Each cascade destination is validated separately:
+a name-only owner PATCH can still be rejected if its implicit cascade would turn
+on an unconfigured destination or otherwise change invalid configuration. Such
+rejection is atomic; it does not partially save the owner or destinations.
 
-### PR2: mandatory frontend compatibility gate
+### Draft snapshot, revision and transport
 
-Before exposing Deadlock backend execution, ship additive `draft_config` in every
-complete REST/WS snapshot, with game type, catalog key/version, format key/version,
-team size, authoritative eligible hero IDs and side labels. Keep `game` as match PK;
-server rounds remain the execution order. Update serializers and Zod together.
+Every new draft freezes resolved rules in `draft_config`; the owner stores only a
+selection. REST full state and WebSocket full state at `/api/herodraft/<id>/`
+share the same serializer. `game` remains the match primary key, **not** a game-type
+discriminator. There is no separate `/ws/` route.
 
-The shared frontend gate must accept only an **explicitly supported Dota**
-game/catalog/version/format combination until PR3. Missing, malformed or unsupported
-configuration must show a neutral unsupported state, with close/back navigation:
-**no missing-config Dota fallback** after this response contract ships. A supplied
-presentation prop cannot bypass compatibility checks.
+| Snapshot field | Wire meaning |
+|----------------|--------------|
+| `schema_version` | Integer `1` |
+| `game_type` | Integer `1` (Dota) or `2` (Deadlock) |
+| `catalog_key`, `catalog_version`, `catalog_digest` | Immutable catalog identity/version and content fingerprint |
+| `pool_digest`, `eligible_hero_ids` | Ordered authoritative eligible pool and fingerprint |
+| `sequence_source` | `{ "kind": "preset", "key": "dota-captains", "version": "1" }`; only preset kind exists |
+| `sequence_digest`, `sequence` | Fingerprint and expanded ordered `{ "team": "first"|"second", "action": "pick"|"ban" }` steps |
+| `team_size` | Picks required per team (Dota 5; candidate Deadlock orders 6) |
+| `provenance_ids` | References into the bundled historical manifest archive |
+| `side_labels` | Two display labels in stored-side order, independent of first/second pick |
 
-Gate standalone, bracket, activity and embedded entrypoints plus nested chat,
-preview, history, completion and hero-name toasts. Re-evaluate authoritative full
-snapshots on REST load, WS initial state, reconnect and every replacement/reset.
-On loading/incompatibility transitions, unmount stale catalog surfaces, clear stale
-selection/confirmation and suppress stale toasts. Check compatibility again at
-**mutation dispatch**, including pending draft/chat handlers, not merely by disabling
-buttons. Retain transport/reconnect so a later compatible snapshot can recover.
+Full state additionally contains integer `configuration_revision` (starts at 1)
+and nullable `configuration_error`. Valid state has `configuration_error: null`.
+An unreadable snapshot returns `draft_config: null` and
+`configuration_error: { "code": "…", "detail": "…" }` with neutral detail rather
+than raw untrusted configuration. Snapshots/revisions are server-owned, not client
+write fields. Pydantic definitions live in `draft/catalogs/schemas.py`; generated
+TypeScript/Zod bindings and the archived Dota allowlist must stay synchronized.
 
-Acceptance must include colliding numeric IDs, unsupported Dota versions/formats,
-missing/malformed config and supported-to-unsupported replacement with an open
-confirmation. Reset tests must prove catalog-change rejection leaves rounds,
-events, teams, timers, snapshots, chat/tenure and broadcasts unchanged, including a
-historically Dota-configured draft in a Deadlock tournament. Same-identity resets
-must remain usable. PR2 can ship backend execution plus this gate independently;
-it does not yet provide a usable Deadlock screen.
+Eligible IDs are strict integers 1–32767, not booleans, floats or numeric strings;
+pools contain 1–1024 distinct IDs, sequences 1–128 individual actions with enough
+unique heroes and the exact per-team pick count. Selections are limited to 4 KiB /
+depth 4 and snapshots to 256 KiB / depth 12. Snapshot recognition requires an exact
+archived configuration, not merely a valid JSON shape. Unknown identities fail
+closed; catalog numeric ID collisions never authorize Dota metadata lookup.
 
-### Research and release gates for PR2
+`get_draft_rules(draft)` reads the saved snapshot. The old global
+`ALL_HERO_IDS` and `CAPTAINS_MODE_SEQUENCE` exports were removed. Public/internal
+creation, direct model construction, timeout selection and suggestions share the
+same catalog rules. Creation is atomic, requires assigned teams/captains and
+checks tournament membership; an existing draft is returned without reconfiguration.
+Locked pick submission rechecks captaincy, state, active-round/sequence agreement,
+eligibility and availability before changing timing or rounds. JSON pick bodies
+require numeric `hero_id`; clients cannot supply actor/system authorization fields.
 
-Prior investigation inspected the community endpoint
-<https://api.deadlock-api.com/v1/assets/heroes/1> for a character record and image
-metadata. **This is not an official Valve API or a license grant.** A complete
-eligible roster, collection/filter semantics and a current tournament order were
-not verified; no universal official Deadlock order is established by this work.
+| Error code | Recovery/meaning |
+|------------|------------------|
+| `deadlock_preset_required` | Owner has no Deadlock preset; no Dota fallback |
+| `hero_draft_preset_unavailable` / `hero_draft_preset_stale` | Select an available reviewed preset when one exists |
+| `hero_draft_preset_game_mismatch` / `hero_draft_team_size_mismatch` | Correct owner configuration |
+| `catalog_change_requires_new_draft` | Conversion to another catalog lineage requires a new draft |
+| `unknown_configuration` / `draft_configuration_missing` | Snapshot cannot be executed; investigate configuration |
+| `hero_not_eligible` / `hero_unavailable` | Pick is outside the pool or already used |
+| `not_draft_captain` | Fresh locked authorization failed (HTTP 403) |
+| `round_configuration_mismatch` | Stored round disagrees with the snapshot; investigate/reset |
 
-Before releasing PR2, verify the complete pinned eligible roster, numeric ID ranges,
-source/asset provenance, redistribution/hosting terms and update procedure. Record
-source URLs, retrieval date and version in import metadata. Verify any named
-preset's complete order against a readable authoritative source; otherwise require
-an explicitly organizer-defined order, not a guessed default or hero count. Do not
-fetch mutable upstream catalogs/assets during draft creation. PR3 also requires
-approved usable icon/portrait assets before claiming UI completion.
+Creation/reset configuration failures use 400 `{code, detail}`; pick rejections
+use `{error, code}` (403 for forbidden, otherwise 400). Suggestions keep neutral
+`unavailable` for configuration failures, without exposing hero IDs. A typed
+timeout defect rolls back its attempt and stops the tick loop; one defect is
+logged per revision in Redis. Resetting to a valid newer revision permits ticking
+again; there is no random Dota fallback.
 
-### PR3: Deadlock presentation and event controls
+### Historical baseline, reset and team-slot replacement
 
-Extend PR2's compatibility policy with a bundled, approved, version-matched Deadlock
-adapter; do not bypass it. Intersect catalog records with authoritative eligible
-IDs before removing used heroes. Missing metadata remains neutral, never another
-catalog's character. Use six-player roster presentation, received server rounds
-and neutral Team A/Team B labels unless sourced side semantics justify alternatives.
-Legacy `radiant|dire` values remain storage/transport keys, independent of pick order.
+The migrations backfill **every historical draft** with the frozen Dota v1
+compatibility baseline, including drafts under Deadlock tournaments. This records
+the behavior they actually used, not a reconstruction of a historical tournament
+pool. Dota v1 has 127 heroes and the existing 24-action Captain's Mode order.
+Dota null-selection creation uses the current-default pointer; archived versions
+remain recognized/renderable when later versions are added.
 
-Expose validated format/order, timers and auto-create controls through event,
-default, repeater and tournament workflows. Reuse existing form sections without
-nested forms, surface API field errors, and explain catalog-change rejection and
-allowed format/timer adoption on reset. Preserve Dota-only lobby restrictions.
+An existing draft never auto-upgrades. In-place catalog lineage is
+`(game_type, catalog_key)` with stable ID-to-canonical-slug meaning across versions.
+An explicit staff reset may adopt newer same-lineage catalog/pool/order versions
+and timers, then increments the revision once. Another lineage requires a **new
+draft**, with `catalog_change_requires_new_draft` before destructive work. Missing,
+withdrawn or invalid owner configuration also rejects before writes. A historical
+Dota draft in an unconfigured Deadlock tournament therefore cannot staff-reset by
+silently resolving Dota again.
 
-Reuse the shared modal, chat, suggestions, history, completion, clock and transport:
-no parallel store, engine, route or 3D renderer. Add isolated six-player fixtures and
-end-to-end coverage from event configuration to draft completion for standalone,
-bracket and activity entrypoints, including two captains, teammates, opponent
-privacy, spectators, reset/reconnect and timing. Keep Dota demos as Dota examples.
+Team-slot replacement is different: it keeps the **entire saved snapshot**,
+re-snapshots timers, clears rounds/readiness and increments the revision once.
+It does not resolve today's owner selection, so bracket advancement still works
+for historical Dota snapshots under Deadlock parents. Both reset paths preserve
+chat, suggestion/withdrawal history and audit events; continuing team membership
+tenure is retained, departed membership closes and new membership opens.
+
+Terminal exceptions are deliberate: clearing a required team slot deletes its
+draft. Replacing a slot on a draft whose stored snapshot is corrupt deletes the
+draft **and its chat by cascade**, logs `herodraft_invalidated_corrupt_snapshot`
+and broadcasts `draft_invalidated` after commit. It does not block the bracket
+write. This is terminal invalidation, not an in-place catalog conversion.
+
+### Frontend compatibility boundary
+
+The modal shell keeps transport, reconnect, safe navigation, Activity header and
+recovery controls available. Only an explicit, validated supported Dota snapshot
+may mount `HeroDraftContent`, its scoped presentation provider, grid, chat, previews,
+history, completion, confirmations and hero-name toasts. Missing/malformed/unknown
+configurations and all Deadlock snapshots render a neutral recoverable state.
+The production shell has no presentation override; consumers without a provider
+throw instead of defaulting to Dota. Internal tests inject presentation only below
+this boundary.
+
+The compatibility policy uses the generated archive of **all shipped Dota
+versions**, validates digests/eligible pool/revision/requested draft ID and verifies
+metadata ID-to-slug coverage. The Dota grid intersects the snapshot pool; newer
+metadata cannot expand eligibility. Catalog-scoped lookup never borrows another
+catalog's hero for a colliding integer ID.
+
+Standalone, bracket and Discord Activity entrypoints use this same shell. Every
+authoritative full state (REST, WS bootstrap, reconnect, replacement/reset) is
+re-evaluated. Unsupported transitions revoke acceptance, unmount stale surfaces,
+clear confirmations, dismiss only draft-owned toasts and invalidate captured
+mutation tokens. A later supported state can recover without reviving old
+callbacks or replaying a toast. Ordinary accepted updates keep chat mounted;
+revision changes remount content. Activity recovery overlays stay below its header.
+
+Stored `radiant|dire` / `is_radiant` side values remain transport slots, not draft
+priority or proof of Deadlock faction meaning. Timeline is first-pick-left;
+completion retains stored-side ordering. Dota retains the five-player display.
+Presentation grants no permission: captain-only mutations, teammate selection,
+spectators, clocks, team-chat privacy and membership tenure remain server-controlled.
+
+### Provenance register: orders are not executable presets
+
+The committed `backend/draft/catalogs/data/candidates.json` records two canonical
+six-player orders, deduplicated across editions, **outside** the executable
+registry. Every candidate provenance entry currently has `verified: false`.
+The research register reported retrieval on **2026-12-01**; this documentation
+update did not re-fetch those sources or verify fresh artifacts. The sequences
+are recorded research observations, not independently certified tournament support.
+Here A/B mean first-/second-picking slots; `b` = ban and `p` = pick. Each token is
+one action, including consecutive picks.
+
+```text
+deadlock-order-16 v1:
+Ab Bb Ap Bp Bp Ap Ap Bp Bb Ab Bp Ap Ap Bp Bp Ap
+sequence SHA-256: 128cc653a1470eb50b55069cdb3b36b0cef177464dae2ffe944fdeab497fdde3
+
+deadlock-order-18 v1:
+Ab Bb Ab Bb Ap Bp Bp Ap Bp Ap Bb Ab Bp Ap Ap Bp Ap Bp
+sequence SHA-256: 6b6434ee4724a1238c369c812cc1b904cd1cb1edb42cf83fa8558fe961b6dea5
+```
+
+| Edition/stage | Recorded source and section | Order | Revision/fingerprint |
+|---------------|-----------------------------|-------|----------------------|
+| College Deadlock DCS Season 3 group stage | [Organizer rules](https://collegedeadlock.com/rules/season-3), §5.5.3 | 16 | Unknown revision; mutable page; `source_digest: null` |
+| College Deadlock DCS Season 3 playoffs | Same organizer page, §5.5.3 | 18 | Unknown revision; `source_digest: null`; sole source for this order |
+| Asia Pacific Pro League Season 1 | [Rulebook mirror](https://liquipedia.net/commons/images/7/7b/Deadlock_Asia_Pacific_Pro_League_Season_1_Rulebook.pdf), §8.4 p.3 | 16 | v1.0.0; SHA-256 below |
+| Asia Pacific Pro League Season 2 | [Rulebook mirror](https://liquipedia.net/commons/images/f/f7/Deadlock_Asia_Pacific_Pro_League_Season_2_Rulebook.pdf), §8.4 pp.3–4 | 16 | v1.0.2; SHA-256 below |
+
+```text
+APL Season 1 PDF: 023377882c3d58f9a0d2ab01ba9744ee67be6df79302eb8aa67fa2ce8e821e43
+APL Season 2 PDF: ecbb15c7dfda4f8fe32bc0badfde16cfff826eca80cc54d11191fb533c52de77
+```
+
+APL documents were described as organizer-authored but obtained from a third-party
+mirror; freshness is not established. These regional editions do not establish
+complete top-professional-event coverage. DCS season dates and its © 2026 footer
+are not rulebook revision dates. Before activation obtain a durable public archive
+URL/capture timestamp or commit a normalized source extract plus SHA-256 for its
+mutable rules page; this is mandatory for the sole-source playoffs order.
+
+These orders describe **ordinary pick/ban actions only**, not full rulebook
+compliance. DCS seed/loser priority and emergency-substitute first-ban forfeiture
+are not implemented. Exceptional skipped bans remain future work. DCS order is
+independent of map side; APL numbered teams do not establish Amber/Sapphire
+factions. Preserve neutral order slots instead of inferring side semantics from
+the existing coin flip. APL excludes experimental/duplicate heroes and ordinarily
+uses the latest update; neither that policy nor DCS supplies a pinned eligible-ID
+list. Community released/selectable flags are not organizer approval.
+
+The prior community character/asset inspection at
+<https://api.deadlock-api.com/v1/assets/heroes/1> was not a full-roster audit, an
+official Valve API, or a license grant. No verified production Deadlock catalog,
+raw/normalized catalog hashes, approved pool or image-use terms are available.
+No images are included in these catalog manifests; hero models here mean data and
+icon/portrait metadata, not a 3D renderer.
+
+For comparison, the Dota compatibility manifest records dotaconstants **10.7.0**,
+retrieved `2026-12-01`, at
+<https://registry.npmjs.org/dotaconstants/-/dotaconstants-10.7.0.tgz>.
+Its `source_digest` fingerprints `heroes.json` (not the tarball):
+`a975b2272938b732b27a7c53c526bfcdf8377d68859457cd33b47a4d993bbb3a`;
+normalized catalog digest:
+`7259f028daaa3aaefa7c12eda2a6b2ab759188d7c9c89eb4939266c191c68f99`.
+It preserves `DOTA_RULES` at `b5b843a987e1694d3a67cae01cbba4e3bc20c67e`.
+The dependency declares MIT; that is not an independent grant of Valve game-data
+or artwork rights. Existing Dota presentation is unchanged, not newly licensed.
+
+#### Four open Deadlock evidence gates
+
+| Blocker code | Evidence required before enabling presets |
+|--------------|------------------------------------------|
+| `deadlock_catalog_unverified` | Complete pinned catalog, stable IDs/slugs, build/version, audited inclusion/exclusion flags, source/retrieval metadata, raw and normalized hashes |
+| `deadlock_eligibility_unverified` | Explicit organizer-compatible eligible pool; distinguish historical order with current pool from exact historical reproduction |
+| `deadlock_asset_terms_unverified` | Actual data and image-use/hosting/redistribution terms, references and approval status; no guessed hotlinks |
+| `deadlock_top_event_coverage_incomplete` | Trustworthy leading-event evidence and edition/stage coverage; no claim that the regional examples complete the requested collection |
+
+Update through a reviewed **offline** import: retain immutable catalog/order/preset
+versions and provenance artifacts, check digests, ID-to-slug stability, eligibility
+flags, per-team picks, action count and terms, then register a preset binding that
+specific catalog/pool to an order. Identical orders retain separate provenance
+editions. Never overwrite an archived key/version; append a version and reviewed
+successor or withdraw without successor. Keep archives for existing drafts,
+regenerate schemas/allowlists and run regressions. Runtime creation performs no
+network retrieval. Synthetic fixture profiles (including colliding ID 1, version
+bumps and withdrawal) prove infrastructure only; they never satisfy these gates
+or appear in production options.
+
+### Controlled deployment and remaining series work
+
+1. Deploy backend migrations and retain the full historical Dota archive. Check
+   legacy on/null Deadlock owners and communicate the stopped-auto-create behavior.
+2. Deploy the new cache-busted frontend assets with the compatibility gate **before
+   any future Deadlock preset enablement**. Additive JSON configuration alone
+   cannot revoke already-cached old clients that interpret every numeric ID as Dota;
+   require a controlled client refresh/cache rollout rather than assuming old code
+   observes the gate.
+3. Keep the Deadlock registry empty and this PR in draft while evidence is missing.
+   Close each blocker only with reviewed artifacts/tests; do not announce working
+   Deadlock drafting or complete coverage from backend plumbing alone.
+4. PR3 adds the approved, version-matched Deadlock presentation adapter/assets,
+   six-player roster UI, and event/default/repeater/tournament preset controls with
+   provenance and field errors. Extend the gate; do not bypass it. Reuse existing
+   forms (no nested forms), engine, store, transport, chat and clock components.
+5. Custom ordering saved/reused as templates and exceptional skipped-ban handling
+   are future work, not PR2 endpoints or an initial fallback. Dota demos remain
+   Dota examples. Real-data Deadlock UI completion requires both evidence gates
+   and PR3 coverage across standalone, bracket and Activity entrypoints.
 
 ## Testing
 

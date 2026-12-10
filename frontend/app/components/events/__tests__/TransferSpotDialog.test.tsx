@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   transferSpot: vi.fn(),
   search: vi.fn(),
   results: [] as unknown[],
+  memberError: null as unknown,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -44,8 +45,15 @@ vi.mock('~/components/api/api', async (importOriginal) => ({
   transferSpot: h.transferSpot,
 }));
 vi.mock('~/hooks/useUserSearch', () => ({
-  useUserSearch: (query: string, opts: unknown) => {
+  useUserSearch: (query: string, opts: { membersOnly?: boolean }) => {
     h.search(query, opts);
+    if (opts.membersOnly && h.memberError)
+      return {
+        term: query,
+        results: [],
+        status: 'error',
+        error: h.memberError,
+      };
     return { term: query, results: h.results, status: 'done', error: null };
   },
 }));
@@ -137,6 +145,7 @@ interface HarnessProps {
   signups?: EventSignupType[];
   autoApprove?: boolean;
   policy?: StaffReasonPolicy;
+  orgId?: number;
   onTransferred?: (r: SpotTransferResponse) => void;
 }
 
@@ -146,6 +155,7 @@ function Harness({
   signups = [giver],
   autoApprove = true,
   policy = 'optional',
+  orgId = ORG_ID,
   onTransferred,
 }: HarnessProps) {
   const [open, setOpen] = useState(true);
@@ -162,7 +172,7 @@ function Harness({
         event={event(autoApprove)}
         signups={signups}
         mode={mode}
-        orgId={ORG_ID}
+        orgId={orgId}
         transfer={actions.transfer}
         staffAction={mode === 'staff' ? staffAction : undefined}
         signupOverride={mode === 'staff' ? signupOverride : undefined}
@@ -203,6 +213,7 @@ describe('TransferSpotDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.results = [user(21, 'Giver'), SAM, LEE];
+    h.memberError = null;
   });
   afterEach(cleanup);
 
@@ -278,19 +289,52 @@ describe('TransferSpotDialog', () => {
     expect(screen.getByTestId('transfer-spot-option-41')).toBeTruthy();
   });
 
-  it('member mode searches without orgId', () => {
-    setup({ mode: 'member' });
+  it("member mode searches only the event organization's members", () => {
+    setup({ mode: 'member', orgId: undefined });
     expect(h.search).toHaveBeenCalledWith(
       '',
-      expect.objectContaining({ orgId: undefined, enabled: true }),
+      expect.objectContaining({
+        orgId: ORG_ID,
+        membersOnly: true,
+        enabled: true,
+      }),
     );
   });
 
-  it('staff mode passes orgId', () => {
+  it('member mode falls back to the site-wide search when the member search is forbidden', () => {
+    h.memberError = axiosError(403, { error: 'forbidden' });
+    setup({ mode: 'member' });
+    expect(h.search).toHaveBeenLastCalledWith(
+      '',
+      expect.objectContaining({
+        orgId: undefined,
+        membersOnly: false,
+        enabled: true,
+      }),
+    );
+    expect(screen.getByTestId('transfer-spot-option-31')).toBeTruthy();
+    expect(screen.queryByTestId('transfer-spot-error')).toBeNull();
+  });
+
+  it('member mode keeps other member search errors', () => {
+    h.memberError = axiosError(500, { error: 'boom' });
+    setup({ mode: 'member' });
+    expect(h.search).not.toHaveBeenCalledWith(
+      '',
+      expect.objectContaining({ membersOnly: false }),
+    );
+    expect(screen.getByTestId('transfer-spot-error')).toBeTruthy();
+  });
+
+  it('staff mode passes orgId and never the member scope', () => {
     setup({ mode: 'staff' });
     expect(h.search).toHaveBeenCalledWith(
       '',
       expect.objectContaining({ orgId: ORG_ID, enabled: true }),
+    );
+    expect(h.search).not.toHaveBeenCalledWith(
+      '',
+      expect.objectContaining({ membersOnly: true }),
     );
   });
 

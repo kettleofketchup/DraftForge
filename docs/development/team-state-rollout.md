@@ -5,8 +5,9 @@ of the team's name, captain, deputy, roster, draft order, points, placement and 
 Draft history checkpoints and game lineups point at these states, so a past pick or a
 played game keeps the teams it had at the time. This page covers what operators need to
 know to deploy it and keep it healthy. The user-facing behaviour is in
-[Managing a Team](../features/team-management.md#recorded-team-states) and
-[Draft history](../features/draft.md#draft-history).
+[Managing a Team](../features/team-management.md#recorded-team-states),
+[Draft history](../features/draft.md#draft-history) and
+[Game lineups](../features/bracket.md#game-lineups).
 
 ## What is stored
 

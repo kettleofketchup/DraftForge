@@ -1,7 +1,7 @@
 // SEO utilities for Open Graph and Twitter Card meta tags
 
 const SITE_NAME = 'DraftForge';
-const SITE_URL = 'https://dota.kettle.sh';
+const SITE_URL = 'https://df.events';
 const DEFAULT_IMAGE = '/og-image.png';
 const DEFAULT_DESCRIPTION =
   "Dota 2 tournament management, team drafts, and captain's mode hero drafting";

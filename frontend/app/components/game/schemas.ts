@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  GameLineupSummarySchema,
+  LiveTeamIdsSchema,
+} from '~/features/game-lineups/schemas';
 import { TeamSchema } from '../team';
 export const GameSchema = z.object({
   pk: z.number().nullable(),
@@ -12,4 +16,6 @@ export const GameSchema = z.object({
   winning_team: TeamSchema.nullable(),
   winning_team_id: z.number().nullable(),
   gameid: z.number().nullable(),
+  lineup: GameLineupSummarySchema.optional(),
+  live_team_ids: LiveTeamIdsSchema.optional(),
 });

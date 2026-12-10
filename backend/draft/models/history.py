@@ -1,13 +1,14 @@
 import uuid
+from typing import TypedDict
 
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from tournament.models.immutable import ImmutableModel
 from tournament.models.team_state import TeamState
-from tournament.state_types import RecordedScope
+from tournament.state_types import RatingContext, RecordedScope
 
-CHECKPOINT_SCHEMA_VERSION: int = 1
+CHECKPOINT_SCHEMA_VERSION: int = 2
 
 _ROUND_KEYS: frozenset[str] = frozenset(
     {
@@ -21,7 +22,7 @@ _ROUND_KEYS: frozenset[str] = frozenset(
         "tie_roll_data",
     }
 )
-_CONTEXT_KEYS: frozenset[str] = frozenset(
+_CONTEXT_KEYS_V1: frozenset[str] = frozenset(
     {
         "schema_version",
         "draft_style",
@@ -32,6 +33,24 @@ _CONTEXT_KEYS: frozenset[str] = frozenset(
         "transition",
     }
 )
+_CONTEXT_KEYS: frozenset[str] = _CONTEXT_KEYS_V1 | {"available_pool"}
+_POOL_KEYS: frozenset[str] = frozenset({"basis", "rating_context", "players"})
+_POOL_PLAYER_KEYS: frozenset[str] = frozenset({"user_id", "draft_mmr"})
+_RATING_CONTEXT_KEYS: frozenset[str] = frozenset(RatingContext.__annotations__)
+
+# Same shape as the team-state payload's rating context it must equal.
+PoolRatingContext = RatingContext
+
+
+class PoolPlayer(TypedDict):
+    user_id: int
+    draft_mmr: int
+
+
+class AvailablePoolSnapshot(TypedDict):
+    basis: str
+    rating_context: PoolRatingContext
+    players: list[PoolPlayer]
 
 
 class DraftRunOrigin(models.TextChoices):
@@ -45,6 +64,11 @@ class CheckpointKind(models.TextChoices):
     PICK_UNDONE = "pick_undone", "Pick undone"
     PICK_SKIPPED = "pick_skipped", "Pick skipped"
     ROSTER_REBUILT = "roster_rebuilt", "Roster rebuilt"
+
+
+class PoolBasis(models.TextChoices):
+    BEFORE_PICK = "before_pick", "Before pick"
+    AT_CHECKPOINT = "at_checkpoint", "At checkpoint"
 
 
 class HistoryAvailability(models.TextChoices):
@@ -98,6 +122,37 @@ def _optional_int(value: object) -> bool:
     return value is None or type(value) is int
 
 
+def validate_available_pool(pool: object) -> None:
+    if not isinstance(pool, dict) or set(pool) != _POOL_KEYS:
+        raise ValidationError("Invalid available pool fields.")
+    if pool["basis"] not in PoolBasis.values:
+        raise ValidationError("Invalid available pool basis.")
+    context = pool["rating_context"]
+    if (
+        not isinstance(context, dict)
+        or set(context) != _RATING_CONTEXT_KEYS
+        or not _optional_int(context["organization_id"])
+        or not _optional_int(context["league_id"])
+        or type(context["game_type"]) is not int
+    ):
+        raise ValidationError("Invalid available pool rating context.")
+    players = pool["players"]
+    if not isinstance(players, list) or not all(
+        isinstance(row, dict)
+        and set(row) == _POOL_PLAYER_KEYS
+        and type(row["user_id"]) is int
+        and row["user_id"] > 0
+        and type(row["draft_mmr"]) is int
+        for row in players
+    ):
+        raise ValidationError("Invalid available pool players.")
+    ids = [row["user_id"] for row in players]
+    if any(later <= earlier for earlier, later in zip(ids, ids[1:])):
+        raise ValidationError("Available pool players must be sorted distinct IDs.")
+    if context["organization_id"] is None and any(row["draft_mmr"] for row in players):
+        raise ValidationError("Available pool has ratings without an organization.")
+
+
 def validate_checkpoint_context(context: object) -> None:
     if not isinstance(context, dict) or set(context) != _CONTEXT_KEYS:
         raise ValidationError("Invalid checkpoint context fields.")
@@ -134,6 +189,7 @@ def validate_checkpoint_context(context: object) -> None:
             raise ValidationError(f"Invalid {key}.")
     if not isinstance(context["transition"], dict):
         raise ValidationError("Invalid checkpoint transition facts.")
+    validate_available_pool(context["available_pool"])
 
 
 class DraftCheckpoint(ImmutableModel):
@@ -174,11 +230,31 @@ class DraftCheckpoint(ImmutableModel):
     def team_state_ids(self) -> dict[int, str]:
         return {int(key): value for key, value in self.context["team_states"].items()}
 
+    @property
+    def schema_version(self) -> int:
+        return self.context["schema_version"]
+
+    @property
+    def available_pool(self) -> AvailablePoolSnapshot | None:
+        if self.schema_version < 2:
+            return None
+        return self.context["available_pool"]
+
     def clean(self) -> None:
         super().clean()
         if self.kind not in CheckpointKind.values or self.sequence < 1:
             raise ValidationError("Invalid checkpoint metadata.")
         validate_checkpoint_context(self.context)
+        pool = self.context["available_pool"]
+        before_pick = self.kind == CheckpointKind.PICK_COMMITTED
+        if (pool["basis"] == PoolBasis.BEFORE_PICK) != before_pick:
+            raise ValidationError("Available pool basis does not match the kind.")
+        if (
+            before_pick
+            and self.choice_id is not None
+            and self.choice_id not in {row["user_id"] for row in pool["players"]}
+        ):
+            raise ValidationError("The pick's choice is missing from its pool.")
         expected = self.team_state_ids()
         try:
             keys = [uuid.UUID(value) for value in expected.values()]

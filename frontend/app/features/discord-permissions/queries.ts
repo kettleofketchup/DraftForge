@@ -9,7 +9,9 @@ import { useDebouncedValue } from '~/hooks/useDebouncedValue';
 import { useUserStore } from '~/store/userStore';
 import {
   getEventPermissionChecks,
+  getOrgManagementChecks,
   postEventPermissionChecks,
+  postOrgManagementChecks,
   postOrgPermissionChecks,
 } from './api';
 import { beginPermissionRefresh } from './lifecycle';
@@ -17,6 +19,7 @@ import { discordPermissionKeys, normalizeDescriptors } from './queryKeys';
 import {
   isExpired,
   type CheckDescriptor,
+  type ManagementDraft,
   type PermissionCheckResult,
   type PermissionChecksResponse,
   type PermissionScope,
@@ -203,10 +206,12 @@ export function usePermissionPreview({
   scope,
   descriptors,
   enabled,
+  managementDraft = null,
 }: {
   scope: PermissionScope;
   descriptors: CheckDescriptor[];
   enabled: boolean;
+  managementDraft?: ManagementDraft | null;
 }): PermissionQuery {
   const viewerPk = useUserStore((state) => state.currentUser?.pk ?? null);
   const serialized = JSON.stringify(normalizeDescriptors(descriptors));
@@ -214,20 +219,54 @@ export function usePermissionPreview({
     () => JSON.parse(serialized),
     [serialized],
   );
-  const debounced = useDebouncedValue(stableDescriptors, 300);
-  const pending = stableDescriptors !== debounced;
-  const key = discordPermissionKeys.draft(viewerPk ?? 0, scope, debounced);
-  const identity = hashKey(
-    discordPermissionKeys.draft(viewerPk ?? 0, scope, stableDescriptors),
+  const serializedDraft = JSON.stringify(managementDraft ?? null);
+  const stableDraft = useMemo<ManagementDraft | null>(
+    () => JSON.parse(serializedDraft),
+    [serializedDraft],
   );
-  const id = scope.kind === 'org' ? scope.orgId : scope.eventId;
+  const debounced = useDebouncedValue(stableDescriptors, 300);
+  const debouncedDraft = useDebouncedValue(stableDraft, 300);
+  const viewer = viewerPk ?? 0;
+  const management = scope.kind === 'org-management';
+  const key = management
+    ? discordPermissionKeys.management(
+        viewer,
+        scope.orgId,
+        scope.guildId,
+        debouncedDraft,
+      )
+    : discordPermissionKeys.draft(viewer, scope, debounced);
+  const identity = hashKey(
+    management
+      ? discordPermissionKeys.management(
+          viewer,
+          scope.orgId,
+          scope.guildId,
+          stableDraft,
+        )
+      : discordPermissionKeys.draft(viewer, scope, stableDescriptors),
+  );
+  const pending = management
+    ? stableDraft !== debouncedDraft
+    : stableDescriptors !== debounced;
+  const id = scope.kind === 'event' ? scope.eventId : scope.orgId;
   return usePermissionQuery({
     key,
     identity,
     pending,
-    enabled: enabled && !!viewerPk && !!id && descriptors.length > 0,
-    request: (refresh, signal) =>
-      scope.kind === 'org'
+    enabled:
+      enabled && !!viewerPk && !!id && (management || descriptors.length > 0),
+    request: (refresh, signal) => {
+      if (scope.kind === 'org-management')
+        return debouncedDraft
+          ? postOrgManagementChecks(
+              scope.orgId,
+              debouncedDraft,
+              refresh,
+              signal,
+            )
+          : getOrgManagementChecks(scope.orgId, refresh, signal);
+      return scope.kind === 'org'
         ? postOrgPermissionChecks(
             scope.orgId,
             { checks: debounced, refresh },
@@ -237,7 +276,8 @@ export function usePermissionPreview({
             scope.eventId,
             { checks: debounced, refresh },
             signal,
-          ),
+          );
+    },
   });
 }
 

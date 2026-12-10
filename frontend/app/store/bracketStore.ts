@@ -102,6 +102,8 @@ export function mapApiMatchToMatch(
     loserNextMatchSlot: apiMatch.loser_next_game_slot ?? undefined,
     swissRecordWins: apiMatch.swiss_record_wins,
     swissRecordLosses: apiMatch.swiss_record_losses,
+    lineup: apiMatch.lineup,
+    liveTeamIds: apiMatch.live_team_ids,
   };
 }
 

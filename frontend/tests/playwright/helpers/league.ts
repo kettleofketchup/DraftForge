@@ -68,6 +68,7 @@ export class LeaguePage {
   // Matches tab elements
   readonly steamLinkedFilterButton: Locator;
   readonly matchCards: Locator;
+  readonly matchesEmptyState: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -103,6 +104,7 @@ export class LeaguePage {
       '[data-testid="steam-filter-button"]',
     );
     this.matchCards = page.locator('[data-testid^="league-match-card"]');
+    this.matchesEmptyState = page.getByTestId('league-matches-empty-state');
   }
 
   // ============================================================================
@@ -304,11 +306,21 @@ export class LeaguePage {
   }
 
   /**
-   * Get the count of match cards displayed.
+   * Wait until the matches tab shows either match cards or its empty state.
+   */
+  async waitForMatchesSettled(): Promise<void> {
+    await expect(
+      this.matchCards.first().or(this.matchesEmptyState),
+    ).toBeVisible();
+  }
+
+  /**
+   * Get the count of match cards once the matches tab has settled.
    *
    * @returns Number of match cards visible
    */
   async getMatchCardCount(): Promise<number> {
+    await this.waitForMatchesSettled();
     return this.matchCards.count();
   }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GameLineupSummarySchema } from '~/features/game-lineups/schemas';
 import { TickEnvelopeSchema } from '~/lib/draftClock';
 
 export const DraftTeamCaptainSchema = z.object({
@@ -25,6 +26,12 @@ export const DraftTeamSchema = z.object({
   reserve_time_remaining: z.number(), // milliseconds
   is_ready: z.boolean(),
   is_connected: z.boolean(),
+  // Set when the game's lineup is pinned; team_name and pinned_members show
+  // it. captain and members stay live for turn and permission checks.
+  team_state_id: z.uuid().nullable().optional(),
+  pinned_captain_id: z.number().nullable().optional(),
+  pinned_member_ids: z.array(z.number()).nullable().optional(),
+  pinned_members: z.array(DraftTeamCaptainSchema).nullable().optional(),
 });
 
 export const HeroDraftRoundSchema = z.object({
@@ -40,6 +47,7 @@ export const HeroDraftRoundSchema = z.object({
   team_name: z.string().nullable(),
 });
 
+// Mirrors draft.serializers.hero.HeroDraftSerializer.
 export const HeroDraftSchema = z.object({
   pk: z.number().optional(), // Backend sends both pk and id (same value)
   id: z.number(),
@@ -47,6 +55,10 @@ export const HeroDraftSchema = z.object({
   tournament_id: z.number().nullable().optional(), // Tournament for "Return to Bracket" navigation
   organization_pk: z.number().nullable().optional(),
   league_pk: z.number().nullable().optional(),
+  // Raw transport fields; configuration/compatibility validates them separately.
+  draft_config: z.unknown().optional(),
+  configuration_revision: z.unknown().optional(),
+  configuration_error: z.unknown().optional(),
   state: z.enum([
     'waiting_for_captains',
     'rolling',
@@ -65,6 +77,7 @@ export const HeroDraftSchema = z.object({
   timer_enabled: z.boolean().optional().default(true),
   created_at: z.string(),
   updated_at: z.string(),
+  lineup: GameLineupSummarySchema.nullable().optional(),
 });
 
 // Tick messages carry ANCHORS (timestamps + durations), not computed
