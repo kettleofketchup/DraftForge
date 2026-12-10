@@ -10,6 +10,7 @@ import type { ReactNode, RefObject } from 'react';
 import type { OrganizationType } from '~/components/organization/schemas';
 import type { SettingsDialogHandle } from '~/components/patterns/SettingsDialog';
 import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
+import { DISCORD_SETTINGS_SECTIONS } from '~/features/discord-server-management/access';
 import { leadershipAccess } from '~/features/leadership/access';
 import { useOrgFeatureAccess } from '~/features/org-features';
 import { useSurveySettingsSection } from '~/features/surveys/components/SurveySettingsSection';
@@ -126,4 +127,5 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     useSection: useApiAccessSection,
     useVisible: useCanUseApiTokens,
   },
+  ...DISCORD_SETTINGS_SECTIONS,
 ];

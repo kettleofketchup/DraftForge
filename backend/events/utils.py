@@ -1,5 +1,6 @@
 from datetime import datetime
-from datetime import timezone as tz
+
+from django.utils import timezone
 
 
 def starts_in_future(scheduled_at: str | datetime, now: datetime | None = None) -> bool:
@@ -14,7 +15,7 @@ def starts_in_future(scheduled_at: str | datetime, now: datetime | None = None) 
     try:
         if isinstance(scheduled_at, str):
             scheduled_at = datetime.fromisoformat(scheduled_at)
-        return scheduled_at > (now or datetime.now(tz.utc))
+        return scheduled_at > (now or timezone.now())
     except (TypeError, ValueError):
         return False
 

@@ -80,9 +80,14 @@ async function hideMessaged(
   page: Page,
   value: Source,
   hide: boolean,
+  { cached = false }: { cached?: boolean } = {},
 ): Promise<void> {
-  // Showing messaged members again can use the fresh cached result.
-  const response = hide ? candidatesResponse(page, value, hide) : null;
+  await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
+    'aria-checked',
+    String(!hide),
+  );
+  // Await only uncached filter sets: cached ones usually render without a request.
+  const response = cached ? null : candidatesResponse(page, value, hide);
   await page.getByTestId('promo-hide-messaged').click();
   await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
     'aria-checked',
@@ -175,7 +180,7 @@ test.describe('Promotion external contact history @cicd', () => {
 
   async function open(page: Page): Promise<void> {
     await page.setViewportSize(VIEWPORTS[0][1]);
-    const initial = candidatesResponse(page, 'all', false);
+    const initial = candidatesResponse(page, 'all', true);
     await visitAndWaitForHydration(
       page,
       `/organizations/${data.orgs.features.pk}?tab=promotion&event=${data.events.upcoming.pk}`,
@@ -187,7 +192,7 @@ test.describe('Promotion external contact history @cicd', () => {
     );
     await expect(page.getByTestId('promo-hide-messaged')).toHaveAttribute(
       'aria-checked',
-      'false',
+      'true',
     );
   }
 
@@ -200,7 +205,7 @@ test.describe('Promotion external contact history @cicd', () => {
     await expect(page.getByTestId('promo-message-text')).not.toHaveValue('');
   }
 
-  test('imported contacts are shown ticked read-only by default, hidden only on request, and block messaging', async ({
+  test('imported contacts are hidden by default, shown ticked read-only on request, and block messaging', async ({
     page,
     context,
   }) => {
@@ -218,21 +223,28 @@ test.describe('Promotion external contact history @cicd', () => {
         page.getByTestId(`promo-candidate-row-${rowId(ref)}`),
       ).toHaveCount(0);
     }
-    await expectTicked(page, refs.external);
-    await expectTicked(page, refs.local_and_external);
-    await expect(
-      page.getByTestId(`promo-last-messaged-${rowId(refs.local_and_external)}`),
-    ).toBeVisible();
-    await shoot(page, 'default-shown', warning);
-
-    await hideMessaged(page, 'all', true);
+    // Messaged players, external contacts included, are hidden by default.
     for (const ref of [refs.external, refs.local_and_external]) {
       await expect(
         page.getByTestId(`promo-candidate-row-${rowId(ref)}`),
       ).toHaveCount(0);
     }
-    await shoot(page, 'hidden-on-request', warning);
+    await shoot(page, 'default-hidden', warning);
+
     await hideMessaged(page, 'all', false);
+    await expectTicked(page, refs.external);
+    await expectTicked(page, refs.local_and_external);
+    await expect(
+      page.getByTestId(`promo-last-messaged-${rowId(refs.local_and_external)}`),
+    ).toBeVisible();
+    await shoot(page, 'shown-on-request', warning);
+    await hideMessaged(page, 'all', true, { cached: true });
+    for (const ref of [refs.external, refs.local_and_external]) {
+      await expect(
+        page.getByTestId(`promo-candidate-row-${rowId(ref)}`),
+      ).toHaveCount(0);
+    }
+    await hideMessaged(page, 'all', false, { cached: true });
     await expectTicked(page, refs.external);
 
     await source(page, 'recent');
@@ -347,12 +359,13 @@ test.describe('Promotion external contact history @cicd', () => {
     });
     await expect(page.getByTestId('promo-pick-player')).toBeVisible();
     await expect(page.getByTestId('promo-message-dialog')).toHaveCount(0);
-    // Messaged players stay listed by default, ticked and not messageable.
-    await expectTicked(page, fresh);
-    await hideMessaged(page, 'active', true);
+    // Messaged players are hidden by default; shown, they are ticked and not
+    // messageable.
     await expect(
       page.getByTestId(`promo-candidate-row-${fresh.pk}`),
     ).toHaveCount(0);
+    await hideMessaged(page, 'active', false);
+    await expectTicked(page, fresh);
     await shoot(
       page,
       'stale-tab-refresh',
@@ -562,7 +575,7 @@ test.describe('Promotion external contact history @cicd', () => {
     await expect(
       page.getByTestId('api-token-op-contributions:read'),
     ).toHaveCount(0);
-    // The recipients read and the totals export are gone.
+    // Neither the recipients read nor the totals export is offered.
     await expect(page.getByTestId('api-token-op-promotion:read')).toHaveCount(
       0,
     );

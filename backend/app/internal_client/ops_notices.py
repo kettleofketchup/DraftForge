@@ -1,4 +1,4 @@
-"""Operations notices: emit and resolve through the internal ops-notices API."""
+"""Operations notices: emit, resolve and the nightly retention purge."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -87,3 +87,17 @@ def resolve_ops_notice(
         body["event_id"] = event_id
     data = _post_notice(f"{OPS_NOTICES_PATH}resolve/", body)
     return bool(data["resolved"]) if data is not None else False
+
+
+def purge_ops_notices() -> dict[str, Any] | None:
+    path = f"{OPS_NOTICES_PATH}purge/"
+    resp = transport.post(path, {})
+    if resp is None or not resp.ok:
+        return None
+    try:
+        return resp.json()
+    except ValueError:
+        transport.log.error(
+            "ops_notice_purge_invalid_json", http_path=path, **transport.LOG_BASE
+        )
+        return None

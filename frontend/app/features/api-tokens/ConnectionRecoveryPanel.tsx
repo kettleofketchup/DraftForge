@@ -101,6 +101,7 @@ export function ConnectionRecoveryPanel({
 
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-recovery">
+      <h3 className="text-base font-semibold">Delivery recovery</h3>
       <p className="sr-only" aria-live="polite">
         {status}
       </p>

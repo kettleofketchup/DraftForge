@@ -220,6 +220,24 @@ class ReaderTests(SimpleTestCase):
             SnapshotReader(self.source).guild_bundle(E, False).error, "bot_unavailable"
         )
 
+    def test_live_mode_neither_reads_nor_writes_cache(self) -> None:
+        SnapshotReader(self.source).guild_bundle(G, False)
+        cache.add(f"discord_perm_refresh:{FP}:{G}", "other-request", timeout=10)
+        stale = deepcopy(self.data)
+        stale[f"/guilds/{G}"]["roles"][0]["permissions"] = "0"
+        self.source.scenario = stale
+        cached_keys = [snapshot_key(FP, G, kind) for kind in ("bot", "guild", "member")]
+        before = cache.get_many(cached_keys)
+        self.source.calls.clear()
+        bundle = SnapshotReader(self.source, live=True).guild_bundle(G, False)
+        self.assertIsNone(bundle.error)
+        self.assertEqual(bundle.guild.roles[G].permissions, 0)
+        self.assertEqual(
+            self.source.calls,
+            ["/users/@me", f"/guilds/{G}", f"/guilds/{G}/members/{B}"],
+        )
+        self.assertEqual(cache.get_many(cached_keys), before)
+
     def test_refresh_bypasses_all_snapshot_kinds(self) -> None:
         checks = [
             check(A.SIGNUP_EDIT, T, reference_present=True, message_id=M),

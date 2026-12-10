@@ -449,7 +449,7 @@ export function EventSignupsTab({
                       }}
                       disabled={signupActions.transfer.isPending}
                     >
-                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      <ArrowLeftRight className="size-3.5" aria-hidden />
                       <span className="hidden lg:inline ml-1">Transfer</span>
                     </SecondaryButton>
                   </TooltipTrigger>

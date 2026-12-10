@@ -131,21 +131,35 @@ export const GameCard: React.FC<Props> = ({
             {game.gameid}
           </div>
         )}
-        {game.radiant_team && (
-          <div>
+        {game.lineup?.available && game.lineup.radiant ? (
+          <div data-team-view="pinned">
             <span className="font-semibold">Radiant:</span>{' '}
-            {game.radiant_team.captain
-              ? `${DisplayName(game.radiant_team.captain)}'s Team`
-              : game.radiant_team.name}
+            {game.lineup.radiant.name} (recorded lineup v{game.lineup.version})
           </div>
+        ) : (
+          game.radiant_team && (
+            <div>
+              <span className="font-semibold">Radiant:</span>{' '}
+              {game.radiant_team.captain
+                ? `${DisplayName(game.radiant_team.captain)}'s Team`
+                : game.radiant_team.name}
+            </div>
+          )
         )}
-        {game.dire_team && (
-          <div>
-            <span className="font-semibold">Dire:</span>{' '}
-            {game.dire_team.captain
-              ? `${DisplayName(game.dire_team.captain)}'s Team`
-              : game.dire_team.name}
+        {game.lineup?.available && game.lineup.dire ? (
+          <div data-team-view="pinned">
+            <span className="font-semibold">Dire:</span> {game.lineup.dire.name}{' '}
+            (recorded lineup v{game.lineup.version})
           </div>
+        ) : (
+          game.dire_team && (
+            <div>
+              <span className="font-semibold">Dire:</span>{' '}
+              {game.dire_team.captain
+                ? `${DisplayName(game.dire_team.captain)}'s Team`
+                : game.dire_team.name}
+            </div>
+          )
         )}
       </>
     );
