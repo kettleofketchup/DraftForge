@@ -4,7 +4,10 @@ import {
   HistoryAvailabilitySchema,
 } from '~/features/draft-history/schemas';
 import { TickEnvelopeSchema } from '~/lib/draftClock';
-import { ConfigurationStatusSchema as HeroDraftConfigStatusSchema } from '../herodraft/configuration/schemas.generated';
+import {
+  ConfigurationStatusSchema as HeroDraftConfigStatusSchema,
+  PresetSelectionSchema,
+} from '../herodraft/configuration/schemas.generated';
 import { TeamSchema } from '../team/schemas';
 import { UserSchema } from '../user/schemas';
 
@@ -24,6 +27,11 @@ export {
 
 // Stored owner selection; the server alone resolves it into draft rules.
 export const HeroDraftSelectionSchema = z.unknown();
+
+export const HeroDraftSelectionWriteSchema = PresetSelectionSchema.nullable();
+export type HeroDraftSelectionWrite = z.infer<
+  typeof HeroDraftSelectionWriteSchema
+>;
 
 export const DraftOptionsSchema = z.object({
   timer_enabled: z.boolean(),
