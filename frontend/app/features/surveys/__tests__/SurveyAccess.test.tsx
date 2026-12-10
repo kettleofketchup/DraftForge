@@ -24,7 +24,7 @@ it('offers authentication returning to the same local invitation, without showin
     screen.getByTestId('survey-login').closest('[data-sentry-block]'),
   ).toBeTruthy();
   expect(screen.getByTestId('survey-login').getAttribute('href')).toBe(
-    '/login/discord/?next=%2Fsurveys%2Finvitation%3Ffrom%3Daccount',
+    '/login/discord/launch/?next=%2Fsurveys%2Finvitation%3Ffrom%3Daccount',
   );
 });
 it('does not show private content while persisted identity is being verified', () => {

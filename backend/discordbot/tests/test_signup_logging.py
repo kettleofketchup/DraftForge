@@ -105,7 +105,9 @@ class SignupButtonHappyPathTests(TransactionTestCase):
         with (
             _patch_signup_button_inproc(),
             capture_logs() as logs,
-            patch("discordbot.components.base.respond_to_signup_user", new=AsyncMock()),
+            patch(
+                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
+            ),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -180,7 +182,9 @@ class FullSignupPipelineTests(TransactionTestCase):
             _patch_signup_button_inproc(),
             capture_logs() as logs,
             patch("events.tasks.send_signup_update.apply_async") as mock_apply_async,
-            patch("discordbot.components.base.respond_to_signup_user", new=AsyncMock()),
+            patch(
+                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
+            ),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -368,20 +372,22 @@ class SignupsClosedFailurePathTests(TransactionTestCase):
     def tearDown(self):
         clear_contextvars()
 
-    def test_signups_closed_emits_outcome_error_no_signup_id(self):
+    def test_signups_closed_emits_outcome_refused_no_signup_id(self):
         button = SignupButton(self.event.pk)
         interaction = _mock_interaction(self.event.pk)
 
         with (
             _patch_signup_button_inproc(),
             capture_logs() as logs,
-            patch("discordbot.components.base.respond_to_signup_user", new=AsyncMock()),
+            patch(
+                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
+            ),
         ):
             asyncio.run(button.callback(interaction))
 
         self.assertEqual(EventSignup.objects.filter(event=self.event).count(), 0)
         finished = next(log for log in logs if log["event"] == "interaction_finished")
-        self.assertEqual(finished["outcome"], "error")
+        self.assertEqual(finished["outcome"], "refused")
         self.assertNotIn("signup_id", finished)
 
 
@@ -411,7 +417,9 @@ class GetOrgUserNullPathTests(TransactionTestCase):
             _patch_signup_button_inproc(),
             capture_logs() as logs,
             patch("events.discord.handlers._get_org_user", return_value=(None, None)),
-            patch("discordbot.components.base.respond_to_signup_user", new=AsyncMock()),
+            patch(
+                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
+            ),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -562,7 +570,9 @@ class DMContextEdgeCaseTests(TransactionTestCase):
         with (
             _patch_signup_button_inproc(),
             capture_logs() as logs,
-            patch("discordbot.components.base.respond_to_signup_user", new=AsyncMock()),
+            patch(
+                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
+            ),
         ):
             asyncio.run(button.callback(interaction))
 

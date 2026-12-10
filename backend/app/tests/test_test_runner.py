@@ -29,14 +29,16 @@ from django.core.cache import caches
 from django.db.backends.sqlite3.creation import DatabaseCreation
 from django.db.utils import ConnectionHandler
 from django.test import SimpleTestCase
-from django.test.runner import DiscoverRunner, RemoteTestResult
+from django.test.runner import DiscoverRunner, RemoteTestResult, RemoteTestRunner
 from django.test.utils import get_runner
 
+from app.tests import runner_cases
 from backend.test_runner import (
     HANG_DUMP_ENV,
     KEEPDB_TEST_DB_NAME,
     STALE_TEST_DB_SECONDS,
     BackendDiscoverRunner,
+    BackendParallelTestSuite,
     checkpoint_before_clone,
     init_worker,
     isolated_db_name,
@@ -45,6 +47,7 @@ from backend.test_runner import (
     setup_worker_connection,
 )
 from config.dota_lobby import DotaLobbyConfig
+from tests import immutable_history
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -169,6 +172,7 @@ class IsolatedTestDbTests(SimpleTestCase):
         explicit = _fake_sqlite_connection(
             "other.sqlite3", test_name="/explicit.sqlite3"
         )
+        explicit.alias = "other"
         runner = BackendDiscoverRunner(verbosity=0, interactive=False)
         with (
             mock.patch("backend.test_runner.connections") as conns,
@@ -180,7 +184,14 @@ class IsolatedTestDbTests(SimpleTestCase):
             runner.setup_databases()
             name = connection.settings_dict["TEST"]["NAME"]
             self.assertEqual(Path(name).parent, self.dir)
-            register_db.assert_called_once_with("default", name)
+            live_names = ["main.sqlite3", "other.sqlite3"]
+            self.assertEqual(
+                register_db.call_args_list,
+                [
+                    mock.call("default", name, live_names=live_names),
+                    mock.call("other", "/explicit.sqlite3", live_names=live_names),
+                ],
+            )
             self.assertEqual(
                 explicit.settings_dict["TEST"]["NAME"], "/explicit.sqlite3"
             )
@@ -271,8 +282,69 @@ class SpawnWorkerConnectionTests(SimpleTestCase):
                 used_aliases={"default"},
             )
             install.assert_called_once_with()
-            register_db.assert_called_once_with("default", name, worker_id=1)
+            register_db.assert_called_once_with(
+                "default", name, live_names=["stack.sqlite3"], worker_id=1
+            )
             setup.assert_called_once_with(connection, 1)
+
+    def _init_worker_with_real_registry(
+        self,
+        connection: SimpleNamespace,
+        start_method: str,
+        registry: dict[str, Path],
+        initial: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
+        with (
+            mock.patch("multiprocessing.get_start_method", return_value=start_method),
+            mock.patch("backend.test_runner.django.setup"),
+            mock.patch("backend.test_runner.django_runner._worker_id", 0),
+            mock.patch("backend.test_runner.setup_test_environment"),
+            mock.patch("backend.test_runner.install_hang_diagnostics"),
+            mock.patch("backend.test_runner.isolate_worker_redis_namespace"),
+            mock.patch("backend.test_runner.flush_run_cache_after_transaction_tests"),
+            mock.patch("backend.test_runner.connections", {"other": connection}),
+            mock.patch.dict(
+                "tests.immutable_history._RUNNER_DATABASES", registry, clear=True
+            ),
+            mock.patch("backend.test_runner.setup_worker_connection"),
+        ):
+            init_worker(
+                multiprocessing.Value("i", 0),
+                initial_settings=initial,
+                serialized_contents={} if initial is not None else None,
+                used_aliases={"other"},
+            )
+            self.registered = dict(immutable_history._RUNNER_DATABASES)
+
+    def test_fork_worker_registers_an_explicit_test_name(self) -> None:
+        connection = _fake_sqlite_connection(
+            "/explicit.sqlite3", test_name="/explicit.sqlite3"
+        )
+        self._init_worker_with_real_registry(
+            connection, "fork", {"other": Path("/explicit.sqlite3")}
+        )
+        self.assertEqual(self.registered, {"other": Path("/explicit_1.sqlite3")})
+
+    def test_spawn_worker_registers_an_explicit_test_name(self) -> None:
+        connection = _fake_sqlite_connection("/live.sqlite3")
+        settings_dict = {
+            "NAME": "/explicit.sqlite3",
+            "TEST": {"NAME": "/explicit.sqlite3"},
+        }
+        self._init_worker_with_real_registry(
+            connection, "spawn", {}, initial={"other": settings_dict}
+        )
+        self.assertEqual(self.registered, {"other": Path("/explicit_1.sqlite3")})
+
+    def test_spawn_worker_rejects_a_test_name_that_is_the_live_database(
+        self,
+    ) -> None:
+        connection = _fake_sqlite_connection("/live.sqlite3")
+        settings_dict = {"NAME": "/live.sqlite3", "TEST": {"NAME": "/live.sqlite3"}}
+        with self.assertRaises(RuntimeError):
+            self._init_worker_with_real_registry(
+                connection, "spawn", {}, initial={"other": settings_dict}
+            )
 
     def test_runner_uses_the_patched_worker_init(self) -> None:
         self.assertIs(
@@ -300,6 +372,27 @@ class ParallelPicklingTests(SimpleTestCase):
         case = AsyncCase("test_it")
         sent = pickle.loads(ForkingPickler.dumps(case._asyncioTestContext))
         self.assertIsInstance(sent, contextvars.Context)
+
+    def _failed_subtest_events(self, runner_class: type[RemoteTestRunner]) -> list[Any]:
+        suite = unittest.TestSuite([runner_cases.MockHoldingSubtestCase("test_it")])
+        return runner_class().run(suite).events
+
+    def test_djangos_worker_cannot_send_a_failed_subtest_of_a_mock_holding_case(
+        self,
+    ) -> None:
+        events = self._failed_subtest_events(RemoteTestRunner)
+        with self.assertRaises(pickle.PicklingError):
+            pickle.dumps(events)
+
+    def test_worker_sends_a_failed_subtest_of_a_mock_holding_case(self) -> None:
+        events = pickle.loads(
+            pickle.dumps(
+                self._failed_subtest_events(BackendParallelTestSuite.runner_class)
+            )
+        )
+        (subtest_event,) = [e for e in events if e[0] == "addSubTest"]
+        self.assertIn("(kind='sync')", str(subtest_event[2]))
+        self.assertIn("test_it", str(subtest_event[2]))
 
 
 def _redis_names() -> dict[str, Any]:

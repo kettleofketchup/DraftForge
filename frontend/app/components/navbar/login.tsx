@@ -150,7 +150,7 @@ export const ProfileButton: React.FC = () => {
 // which is honored by the social_django pipeline and falls back to
 // LOGIN_REDIRECT_URL when absent or unsafe.
 export const buildDiscordLoginUrl = (returnTo?: string | null): string => {
-  const base = '/login/discord/';
+  const base = '/login/discord/launch/';
   if (!returnTo || returnTo === '/' || returnTo === '/done') return base;
   try {
     const decoded = decodeURIComponent(returnTo);
