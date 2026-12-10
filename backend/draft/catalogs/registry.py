@@ -155,7 +155,7 @@ class CatalogRegistry:
                     "invalid_registry",
                     f"Preset {preset.key} catalog is not release-ready.",
                 )
-            if any(b.game_type == catalog.game_type for b in self.blockers):
+            if self.release_blockers(catalog.game_type):
                 raise ConfigurationError(
                     "invalid_registry",
                     f"Preset {preset.key} has open release blockers.",
@@ -313,6 +313,26 @@ class CatalogRegistry:
             )
         return snapshot
 
+    def release_blockers(self, game_type: int) -> tuple[Blocker, ...]:
+        return tuple(
+            b for b in self.blockers if b.game_type == game_type and b.kind == "release"
+        )
+
+    def _supported(self, preset: PresetRecord) -> SupportedPreset:
+        order = self._orders[(preset.order_key, preset.order_version)]
+        return SupportedPreset(
+            key=preset.key,
+            version=preset.version,
+            catalog_key=preset.catalog_key,
+            catalog_version=preset.catalog_version,
+            sequence_digest=order.sequence_digest,
+            team_size=order.team_size,
+            action_count=len(order.sequence),
+            provenance=tuple(self._provenance[i] for i in preset.provenance_ids),
+            side_labels=preset.side_labels,
+            eligible_count=len(preset.eligible_hero_ids),
+        )
+
     def options(self, game_type: int) -> SupportedOptions:
         if type(game_type) is not int or game_type not in SUPPORTED_GAME_TYPES:
             blockers = (
@@ -331,21 +351,11 @@ class CatalogRegistry:
             )
         blockers = tuple(b for b in self.blockers if b.game_type == game_type)
         catalogs = tuple(c for c in self.catalogs if c.game_type == game_type)
+        gated = bool(self.release_blockers(game_type))
         presets = tuple(
-            SupportedPreset(
-                key=p.key,
-                version=p.version,
-                catalog_key=p.catalog_key,
-                catalog_version=p.catalog_version,
-                sequence_digest=self._orders[
-                    (p.order_key, p.order_version)
-                ].sequence_digest,
-                team_size=self._orders[(p.order_key, p.order_version)].team_size,
-                action_count=len(self._orders[(p.order_key, p.order_version)].sequence),
-                provenance=tuple(self._provenance[i] for i in p.provenance_ids),
-            )
+            self._supported(p)
             for p in self.presets
-            if p.active and not blockers and self._catalog_for(p).game_type == game_type
+            if p.active and not gated and self._catalog_for(p).game_type == game_type
         )
         return SupportedOptions(
             game_type=game_type,

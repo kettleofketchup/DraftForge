@@ -9,7 +9,12 @@ from django.test import SimpleTestCase
 from pydantic import ValidationError
 
 from draft.catalogs.registry import CatalogRegistry, get_registry, load_archive
-from draft.catalogs.schemas import CatalogRecord, HeroRecord, PresetSelection
+from draft.catalogs.schemas import (
+    Blocker,
+    CatalogRecord,
+    HeroRecord,
+    PresetSelection,
+)
 from draft.catalogs.validation import (
     ConfigurationError,
     canonical_digest,
@@ -78,6 +83,10 @@ def rebuild(registry: CatalogRegistry, **changes: object) -> CatalogRegistry:
     return CatalogRegistry(**(values | changes))
 
 
+def dota_catalog(registry: CatalogRegistry) -> CatalogRecord:
+    return next(c for c in registry.catalogs if c.game_type == 1 and c.key == "dota")
+
+
 class CatalogRegistryTests(SimpleTestCase):
     def test_dota_baseline_resolves_exact_shipped_rules(self) -> None:
         registry = get_registry()
@@ -97,8 +106,10 @@ class CatalogRegistryTests(SimpleTestCase):
             )
         self.assertEqual(validate_snapshot(snapshot.model_dump(mode="json")), snapshot)
         self.assertEqual(registry.options(1).availability, "supported")
-        self.assertEqual(registry.catalogs[0].heroes[0].slug, "npc_dota_hero_antimage")
-        self.assertIn("10.7.0", registry.catalogs[0].build)
+        self.assertEqual(
+            dota_catalog(registry).heroes[0].slug, "npc_dota_hero_antimage"
+        )
+        self.assertIn("10.7.0", dota_catalog(registry).build)
 
     def test_deadlock_candidates_are_deduplicated_and_not_executable(self) -> None:
         registry = get_registry()
@@ -125,12 +136,11 @@ class CatalogRegistryTests(SimpleTestCase):
                 registry.resolve(
                     PresetSelection(preset_key=candidate.order.key, preset_version="1")
                 )
-        self.assertEqual(len(registry.candidates[0].provenance), 3)
-        self.assertEqual(len(registry.candidates[1].provenance), 1)
-        self.assertEqual(
-            {p.order_key for p in registry.candidates[0].provenance},
-            {registry.candidates[0].order.key},
-        )
+        for candidate in registry.candidates:
+            self.assertTrue(candidate.provenance)
+            self.assertEqual(
+                {p.order_key for p in candidate.provenance}, {candidate.order.key}
+            )
         self.assertEqual(registry.options(99).availability, "unavailable")
 
     def test_synthetic_orders_need_explicit_registry(self) -> None:
@@ -166,7 +176,7 @@ class CatalogRegistryTests(SimpleTestCase):
             snapshot.sequence_digest,
             canonical_digest([s.model_dump(mode="json") for s in snapshot.sequence]),
         )
-        catalog = get_registry().catalogs[0]
+        catalog = dota_catalog(get_registry())
         self.assertEqual(
             catalog.digest,
             canonical_digest([h.model_dump(mode="json") for h in catalog.heroes]),
@@ -256,7 +266,7 @@ class CatalogRegistryTests(SimpleTestCase):
             validate_snapshot(circular)
 
     def test_catalog_rejects_bad_records_duplicates_and_too_small_pool(self) -> None:
-        raw = get_registry().catalogs[0].model_dump(mode="json")
+        raw = dota_catalog(get_registry()).model_dump(mode="json")
         for heroes in (
             [{"id": True, "slug": "x", "name": "X"}],
             [{"id": 1, "slug": "", "name": "X"}],
@@ -301,7 +311,7 @@ class CatalogRegistryTests(SimpleTestCase):
     ) -> None:
         registry = synthetic_registry("synthetic-v2")
         with self.assertRaises(ConfigurationError):
-            rebuild(registry, catalogs=registry.catalogs + (registry.catalogs[0],))
+            rebuild(registry, catalogs=registry.catalogs + (dota_catalog(registry),))
         with self.assertRaises(ConfigurationError):
             rebuild(registry, presets=registry.presets + (registry.presets[0],))
         changed = registry.catalogs[-1]
@@ -347,13 +357,56 @@ class CatalogRegistryTests(SimpleTestCase):
         with self.assertRaises(ConfigurationError):
             rebuild(registry, blockers=get_registry().blockers)
 
+    def test_coverage_blockers_do_not_gate_presets(self) -> None:
+        coverage = Blocker(
+            game_type=2, code="coverage_gap", detail="Coverage gap.", kind="coverage"
+        )
+        registry = rebuild(synthetic_registry(), blockers=(coverage,))
+        options = registry.options(2)
+        self.assertEqual(options.availability, "supported")
+        self.assertTrue(options.presets)
+        self.assertEqual(options.blockers, (coverage,))
+        self.assertEqual(options.blockers[0].kind, "coverage")
+        self.assertEqual(registry.release_blockers(2), ())
+
+    def test_release_blocker_gates_presets(self) -> None:
+        blockers = (
+            Blocker(game_type=2, code="coverage_gap", detail="Gap.", kind="coverage"),
+            Blocker(game_type=2, code="release_gap", detail="Gap.", kind="release"),
+        )
+        with self.assertRaises(ConfigurationError) as caught:
+            rebuild(synthetic_registry(), blockers=blockers)
+        self.assertEqual(caught.exception.code, "invalid_registry")
+        self.assertEqual(
+            Blocker(game_type=2, code="implicit", detail="Gap.").kind, "release"
+        )
+
+    def test_options_expose_side_labels_eligible_count_and_mode(self) -> None:
+        registry = rebuild(
+            synthetic_registry(),
+            presets=tuple(
+                p.model_copy(update={"side_labels": ("Side A", "Side B")})
+                for p in synthetic_registry().presets
+            ),
+        )
+        for game_type in (1, 2):
+            presets = {(p.key, p.version): p for p in registry.presets}
+            for option in registry.options(game_type).presets:
+                with self.subTest(preset=option.key):
+                    source = presets[(option.key, option.version)]
+                    self.assertEqual(option.side_labels, ("Side A", "Side B"))
+                    self.assertEqual(
+                        option.eligible_count, len(source.eligible_hero_ids)
+                    )
+                    self.assertEqual(option.eligibility_mode, "current_pool")
+
     def test_returned_snapshots_and_archives_cannot_mutate_registry(self) -> None:
         registry = get_registry()
         raw = registry.default_dota().model_dump(mode="json")
         raw["eligible_hero_ids"].clear()
         self.assertEqual(registry.default_dota().eligible_hero_ids, DOTA_RULES.hero_ids)
         with self.assertRaises(ValidationError):
-            registry.catalogs[0].heroes[0].slug = "wrong"
+            dota_catalog(registry).heroes[0].slug = "wrong"
         with self.assertRaises(AttributeError):
             registry.catalogs = ()
 

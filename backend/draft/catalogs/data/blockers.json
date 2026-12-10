@@ -2,21 +2,25 @@
   {
     "game_type": 2,
     "code": "deadlock_catalog_unverified",
-    "detail": "A complete pinned Deadlock hero catalog has not been verified."
+    "detail": "A complete pinned Deadlock hero catalog has not been verified.",
+    "kind": "release"
   },
   {
     "game_type": 2,
     "code": "deadlock_eligibility_unverified",
-    "detail": "No explicit organizer-compatible eligible hero pool has been verified."
+    "detail": "No explicit organizer-compatible eligible hero pool has been verified.",
+    "kind": "release"
   },
   {
     "game_type": 2,
     "code": "deadlock_asset_terms_unverified",
-    "detail": "Actual data and image-use terms remain unverified; no images are included."
+    "detail": "Actual data and image-use terms remain unverified; no images are included.",
+    "kind": "release"
   },
   {
     "game_type": 2,
     "code": "deadlock_top_event_coverage_incomplete",
-    "detail": "The requested top-professional-tournament collection remains incomplete."
+    "detail": "The requested top-professional-tournament collection remains incomplete.",
+    "kind": "coverage"
   }
 ]

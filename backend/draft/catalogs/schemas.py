@@ -215,6 +215,7 @@ class Blocker(ValueModel):
     game_type: Annotated[int, Field(strict=True)]
     code: Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9_]*$")]
     detail: Text
+    kind: Literal["release", "coverage"] = "release"
 
 
 class SupportedPreset(ResponseModel):
@@ -226,6 +227,9 @@ class SupportedPreset(ResponseModel):
     team_size: TeamSize
     action_count: Annotated[int, Field(strict=True, ge=1, le=128)]
     provenance: tuple[ProvenanceRecord, ...]
+    side_labels: Annotated[tuple[Text, ...], Field(min_length=2, max_length=2)]
+    eligible_count: Annotated[int, Field(strict=True, ge=1, le=1024)]
+    eligibility_mode: Literal["current_pool"] = "current_pool"
 
 
 class SupportedOptions(ResponseModel):
