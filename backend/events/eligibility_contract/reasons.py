@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Final
 
 from django.db import models
@@ -12,6 +13,13 @@ from django.db import models
 class ReasonCode(models.TextChoices):
     """Stable codes; the values are stored on signups and read by the clients."""
 
+    EVENT_NOT_ACCEPTING_SIGNUPS = (
+        "event_not_accepting_signups",
+        "Event not accepting signups",
+    )
+    USER_SIGNUPS_DISABLED = "user_signups_disabled", "Self-service signups disabled"
+    ALREADY_SIGNED_UP = "already_signed_up", "Already signed up"
+    SIGNUP_DROPPED = "signup_dropped", "Signup dropped by staff"
     STEAM_ID_MISSING = "steam_id_missing", "Steam friend ID missing"
     MMR_UNVERIFIED = "mmr_unverified", "MMR not verified"
     PROFILE_INCOMPLETE = "profile_incomplete", "Profile incomplete"
@@ -36,6 +44,11 @@ class Severity(models.TextChoices):
 
 class FixKind(models.TextChoices):
     UPDATE_PROFILE = "update_profile", "Update profile"
+    LINK_STEAM = "link_steam", "Add your Steam ID"
+    OPEN_TICKET = "open_ticket", "Ask for help"
+    WAIT_UNTIL = "wait_until", "Wait until signups open"
+    CONTACT_HOST = "contact_host", "Contact host"
+    VIEW_EVENT = "view_event", "Manage your RSVP"
 
 
 class Rule:
@@ -55,21 +68,42 @@ class Rule:
 
 @dataclass(frozen=True, slots=True)
 class FixAction:
-    kind: FixKind
+    kind: FixKind | str
     url: str | None = None
+    label: str | None = None
+    channel_id: str | None = None
+    user_id: int | None = None
+    discord_user_id: str | None = None
+    available_at: datetime | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {"kind": str(self.kind), "url": self.url}
+        return {
+            "kind": str(self.kind),
+            "url": self.url,
+            "label": self.label,
+            "channel_id": self.channel_id,
+            "user_id": self.user_id,
+            "discord_user_id": self.discord_user_id,
+            "available_at": self.available_at.isoformat().replace("+00:00", "Z")
+            if self.available_at
+            else None,
+        }
 
 
 @dataclass(frozen=True, slots=True)
 class Reason:
-    code: ReasonCode
+    code: ReasonCode | str
     severity: Severity
     rule: str
     message: str
     fix: FixAction | None = None
     params: Mapping[str, Any] = field(default_factory=dict)
+    fixes: tuple[FixAction, ...] = ()
+
+    def __post_init__(self) -> None:
+        actions = tuple(self.fixes) or ((self.fix,) if self.fix else ())
+        object.__setattr__(self, "fixes", actions)
+        object.__setattr__(self, "fix", actions[0] if actions else None)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +112,7 @@ class Reason:
             "rule": self.rule,
             "message": self.message,
             "fix": self.fix.as_dict() if self.fix else None,
+            "fixes": [action.as_dict() for action in self.fixes],
             "params": dict(self.params),
         }
 

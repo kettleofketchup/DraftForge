@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import TestCase
 from django.utils import timezone as tz
@@ -90,8 +90,8 @@ class StaffAddSignupTest(TestCase):
             process_rsvp(event, self.user, actor=SYSTEM)
         self.assertFalse(EventSignup.objects.filter(user=self.user).exists())
 
-    @patch("events.signups.lifecycle.invalidate_after_commit")
-    def test_staff_add_invalidates_cache(self, mock_invalidate):
+    @patch("events.signups.creation.invalidate_after_commit")
+    def test_staff_add_invalidates_cache(self, mock_invalidate: Mock) -> None:
         event = self._make_event(EventState.ROLL_CALL)
         staff_add_signup(event, self.user, actor=SYSTEM)
         mock_invalidate.assert_called_with(event)
@@ -166,8 +166,8 @@ class StaffAddSignupTest(TestCase):
         signup = staff_add_signup(event, self.user, actor=SYSTEM)
         assert signup.status == SignupStatus.CONFIRMED
 
-    @patch("events.signups.lifecycle.invalidate_after_commit")
-    def test_process_rsvp_still_invalidates_cache(self, mock_invalidate):
+    @patch("events.signups.creation.invalidate_after_commit")
+    def test_process_rsvp_still_invalidates_cache(self, mock_invalidate: Mock) -> None:
         """Regression guard: extracting _create_signup must not drop the public-path invalidation."""
         event = self._make_event(EventState.SIGNUPS_OPEN)
         process_rsvp(event, self.user, actor=SYSTEM)

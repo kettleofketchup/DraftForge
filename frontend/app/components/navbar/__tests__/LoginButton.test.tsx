@@ -22,11 +22,11 @@ describe('LoginButton', () => {
     '/%2f%2fexample.invalid',
     '/%5cexample.invalid',
   ])('rejects unsafe return path %j', (path) => {
-    expect(buildDiscordLoginUrl(path)).toBe('/login/discord/');
+    expect(buildDiscordLoginUrl(path)).toBe('/login/discord/launch/');
   });
   it('preserves a local survey return path', () => {
     expect(buildDiscordLoginUrl('/surveys/invitation?from=account')).toBe(
-      '/login/discord/?next=%2Fsurveys%2Finvitation%3Ffrom%3Daccount',
+      '/login/discord/launch/?next=%2Fsurveys%2Finvitation%3Ffrom%3Daccount',
     );
   });
   it('keeps a visible label below sm and the full label from sm up', () => {
