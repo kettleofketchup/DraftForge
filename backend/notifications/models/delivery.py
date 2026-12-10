@@ -38,7 +38,7 @@ def _ref_check(fk: str, ref: str) -> models.CheckConstraint:
 
 
 class MessageDelivery(models.Model):
-    """One planned member message and its outcome. Append-only; outlives its event/org."""
+    """One planned member message and its outcome. Outlives its event/org."""
 
     message_key = models.CharField(max_length=64)
     group_key = models.CharField(max_length=64)

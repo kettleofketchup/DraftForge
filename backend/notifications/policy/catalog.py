@@ -1,4 +1,4 @@
-"""Effective catalogue: the registry with an org's policy applied. Pure, no queries."""
+"""Effective catalogue: the registry with an org's policy applied."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
