@@ -16,7 +16,7 @@ Modules:
     events        event state, event reads, repeaters, due scheduled events,
                   nightly sign-up records purge
     steam         league sync state, matches, league stats, MMR
-    ops_notices   emit/resolve operations notices
+    ops_notices   emit/resolve operations notices, nightly retention purge
     mmr_requests  nightly MMR screenshot retention purge
 
 The tournament client (tournament/game reads, hero-draft creation) lives in
@@ -77,6 +77,7 @@ from app.internal_client.mmr_requests import purge_mmr_screenshots
 from app.internal_client.ops_notices import (
     OpsNoticeTransientError,
     emit_ops_notice,
+    purge_ops_notices,
     resolve_ops_notice,
 )
 from app.internal_client.steam import (
@@ -130,6 +131,7 @@ __all__ = [
     "get_tracked_steam_league_ids",
     "mark_signup_delivery_sending",
     "purge_mmr_screenshots",
+    "purge_ops_notices",
     "purge_signup_records",
     "recalculate_user_mmr",
     "resolve_ops_notice",
