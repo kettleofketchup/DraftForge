@@ -88,17 +88,20 @@ STAFF_PUT_OPEN_QUERIES = 23
 # team lookups: 12 to the Discord merge, 12 to the claim merge, 6 to each user
 # delete and to the promotion release.
 # DSM role-sync cleanup adds five queries to Discord merges and three to claim merges, deletes and promotion release.
-MERGE_DISCORD_QUERIES = 275
+# RSVP restrictions add seven queries to each merge (two attribution repoints, the
+# move and superseded lookups, the cascade collect and two SET_NULL updates), three
+# to each user delete and promotion release, and one to the admin delete paths.
+MERGE_DISCORD_QUERIES = 282
 # Persisted identity comparison adds one query to claim merges.
-MERGE_CLAIM_QUERIES = 256
-DELETE_API_QUERIES = 150
-DELETE_ADMIN_QUERIES = 206
-DELETE_ADMIN_CONFIRM_QUERIES = 58
+MERGE_CLAIM_QUERIES = 263
+DELETE_API_QUERIES = 153
+DELETE_ADMIN_QUERIES = 210
+DELETE_ADMIN_CONFIRM_QUERIES = 59
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 167
+PROMO_RELEASE_QUERIES = 170
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
