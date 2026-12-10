@@ -29,9 +29,8 @@ function Location() {
   return <span data-testid="location">{useLocation().pathname}</span>;
 }
 
-function renderTabs(tab: string) {
-  useTournamentStore.setState({ activeTab: tab });
-  return render(
+function tabsTree(tab: string) {
+  return (
     <MemoryRouter initialEntries={[`/tournament/7/${tab}`]}>
       <Routes>
         <Route
@@ -44,8 +43,13 @@ function renderTabs(tab: string) {
           }
         />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderTabs(tab: string) {
+  useTournamentStore.setState({ activeTab: tab });
+  return render(tabsTree(tab));
 }
 
 beforeEach(() => {
@@ -128,4 +132,29 @@ describe('TournamentTabs Discord tab', () => {
     );
     expect(screen.queryByTestId('discordTabContent')).toBeNull();
   });
+
+  it.each([
+    ['shows the content', { allowed: true, pending: false }, '/discord'],
+    ['falls back', { allowed: false, pending: false }, '/players'],
+  ])(
+    'stays on /discord while pending, then %s once access resolves',
+    async (_label, resolved, path) => {
+      access.current = { allowed: false, pending: true };
+      const { rerender } = renderTabs('discord');
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/tournament/7/discord',
+      );
+      expect(screen.queryByTestId('discordTab')).toBeNull();
+      access.current = resolved;
+      rerender(tabsTree('discord'));
+      await waitFor(() =>
+        expect(screen.getByTestId('location')).toHaveTextContent(
+          `/tournament/7${path}`,
+        ),
+      );
+      expect(screen.queryByTestId('discordTabContent') !== null).toBe(
+        resolved.allowed,
+      );
+    },
+  );
 });

@@ -123,6 +123,29 @@ test.describe('Discord team voice channels @cicd', () => {
     expect(roleWrites(writes)).toEqual([]);
   });
 
+  test('roster staff keeps the Discord tab on direct load and reload', async ({
+    page,
+    context,
+  }) => {
+    await loginAsUser(context, data.users.staff);
+    const path = `/tournament/${data.tournament_pk}/discord`;
+    const viewerLoaded = () =>
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith(`/api/tournaments/${data.tournament_pk}/viewer/`) &&
+          r.ok(),
+      );
+    for (const load of [() => page.goto(path), () => page.reload()]) {
+      const viewer = viewerLoaded();
+      await load();
+      await viewer;
+      await expect(page.getByTestId('discordTabContent')).toBeVisible();
+      await expect(page.getByTestId('discord-team-channels')).toBeVisible();
+      await expect(page.getByTestId('discordTab')).toBeVisible();
+      await expect(page).toHaveURL(/\/tournament\/\d+\/discord$/);
+    }
+  });
+
   test('private voice channels stay excluded and those players are skipped', async ({
     page,
     context,
