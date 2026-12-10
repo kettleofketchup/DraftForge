@@ -4,6 +4,7 @@ Demo tournament population functions for video recording.
 
 import random
 
+from django.test import override_settings
 from django.utils import timezone
 
 from app.models import CustomUser
@@ -27,7 +28,7 @@ from .utils import (
 )
 
 
-def populate_demo_herodraft_tournament(force=False):
+def populate_demo_herodraft_tournament(force: bool = False) -> Tournament:
     """
     Create Demo HeroDraft Tournament for video recording.
 
@@ -146,10 +147,12 @@ def populate_demo_herodraft_tournament(force=False):
     # State is "completed" so it doesn't trigger the active_drafts banner
     # for captains in E2E tests. Demo reset sets it back to
     # "waiting_for_captains" before recording.
-    herodraft = HeroDraft.objects.create(
-        game=game,
-        state="completed",
-    )
+    # General populate uses only the shipped registry, including on offline hosts.
+    with override_settings(TEST=False):
+        herodraft = HeroDraft.objects.create(
+            game=game,
+            state="completed",
+        )
 
     # Create draft teams
     DraftTeam.objects.create(

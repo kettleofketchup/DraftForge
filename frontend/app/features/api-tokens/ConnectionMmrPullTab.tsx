@@ -131,6 +131,7 @@ export function ConnectionMmrPullTab({
 
   return (
     <div className="flex flex-col gap-6" data-testid="api-connection-pull-tab">
+      <h3 className="text-base font-semibold">MMR pull</h3>
       <DirectionSwitch
         form={form}
         name="mmr_pull_enabled"

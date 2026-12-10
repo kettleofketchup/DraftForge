@@ -294,6 +294,15 @@ class InternalViewTests(TestCase):
         self.category.refresh_from_db()
         self.assertEqual(self.category.state, "missing")
 
+    def test_stale_result_does_not_mark_replacement_role_missing(self) -> None:
+        lease_id = self._lease()
+        self._post_result(
+            lease_id, generation=3, role_missing={"admin": True, "staff": True}
+        )
+        row = self._row()
+        self.assertFalse(row.admin_role_missing)
+        self.assertFalse(row.staff_role_missing)
+
     def test_applied_category_records_error(self) -> None:
         lease_id = self._lease()
         self._post_result(
