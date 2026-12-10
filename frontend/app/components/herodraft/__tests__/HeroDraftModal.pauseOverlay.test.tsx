@@ -2,6 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { acceptedDraftState } from './supportedDraft';
 
 class ResizeObserverStub {
   observe() {}
@@ -77,7 +78,7 @@ function renderAsCaptain(lastEvent: unknown = null): void {
     disconnect: vi.fn(),
     startHeartbeat: vi.fn(),
     status: 'connected',
-    draft: draftIn('drafting'),
+    ...acceptedDraftState(draftIn('drafting')),
     chat: initialChatState,
     lastEvent: lastEvent as never,
   });

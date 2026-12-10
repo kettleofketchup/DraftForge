@@ -3,13 +3,23 @@ from typing import Any
 from rest_framework import serializers
 
 from app.models import CustomUser
+from draft.catalogs.schemas import ConfigurationReadError
+from draft.catalogs.validation import ConfigurationError, validate_snapshot
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftRound
+from draft.services.configuration.registry import RegistrySubject, registry_for_subject
 from org.models import OrgUser
+from telemetry.logging import get_logger
 from tournament.models import TeamState
 from tournament.serializers.game_lineup import lineup_reader, lineup_summary
 from tournament.serializers.users import tournament_organization
 from user.querysets import with_user_profiles
 from user.serializers import TournamentUserSerializer
+
+log = get_logger(__name__)
+
+UNREADABLE_CONFIGURATION = (
+    "Draft configuration could not be read. Reconnect to request the latest state."
+)
 
 
 class HeroDraftRoundSerializerFull(serializers.ModelSerializer):
@@ -163,6 +173,11 @@ class HeroDraftEventSerializer(serializers.ModelSerializer):
 class HeroDraftSerializer(serializers.ModelSerializer):
     """Full serializer for HeroDraft with nested relations."""
 
+    _snapshot: dict[str, Any] | None
+    _configuration_error: dict[str, Any] | None
+    draft_config = serializers.SerializerMethodField()
+    configuration_error = serializers.SerializerMethodField()
+    configuration_revision = serializers.IntegerField(read_only=True)
     pk = serializers.IntegerField(source="id", read_only=True)
     draft_teams = HeroDraftTeamSerializer(many=True, read_only=True)
     rounds = HeroDraftRoundSerializerFull(many=True, read_only=True)
@@ -182,6 +197,9 @@ class HeroDraftSerializer(serializers.ModelSerializer):
             "tournament_id",
             "organization_pk",
             "league_pk",
+            "draft_config",
+            "configuration_revision",
+            "configuration_error",
             "state",
             "roll_winner",
             "draft_teams",
@@ -211,7 +229,35 @@ class HeroDraftSerializer(serializers.ModelSerializer):
             return obj.game.tournament.id
         return None
 
+    def get_draft_config(self, obj: HeroDraft) -> dict[str, Any] | None:
+        return self._snapshot
+
+    def get_configuration_error(self, obj: HeroDraft) -> dict[str, Any] | None:
+        return self._configuration_error
+
     def to_representation(self, instance: HeroDraft) -> dict[str, Any]:
+        self._snapshot = None
+        self._configuration_error = None
+        try:
+            self._snapshot = validate_snapshot(
+                instance.draft_config,
+                registry=registry_for_subject(
+                    RegistrySubject(kind="draft", pk=instance.pk)
+                ),
+            ).model_dump(mode="json")
+        except ConfigurationError as exc:
+            self._configuration_error = ConfigurationReadError(
+                code=exc.code,
+                detail=UNREADABLE_CONFIGURATION,
+            ).model_dump(mode="json")
+            log.error(
+                "draft_configuration_unreadable",
+                system="herodraft",
+                subsystem="configuration",
+                draft_id=instance.pk,
+                configuration_revision=instance.configuration_revision,
+                code=exc.code,
+            )
         org = tournament_organization(
             instance.game.tournament if instance.game else None
         )

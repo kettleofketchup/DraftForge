@@ -456,7 +456,13 @@ export default function OrganizationDetailPage() {
                             <SecondaryButton
                               size="sm"
                               data-testid="org-settings-button"
-                              onClick={() => settingsParam.openSettings()}
+                              onClick={() =>
+                                settingsParam.openSettings(
+                                  settingsAccess.isAdmin
+                                    ? undefined
+                                    : settingsAccess.visibleSectionIds[0],
+                                )
+                              }
                             >
                               <Settings className="h-4 w-4" />
                               Org Settings

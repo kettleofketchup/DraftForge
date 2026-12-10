@@ -14,22 +14,21 @@ import {
   checkpoint,
   cpId,
   detail,
+  legacyCheckpoint,
+  pageCheckpoint,
 } from '~/features/draft-history/__tests__/fixtures';
 import { draftHistoryKeys } from '~/features/draft-history/queries';
-import type { DraftCheckpoint } from '~/features/draft-history/schemas';
+import type { DetailCheckpoint } from '~/features/draft-history/schemas';
 import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
 import { CompletedTeamDraftView } from '../CompletedTeamDraftView';
 import { DraftRoundView } from '../draftRoundView';
-import { CaptainCards } from '../roundView/captainCards';
-import { CurrentTeamView } from '../roundView/currentTeam';
 import {
   AvailablePlayersSection,
   CurrentTeamSection,
   PickOrderSection,
 } from '../sections';
 import { DoublePickThreshold } from '../shuffle/DoublePickThreshold';
-import { ShufflePickOrder } from '../shuffle/ShufflePickOrder';
 import { user } from './fixtures';
 
 vi.mock('~/components/user/positions', () => ({
@@ -118,7 +117,7 @@ function setLive(style = 'snake') {
 
 let client: QueryClient;
 
-function pin(cp: DraftCheckpoint = checkpoint(2)) {
+function pin(cp: DetailCheckpoint = checkpoint(2)) {
   client.setQueryData(draftHistoryKeys.checkpoint(DRAFT, cp.id), detail(cp));
   useTournamentStore.getState().selectDraftHistory({
     tournamentId: TOURNAMENT,
@@ -172,10 +171,13 @@ describe('historical draft context', () => {
     pin();
     show(<CurrentTeamSection />);
     const section = screen.getByTestId('pinned-current-team');
-    expect(within(section).getByText(/Team South/)).toBeInTheDocument();
     expect(
-      within(section).getByText(/Picked by south_captain/),
+      within(section).getByRole('heading', { name: 'Team South' }),
     ).toBeInTheDocument();
+    expect(
+      within(section).getByTestId('recorded-pick-summary'),
+    ).toHaveTextContent('south_captain picked south_member for Team South');
+    expect(within(section).queryByText(/Picked by/)).toBeNull();
     expect(
       within(section).getByTestId('pinned-table-row-21'),
     ).toBeInTheDocument();
@@ -247,7 +249,7 @@ describe('historical draft context', () => {
     ]);
   });
 
-  it('hides live-only projections with an explanation', () => {
+  it('shows the recorded pool instead of live players and keeps projections live-only', () => {
     setLive('shuffle');
     pin();
     show(
@@ -256,9 +258,15 @@ describe('historical draft context', () => {
         <DoublePickThreshold />
       </>,
     );
+    const pool = screen.getByTestId('recorded-pool');
+    expect(within(pool).getByTestId('recorded-pool-row-21')).toHaveTextContent(
+      'Picked',
+    );
     expect(
-      screen.getByText(/Player projections are available in live view only/),
+      within(pool).getByTestId('recorded-pool-row-30'),
     ).toBeInTheDocument();
+    expect(screen.queryByTestId('available-players-section')).toBeNull();
+    expect(screen.queryByText(/Player projections/)).toBeNull();
     expect(
       screen.getByText(
         /Double-pick projections are available in live view only/,
@@ -266,7 +274,42 @@ describe('historical draft context', () => {
     ).toBeInTheDocument();
   });
 
-  it('says a pre-capture pick is unavailable instead of showing today’s roster', () => {
+  it('says a legacy checkpoint did not record its pool, without a live fallback', () => {
+    pin(legacyCheckpoint(2));
+    show(<AvailablePlayersSection />);
+    expect(
+      screen.getByTestId('recorded-pool-not-recorded'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('available-player')).toBeNull();
+  });
+
+  it('shows the pool skeleton for a page-seeded checkpoint, then the players', async () => {
+    const cp = checkpoint(2);
+    const seeded = { ...detail(cp), checkpoint: pageCheckpoint(cp) };
+    client.setQueryData(draftHistoryKeys.checkpoint(DRAFT, cp.id), seeded);
+    useTournamentStore.getState().selectDraftHistory({
+      tournamentId: TOURNAMENT,
+      draftId: DRAFT,
+      runId: RUN_ID,
+      pickNumber: cp.pick_number,
+      selection: { mode: 'pinned', checkpointId: cp.id },
+    });
+    show(<AvailablePlayersSection />);
+    expect(screen.getByTestId('recorded-pool-loading')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    act(() => {
+      client.setQueryData(
+        draftHistoryKeys.checkpoint(DRAFT, cp.id),
+        detail(cp),
+      );
+    });
+    expect(
+      await screen.findByTestId('recorded-pool-row-21'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('recorded-pool-loading')).toBeNull();
+  });
+
+  it('renders no pool section while history is unavailable', () => {
     useTournamentStore.getState().selectDraftHistory({
       tournamentId: TOURNAMENT,
       draftId: DRAFT,
@@ -274,14 +317,46 @@ describe('historical draft context', () => {
       pickNumber: 1,
       selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
     });
-    show(<CurrentTeamSection />);
-    expect(
-      screen.getByText('Pick 1 · Historical team state unavailable'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Today's roster is not its history/),
-    ).toBeInTheDocument();
+    const { container } = show(<AvailablePlayersSection />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows neither today’s roster nor a repeated notice for a pre-capture pick', () => {
+    useTournamentStore.getState().selectDraftHistory({
+      tournamentId: TOURNAMENT,
+      draftId: DRAFT,
+      runId: null,
+      pickNumber: 1,
+      selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
+    });
+    show(
+      <>
+        <CurrentTeamSection />
+        <PickOrderSection />
+      </>,
+    );
+    // The history navigation owns the single unavailable notice.
+    expect(screen.queryByTestId('history-unavailable')).toBeNull();
+    expect(screen.queryByText('View current teams')).toBeNull();
     expect(screen.queryByText("User 2's Team")).toBeNull();
+    expect(screen.queryByTestId('live-reserve')).toBeNull();
+  });
+
+  it('renders no empty top card for a pre-capture pick', () => {
+    useTournamentStore.getState().selectDraftHistory({
+      tournamentId: TOURNAMENT,
+      draftId: DRAFT,
+      runId: null,
+      pickNumber: 1,
+      selection: { mode: 'unavailable', reason: 'unavailable_pre_capture' },
+    });
+    show(<DraftRoundView />);
+    expect(screen.queryByTestId('draft-round-top')).toBeNull();
+  });
+
+  it('keeps the top card in the live view', () => {
+    show(<DraftRoundView />);
+    expect(screen.getByTestId('draft-round-top')).toBeInTheDocument();
   });
 
   it('pins the whole round view with an all-team grid and hides the turn indicator', () => {
@@ -293,26 +368,105 @@ describe('historical draft context', () => {
     expect(within(grid).getByText(/Team South/)).toBeInTheDocument();
   });
 
-  it('feeds legacy consumers the same pinned context', () => {
-    setLive('shuffle');
+  it('orders the pinned view: summary and pick order, teams, pool, pick log', () => {
     pin();
-    show(
-      <>
-        <CurrentTeamView />
-        <ShufflePickOrder />
-        <CaptainCards />
-      </>,
-    );
-    expect(screen.getAllByTestId('pinned-table-row-21').length).toBeGreaterThan(
-      0,
-    );
-    const order = screen.getAllByTestId(/^shuffle-recorded-/);
-    expect(order.map((o) => o.getAttribute('data-state-id'))).toEqual([
-      SOUTH_STATE,
-      NORTH_STATE,
-    ]);
-    expect(screen.getByTestId('legacy-pinned-round')).toHaveTextContent(
-      'Pick 2',
+    show(<DraftRoundView />);
+    const order = [
+      'recorded-pick-summary',
+      'pinned-draft-teams',
+      'recorded-pool',
+      'recorded-pick-log',
+    ].map((id) => screen.getByTestId(id));
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.getAllByTestId('recorded-pick-log')).toHaveLength(1);
+  });
+
+  it('renders no pick log in the live view', () => {
+    show(<DraftRoundView />);
+    expect(screen.queryByTestId('recorded-pick-log')).toBeNull();
+  });
+
+  it('labels the pinned drafting team with the shared revision wording', () => {
+    pin();
+    show(<CurrentTeamSection />);
+    const section = screen.getByTestId('pinned-current-team');
+    expect(within(section).getByText(/Historical · Revision 3/)).toBeVisible();
+    expect(within(section).queryByText(/state 3/)).toBeNull();
+  });
+
+  describe('long names in the recorded pick order', () => {
+    const LONG = 'Captain '.padEnd(60, 'x');
+
+    function pinLong(cp: DetailCheckpoint) {
+      const base = detail(cp);
+      const south = base.states[SOUTH_STATE]!;
+      client.setQueryData(draftHistoryKeys.checkpoint(DRAFT, cp.id), {
+        ...base,
+        states: {
+          ...base.states,
+          [SOUTH_STATE]: {
+            ...south,
+            payload: { ...south.payload, name: LONG },
+          },
+        },
+        people: {
+          ...base.people,
+          '20': { ...base.people['20']!, username: LONG },
+        },
+      });
+      useTournamentStore.getState().selectDraftHistory({
+        tournamentId: TOURNAMENT,
+        draftId: DRAFT,
+        runId: RUN_ID,
+        pickNumber: cp.pick_number,
+        selection: { mode: 'pinned', checkpointId: cp.id },
+      });
+    }
+
+    const expectFull = (els: HTMLElement[]) => {
+      expect(els.length).toBeGreaterThan(0);
+      for (const el of els) {
+        expect(el).toHaveTextContent(LONG);
+        expect(el).toHaveAttribute('title', LONG);
+        expect(el.className).not.toMatch(/\btruncate\b/);
+      }
+    };
+
+    it('shows full captain names in the recorded snake order', () => {
+      pinLong(checkpoint(2));
+      show(<PickOrderSection />);
+      expectFull(screen.getAllByText(LONG));
+    });
+
+    it('shows full team names in the recorded shuffle order', () => {
+      setLive('shuffle');
+      pinLong(checkpoint(2, { draft_style: 'shuffle' }));
+      show(<PickOrderSection />);
+      expectFull(screen.getAllByText(LONG));
+    });
+
+    function setLongLive(style: string) {
+      setLive(style);
+      const longCaptain = { ...user(2), username: LONG, nickname: LONG };
+      const teams = liveTeams.map((t) =>
+        t.pk === 1 ? { ...t, captain: longCaptain, members: [longCaptain] } : t,
+      );
+      const { tournament } = useUserStore.getState();
+      useUserStore.setState({ tournament: { ...tournament, teams } as never });
+    }
+
+    it.each(['snake', 'shuffle'])(
+      'shows full captain names in the live %s order',
+      (style) => {
+        setLongLive(style);
+        show(<PickOrderSection />);
+        expectFull(screen.getAllByText(LONG));
+      },
     );
   });
 

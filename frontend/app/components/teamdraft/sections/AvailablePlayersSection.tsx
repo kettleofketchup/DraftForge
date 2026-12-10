@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { DisplayName } from '~/components/user/avatar';
 import { UserStrip } from '~/components/user/UserStrip';
 import { useDraftDisplayContext } from '~/features/draft-history/context';
-import { LiveOnlyNotice } from '~/features/draft-history/PinnedDraftViews';
+import { RecordedAvailablePool } from '~/features/draft-history/RecordedAvailablePool';
 import {
   type LeagueStatsFilter,
   matchesLeagueFilter,
@@ -170,12 +170,9 @@ AvailablePlayerStrip.displayName = 'AvailablePlayerStrip';
 
 export const AvailablePlayersSection = memo(() => {
   const context = useDraftDisplayContext();
-  if (context.mode !== 'live')
-    return (
-      <LiveOnlyNotice>
-        Player projections are available in live view only.
-      </LiveOnlyNotice>
-    );
+  if (context.mode === 'pinned')
+    return <RecordedAvailablePool context={context} />;
+  if (context.mode !== 'live') return null;
   return <LiveAvailablePlayersSection />;
 });
 

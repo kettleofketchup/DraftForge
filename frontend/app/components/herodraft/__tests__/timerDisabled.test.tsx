@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderSupported as render } from './supportedDraft';
 
 vi.mock('~/components/player', () => ({
   PlayerPopover: ({ children }: { children: React.ReactNode }) => (

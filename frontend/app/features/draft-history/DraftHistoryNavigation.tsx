@@ -15,10 +15,11 @@ import {
   seedCheckpointFromPage,
   useDraftHistory,
 } from './queries';
-import type { DraftCheckpoint, DraftHistoryPage, DraftRun } from './schemas';
+import type { DraftHistoryPage, DraftRun, PageCheckpoint } from './schemas';
 import {
   boundPin,
   checkpointLabel,
+  firstRecordedCheckpoint,
   pageCursorFor,
   supersededIds,
 } from './selection';
@@ -73,11 +74,11 @@ export function DraftHistoryNavigation() {
     draftId,
     runId,
     cursor,
-    current != null && draftId != null,
+    (current != null || context.mode === 'unavailable') && draftId != null,
   ).data;
 
   const choose = useCallback(
-    (checkpoint: DraftCheckpoint, source: DraftHistoryPage) => {
+    (checkpoint: PageCheckpoint, source: DraftHistoryPage) => {
       if (tournamentId == null || draftId == null) return;
       seedCheckpointFromPage(queryClient, draftId, source, checkpoint);
       setAutoAdvance(false);
@@ -192,6 +193,10 @@ export function DraftHistoryNavigation() {
 
   const checkpoints = page?.checkpoints ?? [];
   const superseded = supersededIds(checkpoints);
+  const firstRecorded =
+    context.mode === 'unavailable'
+      ? firstRecordedCheckpoint(checkpoints)
+      : undefined;
   const runs = page?.runs ?? [];
   const selectedRun = runs.find((r) => r.id === current?.run_id);
   const lastSequence = selectedRun?.latest_sequence ?? current?.sequence ?? 0;
@@ -260,7 +265,17 @@ export function DraftHistoryNavigation() {
         <HistoricalUnavailableNotice
           reason={context.reason}
           pickNumber={context.pickNumber}
-        />
+        >
+          {firstRecorded && page && (
+            <SecondaryButton
+              size="sm"
+              onClick={() => choose(firstRecorded, page)}
+              data-testid="draft-history-first-recorded"
+            >
+              View first recorded pick
+            </SecondaryButton>
+          )}
+        </HistoricalUnavailableNotice>
       )}
       {context.mode === 'loading' && (
         <p role="status" className="text-xs text-muted-foreground">

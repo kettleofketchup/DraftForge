@@ -5,9 +5,9 @@ import {
 } from '@tanstack/react-query';
 import { getDraftCheckpoint, getDraftHistory } from './api';
 import type {
-  DraftCheckpoint,
-  DraftCheckpointDetail,
+  CachedCheckpointDetail,
   DraftHistoryPage,
+  PageCheckpoint,
 } from './schemas';
 
 export const draftHistoryKeys = {
@@ -46,20 +46,20 @@ export function useDraftHistory(
 export function useDraftCheckpoint(
   draftId: number | null,
   checkpointId: string | null,
-): UseQueryResult<DraftCheckpointDetail | null> {
-  return useQuery({
+): UseQueryResult<CachedCheckpointDetail | null> {
+  return useQuery<CachedCheckpointDetail | null>({
     queryKey: draftHistoryKeys.checkpoint(draftId, checkpointId),
     queryFn: () => getDraftCheckpoint(draftId!, checkpointId!),
     enabled: draftId != null && checkpointId != null,
   });
 }
 
-/** Seeds a checkpoint detail from a loaded page so selecting it needs no second request. */
+/** Seeds a checkpoint from a loaded page so its teams show at once; stale, so the detail still fetches the pool. */
 export function seedCheckpointFromPage(
   client: QueryClient,
   draftId: number,
   page: DraftHistoryPage,
-  checkpoint: DraftCheckpoint,
+  checkpoint: PageCheckpoint,
 ): void {
   const key = draftHistoryKeys.checkpoint(draftId, checkpoint.id);
   if (client.getQueryData(key) !== undefined) return;
@@ -67,9 +67,9 @@ export function seedCheckpointFromPage(
   for (const stateId of Object.values(checkpoint.team_states)) {
     if (stateId && page.states[stateId]) states[stateId] = page.states[stateId];
   }
-  client.setQueryData<DraftCheckpointDetail>(key, {
-    checkpoint,
-    states,
-    people: page.people,
-  });
+  client.setQueryData<CachedCheckpointDetail>(
+    key,
+    { checkpoint, states, people: page.people },
+    { updatedAt: 0 },
+  );
 }

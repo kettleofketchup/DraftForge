@@ -43,6 +43,24 @@ class PickAtomicityTests(TransactionTestCase):
             .exists()
         )
 
+    def test_pool_capture_failure_rolls_back_pick(self) -> None:
+        before = self.counts()
+        rnd = self.fx.round(1)
+        player = self.fx.players[0]
+        with patch(
+            "draft.services.team_history.capture_available_pool",
+            side_effect=RuntimeError("pool capture failed"),
+        ):
+            response = self.fx.pick(rnd, self.fx.staff, player)
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(self.counts(), before)
+        self.assertIsNone(DraftRound.objects.get(pk=rnd.pk).choice_id)
+        self.assertFalse(
+            Team.objects.get(pk=self.fx.teams[0].pk)
+            .members.filter(pk=player.pk)
+            .exists()
+        )
+
     def test_concurrent_picks_allocate_distinct_sequences(self) -> None:
         rounds = [self.fx.round(1), self.fx.round(2)]
         players = self.fx.players[:2]

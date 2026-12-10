@@ -27,11 +27,11 @@ from user.management.prod_payload import steam_account_id
 
 log = get_logger(__name__)
 
-PROD_API_URL = "https://dota.kettle.sh/api/tournaments/"
+PROD_API_URL = "https://df.events/api/tournaments/"
 
 
 class Command(BaseCommand):
-    help = "Sync tournaments from production (dota.kettle.sh) to local database"
+    help = "Sync tournaments from production (df.events) to local database"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

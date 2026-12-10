@@ -173,6 +173,7 @@ def _category_plans(plan: SyncPlan) -> list[reconcile.CategoryPlan]:
             authorized_mask=c.authorized_mask,
             excluded_channel_ids=frozenset(c.excluded_channel_ids),
             lobby_channel_id=c.lobby_channel_id,
+            approved_private_channel_ids=frozenset(c.approved_private_channel_ids),
         )
         for c in plan.categories
     ]

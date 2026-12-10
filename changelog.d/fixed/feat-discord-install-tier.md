@@ -1,1 +1,0 @@
-- Successful Discord installs clear the cached guild name, bot access and permission snapshots so diagnostics recheck the newly connected or upgraded server.
