@@ -1,1 +1,0 @@
-- Replace the placeholder browser and app icons with a cyan-and-magenta DF anvil mark, including a downloadable 256×256 PNG and scalable SVG asset.

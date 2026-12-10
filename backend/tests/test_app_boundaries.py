@@ -640,6 +640,7 @@ _TOURNAMENT_RETIRED_DEFS = {
     ),
     "app.tournament_state": (
         "draft_round_prefetch",
+        "game_prefetches",
         "qs",
         "team_prefetches",
         "tournament_prefetches",
@@ -726,10 +727,13 @@ _TOURNAMENT_RETIRED_DEFS = {
         "generate_bracket",
         "save_bracket",
         "calculate_placement",
+        "_downstream_started",
+        "_move_downstream_team",
         "_unset_winner",
         "advance_winner",
         "set_team_placement",
         "_foreign_team_ids",
+        "_bracket_game_data",
     ),
     "app.views.csv_import": (
         "_parse_int",
@@ -1297,7 +1301,12 @@ RETIRED_MODULE_HOMES: dict[str, str | None] = {
 
 # target app -> production file (relative to backend/) -> what it may import from that app
 ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
-    "draft": {},
+    "draft": {
+        "app/exception_handler.py": BackEdge(
+            frozenset({"ConfigurationError"}),
+            "global DRF handler maps hero-draft configuration failures",
+        ),
+    },
     "org": {
         "app/views_main.py": BackEdge(
             frozenset({"Organization"}), "home_stats cross-domain aggregate"

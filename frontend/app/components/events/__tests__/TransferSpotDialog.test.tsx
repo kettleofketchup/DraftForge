@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -16,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchUserResult } from '~/components/api/api';
 import type { SpotTransferResponse } from '~/components/api/eventsAPI';
 import type { OverrideRequired } from '~/components/api/overridesAPI';
+import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useSignupActionMutations } from '~/hooks/useEvent';
 
@@ -30,6 +32,7 @@ const h = vi.hoisted(() => ({
   transferSpot: vi.fn(),
   search: vi.fn(),
   results: [] as unknown[],
+  memberError: null as unknown,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -42,8 +45,15 @@ vi.mock('~/components/api/api', async (importOriginal) => ({
   transferSpot: h.transferSpot,
 }));
 vi.mock('~/hooks/useUserSearch', () => ({
-  useUserSearch: (query: string, opts: unknown) => {
+  useUserSearch: (query: string, opts: { membersOnly?: boolean }) => {
     h.search(query, opts);
+    if (opts.membersOnly && h.memberError)
+      return {
+        term: query,
+        results: [],
+        status: 'error',
+        error: h.memberError,
+      };
     return { term: query, results: h.results, status: 'done', error: null };
   },
 }));
@@ -135,6 +145,7 @@ interface HarnessProps {
   signups?: EventSignupType[];
   autoApprove?: boolean;
   policy?: StaffReasonPolicy;
+  orgId?: number;
   onTransferred?: (r: SpotTransferResponse) => void;
 }
 
@@ -144,6 +155,7 @@ function Harness({
   signups = [giver],
   autoApprove = true,
   policy = 'optional',
+  orgId = ORG_ID,
   onTransferred,
 }: HarnessProps) {
   const [open, setOpen] = useState(true);
@@ -160,7 +172,7 @@ function Harness({
         event={event(autoApprove)}
         signups={signups}
         mode={mode}
-        orgId={ORG_ID}
+        orgId={orgId}
         transfer={actions.transfer}
         staffAction={mode === 'staff' ? staffAction : undefined}
         signupOverride={mode === 'staff' ? signupOverride : undefined}
@@ -180,7 +192,9 @@ function setup(props: HarnessProps) {
     <MemoryRouter>
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <Harness {...props} />
+          <SharedPopoverProvider>
+            <Harness {...props} />
+          </SharedPopoverProvider>
         </TooltipProvider>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -199,8 +213,74 @@ describe('TransferSpotDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.results = [user(21, 'Giver'), SAM, LEE];
+    h.memberError = null;
   });
   afterEach(cleanup);
+
+  it('opens the canonical alertdialog and confirms with Enter', async () => {
+    const keyboard = userEvent.setup();
+    h.transferSpot.mockResolvedValueOnce(response('transfer'));
+    setup({ mode: 'member' });
+    pick(31);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toBe(screen.getByTestId('transfer-spot-dialog'));
+    dialog.focus();
+    await keyboard.keyboard('{Enter}');
+    await waitFor(() => expect(h.transferSpot).toHaveBeenCalledTimes(1));
+    expect(h.transferSpot).toHaveBeenCalledWith(101, { recipient_user_id: 31 });
+  });
+
+  it.each(['{Backspace}', '{Escape}'])(
+    'cancels confirmation with %s without sending',
+    async (key) => {
+      const keyboard = userEvent.setup();
+      setup({ mode: 'member' });
+      pick(31);
+      screen.getByRole('alertdialog').focus();
+      await keyboard.keyboard(key);
+      expect(screen.getByTestId('harness-open').textContent).toBe('false');
+      expect(h.transferSpot).not.toHaveBeenCalled();
+    },
+  );
+
+  it('Enter on the focused cancel button does not transfer', async () => {
+    const keyboard = userEvent.setup();
+    setup({ mode: 'member' });
+    pick(31);
+    screen.getByTestId('transfer-spot-cancel').focus();
+    await keyboard.keyboard('{Enter}');
+    expect(screen.getByTestId('harness-open').textContent).toBe('false');
+    expect(h.transferSpot).not.toHaveBeenCalled();
+  });
+
+  it('Change returns to the original picker with its query intact', () => {
+    setup({ mode: 'member' });
+    fireEvent.change(screen.getByTestId('transfer-spot-search'), {
+      target: { value: 'Sam' },
+    });
+    pick(31);
+    fireEvent.click(screen.getByTestId('transfer-spot-change'));
+    expect(screen.getByTestId('transfer-spot-search')).toHaveValue('Sam');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(h.transferSpot).not.toHaveBeenCalled();
+  });
+
+  it('a required staff reason gates the request and cancel keeps the recap open', async () => {
+    const keyboard = userEvent.setup();
+    setup({ mode: 'staff', policy: 'placements' });
+    pick(31);
+    fireEvent.click(confirmButton());
+    const reason = await screen.findByTestId('staff-reason-input');
+    expect(screen.getByTestId('staff-reason-confirm')).toBeDisabled();
+    await keyboard.click(reason);
+    await keyboard.keyboard('x{Backspace}');
+    expect(reason).toHaveValue('');
+    expect(h.transferSpot).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('staff-reason-cancel'));
+    await waitFor(() => expect(confirmButton()).toBeEnabled());
+    expect(screen.getByTestId('harness-open').textContent).toBe('true');
+    expect(h.transferSpot).not.toHaveBeenCalled();
+  });
 
   it('excludes the giver from results', () => {
     setup({ mode: 'member' });
@@ -209,19 +289,52 @@ describe('TransferSpotDialog', () => {
     expect(screen.getByTestId('transfer-spot-option-41')).toBeTruthy();
   });
 
-  it('member mode searches without orgId', () => {
-    setup({ mode: 'member' });
+  it("member mode searches only the event organization's members", () => {
+    setup({ mode: 'member', orgId: undefined });
     expect(h.search).toHaveBeenCalledWith(
       '',
-      expect.objectContaining({ orgId: undefined, enabled: true }),
+      expect.objectContaining({
+        orgId: ORG_ID,
+        membersOnly: true,
+        enabled: true,
+      }),
     );
   });
 
-  it('staff mode passes orgId', () => {
+  it('member mode falls back to the site-wide search when the member search is forbidden', () => {
+    h.memberError = axiosError(403, { error: 'forbidden' });
+    setup({ mode: 'member' });
+    expect(h.search).toHaveBeenLastCalledWith(
+      '',
+      expect.objectContaining({
+        orgId: undefined,
+        membersOnly: false,
+        enabled: true,
+      }),
+    );
+    expect(screen.getByTestId('transfer-spot-option-31')).toBeTruthy();
+    expect(screen.queryByTestId('transfer-spot-error')).toBeNull();
+  });
+
+  it('member mode keeps other member search errors', () => {
+    h.memberError = axiosError(500, { error: 'boom' });
+    setup({ mode: 'member' });
+    expect(h.search).not.toHaveBeenCalledWith(
+      '',
+      expect.objectContaining({ membersOnly: false }),
+    );
+    expect(screen.getByTestId('transfer-spot-error')).toBeTruthy();
+  });
+
+  it('staff mode passes orgId and never the member scope', () => {
     setup({ mode: 'staff' });
     expect(h.search).toHaveBeenCalledWith(
       '',
       expect.objectContaining({ orgId: ORG_ID, enabled: true }),
+    );
+    expect(h.search).not.toHaveBeenCalledWith(
+      '',
+      expect.objectContaining({ membersOnly: true }),
     );
   });
 
@@ -388,6 +501,10 @@ describe('TransferSpotDialog', () => {
       (await screen.findByTestId('transfer-spot-refusal')).textContent,
     ).toContain('Spot transfer is turned off for this event.');
     expect(screen.queryByTestId('transfer-spot-reasons')).toBeNull();
+    expect(screen.getByRole('alert')).toBe(
+      screen.getByTestId('transfer-spot-refusal'),
+    );
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
   });
 
   it('member transfer posts without a reason and toasts by response mode', async () => {

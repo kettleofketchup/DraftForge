@@ -2,6 +2,7 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { acceptedDraftState } from './supportedDraft';
 
 class ResizeObserverStub {
   observe() {}
@@ -82,7 +83,7 @@ function canSuggestFor(
     disconnect: vi.fn(),
     startHeartbeat: vi.fn(),
     status: 'connected',
-    draft: draftIn(state),
+    ...acceptedDraftState(draftIn(state)),
     chat: { ...initialChatState, viewer: role ? viewer(role) : null },
   });
   render(

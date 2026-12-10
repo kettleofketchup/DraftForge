@@ -12,7 +12,7 @@ afterEach(() => get.mockReset());
 const URL = '/organizations/1/promotion/events/9/candidates/';
 
 describe('getCandidates', () => {
-  it('requests all org members with no narrowing by default', async () => {
+  it('hides signed-up and messaged org members by default', async () => {
     const body = candidatesResponse([candidateRow()], { source: 'all' });
     get.mockResolvedValue({ data: body });
 
@@ -24,8 +24,8 @@ describe('getCandidates', () => {
         source: 'all',
         n: 3,
         days: 30,
-        hide_signed_up: false,
-        hide_messaged: false,
+        hide_signed_up: true,
+        hide_messaged: true,
       },
     });
   });

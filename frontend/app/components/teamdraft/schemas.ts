@@ -1,5 +1,10 @@
 import { z } from 'zod';
+import {
+  DraftHistoryMetaSchema,
+  HistoryAvailabilitySchema,
+} from '~/features/draft-history/schemas';
 import { TickEnvelopeSchema } from '~/lib/draftClock';
+import { ConfigurationStatusSchema as HeroDraftConfigStatusSchema } from '../herodraft/configuration/schemas.generated';
 import { TeamSchema } from '../team/schemas';
 import { UserSchema } from '../user/schemas';
 
@@ -12,6 +17,14 @@ export const TeamDraftStateSchema = z.enum([
 ]);
 export type TeamDraftState = z.infer<typeof TeamDraftStateSchema>;
 
+export {
+  ConfigurationStatusSchema as HeroDraftConfigStatusSchema,
+  type ConfigurationStatus as HeroDraftConfigStatus,
+} from '../herodraft/configuration/schemas.generated';
+
+// Stored owner selection; the server alone resolves it into draft rules.
+export const HeroDraftSelectionSchema = z.unknown();
+
 export const DraftOptionsSchema = z.object({
   timer_enabled: z.boolean(),
   grace_time_ms: z.number().int(),
@@ -20,6 +33,8 @@ export const DraftOptionsSchema = z.object({
   hero_timer_enabled: z.boolean().optional(),
   hero_grace_time_ms: z.number().int().optional(),
   hero_reserve_time_ms: z.number().int().optional(),
+  hero_draft_config: HeroDraftSelectionSchema.optional(),
+  hero_draft_config_status: HeroDraftConfigStatusSchema.optional(),
 });
 export type DraftOptions = z.infer<typeof DraftOptionsSchema>;
 
@@ -273,6 +288,8 @@ export const TeamDraftRoundSchema = z.object({
   pick_duration_ms: z.number().nullable().optional(),
   reserve_used_ms: z.number().nullable().optional(),
   skip_count: z.number().optional(),
+  committed_checkpoint_id: z.uuid().nullable().optional(),
+  history_availability: HistoryAvailabilitySchema.optional(),
 });
 
 // Use z.lazy() to avoid circular dependency with TournamentSchema
@@ -295,6 +312,7 @@ export const TeamDraftSchema = z.object({
   resuming_until: z.string().nullable().optional(),
   is_manual_pause: z.boolean().optional(),
   draft_options: DraftOptionsSchema.optional(),
+  history: DraftHistoryMetaSchema.optional(),
 });
 
 TeamDraftRoundSchema.extend({ draft: TeamDraftSchema.nullable() });
