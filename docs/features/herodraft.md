@@ -846,7 +846,9 @@ Owner reads include read-only `hero_draft_config_status`:
 
 Stored owner selections are not rewritten when a successor appears. New creation
 and explicit staff reset resolve reviewed successors; an explicit new selection of
-a superseded version is rejected with `hero_draft_preset_superseded`. Withdrawal
+a superseded version is rejected with `hero_draft_preset_superseded`. An event
+created without `hero_draft_config` inherits the org default moved to its reviewed
+successor, and the create form seeds that upgraded selection. Withdrawal
 removes new-creation availability, not recognition of valid existing snapshots.
 
 #### Supported-options endpoint
