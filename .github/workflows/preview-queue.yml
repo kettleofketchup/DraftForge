@@ -13,7 +13,7 @@ on:
   workflow_run:
     workflows: [preview-images]
     types: [completed]
-  # Picks up closed, labelled, unlabelled and draft-toggled PRs.
+  # Picks up closed, reopened, labelled, unlabelled and draft-toggled PRs.
   schedule:
     - cron: "*/10 * * * *"
   # Manual run; closed_pr releases that PR's slot ahead of the search index.
