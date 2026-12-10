@@ -46,6 +46,15 @@ const signup = {
   line_rank: null,
 };
 
+const LEGACY_FIX_DEFAULTS = {
+  url: null,
+  label: null,
+  channel_id: null,
+  user_id: null,
+  discord_user_id: null,
+  available_at: null,
+};
+
 beforeEach(() => {
   post.mockReset();
   post.mockResolvedValue({ data: signup });
@@ -321,7 +330,10 @@ describe('spot transfer', () => {
     ).toEqual({
       code: 'recipient_ineligible',
       error: 'They cannot take this place',
-      reasons,
+      reasons: reasons.map((reason) => {
+        const fix = reason.fix && { ...LEGACY_FIX_DEFAULTS, ...reason.fix };
+        return { ...reason, fix, fixes: fix ? [fix] : [] };
+      }),
     });
   });
 

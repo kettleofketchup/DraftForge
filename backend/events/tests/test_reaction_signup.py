@@ -6,6 +6,8 @@ from events.discord import handle_reaction_cancel, handle_reaction_signup
 from events.models import EventSignup, SignupLedgerEntry
 from events.tests.base import EventTestCase
 
+ATTEMPT = "0b6f0b52-2a43-4b8e-9d71-8a1f2a9f9c11"
+
 
 class HandleReactionSignupTest(EventTestCase):
     """Test handle_reaction_signup() — the direct handler (no Discord API)."""
@@ -30,41 +32,55 @@ class HandleReactionSignupTest(EventTestCase):
         self.user.save()
 
     def test_creates_signup_on_checkmark_reaction(self):
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertTrue(success)
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertTrue(result.success)
         self.assertTrue(
             EventSignup.objects.filter(event=self.event, user=self.user).exists()
         )
 
     def test_returns_signup_status(self):
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertTrue(success)
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertTrue(result.success)
         # Returns the resulting signup status (varies based on requirements)
         valid_statuses = [s.value for s in SignupStatus]
-        self.assertIn(detail, valid_statuses)
+        self.assertIn(result.detail, valid_statuses)
 
     def test_skips_unknown_message(self):
-        success, detail = handle_reaction_signup("000000000", "100000000000000001")
-        self.assertFalse(success)
-        self.assertEqual(detail, "not_event_message")
+        result = handle_reaction_signup(
+            "000000000", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "not_event_message")
 
     def test_skips_unlinked_discord_user(self):
-        success, detail = handle_reaction_signup("999888777", "999999999999999999")
-        self.assertFalse(success)
-        self.assertEqual(detail, "user_not_linked")
+        result = handle_reaction_signup(
+            "999888777", "999999999999999999", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "user_not_linked")
 
     def test_skips_duplicate_signup(self):
-        handle_reaction_signup("999888777", "100000000000000001")
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertFalse(success)
-        self.assertIn("already", detail.lower())
+        handle_reaction_signup("999888777", "100000000000000001", attempt_id=ATTEMPT)
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "signup_refused")
+        self.assertIn("already_signed_up", [r.code for r in result.reasons])
 
     def test_skips_closed_event(self):
         self.event.state = EventState.COMPLETED
         self.event.save()
-        success, detail = handle_reaction_signup("999888777", "100000000000000001")
-        self.assertFalse(success)
-        self.assertIn("not accepting", detail.lower())
+        result = handle_reaction_signup(
+            "999888777", "100000000000000001", attempt_id=ATTEMPT
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.detail, "signup_refused")
+        self.assertEqual(result.reasons[0].code, "event_not_accepting_signups")
 
 
 class HandleReactionCancelTest(EventTestCase):
@@ -89,7 +105,7 @@ class HandleReactionCancelTest(EventTestCase):
 
     def test_cancels_existing_signup(self):
         # First sign up
-        handle_reaction_signup("999888777", "100000000000000001")
+        handle_reaction_signup("999888777", "100000000000000001", attempt_id=ATTEMPT)
         self.assertTrue(
             EventSignup.objects.filter(event=self.event, user=self.user).exists()
         )

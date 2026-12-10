@@ -1,5 +1,6 @@
 import {
   expect,
+  type Locator,
   type Page,
   type Request,
   type TestInfo,
@@ -411,6 +412,22 @@ export function ringOnlyReport(
     },
     rings,
   };
+}
+
+/** Fails when `inner`'s border box reaches past `outer`'s (and the viewport) by more than half a pixel. */
+export async function expectBoxInside(
+  inner: Locator,
+  outer: Locator,
+  label: string,
+): Promise<void> {
+  const [a, b] = await Promise.all([inner.boundingBox(), outer.boundingBox()]);
+  if (!a || !b) throw new Error(`${label}: no bounding box`);
+  const vw = await inner.page().evaluate(() => window.innerWidth);
+  const where = `${label}: x=${a.x} w=${a.width} inside x=${b.x} w=${b.width} (viewport ${vw})`;
+  expect(a.x, where).toBeGreaterThanOrEqual(Math.max(b.x, 0) - 0.5);
+  expect(a.x + a.width, where).toBeLessThanOrEqual(
+    Math.min(b.x + b.width, vw) + 0.5,
+  );
 }
 
 /** Overlays sit above the page by design; a route sweep leaves them to the dialog audit. */

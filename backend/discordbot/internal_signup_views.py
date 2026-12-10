@@ -433,8 +433,10 @@ def reaction_signup_view(request: Request) -> Response:
         body = ReactionSignupRequest.model_validate(request.data)
     except ValidationError as exc:
         return _bad_request(exc)
-    success, detail = handle_reaction_signup(
-        body.discord_message_id, body.discord_user_id
+    result = handle_reaction_signup(
+        body.discord_message_id,
+        body.discord_user_id,
+        attempt_id=str(body.attempt_id),
     )
     log.info(
         "internal_reaction_signup_processed",
@@ -444,10 +446,12 @@ def reaction_signup_view(request: Request) -> Response:
         tags_csv="events,reaction",
         discord_message_id=body.discord_message_id,
         discord_user_id=body.discord_user_id,
-        success=success,
-        detail=detail,
+        attempt_id=str(body.attempt_id),
+        success=result.success,
+        detail=result.detail,
+        action=result.action,
     )
-    return Response({"success": bool(success), "detail": detail or ""})
+    return Response(result.model_dump(mode="json"))
 
 
 @api_view(["POST"])
