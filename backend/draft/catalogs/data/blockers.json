@@ -2,25 +2,25 @@
   {
     "game_type": 2,
     "code": "deadlock_catalog_unverified",
-    "detail": "A complete pinned Deadlock hero catalog has not been verified.",
+    "detail": "The pinned Deadlock catalog (build 6899, 42 released heroes) and its --check record are committed under catalogs/data/imports but not yet loaded.",
     "kind": "release"
   },
   {
     "game_type": 2,
     "code": "deadlock_eligibility_unverified",
-    "detail": "No explicit organizer-compatible eligible hero pool has been verified.",
+    "detail": "The eligible pool policy and the DCS S3 and APL S1/S2 hero clauses are recorded in the imported catalog but not yet bound to any preset.",
     "kind": "release"
   },
   {
     "game_type": 2,
     "code": "deadlock_asset_terms_unverified",
-    "detail": "Actual data and image-use terms remain unverified; no images are included.",
+    "detail": "Steam Subscriber Agreement and video policy terms are cited in the imported catalog; no images ship and use of names and IDs is pending maintainer review.",
     "kind": "release"
   },
   {
     "game_type": 2,
     "code": "deadlock_top_event_coverage_incomplete",
-    "detail": "The requested top-professional-tournament collection remains incomplete.",
+    "detail": "Night Shift, 1win, Death Slam, R1 and Guildlock publish no quotable draft sequence; only College Deadlock S3 and APL S1/S2 are covered.",
     "kind": "coverage"
   }
 ]

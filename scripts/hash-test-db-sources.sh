@@ -92,6 +92,7 @@ files=$({
         while IFS= read -r f; do
             [[ -f "$f" ]] || continue
             case "$f" in
+                backend/draft/catalogs/data/*/*) ;;
                 backend/tests/populate.py | \
                 backend/tests/populate/*.py | \
                 backend/tests/data/*.py | \

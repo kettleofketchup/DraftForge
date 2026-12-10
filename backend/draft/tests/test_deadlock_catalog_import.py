@@ -7,7 +7,7 @@ import sys
 import tempfile
 from contextlib import redirect_stderr
 from pathlib import Path
-from unittest import skipUnless
+from unittest import skipIf, skipUnless
 
 from django.test import SimpleTestCase
 
@@ -20,6 +20,7 @@ from draft.catalogs.import_deadlock import (
     parse_localization,
     parse_steam_inf,
 )
+from draft.catalogs.registry import DATA_DIR, get_registry
 
 FIXTURES = Path(__file__).resolve().parent / "data" / "deadlock"
 VDATA = FIXTURES / "heroes.vdata"
@@ -29,6 +30,44 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 MODULE = Path(import_deadlock.__file__).resolve()
 REPO_ROOT = MODULE.parents[3]
 JUST = shutil.which("just")
+PROMOTED_CATALOG = DATA_DIR / "deadlock-v1.json"
+IMPORTED_CATALOG = DATA_DIR / "imports" / "deadlock-v1.json"
+MANIFEST = DATA_DIR / "imports" / "deadlock-v1.manifest.json"
+SOURCES = DATA_DIR / "sources"
+HEADER_KEYS = ("Source", "Retrieved", "Section")
+DEADLOCK_GAME_TYPE = 2
+
+
+def _committed_catalog() -> dict[str, object]:
+    path = PROMOTED_CATALOG if PROMOTED_CATALOG.is_file() else IMPORTED_CATALOG
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _committed_manifest() -> dict[str, object]:
+    return json.loads(MANIFEST.read_text(encoding="utf-8"))
+
+
+def _extract_header(path: Path) -> dict[str, str]:
+    header: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition(": ")
+        if not sep or key not in (*HEADER_KEYS, "Capture"):
+            break
+        header[key] = value
+    return header
+
+
+def _deadlock_provenance() -> list[dict[str, object]]:
+    orders = json.loads((DATA_DIR / "orders.json").read_text(encoding="utf-8"))
+    candidates = json.loads((DATA_DIR / "candidates.json").read_text(encoding="utf-8"))
+    deadlock_orders = {
+        o["key"] for o in orders["orders"] if o["game_type"] == DEADLOCK_GAME_TYPE
+    }
+    records = [p for p in orders["provenance"] if p["order_key"] in deadlock_orders]
+    for candidate in candidates:
+        if candidate["order"]["game_type"] == DEADLOCK_GAME_TYPE:
+            records += candidate["provenance"]
+    return records
 
 
 def _build(
@@ -509,3 +548,82 @@ class CliTests(SimpleTestCase):
             import_deadlock.DEFAULT_OUT_DIR,
             Path(import_deadlock.BACKEND_DIR) / "draft/catalogs/data/imports",
         )
+
+
+class CommittedEvidenceTests(SimpleTestCase):
+    def test_committed_manifest_matches_loaded_catalog(self) -> None:
+        catalog = _committed_catalog()
+        manifest = _committed_manifest()
+        self.assertEqual(manifest["normalized_digest"], catalog["digest"])
+        vdata = next(
+            f for f in manifest["files"] if f["path"] == import_deadlock.VDATA_PATH
+        )
+        self.assertEqual(vdata["sha256"], catalog["source_digest"])
+        verification = manifest["verification"]
+        self.assertIsInstance(verification, dict)
+        self.assertLessEqual(
+            {"command", "date", "importer_version", "files"}, verification.keys()
+        )
+        self.assertEqual(verification["result"], "match")
+        self.assertEqual(verification["files"], manifest["files"])
+        self.assertEqual(
+            verification["importer_version"], import_deadlock.IMPORTER_VERSION
+        )
+        self.assertTrue(catalog["catalog_verified"])
+
+    def test_source_extracts_match_their_citations(self) -> None:
+        provenance = _deadlock_provenance()
+        extracts = sorted(SOURCES.glob("*.txt"))
+        self.assertTrue(extracts)
+        cited: set[str] = set()
+        for path in extracts:
+            header = _extract_header(path)
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            matching = [
+                p
+                for p in provenance
+                if (p["source_url"], p["section"])
+                == (header["Source"], header["Section"])
+            ]
+            self.assertTrue(matching, path.name)
+            for record in matching:
+                self.assertEqual(record["source_digest"], digest, record["id"])
+                cited.add(record["id"])
+        for record in provenance:
+            if record["verified"]:
+                self.assertIn(record["id"], cited)
+
+    def test_source_extract_format(self) -> None:
+        for path in sorted(SOURCES.glob("*.txt")):
+            raw = path.read_bytes()
+            text = raw.decode("utf-8")
+            self.assertNotIn(b"\r", raw, path.name)
+            self.assertTrue(text.endswith("\n"), path.name)
+            self.assertFalse(text.endswith("\n\n"), path.name)
+            self.assertNotIn("  ", text, path.name)
+            self.assertEqual(tuple(_extract_header(path))[:3], HEADER_KEYS, path.name)
+            for line in text.splitlines():
+                self.assertTrue(line, path.name)
+                self.assertEqual(line, line.strip(), path.name)
+
+    def test_in_development_heroes_excluded_without_citation(self) -> None:
+        manifest = _committed_manifest()
+        self.assertEqual(manifest["include_in_development"], [])
+        excluded = {e["id"]: e["reason"] for e in manifest["excluded"]}
+        self.assertEqual(excluded[86], "in_development")
+        self.assertEqual(excluded[88], "in_development")
+        self.assertEqual(excluded[55], "debug_only")
+        ids = {h["id"] for h in _committed_catalog()["heroes"]}
+        self.assertFalse(ids & excluded.keys())
+        self.assertEqual(len(ids), 42)
+
+    def test_catalog_has_no_image_fields_and_text_terms(self) -> None:
+        catalog = _committed_catalog()
+        self.assertIn("No Deadlock hero images", catalog["asset_terms"])
+        self.assertIn("pending maintainer review", catalog["data_terms"])
+        for hero in catalog["heroes"]:
+            self.assertEqual(set(hero), {"id", "slug", "name"})
+
+    @skipIf(PROMOTED_CATALOG.is_file(), "Catalog promoted into the registry.")
+    def test_gated_catalog_is_not_loaded(self) -> None:
+        self.assertEqual(get_registry().options(DEADLOCK_GAME_TYPE).catalogs, ())

@@ -81,16 +81,17 @@
         "competition": "College Deadlock DCS",
         "season": "Season 3",
         "stage": "Group stage",
-        "rulebook_version": "Unknown; mutable organizer page",
+        "rulebook_version": "unversioned live page, retrieved 2026-12-10",
         "source_url": "https://collegedeadlock.com/rules/season-3",
         "section": "5.5.3",
-        "retrieved_at": "2026-12-01",
-        "source_digest": null,
+        "retrieved_at": "2026-12-10",
+        "source_digest": "3889967157cea7d7aa70741c3afd29c1d36fd99b701294af167e7933df5c9cfa",
         "limitations": [
           "Candidate only; source observation from research register, not executable support.",
           "Durable capture or normalized source extract required before activation.",
           "Ordinary order only; seed/loser priority and emergency-substitute ban forfeiture are not implemented.",
-          "No publisher endorsement; no pinned organizer-approved hero pool."
+          "No publisher endorsement; no pinned organizer-approved hero pool.",
+          "Public archive capture: https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3"
         ],
         "verified": false
       },
@@ -104,13 +105,14 @@
         "rulebook_version": "1.0.0",
         "source_url": "https://liquipedia.net/commons/images/7/7b/Deadlock_Asia_Pacific_Pro_League_Season_1_Rulebook.pdf",
         "section": "8.4; page 3",
-        "retrieved_at": "2026-12-01",
-        "source_digest": "023377882c3d58f9a0d2ab01ba9744ee67be6df79302eb8aa67fa2ce8e821e43",
+        "retrieved_at": "2026-12-10",
+        "source_digest": "cdd400194c9c0b6c2b7c4ccd2eccdb3154c4a2c9811c4e0c531378f77db4ec7d",
         "limitations": [
           "Candidate only; organizer-authored document observed via third-party mirror; freshness not established.",
           "No pinned eligible hero IDs; experimental/duplicate heroes excluded by rulebook.",
           "Regional event; not comprehensive top-professional-event coverage or publisher endorsement.",
-          "Ordinary order only; complete side-priority rules are not implemented."
+          "Ordinary order only; complete side-priority rules are not implemented.",
+          "Secondary mirror of the organizer PDF; PDF SHA-256 023377882c3d58f9a0d2ab01ba9744ee67be6df79302eb8aa67fa2ce8e821e43 re-verified 2026-12-10."
         ],
         "verified": false
       },
@@ -124,13 +126,14 @@
         "rulebook_version": "1.0.2",
         "source_url": "https://liquipedia.net/commons/images/f/f7/Deadlock_Asia_Pacific_Pro_League_Season_2_Rulebook.pdf",
         "section": "8.4; pages 3-4",
-        "retrieved_at": "2026-12-01",
-        "source_digest": "ecbb15c7dfda4f8fe32bc0badfde16cfff826eca80cc54d11191fb533c52de77",
+        "retrieved_at": "2026-12-10",
+        "source_digest": "7ef207e1ba00182afff6436a63cc5b797c4636d71e36619148abebd82fd09701",
         "limitations": [
           "Candidate only; organizer-authored document observed via third-party mirror; freshness not established.",
           "No pinned eligible hero IDs; experimental/duplicate heroes excluded by rulebook.",
           "Regional event; not comprehensive top-professional-event coverage or publisher endorsement.",
-          "Ordinary order only; complete side-priority rules are not implemented."
+          "Ordinary order only; complete side-priority rules are not implemented.",
+          "Secondary mirror of the organizer PDF; PDF SHA-256 ecbb15c7dfda4f8fe32bc0badfde16cfff826eca80cc54d11191fb533c52de77 re-verified 2026-12-10."
         ],
         "verified": false
       }
@@ -226,16 +229,17 @@
         "competition": "College Deadlock DCS",
         "season": "Season 3",
         "stage": "Playoffs",
-        "rulebook_version": "Unknown; mutable organizer page",
+        "rulebook_version": "unversioned live page, retrieved 2026-12-10",
         "source_url": "https://collegedeadlock.com/rules/season-3",
         "section": "5.5.3",
-        "retrieved_at": "2026-12-01",
-        "source_digest": null,
+        "retrieved_at": "2026-12-10",
+        "source_digest": "3889967157cea7d7aa70741c3afd29c1d36fd99b701294af167e7933df5c9cfa",
         "limitations": [
           "Candidate only; source observation from research register, not executable support.",
           "Durable capture or normalized source extract required before activation.",
           "Ordinary order only; seed/loser priority and emergency-substitute ban forfeiture are not implemented.",
-          "No publisher endorsement; no pinned organizer-approved hero pool."
+          "No publisher endorsement; no pinned organizer-approved hero pool.",
+          "Public archive capture: https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3"
         ],
         "verified": false
       }
