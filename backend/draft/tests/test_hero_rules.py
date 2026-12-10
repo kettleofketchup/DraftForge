@@ -11,6 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from app.models import CustomUser
+from draft.catalogs.validation import ConfigurationError
 from draft.models import DraftTeam, HeroDraft, HeroDraftRound
 from draft.rules import DOTA_RULES, DraftRules, get_draft_rules
 from draft.services import hero, heroes
@@ -286,7 +287,6 @@ class RuleAvailabilityTests(TestCase):
             [hero_id for hero_id in SHIPPED_HERO_IDS if hero_id not in {7, 2, 9999}],
         )
         self.assertIs(hero.get_available_heroes, heroes.get_available_heroes)
-        self.assertIs(hero.ALL_HERO_IDS, heroes.ALL_HERO_IDS)
 
     def test_availability_retains_single_nonnull_id_projection(self) -> None:
         with CaptureQueriesContext(connection) as queries:
@@ -309,24 +309,19 @@ class ShippedDotaRulesTests(SimpleTestCase):
 
     def test_exact_shipped_sequence_and_legacy_mapping(self) -> None:
         self.assertEqual(DOTA_RULES.sequence, SHIPPED_SEQUENCE)
-        self.assertEqual(
-            hero.CAPTAINS_MODE_SEQUENCE,
-            dict(enumerate(SHIPPED_SEQUENCE, start=1)),
-        )
-        self.assertEqual(list(hero.CAPTAINS_MODE_SEQUENCE), list(range(1, 25)))
         self.assertEqual(sum(action == "ban" for _, action in DOTA_RULES.sequence), 14)
         self.assertEqual(sum(action == "pick" for _, action in DOTA_RULES.sequence), 10)
         self.assertEqual({first for first, _ in DOTA_RULES.sequence}, {True, False})
         self.assertEqual({action for _, action in DOTA_RULES.sequence}, {"pick", "ban"})
 
-    def test_resolver_preserves_dota_rules_even_for_other_games(self) -> None:
+    def test_resolver_never_falls_back_to_dota_without_snapshot(self) -> None:
         game_field = Tournament._meta.get_field("game_type")
         for game_type, _ in game_field.choices:
             with self.subTest(game_type=game_type):
                 tournament = Tournament(game_type=game_type)
                 draft = HeroDraft(game=Game(tournament=tournament))
-                self.assertIs(get_draft_rules(draft), DOTA_RULES)
-        self.assertIs(get_draft_rules(HeroDraft()), DOTA_RULES)
+                with self.assertRaises(ConfigurationError):
+                    get_draft_rules(draft)
 
     def test_rules_are_frozen(self) -> None:
         for field, value in (("hero_ids", (9,)), ("sequence", ((False, "pick"),))):
@@ -337,8 +332,6 @@ class ShippedDotaRulesTests(SimpleTestCase):
         self.assertTrue(all(isinstance(step, tuple) for step in DOTA_RULES.sequence))
 
     def test_legacy_exports_retain_identity(self) -> None:
-        self.assertIs(heroes.ALL_HERO_IDS, DOTA_RULES.hero_ids)
-        self.assertIs(hero.ALL_HERO_IDS, heroes.ALL_HERO_IDS)
         self.assertIs(hero.get_available_heroes, heroes.get_available_heroes)
 
     def test_rules_runtime_imports_are_leaf_dependencies(self) -> None:
@@ -351,6 +344,8 @@ class ShippedDotaRulesTests(SimpleTestCase):
             "dota",
             "draft.rules.types",
             "draft.rules.dota",
+            "draft.catalogs.validation",
+            "draft.services.configuration.registry",
         }
 
         def check_runtime(nodes: list[ast.stmt], path: Path) -> None:

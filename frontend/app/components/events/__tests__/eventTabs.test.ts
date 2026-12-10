@@ -22,6 +22,12 @@ describe('eventTabOptions', () => {
     expect(values).not.toContain('discord');
   });
 
+  it('offers Discord but not History to channel managers', () => {
+    const values = eventTabOptions(false, COUNTS, true).map((o) => o.value);
+    expect(values).toContain('discord');
+    expect(values).not.toContain('history');
+  });
+
   it('shows Tentative and Removed only when they have rows', () => {
     const values = eventTabOptions(false, {
       active: 0,
@@ -40,6 +46,11 @@ describe('resolveEventTab', () => {
 
   it('sends non-staff on the Discord tab to details', () => {
     expect(resolveEventTab('discord', false)).toBe('details');
+  });
+
+  it('keeps Discord, not History, for channel managers', () => {
+    expect(resolveEventTab('discord', false, true)).toBe('discord');
+    expect(resolveEventTab('history', false, true)).toBe('details');
   });
 
   it('keeps history for staff', () => {

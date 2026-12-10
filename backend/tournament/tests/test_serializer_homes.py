@@ -28,6 +28,8 @@ TEAM_SLIM_KEYS = [
 ]
 DRAFT_OPTIONS_KEYS = [
     "grace_time_ms",
+    "hero_draft_config",
+    "hero_draft_config_status",
     "hero_grace_time_ms",
     "hero_reserve_time_ms",
     "hero_timer_enabled",

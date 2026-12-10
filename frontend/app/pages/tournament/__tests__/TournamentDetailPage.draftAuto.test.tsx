@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,11 +14,19 @@ import type { DraftRoundType, DraftType } from '~/components/teamdraft/types';
 import type { TournamentType } from '~/components/tournament/types';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/components/user/types';
+import {
+  checkpoint,
+  detail,
+  page,
+  RUN_ID,
+} from '~/features/draft-history/__tests__/fixtures';
 import { useDraftWebSocketStore } from '~/store/draftWebSocketStore';
 import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
 import TournamentDetailPage from '../TournamentDetailPage';
 
+const axiosMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('~/components/api/axios', () => ({ default: axiosMock }));
 vi.mock('~/hooks/useTournament', () => ({
   useTournament: () => ({ data: tournament, isLoading: false, error: null }),
 }));
@@ -102,8 +111,24 @@ async function mount(initialPath = '/tournament/952/teams') {
   return { router, releaseDraftRoute };
 }
 
+const pinnedCheckpoint = checkpoint(2, { pick_number: 1 });
+
 beforeEach(() => {
-  useTournamentStore.setState({ live: false, autoAdvance: false });
+  axiosMock.get.mockReset();
+  axiosMock.get.mockImplementation(async (url: string) => {
+    if (/^\/draft\/21\/history\/$/.test(url)) {
+      return { data: page([pinnedCheckpoint]) };
+    }
+    if (url === `/draft/21/checkpoints/${pinnedCheckpoint.id}/`) {
+      return { data: detail(pinnedCheckpoint) };
+    }
+    throw new Error(`unexpected ${url}`);
+  });
+  useTournamentStore.setState({
+    live: false,
+    autoAdvance: false,
+    draftHistory: null,
+  });
   useUserStore.setState({
     tournament,
     draft,
@@ -186,5 +211,39 @@ describe('team draft Auto initialization', () => {
       'bg-info/15',
     );
     expect(useUserStore.getState().curDraftRound.pk).toBe(303);
+  });
+});
+
+describe('team draft header while viewing history', () => {
+  it('replaces Live/Auto and the round indicator with the history badge', async () => {
+    await mount('/tournament/952/teams/draft');
+    expect(screen.getByRole('button', { name: 'Live' })).toBeVisible();
+    expect(screen.getByText('#1/2')).toBeVisible();
+
+    act(() =>
+      useTournamentStore.getState().selectDraftHistory({
+        tournamentId: 952,
+        draftId: 21,
+        runId: RUN_ID,
+        pickNumber: 1,
+        selection: { mode: 'pinned', checkpointId: pinnedCheckpoint.id },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('draft-header-history')).toHaveTextContent(
+        'Recorded pick 1 of 4',
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Live' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Auto' })).toBeNull();
+    expect(screen.queryByText('#1/2')).toBeNull();
+
+    fireEvent.click(await screen.findByTestId('draft-history-return-live'));
+
+    expect(screen.queryByTestId('draft-header-history')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Live' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Auto' })).toBeVisible();
+    expect(screen.getByText('#1/2')).toBeVisible();
   });
 });
