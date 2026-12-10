@@ -16,8 +16,6 @@ from app.models import CustomUser
 from events.constants import Commitment, SignupAction
 from events.discord.state import signup_list_queryset
 from events.eligibility import (
-    EligibilityResult,
-    evaluate_signup,
     has_registered_steam_id,
     precheck_friend_id,
     recheck_signup,
@@ -27,7 +25,7 @@ from events.models import Event, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
 from events.schemas import SignupInputPatch
-from events.signups.admission import SignupRefused, ensure_self_serve
+from events.signups.admission import SignupRefused, decide_signup
 from events.signups.history import (
     HISTORY_MAX_PAGE_SIZE,
     HISTORY_PAGE_SIZE,
@@ -113,23 +111,13 @@ _SIGNUP_INTENT_COMMITMENT: dict[str, Commitment] = {
 }
 
 
-def _intent_commitment(intent: object) -> Commitment:
-    if isinstance(intent, str):
-        return _SIGNUP_INTENT_COMMITMENT.get(intent, Commitment.MAIN)
-    return Commitment.MAIN
+def _signup_error(error: str) -> Response:
+    return Response({"error": error, "reasons": []}, status=status.HTTP_400_BAD_REQUEST)
 
 
-def _signup_refusal(
-    event: Event,
-    user: CustomUser,
-    intent: object,
-    error: str,
-    result: EligibilityResult | None = None,
-) -> Response:
-    if result is None:
-        result = evaluate_signup(event, user, intent=_intent_commitment(intent))
+def _signup_refusal(exc: SignupRefused) -> Response:
     return Response(
-        {"error": error, "reasons": result.as_dicts()},
+        {"error": str(exc), "reasons": exc.result.as_dicts()},
         status=status.HTTP_400_BAD_REQUEST,
     )
 
@@ -227,21 +215,19 @@ class EventSignupActionsMixin:
         body = request.data or {}
         intent = body.get("intent")
         if not isinstance(intent, str) or intent not in _SIGNUP_INTENT_COMMITMENT:
-            return _signup_refusal(
-                event, request.user, intent, "intent must be 'rsvp' or 'tentative'"
-            )
+            return _signup_error("intent must be 'rsvp' or 'tentative'")
 
         try:
             patch = SignupInputPatch(**(body.get("profile") or {}))
         except PydanticValidationError as exc:
             first = exc.errors()[0] if exc.errors() else {}
             msg = first.get("msg") or str(exc)
-            return _signup_refusal(event, request.user, intent, msg)
+            return _signup_error(msg)
 
         try:
             precheck_friend_id(patch.steam_account_id, request.user)
         except DjangoValidationError as exc:
-            return _signup_refusal(event, request.user, intent, exc.messages[0])
+            return _signup_error(exc.messages[0])
 
         try:
             with transaction.atomic():
@@ -256,12 +242,12 @@ class EventSignupActionsMixin:
                         event, request.user, actor=SignupActor.from_request(request)
                     )
         except SignupRefused as exc:
-            return _signup_refusal(event, request.user, intent, str(exc), exc.result)
+            return _signup_refusal(exc)
         except DjangoValidationError as exc:
             msg = exc.messages[0] if hasattr(exc, "messages") else str(exc)
-            return _signup_refusal(event, request.user, intent, msg)
+            return _signup_error(msg)
         except ValueError as exc:
-            return _signup_refusal(event, request.user, intent, str(exc))
+            return _signup_error(str(exc))
 
         return Response(
             EventSignupSerializer(signup, context={"request": request}).data,
@@ -283,11 +269,18 @@ class EventSignupActionsMixin:
                 {"error": "intent must be 'main' or 'maybe'"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        result = evaluate_signup(event, request.user, intent=intent)
+        decision = decide_signup(
+            event,
+            request.user,
+            intent=Commitment(intent),
+            existing=EventSignup.objects.nocache()
+            .filter(event=event, user=request.user)
+            .first(),
+        )
         return Response(
             {
-                "admissible": result.admissible,
-                "reasons": result.as_dicts(),
+                "admissible": decision.admissible,
+                "reasons": decision.result.as_dicts(),
                 "has_registered_steam_id": has_registered_steam_id(request.user),
             }
         )
@@ -508,8 +501,6 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
             return Response(status=status.HTTP_403_FORBIDDEN)
         reason = parse_staff_reason(request.data)
         try:
-            if not is_staff:
-                ensure_self_serve(signup.event, request.user)
             return Response(
                 EventSignupSerializer(
                     reinstate_signup(
@@ -523,6 +514,8 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                     context={"request": request},
                 ).data
             )
+        except SignupRefused as exc:
+            return _signup_refusal(exc)
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 

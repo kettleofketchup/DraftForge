@@ -114,6 +114,24 @@ class SignupLineStampingTests(TestCase):
         self.assertEqual(new.commitment, Commitment.MAIN)
         self._assert_carried(new, old.pk, past, later, Commitment.MAYBE)
 
+    def test_switches_preserve_line_when_restamping_disabled(self) -> None:
+        event = self._event()
+        event.line_switch_restamps = False
+        event.save(update_fields=["line_switch_restamps"])
+        main = process_rsvp(event, self.users[0], actor=SYSTEM)
+        original_line = main.line_seq
+        original_time = main.first_signed_up_at
+        process_rsvp(event, self.users[1], actor=SYSTEM)
+
+        maybe = create_tentative_signup(event, self.users[0], actor=SYSTEM)
+        returned = process_rsvp(event, self.users[0], actor=SYSTEM)
+
+        self.assertEqual(maybe.pk, main.pk)
+        self.assertEqual(returned.pk, main.pk)
+        self.assertEqual(maybe.line_seq, original_line)
+        self.assertEqual(returned.line_seq, original_line)
+        self.assertEqual(returned.first_signed_up_at, original_time)
+
     def test_rsvp_to_tentative_carries_first_fields(self) -> None:
         event = self._event()
         old = process_rsvp(event, self.users[0], actor=SYSTEM)

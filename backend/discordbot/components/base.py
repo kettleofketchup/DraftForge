@@ -41,8 +41,12 @@ from discordbot.internal_client.signup_actions import (
 )
 from discordbot.log_context import discord_log_context
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
-from discordbot.signup_responses import respond_to_signup_user
-from events.schemas import STALE_MODAL_MESSAGE, signed_up_text
+from discordbot.signup_responses import (
+    respond_to_refusal,
+    respond_to_signed_up,
+    respond_to_signup_user,
+)
+from events.schemas import STALE_MODAL_MESSAGE
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -224,12 +228,9 @@ class SignupButton(ui.Button):
             ctx.set_outcome(result["action"])
 
             if result["action"] == "signed_up":
-                await respond_to_signup_user(
-                    interaction,
-                    event_id=self.event_id,
-                    result="signed_up",
-                    content=f"✅ {signed_up_text(result['status'], result.get('unmet_labels'))}",
-                )
+                await respond_to_signed_up(interaction, result, event_id=self.event_id)
+            elif result["action"] == "refused":
+                await respond_to_refusal(interaction, result, event_id=self.event_id)
             elif result["action"] == "needs_modal":
                 # local: cycle: registry -> base
                 from discordbot.components.registry import get_component_provider
@@ -312,6 +313,8 @@ class TentativeButton(ui.Button):
                     result="tentative",
                     content="❓ Marked as tentative. We'll count you as interested!",
                 )
+            elif result["action"] in ("refused", "already_tentative"):
+                await respond_to_refusal(interaction, result, event_id=self.event_id)
             elif result["action"] == "error":
                 await interaction.response.send_message(
                     result.get("message", "Something went wrong."),
@@ -488,7 +491,9 @@ class ScreenshotUploadModal(ui.Modal):
                 attachment_url=attachment_url,
             )
             ctx.set_outcome(
-                "signed_up"
+                "refused"
+                if result.get("action") == "refused"
+                else "signed_up"
                 if result.get("signed_up")
                 else "screenshot_saved"
                 if result.get("success")
@@ -496,13 +501,16 @@ class ScreenshotUploadModal(ui.Modal):
             )
             ctx.add(screenshot_type=self.screenshot_type)
 
-            if result.get("success"):
+            if result.get("action") == "refused":
+                await respond_to_refusal(interaction, result, event_id=self.event_id)
+            elif result.get("success"):
                 if result.get("signed_up"):
-                    await respond_to_signup_user(
+                    await respond_to_signed_up(
                         interaction,
+                        result,
                         event_id=self.event_id,
-                        result="signed_up",
-                        content=f"✅ {result.get('message', 'Screenshot uploaded! You are signed up.')}",
+                        text=result.get("message")
+                        or "Screenshot uploaded! You are signed up.",
                     )
                 else:
                     await respond_to_signup_user(

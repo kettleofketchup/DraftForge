@@ -1,7 +1,9 @@
 """Signup (RSVP) domain of the events app.
 
-- admission: self-serve signup admission and refusal messages.
+- admission: the single self-serve admission choke point (admit_signup, decide_signup, SignupRefused).
 - capacity: seat counts and the event row lock.
+- creation: MAIN/Maybe mutation leaves under the caller's event lock.
+- gates: read-only event state/flag gates and reason construction.
 - history: signup history reduction and cursors.
 - input: the profile fields a signup form writes (web and Discord).
 - ledger: signup actors and writes, event resolution, and retention orchestration.
