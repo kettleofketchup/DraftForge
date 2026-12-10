@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from .herodraft_configuration_scenarios import configuration_scenario
+from .steam_lookup_stub import reset_steam_friend_id_check_user, steam_lookup_stub
 from .test_auth import (
     bulk_rsvp_for_event,
     create_claim_request,
@@ -91,6 +92,12 @@ from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("steam-lookup-stub/", steam_lookup_stub, name="test-steam-lookup-stub"),
+    path(
+        "steam-friend-id-check/reset/",
+        reset_steam_friend_id_check_user,
+        name="test-steam-friend-id-check-reset",
+    ),
     path("discord-server-management/", include("tests.test_discord_server_management")),
     path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
     path(
