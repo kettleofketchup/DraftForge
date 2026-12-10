@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic.base import RedirectView
 from rest_framework import routers
+from social_django import views as social_views
 
 from app import views_main as app_views
 from app.views.ssr import EventSSRView
@@ -127,6 +128,12 @@ urlpatterns = [
     path("email/", app_views.require_email, name="require_email"),
     path("country/", app_views.require_country, name="require_country"),
     path("city/", app_views.require_city, name="require_city"),
+    # Under /login/ so every proxy that already forwards it reaches the bridge.
+    path(
+        "login/<str:backend>/launch/",
+        social_views.app_launch,
+        name="social_app_launch",
+    ),
     path("", include("social_django.urls")),
     # User search (must be before router to avoid conflict with UserView)
     path("api/users/search/", search_users, name="search_users"),
