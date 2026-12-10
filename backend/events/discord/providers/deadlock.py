@@ -16,7 +16,11 @@ from django.core.exceptions import ValidationError
 
 from app.cache_utils import invalidate_obj
 from events.discord._shared import _direct_signup, _steam_friend_id_prefill
-from events.eligibility import claim_friend_id, refresh_unmet_requirements
+from events.eligibility import (
+    claim_friend_id,
+    event_requires_friend_id,
+    refresh_unmet_requirements,
+)
 from events.models import Event
 from events.schemas import DeadlockModalConfig
 from org.models_profiles import PlayerDeadlockProfile
@@ -52,13 +56,15 @@ class DeadlockHandler:
         return {"friend_id": _steam_friend_id_prefill(org_user)}
 
     def modal_config(self, event: Event) -> DeadlockModalConfig:
-        return DeadlockModalConfig(require_steam_id=event.require_steam_id)
+        return DeadlockModalConfig(require_steam_id=event_requires_friend_id(event))
 
     def apply_modal_submit(
         self, event: Event, org_user: OrgUser, user: CustomUser, values: dict
     ) -> dict:
         try:
-            claim_friend_id(user, values.get("friend_id"), event=event)
+            claim_friend_id(
+                user, values.get("friend_id"), event=event, allow_change=True
+            )
         except ValidationError as e:
             log.info(
                 "signup_input_rejected",

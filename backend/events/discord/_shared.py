@@ -21,7 +21,11 @@ from django.db import IntegrityError, transaction
 from app.models import CustomUser
 from discordbot.models import DiscordEventLog
 from events.constants import SignupStatus
-from events.eligibility import unmet_labels
+from events.eligibility import (
+    event_requires_friend_id,
+    unconfirmed_notice,
+    unmet_labels,
+)
 from events.models import Event, EventSignup
 from events.signups.admission import self_serve_refusal
 from events.signups.ledger import SignupActor
@@ -237,4 +241,15 @@ def _direct_signup(event: Event, user: CustomUser) -> dict[str, object]:
     result: dict[str, object] = {"action": "signed_up", "status": signup.status}
     if signup.status == SignupStatus.PENDING_APPROVAL:
         result["unmet_labels"] = unmet_labels(signup.unmet_requirements)
+    notice = friend_id_notice(event, user)
+    if notice is not None:
+        result["notice"] = notice
     return result
+
+
+def friend_id_notice(event: Event, user: CustomUser) -> str | None:
+    """The unconfirmed Friend ID notice, read from the stored outcome staff see."""
+    if not event_requires_friend_id(event):
+        return None
+    row = CustomUser.objects.nocache().get(pk=user.pk)
+    return unconfirmed_notice(row) if row.steam_account_unconfirmed else None

@@ -68,6 +68,7 @@ def _not_found_error(account_id: int) -> ValidationError:
         f"No Steam account has Friend ID {account_id}. Check the number on your "
         "Dota 2 profile or Steam friends page.",
         code="steam_account_not_found",
+        params={"account_id": account_id},
     )
 
 
@@ -77,6 +78,7 @@ def _stored_not_found_error(account_id: int) -> ValidationError:
         "your Dota 2 profile or Steam friends page and enter it again. Entering "
         "the same number checks it again.",
         code="steam_account_not_found",
+        params={"account_id": account_id},
     )
 
 

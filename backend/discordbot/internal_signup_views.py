@@ -74,7 +74,7 @@ from events.discord.handlers import (
     handle_signup_modal_submit,
     handle_tentative_button,
 )
-from events.discord.reactions import handle_reaction_cancel, handle_reaction_signup
+from events.discord.reactions import handle_reaction_cancel, reaction_signup
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -109,7 +109,7 @@ def _bad_request(exc: ValidationError) -> Response:
 @authentication_classes(_auth)
 @permission_classes(_perm)
 def signup_button(request: Request) -> Response:
-    """Wrap handle_signup_button. Body: event_id, discord_user_id, discord_username?."""
+    """Wrap handle_signup_button. Body: event_id, discord_user_id, discord_username?, deferred?."""
     _bind_interaction(request)
     try:
         body = SignupButtonRequest.model_validate(request.data)
@@ -428,14 +428,13 @@ def check_site_admin_view(request: Request) -> Response:
 @authentication_classes(_auth)
 @permission_classes(_perm)
 def reaction_signup_view(request: Request) -> Response:
-    """Wrap events.discord.reactions.handle_reaction_signup over HTTP."""
+    """Wrap events.discord.reactions.reaction_signup over HTTP."""
     try:
         body = ReactionSignupRequest.model_validate(request.data)
     except ValidationError as exc:
         return _bad_request(exc)
-    success, detail = handle_reaction_signup(
-        body.discord_message_id, body.discord_user_id
-    )
+    outcome = reaction_signup(body.discord_message_id, body.discord_user_id)
+    success, detail = outcome.success, outcome.detail
     log.info(
         "internal_reaction_signup_processed",
         system="discord",
@@ -447,7 +446,9 @@ def reaction_signup_view(request: Request) -> Response:
         success=success,
         detail=detail,
     )
-    return Response({"success": bool(success), "detail": detail or ""})
+    return Response(
+        {"success": bool(success), "detail": detail or "", **outcome.payload}
+    )
 
 
 @api_view(["POST"])

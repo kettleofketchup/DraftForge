@@ -328,12 +328,15 @@ class DotaHandler:
             _log_signup(
                 event.pk, f"signup_after_screenshot:{screenshot_type}", discord_user_id
             )
-            return {
+            reply: dict = {
                 "success": True,
                 "signed_up": True,
                 "message": "Screenshot saved! "
                 + signed_up_text(result["status"], result.get("unmet_labels")),
             }
+            if result.get("notice"):
+                reply["notice"] = result["notice"]
+            return reply
         except ValueError as e:
             log.warning(
                 "signup_rejected",

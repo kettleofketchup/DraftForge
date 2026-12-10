@@ -309,6 +309,7 @@ class SupportsDotaGates(Protocol):
     """The Event fields the Dota gates read."""
 
     require_steam_id: bool
+    require_profile_complete: bool
     discord_require_rank_screenshot: bool
     discord_require_battlecup_screenshot: bool
     min_mmr: int | None
@@ -329,7 +330,7 @@ class DotaModalConfig(SignupModalConfig):
     @classmethod
     def from_event(cls, event: SupportsDotaGates) -> DotaModalConfig:
         return cls(
-            require_steam_id=event.require_steam_id,
+            require_steam_id=event.require_steam_id or event.require_profile_complete,
             require_rank_screenshot=event.discord_require_rank_screenshot,
             require_battlecup_screenshot=event.discord_require_battlecup_screenshot,
             min_mmr=event.min_mmr,
@@ -391,12 +392,13 @@ class SignupActionResponse(BaseModel):
     action: str | None = None  # signed_up | needs_modal | needs_screenshot |
     # needs_rank_details | needs_rank_status | error | tentative | declined |
     # already_declined | already_tentative | positions_saved |
-    # position_set
+    # position_set | friend_id_not_found | confirm_signup
     status: str | None = None  # SignupStatus value when action == "signed_up"
     unmet_labels: list[str] | None = None  # set when status is pending_approval
     message: str | None = None  # human-readable for error / already_declined / etc.
+    notice: str | None = None  # unconfirmed Friend ID notice on a signup
 
-    # signup_modal_submit / signup_button: needs_modal payload
+    # signup_modal_submit / signup_button: needs_modal / friend_id_not_found payload
     game_type: int | None = None
     prefill: dict | None = None
     modal_config: "ModalConfig | None" = None  # discriminated (was 8 flat flags)

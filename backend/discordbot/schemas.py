@@ -111,6 +111,7 @@ class SignupButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    deferred: bool = False
     model_config = {"extra": "ignore"}
 
 
