@@ -17,17 +17,25 @@ from events.constants import Commitment, SignupAction
 from events.discord.state import signup_list_queryset
 from events.eligibility import (
     EligibilityResult,
+    FriendIdCheck,
+    check_signup_friend_id,
     evaluate_signup,
+    friend_id_check_needed,
+    friend_id_error_status,
     has_registered_steam_id,
-    precheck_friend_id,
     recheck_signup,
+    unconfirmed_notice,
 )
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
 from events.schemas import SignupInputPatch
-from events.signups.admission import SignupRefused, ensure_self_serve
+from events.signups.admission import (
+    SignupRefused,
+    ensure_self_serve,
+    friend_id_check_applies,
+)
 from events.signups.history import (
     HISTORY_MAX_PAGE_SIZE,
     HISTORY_PAGE_SIZE,
@@ -125,13 +133,27 @@ def _signup_refusal(
     intent: object,
     error: str,
     result: EligibilityResult | None = None,
+    *,
+    code: str | None = None,
+    field: str | None = None,
+    http_status: int = status.HTTP_400_BAD_REQUEST,
 ) -> Response:
     if result is None:
         result = evaluate_signup(event, user, intent=_intent_commitment(intent))
-    return Response(
-        {"error": error, "reasons": result.as_dicts()},
-        status=status.HTTP_400_BAD_REQUEST,
-    )
+    body: dict[str, Any] = {"error": error, "reasons": result.as_dicts()}
+    if code is not None:
+        body["code"] = code
+    if field is not None:
+        body["field"] = field
+    return Response(body, status=http_status)
+
+
+def _user_steam(user: CustomUser) -> dict[str, Any]:
+    return {
+        "steam_account_id": user.steam_account_id,
+        "steam_account_exists_checked": user.steam_account_exists_checked,
+        "steam_account_not_found": user.steam_account_not_found,
+    }
 
 
 class EventSignupActionsMixin:
@@ -238,10 +260,25 @@ class EventSignupActionsMixin:
             msg = first.get("msg") or str(exc)
             return _signup_refusal(event, request.user, intent, msg)
 
-        try:
-            precheck_friend_id(patch.steam_account_id, request.user)
-        except DjangoValidationError as exc:
-            return _signup_refusal(event, request.user, intent, exc.messages[0])
+        check = FriendIdCheck.SKIPPED
+        if friend_id_check_needed(
+            patch.steam_account_id, request.user, event
+        ) and friend_id_check_applies(event, request.user, _intent_commitment(intent)):
+            try:
+                check = check_signup_friend_id(
+                    patch.steam_account_id, request.user, event
+                )
+            except DjangoValidationError as exc:
+                code = getattr(exc, "code", None)
+                return _signup_refusal(
+                    event,
+                    request.user,
+                    intent,
+                    exc.messages[0],
+                    code=code,
+                    field="steam_account_id",
+                    http_status=friend_id_error_status(code),
+                )
 
         try:
             with transaction.atomic():
@@ -263,8 +300,18 @@ class EventSignupActionsMixin:
         except ValueError as exc:
             return _signup_refusal(event, request.user, intent, str(exc))
 
+        user = CustomUser.objects.nocache().get(pk=request.user.pk)
+        notice = (
+            unconfirmed_notice(user)
+            if check is FriendIdCheck.UNCONFIRMED and user.steam_account_unconfirmed
+            else None
+        )
         return Response(
-            EventSignupSerializer(signup, context={"request": request}).data,
+            {
+                **EventSignupSerializer(signup, context={"request": request}).data,
+                "friend_id_notice": notice,
+                "user_steam": _user_steam(user),
+            },
             status=status.HTTP_201_CREATED,
         )
 

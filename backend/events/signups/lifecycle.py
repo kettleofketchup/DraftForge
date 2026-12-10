@@ -18,14 +18,17 @@ from events.constants import (
 from events.eligibility import clear_eligibility, eligibility_values, evaluate_signup
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import (
-    DROPPED_SIGNUP_MESSAGE,
     REMOVED_SIGNUP_STATUSES,
     ReadyCheckEntryState,
 )
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
 from events.schemas import SignupSnapshot
-from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
+from events.signups.admission import (
+    NOT_ACCEPTING_MESSAGE,
+    ensure_self_serve,
+    refusal_for_existing,
+)
 from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
 from events.signups.ledger import SignupActor, require_staff_reason, snapshot
 from events.signups.line import (
@@ -84,10 +87,9 @@ def _existing_signup_or_refuse(event: Event, user: CustomUser) -> EventSignup | 
             status=existing.status,
             signup_id=existing.id,
         )
-        if existing.status == SignupStatus.DROPPED:
-            raise ValueError(DROPPED_SIGNUP_MESSAGE)
-        if existing.status not in _RETURNABLE_STATUSES:
-            raise ValueError("User has already signed up for this event.")
+        refusal = refusal_for_existing(existing)
+        if refusal is not None:
+            raise ValueError(refusal)
     return existing
 
 
@@ -208,11 +210,6 @@ def _create_signup(
     return signup
 
 
-_RETURNABLE_STATUSES: frozenset[str] = frozenset(
-    {SignupStatus.CANCELLED, SignupStatus.REJECTED, SignupStatus.TENTATIVE}
-)
-
-
 def _return_restamp_reason(
     signup: EventSignup, event: Event, *, for_staff_placement: bool
 ) -> str | None:
@@ -299,10 +296,9 @@ def create_tentative_signup(
             self_made=True,
         )
     else:
-        if existing.status == SignupStatus.TENTATIVE:
-            raise ValueError("Already marked as tentative")
-        if existing.status == SignupStatus.DROPPED:
-            raise ValueError(DROPPED_SIGNUP_MESSAGE)
+        refusal = refusal_for_existing(existing, intent=Commitment.MAYBE)
+        if refusal is not None:
+            raise ValueError(refusal)
         before = _ranked_snapshot(existing)
         prior_status = existing.status
         withdrawing = prior_status not in REMOVED_SIGNUP_STATUSES

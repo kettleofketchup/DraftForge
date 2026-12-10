@@ -200,6 +200,17 @@ def event_requires_friend_id(event: Event) -> bool:
     return bool(event.require_steam_id or event.require_profile_complete)
 
 
+def friend_id_check_needed(fid: str | None, user: CustomUser, event: Event) -> bool:
+    """Whether check_signup_friend_id has anything to do; no DB or cache reads."""
+    if fid is not None and fid.strip():
+        return True
+    return (
+        event_requires_friend_id(event)
+        and user.steam_account_id is not None
+        and not user.steam_account_confirmed
+    )
+
+
 def friend_id_replaceable(user: CustomUser) -> bool:
     return user.steam_account_not_found
 

@@ -5,10 +5,11 @@ from typing import Protocol
 from django.db.models import Q
 
 from app.models import CustomUser
-from events.constants import Commitment, EventState
+from events.constants import Commitment, EventState, SignupStatus
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.reasons import EligibilityResult
-from events.models import Event
+from events.models import Event, EventSignup
+from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
 from org.standing.cache import StandingCache
 from telemetry.logging import get_logger
 
@@ -17,6 +18,12 @@ log = get_logger(__name__)
 NOT_ACCEPTING_MESSAGE = "Event is not accepting signups."
 SELF_SERVE_DISABLED_MESSAGE = (
     "Self sign-ups are disabled for this event; ask an organizer to add you."
+)
+ALREADY_SIGNED_UP_MESSAGE = "User has already signed up for this event."
+ALREADY_TENTATIVE_MESSAGE = "Already marked as tentative"
+
+RETURNABLE_STATUSES: frozenset[str] = frozenset(
+    {SignupStatus.CANCELLED, SignupStatus.REJECTED, SignupStatus.TENTATIVE}
 )
 
 
@@ -93,3 +100,42 @@ def ensure_self_serve(
         codes=result.codes,
     )
     raise SignupRefused(result.blocking[0].message, result)
+
+
+def refusal_for_existing(
+    existing: EventSignup | None, *, intent: Commitment = Commitment.MAIN
+) -> str | None:
+    """Why ``existing`` stops a self-serve signup with ``intent``, or None."""
+    if existing is None:
+        return None
+    if existing.status == SignupStatus.DROPPED:
+        return DROPPED_SIGNUP_MESSAGE
+    if intent == Commitment.MAYBE:
+        if existing.status == SignupStatus.TENTATIVE:
+            return ALREADY_TENTATIVE_MESSAGE
+        return None
+    if existing.status not in RETURNABLE_STATUSES:
+        return ALREADY_SIGNED_UP_MESSAGE
+    return None
+
+
+def existing_signup_refusal(
+    event: Event, user: CustomUser, *, intent: Commitment = Commitment.MAIN
+) -> str | None:
+    """Read-only: why the user's existing signup on ``event`` refuses a new one."""
+    existing = EventSignup.objects.nocache().filter(event=event, user=user).first()
+    return refusal_for_existing(existing, intent=intent)
+
+
+def friend_id_check_applies(
+    event: Event, user: CustomUser, intent: Commitment = Commitment.MAIN
+) -> bool:
+    """Whether a self-serve signup would get past everything but the Friend ID.
+
+    Read-only; NEEDS_APPROVAL reasons never make it False.
+    """
+    if self_serve_refusal(event) is not None:
+        return False
+    if existing_signup_refusal(event, user, intent=intent) is not None:
+        return False
+    return not evaluate_signup(event, user, intent=intent).blocking
