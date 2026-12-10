@@ -111,7 +111,7 @@ displayed:
 | 404 | DRF default | Unknown user |
 | 409 | `{"error": "The Friend ID changed since you loaded it", "code": "id_changed", "steam_account_id": 987654321}` | The stored ID differs from `steam_account_id` in the body |
 
-The Zod binding is generated from `backend/app/steam_verification_schemas.py` with
+The Zod binding is generated from `backend/user/steam_verification/schemas.py` with
 `just py::gen-steam-verification` (CI runs it with `--check`).
 
 ## Tournaments

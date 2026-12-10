@@ -12,9 +12,7 @@ from django.urls import reverse
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from app import export_steam_verification_schema
 from app.models import CustomUser
-from app.steam_verification_schemas import SteamVerificationOut
 from events.models import Event, EventSignup
 from events.signups.lifecycle import process_rsvp, staff_add_signup
 from events.tests.actors import SYSTEM
@@ -24,9 +22,11 @@ from org.models import Organization
 from tournament.models import Tournament
 from user.cache import serialize_user_core
 from user.steam_accounts import mark_steam_account_verified
+from user.steam_verification import export_schema
+from user.steam_verification.schemas import SteamVerificationOut
 from user.tests.test_cacheops_integration import _redis_reachable
 
-SCRIPT = Path(export_steam_verification_schema.__file__)
+SCRIPT = Path(export_schema.__file__)
 
 
 def _url(pk: int) -> str:
@@ -389,8 +389,8 @@ def _clean_env() -> dict[str, str]:
 
 class ExporterTest(PlainTestCase):
     def test_bundle_shape(self) -> None:
-        b = export_steam_verification_schema.bundle()
-        self.assertEqual(b["source"], "backend/app/steam_verification_schemas.py")
+        b = export_schema.bundle()
+        self.assertEqual(b["source"], "backend/user/steam_verification/schemas.py")
         self.assertEqual(b["regen"], "just py::gen-steam-verification")
         self.assertEqual(b["schema"]["title"], "SteamVerificationApi")
         self.assertLessEqual(
@@ -413,6 +413,4 @@ class ExporterTest(PlainTestCase):
             timeout=60,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            json.loads(result.stdout), export_steam_verification_schema.bundle()
-        )
+        self.assertEqual(json.loads(result.stdout), export_schema.bundle())
