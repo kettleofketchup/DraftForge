@@ -1,4 +1,8 @@
-import type { CheckDescriptor, PermissionScope } from './schemas';
+import type {
+  CheckDescriptor,
+  ManagementDraft,
+  PermissionScope,
+} from './schemas';
 
 export function normalizeDescriptors(
   descriptors: CheckDescriptor[],
@@ -21,6 +25,23 @@ export const discordPermissionKeys = {
       ...discordPermissionKeys.scope(viewerPk, scope),
       'draft',
       normalizeDescriptors(descriptors),
+    ] as const,
+  managementScope: (viewerPk: number, orgId: number, guildId: string | null) =>
+    discordPermissionKeys.scope(viewerPk, {
+      kind: 'org-management',
+      orgId,
+      guildId,
+    }),
+  management: (
+    viewerPk: number,
+    orgId: number,
+    guildId: string | null,
+    draft: ManagementDraft | null,
+  ) =>
+    [
+      ...discordPermissionKeys.managementScope(viewerPk, orgId, guildId),
+      'management',
+      draft,
     ] as const,
   saved: (viewerPk: number, eventId: number, guildId: string | null) =>
     [

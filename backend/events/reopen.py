@@ -8,6 +8,7 @@ from django.utils import timezone
 import events.eligibility.store  # noqa: F401
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from discordbot.server_management import channels_service
 from events.constants import EVENT_REOPEN_TRANSITIONS, EventState
 from events.models import Event
 from org.models import OrgLog
@@ -92,6 +93,7 @@ def reopen_event(event: Event, *, actor: CustomUser | None) -> ReopenResult:
         )
         invalidate_after_commit(stale, event)
         event.refresh_signup_post_on_commit()
+        channels_service.on_event_timing_change(event.pk, closed=False)
 
     log.info(
         "event_reopened",

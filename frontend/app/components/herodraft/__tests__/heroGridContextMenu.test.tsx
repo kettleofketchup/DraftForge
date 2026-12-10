@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  renderSupported as render,
+  TEST_DISPATCH_TOKEN,
+} from './supportedDraft';
 
 class ResizeObserverStub {
   observe() {}
@@ -83,7 +87,11 @@ describe('HeroGrid suggestion context menu', () => {
     renderGrid(true);
     fireEvent.contextMenu(hero(FREE_HERO));
     fireEvent.click(screen.getByTestId('herodraft-hero-suggest-ban'));
-    expect(suggestHero).toHaveBeenCalledWith('suggest_ban', FREE_HERO);
+    expect(suggestHero).toHaveBeenCalledWith(
+      'suggest_ban',
+      FREE_HERO,
+      TEST_DISPATCH_TOKEN,
+    );
     expect(useHeroDraftStore.getState().chat.panelOpen).toBe(false);
   });
 
@@ -112,7 +120,11 @@ describe('HeroGrid suggestion context menu', () => {
     const item = screen.getByTestId('herodraft-hero-suggest-pick');
     fireEvent.pointerDown(item, { button: 0 });
     fireEvent.click(item);
-    expect(suggestHero).toHaveBeenCalledWith('suggest_pick', FREE_HERO);
+    expect(suggestHero).toHaveBeenCalledWith(
+      'suggest_pick',
+      FREE_HERO,
+      TEST_DISPATCH_TOKEN,
+    );
     expect(panelOpen()).toBe(true);
     expect(screen.getByTestId('herodraft-chat-panel')).toBeInTheDocument();
   });
@@ -140,7 +152,11 @@ describe('HeroGrid suggestion context menu', () => {
     renderGrid(true);
     fireEvent.contextMenu(hero(FREE_HERO));
     fireEvent.click(screen.getByTestId('herodraft-hero-suggest-pick'));
-    expect(suggestHero).toHaveBeenCalledWith('suggest_pick', FREE_HERO);
+    expect(suggestHero).toHaveBeenCalledWith(
+      'suggest_pick',
+      FREE_HERO,
+      TEST_DISPATCH_TOKEN,
+    );
   });
 
   it('opens nothing for a right-click on the grid background', () => {
@@ -170,7 +186,11 @@ describe('HeroGrid suggestion context menu', () => {
     const item = screen.getByTestId('herodraft-hero-suggest-pick');
     expect(item).not.toHaveAttribute('data-disabled');
     fireEvent.click(item);
-    expect(suggestHero).toHaveBeenCalledWith('suggest_pick', FREE_HERO);
+    expect(suggestHero).toHaveBeenCalledWith(
+      'suggest_pick',
+      FREE_HERO,
+      TEST_DISPATCH_TOKEN,
+    );
   });
 
   it('keeps the hero list mounted when canSuggest flips', () => {
@@ -369,7 +389,11 @@ describe('HeroGrid suggestion badges', () => {
     expect(screen.queryByTestId('herodraft-hero-suggest-pick')).toBeNull();
     expect(screen.getByTestId('herodraft-hero-suggest-ban')).toBeTruthy();
     fireEvent.click(screen.getByTestId('herodraft-hero-unsuggest-pick'));
-    expect(unsuggestHero).toHaveBeenCalledWith('suggest_pick', FREE_HERO);
+    expect(unsuggestHero).toHaveBeenCalledWith(
+      'suggest_pick',
+      FREE_HERO,
+      TEST_DISPATCH_TOKEN,
+    );
     useUserStore.setState(originalUser, true);
   });
 });

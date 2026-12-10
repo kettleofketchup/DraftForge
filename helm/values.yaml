@@ -53,7 +53,7 @@ secrets:
 extraEnvSecrets: []
 ingress:
   enabled: true
-  host: dota.kettle.sh
+  host: df.events
   # Traefik entry points the IngressRoute binds to. A non-empty entryPoints list
   # wins; otherwise the single entryPoint is used.
   entryPoint: websecure

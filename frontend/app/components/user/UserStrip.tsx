@@ -42,6 +42,12 @@ export interface UserStripProps {
   /** Optional organization ID for context-specific stats in mini profile */
   organizationId?: number;
 
+  /**
+   * Recorded rating for a pinned team state. When set (even to null) it
+   * replaces the contextual org MMR and hides the league MMR badge.
+   */
+  pinnedRating?: number | null;
+
   /** Overrides the page's game (useContextGameType) for the org MMR badge. */
   gameType?: GameTypeValue;
 
@@ -102,6 +108,7 @@ export const userStripPropsAreEqual = (
   // Context IDs
   if (prev.leagueId !== next.leagueId) return false;
   if (prev.organizationId !== next.organizationId) return false;
+  if (prev.pinnedRating !== next.pinnedRating) return false;
   if (prev.gameType !== next.gameType) return false;
   if (prev.statsLeagueId !== next.statsLeagueId) return false;
   if (prev.statsBreakpoint !== next.statsBreakpoint) return false;
@@ -126,6 +133,7 @@ export const UserStrip = memo(
     actionSlot,
     leagueId,
     organizationId,
+    pinnedRating,
     gameType: gameTypeOverride,
     statsLeagueId,
     statsBreakpoint = 'default',
@@ -149,21 +157,25 @@ export const UserStrip = memo(
     );
 
     // Memoize MMR values to prevent badge re-renders
-    const orgMmr = isUserEntry(user)
-      ? selectOrgMmr(user, organizationId, gameType)
-      : user.mmr;
+    const pinned = pinnedRating !== undefined;
+    const orgMmr = pinned
+      ? pinnedRating
+      : isUserEntry(user)
+        ? selectOrgMmr(user, organizationId, gameType)
+        : user.mmr;
     const baseMmr = useMemo(
       () => (orgMmr ?? 0).toLocaleString().padStart(6, '\u2007'),
       [orgMmr],
     );
 
-    const leagueMmrValue = !showsLeagueMmr(gameType)
-      ? undefined
-      : isUserEntry(user)
-        ? leagueId
-          ? user.leagueData[leagueId]?.mmr
-          : undefined
-        : (user as UserType & { league_mmr?: number }).league_mmr;
+    const leagueMmrValue =
+      pinned || !showsLeagueMmr(gameType)
+        ? undefined
+        : isUserEntry(user)
+          ? leagueId
+            ? user.leagueData[leagueId]?.mmr
+            : undefined
+          : (user as UserType & { league_mmr?: number }).league_mmr;
     const leagueMmr = useMemo(
       () => (leagueMmrValue ?? 0).toLocaleString().padStart(6, '\u2007'),
       [leagueMmrValue],
@@ -190,12 +202,13 @@ export const UserStrip = memo(
             className="text-xs bg-popover text-popover-foreground"
           >
             <p className="font-semibold text-foreground">
+              {pinned ? 'Recorded ' : ''}
               {GAME_LABEL[gameType]} org MMR
             </p>
           </TooltipContent>
         </Tooltip>
       ),
-      [baseMmr, gameType],
+      [baseMmr, gameType, pinned],
     );
 
     const leagueMmrBadge = useMemo(

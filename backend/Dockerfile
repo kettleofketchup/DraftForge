@@ -17,8 +17,8 @@ ENV POETRY_NO_INTERACTION=1 \
     PATH="/app/.venv/bin:$PATH"
 
 FROM poetry AS deps
-# Copy lockfiles only
-COPY pyproject.toml poetry.lock /app/
+# Lockfiles plus the LICENSE pyproject.toml references; no source code
+COPY pyproject.toml poetry.lock LICENSE /app/
 RUN --mount=type=cache,target=$POETRY_CACHE_DIR poetry install --no-root --without dev
 
 # ---- Dev Deps----
