@@ -38,7 +38,7 @@ class DirectSignupLabelsTests(EventTestCase):
 class SignedUpTextTests(IsolatedAsyncioTestCase):
     def test_lists_labels_when_pending(self) -> None:
         text = signed_up_text("pending_approval", ["Rank not declared"])
-        self.assertIn("pending_approval", text)
+        self.assertIn("Your RSVP is pending staff approval", text)
         self.assertIn("Rank not declared", text)
 
     def test_plain_without_labels(self) -> None:
@@ -59,7 +59,7 @@ class SignedUpTextTests(IsolatedAsyncioTestCase):
                 },
             ),
             mock_patch(
-                "discordbot.components.base.respond_to_signup_user",
+                "discordbot.signup_responses.respond_to_signup_user",
                 new_callable=AsyncMock,
             ) as respond,
             mock_patch(

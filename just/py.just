@@ -87,6 +87,13 @@ gen-discord-preview *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/event-discord-preview/schemas.generated.ts")}} "$@"
 
+# Regenerate signup eligibility bindings; --check fails when stale
+[group('py')]
+gen-signup-eligibility *args:
+    {{quote(python)}} -I {{quote(backend / "events/eligibility/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/components/events/eligibility.generated.ts")}} "$@"
+
 # Regenerate frontend/app/features/bot-access/schemas.generated.ts from backend/lobby/bot_access/schemas.py; --check fails instead of writing when stale
 [group('py')]
 gen-bot-access-api *args:
