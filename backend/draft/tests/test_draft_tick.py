@@ -120,12 +120,19 @@ class ConnectionCountTests(TransactionTestCase):
 class RecordingDriver:
     """Minimal TickDriver that records step order and stops after N iterations."""
 
-    def __init__(self, prefix: str, iterations: int = 1, fail_step: str | None = None):
+    def __init__(
+        self,
+        prefix: str,
+        iterations: int = 1,
+        fail_step: str | None = None,
+        stop_reason: str | None = None,
+    ):
         self.prefix = prefix
         self.system = prefix
         self.calls: list[str] = []
         self._remaining = iterations
         self._fail_step = fail_step
+        self._stop_reason = stop_reason
 
     async def check_resume_countdown(self, draft_id: int) -> None:
         self._record("resume_countdown")
@@ -136,8 +143,9 @@ class RecordingDriver:
     async def broadcast_tick(self, draft_id: int) -> None:
         self._record("broadcast_tick")
 
-    async def check_timeout(self, draft_id: int) -> None:
+    async def check_timeout(self, draft_id: int) -> str | None:
         self._record("check_timeout")
+        return self._stop_reason
 
     def should_continue(self, draft_id: int) -> tuple[bool, str]:
         if self._remaining <= 0:
@@ -244,6 +252,21 @@ class RegistryTests(TransactionTestCase):
             _wait_for_thread("teamdraft", self.DRAFT_ID)
         errors = [e for e in logs if e["event"] == "tick_broadcaster_error"]
         self.assertEqual([e["error"] for e in errors], ["boom in broadcast_tick"])
+        self.assertNotIn(self.DRAFT_ID, draft_tick.registry_for("teamdraft"))
+        self.assertIsNone(get_redis_client().get(lock_key("teamdraft", self.DRAFT_ID)))
+
+    def test_timeout_stop_reason_ends_loop_and_releases_lock(self) -> None:
+        driver = RecordingDriver(
+            "teamdraft", iterations=10_000, stop_reason="configuration_defect"
+        )
+        with capture_logs() as logs:
+            draft_tick.start_tick_broadcaster(driver, self.DRAFT_ID)
+            _wait_for_thread("teamdraft", self.DRAFT_ID)
+        self.assertEqual(driver.calls.count("check_timeout"), 1)
+        self.assertNotIn("extend_lock", driver.calls)
+        stops = [e for e in logs if e["event"] == "tick_loop_stopping"]
+        self.assertEqual([e["reason"] for e in stops], ["configuration_defect"])
+        self.assertFalse([e for e in logs if e["event"] == "tick_broadcaster_error"])
         self.assertNotIn(self.DRAFT_ID, draft_tick.registry_for("teamdraft"))
         self.assertIsNone(get_redis_client().get(lock_key("teamdraft", self.DRAFT_ID)))
 

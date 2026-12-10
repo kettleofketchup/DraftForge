@@ -9,6 +9,7 @@ from django.utils import timezone
 import events.eligibility.store  # noqa: F401
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from discordbot.server_management import channels_service
 from events.constants import (
     EVENT_STATE_TRANSITIONS,
     ActorRole,
@@ -117,6 +118,7 @@ def close_event(
             )
         invalidate_after_commit(stale, event)
         event.refresh_signup_post_on_commit()
+        channels_service.on_event_timing_change(event.pk, closed=True)
 
     log.info(
         "event_closed",

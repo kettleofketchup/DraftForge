@@ -21,6 +21,7 @@ from .services.users import (
 from .views import discord_interactions
 
 urlpatterns = [
+    path("", include("discordbot.server_management.urls_channels")),
     path(
         "organizations/<int:pk>/server-management/",
         include("discordbot.server_management.urls"),

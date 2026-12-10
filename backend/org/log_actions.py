@@ -68,5 +68,9 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("discord_category_remove", "Remove Discord Category"),
     ("discord_category_include", "Include Discord Channel"),
     ("discord_permissions_authorized", "Authorize Discord Permissions"),
+    ("discord_team_channels_create", "Create Team Voice Channels"),
+    ("discord_team_channels_remove", "Remove Team Voice Channels"),
+    ("discord_move_players", "Move Players to Team Channels"),
+    ("discord_return_lobby", "Return Players to Lobby"),
     ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
 ]

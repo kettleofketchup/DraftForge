@@ -14,6 +14,138 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.27.0] - 2026-12-02
+
+### Upgrading
+
+`docker/.env.release` and `docker/.env.prod` now set `SITE_URL`, `DOMAIN` and
+`FRONTEND_HOST` to `df.events`. Before deploying:
+
+- Point `df.events` at the server (proxied through Cloudflare).
+- In the Discord application, add `https://df.events/complete/discord/` and
+  `https://df.events/api/discord/install/callback/` to the OAuth2 redirect URIs,
+  and change the Activity root URL Mapping `/` to `df.events`.
+
+After deploying, turn on the Cloudflare redirect rules that send
+`draftforge.events` and `dota.kettle.sh` page loads to `df.events`.
+`dota.kettle.sh` keeps serving `/api/*` and `/complete/*` for webhooks and
+service callers.
+
+Recorded team states need a one-time baseline, and `just dev::release` now runs it.
+After it stops the release stack and migrates, it runs
+`just db::baseline-team-states release --batch-size 100` before starting the stack, so
+no backend, Celery or Discord bot process can change a team while it runs. The deploy
+prints the summary and stops, with the stack down, unless it reports `uncaptured=0`; fix
+the cause and rerun `just dev::release`. The baseline skips teams already recorded, so
+it is safe on every deploy. See `docs/development/team-state-rollout.md`.
+
+Draft rounds picked before the team state baseline stay marked as unavailable; nothing
+is backfilled.
+
+Games played before the team state baseline are marked as unknown before rollout;
+nothing is backfilled.
+
+The compose files add a `frontend-build` named volume shared by `frontend` and `nginx`. nginx keys its page cache on the build id the frontend writes there. Deploy with the matching compose files (`git pull`, then `just dev::release`); compose creates the volume. If you roll back to a frontend image from before this release, remove the volume with the stack down (`docker volume rm <project>_frontend-build`). An older frontend image writes no id, so the volume keeps the newer build's id and nginx would key the old build's pages under it.
+
+### Security
+
+- Updated frontend dependencies with published security fixes, including React Router 7.18.7,
+  axios, Vite, Vitest, csv-parse 7 and patched transitive packages. `npm audit` drops
+  from 71 advisories (4 critical) to 13 (none critical); the rest are limited to tooling
+  or packages without an upstream fix.
+- Discord install callbacks bind only the guild returned by a bounded authorization-code exchange and reject conflicting guild IDs. Bot OAuth credentials must belong to the installing application, with an optional dedicated bot secret for separate login applications.
+
+### Added
+
+- Allow spot transfer setting for events, series and organization event defaults (off by
+  default): members can give their place in line to another eligible member of the
+  organization from their signup card, or swap places when that member already holds one.
+  Nobody else moves and nobody is promoted (#496).
+- Staff can transfer or swap any member's place from the signup rows, under the event's
+  staff reason policy and the organization's staff placement overrides. Both signups'
+  History record the change with a shared id (#496).
+- Organization staff can export sign-up records, including cancelled and deleted events, as a CSV from the organization page, and BI tools can read them through new records and ledger APIs (#499).
+- Organization admins can set how long sign-up records are kept; a nightly job deletes records for events past that period. Operators can tune the minimum period with `SIGNUP_RECORD_MIN_RETENTION_DAYS` (default 30) and the export row cap with `SIGNUP_RECORDS_MAX_ROWS` (default 50000).
+- A server-management install tier requests additional permissions for the existing bot, with DraftForge link generation restricted to organization roster admins and owners and upgrades locked to the connected server. Completion prompts a permission recheck rather than claiming every permission was granted.
+- Add disabled-by-default backend Discord server-management models and internal role-sync/revocation APIs, with generation-aware workers and a 30-minute reconciliation sweep. No public settings API or settings UI is included yet.
+- Record verified management installs without enabling sync, reconcile roster and account lifecycle changes after commit, and preserve old-guild revocations across server switches and organization deletion. Enabled or revoking organizations require roster-admin authority for admin-team changes.
+- Discord server management settings API: organization roster owners and admins can
+  create or adopt dedicated roles and categories, choose role permissions, preview
+  checks, enable, disable, sync and reset; organization staff can read settings and
+  checks. Adoption is limited to what the caller can manage in Discord. No settings UI
+  yet. New or moved private child channels stay unmanaged until explicitly included
+  by someone with verified Discord authority.
+- The site now accepts requests, CSRF-protected form posts and Discord login
+  redirects on `df.events` and `draftforge.events` (and their `www.` hosts), as
+  well as `dota.kettle.sh`.
+- New endpoint for recorded team states; team history rows now carry the state before
+  and after each change. See the API docs.
+- New draft history endpoints for a draft's runs and pick checkpoints; see the API docs.
+- Game lineups: a game's two teams are locked when staff lock them, a lobby is created,
+  the game starts or a result is entered, so later roster changes no longer change who a
+  game shows as played. Saving the bracket over a locked game records a new version for
+  its new teams. Clearing or changing an earlier result releases the lock of a later
+  pending match it had moved a team into.
+- New game lineup endpoints; see the API docs.
+- Team history rows open the recorded state before and after each change. Player names
+  and avatars always show as they are now.
+- Draft history: step back through a draft's rounds and see every team as it was right
+  after each pick, including undone and re-made picks and earlier runs of a restarted
+  draft. Pinned views can be shared by link. Rounds picked before this release show as
+  unavailable rather than with today's teams.
+- Staff can correct a game lineup with a reason; every version stays in the lineup
+  history in the match details dialog. Match cards, bracket nodes and hero drafts
+  show the locked teams.
+- Draft history shows each pick in full: who picked whom for which team, the recorded
+  state of every team, and a "Picks so far" log with a View link for every recorded pick.
+- Draft history records the available players at every checkpoint with their draft MMR
+  at that moment. Checkpoints saved before this release show the pool as not recorded
+  instead of using today's roster.
+
+### Changed
+
+- `df.events` is now the main site address: links in Discord bot messages and
+  notifications, SEO canonical and share tags, the docs and the Helm chart's default
+  host use it. `draftforge.events` and `dota.kettle.sh` redirect there.
+- Replace the placeholder browser and app icons with a cyan-and-magenta DF anvil mark, including a downloadable 256×256 PNG and scalable SVG asset.
+- The promotion audience list now hides signed-up and already-messaged players by
+  default. Turn either filter off to include them.
+- On phones, settings dialogs show one section bar that opens the section list as a side drawer, replacing the grid of section buttons above the form.
+- The org API connection editor is now a larger dialog with a sidebar that groups its sections, shows whether each direction is on, off, locked or failing, and hides sections an org cannot use.
+- Clearing or changing a bracket result whose team already plays in a later match that
+  is live is now refused (`409 downstream_match_live`), as it already was for a
+  completed later match. Finish that match and clear its result first.
+- The give-your-place and transfer-place confirmation now uses the shared
+  confirmation dialog, with keyboard confirm and cancel, consistent touch-sized
+  actions and the standard error surface for refusals. The chosen recipient is
+  shown as a player strip, and person search panels use the brand dialog surface.
+- Organization sections now use a full-height searchable left page sidebar on desktop and a phone drawer, while keeping section links, permissions, and settings behavior unchanged. Site admins manage locked features from a dedicated Site administration section instead of the page footer.
+- Settings dialog fields start directly beside the category sidebar and use more of the available width instead of centering in a wide empty panel.
+- Event signup code now lives in `events/signups/`, and `events/services.py` has been split into named signup, tournament-sync, event-lifecycle, lobby-password and repeater modules. Update shell snippets and scripts that import `events.services`, `events.ledger` or other moved modules to the paths in [Where RSVP code lives](docs/architecture/events-signups.md). Log queries filtering the logger name `events.services` must use the defining module's new name; queries filtering the `drf_error_response` `view` value `events.views.EventSignupViewSet` must use `events.signups.views.EventSignupViewSet`. Log `system` and `subsystem` values and API behavior are unchanged.
+- Extract reusable hero-draft catalog, rules and chat-suggestion presentation while preserving existing Dota draft behavior.
+- Local test stacks have 12 slots (0-11) instead of 10. Slots 10 and 11 serve
+  `https://localhost:20443` and `https://localhost:21443`; existing slot ports are unchanged.
+- Reorganized shared WebSocket infrastructure without changing external behavior.
+
+### Fixed
+
+- Successful Discord installs clear the cached guild name, bot access and permission snapshots so diagnostics recheck the newly connected or upgraded server.
+- Approving a profile claim no longer deletes the draft picks that chose the claimed
+  account. Those picks now move to the claiming account, as captain rounds already did.
+- An unrecorded pick in draft history shows its notice once, with a View first recorded
+  pick button, instead of repeating it in every section.
+- Draft history labels recorded team states "Historical · Revision N" everywhere.
+- The draft header no longer shows the Live badge while you view a recorded checkpoint.
+- Long team and captain names in the draft pick order wrap instead of being cut off.
+- While signups are open, staff Restore now applies current eligibility and approval settings while retaining the recorded line place where capacity permits. History records a reinstatement linked to the original withdrawal; explicit Void withdrawal keeps its exact historical undo behavior.
+- Voiding a withdrawn waitlist signup into a free roll-call seat now excuses its dropped ready-check entry after promotion, including held checks and restored signup links. Other members' ready-check entries are unchanged.
+- Event series that repeat every two weeks now stay on the weeks set by their start date. Generating only a day or a few days ahead no longer creates events on the off weeks (#1110).
+- Align brand button heights across primary, cancel, confirm, warning and destructive actions. Centralize compact sizes and mobile touch targets, and reject per-button height overrides in the design-system lint gate.
+- Discord voice and stage permission checks now honor denied Connect permissions instead of reporting Speak, Move Members, Mute Members, Deafen Members and other Connect-dependent permissions as granted.
+- Series Discord previews now include upcoming events protected by signup history when a schedule change leaves them at their original time, matching the events retained after saving.
+- The previous release's nginx page-cache fix did not work on Docker. A recreated frontend container gets the address of the one it replaced, so nginx kept serving the old build's cached pages. The cache is now keyed by the frontend's build id, which the frontend writes to a volume shared with nginx.
+- nginx SSR page caching is enabled only in production. Development and test requests bypass the cache, so live HMR changes are visible on fresh navigations without restarting the frontend.
+
 ## [0.26.0] - 2026-11-30
 
 ### Upgrading

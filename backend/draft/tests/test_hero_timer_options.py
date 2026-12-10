@@ -173,7 +173,7 @@ class HeroDraftOptionsSnapshotTests(TestCase):
         rnd = start_drafting(draft)
         rnd.started_at = timezone.now() - timedelta(minutes=10)
         rnd.save()
-        submit_pick(draft, rnd.draft_team, 1)
+        submit_pick(draft, rnd.draft_team, 1, actor_user_id=rnd.draft_team.captain.pk)
         team = DraftTeam.objects.get(pk=rnd.draft_team_id)
         self.assertEqual(team.reserve_time_remaining, 90000)
 
@@ -189,7 +189,11 @@ class HeroDraftOptionsSnapshotTests(TestCase):
             pk=rnd.draft_team_id
         ).reserve_time_remaining
         submit_pick(
-            draft, rnd.draft_team, 1, client_picked_at=now - timedelta(seconds=1)
+            draft,
+            rnd.draft_team,
+            1,
+            client_picked_at=now - timedelta(seconds=1),
+            actor_user_id=rnd.draft_team.captain.pk,
         )
         team = DraftTeam.objects.get(pk=rnd.draft_team_id)
         self.assertEqual(team.reserve_time_remaining, reserve_before)
