@@ -100,6 +100,45 @@ class TeamHistoryPopulateTest(TestCase):
         delta = self._state(body, "delta")
         self.assertIn(self.data["dropped_out_pk"], delta["member_ids"])
 
+    def test_recorded_pools_freeze_the_rated_pool_player(self) -> None:
+        history = self._get(f"/api/draft/{self.data['draft_pk']}/history/")
+        for checkpoint in history["checkpoints"]:
+            self.assertEqual(checkpoint["schema_version"], 2)
+            self.assertEqual(checkpoint["available_pool"]["status"], "recorded_summary")
+        for key in ("pick_3", "pick_4"):
+            pool = self._checkpoint(key)["checkpoint"]["available_pool"]
+            self.assertEqual(pool["status"], "recorded")
+            self.assertEqual(pool["basis"], "before_pick")
+        body = self._checkpoint("pick_4")
+        players = {
+            p["user_id"]: p["draft_mmr"]
+            for p in body["checkpoint"]["available_pool"]["players"]
+        }
+        rated = self.data["pool_rated_pk"]
+        self.assertEqual(players[rated], self.data["pool_original_mmr"])
+        self.assertIn(self.data["dropped_out_pk"], players)
+        self.assertEqual(
+            self.data["pool_current_mmr"], self.data["pool_original_mmr"] + 700
+        )
+        self.assertEqual(
+            OrgUserGameMmr.objects.nocache().get(org_user__user_id=rated).mmr,
+            self.data["pool_current_mmr"],
+        )
+
+    def test_long_team_and_captain_names_are_recorded(self) -> None:
+        long_names = self.data["long_names"]
+        self.assertGreaterEqual(len(long_names["team"]), 40)
+        self.assertGreaterEqual(len(long_names["captain"]), 40)
+        body = self._checkpoint("pick_4")
+        delta = self._state(body, "delta")
+        self.assertEqual(delta["name"], long_names["team"])
+        self.assertEqual(delta["captain_id"], long_names["captain_pk"])
+        self.assertEqual(
+            body["people"][str(long_names["captain_pk"])]["nickname"],
+            long_names["captain"],
+        )
+        self.assertEqual(body["checkpoint"]["picker_id"], long_names["captain_pk"])
+
     def test_live_teams_show_the_later_changes(self) -> None:
         alpha = Team.objects.nocache().get(pk=self.data["teams"]["alpha"])
         self.assertEqual(alpha.name, self.data["renamed_alpha"])

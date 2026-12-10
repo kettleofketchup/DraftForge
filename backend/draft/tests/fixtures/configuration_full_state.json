@@ -1,0 +1,279 @@
+{
+  "pk": 1,
+  "id": 1,
+  "game": 1,
+  "tournament_id": null,
+  "organization_pk": null,
+  "league_pk": null,
+  "state": "waiting_for_captains",
+  "roll_winner": null,
+  "draft_teams": [],
+  "rounds": [],
+  "current_round": null,
+  "is_manual_pause": false,
+  "timer_enabled": true,
+  "created_at": "2026-12-01T00:00:00Z",
+  "updated_at": "2026-12-01T00:00:00Z",
+  "draft_config": {
+    "schema_version": 1,
+    "game_type": 1,
+    "catalog_key": "dota",
+    "catalog_version": "1",
+    "catalog_digest": "7259f028daaa3aaefa7c12eda2a6b2ab759188d7c9c89eb4939266c191c68f99",
+    "pool_digest": "e2d795c4c6da2893b4b2f94f8d789ddf7279d7e1a533934e6ea2b0fbfb5569e5",
+    "eligible_hero_ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      119,
+      120,
+      121,
+      123,
+      126,
+      128,
+      129,
+      131,
+      135,
+      136,
+      137,
+      138,
+      145,
+      155
+    ],
+    "sequence_source": {
+      "kind": "preset",
+      "key": "dota-captains",
+      "version": "1"
+    },
+    "sequence_digest": "24b2096d12eeea8a06b8e11feeedc09a77295311fdaa95df80d4793f82406891",
+    "team_size": 5,
+    "sequence": [
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "first",
+        "action": "pick"
+      },
+      {
+        "team": "second",
+        "action": "pick"
+      },
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "pick"
+      },
+      {
+        "team": "first",
+        "action": "pick"
+      },
+      {
+        "team": "first",
+        "action": "pick"
+      },
+      {
+        "team": "second",
+        "action": "pick"
+      },
+      {
+        "team": "second",
+        "action": "pick"
+      },
+      {
+        "team": "first",
+        "action": "pick"
+      },
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "first",
+        "action": "ban"
+      },
+      {
+        "team": "second",
+        "action": "ban"
+      },
+      {
+        "team": "first",
+        "action": "pick"
+      },
+      {
+        "team": "second",
+        "action": "pick"
+      }
+    ],
+    "provenance_ids": [
+      "dota-shipped-baseline-v1"
+    ],
+    "side_labels": [
+      "Radiant",
+      "Dire"
+    ]
+  },
+  "configuration_revision": 1,
+  "configuration_error": null,
+  "lineup": {
+    "active_revision_id": null,
+    "available": false,
+    "dire": null,
+    "kind": null,
+    "radiant": null,
+    "recorded_at": null,
+    "status": "live_preview",
+    "version": 0,
+    "winner_side": null
+  }
+}

@@ -1,1 +1,1 @@
-0049_allow_spot_transfer
+0050_hero_draft_configuration

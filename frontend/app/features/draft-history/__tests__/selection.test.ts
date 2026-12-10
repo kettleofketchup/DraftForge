@@ -3,12 +3,17 @@ import {
   DraftCheckpointDetailSchema,
   DraftHistoryPageSchema,
   LiveDraftHistorySchema,
+  type DetailCheckpoint,
+  type DraftCheckpoint,
 } from '../schemas';
 import {
   checkpointLabel,
+  firstRecordedCheckpoint,
   pageCursorFor,
   personName,
+  recordedPickLog,
   recordedPickOrder,
+  recordedPool,
   recordedShuffleOrder,
   resolveDisplayContext,
   selectDraftTeams,
@@ -25,7 +30,12 @@ import {
   checkpoint,
   cpId,
   detail,
+  legacyCheckpoint,
   page,
+  pageCheckpoint,
+  people,
+  recordedPool as recordedPoolFixture,
+  states,
 } from './fixtures';
 
 const pin = (changes: Partial<DraftHistoryPin> = {}): DraftHistoryPin => ({
@@ -37,12 +47,17 @@ const pin = (changes: Partial<DraftHistoryPin> = {}): DraftHistoryPin => ({
   ...changes,
 });
 
-const pinned = (cp = checkpoint(2)) => {
+const isDetail = (cp: DraftCheckpoint): cp is DetailCheckpoint =>
+  cp.available_pool.status !== 'recorded_summary';
+
+const pinned = (cp: DraftCheckpoint = checkpoint(2)) => {
   const context = resolveDisplayContext({
     pin: pin({ selection: { mode: 'pinned', checkpointId: cp.id } }),
     tournamentId: 5,
     draftId: 9,
-    detail: DraftCheckpointDetailSchema.parse(detail(cp)),
+    detail: isDetail(cp)
+      ? DraftCheckpointDetailSchema.parse(detail(cp))
+      : { ...detail(checkpoint(cp.sequence)), checkpoint: cp },
   });
   if (context.mode !== 'pinned') throw new Error(context.mode);
   return context;
@@ -57,6 +72,61 @@ describe('draft history schemas', () => {
       DraftCheckpointDetailSchema.parse(detail(checkpoint(2))).checkpoint
         .team_states,
     ).toEqual({ '1': NORTH_STATE, '2': SOUTH_STATE });
+  });
+
+  it('keeps pool players off pages and summaries off details', () => {
+    const cp = checkpoint(2);
+    const parsedPage = DraftHistoryPageSchema.parse(page([cp]));
+    expect(parsedPage.checkpoints[0].available_pool).toEqual({
+      status: 'recorded_summary',
+      basis: 'before_pick',
+      size: 2,
+    });
+    expect(
+      DraftCheckpointDetailSchema.parse(detail(cp)).checkpoint.available_pool,
+    ).toMatchObject({
+      status: 'recorded',
+      players: [{ user_id: 21 }, { user_id: 30 }],
+    });
+    expect(() =>
+      DraftHistoryPageSchema.parse({ ...page([]), checkpoints: [cp] }),
+    ).toThrow();
+    expect(() =>
+      DraftCheckpointDetailSchema.parse({
+        ...detail(cp),
+        checkpoint: pageCheckpoint(cp),
+      }),
+    ).toThrow();
+  });
+
+  it('parses legacy checkpoints as not recorded on both endpoints', () => {
+    const legacy = legacyCheckpoint(2);
+    expect(
+      DraftHistoryPageSchema.parse(page([legacy])).checkpoints[0],
+    ).toMatchObject({
+      schema_version: 1,
+      available_pool: { status: 'not_recorded' },
+    });
+    expect(
+      DraftCheckpointDetailSchema.parse(detail(legacy)).checkpoint,
+    ).toMatchObject({
+      schema_version: 1,
+      available_pool: { status: 'not_recorded' },
+    });
+  });
+
+  it('accepts null or uuid committed checkpoint links on round facts', () => {
+    const rounds = DraftCheckpointDetailSchema.parse(detail(checkpoint(2)))
+      .checkpoint.rounds;
+    expect(rounds.map((r) => r.committed_checkpoint_id)).toEqual([
+      cpId(1),
+      cpId(2),
+      null,
+      null,
+    ]);
+    const bad = checkpoint(2);
+    bad.rounds[0] = { ...bad.rounds[0], committed_checkpoint_id: 'nope' };
+    expect(() => DraftCheckpointDetailSchema.parse(detail(bad))).toThrow();
   });
 
   it('keeps unrelated live draft fields while validating history fields', () => {
@@ -264,5 +334,222 @@ describe('recorded order', () => {
       [NORTH_STATE, 2, false],
     ]);
     expect(statuses[1].totalMmr).toBe(12500);
+  });
+});
+
+describe('recordedPool', () => {
+  it('sorts by recorded rating then name and marks the picked player', () => {
+    const view = recordedPool(
+      pinned(
+        checkpoint(2, {
+          available_pool: recordedPoolFixture('before_pick', [
+            { user_id: 2, draft_mmr: 1800 },
+            { user_id: 21, draft_mmr: 2500 },
+            { user_id: 30, draft_mmr: 1800 },
+          ]),
+        }),
+      ),
+    );
+    if (view.status !== 'recorded') throw new Error(view.status);
+    expect(view.basis).toBe('before_pick');
+    expect(view.organizationId).toBe(1);
+    expect(view.leagueId).toBe(1);
+    expect(
+      view.rows.map((r) => [r.userId, r.draftMmr, r.rating, r.picked]),
+    ).toEqual([
+      [21, 2500, '2,500', true],
+      [30, 1800, '1,800', false],
+      [2, 1800, '1,800', false],
+    ]);
+    expect(view.rows[0].name).toBe('south_member');
+    expect(view.rows.every((r) => r.available)).toBe(true);
+  });
+
+  it('shows N/A when the draft had no league', () => {
+    const view = recordedPool(
+      pinned(
+        checkpoint(2, {
+          available_pool: {
+            ...recordedPoolFixture(),
+            rating_context: {
+              organization_id: null,
+              league_id: null,
+              game_type: 1,
+            },
+            players: [
+              { user_id: 21, draft_mmr: 0 },
+              { user_id: 30, draft_mmr: 0 },
+            ],
+          },
+        }),
+      ),
+    );
+    if (view.status !== 'recorded') throw new Error(view.status);
+    expect(view.organizationId).toBeNull();
+    expect(view.rows.map((r) => [r.name, r.rating])).toEqual([
+      ['free_agent', 'N/A'],
+      ['south_member', 'N/A'],
+    ]);
+  });
+
+  it('names a missing or deleted player by pk', () => {
+    const view = recordedPool(
+      pinned(
+        checkpoint(2, {
+          available_pool: recordedPoolFixture('before_pick', [
+            { user_id: 21, draft_mmr: 2500 },
+            { user_id: 99, draft_mmr: 100 },
+          ]),
+        }),
+      ),
+    );
+    if (view.status !== 'recorded') throw new Error(view.status);
+    expect(view.rows[1]).toMatchObject({
+      userId: 99,
+      name: 'Player #99',
+      available: false,
+    });
+  });
+
+  it('is loading while only the page summary is cached', () => {
+    expect(recordedPool(pinned(pageCheckpoint(checkpoint(2))))).toEqual({
+      status: 'loading',
+    });
+  });
+
+  it('passes through a pool that was not recorded', () => {
+    expect(recordedPool(pinned(legacyCheckpoint(2)))).toEqual({
+      status: 'not_recorded',
+    });
+  });
+});
+
+describe('recordedPickLog', () => {
+  const context = pinned();
+
+  it('lists made picks in order with the recorded team and captain', () => {
+    const rows = recordedPickLog(
+      context.checkpoint,
+      states,
+      people as typeof context.people,
+    );
+    expect(rows).toEqual([
+      {
+        pickNumber: 1,
+        phase: 1,
+        teamId: 1,
+        teamName: 'Team North',
+        captainId: 2,
+        choiceId: 13,
+        wasTie: false,
+        checkpointId: cpId(1),
+        current: false,
+      },
+      {
+        pickNumber: 2,
+        phase: 1,
+        teamId: 2,
+        teamName: 'Team South',
+        captainId: 20,
+        choiceId: 21,
+        wasTie: false,
+        checkpointId: cpId(2),
+        current: true,
+      },
+    ]);
+  });
+
+  it('links only the live choice after undo and re-pick', () => {
+    const base = checkpoint(4);
+    const repick = checkpoint(4, {
+      choice_id: 30,
+      superseded_checkpoint_id: cpId(2),
+      rounds: base.rounds.map((r) =>
+        r.round_id === 102
+          ? { ...r, choice_id: 30, committed_checkpoint_id: cpId(4) }
+          : r,
+      ),
+    });
+    const undone = checkpoint(3, {
+      kind: 'pick_undone',
+      choice_id: null,
+      rounds: base.rounds.map((r) =>
+        r.round_id === 102
+          ? {
+              ...r,
+              choice_id: null,
+              committed_checkpoint_id: null,
+              history_availability: 'not_picked' as const,
+            }
+          : r,
+      ),
+    });
+    const picks = (cp: DraftCheckpoint) =>
+      recordedPickLog(cp, states, people as typeof context.people).map((r) => [
+        r.pickNumber,
+        r.choiceId,
+        r.checkpointId,
+      ]);
+    expect(picks(repick)).toEqual([
+      [1, 13, cpId(1)],
+      [2, 30, cpId(4)],
+    ]);
+    expect(picks(undone)).toEqual([[1, 13, cpId(1)]]);
+  });
+
+  it('keeps pre-capture picks with their captain and player but no link', () => {
+    const cp = checkpoint(2, {
+      rounds: checkpoint(2).rounds.map((r) =>
+        r.round_id === 101
+          ? {
+              ...r,
+              committed_checkpoint_id: null,
+              history_availability: 'unavailable_pre_capture' as const,
+            }
+          : r,
+      ),
+    });
+    expect(
+      recordedPickLog(cp, states, people as typeof context.people)[0],
+    ).toMatchObject({
+      captainId: 2,
+      choiceId: 13,
+      checkpointId: null,
+    });
+  });
+
+  it('falls back to Team #id without a readable state', () => {
+    const cp = checkpoint(2, { team_states: { '1': NORTH_STATE, '2': null } });
+    expect(
+      recordedPickLog(cp, states, people as typeof context.people).map(
+        (r) => r.teamName,
+      ),
+    ).toEqual(['Team North', 'Team #2']);
+  });
+});
+
+describe('firstRecordedCheckpoint', () => {
+  const started = pageCheckpoint(
+    checkpoint(1, { kind: 'initialized', pick_number: null }),
+  );
+  const firstPick = pageCheckpoint(checkpoint(2));
+  const undo = pageCheckpoint(checkpoint(3, { kind: 'pick_undone' }));
+  const laterPick = pageCheckpoint(checkpoint(4));
+
+  it('picks the earliest committed pick regardless of page order', () => {
+    expect(
+      firstRecordedCheckpoint([laterPick, undo, firstPick, started])?.id,
+    ).toBe(firstPick.id);
+  });
+
+  it('falls back to the initialized checkpoint when no pick is recorded', () => {
+    const rebuilt = pageCheckpoint(
+      checkpoint(2, { kind: 'roster_rebuilt', pick_number: null }),
+    );
+    expect(firstRecordedCheckpoint([rebuilt, started])?.id).toBe(started.id);
+  });
+
+  it('is undefined without checkpoints', () => {
+    expect(firstRecordedCheckpoint([])).toBeUndefined();
   });
 });

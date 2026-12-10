@@ -251,6 +251,15 @@ instance's first draft, so they stay where they are. They get no switcher until
 reopened. Follow-up: remove `LEGACY_SALT` and the v2 grace in the next release.
 Nothing breaks during an event, but prefer deploying between events.
 
+### Production host
+
+Production's root `/` URL Mapping targets `df.events`. Discord's proxy does
+not follow a redirect to another host, so the mapping must name the canonical
+host, not `dota.kettle.sh` or `draftforge.events`, which redirect to it. The
+Discord login and bot-install redirect URIs follow `SITE_URL`:
+`https://df.events/complete/discord/` and
+`https://df.events/api/discord/install/callback/`.
+
 ## Rolling back
 
 To turn Activities off, set `DISCORD_ACTIVITY_ENABLED` off and restart the

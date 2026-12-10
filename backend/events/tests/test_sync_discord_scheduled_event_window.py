@@ -91,6 +91,18 @@ class StartsInFutureTest(SimpleTestCase):
         later = datetime.now(timezone.utc) + timedelta(hours=2)
         self.assertTrue(starts_in_future(later.isoformat().replace("+00:00", "Z")))
 
+    def test_reads_the_django_clock(self) -> None:
+        cases = (
+            (datetime(1900, 6, 1, tzinfo=timezone.utc), timedelta(hours=-1), True),
+            (datetime(2500, 6, 1, tzinfo=timezone.utc), timedelta(hours=1), False),
+        )
+        for start, offset, expected in cases:
+            with (
+                self.subTest(start=start),
+                patch("django.utils.timezone.now", return_value=start + offset),
+            ):
+                self.assertIs(starts_in_future(start), expected)
+
 
 class FlattenDiscordFormErrorsTest(SimpleTestCase):
     def test_non_dict_error_entries_are_kept_as_text(self) -> None:

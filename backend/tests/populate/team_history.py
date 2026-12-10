@@ -65,7 +65,7 @@ ORIGINAL_NAMES: Final[tuple[str, ...]] = (
     "History Alpha",
     "History Bravo",
     "History Charlie",
-    "History Delta",
+    "History Delta, Whose Recorded Team Name Wraps Across Several Lines",
 )
 RENAMED_ALPHA: Final[str] = "History Alpha Renamed"
 SNAKE_ORDER: Final[tuple[int, ...]] = (0, 1, 2, 3, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0)
@@ -74,6 +74,10 @@ LEGACY_PICKS: Final[int] = 2
 CAPTAIN_MMR: Final[int] = 5000
 PLAYER_MMR_BASE: Final[int] = 3000
 RATING_BUMP: Final[int] = 1500
+POOL_RATING_BUMP: Final[int] = 700
+POOL_RATED_INDEX: Final[int] = 5
+LONG_CAPTAIN_INDEX: Final[int] = 3
+LONG_CAPTAIN_NAME: Final[str] = "TH Captain 4 With A Display Name Long Enough To Wrap"
 # Deleted and recreated on every reset: fixed pks keep repeated resets from
 # walking the user pk sequence into other fixtures' explicit ranges.
 DEPARTED_PKS: Final[tuple[int, int]] = (9500, 9501)
@@ -160,7 +164,13 @@ def _bump_rating(org: Organization, user: CustomUser, mmr: int) -> None:
 
 
 def _build_main(org: Organization, league: League, staff: CustomUser) -> None:
-    captains = [_user(f"captain_{n}", f"TH Captain {n}") for n in range(1, 5)]
+    captains = [
+        _user(
+            f"captain_{n}",
+            LONG_CAPTAIN_NAME if n - 1 == LONG_CAPTAIN_INDEX else f"TH Captain {n}",
+        )
+        for n in range(1, 5)
+    ]
     players = [_user(f"player_{n}", f"TH Player {n}") for n in range(1, 9)]
     standin = _user("standin", "TH Standin")
     departed = _user("departed", "TH Departed", pk=DEPARTED_PKS[0])
@@ -211,6 +221,11 @@ def _build_main(org: Organization, league: League, staff: CustomUser) -> None:
     _change(staff, team_management.sub_in, charlie, standin, players[2])
     _change(staff, team_management.mark_dropout, delta, players[3])
     _bump_rating(org, players[1], _player_mmr(1) + RATING_BUMP)
+    _bump_rating(
+        org,
+        players[POOL_RATED_INDEX],
+        _player_mmr(POOL_RATED_INDEX) + POOL_RATING_BUMP,
+    )
     CustomUser.objects.filter(pk=departed.pk).delete()
 
 
@@ -410,6 +425,14 @@ def team_history_test_data() -> dict[str, Any]:
         "rated_pk": users["player_2"],
         "original_mmr": _player_mmr(1),
         "current_mmr": _player_mmr(1) + RATING_BUMP,
+        "pool_rated_pk": users[f"player_{POOL_RATED_INDEX + 1}"],
+        "pool_original_mmr": _player_mmr(POOL_RATED_INDEX),
+        "pool_current_mmr": _player_mmr(POOL_RATED_INDEX) + POOL_RATING_BUMP,
+        "long_names": {
+            "team": ORIGINAL_NAMES[LONG_CAPTAIN_INDEX],
+            "captain": LONG_CAPTAIN_NAME,
+            "captain_pk": users[f"captain_{LONG_CAPTAIN_INDEX + 1}"],
+        },
         "substituted_out_pk": users["player_3"],
         "substitute_pk": users["standin"],
         "dropped_out_pk": users["player_4"],

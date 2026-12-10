@@ -1,3 +1,4 @@
+import type { ManagementChecksRequest } from '~/features/discord-server-management/api.generated';
 import type {
   PermissionChecksRequest,
   PermissionCheckResult as ServerPermissionCheckResult,
@@ -10,7 +11,9 @@ export type PermissionCheckResult = ServerPermissionCheckResult & {
 export type PermissionScope = (
   | { kind: 'org'; orgId: number }
   | { kind: 'event'; eventId: number }
+  | { kind: 'org-management'; orgId: number }
 ) & { guildId: string | null };
+export type ManagementDraft = Partial<Omit<ManagementChecksRequest, 'refresh'>>;
 export type CheckDescriptor = PermissionChecksRequest['checks'][number];
 
 export function isExpired(result: PermissionCheckResult, now: Date): boolean {

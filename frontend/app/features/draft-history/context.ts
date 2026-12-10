@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { DraftRoundType } from '~/components/teamdraft/types';
 import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
@@ -45,8 +45,4 @@ export function returnToLive(): void {
   const { draft, setCurDraftRound } = useUserStore.getState();
   const latest = draft?.draft_rounds?.find((r) => r.pk === draft.latest_round);
   if (latest) setCurDraftRound(latest as DraftRoundType);
-}
-
-export function useReturnToLive(): () => void {
-  return useCallback(() => returnToLive(), []);
 }

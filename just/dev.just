@@ -145,7 +145,7 @@ run cmd service="backend":
     fi
     exec {{compose}} run --rm "$2"
 
-# Sync users from production (dota.kettle.sh) into the dev DB (--dry-run to preview)
+# Sync users from production (df.events) into the dev DB (--dry-run to preview)
 [group('dev')]
 sync-users *flags:
     {{just}} db::migrate::dev
