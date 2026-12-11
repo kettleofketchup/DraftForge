@@ -953,6 +953,24 @@ Guide and error codes: [MMR update requests](../features/mmr-update-requests.md#
 | GET | `/api/leagues/{id}/mmr-requests/pending-count/` | `{"count": n}` | League staff |
 | POST | `/api/leagues/{id}/mmr-requests/staff-set/` | Set an official league MMR | League staff |
 
+## Member RSVP restrictions
+
+Guide: [Member RSVP Restrictions](../features/member-rsvp-restrictions.md). All under
+`/api/organizations/{id}/`. Every endpoint needs org staff (owner, admin or staff) or a
+site admin: league staff and members get `403` `{"code": "not_permitted"}`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `rsvp-restrictions/` | Active restrictions: `[{id, user_id, expires_at, created_at}]`. No reasons. |
+| GET | `members/{user_id}/rsvp-restrictions/` | `{active, history}`. Each row: `{id, user_id, reason, created_at, created_by, expires_at, lifted_at, lifted_by, active}`, newest first. `404` when the user is not a member. |
+| POST | `members/{user_id}/rsvp-restrictions/` | Body `{"reason": str, "expires_at"?: datetime \| null}`. `reason` is 1-500 characters; `expires_at` must be in the future. Logs OrgLog `add_rsvp_restriction`. `201` with the row; `409` `{"code": "restriction_active"}` when one is already active. |
+| POST | `members/{user_id}/rsvp-restrictions/{restriction_id}/lift/` | Lifts it. Logs OrgLog `lift_rsvp_restriction`. `200` with the row; `409` `{"code": "restriction_inactive"}` when it is already lifted or expired. |
+
+`restricted_member_policy` (`ignore`, `maybe_only` or `block`, default `ignore`) is on
+the event, series and organization defaults payloads. A refused signup carries the
+`rsvp_restricted` reason with `rule` `rsvp-restricted-maybe-only` or
+`rsvp-restricted-block` and `params: {"policy", "expires_at"}`.
+
 ## Organization Settings
 
 Guide: [Organization Settings](../features/organization-settings.md). Sign-up records: [Signup Ledger: Records API](../features/events/signup-ledger.md#records-api).

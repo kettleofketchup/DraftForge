@@ -86,6 +86,7 @@ from .test_org_promotion_credit import (
     reset_org_promotion_credit,
     state_org_promotion_credit,
 )
+from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -459,6 +460,16 @@ urlpatterns = [
         "signup-history/reset/",
         reset_signup_history,
         name="test-signup-history-reset",
+    ),
+    path(
+        "rsvp-restrictions/data/",
+        rsvp_restrictions_data,
+        name="test-rsvp-restrictions-data",
+    ),
+    path(
+        "rsvp-restrictions/reset/",
+        reset_rsvp_restrictions,
+        name="test-rsvp-restrictions-reset",
     ),
     path(
         "signup-refusals/data/",

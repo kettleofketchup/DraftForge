@@ -95,7 +95,7 @@ _SEAT_STATUS_ORDER: tuple[str, ...] = (
     SignupStatus.CONFIRMED,
 )
 _MEMBER_OPAQUE_REASON_CODES: frozenset[str] = frozenset(
-    {ReasonCode.CONDUCT_BELOW_THRESHOLD}
+    {ReasonCode.CONDUCT_BELOW_THRESHOLD, ReasonCode.RSVP_RESTRICTED}
 )
 _MEMBER_GENERIC_REASON: dict[str, Any] = {
     "code": "recipient_ineligible",

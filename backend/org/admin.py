@@ -21,6 +21,7 @@ from org.settings_service import (
 from org.standing import api as standing
 
 from .models import (
+    MemberRsvpRestriction,
     MmrChangeRequest,
     OrgApiConnection,
     OrgApiLimits,
@@ -100,6 +101,13 @@ class OrgUserGameMmrAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
         "verified_at",
         "verified_by",
     ]
+
+
+@admin.register(MemberRsvpRestriction)
+class MemberRsvpRestrictionAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ["id", "org_user", "created_at", "expires_at", "lifted_at"]
+    list_select_related = ["org_user__user", "org_user__organization"]
+    raw_id_fields = ["org_user", "created_by", "lifted_by"]
 
 
 @admin.register(MmrChangeRequest)

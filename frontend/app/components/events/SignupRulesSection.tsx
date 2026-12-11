@@ -1,8 +1,8 @@
 /**
- * Self sign-up rule for every event, series and org-defaults form. The
+ * Self sign-up rules for every event, series and org-defaults form. The
  * roster rule (roll call) lives in ReadyCheckConfigSection. Every form schema
- * merges signupRulesSchema (through discordConfigSchema), so the narrowing
- * cast below is sound.
+ * merges signupRulesSchema and signupAdmissionConfigSchema (through
+ * discordConfigSchema), so the narrowing cast below is sound.
  */
 
 import type { Control, FieldValues } from 'react-hook-form';
@@ -13,10 +13,28 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormMessage,
 } from '~/components/ui/form';
-import type { signupRulesSchema } from './schemas';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '~/components/ui/select';
+import { EVENT_SECTION_FIELDS } from './form/settingsFields';
+import {
+  RESTRICTED_MEMBER_POLICIES,
+  RESTRICTED_MEMBER_POLICY_LABELS,
+  type signupAdmissionConfigSchema,
+  type signupRulesSchema,
+} from './schemas';
 
-type SignupRulesFields = z.input<typeof signupRulesSchema>;
+type SignupRulesFields = z.input<typeof signupRulesSchema> &
+  Pick<z.input<typeof signupAdmissionConfigSchema>, 'restricted_member_policy'>;
+
+const RESTRICTED_META = EVENT_SECTION_FIELDS.approval.restricted_member_policy;
+const RESTRICTED_TEST_ID = 'signup-rules-restricted_member_policy';
 
 interface SignupRulesSectionProps<T extends FieldValues & SignupRulesFields> {
   control: Control<T>;
@@ -52,6 +70,44 @@ export function SignupRulesSection<T extends FieldValues & SignupRulesFields>({
                 When off, only organizers can add players.
               </FormDescription>
             </div>
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={control}
+        name="restricted_member_policy"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>{RESTRICTED_META.label}</FormLabel>
+            {/* Bare Select, not BrandSelect: matches the neutral selects in these dialogs (component-substitutions.md exception). */}
+            <Select
+              onValueChange={field.onChange}
+              value={field.value ?? 'ignore'}
+            >
+              <FormControl>
+                <SelectTrigger
+                  className="w-full"
+                  data-testid={RESTRICTED_TEST_ID}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent>
+                {RESTRICTED_MEMBER_POLICIES.map((policy) => (
+                  <SelectItem
+                    key={policy}
+                    value={policy}
+                    data-testid={`${RESTRICTED_TEST_ID}-${policy}`}
+                  >
+                    {RESTRICTED_MEMBER_POLICY_LABELS[policy]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FormDescription className="text-xs">
+              {RESTRICTED_META.description}
+            </FormDescription>
+            <FormMessage />
           </FormItem>
         )}
       />

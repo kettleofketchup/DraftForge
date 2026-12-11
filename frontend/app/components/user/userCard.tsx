@@ -27,6 +27,7 @@ import { DisplayName } from '~/components/user/avatar';
 import type { UserClassType, UserType } from '~/components/user/types';
 import { User } from '~/components/user/user';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import { RsvpRestrictionControl } from '~/features/rsvp-restrictions';
 import { useGameType } from '~/hooks/useGameType';
 import { usePlayerPositions } from '~/hooks/usePlayerPositions';
 import { getLogger } from '~/lib/logger';
@@ -64,6 +65,8 @@ interface Props {
   organizationId?: number;
   /** Admin view: badge the Friend ID with its verification state. */
   showSteamVerification?: boolean;
+  /** Org staff view: RSVP restriction badge and dialog (needs organizationId). */
+  showRsvpRestrictions?: boolean;
   /** Badge click; defaults to opening the player modal. */
   onSteamBadgeClick?: (pk: number) => void;
 }
@@ -78,6 +81,7 @@ export const UserCard: React.FC<Props> = memo(
     leagueId,
     organizationId,
     showSteamVerification = false,
+    showRsvpRestrictions = false,
     onSteamBadgeClick,
   }) => {
     // The page's game only; null (org and global pages) shows every game.
@@ -321,6 +325,12 @@ export const UserCard: React.FC<Props> = memo(
               </CardDescription>
             )}
             <CardAction className="flex items-center gap-1">
+              {showRsvpRestrictions && organizationId && user.pk != null && (
+                <RsvpRestrictionControl
+                  orgId={organizationId}
+                  user={{ ...user, pk: user.pk }}
+                />
+              )}
               <LoginAsUserButton user={user} />
               {/* UserEditModal performs its own scope-aware permission check
                   via useScopedEditPermission and renders null when the current

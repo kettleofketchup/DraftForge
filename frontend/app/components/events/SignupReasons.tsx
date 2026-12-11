@@ -11,6 +11,7 @@ const DEFAULT_LABELS: Record<string, string> = {
   open_ticket: 'Open help channel',
   contact_host: 'Ask an event host',
   view_event: 'Manage your RSVP',
+  sign_up_maybe: 'Sign up as Maybe',
 };
 
 const IN_APP_KINDS = new Set([
@@ -40,8 +41,29 @@ function label(fix: FixAction): string {
   return fix.label || DEFAULT_LABELS[fix.kind] || 'Get help';
 }
 
-function FixAction({ code, fix }: { code: string; fix: FixAction }) {
+function FixAction({
+  code,
+  fix,
+  onSignUpMaybe,
+}: {
+  code: string;
+  fix: FixAction;
+  onSignUpMaybe?: () => void;
+}) {
   const testId = `signup-reason-action-${code}-${fix.kind}`;
+  if (fix.kind === 'sign_up_maybe') {
+    if (!onSignUpMaybe) return null;
+    return (
+      <SecondaryButton
+        type="button"
+        size="sm"
+        data-testid={testId}
+        onClick={onSignUpMaybe}
+      >
+        {label(fix)}
+      </SecondaryButton>
+    );
+  }
   if (fix.kind === 'wait_until') {
     if (!fix.available_at) return null;
     const when = new Date(fix.available_at).toLocaleString();
@@ -81,8 +103,11 @@ function FixAction({ code, fix }: { code: string; fix: FixAction }) {
 /** Each unmet requirement with the steps that resolve it. */
 export function SignupReasons({
   reasons,
+  onSignUpMaybe,
 }: {
   reasons: readonly EligibilityReason[];
+  /** Offered when a restriction allows only a Maybe signup. */
+  onSignUpMaybe?: () => void;
 }) {
   return (
     <ul className="flex flex-col gap-3" data-testid="signup-reasons">
@@ -100,6 +125,7 @@ export function SignupReasons({
                   key={`${fix.kind}-${fixIndex}`}
                   code={reason.code}
                   fix={fix}
+                  onSignUpMaybe={onSignUpMaybe}
                 />
               ))}
             </div>

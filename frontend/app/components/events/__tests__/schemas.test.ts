@@ -89,6 +89,23 @@ describe('signup admission configuration', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('accepts each restricted member policy and rejects others', () => {
+    for (const policy of ['ignore', 'maybe_only', 'block']) {
+      expect(
+        discordConfigSchema.safeParse({
+          ...baseDiscordConfig,
+          restricted_member_policy: policy,
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      discordConfigSchema.safeParse({
+        ...baseDiscordConfig,
+        restricted_member_policy: 'sometimes',
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('discord_subscriber_dm tolerance', () => {
@@ -343,6 +360,7 @@ const DISCORD_KEYS = [
   'line_switch_restamps',
   'staff_reason_policy',
   'ineligible_signup_handling',
+  'restricted_member_policy',
   'refusal_fix_channel_id',
   'refusal_fix_label',
   'refusal_fix_host_fallback',

@@ -59,6 +59,10 @@ import { AddUserModal } from '~/components/user/AddUserModal';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
 import { ConductBadge, type ConductMemberLookup } from '~/features/conduct';
+import {
+  RsvpRestrictionBadge,
+  type ActiveRestriction,
+} from '~/features/rsvp-restrictions';
 import { useSignupActionMutations } from '~/hooks/useEvent';
 import { useContextGameType } from '~/hooks/useGameType';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
@@ -79,6 +83,7 @@ export function EventSignupsTab({
   state,
   autoApprove = true,
   conductMemberFor,
+  restrictionFor,
   onShowHistory,
   eventTimezone,
   currentUserId,
@@ -91,6 +96,8 @@ export function EventSignupsTab({
   currentUserId: number | undefined;
   staffReasonPolicy: StaffReasonPolicy | undefined;
   conductMemberFor?: ConductMemberLookup;
+  /** Org staff only: a member's active RSVP restriction. */
+  restrictionFor?: (userId: number) => ActiveRestriction | undefined;
   onShowHistory?: (user: HistorySubject) => void;
   eventTimezone?: string;
   signups: EventSignupType[];
@@ -506,6 +513,9 @@ export function EventSignupsTab({
                 eventTimezone={eventTimezone}
               />
               <ConductBadge member={conductMemberFor?.(signup.user)} />
+              <RsvpRestrictionBadge
+                restriction={restrictionFor?.(signup.user)}
+              />
               {holdReason && (
                 <span
                   className="text-xs text-muted-foreground"

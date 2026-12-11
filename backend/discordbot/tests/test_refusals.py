@@ -253,3 +253,47 @@ class FixViewTests(_SiteCase):
     async def test_missing_event_url_is_skipped(self) -> None:
         event = EventPresentation(event_id=7, title="E", url="javascript:x")
         self.assertEqual(urls(build_fix_view([reason()], event)), [])
+
+
+def restricted(**fix: Any) -> ReasonPayload:
+    return reason(
+        "rsvp_restricted",
+        severity="block",
+        rule="rsvp-restricted-maybe-only",
+        message="Your RSVPs for this organization are limited to Maybe.",
+        fixes=[{"kind": "sign_up_maybe", "label": "Sign up as Maybe", **fix}, host()],
+    )
+
+
+class SignUpMaybeTests(_SiteCase):
+    async def test_maybe_button_reuses_the_tentative_custom_id(self) -> None:
+        view = build_fix_view([restricted(), restricted()], EVENT)
+        buttons = [b for b in view.children if isinstance(b, discord.ui.Button)]
+        maybe = [b for b in buttons if b.custom_id]
+        self.assertEqual(len(maybe), 1)
+        self.assertEqual(maybe[0].custom_id, "event_tentative:7")
+        self.assertEqual(maybe[0].label, "Sign up as Maybe")
+        self.assertIs(buttons[0], maybe[0])
+        self.assertEqual(
+            [b.url for b in buttons if b.url], [f"{SITE}/user/3", EVENT.url]
+        )
+
+    async def test_maybe_fix_url_never_becomes_a_link(self) -> None:
+        view = build_fix_view([restricted(url=f"{SITE}/events/7")], EVENT)
+        labels = [b.label for b in view.children if isinstance(b, discord.ui.Button)]
+        self.assertEqual(labels.count("Sign up as Maybe"), 1)
+        self.assertIn("View event", labels)
+
+    async def test_maybe_button_keeps_room_within_limits(self) -> None:
+        reasons = [restricted()] + [
+            reason(fixes=[{"kind": "update_profile", "url": f"{SITE}/p/{i}"}])
+            for i in range(40)
+        ]
+        view = build_fix_view(reasons, EVENT)
+        self.assertLessEqual(len(view.children), 25)
+        self.assertEqual(view.children[0].custom_id, "event_tentative:7")
+
+    def test_embed_guidance_points_at_the_button(self) -> None:
+        embed = build_refusal_embed([restricted()], EVENT)
+        self.assertIn("Sign up as Maybe", text(embed))
+        self.assertIn("RSVP restricted", text(embed))

@@ -1,7 +1,7 @@
 """Read-only public decisions and the locked decision-to-write boundary."""
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.db import IntegrityError, transaction
 
@@ -11,6 +11,7 @@ from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.fixes import resolve_result
 from events.eligibility_contract.reasons import (
     EligibilityResult,
+    FixKind,
     Reason,
     ReasonCode,
     Severity,
@@ -89,6 +90,39 @@ def _duplicate_reason(
     )
 
 
+def _admissible(event: Event, result: EligibilityResult) -> bool:
+    return result.admissible and not (
+        event.ineligible_signup_handling == "refuse" and result.approval
+    )
+
+
+def _offer_maybe_only_if_admissible(
+    event: Event, result: EligibilityResult
+) -> EligibilityResult:
+    """Keep the Sign up as Maybe fix only when the restriction is the sole
+    obstacle, so the offered Maybe is not itself refused."""
+    others = EligibilityResult(
+        tuple(r for r in result.reasons if r.code != ReasonCode.RSVP_RESTRICTED)
+    )
+    if len(others.reasons) == len(result.reasons) or _admissible(event, others):
+        return result
+    return _without_maybe_fix(result)
+
+
+def _strip_maybe_fix(reason: Reason) -> Reason:
+    fixes = tuple(f for f in reason.fixes if f.kind != FixKind.SIGN_UP_MAYBE)
+    return replace(reason, fix=fixes[0] if fixes else None, fixes=fixes)
+
+
+def _without_maybe_fix(result: EligibilityResult) -> EligibilityResult:
+    return EligibilityResult(
+        tuple(
+            _strip_maybe_fix(r) if r.code == ReasonCode.RSVP_RESTRICTED else r
+            for r in result.reasons
+        )
+    )
+
+
 def _decision(event: Event, reasons: Collection[Reason]) -> AdmissionDecision:
     seen: set[str] = set()
     unique: list[Reason] = []
@@ -96,12 +130,10 @@ def _decision(event: Event, reasons: Collection[Reason]) -> AdmissionDecision:
         if reason.code not in seen:
             seen.add(reason.code)
             unique.append(reason)
-    result = resolve_result(EligibilityResult(tuple(unique)), event)
-    return AdmissionDecision(
-        result=result,
-        admissible=result.admissible
-        and not (event.ineligible_signup_handling == "refuse" and result.approval),
+    result = _offer_maybe_only_if_admissible(
+        event, resolve_result(EligibilityResult(tuple(unique)), event)
     )
+    return AdmissionDecision(result=result, admissible=_admissible(event, result))
 
 
 def decide_signup(
@@ -123,14 +155,26 @@ def decide_signup(
         standing_cache=standing_cache,
     )
     duplicate = _duplicate_reason(existing, intent)
-    return _decision(
+    # An existing signup is answered by the duplicate reason, never by a
+    # restriction whose Maybe fix would downgrade a held seat.
+    evaluated_reasons = tuple(
+        r
+        for r in evaluated.reasons
+        if duplicate is None or r.code != ReasonCode.RSVP_RESTRICTED
+    )
+    decision = _decision(
         event,
         (
             *event_gate_reasons(event),
-            *evaluated.reasons,
+            *evaluated_reasons,
             *((duplicate,) if duplicate else ()),
         ),
     )
+    if existing is not None and existing.status == SignupStatus.TENTATIVE:
+        return AdmissionDecision(
+            _without_maybe_fix(decision.result), decision.admissible
+        )
+    return decision
 
 
 def _refuse(

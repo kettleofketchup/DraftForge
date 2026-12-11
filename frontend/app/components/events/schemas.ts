@@ -145,8 +145,25 @@ export const SIGNUP_OPEN_DEFAULTS: z.input<typeof signupOpenSchema> = {
   signups_open_hours_before: 72,
 };
 
+export const RESTRICTED_MEMBER_POLICIES = [
+  'ignore',
+  'maybe_only',
+  'block',
+] as const;
+export type RestrictedMemberPolicy =
+  (typeof RESTRICTED_MEMBER_POLICIES)[number];
+export const RESTRICTED_MEMBER_POLICY_LABELS: Record<
+  RestrictedMemberPolicy,
+  string
+> = {
+  ignore: 'Sign up as usual',
+  maybe_only: 'Maybe only',
+  block: 'Cannot sign up',
+};
+
 export const signupAdmissionConfigSchema = z.object({
   ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
+  restricted_member_policy: z.enum(RESTRICTED_MEMBER_POLICIES).optional(),
   refusal_fix_channel_id: z
     .string()
     .max(20)
@@ -867,6 +884,7 @@ export const discordConfigSchema = z
 
 export const DISCORD_CONFIG_DEFAULTS = {
   ineligible_signup_handling: 'pending_approval',
+  restricted_member_policy: 'ignore' as RestrictedMemberPolicy,
   refusal_fix_channel_id: '',
   refusal_fix_label: 'Ask an event host',
   refusal_fix_host_fallback: true,

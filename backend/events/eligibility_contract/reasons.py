@@ -35,6 +35,7 @@ class ReasonCode(models.TextChoices):
         "conduct_below_threshold",
         "Attendance record below org threshold",
     )
+    RSVP_RESTRICTED = "rsvp_restricted", "RSVP restricted"
 
 
 class Severity(models.TextChoices):
@@ -49,6 +50,7 @@ class FixKind(models.TextChoices):
     WAIT_UNTIL = "wait_until", "Wait until signups open"
     CONTACT_HOST = "contact_host", "Contact host"
     VIEW_EVENT = "view_event", "Manage your RSVP"
+    SIGN_UP_MAYBE = "sign_up_maybe", "Sign up as Maybe"
 
 
 class Rule:
@@ -64,6 +66,8 @@ class Rule:
     DOTA_MIN_MMR: Final = "dota-min-mmr"
     CONDUCT_REQUIRE_APPROVAL: Final = "conduct-require-approval"
     CONDUCT_BLOCK: Final = "conduct-block"
+    RSVP_RESTRICTED_MAYBE_ONLY: Final = "rsvp-restricted-maybe-only"
+    RSVP_RESTRICTED_BLOCK: Final = "rsvp-restricted-block"
 
 
 @dataclass(frozen=True, slots=True)
