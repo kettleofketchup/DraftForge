@@ -136,7 +136,7 @@ def friend_id_error_status(code: str | None) -> int:
 def _may_replace_verified_id(user: CustomUser, actor: CustomUser | None) -> bool:
     if not user.steam_account_verified:
         return True
-    if actor is None or not actor.is_authenticated:
+    if actor is None or not actor.is_authenticated or actor.pk == user.pk:
         return False
     if actor.is_staff or actor.is_superuser:
         return True

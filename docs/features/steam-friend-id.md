@@ -216,8 +216,8 @@ result, on every path (self-service, staff edit, Django admin, management comman
 Saving the same ID again keeps both.
 
 Once an ID is verified, only staff of the organization that verified it, or site staff,
-can change or clear it. Any other organizer gets `steam_account_verified_elsewhere`
-(403). An unverified ID stays editable by any organizer of an organization the member
+can change or clear it, and never on their own account. Anyone else, including the
+member, gets `steam_account_verified_elsewhere` (403). An unverified ID stays editable by any organizer of an organization the member
 belongs to.
 
 Verify and Mark unverified send the ID that was on screen. If the ID changed in the

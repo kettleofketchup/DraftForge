@@ -8,12 +8,14 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from app.models import CustomUser
+from org.models import Organization
 from steam.services import account_lookup
 from steam.services.account_lookup import (
     SteamLookupRateLimited,
     cached_exists_key,
     unreachable_key,
 )
+from tests.populate.utils import ensure_org_user
 from user.models import PositionsModel
 from user.steam_accounts import mark_steam_account_verified
 
@@ -140,18 +142,34 @@ class ProfileUpdateFriendIdTests(APITestCase):
         self.assertNotEqual(user.nickname, "nope")
         self.assertTrue(user.steam_account_verified)
 
-    def test_site_staff_member_may_change_own_verified_id(self) -> None:
+    def _assert_own_verified_id_refused(self, account_id: int) -> None:
+        self.client.force_authenticate(self._reload())
+        with patch(ENSURE, return_value=True) as ensure:
+            resp = self._post(account_id + 1)
+        self.assertEqual(resp.status_code, 403, resp.data)
+        self.assertEqual(resp.data["code"], "steam_account_verified_elsewhere")
+        ensure.assert_not_called()
+        user = self._reload()
+        self.assertEqual(user.steam_account_id, account_id)
+        self.assertTrue(user.steam_account_verified)
+
+    def test_site_staff_member_cannot_change_own_verified_id(self) -> None:
         self.user.steam_account_id = 455455
         self.user.is_staff = True
         self.user.save()
         self.assertTrue(mark_steam_account_verified(self.user, self.staff, org_id=None))
-        self.client.force_authenticate(self._reload())
-        with patch(ENSURE, return_value=True):
-            resp = self._post(465465)
-        self.assertEqual(resp.status_code, 201)
-        user = self._reload()
-        self.assertEqual(user.steam_account_id, 465465)
-        self.assertFalse(user.steam_account_verified)
+        self._assert_own_verified_id_refused(455455)
+
+    def test_verifying_org_staff_member_cannot_change_own_verified_id(self) -> None:
+        org = Organization.objects.create(name="pu-verifier-org")
+        org.admins.add(self.user, self.staff)
+        ensure_org_user(self.user, org)
+        self.user.steam_account_id = 456456
+        self.user.save()
+        self.assertTrue(
+            mark_steam_account_verified(self.user, self.staff, org_id=org.pk)
+        )
+        self._assert_own_verified_id_refused(456456)
 
     def test_profile_update_same_id_keeps_verification(self) -> None:
         self.user.steam_account_id = 474747
