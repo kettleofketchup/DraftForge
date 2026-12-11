@@ -118,6 +118,13 @@ def friend_id_not_found_reason(account_id: int, message: str) -> Reason:
     )
 
 
+def stored_not_found_reason(account_id: int) -> Reason:
+    """The refusal for a stored Friend ID Steam reported as not found."""
+    return friend_id_not_found_reason(
+        account_id, _stored_not_found_error(account_id).messages[0]
+    )
+
+
 def friend_id_error_status(code: str | None) -> int:
     return {
         "steam_lookup_rate_limited": 429,

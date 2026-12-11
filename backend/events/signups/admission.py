@@ -13,8 +13,10 @@ from events.eligibility.fixes import resolve_result
 from events.eligibility.steam import (
     FriendIdCheck,
     check_signup_friend_id,
+    event_requires_friend_id,
     friend_id_check_needed,
     friend_id_not_found_reason,
+    stored_not_found_reason,
 )
 from events.eligibility_contract.reasons import (
     EligibilityResult,
@@ -206,6 +208,15 @@ def admit_signup(
         existing=existing,
         discord_role_ids=discord_role_ids,
     )
+    flagged_id = fresh_user.steam_account_id
+    if (
+        flagged_id is not None
+        and fresh_user.steam_account_not_found
+        and event_requires_friend_id(locked)
+    ):
+        decision = _decision(
+            locked, (*decision.result.reasons, stored_not_found_reason(flagged_id))
+        )
     _refuse(decision, locked, fresh_user, intent=intent, actor=actor)
     try:
         with transaction.atomic():

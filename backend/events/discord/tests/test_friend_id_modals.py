@@ -666,6 +666,35 @@ class RankFlowNoticeTests(DiscordFriendIdBase):
         self.assertEqual(result["action"], "signed_up", result)
         self.assertEqual(result["notice"], NOTICE.format(id=873002))
 
+    def test_rank_medal_select_refuses_an_id_flagged_since_the_modal(self) -> None:
+        event = self.make_event(require_steam_id=True)
+        user = self.member(873004, steam_account_not_found_at=timezone.now())
+        PlayerDotaProfile.objects.create(
+            org_user=resolve_or_create_org_user(user, self.org),
+            rank_status="active",
+            pos_1=True,
+        )
+        result = handle_rank_medal_select(event.pk, user.discordId, "Legend")
+        self.assertEqual(result["action"], "refused", result)
+        self.assertEqual(
+            [reason["code"] for reason in result["reasons"]],
+            ["steam_account_not_found"],
+        )
+        self.assertFalse(self.signed_up(user, event))
+
+    def test_flagged_member_reentering_the_same_id_signs_up(self) -> None:
+        user = self.member(873005, steam_account_not_found_at=timezone.now())
+        event = self.make_event(require_steam_id=True, game_type=GameType.DEADLOCK)
+        with patch(ENSURE, side_effect=fake_ensure(True)):
+            result = handle_signup_modal_submit(
+                event_id=event.pk,
+                discord_user_id=user.discordId,
+                game_type=GameType.DEADLOCK,
+                values={"friend_id": "873005", "deadlock_rank": "Ritualist"},
+            )
+        self.assertEqual(result["action"], "signed_up", result)
+        self.assertTrue(self.signed_up(user, event))
+
     def test_no_notice_when_event_needs_no_friend_id(self) -> None:
         user = self.member(873003, steam_account_lookup_failed_at=timezone.now())
         self.assertNotIn("notice", _direct_signup(self.make_event(), user))
