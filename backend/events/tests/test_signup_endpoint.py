@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
@@ -22,11 +21,10 @@ from events.models import Event, EventSignup, EventState
 from events.signups import admission
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tests.friend_id_helpers import ENSURE, LOCMEM, NOTICE, fake_ensure
 from org.models import Organization, OrgUser
 from steam.services.account_lookup import (
     SteamLookupRateLimited,
-    cached_exists_key,
-    unreachable_key,
 )
 
 
@@ -504,8 +502,6 @@ class EventEligibilityEndpointTests(EventTestCase):
         self.assertEqual(self._get(self.make_event(), "?intent=rsvp").status_code, 400)
 
 
-LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
-ENSURE = "events.eligibility.steam.ensure_steam_account_exists"
 STORED_NOT_FOUND = (
     "Steam has no account with Friend ID {id}. Check the number on your Dota 2 "
     "profile or Steam friends page and enter it again. Entering the same number "
@@ -515,23 +511,6 @@ NEW_NOT_FOUND = (
     "No Steam account has Friend ID {id}. Check the number on your Dota 2 "
     "profile or Steam friends page."
 )
-NOTICE = (
-    "Steam couldn't be reached to confirm your Friend ID {id}. "
-    "You're signed up; organizers will see it as unconfirmed."
-)
-
-
-def fake_ensure(answer: bool | None) -> Callable[..., bool | None]:
-    """An ensure_steam_account_exists stand-in that leaves the cache as Steam would."""
-
-    def ensure(account_id: int, **_kwargs: object) -> bool | None:
-        if answer is None:
-            cache.set(unreachable_key(account_id), True, 120)
-        else:
-            cache.set(cached_exists_key(account_id), answer, 900)
-        return answer
-
-    return ensure
 
 
 @override_settings(STEAM_ACCOUNT_LOOKUP_ENABLED=True, CACHES=LOCMEM)

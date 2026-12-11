@@ -16,7 +16,7 @@ from events.constants import EventState, SignupAction, SignupMeans, SignupStatus
 from events.discord import handle_reaction_cancel, handle_reaction_signup
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.tests.base import EventTestCase
-from events.tests.test_signup_endpoint import ENSURE, LOCMEM, NOTICE, fake_ensure
+from events.tests.friend_id_helpers import ENSURE, LOCMEM, NOTICE, fake_ensure
 from org.models import Organization
 from steam.services import account_lookup
 from user.models import PositionsModel

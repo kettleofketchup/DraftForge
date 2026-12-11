@@ -24,7 +24,7 @@ from events.discord.providers.dota import DotaHandler
 from events.models import Event, EventSignup, SignupStatus
 from events.schemas import DotaModalConfig, SignupActionResponse
 from events.tests.base import EventTestCase
-from events.tests.test_signup_endpoint import ENSURE, LOCMEM, NOTICE, fake_ensure
+from events.tests.friend_id_helpers import ENSURE, LOCMEM, NOTICE, fake_ensure
 from org.membership import resolve_or_create_org_user
 from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDeadlockProfile, PlayerDotaProfile

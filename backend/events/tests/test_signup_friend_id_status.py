@@ -16,7 +16,7 @@ from events.discord.state import signup_list_queryset
 from events.models import Event, EventSignup
 from events.signups.serializers import EventSignupSerializer
 from events.tests.base import EventTestCase
-from events.tests.test_signup_endpoint import ENSURE, LOCMEM, NOTICE, fake_ensure
+from events.tests.friend_id_helpers import ENSURE, LOCMEM, NOTICE, fake_ensure
 from org.models import Organization, OrgUser
 from steam.services import account_lookup
 from steam.services.account_lookup import USER_LOOKUP_LIMIT, user_budget_key
