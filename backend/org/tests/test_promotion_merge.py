@@ -24,6 +24,7 @@ from org.models_promotion_sync import ExternalPromotionReceipt
 from org.promotion.services import demote_colliding_earning_sends
 from org.tests.test_integration_contacts import age_import
 from org.tests.test_promotion_ledger import _LedgerBase
+from org.tests.test_promotion_organization_lifecycle import _OrganizationLifecycleBase
 from user.discord_accounts import merge_discord_accounts
 from user.models import ProfileClaimRequest
 
@@ -402,3 +403,43 @@ class ExternalHolderMergeTest(_LedgerBase):
         body = self.imported([], after=8021, through=8022)
         self.assertEqual(body["restored_local"], 1)
         self._assert_restored(send)
+
+
+class OrganizationModeMergeTest(_OrganizationLifecycleBase):
+    def test_target_merge_keeps_eventless_credit_without_local_void(self) -> None:
+        drop = self.non_member_player("org_merge_drop")
+        keep = self.non_member_player("org_merge_keep")
+        receipt = self.contact(mapped=False, target=drop)
+        [credit] = self.credits(receipt)
+        send = self.send(keep)
+        merge_discord_accounts(keep=keep, drop=drop)
+        receipt.refresh_from_db()
+        self.assertIsNone(receipt.user_id)
+        self.assertEqual(receipt.association_state, "quarantined")
+        self.assertEqual(receipt.point_status, "credited")
+        credit.refresh_from_db()
+        self.assertFalse(credit.voided)
+        send.refresh_from_db()
+        self.assertTrue(send.earns_points)
+        self.assertFalse(self.entry_for(send).voided)
+        age_import(receipt.pk)
+        body = self.imported([], after=8020, through=8021)
+        self.assertEqual((body["retracted"], body["restored_local"]), (1, 0))
+        self.assertEqual(self.total(receipt), 0)
+        self.assertFalse(self.entry_for(send).voided)
+
+    def test_mapped_org_holder_merge_voids_survivor_send_once(self) -> None:
+        drop = self.non_member_player("org_merge_mapped_drop")
+        keep = self.non_member_player("org_merge_mapped_keep")
+        receipt = self.contact(target=drop)
+        send = self.send(keep)
+        merge_discord_accounts(keep=keep, drop=drop)
+        self.assertTrue(self.entry_for(send).voided)
+        [credit] = self.credits(receipt)
+        self.assertIsNone(credit.event_id)
+        self.assertFalse(credit.voided)
+        age_import(receipt.pk)
+        body = self.imported([], after=8020, through=8021)
+        self.assertEqual(body["restored_local"], 1)
+        self.assertFalse(self.entry_for(send).voided)
+        self.assertEqual(self.total(receipt), 0)

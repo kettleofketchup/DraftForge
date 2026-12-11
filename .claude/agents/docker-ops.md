@@ -70,7 +70,7 @@ Full reference: `docs/development/test-stack-slots.md`.
 
 ```yaml
 frontend:
-  image: ghcr.io/kettleofketchup/draftforge/frontend-dev:latest
+  image: ghcr.io/kettleofketchup/draftforge/frontend-dev:${DF_FRONTEND_DEV_TAG:-latest}
   volumes:
     - ./frontend/:/app              # Hot reload
     - /app/node_modules/.vite/      # Exclude vite cache
@@ -87,7 +87,7 @@ just test::compose logs --tail=50 frontend
 
 ```yaml
 backend:
-  image: ghcr.io/kettleofketchup/draftforge/backend-dev:latest
+  image: ghcr.io/kettleofketchup/draftforge/backend-dev:${DF_BACKEND_DEV_TAG:-latest}
   depends_on:
     - redis
   volumes:
@@ -119,7 +119,7 @@ just test::compose exec -T redis redis-cli ping
 
 ```yaml
 nginx:
-  image: ghcr.io/kettleofketchup/draftforge/nginx:latest
+  image: ghcr.io/kettleofketchup/draftforge/nginx:${DF_NGINX_TAG:-latest}
   ports:
     - "80:80"
     - "443:443"
@@ -217,7 +217,7 @@ docker images | grep dota_tournament
 # Remove old images
 docker image prune -f
 
-# Force rebuild (shared :latest images; other stacks pick them up on recreate)
+# Force rebuild (tags :latest and this checkout's :<content-hash>, which its test/dev stacks run)
 just docker::all-build
 ```
 

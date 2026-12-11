@@ -1,0 +1,1 @@
+- On phones, the team draft's staff footer keeps the More button on screen when Undo is shown, and league match cards no longer have an empty band above the header.

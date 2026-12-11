@@ -59,10 +59,12 @@ from tests.populate.league_stats import (
 )
 from tests.populate.mmr_requests import populate_mmr_requests_data
 from tests.populate.mmr_sync import populate_mmr_sync_data
+from tests.populate.notifications import populate_notifications_data
 from tests.populate.org_api_connections import populate_org_api_connections_data
 from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
 from tests.populate.org_navigation import populate_org_navigation_data
+from tests.populate.org_promotion_credit import populate_org_promotion_credit_data
 from tests.populate.organizations import (
     populate_discord_name_sync_users,
     populate_organizations_and_leagues,
@@ -144,12 +146,16 @@ def populate_all(force: bool = False) -> None:
         ("MMR Sync API Data", populate_mmr_sync_data),
         # Explicit pks (orgs 57-58, users 8300-8307), after MMR Sync.
         ("Org API Connections Data", populate_org_api_connections_data),
+        # Explicit pks (orgs 63-64, users 9600-9603).
+        ("Org Promotion Credit Data", populate_org_promotion_credit_data),
         ("Signup Delivery Data", populate_signup_delivery),
         ("Organization Navigation Data", populate_org_navigation_data),
         # Explicit pks (org 91, users 9600-9605), after every auto-pk step.
         ("Signup Refusals Data", populate_signup_refusals_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),
+        # Auto-pk org and user, after every pk-sensitive step.
+        ("Notification Policy Data", populate_notifications_data),
     ]
 
     console = Console()
@@ -202,7 +208,9 @@ __all__ = [
     "populate_game_org_mmr_data",
     "populate_mmr_requests_data",
     "populate_mmr_sync_data",
+    "populate_notifications_data",
     "populate_org_api_connections_data",
+    "populate_org_promotion_credit_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
     "populate_team_history_data",

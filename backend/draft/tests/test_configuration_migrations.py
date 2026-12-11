@@ -14,6 +14,13 @@ from django.utils import timezone
 
 from draft.catalogs.registry import get_registry
 
+
+def dota_v1_snapshot() -> dict[str, object]:
+    registry = get_registry()
+    preset = registry._presets[("dota-captains", "1")]
+    return registry._snapshot(preset).model_dump(mode="json")
+
+
 ALIAS = "draft_configuration_migration"
 OLD = [
     ("draft", "0003_team_history"),
@@ -59,9 +66,7 @@ class ConfigurationMigrationTests(SimpleTestCase):
                 for name in imports
             )
         )
-        self.assertEqual(
-            module.FROZEN_DOTA_V1, get_registry().default_dota().model_dump(mode="json")
-        )
+        self.assertEqual(module.FROZEN_DOTA_V1, dota_v1_snapshot())
 
     def test_backfill_preserves_every_historical_row_and_batches_all_parent_types(
         self,
@@ -198,7 +203,7 @@ class ConfigurationMigrationTests(SimpleTestCase):
                 for row in rows:
                     self.assertEqual(
                         row["draft_config"],
-                        get_registry().default_dota().model_dump(mode="json"),
+                        dota_v1_snapshot(),
                     )
                     self.assertEqual(row["configuration_revision"], 1)
                 for name in names:

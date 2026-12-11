@@ -21,6 +21,7 @@ from draft.models.history import (
 from org.mmr import resolve_game_type
 from org.models import OrgUserGameMmr
 from tournament.models import Team, Tournament
+from tournament.services.team_state_payload import owning_organization
 
 if TYPE_CHECKING:
     # typing only: draft.models.team imports this module
@@ -86,11 +87,12 @@ def pool_rating_context(
         Tournament.objects.using(using)
         .nocache()
         .filter(pk=tournament_id)
-        .values("league_id", "league__organization_id", "game_type")
+        .annotate(owner_id=owning_organization())
+        .values("league_id", "owner_id", "game_type")
         .get()
     )
     return {
-        "organization_id": row["league__organization_id"],
+        "organization_id": row["owner_id"],
         "league_id": row["league_id"],
         "game_type": int(resolve_game_type(row["game_type"])),
     }

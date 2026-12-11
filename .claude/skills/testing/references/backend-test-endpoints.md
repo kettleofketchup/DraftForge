@@ -156,6 +156,17 @@ accounts, and clears the org's guild ID. Audience specs must call ordinary reset
 in `afterAll` even when tests fail. Use only the org-features sequential project.
 `tests.test_promotion_audience_fixtures` verifies restoration and the test-only gate.
 
+## Organization Promotion Credit Endpoints
+
+Source: `backend/tests/test_org_promotion_credit.py`, `backend/tests/populate/org_promotion_credit.py`.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/tests/login-org-promotion-credit/<role>/` | POST | Login as `admin`, `promoter`, `target` or `outsider` |
+| `/api/tests/org-promotion-credit/reset/` | POST | Recreate org 63's users, roles, guild, event and one inbound `promotion:import` connection; drop its ledger, receipts, binding, adoption and credit policy. Returns the PKs and Discord IDs the spec uses |
+| `/api/tests/org-promotion-credit/state/` | GET | Org 63's ledger entries, receipts, total and per-month totals (org timezone) |
+| `/api/tests/org-promotion-credit/age/` | POST | Move org 63's receipt import times 30 minutes back, past the retraction grace |
+
 ## Immutable Team History Endpoints
 
 Source: `backend/tests/test_team_history.py`, `backend/tests/populate/team_history.py`.
