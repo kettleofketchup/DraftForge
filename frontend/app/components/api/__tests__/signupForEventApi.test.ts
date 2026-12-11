@@ -6,8 +6,6 @@ const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 
 vi.mock('~/components/api/axios', () => ({ default: { post } }));
 
-import { signupErrorSchema } from '~/components/events/schemas';
-
 import { signupForEvent } from '../eventsAPI';
 
 const signup = {
@@ -95,25 +93,5 @@ describe('signupForEvent', () => {
     );
     post.mockRejectedValue(err);
     await expect(signupForEvent(1, { intent: 'rsvp' })).rejects.toBe(err);
-  });
-});
-
-describe('signupErrorSchema', () => {
-  it('accepts a refusal with code and field', () => {
-    expect(
-      signupErrorSchema.parse({
-        error: 'nope',
-        reasons: [],
-        code: 'steam_account_not_found',
-        field: 'steam_account_id',
-      }),
-    ).toMatchObject({ code: 'steam_account_not_found' });
-  });
-
-  it('accepts a legacy refusal without a code', () => {
-    expect(signupErrorSchema.parse({ error: 'closed', reasons: [] })).toEqual({
-      error: 'closed',
-      reasons: [],
-    });
   });
 });

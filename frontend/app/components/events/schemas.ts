@@ -652,16 +652,6 @@ export type SignupResponse = z.infer<typeof signupResponseSchema>;
 
 export const FRIEND_ID_NOT_FOUND_CODE = 'steam_account_not_found';
 
-// backend/events/signups/views.py _signup_refusal().
-export const signupErrorSchema = z.object({
-  error: z.string(),
-  reasons: z.array(eligibilityReasonSchema).default([]),
-  code: z.string().optional(),
-  field: z.string().optional(),
-});
-
-export type SignupErrorBody = z.infer<typeof signupErrorSchema>;
-
 export const eventTeamSchema = z.object({
   id: z.number(),
   event: z.number(),
