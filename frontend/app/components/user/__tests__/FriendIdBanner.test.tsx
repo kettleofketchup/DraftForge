@@ -158,6 +158,7 @@ describe('FriendIdBanner', () => {
   });
 
   it('still renders and dismisses when sessionStorage throws', () => {
+    setUser({ pk: 5, steam_account_id: null });
     const { getItem, setItem } = Storage.prototype;
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
       this: Storage,
@@ -174,7 +175,6 @@ describe('FriendIdBanner', () => {
       if (this === window.sessionStorage) throw new Error('blocked');
       setItem.call(this, key, value);
     });
-    setUser({ pk: 5, steam_account_id: null });
     renderBanner();
     expect(screen.getByTestId('friend-id-banner')).toBeTruthy();
     fireEvent.click(screen.getByTestId('friend-id-banner-dismiss'));
