@@ -9,7 +9,12 @@ from django.test import SimpleTestCase
 from pydantic import ValidationError
 
 from draft.catalogs.registry import CatalogRegistry, get_registry, load_archive
-from draft.catalogs.schemas import CatalogRecord, HeroRecord, PresetSelection
+from draft.catalogs.schemas import (
+    CatalogRecord,
+    DraftConfiguration,
+    HeroRecord,
+    PresetSelection,
+)
 from draft.catalogs.validation import (
     ConfigurationError,
     canonical_digest,
@@ -65,6 +70,10 @@ BLOCKERS = {
 }
 
 
+def dota_v1(registry: CatalogRegistry) -> DraftConfiguration:
+    return registry._snapshot(registry._presets[("dota-captains", "1")])
+
+
 def rebuild(registry: CatalogRegistry, **changes: object) -> CatalogRegistry:
     values = {
         "catalogs": registry.catalogs,
@@ -81,7 +90,7 @@ def rebuild(registry: CatalogRegistry, **changes: object) -> CatalogRegistry:
 class CatalogRegistryTests(SimpleTestCase):
     def test_dota_baseline_resolves_exact_shipped_rules(self) -> None:
         registry = get_registry()
-        snapshot = registry.default_dota()
+        snapshot = dota_v1(registry)
         self.assertEqual(snapshot.catalog_key, "dota")
         self.assertEqual(snapshot.catalog_version, "1")
         self.assertEqual(snapshot.sequence_source.key, "dota-captains")
@@ -99,6 +108,27 @@ class CatalogRegistryTests(SimpleTestCase):
         self.assertEqual(registry.options(1).availability, "supported")
         self.assertEqual(registry.catalogs[0].heroes[0].slug, "npc_dota_hero_antimage")
         self.assertIn("10.7.0", registry.catalogs[0].build)
+
+    def test_dota_default_adds_bex_to_baseline(self) -> None:
+        registry = get_registry()
+        snapshot = registry.default_dota()
+        self.assertEqual(snapshot.catalog_version, "2")
+        self.assertEqual(snapshot.sequence_source.version, "2")
+        self.assertEqual(
+            snapshot.eligible_hero_ids, tuple(sorted(DOTA_RULES.hero_ids + (150,)))
+        )
+        self.assertEqual(snapshot.sequence, dota_v1(registry).sequence)
+        self.assertEqual(
+            registry.resolve(
+                PresetSelection(preset_key="dota-captains", preset_version="1")
+            ),
+            snapshot,
+        )
+        catalog = registry.catalogs[1]
+        self.assertIn("10.10.0", catalog.build)
+        self.assertIn(
+            HeroRecord(id=150, slug="npc_dota_hero_bex", name="Bex"), catalog.heroes
+        )
 
     def test_deadlock_candidates_are_deduplicated_and_not_executable(self) -> None:
         registry = get_registry()
@@ -284,12 +314,12 @@ class CatalogRegistryTests(SimpleTestCase):
             validate_snapshot(previous.model_dump(mode="json"), registry=bumped),
             previous,
         )
-        self.assertEqual(bumped.default_dota().catalog_version, "2")
+        self.assertEqual(bumped.default_dota().catalog_version, "3")
         self.assertEqual(
             validate_snapshot(
                 get_registry().default_dota().model_dump(mode="json"), registry=bumped
             ).catalog_version,
-            "1",
+            "2",
         )
         self.assertNotIn("1", [p.version for p in bumped.options(2).presets])
         with self.assertRaises(ConfigurationError) as caught:
@@ -349,9 +379,11 @@ class CatalogRegistryTests(SimpleTestCase):
 
     def test_returned_snapshots_and_archives_cannot_mutate_registry(self) -> None:
         registry = get_registry()
+        expected = registry.default_dota().eligible_hero_ids
         raw = registry.default_dota().model_dump(mode="json")
         raw["eligible_hero_ids"].clear()
-        self.assertEqual(registry.default_dota().eligible_hero_ids, DOTA_RULES.hero_ids)
+        self.assertEqual(registry.default_dota().eligible_hero_ids, expected)
+        self.assertEqual(len(expected), 128)
         with self.assertRaises(ValidationError):
             registry.catalogs[0].heroes[0].slug = "wrong"
         with self.assertRaises(AttributeError):
@@ -390,13 +422,13 @@ class CatalogRegistryTests(SimpleTestCase):
             (data / "candidates.json").write_text("[]")
             with patch("draft.catalogs.registry.DATA_DIR", data):
                 loaded = load_archive()
-            self.assertEqual(loaded.default_dota().catalog_version, "2")
+            self.assertEqual(loaded.default_dota().catalog_version, "3")
             self.assertEqual(
                 validate_snapshot(
                     get_registry().default_dota().model_dump(mode="json"),
                     registry=loaded,
                 ).catalog_version,
-                "1",
+                "2",
             )
 
     def test_registry_indexes_cannot_be_mutated(self) -> None:
@@ -418,3 +450,9 @@ class CatalogRegistryTests(SimpleTestCase):
             "a975b2272938b732b27a7c53c526bfcdf8377d68859457cd33b47a4d993bbb3a",
         )
         self.assertEqual(len(manifest["heroes"]), 127)
+        manifest = json.loads((path.parent / "dota-v2.json").read_text())
+        self.assertEqual(
+            manifest["source_digest"],
+            "451402e4546b87f25e29f9262a3022435392add7b34e219c01facc7771865ce6",
+        )
+        self.assertEqual(len(manifest["heroes"]), 128)

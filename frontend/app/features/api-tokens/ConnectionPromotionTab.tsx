@@ -5,11 +5,13 @@ import { toast } from 'sonner';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group';
 import { Skeleton } from '~/components/ui/skeleton';
 import type { OrgFeatureAccess } from '~/features/org-features';
 import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import {
+  canManageConnections,
   usePromotionStream,
   useSetPromotionBinding,
 } from './connectionQueries';
@@ -19,6 +21,7 @@ import {
   connectionErrorMessage,
   type ApiConnection,
   type ConnectionForm,
+  type PromotionCreditMode,
   type PromotionEventBinding,
   type PromotionStream,
 } from './connectionSchemas';
@@ -35,7 +38,7 @@ const log = getLogger('ConnectionPromotionTab');
 const TRANSPORT_LABELS: Record<PromotionStream['transport'], string> = {
   env: 'Sending through the server configuration',
   connection: 'Sending through this connection',
-  held: 'Held: sends wait until promotion push is on and events are bound',
+  held: 'Outbound sends held: promotion push needs to be on and the send needs a mapped event',
   none: 'Not sending',
 };
 
@@ -51,10 +54,21 @@ export interface ConnectionPromotionTabProps {
   onBindingDraftChange: (draft: BindingDraft | null) => void;
 }
 
-/** Unsaved event-binding rows and the server rows they were edited from. */
+/** Unsaved promotion binding edits and the server state they were edited from. */
 export interface BindingDraft {
   base: PromotionEventBinding[];
   rows: PromotionEventBinding[];
+  baseMode: PromotionCreditMode;
+  mode: PromotionCreditMode;
+  basePolicy: string;
+}
+
+function policyKey(stream: PromotionStream): string {
+  return JSON.stringify([
+    stream.credit_mode,
+    stream.credit_policy_revision,
+    stream.credit_mode_locked,
+  ]);
 }
 
 function sameBindings(
@@ -71,7 +85,10 @@ function sameBindings(
 }
 
 export function isBindingDraftDirty(draft: BindingDraft | null): boolean {
-  return draft !== null && !sameBindings(draft.rows, draft.base);
+  return (
+    draft !== null &&
+    (draft.mode !== draft.baseMode || !sameBindings(draft.rows, draft.base))
+  );
 }
 
 function sameOperations(a: readonly string[], b: readonly string[]): boolean {
@@ -87,7 +104,7 @@ export function promotionPushLockedReason(
   const feature = featureLockReason(access, 'promotion');
   if (feature) return feature;
   if (!saved?.promotion_stream) {
-    return "Only the organization's promotion connection can push contacts. Bind events below first.";
+    return "Only the organization's promotion connection can push contacts. Save a promotion binding below first.";
   }
   return null;
 }
@@ -201,23 +218,41 @@ export function ConnectionPromotionTab({
             )}
           </>
         ) : stream.isLoading ? (
-          <Skeleton className="h-12 w-full" />
-        ) : stream.isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {extractApiError(stream.error) ??
-              'Failed to load the promotion stream'}
-          </p>
-        ) : stream.data ? (
-          <StreamStatus
-            stream={stream.data}
-            saved={saved}
-            readOnly={readOnly}
-            orgId={orgId}
-            access={access}
-            bindingDraft={bindingDraft}
-            onBindingDraftChange={onBindingDraftChange}
-          />
-        ) : null}
+          <div role="status">
+            <span className="sr-only">Loading promotion stream</span>
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : (
+          <>
+            {stream.isError && (
+              <div className="flex flex-col gap-2">
+                <p role="alert" className="text-sm text-destructive">
+                  {extractApiError(stream.error) ??
+                    'Failed to load the promotion stream'}
+                </p>
+                <SecondaryButton
+                  type="button"
+                  size="sm"
+                  disabled={stream.isFetching}
+                  onClick={() => void stream.refetch()}
+                >
+                  Retry promotion stream
+                </SecondaryButton>
+              </div>
+            )}
+            {stream.data && (
+              <StreamStatus
+                stream={stream.data}
+                saved={saved}
+                readOnly={readOnly}
+                orgId={orgId}
+                access={access}
+                bindingDraft={bindingDraft}
+                onBindingDraftChange={onBindingDraftChange}
+              />
+            )}
+          </>
+        )}
       </section>
 
       <section
@@ -288,6 +323,7 @@ function StreamStatus({
         <p className="text-xs text-muted-foreground">
           {TRANSPORT_LABELS[stream.transport]}
         </p>
+        <CreditPolicySummary stream={stream} />
         <BindingList events={stream.events} />
       </div>
     );
@@ -315,12 +351,16 @@ function StreamStatus({
         </p>
       ) : (
         <p className="text-sm">
-          No connection carries promotion sends yet. Binding events here makes
-          this connection the organization&apos;s promotion stream.
+          No connection carries the promotion stream yet. Saving a promotion
+          binding here makes this the organization&apos;s promotion connection.
+          Import permission is configured on the Inbound key tab. Promotion push
+          is a separate outbound direction.
         </p>
       )}
-      {saved && !readOnly ? (
+      {saved && !readOnly && canManageConnections(access) ? (
         <BindingEditor
+          key={`${orgId}:${saved.id}:${access.viewerPk}`}
+          configVersion={saved.config_version}
           stream={stream}
           connectionId={saved.id}
           orgId={orgId}
@@ -332,12 +372,38 @@ function StreamStatus({
         <>
           {!saved && (
             <p className="text-xs text-muted-foreground">
-              Save the connection before binding events.
+              Save the connection before configuring the promotion binding.
             </p>
           )}
+          <CreditPolicySummary stream={stream} />
           <BindingList events={stream.events} />
         </>
       )}
+    </div>
+  );
+}
+
+const CREDIT_LABELS: Record<PromotionCreditMode, string> = {
+  event: 'Event invitations',
+  organization: 'Organization contacts',
+};
+
+const LOCKED_POLICY_HELP =
+  'Contacts have already been imported. An operator must preview and reconcile existing credits before changing this policy.';
+
+function CreditPolicySummary({ stream }: { stream: PromotionStream }) {
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <p>
+        Contribution credit: {CREDIT_LABELS[stream.credit_mode]}
+        {stream.credit_mode_locked && ' (locked)'}
+      </p>
+      {stream.credit_mode_locked && (
+        <p className="text-xs text-muted-foreground">{LOCKED_POLICY_HELP}</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        DM delivery outcomes do not earn points.
+      </p>
     </div>
   );
 }
@@ -365,6 +431,7 @@ const DIGITS = /^[1-9][0-9]{0,19}$/;
 function BindingEditor({
   stream,
   connectionId,
+  configVersion,
   orgId,
   access,
   draft,
@@ -372,6 +439,7 @@ function BindingEditor({
 }: {
   stream: PromotionStream;
   connectionId: number;
+  configVersion: number;
   orgId: number;
   access: OrgFeatureAccess;
   draft: BindingDraft | null;
@@ -382,40 +450,71 @@ function BindingEditor({
     event_id,
     occasion_id,
   }));
+  const serverPolicy = policyKey(stream);
   const rows = draft?.rows ?? serverRows;
-  const stale = draft !== null && !sameBindings(draft.base, serverRows);
+  const mode = draft?.mode ?? stream.credit_mode;
+  const stale =
+    draft !== null &&
+    (draft.basePolicy !== serverPolicy ||
+      !sameBindings(draft.base, serverRows));
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const [savedVersion, setSavedVersion] = useState(configVersion);
+  if (savedVersion !== configVersion) {
+    setSavedVersion(configVersion);
+    setSuccess(false);
+    setError(null);
+  }
+  const edit = (patch: {
+    rows?: PromotionEventBinding[];
+    mode?: PromotionCreditMode;
+  }): void => {
+    setSuccess(false);
+    const next: BindingDraft = {
+      base: draft?.base ?? serverRows,
+      baseMode: draft?.baseMode ?? stream.credit_mode,
+      basePolicy: draft?.basePolicy ?? serverPolicy,
+      rows: patch.rows ?? rows,
+      mode: patch.mode ?? mode,
+    };
+    onDraftChange(isBindingDraftDirty(next) ? next : null);
+  };
   const setRows = (
     change: (current: PromotionEventBinding[]) => PromotionEventBinding[],
-  ): void => {
-    const base = draft?.base ?? serverRows;
-    const next = change(rows);
-    onDraftChange(sameBindings(next, base) ? null : { base, rows: next });
-  };
+  ): void => edit({ rows: change(rows) });
   const valid = rows.every(
     (r) => DIGITS.test(r.event_id.trim()) && DIGITS.test(r.occasion_id.trim()),
   );
-  const update = (index: number, patch: Partial<PromotionEventBinding>): void =>
+  const update = (
+    index: number,
+    patch: Partial<PromotionEventBinding>,
+  ): void => {
     setRows((current) =>
       current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     );
+  };
 
   const submit = async (): Promise<void> => {
-    if (stale) return;
+    if (!valid || stale || save.isPending) return;
     setError(null);
+    setSuccess(false);
     try {
       await save.mutateAsync({
         connectionId,
+        credit_mode: stream.credit_mode_locked !== false ? undefined : mode,
         events: rows.map((r) => ({
           event_id: r.event_id.trim(),
           occasion_id: r.occasion_id.trim(),
         })),
       });
       onDraftChange(null);
-      toast.success('Event bindings saved');
+      setSuccess(true);
+      toast.success('Promotion binding saved');
     } catch (err) {
       const code = connectionErrorCode(err);
       log.error('Failed to save promotion bindings', {
+        system: 'org',
+        subsystem: 'api_connections',
         orgId,
         connectionId,
         code,
@@ -432,11 +531,69 @@ function BindingEditor({
     <div
       className="flex flex-col gap-3"
       data-testid="api-connection-promotion-binding"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement)
+          e.preventDefault();
+      }}
     >
+      <fieldset disabled={save.isPending} className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">Contribution credit</legend>
+        <RadioGroup
+          value={mode}
+          disabled={stream.credit_mode_locked !== false || save.isPending}
+          aria-label="Contribution credit"
+          aria-describedby="api-connection-credit-help"
+          onValueChange={(value) => {
+            edit({ mode: value as PromotionCreditMode });
+          }}
+        >
+          {(['event', 'organization'] as const).map((value) => (
+            <div key={value} className="flex items-center gap-2">
+              <RadioGroupItem
+                value={value}
+                id={`api-connection-credit-${value}`}
+                data-testid={`api-connection-credit-${value}`}
+              />
+              <Label htmlFor={`api-connection-credit-${value}`}>
+                {CREDIT_LABELS[value]}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+        <div
+          id="api-connection-credit-help"
+          className="flex flex-col gap-1 text-xs text-muted-foreground"
+        >
+          {stream.credit_mode_locked !== false && <p>{LOCKED_POLICY_HELP}</p>}
+          {mode === 'organization' ? (
+            <>
+              <p>
+                Invitations and follow-ups earn the configured promotion-message
+                points. General contacts do not earn points.
+              </p>
+              <p>
+                No event mappings required. Existing mapped invitations still
+                deduplicate.
+              </p>
+            </>
+          ) : (
+            <p>
+              Event invitations: one award per mapped event and contacted
+              player.
+            </p>
+          )}
+          <p>DM delivery outcomes do not earn points.</p>
+        </div>
+      </fieldset>
+      <h4 className="text-sm font-medium">
+        Event mappings
+        {mode === 'organization' && ' (optional for organization credit)'}
+      </h4>
       <p className="text-xs text-muted-foreground">
         Each DraftForge event maps to one external occasion. Bindings save on
         their own, separately from the connection settings. A binding with
-        imported contacts cannot change.
+        imported contacts cannot change. Outbound event receipt creation still
+        requires a real mapped event.
       </p>
       {stale && (
         <div
@@ -445,19 +602,26 @@ function BindingEditor({
           data-testid="api-connection-binding-conflict"
         >
           <span className="flex-1">
-            Someone else changed the event bindings. Load the latest bindings,
-            or keep your rows and review them before saving over theirs.
+            Someone else changed the event bindings or contribution credit. Load
+            the latest binding, or keep your edits and review them before saving
+            over theirs.
           </span>
           <SecondaryButton
             type="button"
             size="sm"
-            onClick={() =>
-              onDraftChange(
-                sameBindings(rows, serverRows)
-                  ? null
-                  : { base: serverRows, rows },
-              )
-            }
+            onClick={() => {
+              const kept: BindingDraft = {
+                base: serverRows,
+                baseMode: stream.credit_mode,
+                basePolicy: serverPolicy,
+                rows,
+                mode:
+                  stream.credit_mode_locked !== false
+                    ? stream.credit_mode
+                    : mode,
+              };
+              onDraftChange(isBindingDraftDirty(kept) ? kept : null);
+            }}
           >
             Keep my rows
           </SecondaryButton>
@@ -486,6 +650,7 @@ function BindingEditor({
               <Input
                 id={`api-connection-binding-event-${index}`}
                 inputMode="numeric"
+                disabled={save.isPending}
                 value={row.event_id}
                 onChange={(e) => update(index, { event_id: e.target.value })}
                 data-testid={`api-connection-binding-event-${index}`}
@@ -501,6 +666,7 @@ function BindingEditor({
               <Input
                 id={`api-connection-binding-occasion-${index}`}
                 inputMode="numeric"
+                disabled={save.isPending}
                 value={row.occasion_id}
                 onChange={(e) => update(index, { occasion_id: e.target.value })}
                 data-testid={`api-connection-binding-occasion-${index}`}
@@ -511,6 +677,7 @@ function BindingEditor({
               size="sm"
               color="red"
               onClick={() => setRows((c) => c.filter((_, i) => i !== index))}
+              disabled={save.isPending}
               aria-label={`Remove binding ${index + 1}`}
             >
               Remove
@@ -527,6 +694,7 @@ function BindingEditor({
         <SecondaryButton
           type="button"
           size="sm"
+          disabled={save.isPending}
           onClick={() =>
             setRows((c) => [...c, { event_id: '', occasion_id: '' }])
           }
@@ -541,9 +709,16 @@ function BindingEditor({
           onClick={() => void submit()}
           data-testid="api-connection-binding-save"
         >
-          Save event bindings
+          {save.isPending
+            ? 'Saving promotion binding…'
+            : 'Save promotion binding'}
         </SecondaryButton>
       </div>
+      {success && (
+        <p role="status" className="text-sm text-success">
+          Promotion binding saved.
+        </p>
+      )}
       {error && (
         <p
           role="alert"
