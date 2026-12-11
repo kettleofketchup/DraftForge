@@ -1,6 +1,8 @@
 from collections.abc import Callable
+from uuid import UUID
 
 from discordbot.models import DMKind
+from surveys.schemas import MessagePurpose
 
 
 def signup_reminder_key(*, event_id: int, user_pk: int) -> str:
@@ -43,7 +45,14 @@ def test_notification_key(*, event_pk: int, discord_id: str, request_id: str) ->
 test_notification_key.__test__ = False  # type: ignore[attr-defined]
 
 
+def post_event_survey_key(*, invitation_id: UUID, purpose: MessagePurpose) -> str:
+    if purpose not in {"invitation", "reminder"}:
+        raise ValueError("invalid_survey_purpose")
+    return f"post_event_survey:invitation:{invitation_id}:{purpose}"
+
+
 KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
+    DMKind.POST_EVENT_SURVEY: post_event_survey_key,
     DMKind.SIGNUP_REMINDER: signup_reminder_key,
     DMKind.TOURNAMENT_DRAFT_LINK: tournament_draft_link_key,
     DMKind.TOURNAMENT_HERODRAFT_LINK: tournament_herodraft_link_key,

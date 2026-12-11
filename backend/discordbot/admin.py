@@ -20,6 +20,7 @@ from .models import (
     DiscordRoleRevocation,
     DiscordServerManagement,
     DiscordTournamentLog,
+    DMKind,
     DMStatus,
     DraftActivityChannel,
     DraftActivityInstance,
@@ -160,6 +161,27 @@ class StuckSendingFilter(admin.SimpleListFilter):
 
 @admin.register(DiscordDM)
 class DiscordDMAdmin(admin.ModelAdmin):
+    exclude = ["survey_invitation_id", "survey_purpose", "survey_fence"]
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[DiscordDM]:
+        rows = super().get_queryset(request)
+        return (
+            rows
+            if request.user.is_superuser
+            else rows.exclude(kind=DMKind.POST_EVENT_SURVEY)
+        )
+
+    def has_view_permission(
+        self, request: HttpRequest, obj: DiscordDM | None = None
+    ) -> bool:
+        if (
+            obj is not None
+            and obj.kind == DMKind.POST_EVENT_SURVEY
+            and not request.user.is_superuser
+        ):
+            return False
+        return super().has_view_permission(request, obj)
+
     list_display = [
         "kind",
         "status",

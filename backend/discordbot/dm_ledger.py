@@ -3,7 +3,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Literal
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
@@ -12,19 +11,27 @@ from django.db.models import F, Value
 from django.db.models.functions import Coalesce
 
 from discordbot.dm_context import validate_context
+from discordbot.dm_types import (
+    DM_STALE_CLAIM_S as DM_STALE_CLAIM_S,
+)
+from discordbot.dm_types import (
+    PERMANENT_DM_ERROR_CODES as PERMANENT_DM_ERROR_CODES,
+)
+from discordbot.dm_types import (
+    ClaimResult as ClaimResult,
+)
+from discordbot.dm_types import (
+    ErrorClass as ErrorClass,
+)
 from discordbot.live_messages import track_delivered_dm
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject
+from surveys.delivery.dm import mark_survey_sending, validate_survey_claim
+from surveys.internal_schemas import SurveyClaimBinding
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
-DM_STALE_CLAIM_S: int = 600
-PERMANENT_DM_ERROR_CODES: frozenset[int] = frozenset({50007, 10013, 50278})
 ERROR_MAX_LEN = 300
-
-ErrorClass = Literal[
-    "pre_send", "rate_limit_timeout", "before_send_failed", "permanent"
-]
 
 _RETRYABLE_CLASSES: frozenset[str] = frozenset(
     {"pre_send", "rate_limit_timeout", "before_send_failed"}
@@ -60,6 +67,7 @@ class DMClaim:
     context: Mapping[str, object] = field(default_factory=dict)
     has_components: bool = False
     initial_status: DMStatus | None = None
+    survey_claim: SurveyClaimBinding | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -69,15 +77,6 @@ class DMClaim:
             raise ValueError(
                 f"initial_status must be a skip, got {self.initial_status}"
             )
-
-
-@dataclass(frozen=True)
-class ClaimResult:
-    id: int
-    granted: bool
-    status: DMStatus
-    attempts: int
-    created: bool
 
 
 @dataclass(frozen=True)
@@ -202,6 +201,9 @@ _CLAIM_METADATA: tuple[str, ...] = (
     "tournament_log_id",
     "context",
     "has_components",
+    "survey_invitation_id",
+    "survey_purpose",
+    "survey_fence",
 )
 
 
@@ -240,6 +242,10 @@ def _grant_existing(
 
 def claim(req: DMClaim, *, now: datetime) -> ClaimResult:
     kind = DMKind(req.kind)
+    if (kind == DMKind.POST_EVENT_SURVEY) != (req.survey_claim is not None):
+        raise ValueError("survey_claim_kind_mismatch")
+    if req.survey_claim is not None:
+        validate_survey_claim(req, now=now)
     context = validate_context(kind, req.context)
     recipient_id = _resolve_recipient(req)
     organization_id = req.organization_id
@@ -257,6 +263,11 @@ def claim(req: DMClaim, *, now: datetime) -> ClaimResult:
         tournament_log_id=req.tournament_log_id,
         context=context,
         has_components=req.has_components,
+        survey_invitation_id=req.survey_claim.invitation_id
+        if req.survey_claim
+        else None,
+        survey_purpose=req.survey_claim.purpose if req.survey_claim else "",
+        survey_fence=req.survey_claim.fence if req.survey_claim else None,
         created_at=now,
         claimed_at=now,
     )
@@ -306,7 +317,32 @@ def claim(req: DMClaim, *, now: datetime) -> ClaimResult:
     return _result(row, granted=True, created=True)
 
 
+def _mark_survey_started(row: DiscordDM, *, claim_token: str, now: datetime) -> bool:
+    if row.send_started_at is not None:
+        return True
+    return (
+        DiscordDM.objects.filter(
+            pk=row.pk,
+            claim_token=claim_token,
+            status=DMStatus.PENDING,
+            send_started_at__isnull=True,
+            survey_fence=row.survey_fence,
+        ).update(send_started_at=now)
+        == 1
+    )
+
+
 def mark_sending(dm_id: int, *, claim_token: str, now: datetime) -> bool:
+    row = DiscordDM.objects.filter(pk=dm_id).first()
+    if row is not None and row.kind == DMKind.POST_EVENT_SURVEY:
+        return mark_survey_sending(
+            row,
+            claim_token=claim_token,
+            now=now,
+            mark_started=lambda current: _mark_survey_started(
+                current, claim_token=claim_token, now=now
+            ),
+        )
     mine = DiscordDM.objects.filter(
         pk=dm_id, status=DMStatus.PENDING, claim_token=claim_token
     )

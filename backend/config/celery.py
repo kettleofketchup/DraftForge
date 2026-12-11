@@ -34,6 +34,10 @@ def init_worker_telemetry(**kwargs: object) -> None:
 
 
 _beat_schedule = {
+    "dispatch-due-surveys": {
+        "task": "surveys.tasks.dispatch_due_surveys",
+        "schedule": 60.0,
+    },
     "sync-league-matches-every-minute": {
         "task": "steam.tasks.sync_all_steam_leagues_task",
         "schedule": 60.0,
