@@ -2,7 +2,7 @@
 
 An API connection links one external service to one organization. Org admins manage
 them in **Org Settings → API connections** (the `api-access` section). A connection can
-do any of four things, each switched on separately:
+configure the following directions separately; survey push remains unavailable:
 
 | Direction | What happens | Needs the feature |
 |-----------|--------------|-------------------|
@@ -10,11 +10,13 @@ do any of four things, each switched on separately:
 | MMR push | DraftForge posts each change to a member's assigned MMR to the service | MMR sync API |
 | MMR pull | DraftForge fetches members' MMRs from the service, on **Pull now** or on a schedule | MMR sync API |
 | Promotion push | DraftForge sends promotion contact receipts to the service | Promotion, plus an operator adoption (see [Promotion](#promotion)) |
+| Survey response push | Export intent for final, identity-hidden event survey responses | Separate survey authorization and qualified receiver/storage capability; currently unavailable (see [Survey response push](#survey-response-push)) |
 
 Everything starts off. A new connection is disabled, has no inbound key, grants no
-operations and has every direction off. Turning a direction on never starts work by
-itself: pulls start on **Pull now** or at the next scheduled time, and pushes start with
-the next MMR change.
+operations and has every direction off. Pulls start on **Pull now** or at the next
+scheduled time; MMR pushes are queued by the next MMR change. Survey intent is queued
+by a final response on an explicitly bound event survey, even when held. Saving or
+enabling a connection never resumes held survey exports by itself.
 
 The connection's own **Enabled** switch gates every direction. Turning a connection off
 stops inbound calls and outbound work but keeps its configuration, stored credential,
@@ -33,10 +35,10 @@ The navigation has three groups:
 | Group | Sections |
 |-------|----------|
 | Connection | **General**: name, connection enabled switch, outbound destination, authentication and credential |
-| Directions | **Inbound access**, **MMR push**, **MMR pull**, **Promotion push** |
+| Directions | **Inbound access**, **MMR push**, **MMR pull**, **Promotion push**, **Survey push** |
 | Activity | **Run history**, **Delivery recovery** (saved connections only) |
 
-General and Inbound access are always available. MMR and promotion sections normally
+General, Inbound access and Survey push are always available. MMR and promotion sections normally
 hide when their feature is locked and the direction is off in both the saved settings
 and the draft. A direction that was saved on stays visible even after you switch it
 off in the draft or lose its feature unlock. Promotion push also stays visible for
@@ -50,7 +52,8 @@ can run:
 - **On** / **Off**: the connection or direction's switch. **On · manual** means MMR
   pull is on without a schedule.
 - **Locked**: the direction's feature is unavailable; showing the section does not
-  unlock its controls.
+  unlock its controls. Survey push shows Locked until the saved connection reports that
+  survey export is available.
 - **No key** / **No grants**: inbound is on but lacks a live key or selected operations.
 - **Stream owner**: this connection owns the promotion stream but promotion push is off.
 - **Error** / **Archived**: the saved connection has a last error or is archived.
@@ -139,8 +142,9 @@ DraftForge grants.
 | Auth | `none`, `bearer` (`Authorization: Bearer …`), `api_key_header` (`X-API-Key: …`) or `api_key_field` (the credential fills one query key or one top-level body key whose value is `{{credential}}`) |
 | Credential | Required by every auth mode except `none` before an outbound direction can be turned on |
 
-MMR push and MMR pull use the same base URL and credential. A second service, or a
-second credential, needs a second connection.
+Outbound directions on a connection share its base URL and credential. A second
+service, or a second credential, needs a second connection. Survey push does not
+support `api_key_field` auth; credentials cannot be inserted into its immutable envelope.
 
 DraftForge never follows a redirect, never uses an HTTP proxy, and gives each request
 a 15-second budget for DNS, connect, TLS and the response. The budget is checked
@@ -167,8 +171,9 @@ Switching to a credentialed mode clears the authorizer; switching to `none` scru
 credential and makes the acting admin the authorizer. Nobody can name another user.
 
 DraftForge re-checks that this admin is still an active org admin, and that the
-feature is still unlocked, when work is queued, before each network request and before
-results are written. If they lose the role, are deleted or are merged into another
+required feature is still unlocked, before each network request and before results
+are written. Survey push has no separate feature unlock, but requires its own direction
+authorization and receiver capability; its durable intent may be queued while held. If they lose the role, are deleted or are merged into another
 account, DraftForge clears the credential (or the authorizer), turns the outbound
 directions off and records it in the org log. Nothing is transferred: an admin must
 enter the credential again, or turn the direction on again, to take over.
@@ -410,6 +415,65 @@ Sends recorded before an event's binding took effect are held as `backlog_held`.
 paused receipts back to pending with the same delivery ID and payload.
 `reconciliation_required` receipts need an operator. See
 [promotion contact sync](promotion-contact-sync.md).
+
+## Survey response push
+
+!!! warning "Unavailable — not end-to-end writeback"
+
+    The external survey receiver and database writer/storage integration are not
+    implemented or approved. `survey_export_available` stays false and enabling
+    `survey_push_enabled` is refused with `survey_writeback_unavailable`. Neither an
+    MMR/promotion toggle, a health check nor a mocked successful send removes this gate.
+
+The connection dialog's **Survey push** section contains **Survey response push**, a
+**Survey receiver path** (default
+`/api/v1/organizations/{org_id}/survey-responses`) and an optional **Remote organization
+ID**; blank uses the local organization ID. This is an independent direction, off by
+default, using the General section's outbound credential and authority. It adds no inbound
+DraftForge key operation and does not reuse promotion write authorization.
+
+An org admin explicitly binds a same-org connection in a survey template. Event survey
+instances snapshot that connection and its validated destination. Template edits,
+unbinding or subsequent connection edits do not retarget existing instances/responses.
+Respondents see the external-delivery disclosure when their instance is bound, including
+when delivery is unavailable. Unbound instances remain local-only.
+
+A final response is saved locally with immutable export intent before any network I/O.
+The envelope contains random response/delivery IDs, organization and historical event/
+survey context, the exact question revision and answers. It excludes respondent IDs,
+recipient group, invitation/DM links and precise submission time. This hides configured
+respondent identity, not identifying text or small-cohort inference. See the
+[full survey privacy and export contract](post-event-surveys.md).
+
+### Survey recovery
+
+Event survey **Delivery status** exposes opaque delivery IDs, state and safe reason
+codes; it is not the connection's **Delivery recovery** section. Org staff may read delivery status through the
+survey API; the recovery UI and **Retry after connection repair** mutation require an
+org admin. No recipient names, individual completion lists, raw remote bodies or
+precise attempt timestamps are exposed.
+
+Retry preserves the payload/hash and idempotency IDs. It checks the expected current
+configuration version and can adopt repaired credentials/enablement only for the same
+connection/org, canonical origin, normalized receiver path and remote-org binding.
+Changed destinations are refused. Saving credentials, re-enabling a direction or later
+qualifying receiver capability never resumes held exports implicitly. A stale version
+requires refresh. The current unavailable capability keeps retry disabled.
+
+Survey closure, cancellation and disabling future invitations retain accepted answers
+and queued exports. Disabling/archiving the connection, disabling survey push or losing
+the authorizing admin's authority still holds network sends. Work already on the wire
+cannot be recalled. Survey sends share the two-request-per-org outbound budget and
+safe transport; their envelope limit is 8 MiB, without widening other callers' limits.
+
+Before enabling real delivery, operators need an implemented strict receiver with
+separate org-scoped survey-write authorization, an approved database-owned schema or
+write-function contract with explicit event mapping and durable hash/idempotency
+constraints, an implemented writer, separately approved least-privilege grants, and
+real storage tests for concurrent duplicates/conflicts and lost acknowledgements.
+Do not reuse reader credentials, widen reader grants or activate a promotion writer.
+The exact [missing prerequisites](post-event-surveys.md#missing-prerequisites-keep-push-off)
+remain release gates for external delivery, not native response collection.
 
 ## Rate limits for admins
 
