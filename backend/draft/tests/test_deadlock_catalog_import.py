@@ -638,7 +638,7 @@ class CommittedEvidenceTests(SimpleTestCase):
     def test_catalog_has_no_image_fields_and_text_terms(self) -> None:
         catalog = _committed_catalog()
         self.assertIn("No Deadlock hero images", catalog["asset_terms"])
-        self.assertIn("pending maintainer review", catalog["data_terms"])
+        self.assertIn("Steam Subscriber Agreement", catalog["data_terms"])
         for hero in catalog["heroes"]:
             self.assertEqual(set(hero), {"id", "slug", "name"})
 

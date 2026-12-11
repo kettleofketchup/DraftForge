@@ -72,7 +72,6 @@ COVERAGE_BLOCKERS = {
     "deadlock_eligibility_not_organizer_approved",
     "deadlock_source_unversioned",
     "deadlock_hero_art_unavailable",
-    "deadlock_names_ids_pending_review",
 }
 
 

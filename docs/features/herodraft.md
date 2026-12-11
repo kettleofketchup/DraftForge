@@ -756,9 +756,8 @@ All components have `data-testid` attributes for Playwright testing:
     Seasons 1 and 2; `deadlock-18` is the order DCS Season 3 used in its playoffs.
     Each preset is labelled with the events and editions that used it. They are
     not Valve-official, and no tournament organizer has endorsed them. Heroes are
-    shown as text; no Deadlock art ships. Whether shipping Deadlock hero names and
-    numeric IDs is acceptable is **pending maintainer review**
-    (see [release gates](#release-gates-and-coverage-notices)). The register covers
+    shown as text; no Deadlock art ships (see
+    [release gates](#release-gates-and-coverage-notices)). The register covers
     only events that publish a quotable order; it is not a complete collection of
     top tournaments.
 
@@ -867,8 +866,7 @@ The Deadlock response, with the catalog's hero list and long text shortened:
     {"game_type": 2, "code": "deadlock_top_event_coverage_incomplete", "kind": "coverage", "detail": "Night Shift, 1win, Death Slam, R1 and Guildlock publish no quotable draft sequence; only College Deadlock S3 and APL S1/S2 are covered."},
     {"game_type": 2, "code": "deadlock_eligibility_not_organizer_approved", "kind": "coverage", "detail": "…"},
     {"game_type": 2, "code": "deadlock_source_unversioned", "kind": "coverage", "detail": "…"},
-    {"game_type": 2, "code": "deadlock_hero_art_unavailable", "kind": "coverage", "detail": "No hero images are shipped; the roster is text-only."},
-    {"game_type": 2, "code": "deadlock_names_ids_pending_review", "kind": "coverage", "detail": "…"}
+    {"game_type": 2, "code": "deadlock_hero_art_unavailable", "kind": "coverage", "detail": "No hero images are shipped; the roster is text-only."}
   ],
   "catalogs": [
     {
@@ -881,7 +879,7 @@ The Deadlock response, with the catalog's hero list and long text shortened:
       "retrieved_at": "2026-12-10",
       "source_digest": "08f2549529135386935ab358b572c5abc0eca578e8d64e39bd8b6ec5317d6108",
       "eligibility_policy": "Released heroes (EHeroDevState_Release) at build 6899, excluding heroes flagged m_bInDevelopment (ids 86 and 88). …",
-      "data_terms": "… Use of names and numeric IDs is pending maintainer review.",
+      "data_terms": "… DraftForge ships only the identifiers and names needed to label draft choices, and no art, audio or game files. No permission from Valve is asserted.",
       "asset_terms": "No Deadlock hero images are hosted, vendored or linked. Presentation is text-only.",
       "catalog_verified": true,
       "eligibility_verified": true,
@@ -1268,7 +1266,7 @@ flag with this meaning:
 |-----------------------|------|---------------|
 | `deadlock_catalog_unverified` | `catalog_verified` | An operator ran the importer's `--check` against the three files fetched at the pinned commit (blob IDs and SHA-256 recorded); command, date and result are in the manifest `verification` record. A test ties the manifest digests to the loaded catalog. CI does not re-derive the catalog. |
 | `deadlock_eligibility_unverified` | `eligibility_verified` | The pool comes from a stated, cited policy (`eligibility_policy`) and is visible per preset. It is not organizer approval of an ID list. |
-| `deadlock_asset_terms_unverified` | `terms_verified` | The terms covering what ships (numeric IDs and display names, no art) were read and cited with URL, section and retrieval date in `data_terms`, and no art ships. Approval of the names and IDs use is **pending maintainer review**, not granted. |
+| `deadlock_asset_terms_unverified` | `terms_verified` | The terms covering what ships (numeric IDs and display names, no art) were read and cited with URL, section and retrieval date in `data_terms`, and no art ships. |
 
 The remaining limitations are open `coverage` notices. The picker and options
 endpoint show them; they never hide presets.
@@ -1279,11 +1277,10 @@ endpoint show them; they never hide presets.
 | `deadlock_eligibility_not_organizer_approved` | The pool is derived from released game data; no organizer publishes an ID list |
 | `deadlock_source_unversioned` | The DCS rules page is unversioned; the order is pinned by an extract digest and an archive capture |
 | `deadlock_hero_art_unavailable` | No hero images ship; the roster is text-only |
-| `deadlock_names_ids_pending_review` | Use of Deadlock hero names and numeric IDs under the cited terms is pending maintainer review |
 
-**Names and IDs review.** The cited terms are Steam Subscriber Agreement
+**Names and IDs terms.** The cited terms are Steam Subscriber Agreement
 §2.D, §2.F and §2.G (revision dated September 10, 2026) and the Valve video policy,
-both retrieved 2026-12-10. If the review rejects shipping names and IDs, revert the
+both retrieved 2026-12-10. To withdraw Deadlock names and IDs, revert the
 commit that enables the presets ("enable College Deadlock S3 draft order
 presets"): it restores the candidates, the `imports/` catalog location and the
 release gates, and regenerates the archive. Re-adding a release blocker alone is

@@ -22,11 +22,5 @@
     "code": "deadlock_hero_art_unavailable",
     "detail": "No hero images are shipped; the roster is text-only.",
     "kind": "coverage"
-  },
-  {
-    "game_type": 2,
-    "code": "deadlock_names_ids_pending_review",
-    "detail": "Hero names and numeric IDs ship under the cited Steam Subscriber Agreement and video policy terms; use of names and numeric IDs is pending maintainer review.",
-    "kind": "coverage"
   }
 ]

@@ -170,7 +170,7 @@
     "Localization spot-check: hero_deadpack:n is Deadman Danny (id 78), hero_ratking:n is Rat King (id 84) and hero_nurse:n is Nurse Harrow (id 87).",
     "Parser assumptions confirmed against the pinned files: _not_pickable is the int 2 on the hero_base template block, localization tokens use the hero_<x>:n form, and generic_data_type is a top-level string.",
     "In-development heroes 86 (hero_artist) and 88 (hero_baba) are excluded; no primary source showing them in DCS or APL competitive play was found.",
-    "Terms: Steam Subscriber Agreement https://store.steampowered.com/subscriber_agreement/ sections 2.D, 2.F and 2.G (revision dated September 10, 2026) and Valve video policy https://store.steampowered.com/video_policy, both retrieved 2026-12-10. Use of names and numeric IDs is pending maintainer review."
+    "Terms: Steam Subscriber Agreement https://store.steampowered.com/subscriber_agreement/ sections 2.D, 2.F and 2.G (revision dated September 10, 2026) and Valve video policy https://store.steampowered.com/video_policy, both retrieved 2026-12-10."
   ],
   "verification": {
     "command": "just py::import-deadlock-catalog --vdata heroes.vdata --names citadel_gc_hero_names_english.txt --steam-inf steam.inf --commit 741383d8ab9953c63d42ebff59b51ea180805e1f --retrieved-at 2026-12-10 --check",
