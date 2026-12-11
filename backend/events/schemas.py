@@ -413,7 +413,7 @@ class SignupActionResponse(BaseModel):
     # modal on a refused signup
     game_type: int | None = None
     prefill: dict | None = None
-    modal_config: "ModalConfig | None" = None  # discriminated (was 8 flat flags)
+    modal_config: "ModalConfig | None" = None  # discriminated
 
     # rank_medal_select / battle_cup_submit: needs_screenshot payload
     screenshot_type: str | None = None  # stays FLAT (views bracket-index it)
