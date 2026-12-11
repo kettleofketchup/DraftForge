@@ -82,7 +82,8 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
     async def test_not_found_dms_reentry_view(self) -> None:
         member = _member()
         with _ledger() as claim:
-            await dm_reaction_friend_id_result(member, NOT_FOUND)
+            handled = await dm_reaction_friend_id_result(member, NOT_FOUND)
+        self.assertTrue(handled)
         send = member.create_dm.return_value.send
         send.assert_awaited_once()
         kwargs = send.await_args.kwargs
@@ -117,7 +118,8 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
         member = _member()
         member.create_dm.return_value.send = AsyncMock(side_effect=_forbidden())
         with _ledger(), patch(LOG) as log:
-            await dm_reaction_friend_id_result(member, NOT_FOUND)
+            handled = await dm_reaction_friend_id_result(member, NOT_FOUND)
+        self.assertTrue(handled)
         log.warning.assert_called_once()
         self.assertEqual(log.warning.call_args.args[0], "reaction_friend_id_dm_failed")
         self.assertEqual(log.warning.call_args.kwargs["dm_outcome"], "forbidden")
