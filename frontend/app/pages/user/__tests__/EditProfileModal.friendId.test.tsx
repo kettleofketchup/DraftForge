@@ -143,6 +143,7 @@ describe('BaseTab Friend ID editor', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.patchBaseProfile).toHaveBeenCalledWith({ nickname: 'New' });
     expect(api.UpdateProfile).not.toHaveBeenCalled();
+    expect(useUserStore.getState().currentUser.nickname).toBe('New');
   });
 
   it('prefills the stored ID and closes without a request when nothing changed', async () => {

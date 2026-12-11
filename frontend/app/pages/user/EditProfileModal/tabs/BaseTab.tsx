@@ -77,25 +77,33 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     toast.error('Failed to update profile');
   };
 
+  const applyUpdatedUser = (updated: Partial<UserType>) => {
+    const existing = useUserCacheStore.getState().getById(profile.pk);
+    if (existing) {
+      useUserCacheStore.getState().upsert({ ...existing, ...updated });
+    }
+    const currentProfile = useUserProfileStore.getState().entities[profile.pk];
+    if (currentProfile) {
+      const { nickname, avatar } = updated;
+      useUserProfileStore.getState().upsert({
+        ...currentProfile,
+        base: {
+          ...currentProfile.base,
+          ...(nickname !== undefined && { nickname }),
+          ...(avatar !== undefined && { avatar }),
+        },
+        _fetchedAt: Date.now(),
+      });
+    }
+    if (useUserStore.getState().currentUser?.pk === profile.pk) {
+      useUserStore.getState().patchCurrentUser(updated);
+    }
+  };
+
   const friendIdMutation = useMutation({
     mutationFn: (patch: FriendIdPatch) => UpdateProfile(patch),
     onSuccess: (updated: UserType) => {
-      const existing = useUserCacheStore.getState().getById(profile.pk);
-      if (existing) {
-        useUserCacheStore.getState().upsert({ ...existing, ...updated });
-      }
-      const currentProfile =
-        useUserProfileStore.getState().entities[profile.pk];
-      if (currentProfile && updated.nickname !== undefined) {
-        useUserProfileStore.getState().upsert({
-          ...currentProfile,
-          base: { ...currentProfile.base, nickname: updated.nickname },
-          _fetchedAt: Date.now(),
-        });
-      }
-      if (useUserStore.getState().currentUser?.pk === profile.pk) {
-        useUserStore.getState().patchCurrentUser(updated);
-      }
+      applyUpdatedUser(updated);
       log.debug('friend_id_update_success', {
         userPk: profile.pk,
         notFound: updated.steam_account_not_found ?? null,
@@ -116,37 +124,7 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
   const mutation = useMutation({
     mutationFn: (patch: BasePatchPayload) => patchBaseProfile(patch),
     onSuccess: (updated) => {
-      // userCacheStore: spread existing entry through the adapter's
-      // upsert(), which preserves orgData/leagueData and runs its own
-      // change-detection. Skip if the user isn't cached yet — the query
-      // invalidation below covers that case.
-      const existing = useUserCacheStore.getState().getById(profile.pk);
-      if (existing) {
-        useUserCacheStore.getState().upsert({ ...existing, ...updated });
-      }
-
-      // userProfileStore: same idea via its upsert() — built-in
-      // hasChanged() short-circuits no-op writes.
-      const currentProfile =
-        useUserProfileStore.getState().entities[profile.pk];
-      if (currentProfile) {
-        useUserProfileStore.getState().upsert({
-          ...currentProfile,
-          base: { ...currentProfile.base, ...updated },
-          _fetchedAt: Date.now(),
-        });
-      }
-
-      // Navbar/header read nickname off currentUser, so patch it if the
-      // edited row is the logged-in user.
-      if (useUserStore.getState().currentUser?.pk === profile.pk) {
-        useUserStore.getState().patchCurrentUser(updated);
-      }
-
-      // The profile-page header (UserProfilePage) reads the ['user', pk] query
-      // (fetchUser), a DIFFERENT key — invalidate it too or the header keeps the
-      // stale nickname until a manual refresh. The profile-edit acceptance
-      // spec asserts the header updates without reload.
+      applyUpdatedUser(updated);
       log.debug('base_patch_success', { userPk: profile.pk, updated });
       finishSave();
     },
