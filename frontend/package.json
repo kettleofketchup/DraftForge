@@ -20,8 +20,8 @@
     "test:playwright:install": "playwright install chromium",
     "test:herodraft": "playwright test tests/playwright/e2e/herodraft",
     "test:herodraft:debug": "playwright test tests/playwright/e2e/herodraft --debug",
-    "i18n:extract": "i18next --config i18next-parser.config.ts",
-    "i18n:check": "i18next --config i18next-parser.config.ts --fail-on-update",
+    "i18n:extract": "i18next-cli extract",
+    "i18n:check": "i18next-cli extract --ci --dry-run",
     "i18n:guard": "scripts/check-navbar-prop-strings.sh",
     "lint": "eslint app --max-warnings 0",
     "format": "prettier --write .",
@@ -121,7 +121,7 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
-    "i18next-parser": "^9.0.2",
+    "i18next-cli": "^1.97.0",
     "jsdom": "^29.1.1",
     "json-schema-to-zod": "2.8.1",
     "prettier": "^3.6.2",
@@ -135,6 +135,9 @@
     "vitest": "^4.0.18"
   },
   "overrides": {
+    "i18next-cli": {
+      "minimatch": "^11.0.10"
+    },
     "@discord/embedded-app-sdk": {
       "zod": "$zod"
     }
