@@ -10,6 +10,8 @@ from django.db import models
 from django.db.models.deletion import Collector
 from django.utils import timezone
 
+from org.models_promotion_policy import CreditMode
+
 
 def cancel_member_deliveries(
     collector: Collector,
@@ -365,7 +367,18 @@ class OrgApiPromotionBinding(models.Model):
         OrgApiConnection, on_delete=models.CASCADE, related_name="promotion_binding"
     )
     guild_id = models.CharField(max_length=20)
+    credit_mode = models.CharField(
+        max_length=16, choices=CreditMode.choices, default=CreditMode.EVENT
+    )
     created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(credit_mode__in=CreditMode.values),
+                name="promotion_binding_valid_mode",
+            ),
+        ]
 
 
 class OrgApiPromotionEventBinding(models.Model):
