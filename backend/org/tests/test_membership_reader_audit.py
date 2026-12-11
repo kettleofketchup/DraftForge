@@ -45,6 +45,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/integration/lifecycle.py": "H",  # Account merge preserves receipt associations.
     "org/integration/outbox.py": "H",  # Immutable historical contact payload; dispatch checks activity.
     "org/integration/points.py": "H",  # Attribution for past contacts.
+    "org/integration/policy_reconciliation.py": "H",  # Predicts points.py credit, which counts every membership.
     "org/leadership/adapter.py": "A",  # Viewer membership and leaderboard rows.
     "org/leadership/lifecycle.py": "H",  # Historical captain snapshots.
     "org/leadership/maintenance.py": "H",  # Retained review/leadership ownership detection.
