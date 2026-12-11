@@ -49,7 +49,9 @@ just dev::release            # Deploy: pull the :VERSION images (fail early), st
 
 Builds use `docker buildx` with a registry cache. Every image is tagged `:latest` and
 `:<content-hash>` (`scripts/hash-docker-image.sh`); `--release` adds `:<version>` from
-`pyproject.toml`. Without `--push` the image is loaded locally.
+`pyproject.toml`. Without `--push` the image is loaded locally. Test and dev stacks run
+the `:<content-hash>` tag of their own checkout, not `:latest`
+(see [Test stack slots: Images](test-stack-slots.md#images)).
 
 ### Build
 ```bash
@@ -73,6 +75,8 @@ just docker::release::push
 ### Pull
 ```bash
 just docker::all-pull         # By content hash, else :latest; fails if any image is missing (DF_PW_CONTAINER=1 adds playwright-runner)
+just docker::test-pull        # The test/dev stack images (backend-dev, frontend-dev, nginx) by content hash
+just docker::stack-tags       # The DF_*_TAG values this checkout's stacks run (hash when local, else latest)
 just docker::release::pull    # Production images only; a missing image only warns
 ```
 

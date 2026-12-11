@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('org', '0046_orglog_discord_channel_actions'),
+        ('org', '0048_promotion_reconciliation_action'),
     ]
 
     operations = [
