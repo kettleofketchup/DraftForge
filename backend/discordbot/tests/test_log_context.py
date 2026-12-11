@@ -113,14 +113,14 @@ class TagsAndIdsTests(TestCase):
 
 def _mock_interaction(
     *,
-    interaction_id=12345,
-    user_id=67890,
-    username="testuser",
-    channel_id=111,
-    guild_id=222,
-    interaction_type="component",
-    custom_id="event_signup:42",
-):
+    interaction_id: int = 12345,
+    user_id: int = 67890,
+    username: str = "testuser",
+    channel_id: int = 111,
+    guild_id: int | None = 222,
+    interaction_type: str = "component",
+    custom_id: str = "event_signup:42",
+) -> MagicMock:
     """Build a discord.Interaction-like mock."""
     interaction = MagicMock()
     interaction.id = interaction_id

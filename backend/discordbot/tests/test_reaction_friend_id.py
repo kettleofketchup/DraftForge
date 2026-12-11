@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 from django.test import SimpleTestCase
 
+from discordbot import bot as bot_module
 from discordbot import gateway_dm
 from discordbot.components.base import FriendIdReentryButton, FriendIdReentryView
 from discordbot.dm_ledger import ClaimResult
@@ -196,8 +197,6 @@ class ReactionHandlerWiringTests(IsolatedAsyncioTestCase):
     async def _react(
         self, result: ReactionResponse, *, handled: bool
     ) -> tuple[AsyncMock, MagicMock]:
-        from discordbot import bot as bot_module
-
         client = MagicMock()
         client.user.id = 1
         client._send_reaction_feedback = AsyncMock()
