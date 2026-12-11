@@ -30,7 +30,11 @@ reinstates nor retracts it. Nothing here creates an account, a membership
 or a ``PromoSend``.
 
 The event comes only from DraftForge's own binding (occasion -> event of
-this org); date-linked contacts and unbound occasions have none.
+this org); date-linked contacts, unbound occasions and unlinked contacts
+have none. Settlement follows the org's persisted credit policy, never the
+wire. Either mode accepts an entry with neither an occasion nor a date; in
+``event`` mode it is stored with no event and earns nothing, like a
+date-linked contact.
 """
 
 from __future__ import annotations
@@ -48,8 +52,10 @@ from app.models import CustomUser
 from config.promotion_sync import OrgPromotionBinding
 from events.models import Event
 from org.api_connections.promotion_config import resolve_promotion_config
+from org.api_connections.promotion_stream import PromotionStreamError
 from org.integration import observations, points
 from org.integration.bindings import get_org_binding
+from org.integration.credit_policy import ensure_credit_policy
 from org.integration.errors import IntegrationError, invalid
 from org.integration.event_lock import with_event_mutations
 from org.integration.parsers import (
@@ -69,6 +75,7 @@ from org.integration.ticks import (
     suppressing_receipts,
 )
 from org.models import Organization, OrgUser
+from org.models_promotion_policy import CreditMode
 from org.models_promotion_sync import (
     AssociationReason,
     AssociationState,
@@ -186,8 +193,8 @@ def _parse_import_entry(value: Any, path: str, now: datetime) -> ImportEntry:
         if raw["event_date"] is None
         else parse_timestamp(raw["event_date"], f"{path}.event_date", bounded=False)
     )
-    if (occasion_id is None) == (event_date is None):
-        raise invalid(path, "must set exactly one of occasion_id and event_date")
+    if occasion_id is not None and event_date is not None:
+        raise invalid(path, "must set at most one of occasion_id and event_date")
     forced = raw["forced"]
     if not isinstance(forced, bool):
         raise invalid(f"{path}.forced", "must be a boolean")
@@ -238,7 +245,7 @@ def parse_import_batch(payload: Any, *, now: datetime | None = None) -> ImportBa
 
     Checks the exact key sets, the per-entry rules (canonical ids, a
     ``recorded_at`` at most five minutes ahead of ``now``, a real
-    ``contact_date_ny``, known enums, exactly one of ``occasion_id`` and
+    ``contact_date_ny``, known enums, at most one of ``occasion_id`` and
     ``event_date``, ``forced`` only with an occasion) and the range rules:
     a null range carries nothing, and every entry and skipped id lies in
     ``after < id <= through``, unique across both lists. Binding checks on
@@ -385,6 +392,7 @@ def _create(
     user: CustomUser | None,
     org_user: OrgUser | None,
     connection_id: int | None,
+    credit_mode: str,
 ) -> ExternalPromotionReceipt:
     now = timezone.now()
     return ExternalPromotionReceipt.objects.create(
@@ -392,6 +400,7 @@ def _create(
         organization=org,
         source=ReceiptSource.CONTACT_LOG,
         source_contact_id=entry.source_contact_id,
+        credit_mode=credit_mode,
         first_imported_at=now,
         source_observed_at=batch.scan_started_at,
         recorded_at=entry.recorded_at,
@@ -487,6 +496,7 @@ def _replay(
             "unchanged", points.PointOutcome(receipt.point_status), False, False
         )
     _observe(receipt, batch.scan_started_at)
+    previous = points.snapshot(receipt)
     association_updated = False
     quarantined = False
     if receipt.discord_id == entry.target_discord_id:
@@ -506,7 +516,7 @@ def _replay(
         receipt.save(update_fields=["retracted_at", "point_status"])
     changed = _differs(receipt, entry, event)
     if changed:
-        outcome = points.supersede(receipt, entry, event)
+        outcome = points.supersede(receipt, entry, event, previous=previous)
     else:
         # The promoter may have become matchable since the last import.
         outcome = points.settle(receipt)
@@ -529,6 +539,7 @@ def _apply_batch(
     retained: dict[int, ExternalPromotionReceipt],
     candidates: list[ExternalPromotionReceipt],
     connection_id: int | None = None,
+    credit_mode: str = CreditMode.EVENT,
 ) -> dict[str, Any]:
     """Write the validated batch. Runs inside the org and event locks."""
     results: list[dict[str, Any]] = []
@@ -547,7 +558,9 @@ def _apply_batch(
                 else PointStatus.NOT_APPLICABLE
             )
         elif receipt is None:
-            receipt = _create(org, batch, entry, event, user, org_user, connection_id)
+            receipt = _create(
+                org, batch, entry, event, user, org_user, connection_id, credit_mode
+            )
             status = "applied"
             outcome = points.settle(receipt)
         else:
@@ -611,6 +624,25 @@ def _apply_batch(
     }
 
 
+def _settlement_mode(org: Organization, desired: str) -> str:
+    """The persisted policy, checked against the binding.
+
+    Runs under the org lock, before any write.
+    """
+    try:
+        mode = ensure_credit_policy(org, desired).credit_mode
+    except PromotionStreamError:
+        log.warning(
+            "integration_contacts_credit_mode_mismatch",
+            system="org",
+            subsystem="integration",
+            org_id=org.pk,
+            desired_mode=desired,
+        )
+        raise IntegrationError("credit_mode_mismatch", 409) from None
+    return mode
+
+
 def import_contact_receipts(
     org: Organization, payload: Any, *, connection_id: int | None = None
 ) -> dict[str, Any]:
@@ -620,7 +652,8 @@ def import_contact_receipts(
 
     Raises ``IntegrationError``: 400 for an invalid batch, 403
     ``binding_missing`` / ``binding_mismatch`` for the binding and its guild,
-    and 409 ``import_conflict_retry`` when a concurrent import stored one of
+    409 ``credit_mode_mismatch`` while the binding's credit mode disagrees
+    with the persisted policy, and 409 ``import_conflict_retry`` when a concurrent import stored one of
     the source ids first or moved a receipt to an event outside this
     batch's locks (retry once). Nothing is written when it raises.
     """
@@ -645,10 +678,18 @@ def import_contact_receipts(
         )
 
     def locked() -> dict[str, Any]:
+        current = get_org_binding(org.pk)
+        if batch.guild_id != str(current.guild_id):
+            raise IntegrationError("binding_mismatch", 403)
+        if _bound_events(org, current) != events:
+            raise _LockSetChanged
+        mode = _settlement_mode(org, current.credit_mode)
         retained, candidates = _read(org, batch)
         if not _lock_set(batch, events, [*retained.values(), *candidates]) <= lock_ids:
             raise _LockSetChanged
-        return _apply_batch(org, batch, events, retained, candidates, connection_id)
+        return _apply_batch(
+            org, batch, events, retained, candidates, connection_id, mode
+        )
 
     try:
         result = with_event_mutations(sorted(lock_ids), locked, lock_first=lock_org)

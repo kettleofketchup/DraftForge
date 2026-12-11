@@ -82,6 +82,12 @@ from .test_org_api_connections import (
 )
 from .test_org_features import login_org_features, org_features_data, reset_org_features
 from .test_org_navigation import org_navigation_data, reset_org_navigation
+from .test_org_promotion_credit import (
+    age_org_promotion_credit,
+    login_org_promotion_credit,
+    reset_org_promotion_credit,
+    state_org_promotion_credit,
+)
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -512,5 +518,25 @@ urlpatterns = [
         "bracket/force-mismatched-winning-team/",
         force_mismatched_winning_team,
         name="test-bracket-force-mismatched-winning-team",
+    ),
+    path(
+        "login-org-promotion-credit/<str:role>/",
+        login_org_promotion_credit,
+        name="login-org-promotion-credit",
+    ),
+    path(
+        "org-promotion-credit/reset/",
+        reset_org_promotion_credit,
+        name="org-promotion-credit-reset",
+    ),
+    path(
+        "org-promotion-credit/state/",
+        state_org_promotion_credit,
+        name="org-promotion-credit-state",
+    ),
+    path(
+        "org-promotion-credit/age/",
+        age_org_promotion_credit,
+        name="org-promotion-credit-age",
     ),
 ]
