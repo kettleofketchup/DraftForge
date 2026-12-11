@@ -7,6 +7,7 @@ import {
   DeliveryPageSchema,
   EnqueuedSchema,
   IssueKeyResponseSchema,
+  PromotionBindingRequestSchema,
   PromotionOutboxSchema,
   PromotionStreamSchema,
   ReleasedSchema,
@@ -22,6 +23,7 @@ import {
   type DeliveryState,
   type IssueKeyOptions,
   type IssuedKey,
+  type PromotionCreditMode,
   type PromotionEventBinding,
   type PromotionOutbox,
   type PromotionStream,
@@ -217,10 +219,14 @@ export async function setPromotionBinding(
   orgId: number,
   connectionId: number,
   events: PromotionEventBinding[],
+  creditMode?: PromotionCreditMode,
 ): Promise<PromotionStream> {
+  const body = PromotionBindingRequestSchema.parse(
+    creditMode === undefined ? { events } : { events, credit_mode: creditMode },
+  );
   const response = await api.put(
     `${one(orgId, connectionId)}/promotion-binding/`,
-    { events },
+    body,
   );
   return PromotionStreamSchema.parse(response.data);
 }

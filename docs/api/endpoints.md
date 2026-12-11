@@ -500,6 +500,10 @@ tournament is site-staff only. Responses are never cached.
 - `payload` is frozen. `people` is read when the request is made, so names and avatars
   are current; a deleted account is `{"pk": N, "available": false}`.
 - `league_user_ids` are LeagueUser ids and are not in `people`.
+- `rating_context.organization_id` is the organization whose MMR was recorded: the
+  league's organization, else the organization of the event that created the tournament.
+  It is `null` when there is neither, and in leagueless states recorded before event
+  organizations were used.
 - There is no endpoint that creates or changes a state.
 
 #### Team fields
