@@ -19,6 +19,13 @@ services:
       - ./frontend/tsconfig.json:/app/tsconfig.json
       - frontend-build:/run/df
 
+  nginx:
+    # Loopback only: a runner service listening on another address (an egress
+    # proxy on 127.0.0.2:443) makes an all-address bind fail with "address in use".
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+
   backend:
     # CI runs the backend as 1000:1000 to match the chmod the workflow applies
     # to the test SQLite file. Locally the default (root) is fine.
