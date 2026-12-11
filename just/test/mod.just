@@ -46,6 +46,7 @@ up: ensure-db
     {{container_access}} dir {{quote(media_dir)}}
     {{musl_binaries}}
     {{limits}} apply
+    {{just}} docker::ensure-stack-images
     {{compose}} up --remove-orphans
 
 # Start this worktree's test stack detached
@@ -54,6 +55,7 @@ upd: ensure-db
     {{container_access}} dir {{quote(media_dir)}}
     {{musl_binaries}}
     {{limits}} apply
+    {{just}} docker::ensure-stack-images
     {{compose}} up -d --remove-orphans
 
 [group('test')]
@@ -80,9 +82,11 @@ stop:
 build:
     {{compose}} build
 
+# Pull this checkout's stack images by content hash, then whatever else compose pulls (redis)
 [group('test')]
 pull:
-    {{compose}} pull
+    {{just}} docker::test-pull
+    {{compose}} pull --ignore-pull-failures
 
 [group('test')]
 top:
@@ -99,6 +103,7 @@ run cmd service="backend":
     #!/usr/bin/env bash
     set -euo pipefail
     {{limits}} apply
+    {{just}} docker::ensure-stack-images
     procs=()
     if [[ "${GITHUB_ACTIONS-}" != true && -z "${CI-}" ]]; then
         procs=(-e "DJANGO_TEST_PROCESSES=${DJANGO_TEST_PROCESSES:-6}")
@@ -130,11 +135,7 @@ setup:
 
     {{limits}} apply
     # Allocate the slot before anything touches containers.
-    allocated=$({{slots}} ensure)
-    read -r _ slot _ <<< "$allocated"
-    if (( slot >= 1 )); then
-        echo "note: test::setup rebuilds the shared dev images every slot uses; other running slots pick them up on their next recreate"
-    fi
+    {{slots}} ensure >/dev/null
 
     step=0
     total=5

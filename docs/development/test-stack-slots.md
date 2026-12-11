@@ -104,6 +104,43 @@ that is removed afterwards. Ctrl-C, SIGTERM and SIGHUP all run that removal. A r
 killed with SIGKILL leaves the project behind (usually just its `redis-run-<hex>`
 container); see [Orphaned `test::run` projects](#orphaned-testrun-projects).
 
+## Images
+
+Each stack runs the images built for its own checkout, not the shared `:latest`.
+`docker-compose.test.yaml` (and the dev stack's `docker-compose.debug*.yaml`) read the
+tag from `DF_BACKEND_DEV_TAG`, `DF_FRONTEND_DEV_TAG` and `DF_NGINX_TAG`, and
+`scripts/stack_images.py` sets them on every compose call made through the slot helper
+(`test::upd`, `test::up`, `test::setup`, `test::run`, `test::compose`, `test::dota-lobby`,
+the Redis flush before Playwright, `dev::*`):
+
+1. a value already in the environment wins (CI pins them, see below);
+2. else this checkout's content hash (`scripts/hash-docker-image.sh backend|frontend|nginx`)
+   when `ghcr.io/kettleofketchup/draftforge/<img>:<hash>` is present locally;
+3. else `latest`, with a warning naming the missing image.
+
+`test::upd`, `test::up`, `test::run` and the dev stack starts first pull any hash image
+that is not local (`docker::ensure-stack-images`, which runs the same
+`docker::pull-image` recipes as `docker::test-pull` with `DF_PULL_KEEP_LATEST=1`: by hash
+only, never touching `:latest`), so a fresh worktree gets its own images when GHCR has
+them. Another checkout pulling or building can therefore no longer
+change what this stack runs: a branch keeps the dependencies its own `poetry.lock` and
+`package-lock.json` declare, and `test::compose` commands never recreate services onto
+a different image.
+
+`just docker::stack-tags` prints the tags this checkout resolves to. To run something
+else, export the variable, for example `DF_BACKEND_DEV_TAG=latest just test::upd`.
+Container-mode Playwright (`DF_PW_CONTAINER=1`) picks `playwright-runner:<hash>` the same
+way unless `DF_PW_IMAGE` is set.
+
+`docker::test-pull`, `docker::all-pull` and local builds still move `:latest`: the prod compose file
+(`just prod::*`) runs `:latest`, and it stays the fallback above. Test and dev stacks only
+read it when their hash image is missing.
+
+In CI, `setup-playwright-stack` writes `just docker::stack-tags` into `$GITHUB_ENV` after
+its pull and rebuild steps, so the raw `docker compose` calls in the workflows and every
+`just test::*` call use the same `:<hash>` images (pulled by hash, or from the PR's
+`draftforge-ci` image via `DF_CI_PR`).
+
 ## Commands
 
 | Command | What it does |
@@ -298,11 +335,11 @@ workflow files are unchanged.
 - **Real Discord OAuth login works on slot 0 only.** Nginx forwards `Host: localhost`
   without the port, so the OAuth `redirect_uri` (and mail links built from the request)
   point at `https://localhost`. On N ≥ 1, log in through the test-login endpoints.
-- **Dev images are shared.** `ghcr.io/kettleofketchup/draftforge/{backend-dev,frontend-dev,nginx}:latest`
-  are the same for every slot. `just test::setup` rebuilds them, so a worktree that
-  changes Python/npm dependencies or Dockerfiles affects other stacks the next time
-  they are recreated. `test::setup` warns about this on N ≥ 1. The test-db image is
-  keyed by content hash, so schema changes do not leak between worktrees.
+- **A stack without its hash image runs `:latest`.** When this checkout's
+  `:<content-hash>` image is neither local nor pullable (a dependency change nobody has
+  built yet), that service falls back to the shared `:latest` and every compose call
+  warns. `just test::setup` (or `just docker::all-build`) builds the hash image; see
+  [Images](#images).
 - **Frontend generated dirs live in per-project volumes.** The frontend container's
   `.react-router/`, `node_modules/.vite` and `node_modules/.vite-temp` are named volumes
   (`<project>_frontend_react_router`, `_frontend_vite`, `_frontend_vite_temp`), not the
