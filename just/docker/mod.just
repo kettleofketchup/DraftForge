@@ -49,7 +49,7 @@ test-pull:
     fi
     {{just}} docker::parallel -- "${recipes[@]}"
 
-# Pull the test/dev stack images whose content-hash tag is not local (docker::test-pull's recipes, only those, by hash only and without moving :latest); a failed pull leaves that service on :latest with a warning
+# Pull the test/dev stack images whose content-hash tag is not local, by hash only and leaving :latest alone; a failed pull warns and leaves that service on :latest
 [private]
 ensure-stack-images:
     #!/usr/bin/env bash
@@ -183,7 +183,7 @@ buildx service image target dockerfile context *flags:
             --label "$2 ($target)" --seconds "$((SECONDS - start))" || true
     fi
 
-# Pull <image>:<content-hash>, else :latest, and also tag it :latest (the prod compose file and stacks without their hash image run :latest; test and dev stacks otherwise run :<content-hash>, see scripts/stack_images.py). DF_PULL_KEEP_LATEST=1 pulls only by hash and never moves :latest. With DF_CI_PR=<n> (test jobs after prepare ran on the home runner) first try that PR's draftforge-ci/<image>:pr-<n>-<hash> and tag it as the draftforge/ hash too
+# Pull <image>:<content-hash>, else :latest, and tag it :latest for prod and for stacks lacking their hash image (scripts/stack_images.py). DF_PULL_KEEP_LATEST=1 pulls only by hash and leaves :latest alone. With DF_CI_PR=<n> (test jobs after prepare ran on the home runner) first try that PR's draftforge-ci/<image>:pr-<n>-<hash> and tag it as the draftforge/ hash too
 [private]
 pull-image service image:
     #!/usr/bin/env bash
