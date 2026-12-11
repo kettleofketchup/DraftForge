@@ -22,6 +22,8 @@ from pathlib import Path
 from types import FrameType
 from typing import Final, Literal, cast
 
+from scripts import stack_images
+
 Stack = Literal["test", "dev", "dev-m1", "prod", "release"]
 
 SLOT_COUNT: Final = 12
@@ -1906,11 +1908,18 @@ def compose_argv(
     return [*argv, *opts, *profiles, *([verb] if verb else []), *scale, *rest]
 
 
-def compose_env(stack: Stack, slot: SlotEnv | None = None) -> dict[str, str]:
+def compose_env(
+    stack: Stack, slot: SlotEnv | None = None, root: Path | None = None
+) -> dict[str, str]:
+    root = (root or MODULE_ROOT).resolve()
     if stack != "test":
-        return {"COMPOSE_PROJECT_NAME": _stack_project(stack, None, MODULE_ROOT)}
+        env = {"COMPOSE_PROJECT_NAME": _stack_project(stack, None, MODULE_ROOT)}
+        if stack in ("dev", "dev-m1"):
+            env.update(stack_images.resolve_tags(root))
+        return env
     slot = _test_slot(slot, MODULE_ROOT.resolve())
     return {
+        **stack_images.resolve_tags(root),
         "COMPOSE_PROJECT_NAME": slot.project,
         "DF_SLOT": str(slot.slot),
         "DF_SUFFIX": slot.suffix,
@@ -2036,7 +2045,9 @@ def prepare(
             check_background_free(None, DEV_PROJECT, host)
     else:
         _check_prod_target(host)
-    return compose_argv(stack, *args, slot=slot, root=root), compose_env(stack, slot)
+    return compose_argv(stack, *args, slot=slot, root=root), compose_env(
+        stack, slot, root
+    )
 
 
 def _running_services(
@@ -2148,6 +2159,7 @@ def _run_ephemeral(args: Sequence[str], root: Path, host: Host) -> int:
         "DF_HTTP_PORT": "",
         "DF_BASE_URL": "https://localhost",
         "DF_TEST_CGROUP_PARENT": limits_cgroup_parent(),
+        **stack_images.resolve_tags(root),
     }
     print(OFFLINE_NOTE, file=sys.stderr)
     try:
@@ -2201,7 +2213,7 @@ def run_one_off(
     _check_ci_runner("run")
     if is_ci():
         slot = ci_slot(root)
-        env = {**os.environ, **compose_env("test", slot)}
+        env = {**os.environ, **compose_env("test", slot, root)}
         code, _ = host.run(
             compose_argv("test", "run", *args, slot=slot, root=root), env, False
         )
@@ -2211,7 +2223,7 @@ def run_one_off(
     except NoSlotFile:
         return _run_ephemeral(args, root, host)
     lease_and_recheck(slot, host)
-    env = {**os.environ, **compose_env("test", slot)}
+    env = {**os.environ, **compose_env("test", slot, root)}
     files = compose_files("test", slot, root)
     if root / COMPOSE_DIR / OFFLINE_FILE in files:
         print(OFFLINE_NOTE, file=sys.stderr)
@@ -2309,7 +2321,7 @@ def _compose_main(root: Path, host: Host, rest: Sequence[str]) -> int:
             return 2
         slot = slot_env_for(0, root, "render-only", None)
         argv = compose_argv("test", *args, slot=slot, root=root)
-        env = compose_env("test", slot)
+        env = compose_env("test", slot, root)
     elif stack == "test" and verb == "run":
         if opts:
             raise SlotError("global compose options before `run` are not supported")
