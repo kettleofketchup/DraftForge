@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, Menu } from 'lucide-react';
+import { ArrowRight, ChevronDown, ClipboardList, Menu } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -346,6 +346,15 @@ export function MobileNav() {
                 subtitle={t('account.logged_out')}
                 iconClassName="text-primary"
                 data-testid="mobile-nav-login"
+              />
+            )}
+            {loggedIn && (
+              <MobileNavLink
+                to="/surveys"
+                icon={<ClipboardList aria-hidden="true" />}
+                title={t('surveys')}
+                onClick={closeNav}
+                data-testid="mobile-nav-surveys"
               />
             )}
             {/* Main Navigation */}

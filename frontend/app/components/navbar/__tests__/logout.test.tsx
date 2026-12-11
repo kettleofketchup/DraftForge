@@ -66,6 +66,9 @@ describe('ProfileButton logout', () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByTestId('navbarSurveysButton').getAttribute('href')).toBe(
+      '/surveys',
+    );
     fireEvent.click(screen.getByTestId('navbarLogoutButton'));
     expect(logout).toHaveBeenCalledTimes(1);
     expect(clearUser).not.toHaveBeenCalled();
