@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from app.models import CustomUser
 from common.game import GameType
+from events.models import Event
 from league.models import League
 from org.models import Organization, OrgUser, OrgUserGameMmr
 from tests.legacy_team_data import legacy_rename
@@ -101,6 +102,57 @@ class TeamStatePayloadTests(TestCase):
                 "total_draft_mmr",
             },
         )
+
+    def _event_tournament(self, league: League | None) -> Team:
+        event_org = Organization.objects.create(name="Event ratings")
+        tournament = Tournament.objects.create(
+            name="Event cup", league=league, date_played=timezone.now()
+        )
+        Event.objects.create(
+            organization=event_org,
+            name="Event night",
+            scheduled_at=timezone.now(),
+            created_by=self.member,
+            tournament=tournament,
+        )
+        rated = OrgUser.objects.create(user=self.captain, organization=event_org)
+        OrgUserGameMmr.objects.create(
+            org_user=rated, game_type=GameType.DOTA2, mmr=3100
+        )
+        team = Team.objects.create(
+            name="Event team", tournament=tournament, captain=self.captain
+        )
+        team.members.add(self.captain, self.member)
+        self.event_org = event_org
+        return team
+
+    def test_leagueless_event_tournament_records_event_organization_mmr(
+        self,
+    ) -> None:
+        team = self._event_tournament(None)
+        payload = capture_team_payloads([team], using="default")[team.pk]
+        self.assertEqual(
+            payload["rating_context"],
+            {
+                "organization_id": self.event_org.pk,
+                "league_id": None,
+                "game_type": int(GameType.DOTA2),
+            },
+        )
+        self.assertEqual(payload["draft_mmr_by_user_id"][str(self.captain.pk)], 3100)
+        self.assertEqual(payload["total_draft_mmr"], 3100)
+
+    def test_league_without_organization_falls_back_to_event_organization(
+        self,
+    ) -> None:
+        orphan = League.objects.create(name="Orphan league", organization=None)
+        team = self._event_tournament(orphan)
+        payload = capture_team_payloads([team], using="default")[team.pk]
+        self.assertEqual(
+            payload["rating_context"]["organization_id"], self.event_org.pk
+        )
+        self.assertEqual(payload["rating_context"]["league_id"], orphan.pk)
+        self.assertEqual(payload["total_draft_mmr"], 3100)
 
     def test_batch_query_count_does_not_grow_per_team(self) -> None:
         teams = [

@@ -24,6 +24,50 @@ import {
   connectionRun,
 } from './connectionFixtures';
 
+import { PromotionStreamSchema } from '../connectionSchemas';
+import { promotionStream } from './connectionFixtures';
+
+describe('promotion credit policy wire contract', () => {
+  it('defaults old streams to event mode without pretending history is known', () => {
+    const { credit_mode, credit_policy_revision, credit_mode_locked, ...old } =
+      promotionStream();
+    expect(PromotionStreamSchema.parse(old)).toMatchObject({
+      credit_mode: 'event',
+      credit_policy_revision: null,
+      credit_mode_locked: true,
+    });
+  });
+
+  it('keeps organization mode and rejects unknown accounting modes', () => {
+    expect(
+      PromotionStreamSchema.parse(
+        promotionStream({
+          credit_mode: 'organization',
+          credit_policy_revision: 3,
+        }),
+      ),
+    ).toMatchObject({ credit_mode: 'organization', credit_policy_revision: 3 });
+    expect(
+      PromotionStreamSchema.safeParse({
+        ...promotionStream(),
+        credit_mode: 'contact',
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([0, -1, 1.5, '1'])(
+    'rejects invalid policy revision %s',
+    (revision) => {
+      expect(
+        PromotionStreamSchema.safeParse({
+          ...promotionStream(),
+          credit_policy_revision: revision,
+        }).success,
+      ).toBe(false);
+    },
+  );
+});
+
 // Written by backend/org/tests/test_api_connections_wire.py from real serializer output.
 const backendWire = JSON.parse(
   readFileSync(
