@@ -2,11 +2,16 @@ import { z } from 'zod';
 import api from '~/components/api/axios';
 import {
   EventSurveysResultSchema,
+  SurveyDeliveriesPageSchema,
   SurveyInstanceResultSchema,
+  SurveyMutationResultSchema,
+  SurveyResultsPageSchema,
+  SurveySummarySchema,
   TemplateResultSchema,
   type EventRevisionBody,
   type EventSelectionBody,
   type FutureInvitationsBody,
+  type ResumeSurveyExportBody,
   type TemplateArchiveBody,
   type TemplatePublishBody,
 } from './api.generated';
@@ -81,5 +86,56 @@ export async function setSurveyInvitations(
 ) {
   return SurveyInstanceResultSchema.parse(
     (await api.patch(`${survey(id)}invitations/`, body, privateRequest)).data,
+  );
+}
+export async function getSurveyResults(
+  id: string,
+  cursor: string | null = null,
+  signal?: AbortSignal,
+) {
+  return SurveyResultsPageSchema.parse(
+    (
+      await api.get(`${survey(id)}results/`, {
+        ...privateRequest,
+        signal,
+        params: cursor ? { cursor } : {},
+      })
+    ).data,
+  );
+}
+export async function getSurveySummary(id: string, signal?: AbortSignal) {
+  return SurveySummarySchema.parse(
+    (await api.get(`${survey(id)}summary/`, { ...privateRequest, signal }))
+      .data,
+  );
+}
+export async function getSurveyDeliveries(
+  id: string,
+  cursor: string | null = null,
+  signal?: AbortSignal,
+) {
+  return SurveyDeliveriesPageSchema.parse(
+    (
+      await api.get(`${survey(id)}deliveries/`, {
+        ...privateRequest,
+        signal,
+        params: cursor ? { cursor } : {},
+      })
+    ).data,
+  );
+}
+export async function resumeSurveyExport(
+  id: string,
+  delivery: string,
+  body: ResumeSurveyExportBody,
+) {
+  return SurveyMutationResultSchema.parse(
+    (
+      await api.post(
+        `${survey(id)}deliveries/${encodeURIComponent(delivery)}/resume/`,
+        body,
+        privateRequest,
+      )
+    ).data,
   );
 }

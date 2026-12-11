@@ -69,6 +69,8 @@ const fieldOwners = {
   overwrite_policy: ['pull'],
   mark_verified: ['pull'],
   promotion_push_enabled: ['promotion'],
+  survey_push_enabled: ['surveys'],
+  survey_push_config: ['surveys'],
   game_type: ['push', 'pull'],
 } satisfies Record<keyof ConnectionForm, policy.ConnectionSectionValue[]>;
 
@@ -120,6 +122,23 @@ describe('connection section policy', () => {
           },
         }),
       ).toEqual({ tone, label });
+    },
+  );
+
+  it.each([
+    [false, false, 'locked', 'Locked'],
+    [true, false, 'off', 'Off'],
+    [true, true, 'on', 'On'],
+  ] as const)(
+    'survey push is always listed; export available=%s enabled=%s',
+    (available, enabled, tone, label) => {
+      const input = {
+        saved: apiConnection({ survey_export_available: available }),
+        draft: { ...connectionFormDefaults(), survey_push_enabled: enabled },
+        access: { ...access, mmrSyncEnabled: false, promotionEnabled: false },
+      };
+      expect(items(input).map((item) => item.value)).toContain('surveys');
+      expect(status('surveys', input)).toEqual({ tone, label });
     },
   );
 

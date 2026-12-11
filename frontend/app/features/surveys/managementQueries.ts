@@ -6,6 +6,7 @@ import type { SurveyAccess } from './access';
 import type {
   EventRevisionBody,
   EventSelectionBody,
+  ResumeSurveyExportBody,
   TemplatePublishBody,
 } from './api.generated';
 import * as api from './managementApi';
@@ -107,6 +108,43 @@ export function useEventSurveys(id: number, a: SurveyAccess, enabled = true) {
     api.getEventSurveys(id, signal),
   );
 }
+export function useSurveyResults(
+  id: string,
+  a: SurveyAccess,
+  enabled = true,
+  cursor: string | null = null,
+) {
+  return useManagementQuery(
+    a,
+    'results',
+    id,
+    enabled,
+    false,
+    (signal) => api.getSurveyResults(id, cursor, signal),
+    cursor,
+  );
+}
+export function useSurveySummary(id: string, a: SurveyAccess, enabled = true) {
+  return useManagementQuery(a, 'summary', id, enabled, false, (signal) =>
+    api.getSurveySummary(id, signal),
+  );
+}
+export function useSurveyDeliveries(
+  id: string,
+  a: SurveyAccess,
+  enabled = true,
+  cursor: string | null = null,
+) {
+  return useManagementQuery(
+    a,
+    'deliveries',
+    id,
+    enabled,
+    true,
+    (signal) => api.getSurveyDeliveries(id, cursor, signal),
+    cursor,
+  );
+}
 function useManagementMutation<T, R>(
   a: SurveyAccess,
   fn: (body: T) => Promise<R>,
@@ -170,5 +208,12 @@ export function useCloseSurvey(id: string, a: SurveyAccess) {
 export function useSetSurveyInvitations(id: string, a: SurveyAccess) {
   return useManagementMutation(a, (enabled: boolean) =>
     api.setSurveyInvitations(id, { enabled }),
+  );
+}
+export function useResumeSurveyExport(id: string, a: SurveyAccess) {
+  return useManagementMutation(
+    a,
+    (b: { delivery: string; body: ResumeSurveyExportBody }) =>
+      api.resumeSurveyExport(id, b.delivery, b.body),
   );
 }

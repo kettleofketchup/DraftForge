@@ -325,7 +325,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('OrgSettingsDialog', () => {
-  it('admin sees the three group headings and all fourteen sections in order', async () => {
+  it('admin sees the three group headings and all fifteen sections in order', async () => {
     renderDialog();
     expect(screen.getByTestId('org-settings-modal')).toBeInTheDocument();
     expect(
@@ -350,6 +350,7 @@ describe('OrgSettingsDialog', () => {
       'org-settings-tab-staff-placement',
       'org-settings-tab-signup-records',
       'org-settings-tab-surveys',
+      'org-settings-tab-api-access',
       'org-settings-tab-discord',
       'org-settings-tab-discord-server-management',
       'org-settings-tab-defaults-event',

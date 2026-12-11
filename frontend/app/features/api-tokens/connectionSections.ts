@@ -9,6 +9,7 @@ export type ConnectionSectionValue =
   | 'push'
   | 'pull'
   | 'promotion'
+  | 'surveys'
   | 'runs'
   | 'recovery';
 
@@ -26,6 +27,7 @@ const sectionOrder: ConnectionSectionValue[] = [
   'push',
   'pull',
   'promotion',
+  'surveys',
   'runs',
   'recovery',
 ];
@@ -47,6 +49,8 @@ const fieldOwners = {
   overwrite_policy: ['pull'],
   mark_verified: ['pull'],
   promotion_push_enabled: ['promotion'],
+  survey_push_enabled: ['surveys'],
+  survey_push_config: ['surveys'],
   game_type: ['push', 'pull'],
 } satisfies Record<keyof ConnectionForm, ConnectionSectionValue[]>;
 
@@ -185,6 +189,17 @@ export function connectionSectionItems({
   ) {
     items.push(section('promotion', 'Promotion push', 'Directions', promotion));
   }
+  items.push(
+    section(
+      'surveys',
+      'Survey push',
+      'Directions',
+      direction(
+        draft.survey_push_enabled,
+        saved?.survey_export_available ?? false,
+      ),
+    ),
+  );
   if (!creating && saved) {
     items.push(section('runs', 'Run history', 'Activity', runs));
     items.push({

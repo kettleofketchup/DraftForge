@@ -26,7 +26,11 @@ import { ApiTokenTable } from './ApiTokenTable';
 import { ApiUsageTable, usageToday } from './ApiUsageTable';
 import { ConnectionDialog } from './ConnectionDialog';
 import { TokenSecret } from './TokenSecret';
-import { useConnectionQueryHygiene, useConnections } from './connectionQueries';
+import {
+  canManageConnections,
+  useConnectionQueryHygiene,
+  useConnections,
+} from './connectionQueries';
 import type { ApiConnection } from './connectionSchemas';
 import {
   useApiLimits,
@@ -227,7 +231,7 @@ export function ApiAccessPanel({
                 type="button"
                 size="sm"
                 data-testid="api-connection-create"
-                disabled={!anyTokenFeature(access)}
+                disabled={!canManageConnections(access)}
                 onClick={(e) => openConnection(null, e.currentTarget)}
               >
                 Add connection
