@@ -85,6 +85,7 @@ describe('useOrgSettingsAccess', () => {
       visibleSectionIds: [
         'staff-placement',
         'signup-records',
+        'surveys',
         'discord-server-management',
       ],
     });
@@ -100,6 +101,7 @@ describe('useOrgSettingsAccess', () => {
           'staff-placement',
           'signup-records',
           'conduct',
+          'surveys',
           'discord-server-management',
         ],
       },
@@ -110,6 +112,7 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
       'discord-server-management',
     ]);
   });
@@ -136,6 +139,7 @@ describe('useOrgSettingsAccess', () => {
       'staff-placement',
       'signup-records',
       'leadership',
+      'surveys',
       'discord-server-management',
     ]);
     expect(
@@ -148,6 +152,7 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
       'discord-server-management',
     ]);
   });
@@ -159,6 +164,7 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
       'api-access',
       'discord-server-management',
     ]);
@@ -167,6 +173,7 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
       'discord-server-management',
     ]);
   });

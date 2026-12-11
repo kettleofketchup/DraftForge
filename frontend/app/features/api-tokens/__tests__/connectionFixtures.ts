@@ -52,6 +52,12 @@ export function apiConnection(
     mmr_push_enabled: false,
     mmr_pull_enabled: false,
     promotion_push_enabled: false,
+    survey_push_enabled: false,
+    survey_export_available: false,
+    survey_push_config: {
+      path: '/api/v1/organizations/{org_id}/survey-responses',
+      remote_organization_id: null,
+    },
     operations: [],
     outbound_base_url: '',
     outbound_auth: 'none',
