@@ -14,6 +14,8 @@ from org.features import FeatureKey, set_org_feature
 from org.models import (
     ContributionEntry,
     Organization,
+    OrgApiConnection,
+    OrgApiPromotionAdoption,
     OrgUser,
     PromoSend,
     PromoTemplate,
@@ -720,3 +722,58 @@ class PromotionUndoTest(PromotionApiBase):
             "promoter", "delete", f"{base(self.org.pk)}sends/{send.pk}/"
         )
         self.assertEqual(response.status_code, 200, response.content)
+
+
+class PromotionBindingPolicyPermissionTests(PromotionApiBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.org.discord_server_id = "770000000000000001"
+        self.org.save()
+        self.connection = OrgApiConnection.objects.create(
+            organization=self.org, name="Synthetic stream"
+        )
+        self.url = (
+            f"/api/organizations/{self.org.pk}/api-connections/"
+            f"{self.connection.pk}/promotion-binding/"
+        )
+
+    def test_only_admin_tier_can_save_credit_mode(self) -> None:
+        for role in ("staff", "promoter", "member", "outsider", "anon"):
+            with self.subTest(role=role):
+                response = self.request(
+                    role,
+                    "put",
+                    self.url,
+                    {"events": [], "credit_mode": "organization"},
+                )
+                self.assertEqual(response.status_code, 403, response.data)
+                self.assertFalse(OrgApiPromotionAdoption.objects.exists())
+        for role in ("owner", "admin", "site_admin"):
+            with self.subTest(role=role):
+                response = self.request(
+                    role,
+                    "put",
+                    self.url,
+                    {"events": [], "credit_mode": "organization"},
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["credit_mode"], "organization")
+
+    def test_locked_promotion_prevents_credit_mode_save(self) -> None:
+        self.lock()
+        response = self.request(
+            "admin",
+            "put",
+            self.url,
+            {"events": [], "credit_mode": "organization"},
+        )
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assertEqual(response.data["code"], "feature_locked")
+        self.assertFalse(OrgApiPromotionAdoption.objects.exists())
+
+    def test_event_list_remains_required_even_in_organization_mode(self) -> None:
+        response = self.request(
+            "admin", "put", self.url, {"credit_mode": "organization"}
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(OrgApiPromotionAdoption.objects.exists())

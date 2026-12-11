@@ -1,0 +1,1 @@
+- Organization connection settings can select event-invitation or organization-contact contribution credit. Organization contacts can be imported without event mappings or outbound promotion push. Imported history locks the choice and directs administrators to operator reconciliation; DM delivery outcomes do not earn points.
