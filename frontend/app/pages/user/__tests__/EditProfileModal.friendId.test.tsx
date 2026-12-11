@@ -248,6 +248,31 @@ describe('BaseTab Friend ID editor', () => {
   });
 });
 
+describe('BaseTab for staff editing another member', () => {
+  it('shows no Friend ID field and never sends one', async () => {
+    useUserStore.setState({
+      currentUser: {
+        pk: 9,
+        username: 'staff',
+        is_staff: true,
+        steam_account_id: 777,
+      } as UserType,
+      currentUserStatus: 'resolved',
+    });
+    api.patchBaseProfile.mockResolvedValue({ nickname: 'Renamed' });
+    const { onClose } = renderTab();
+    expect(screen.queryByTestId('edit-profile-friend-id')).toBeNull();
+    expect(screen.queryByTestId('edit-profile-friend-id-readonly')).toBeNull();
+    fireEvent.change(screen.getByTestId('edit-user-nickname'), {
+      target: { value: 'Renamed' },
+    });
+    save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.UpdateProfile).not.toHaveBeenCalled();
+    expect(api.patchBaseProfile).toHaveBeenCalledWith({ nickname: 'Renamed' });
+  });
+});
+
 describe('EditProfileModal', () => {
   it('opens on the Base tab with the Friend ID field', async () => {
     setUser({ steam_account_id: null });
