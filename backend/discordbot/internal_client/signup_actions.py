@@ -43,15 +43,24 @@ def _validated(resp: Any, default: dict[str, Any]) -> dict[str, Any]:
     return SignupActionResponse.model_validate(payload).model_dump()
 
 
+def _hint(member_role_ids: list[str] | None, guild_id: str | None) -> dict[str, Any]:
+    if member_role_ids is None or guild_id is None:
+        return {}
+    return {"member_role_ids": member_role_ids, "guild_id": guild_id}
+
+
 def signup_button(
     *,
     event_id: int,
     discord_user_id: str,
     discord_username: str | None = None,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {"event_id": event_id, "discord_user_id": discord_user_id}
     if discord_username is not None:
         payload["discord_username"] = discord_username
+    payload.update(_hint(member_role_ids, guild_id))
     return _validated(
         transport.post("/discord/signup-button/", payload),
         default={"action": "error", "message": "Signup service unavailable."},
@@ -64,6 +73,8 @@ def signup_modal_submit(
     discord_user_id: str,
     game_type: int | None,
     values: dict[str, Any] | None,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any]:
     return _validated(
         transport.post(
@@ -73,6 +84,7 @@ def signup_modal_submit(
                 "discord_user_id": discord_user_id,
                 "game_type": game_type,
                 "values": values or {},
+                **_hint(member_role_ids, guild_id),
             },
         ),
         default={"action": "error", "message": "Signup service unavailable."},
@@ -190,10 +202,13 @@ def tentative_button(
     event_id: int,
     discord_user_id: str,
     discord_username: str | None = None,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {"event_id": event_id, "discord_user_id": discord_user_id}
     if discord_username is not None:
         payload["discord_username"] = discord_username
+    payload.update(_hint(member_role_ids, guild_id))
     return _validated(
         transport.post("/discord/tentative-button/", payload),
         default={"action": "error", "message": "Tentative service unavailable."},

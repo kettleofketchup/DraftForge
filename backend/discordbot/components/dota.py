@@ -47,6 +47,7 @@ from discordbot.internal_client.signup_actions import (
     signup_modal_submit,
 )
 from discordbot.log_context import discord_log_context
+from discordbot.member_hint import member_hint
 from discordbot.signup_responses import (
     refusal_reply,
     respond_to_refusal,
@@ -607,6 +608,7 @@ class DotaSignupModal(ui.Modal):
                 discord_user_id=str(interaction.user.id),
                 game_type=GameType.DOTA2,
                 values=values,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result["action"])
 

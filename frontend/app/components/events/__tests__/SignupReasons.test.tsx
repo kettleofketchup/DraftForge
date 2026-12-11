@@ -52,6 +52,36 @@ describe('SignupReasons', () => {
     expect(document.body.textContent).not.toContain('<#');
   });
 
+  it('opens membership fixes: invites and Discord posts outside, org page in app', () => {
+    const invite = 'https://discord.gg/abcDEF';
+    const post =
+      'https://discord.com/channels/876543210987654321/123456789012345678/223456789012345678';
+    show(
+      <SignupReasons
+        reasons={[
+          { ...reason([{ kind: 'join_org', url: invite }]), code: 'a' },
+          {
+            ...reason([
+              { kind: 'join_org', url: 'https://df.example/organizations/4' },
+            ]),
+            code: 'b',
+          },
+          { ...reason([{ kind: 'sign_up_in_discord', url: post }]), code: 'c' },
+          {
+            ...reason([{ kind: 'join_org', url: 'https://evil.example/x' }]),
+            code: 'd',
+          },
+        ]}
+      />,
+    );
+    const hrefs = screen
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual([invite, '/organizations/4', post, '/x']);
+    expect(screen.getAllByText('Join the organization')).toHaveLength(3);
+    expect(screen.getByText('Sign up from Discord')).toBeVisible();
+  });
+
   it('allows a configured Discord channel link', () => {
     const url =
       'https://discord.com/channels/876543210987654321/123456789012345678';

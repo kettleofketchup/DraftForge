@@ -213,6 +213,18 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       description: 'When off, only organizers can add players.',
       keywords: ['self signup'],
     },
+    membership_requirement: {
+      label: 'Who can sign up',
+      description:
+        'Limit self sign-up to members of the organization. Organizers can still add anyone.',
+      keywords: ['members only', 'membership', 'club', 'discord server'],
+    },
+    membership_discord_role_ids: {
+      label: 'Membership roles',
+      description:
+        'Holding any one of these Discord roles counts as membership.',
+      keywords: ['discord role', 'members only'],
+    },
     line_withdraw_forfeits: {
       label: 'Withdrawing gives up your place',
       description:

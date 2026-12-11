@@ -29,6 +29,7 @@ import {
   readyCheckResetValues,
   TimezoneField,
 } from './form';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import type { EditEventFormInput, EventType } from './schemas';
 import {
@@ -38,6 +39,7 @@ import {
   EventState,
   localToUTC,
   READY_CHECK_CONFIG_DEFAULTS,
+  refineMembership,
   refineReadyCheck,
   SIGNUP_OPEN_DEFAULTS,
   utcToLocalInput,
@@ -88,11 +90,13 @@ export function EditEventModal({
   const regenerate = useRegenerateEventLobbyPassword(event?.id);
   const schema = useMemo(
     () =>
-      editEventFormSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(event),
-        }),
-      ),
+      editEventFormSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(event),
+          }),
+        ),
     [event],
   );
 
@@ -318,6 +322,10 @@ export function EditEventModal({
             <div className="space-y-6">
               <ApprovalConfigSection control={form.control} />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={event?.organization ?? 0}
+              />
               <SignupLineConfigSection control={form.control} />
             </div>
           ),

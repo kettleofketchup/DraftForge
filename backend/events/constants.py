@@ -109,6 +109,13 @@ class RepeatFrequency(models.TextChoices):
     MONTHLY = "monthly", "Monthly"
 
 
+class MembershipRequirement(models.TextChoices):
+    NONE = "none", "Anyone"
+    ORG_MEMBER = "org_member", "Organization members"
+    DISCORD_GUILD = "discord_guild", "Members of the organization's Discord server"
+    DISCORD_ROLE = "discord_role", "Holders of a Discord role"
+
+
 class Commitment(models.TextChoices):
     MAIN = "main", "Main"
     MAYBE = "maybe", "Maybe"

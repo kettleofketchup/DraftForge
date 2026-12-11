@@ -9,6 +9,8 @@ from app.models import CustomUser
 from events import discord as events_discord
 from events.constants import Commitment, SignupAction, SignupStatus
 from events.eligibility import clear_eligibility, evaluate_signup, stamp_eligibility
+from events.eligibility.context import MembershipFacts
+from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
@@ -42,6 +44,7 @@ def reinstate_signup(
     actor: SignupActor,
     for_staff_placement: bool = True,
     reason: str = "",
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
     """Bring a removed signup back into the active list.
 
@@ -66,9 +69,13 @@ def reinstate_signup(
         raise ValueError(DROPPED_SIGNUP_MESSAGE)
     member_result: EligibilityResult | None = None
     if not for_staff_placement:
-        event = lock_event(event)
         fresh_user = CustomUser.objects.nocache().get(pk=signup.user_id)
-        member_result = ensure_self_serve(event, fresh_user, actor=actor)
+        if membership is None:
+            membership = membership_facts(event, fresh_user, network=False)
+        event = lock_event(event)
+        member_result = ensure_self_serve(
+            event, fresh_user, actor=actor, membership=membership
+        )
     if event.state == "roll_call":
         if signup.status not in (
             SignupStatus.CANCELLED,

@@ -483,5 +483,8 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.USER_SIGNUPS_DISABLED,
                 ReasonCode.ALREADY_SIGNED_UP,
                 ReasonCode.SIGNUP_DROPPED,
+                ReasonCode.NOT_A_MEMBER,
+                ReasonCode.ACCOUNT_UNKNOWN,
+                ReasonCode.MEMBERSHIP_UNVERIFIED,
             },
         )

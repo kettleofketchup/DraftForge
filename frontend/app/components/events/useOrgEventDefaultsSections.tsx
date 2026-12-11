@@ -55,12 +55,14 @@ import {
   type EventFormTabValue,
 } from './form';
 import { EVENT_SECTION_FIELDS } from './form/settingsFields';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
   discordConfigSchema,
   READY_CHECK_CONFIG_DEFAULTS,
   readyCheckConfigSchema,
+  refineMembership,
   refineReadyCheck,
   SIGNUP_OPEN_DEFAULTS,
   signupOpenSchema,
@@ -176,12 +178,14 @@ export function useOrgEventDefaultsSections(
   });
   const schema = useMemo(
     () =>
-      orgDefaultsSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(defaults),
-          autoConfirmVisible: true,
-        }),
-      ),
+      orgDefaultsSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(defaults),
+            autoConfirmVisible: true,
+          }),
+        ),
     [defaults],
   );
 
@@ -383,6 +387,10 @@ function defaultsContent({
         </div>
         <SignupOpenSection control={form.control} />
         <SignupRulesSection control={form.control} />
+        <MembershipRequirementSection
+          control={form.control}
+          organizationId={organizationId}
+        />
         <SignupLineConfigSection control={form.control} />
       </>,
     ),

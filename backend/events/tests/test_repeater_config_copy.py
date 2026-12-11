@@ -59,6 +59,8 @@ SERIES_CONFIG: dict[str, Any] = {
     "refusal_fix_channel_id": "123456789012345678",
     "refusal_fix_label": "Ask for help",
     "refusal_fix_host_fallback": False,
+    "membership_requirement": "discord_role",
+    "membership_discord_role_ids": ["111111111111111111"],
     "auto_approve": True,
     "auto_confirm": True,
     "require_mmr_verified": True,
