@@ -144,6 +144,7 @@ nav:
       - Org Standing: development/org-standing.md
       - Notification Message Types: development/notifications.md
       - Discord DM Ledger: development/discord-dm-ledger.md
+      - Promotion Credit Reconciliation: development/promotion-credit-reconciliation.md
       - Live Discord Messages: development/live-discord-messages.md
       - Team State Rollout: development/team-state-rollout.md
       - Pydantic to Zod: development/pydantic-zod.md

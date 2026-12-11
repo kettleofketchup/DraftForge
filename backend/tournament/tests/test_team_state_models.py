@@ -104,6 +104,28 @@ class TeamStateModelTests(TestCase):
                     team_identity_id=999, revision=1, origin="creation", payload=payload
                 )
 
+    def test_rating_context_organization_must_match_scope(self) -> None:
+        def state(
+            org_id: int | None, league_id: int | None, rated: int | None
+        ) -> TeamState:
+            context = {**self.payload["rating_context"]}
+            context.update(organization_id=rated, league_id=league_id)
+            return TeamState(
+                team_identity_id=997,
+                revision=1,
+                origin="creation",
+                organization_id=org_id,
+                league_id=league_id,
+                payload={**self.payload, "rating_context": context},
+            )
+
+        for valid in (state(5, None, 5), state(5, None, None), state(5, 3, 5)):
+            with self.subTest(scope=valid.scope):
+                valid.clean()
+        for invalid in (state(5, 3, None), state(5, None, 6), state(None, None, 5)):
+            with self.subTest(scope=invalid.scope), self.assertRaises(ValidationError):
+                invalid.clean()
+
     def test_read_only_admin(self) -> None:
         model_admin = admin.site._registry[TeamState]
         request = RequestFactory().get("/")

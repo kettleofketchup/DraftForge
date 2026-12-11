@@ -4,6 +4,7 @@ from datetime import date
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
@@ -16,6 +17,7 @@ from draft.services.shuffle import (
     get_team_total_mmr,
     roll_until_winner,
 )
+from events.models import Event
 from league.models import League
 from org.models import Organization
 from tests.legacy_team_data import legacy_round_choice, legacy_round_facts
@@ -77,6 +79,60 @@ class GetTeamTotalMmrTest(TestCase):
 
         # 5000 + 4000 + 0 = 9000
         self.assertEqual(result, 9000)
+
+
+class LeaguelessEventOrganizationMmrTest(TestCase):
+    """A tournament without a league orders by its source event's org MMR."""
+
+    def setUp(self) -> None:
+        self.org = Organization.objects.create(name="Event Org")
+        self.tournament = Tournament.objects.create(
+            name="Event Tournament", date_played=date.today()
+        )
+        self.staff = CustomUser.objects.create_user(username="evstaff", password="x")
+        Event.objects.create(
+            organization=self.org,
+            name="Event night",
+            scheduled_at=timezone.now(),
+            created_by=self.staff,
+            tournament=self.tournament,
+        )
+        self.teams: list[Team] = []
+        for n, mmr in enumerate([5000, 4000, 6000], start=1):
+            captain = CustomUser.objects.create_user(username=f"evcap{n}", password="x")
+            ensure_org_user(captain, self.org, mmr=mmr)
+            self.tournament.users.add(captain)
+            team = Team.objects.create(
+                name=f"Event Team {n}",
+                captain=captain,
+                tournament=self.tournament,
+                draft_order=n,
+            )
+            team.members.add(captain)
+            self.teams.append(team)
+        for n, mmr in enumerate([3000, 2000, 1000], start=1):
+            player = CustomUser.objects.create_user(username=f"evp{n}", password="x")
+            ensure_org_user(player, self.org, mmr=mmr)
+            self.tournament.users.add(player)
+
+    def test_team_total_uses_event_organization(self) -> None:
+        self.assertEqual(get_team_total_mmr(self.teams[0]), 5000)
+
+    def test_lowest_mmr_team_orders_by_event_organization(self) -> None:
+        winner, tie_data = get_lowest_mmr_team(self.teams)
+        self.assertEqual(winner.pk, self.teams[1].pk)
+        self.assertIsNone(tie_data)
+
+    def test_pick_previews_use_event_organization(self) -> None:
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="snake")
+        self.assertEqual(draft.snake_first_pick_mmr, 5000 + 3000)
+
+    def test_next_shuffle_round_orders_by_event_organization(self) -> None:
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
+        result = draft.create_next_shuffle_round()
+        self.assertEqual(result["round"].captain_id, self.teams[1].captain_id)
+        self.assertEqual(result["team_mmr"], 4000)
+        self.assertIsNone(result["tie_resolution"])
 
 
 class RollUntilWinnerTest(TestCase):
