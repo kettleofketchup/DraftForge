@@ -8,7 +8,6 @@ import {
   patchBaseProfile,
   type BasePatchPayload,
 } from '~/components/api/userProfileApi';
-import { friendIdNotFoundHint } from '~/components/events/EventSignupModal/FriendIdField';
 import { Badge } from '~/components/ui/badge';
 import { SecondaryButton } from '~/components/ui/buttons';
 import { CancelButton } from '~/components/ui/buttons/CancelButton';
@@ -23,6 +22,10 @@ import {
   FormMessage,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
+import {
+  friendIdNotFoundHint,
+  verifiedFriendIdNote,
+} from '~/components/user/friendId';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { getLogger } from '~/lib/logger';
@@ -218,7 +221,9 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <Badge variant="secondary">{storedId}</Badge>
               <span className="text-xs text-muted-foreground">
-                {`Verified by ${currentUser.steam_account_verified_org_name || 'site staff'}, contact them to change it`}
+                {verifiedFriendIdNote(
+                  currentUser.steam_account_verified_org_name,
+                )}
               </span>
             </p>
           </div>

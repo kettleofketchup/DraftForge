@@ -1,6 +1,5 @@
 'use client';
 import { type Control } from 'react-hook-form';
-import { Link } from 'react-router';
 import { GAME_TYPE } from '~/components/game/constants';
 import { Badge } from '~/components/ui/badge';
 import {
@@ -11,6 +10,8 @@ import {
   FormMessage,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
+import { friendIdNotFoundHint } from '~/components/user/friendId';
+import { FriendIdChangeNote } from '~/components/user/FriendIdChangeNote';
 
 type Props = { control: Control; gameType: number; notFoundId?: string };
 
@@ -23,10 +24,6 @@ const STEAM_COPY = {
   label: 'Steam Friend ID',
   placeholder: 'Your Steam Friend Code (Friends > Add a Friend)',
 };
-
-export function friendIdNotFoundHint(friendId: string): string {
-  return `Steam couldn't find ${friendId}. Check the number on your Dota 2 profile or Steam friends page.`;
-}
 
 export function FriendIdField({ control, gameType, notFoundId }: Props) {
   const copy = gameType === GAME_TYPE.DOTA2 ? DOTA_COPY : STEAM_COPY;
@@ -88,19 +85,12 @@ export function FriendIdReadOnly({
         <Badge variant="secondary">{friendId}</Badge>
       </div>
       <span className="text-xs text-muted-foreground">
-        {verified ? (
-          `Verified by ${verifiedBy || 'site staff'}, contact them to change it`
-        ) : userPk != null ? (
-          <Link
-            to={`/user/${userPk}?edit=true`}
-            data-testid="signup-friend-id-profile-link"
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            Change it from your profile
-          </Link>
-        ) : (
-          'Change it from your profile'
-        )}
+        <FriendIdChangeNote
+          verified={verified}
+          verifiedBy={verifiedBy}
+          profilePk={userPk}
+          linkTestId="signup-friend-id-profile-link"
+        />
       </span>
     </div>
   );

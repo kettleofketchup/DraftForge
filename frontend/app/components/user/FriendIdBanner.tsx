@@ -5,6 +5,7 @@ import { SecondaryButton } from '~/components/ui/buttons';
 import type { UserType } from '~/components/user/types';
 import { getLogger } from '~/lib/logger';
 import { useUserStore } from '~/store/userStore';
+import { profileEditUrl } from './friendId';
 
 const log = getLogger('user.friendIdBanner');
 
@@ -71,7 +72,7 @@ export function FriendIdBanner() {
       <span className="min-w-0 flex-1">{message}</span>
       <SecondaryButton size="sm" className="shrink-0" asChild>
         <Link
-          to={`/user/${user.pk}?edit=true`}
+          to={profileEditUrl(user.pk)}
           data-testid="friend-id-banner-update"
         >
           Update Friend ID

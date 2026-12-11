@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { friendIdInputSchema } from '~/components/events/EventSignupModal/schema';
+import { friendIdInputSchema } from '~/components/user/friendId';
 
 // Avatar is synced server-side from Discord (avatar hash, not URL). Users
 // don't edit it — the field stays on BaseUserProfile and is updated by

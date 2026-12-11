@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Shield, Swords, Trophy, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import api from '~/components/api/axios';
 import { Badge } from '~/components/ui/badge';
@@ -20,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '~/components/ui/select';
+import { FriendIdChangeNote } from '~/components/user/FriendIdChangeNote';
 import { RolePositions } from '~/components/user/positions';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
@@ -304,28 +304,18 @@ export function DotaProfileFriendIdNote({
   staffView: boolean;
 }) {
   const ownPk = useUserStore((s) => s.currentUser?.pk);
-  let note: ReactNode;
-  if (profile.steam_account_verified) {
-    note = `Verified by ${profile.steam_account_verified_org_name || 'site staff'}, contact them to change it`;
-  } else if (staffView || ownPk == null) {
-    note = 'The member can change it from their profile';
-  } else {
-    note = (
-      <Link
-        to={`/user/${ownPk}?edit=true`}
-        data-testid="dota-profile-friend-id-profile-link"
-        className="underline underline-offset-2 hover:text-foreground"
-      >
-        Change it from your profile
-      </Link>
-    );
-  }
   return (
     <span
       data-testid="dota-profile-friend-id-note"
       className="text-xs text-muted-foreground"
     >
-      {note}
+      <FriendIdChangeNote
+        verified={profile.steam_account_verified}
+        verifiedBy={profile.steam_account_verified_org_name}
+        profilePk={staffView ? null : ownPk}
+        linkTestId="dota-profile-friend-id-profile-link"
+        fallback="The member can change it from their profile"
+      />
     </span>
   );
 }
