@@ -34,3 +34,8 @@ def dispatch_due_surveys() -> dict[str, int]:
             state = internal_client.finalize_dm(plan.survey_claim) or "unavailable"
             counts[state] = counts.get(state, 0) + 1
     return counts
+
+
+@shared_task(ignore_result=True, soft_time_limit=320, time_limit=360)
+def dispatch_due_exports() -> dict[str, int]:
+    return {"dispatched": internal_client.dispatch_exports()}

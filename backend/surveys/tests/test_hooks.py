@@ -69,6 +69,7 @@ class SurveyHookBoundaryTest(SimpleTestCase):
             "events/completion.py",
             "events/event_lifecycle.py",
             "events/reopen.py",
+            "org/api_connections/runs.py",
             "org/conduct/finalize.py",
             "org/profile_merge.py",
             "user/discord_accounts.py",

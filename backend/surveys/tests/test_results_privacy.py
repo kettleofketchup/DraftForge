@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from django.db import connection as database
@@ -273,7 +274,7 @@ class ResultsPrivacyTests(RespondentFixture):
         self.assertNotIn('"outbound_credential_ciphertext"', selects[0])
         self.assertLessEqual(len(queries), 5)
 
-    def test_delivery_reads_are_opaque(self) -> None:
+    def test_delivery_recovery_is_opaque_and_version_checked(self) -> None:
         connection = self.bind_export()
         connection.enabled = connection.survey_push_enabled = True
         connection.outbound_authorizer = self.admin
@@ -299,3 +300,37 @@ class ResultsPrivacyTests(RespondentFixture):
         self.assertEqual(delivery["reason"], "delivery_unavailable")
         self.assertNotIn("Useful event", str(data))
         self.assertNotIn("remote diagnostic", str(data))
+        url = self.base + f"deliveries/{row.delivery_id}/resume/"
+        self.assertEqual(self.client.post(url, {}, format="json").status_code, 400)
+        response = self.client.post(
+            url,
+            {"expected_config_version": connection.config_version + 1},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {"code": "configuration_changed"})
+        response = self.client.post(
+            url, {"expected_config_version": connection.config_version}, format="json"
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {"code": "survey_writeback_unavailable"})
+        with patch(
+            "surveys.delivery.export.survey_export_available", return_value=True
+        ):
+            response = self.client.post(
+                url,
+                {"expected_config_version": connection.config_version},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual(row.state, "pending")
+        self.assertEqual(row.config_version, connection.config_version)
+        self.assertEqual(
+            self.client.post(
+                self.base + f"deliveries/{uuid4()}/resume/",
+                {"expected_config_version": 1},
+                format="json",
+            ).status_code,
+            404,
+        )

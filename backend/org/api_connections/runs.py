@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 
 from org.models import (
@@ -14,6 +14,7 @@ from org.models import (
     OrgApiSyncRun,
 )
 from org.models_promotion_sync import OutboxState, PromotionContactOutbox
+from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -83,12 +84,7 @@ def add_issues(run: OrgApiSyncRun, issues: list[dict[str, Any]]) -> None:
 
 
 def lock_organization(organization_id: int) -> None:
-    list(
-        Organization.objects.nocache()
-        .select_for_update()
-        .filter(pk=organization_id)
-        .values_list("pk", flat=True)
-    )
+    Organization.objects.filter(pk=organization_id).update(name=F("name"))
 
 
 def outbound_busy(
@@ -115,7 +111,12 @@ def outbound_busy(
         connection__isnull=False,
         lease_expires_at__gt=now,
     )
-    return runs.count() + deliveries.count() + promotions.count()
+    return (
+        runs.count()
+        + deliveries.count()
+        + promotions.count()
+        + survey_hooks.in_flight_exports(organization_id, now)
+    )
 
 
 def run_summary(run: OrgApiSyncRun) -> dict[str, Any]:
