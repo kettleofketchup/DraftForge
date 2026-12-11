@@ -11,6 +11,7 @@ from events.constants import Commitment
 from events.discord._shared import refusal_response
 from events.discord.providers.registry import get_signup_handler
 from events.eligibility import FriendIdCheck
+from events.eligibility_contract.reasons import ReasonCode
 from events.models import Event
 from events.signups.ledger import SignupActor
 from org.models import OrgUser
@@ -18,7 +19,6 @@ from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
-NOT_FOUND_CODE: Final = "steam_account_not_found"
 DISCORD_NOT_FOUND_MESSAGE: Final = (
     'Steam has no account with Friend ID {id}. Press "Re-enter Friend ID" and '
     "type the number from your Dota 2 profile or Steam friends page. Entering the "
@@ -114,7 +114,7 @@ def discord_friend_id_check(
             system="discord",
             subsystem="interaction",
             handler=handler,
-            reason=NOT_FOUND_CODE,
+            reason=ReasonCode.STEAM_ACCOUNT_NOT_FOUND,
         )
         refused = refusal_response(event, exc)
         if intent == Commitment.MAIN:
