@@ -158,11 +158,21 @@ describe('FriendIdBanner', () => {
   });
 
   it('still renders and dismisses when sessionStorage throws', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
+    const { getItem, setItem } = Storage.prototype;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (this === window.sessionStorage) throw new Error('blocked');
+      return getItem.call(this, key);
     });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (this === window.sessionStorage) throw new Error('blocked');
+      setItem.call(this, key, value);
     });
     setUser({ pk: 5, steam_account_id: null });
     renderBanner();
