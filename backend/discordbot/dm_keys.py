@@ -7,6 +7,10 @@ def signup_reminder_key(*, event_id: int, user_pk: int) -> str:
     return f"signup_reminder:event:{event_id}:user:{user_pk}"
 
 
+def profile_reminder_key(*, event_id: int, user_pk: int) -> str:
+    return f"profile_reminder:event:{event_id}:user:{user_pk}"
+
+
 def tournament_draft_link_key(*, task_id: str, discord_id: str) -> str:
     return f"tournament_draft_link:run:{task_id}:discord:{discord_id}"
 
@@ -51,4 +55,5 @@ KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.SIGNUP_CONFIRMATION: signup_confirmation_key,
     DMKind.LEADERSHIP_REVIEW: leadership_review_key,
     DMKind.TEST_NOTIFICATION: test_notification_key,
+    DMKind.PROFILE_REMINDER: profile_reminder_key,
 }

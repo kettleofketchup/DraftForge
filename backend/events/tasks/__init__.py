@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import datetime, timedelta
 from datetime import timezone as tz
 from typing import TYPE_CHECKING, Any
@@ -34,8 +35,8 @@ from app.internal_client import (
     update_event_dm,
 )
 from discordbot.delivery_types import SendOutcome, SendResult
-from discordbot.dm import DMOutcome, DMRequest, send_dm
-from discordbot.dm_keys import signup_reminder_key
+from discordbot.dm import DELIVERED_OUTCOMES, DMOutcome, DMRequest, send_dm
+from discordbot.dm_keys import profile_reminder_key, signup_reminder_key
 from discordbot.models import DMKind, DMStatus, DMSubject, DMType
 from discordbot.payloads import live_component_digest
 from discordbot.utils import (
@@ -72,6 +73,8 @@ from events.discord.gates import (
     signup_reminder_gate,
     start_mention_gate,
 )
+from events.eligibility_contract.reasons import ReasonCode
+from events.profile_reminder import build_profile_reminder_dm, profile_gaps
 from events.scheduling.fire import fire_due_reminders
 from events.signup_post_lock import (
     acquire_lock,
@@ -94,7 +97,11 @@ from .logging import (
 
 if TYPE_CHECKING:
     from discordbot.schemas import DiscordEventStateSchema
-    from events.schemas import EventTaskSchema, RepeaterSubscriberSchema
+    from events.schemas import (
+        EventSignupSchema,
+        EventTaskSchema,
+        RepeaterSubscriberSchema,
+    )
 
 logger = get_logger(__name__)
 log = get_logger(__name__)
@@ -585,11 +592,13 @@ def send_attendance_reminder(event_id: int) -> str:
 
 @shared_task(acks_late=True, reject_on_worker_lost=True)
 def send_profile_reminder(event_id: int) -> str:
-    """Post the profile-completion reminder embed to its channel.
+    """Post the profile-completion reminder embed to its channel, then DM
+    each signup the profile gaps they can fix.
 
     A blank channel falls back to the announcement channel.
 
-    Idempotency via send_to_configured_channel's lease pattern.
+    Idempotency via send_to_configured_channel's lease pattern; the DMs have
+    their own lease and per-user ledger keys.
     """
 
     event = get_event_for_task(event_id)
@@ -603,7 +612,8 @@ def send_profile_reminder(event_id: int) -> str:
         return f"Profile reminder disabled for event {event_id}"
 
     try:
-        result = build_profile_reminder_embed(event)
+        signups = get_event_signups(event_id)
+        result = build_profile_reminder_embed(event, signups=signups)
     except InternalAPIUnavailable as exc:
         return _skip_signup_list_unavailable("send_profile_reminder", event_id, exc)
     sent = send_to_configured_channel(
@@ -615,15 +625,117 @@ def send_profile_reminder(event_id: int) -> str:
         source="profile_reminder",
         source_id=event.pk,
     )
-    if sent.outcome != SendOutcome.DELIVERED:
+    summary: str | None = None
+    if sent.outcome == SendOutcome.DELIVERED:
+        _record_reminder_activity(event, "profile_reminder", sent)
+    else:
         summary = _configured_send_not_delivered(
             "send_profile_reminder", "profile_reminder", event_id, sent
         )
+
+    send_profile_reminder_dms(event, signups)
+    if summary is not None:
         return f"Profile reminder for event {event_id}: {summary}"
-
-    _record_reminder_activity(event, "profile_reminder", sent)
-
     return f"Sent profile reminder for event {event_id}"
+
+
+PROFILE_REMINDER_DM_SOURCE = "profile_reminder_dm"
+
+
+def send_profile_reminder_dms(
+    event: "EventTaskSchema",
+    signups: list["EventSignupSchema"],
+    fired_by_user_id: int | None = None,
+) -> str:
+    """DM each active signup the profile gaps they can fix themselves.
+
+    One lease row (source="profile_reminder_dm", channel_id="dm") covers the
+    batch; per-user ledger keys make a retried batch skip delivered DMs.
+    """
+    fields = {"system": "events", "subsystem": "tasks", "event_id": event.pk}
+    targets: list[tuple["EventSignupSchema", list[ReasonCode]]] = []
+    no_discord = 0
+    for signup in signups:
+        gaps = profile_gaps(signup)
+        if not gaps:
+            continue
+        if not (signup.user_data and signup.user_data.discordId):
+            no_discord += 1
+            continue
+        targets.append((signup, gaps))
+    if not targets:
+        logger.info(
+            "profile_reminder_dms_none_due", skipped_no_discord=no_discord, **fields
+        )
+        return f"none due, {no_discord} without Discord"
+
+    claim = claim_discord_message_log_result(
+        source=PROFILE_REMINDER_DM_SOURCE,
+        source_id=event.pk,
+        channel_id="dm",
+        embed_data={"type": "profile_reminder_dm", "recipients": len(targets)},
+        fired_by_user_id=fired_by_user_id,
+    )
+    if claim.kind == "held":
+        logger.info("profile_reminder_dm_lease_held", reason="lease_held", **fields)
+        return "lease held by another worker"
+    if claim.log_id is None:
+        logger.warning(
+            "profile_reminder_dm_lease_unavailable",
+            reason="lease_unavailable",
+            **fields,
+        )
+        return "message log unavailable"
+
+    counts: Counter[str] = Counter()
+    try:
+        for signup, gaps in targets:
+            payload = build_profile_reminder_dm(event, gaps)
+            outcome = send_dm(
+                DMRequest(
+                    kind=DMKind.PROFILE_REMINDER,
+                    idempotency_key=profile_reminder_key(
+                        event_id=event.pk, user_pk=signup.user
+                    ),
+                    discord_user_id=signup.user_data.discordId,
+                    recipient_user_id=signup.user,
+                    organization_id=event.organization_id or None,
+                    subject=(DMSubject.EVENT, event.pk),
+                    context={"gaps": [str(code) for code in gaps]},
+                    embed=payload["embed"],
+                    components=payload["components"],
+                )
+            )
+            counts[str(outcome.status)] += 1
+            if outcome.auth_rejected:
+                break
+    except Exception as exc:
+        finalize_discord_message_log(
+            claim.log_id,
+            success=False,
+            response_data={"error": str(exc), **counts},
+        )
+        raise
+
+    delivered = sum(counts[str(s)] for s in DELIVERED_OUTCOMES)
+    success = counts["ledger_unavailable"] == 0 and delivered > 0
+    finalize_discord_message_log(
+        claim.log_id,
+        success=success,
+        response_data={
+            "type": "profile_reminder_dm_batch",
+            "skipped_no_discord": no_discord,
+            **counts,
+        },
+    )
+    logger.info(
+        "profile_reminder_dms_sent",
+        recipients=len(targets),
+        skipped_no_discord=no_discord,
+        **counts,
+        **fields,
+    )
+    return ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
 
 
 START_MENTION_SOURCE = "start_mention"
@@ -1393,6 +1505,13 @@ def fire_event_reminder(
         return f"{reminder_type} for event {event_id}: {summary}"
 
     _record_reminder_activity(event, source, sent)
+    if reminder_type == "profile_reminder":
+        try:
+            signups = get_event_signups(event_id)
+        except InternalAPIUnavailable as exc:
+            _skip_signup_list_unavailable("fire_event_reminder", event_id, exc)
+        else:
+            send_profile_reminder_dms(event, signups, fired_by_user_id)
     if sent.outcome != SendOutcome.DELIVERED:
         summary = _configured_send_not_delivered(
             "fire_event_reminder", source, event_id, sent

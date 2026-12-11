@@ -28,6 +28,7 @@ NoteCode = Literal[
     "sync_overwrites_description",
     "sync_keeps_created_name_and_time",
     "dm_per_subscriber",
+    "dm_per_incomplete_signup",
     "shown_as_posted_when_signups_open",
     "fallback_replaces_notice",
     "signup_post_in_signup_channel",

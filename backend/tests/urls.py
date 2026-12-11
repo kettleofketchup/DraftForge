@@ -86,6 +86,7 @@ from .test_org_promotion_credit import (
     reset_org_promotion_credit,
     state_org_promotion_credit,
 )
+from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -325,6 +326,11 @@ urlpatterns = [
         name="test-seed-discord-members",
     ),
     path("events/data/", events_data, name="test-events-data"),
+    path(
+        "events/signup-friend-id/setup/",
+        signup_friend_id_setup,
+        name="test-signup-friend-id-setup",
+    ),
     # Discord Activity launch staged against the TEST-stack Discord fake
     path(
         "discord-activity/setup/",

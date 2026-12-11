@@ -62,6 +62,7 @@ function noteText(
     sync_keeps_created_name_and_time: () =>
       t('note.sync_keeps_created_name_and_time'),
     dm_per_subscriber: () => t('note.dm_per_subscriber'),
+    dm_per_incomplete_signup: () => t('note.dm_per_incomplete_signup'),
     shown_as_posted_when_signups_open: () =>
       t('note.shown_as_posted_when_signups_open'),
     fallback_replaces_notice: () => t('note.fallback_replaces_notice'),
