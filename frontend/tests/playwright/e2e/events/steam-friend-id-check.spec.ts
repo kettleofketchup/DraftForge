@@ -170,7 +170,13 @@ test.describe('Events - Steam Friend ID check at signup (@cicd)', () => {
     );
     await page.reload();
     await reloaded;
-    await expect(page.locator('body')).toBeVisible();
+    await expect(page.getByTestId('user-avatar').first()).toBeVisible();
+    expect(
+      await page.evaluate(
+        (key) => window.sessionStorage.getItem(key),
+        `df:friend-id-banner-dismissed:${STEAM_FRIEND_ID_CHECK_NO_ID_PK}:missing`,
+      ),
+    ).toBe('1');
     await expect(banner).toHaveCount(0);
 
     const fresh = await browser.newContext({ ignoreHTTPSErrors: true });
