@@ -249,3 +249,8 @@ class FriendIdReentryViewTests(IsolatedAsyncioTestCase):
         self.assertEqual(
             kwargs["view"].children[0].custom_id, "signup_friend_id_retry:5"
         )
+        self.assertEqual(kwargs["view"].children[0].label, "Continue signup")
+
+    async def test_not_found_refusal_button_label(self) -> None:
+        view = friend_id_reentry_view(NOT_FOUND, 5)
+        self.assertEqual(view.children[0].label, "Re-enter Friend ID")

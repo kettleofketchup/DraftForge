@@ -124,6 +124,8 @@ def build_friend_id_input(
 
 
 STALE_SIGNUP_MESSAGE = f"❌ {STALE_MODAL_MESSAGE}"
+REENTER_FRIEND_ID_LABEL = "Re-enter Friend ID"
+CONTINUE_SIGNUP_LABEL = "Continue signup"
 
 
 async def send_unexpected_modal_result(interaction: discord.Interaction) -> None:
@@ -203,7 +205,7 @@ async def send_modal_followup(
     interaction: discord.Interaction, result: Mapping[str, Any], *, event_id: int
 ) -> None:
     """A deferred Sign Up that needs the modal: a button that opens it."""
-    view = friend_id_reentry_view(result, event_id)
+    view = FriendIdReentryView(event_id, CONTINUE_SIGNUP_LABEL)
     content = f"ℹ️ {result.get('message') or ''}"
     if interaction.response.is_done():
         await interaction.followup.send(content, view=view, ephemeral=True)
@@ -351,9 +353,9 @@ class SignupButton(ui.Button):
 class FriendIdReentryView(ui.View):
     """Ephemeral or DM prompt to re-enter a Friend ID Steam could not find."""
 
-    def __init__(self, event_id: int) -> None:
+    def __init__(self, event_id: int, label: str = REENTER_FRIEND_ID_LABEL) -> None:
         super().__init__(timeout=300)
-        self.add_item(FriendIdReentryButton(event_id))
+        self.add_item(FriendIdReentryButton(event_id, label))
 
 
 class FriendIdReentryButton(ui.Button):
@@ -363,9 +365,9 @@ class FriendIdReentryButton(ui.Button):
     id, so the button keeps working after the view expires or the bot restarts.
     """
 
-    def __init__(self, event_id: int) -> None:
+    def __init__(self, event_id: int, label: str = REENTER_FRIEND_ID_LABEL) -> None:
         super().__init__(
-            label="Re-enter Friend ID",
+            label=label,
             style=discord.ButtonStyle.primary,
             custom_id=SignupFriendIdRetryId(event_id=event_id).encode(),
         )
