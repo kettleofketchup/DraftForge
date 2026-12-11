@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { Spinner } from '~/components/ui/spinner';
+import { profileEditUrl } from '~/components/user/friendId';
 import { useUserStore } from '~/store/userStore';
 
 export function meta() {
@@ -19,7 +20,7 @@ function EditProfileRedirect() {
   useEffect(() => {
     if (hasHydrated) {
       if (currentUser?.pk) {
-        navigate(`/user/${currentUser.pk}?edit=true`, { replace: true });
+        navigate(profileEditUrl(currentUser.pk), { replace: true });
       } else {
         // Not logged in - redirect to home
         navigate('/', { replace: true });
