@@ -120,6 +120,11 @@ on PR mode. Without it, `ci::prepare-images` refuses to build on any runner whos
 With `HOME_PREPARE` `false` (every hosted `prepare` run) `DF_CI_PR` is unset and the
 pulls are #787's.
 
+After the pulls and rebuilds, `setup-playwright-stack` appends `just docker::stack-tags`
+to `$GITHUB_ENV` (`DF_BACKEND_DEV_TAG`, `DF_FRONTEND_DEV_TAG`, `DF_NGINX_TAG`, and
+`DF_PW_IMAGE` for Playwright jobs), so every later compose call runs the `:<hash>` images
+the rebuild checks confirmed rather than `:latest`.
+
 ## The kill switch and the allowlist
 
 Two repository variables (Settings → Secrets and variables → Actions → Variables):
