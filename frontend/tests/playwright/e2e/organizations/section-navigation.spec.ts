@@ -41,9 +41,9 @@ test.describe('Organization section navigation @cicd', () => {
     const sidebar = page.getByTestId('org-page-sidebar');
     await expectFits(page, sidebar);
     const bounds = (await sidebar.boundingBox())!;
-    const navbar = (await page.locator('header').first().boundingBox())!;
+    const outlet = (await page.locator('#outlet_root').boundingBox())!;
     expect(bounds.x).toBeLessThanOrEqual(1);
-    expect(bounds.y).toBeCloseTo(navbar.y + navbar.height, 0);
+    expect(bounds.y).toBeCloseTo(outlet.y, 0);
     expect(bounds.y + bounds.height).toBeCloseTo(900, 0);
     for (const testId of ['org-header-title', 'org-league-grid']) {
       const content = (await page.getByTestId(testId).boundingBox())!;
