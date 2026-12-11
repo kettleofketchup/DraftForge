@@ -146,6 +146,7 @@ SHIPPED_HERO_IDS = (
     145,
     155,
 )
+DOTA_V2_HERO_IDS = tuple(sorted(SHIPPED_HERO_IDS + (150,)))
 SHIPPED_SEQUENCE = (
     (True, "ban"),
     (True, "ban"),
@@ -284,7 +285,7 @@ class RuleAvailabilityTests(TestCase):
     def test_dota_availability_matches_shipped_catalog_minus_used_rounds(self) -> None:
         self.assertEqual(
             heroes.get_available_heroes(self.draft),
-            [hero_id for hero_id in SHIPPED_HERO_IDS if hero_id not in {7, 2, 9999}],
+            [hero_id for hero_id in DOTA_V2_HERO_IDS if hero_id not in {7, 2, 9999}],
         )
         self.assertIs(hero.get_available_heroes, heroes.get_available_heroes)
 

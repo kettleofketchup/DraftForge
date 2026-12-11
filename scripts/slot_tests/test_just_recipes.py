@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 JUST = shutil.which("just")
 SLOTS = ["-m", "scripts.slots", "--root", str(ROOT), "compose"]
+STACK_IMAGES = ["-m", "scripts.stack_images"]
 APPS = [
     "steam",
     "app",
@@ -110,6 +111,13 @@ class Runner:
         )
 
     def calls(self) -> list[Call]:
+        """Every recorded call except the stack-image checks (see image_checks)."""
+        return [c for c in self.all_calls() if c.argv[:2] != STACK_IMAGES]
+
+    def image_checks(self) -> list[Call]:
+        return [c for c in self.all_calls() if c.argv[:2] == STACK_IMAGES]
+
+    def all_calls(self) -> list[Call]:
         out = []
         for record in self.log.read_bytes().split(b"\x1e"):
             if not record:
@@ -266,6 +274,38 @@ def test_test_run_other_service(run: Runner) -> None:
     assert run("test::run", "ls", "frontend").returncode == 0
     [call] = run.calls()
     assert call.argv[-4:] == ["frontend", "sh", "-c", "ls"]
+
+
+@pytest.mark.parametrize(
+    ("recipe", "args"),
+    [
+        ("test::upd", ()),
+        ("test::up", ()),
+        ("test::run", ("true",)),
+        ("dev::upd", ()),
+        ("dev::up", ("--no-sync",)),
+        ("dev::debug", ()),
+    ],
+)
+def test_stack_starts_pull_missing_hash_images_first(
+    run: Runner, recipe: str, args: tuple[str, ...]
+) -> None:
+    assert run(recipe, *args).returncode == 0
+    calls = run.all_calls()
+    checks = [i for i, c in enumerate(calls) if c.argv[:2] == STACK_IMAGES]
+    composes = [i for i, c in enumerate(calls) if c.argv[:4] == SLOTS[:4]]
+    assert [calls[i].argv for i in checks] == [[*STACK_IMAGES, "missing"]]
+    assert calls[checks[0]].cwd == ROOT
+    assert composes and checks[0] < composes[-1]
+
+
+def test_stack_pull_pulls_by_hash_then_the_rest(run: Runner, tmp_path: Path) -> None:
+    _docker_stub(tmp_path)
+    assert run("test::pull").returncode == 0
+    tools = [(c.tool, c.argv) for c in run.all_calls()]
+    hash_checks = [a for t, a in tools if t == "docker" and a[:1] == ["pull"]]
+    assert len(hash_checks) >= 3
+    assert tools[-1] == ("python", [*SLOTS, "pull", "--ignore-pull-failures"])
 
 
 def test_test_run_failure_exits_nonzero(run: Runner) -> None:
