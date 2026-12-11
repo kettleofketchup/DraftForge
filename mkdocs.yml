@@ -96,6 +96,7 @@ nav:
       - Events:
           - Overview: features/events.md
           - Roll Call: features/events/roll-call.md
+          - Signup Admission: features/events/signup-admission.md
           - Signup Ledger: features/events/signup-ledger.md
           - Discord Permissions: features/events/discord-permissions.md
           - Discord Message Preview: features/events/discord-message-preview.md
@@ -143,6 +144,7 @@ nav:
       - Org Standing: development/org-standing.md
       - Notification Message Types: development/notifications.md
       - Discord DM Ledger: development/discord-dm-ledger.md
+      - Promotion Credit Reconciliation: development/promotion-credit-reconciliation.md
       - Live Discord Messages: development/live-discord-messages.md
       - Team State Rollout: development/team-state-rollout.md
       - Pydantic to Zod: development/pydantic-zod.md

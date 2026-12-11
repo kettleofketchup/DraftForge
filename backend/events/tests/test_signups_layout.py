@@ -8,15 +8,24 @@ import sys
 from pathlib import Path
 
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 
+from app.models import CustomUser
+from events.constants import EventState
+from events.eligibility_contract.reasons import EligibilityResult, ReasonCode, Severity
+from events.models import Event
+from events.signups.creation import create_main_signup, create_maybe_signup
+from events.signups.gates import event_gate_reasons
+from events.tests.actors import SYSTEM
 from tests.test_app_boundaries import _imported, _within
 
 SIGNUP_MODULES = frozenset(
     {
         "admission",
         "capacity",
+        "creation",
         "friend_id",
+        "gates",
         "history",
         "input",
         "ledger",
@@ -100,6 +109,18 @@ def top_level_imports(file: Path) -> set[str]:
 class SignupsLayoutTests(SimpleTestCase):
     base: Path = settings.BASE_DIR_PATH / "events"
 
+    def test_event_gates_report_both_blocking_reasons_in_order(self) -> None:
+        event = Event(state=EventState.CANCELLED, allow_user_signups=False)
+        reasons = event_gate_reasons(event)
+        self.assertEqual(
+            [reason.code for reason in reasons],
+            [ReasonCode.EVENT_NOT_ACCEPTING_SIGNUPS, ReasonCode.USER_SIGNUPS_DISABLED],
+        )
+        self.assertTrue(all(reason.severity == Severity.BLOCK for reason in reasons))
+        event.state = EventState.SIGNUPS_OPEN
+        event.allow_user_signups = True
+        self.assertEqual(event_gate_reasons(event), ())
+
     def test_expected_modules(self) -> None:
         self.assertEqual(
             {file.stem for file in (self.base / "signups").glob("*.py")},
@@ -180,9 +201,54 @@ class SignupsLayoutTests(SimpleTestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_creation_has_no_policy_or_wrapper_dependency(self) -> None:
+        file = self.base / "signups" / "creation.py"
+        self.assertTrue(file.exists())
+        tree = ast.parse(file.read_text())
+        imports = {
+            full
+            for module, name, _line, _type_only in _imported(
+                tree, "events/signups/creation.py"
+            )
+            for full in (module, f"{module}.{name}" if name else module)
+        }
+        for forbidden in (
+            "events.signups.lifecycle",
+            "events.signups.admission",
+            "events.eligibility.evaluate",
+            "events.eligibility.evaluate_signup",
+            "events.signups.capacity.lock_event",
+        ):
+            self.assertFalse(any(_within(name, forbidden) for name in imports))
+
+    def test_discord_gate_consumers_do_not_import_admission(self) -> None:
+        for name in ("_shared", "embeds", "components"):
+            with self.subTest(module=name):
+                imports = top_level_imports(self.base / "discord" / f"{name}.py")
+                self.assertFalse(
+                    any(_within(name, "events.signups.admission") for name in imports)
+                )
+
+    def test_admission_preserves_gate_aliases(self) -> None:
+        admission = importlib.import_module("events.signups.admission")
+        gates = importlib.import_module("events.signups.gates")
+        for name in (
+            "SupportsAdmission",
+            "NOT_ACCEPTING_MESSAGE",
+            "SELF_SERVE_DISABLED_MESSAGE",
+            "self_serve_open_q",
+            "self_serve_offered",
+            "decline_offered",
+            "self_serve_refusal",
+        ):
+            with self.subTest(name=name):
+                self.assertIs(getattr(admission, name), getattr(gates, name))
+
     def test_names_report_their_home(self) -> None:
         homes = {
-            "events.signups.lifecycle": ("process_rsvp",),
+            "events.signups.lifecycle": ("process_rsvp", "create_tentative_signup"),
+            "events.signups.creation": ("create_main_signup", "create_maybe_signup"),
+            "events.signups.gates": ("event_gate_reasons", "self_serve_refusal"),
             "events.signups.waitlist": ("_promote_from_waitlist",),
             "events.signups.void": ("void_withdrawal",),
             "events.signups.reinstate": ("reinstate_signup",),
@@ -207,3 +273,14 @@ class SignupsLayoutTests(SimpleTestCase):
                         getattr(importlib.import_module(module), name).__module__,
                         module,
                     )
+
+
+class CreationTransactionTests(TransactionTestCase):
+    def test_leaves_require_the_callers_transaction(self) -> None:
+        event, user = Event(), CustomUser()
+        with self.assertRaisesMessage(RuntimeError, "active transaction"):
+            create_main_signup(
+                event, user, existing=None, result=EligibilityResult(), actor=SYSTEM
+            )
+        with self.assertRaisesMessage(RuntimeError, "active transaction"):
+            create_maybe_signup(event, user, existing=None, actor=SYSTEM)

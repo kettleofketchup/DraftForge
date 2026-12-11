@@ -1,63 +1,228 @@
-"""Whether members may add themselves to an event (self-serve signups)."""
+"""Read-only public decisions and the locked decision-to-write boundary."""
 
-from typing import Protocol
+from collections.abc import Collection
+from dataclasses import dataclass
 
-from django.db.models import Q
+from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
-from events.constants import Commitment, EventState
+from events.constants import Commitment, SignupStatus
 from events.eligibility.evaluate import evaluate_signup
-from events.eligibility.reasons import EligibilityResult
-from events.models import Event
+from events.eligibility.fixes import resolve_result
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Severity,
+)
+from events.models import Event, EventSignup, EventTeam
+from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
+from events.signups.capacity import lock_event
+from events.signups.creation import create_main_signup, create_maybe_signup
+from events.signups.gates import (
+    NOT_ACCEPTING_MESSAGE as NOT_ACCEPTING_MESSAGE,
+)
+from events.signups.gates import (
+    SELF_SERVE_DISABLED_MESSAGE as SELF_SERVE_DISABLED_MESSAGE,
+)
+from events.signups.gates import (
+    SupportsAdmission as SupportsAdmission,
+)
+from events.signups.gates import (
+    decline_offered as decline_offered,
+)
+from events.signups.gates import event_gate_reasons, log_signup_refused
+from events.signups.gates import (
+    self_serve_offered as self_serve_offered,
+)
+from events.signups.gates import (
+    self_serve_open_q as self_serve_open_q,
+)
+from events.signups.gates import (
+    self_serve_refusal as self_serve_refusal,
+)
+from events.signups.ledger import SignupActor
 from org.standing.cache import StandingCache
-from telemetry.logging import get_logger
-
-log = get_logger(__name__)
-
-NOT_ACCEPTING_MESSAGE = "Event is not accepting signups."
-SELF_SERVE_DISABLED_MESSAGE = (
-    "Self sign-ups are disabled for this event; ask an organizer to add you."
-)
-
-
-_PRE_START_STATES: frozenset[str] = frozenset(
-    {EventState.UPCOMING, EventState.SIGNUPS_OPEN, EventState.ROLL_CALL}
-)
-
-
-class SupportsAdmission(Protocol):
-    state: str
-    allow_user_signups: bool
-
-
-def self_serve_open_q() -> Q:
-    return Q(state=EventState.SIGNUPS_OPEN, allow_user_signups=True)
-
-
-def self_serve_offered(event: SupportsAdmission) -> bool:
-    """Whether signup posts show Sign Up and Tentative."""
-    return self_serve_refusal(event) is None
-
-
-def decline_offered(event: SupportsAdmission) -> bool:
-    """Whether signup posts show Decline: players may drop out until the start."""
-    return event.state in _PRE_START_STATES
-
-
-def self_serve_refusal(event: SupportsAdmission) -> str | None:
-    if event.state != EventState.SIGNUPS_OPEN:
-        return NOT_ACCEPTING_MESSAGE
-    if not event.allow_user_signups:
-        return SELF_SERVE_DISABLED_MESSAGE
-    return None
 
 
 class SignupRefused(ValueError):
-    """Self sign-up refused by a blocking eligibility reason."""
+    """A public signup attempt refused without writing signup state."""
 
     def __init__(self, message: str, result: EligibilityResult) -> None:
         super().__init__(message)
         self.result = result
+
+
+@dataclass(frozen=True, slots=True)
+class AdmissionDecision:
+    result: EligibilityResult
+    admissible: bool
+
+
+def _duplicate_reason(
+    existing: EventSignup | None, intent: Commitment
+) -> Reason | None:
+    if existing is None:
+        return None
+    if existing.status == SignupStatus.DROPPED:
+        return Reason(
+            ReasonCode.SIGNUP_DROPPED,
+            Severity.BLOCK,
+            "signup-dropped",
+            DROPPED_SIGNUP_MESSAGE,
+        )
+    duplicate = (
+        existing.status == SignupStatus.TENTATIVE
+        if intent == Commitment.MAYBE
+        else existing.status
+        not in {SignupStatus.TENTATIVE, SignupStatus.CANCELLED, SignupStatus.REJECTED}
+    )
+    if not duplicate:
+        return None
+    message = (
+        "Already marked as tentative"
+        if intent == Commitment.MAYBE
+        else "User has already signed up for this event."
+    )
+    return Reason(
+        ReasonCode.ALREADY_SIGNED_UP, Severity.BLOCK, "existing-signup", message
+    )
+
+
+def _decision(event: Event, reasons: Collection[Reason]) -> AdmissionDecision:
+    seen: set[str] = set()
+    unique: list[Reason] = []
+    for reason in reasons:
+        if reason.code not in seen:
+            seen.add(reason.code)
+            unique.append(reason)
+    result = resolve_result(EligibilityResult(tuple(unique)), event)
+    return AdmissionDecision(
+        result=result,
+        admissible=result.admissible
+        and not (event.ineligible_signup_handling == "refuse" and result.approval),
+    )
+
+
+def decide_signup(
+    event: Event,
+    user: CustomUser,
+    *,
+    intent: Commitment,
+    existing: EventSignup | None,
+    discord_role_ids: Collection[str] | None = None,
+    standing_cache: StandingCache | None = None,
+) -> AdmissionDecision:
+    """Preview public admission against the caller's supplied snapshot; never write."""
+    intent = Commitment(intent)
+    evaluated = evaluate_signup(
+        event,
+        user,
+        intent=intent,
+        discord_role_ids=discord_role_ids,
+        standing_cache=standing_cache,
+    )
+    duplicate = _duplicate_reason(existing, intent)
+    return _decision(
+        event,
+        (
+            *event_gate_reasons(event),
+            *evaluated.reasons,
+            *((duplicate,) if duplicate else ()),
+        ),
+    )
+
+
+def _refuse(
+    decision: AdmissionDecision,
+    event: Event,
+    user: CustomUser,
+    *,
+    intent: Commitment,
+    actor: SignupActor | None = None,
+) -> None:
+    if decision.admissible:
+        return
+    result = decision.result
+    log_signup_refused(
+        event,
+        result,
+        user_id=user.pk,
+        intent=intent,
+        means=actor.means if actor else "",
+        correlation_id=actor.correlation_id if actor else "",
+    )
+    primary = result.blocking[0] if result.blocking else result.approval[0]
+    raise SignupRefused(primary.message, result)
+
+
+def _existing(event: Event, user: CustomUser) -> EventSignup | None:
+    return (
+        EventSignup.objects.nocache()
+        .select_related("user__base_profile")
+        .filter(event=event, user=user)
+        .first()
+    )
+
+
+def _signup_uniqueness_conflict(error: IntegrityError) -> bool:
+    cause = error.__cause__
+    constraint = getattr(getattr(cause, "diag", None), "constraint_name", None)
+    if constraint is not None:
+        return constraint == "unique_event_user_signup"
+    return (
+        str(error)
+        == "UNIQUE constraint failed: events_eventsignup.event_id, events_eventsignup.user_id"
+    )
+
+
+@transaction.atomic
+def admit_signup(
+    event: Event,
+    user: CustomUser,
+    *,
+    intent: Commitment,
+    actor: SignupActor,
+    discord_role_ids: Collection[str] | None = None,
+    event_team: EventTeam | None = None,
+) -> EventSignup:
+    intent = Commitment(intent)
+    locked = lock_event(event)
+    fresh_user = (
+        CustomUser.objects.nocache().select_related("base_profile").get(pk=user.pk)
+    )
+    existing = _existing(locked, fresh_user)
+    decision = decide_signup(
+        locked,
+        fresh_user,
+        intent=intent,
+        existing=existing,
+        discord_role_ids=discord_role_ids,
+    )
+    _refuse(decision, locked, fresh_user, intent=intent, actor=actor)
+    try:
+        with transaction.atomic():
+            if intent == Commitment.MAYBE:
+                return create_maybe_signup(
+                    locked, fresh_user, existing=existing, actor=actor
+                )
+            return create_main_signup(
+                locked,
+                fresh_user,
+                existing=existing,
+                result=decision.result,
+                actor=actor,
+                event_team=event_team,
+            )
+    except IntegrityError as error:
+        if existing is not None or not _signup_uniqueness_conflict(error):
+            raise
+        duplicate = _duplicate_reason(_existing(locked, fresh_user), intent)
+        if duplicate is None:
+            raise
+        conflict = _decision(locked, (*decision.result.reasons, duplicate))
+        _refuse(conflict, locked, fresh_user, intent=intent, actor=actor)
+        raise
 
 
 def ensure_self_serve(
@@ -66,30 +231,11 @@ def ensure_self_serve(
     *,
     intent: Commitment = Commitment.MAIN,
     standing_cache: StandingCache | None = None,
-) -> None:
-    """Raise ValueError when ``user`` may not add themselves to ``event``."""
-    reason = self_serve_refusal(event)
-    if reason is not None:
-        log.info(
-            "signup_self_serve_refused",
-            system="events",
-            subsystem="services",
-            tags=["events", "signup"],
-            tags_csv="events,signup",
-            event_id=event.pk,
-            user_id=user.pk,
-            reason=reason,
-        )
-        raise ValueError(reason)
-    result = evaluate_signup(event, user, intent=intent, standing_cache=standing_cache)
-    if result.admissible:
-        return
-    log.info(
-        "signup_eligibility_refused",
-        system="events",
-        subsystem="services",
-        event_id=event.pk,
-        user_id=user.pk,
-        codes=result.codes,
+    actor: SignupActor | None = None,
+) -> EligibilityResult:
+    """Compatibility gate for restores/rechecks, without public duplicate policy."""
+    decision = decide_signup(
+        event, user, intent=intent, existing=None, standing_cache=standing_cache
     )
-    raise SignupRefused(result.blocking[0].message, result)
+    _refuse(decision, event, user, intent=intent, actor=actor)
+    return decision.result

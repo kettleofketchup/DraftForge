@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildDiscordLoginUrl } from '~/components/navbar/login';
 import type { UserType } from '~/index';
 import { useUserStore } from '~/store/userStore';
 import EditProfileRedirect from '../editProfile';
@@ -58,8 +59,6 @@ describe('/edit-profile', () => {
       currentUser: {} as UserType,
     });
     renderRoute();
-    expect(replace).toHaveBeenCalledWith(
-      '/login/discord/?next=%2Fedit-profile',
-    );
+    expect(replace).toHaveBeenCalledWith(buildDiscordLoginUrl('/edit-profile'));
   });
 });

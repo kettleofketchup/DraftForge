@@ -1,11 +1,11 @@
 # Level-triggered owner of the `preview-env` label. Every run of
 # `reconcile` recomputes the whole desired label set from GitHub state, so a
-# missed, duplicated or cancelled run loses nothing. `release-closed` is the
-# one edge-triggered step; the reconcile run's closed-PR search backs it up.
-# Label and status writes made with GITHUB_TOKEN trigger no workflows, so the
-# queue cannot loop. (`kick` dispatches this workflow with GITHUB_TOKEN, which
-# does start a run, but only from pull_request_target, which the queue's own
-# label writes never trigger.) This workflow never checks out or runs PR code.
+# missed, duplicated or cancelled run loses nothing; closed PRs lose the label
+# through its closed-PR search. Label and status writes made with GITHUB_TOKEN
+# trigger no workflows, so the queue cannot loop. No pull_request_target
+# trigger: GitHub blocks it by default in public repositories since
+# 2026-12-02, so PR events reach the queue through the schedule instead.
+# This workflow never checks out or runs PR code.
 name: preview-queue
 
 on:
@@ -13,16 +13,10 @@ on:
   workflow_run:
     workflows: [preview-images]
     types: [completed]
-  # A slot was freed, the opt-out changed, or the PR left or entered draft. No branches filter: since
-  # 2025-12-08 pull_request_target always runs the default branch's copy,
-  # whatever the base, so a filter adds no safety and would only drop events
-  # for stacked PRs (the schedule picks those up otherwise).
-  pull_request_target:
-    types: [closed, reopened, labeled, unlabeled, converted_to_draft, ready_for_review]
-  # Backstop for anything missed.
+  # Picks up closed, reopened, labelled, unlabelled and draft-toggled PRs.
   schedule:
     - cron: "*/10 * * * *"
-  # Also started by `kick` for pull_request_target events.
+  # Manual run; closed_pr releases that PR's slot ahead of the search index.
   workflow_dispatch:
     inputs:
       closed_pr:
@@ -33,48 +27,7 @@ on:
 permissions: {}
 
 jobs:
-  release-closed:
-    # No concurrency group: a pending run in a shared group can be replaced
-    # by a newer one and dropped.
-    if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # Label writes on a pull request need pull-requests: write; issues: write
-    # alone gets "Resource not accessible by integration" (HTTP 403).
-    permissions:
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-    steps:
-      # 404 means the label is already gone (most closed PRs never had it).
-      - name: Remove preview-env from the closed PR
-        run: |
-          out=$(gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/preview-env" 2>&1) || { grep -q 'HTTP 404' <<<"$out" || { echo "$out"; exit 1; }; }
-
-  # A pull_request_target run's checks attach to the PR. A reconcile run there
-  # can be replaced while pending in the `preview-queue` group and show up on
-  # the PR as a cancelled (failing) check. So PR events only dispatch a run,
-  # which reconciles against the default branch instead.
-  kick:
-    if: github.event_name == 'pull_request_target'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      CLOSED_PR: ${{ github.event.action == 'closed' && github.event.pull_request.number || '' }}
-    steps:
-      - name: Dispatch a reconcile run
-        run: gh workflow run preview-queue.yml --ref "$DEFAULT_BRANCH" -f closed_pr="$CLOSED_PR"
-
   reconcile:
-    needs: release-closed
-    if: always() && github.event_name != 'pull_request_target'
     concurrency:
       group: preview-queue
       cancel-in-progress: false
@@ -95,9 +48,8 @@ jobs:
       PREVIEW_REQUIRE_VERIFIED: ${{ vars.PREVIEW_REQUIRE_VERIFIED || 'false' }}
       CLOSED_PR: ${{ inputs.closed_pr || '' }}
     steps:
-      # Always the default branch, never the PR: pull_request_target has a
-      # write token. The 'main' fallback is required because the `schedule`
-      # payload has no `repository` object.
+      # Always the default branch, never the PR. The 'main' fallback is
+      # required because the `schedule` payload has no `repository` object.
       - name: Checkout default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -366,6 +366,10 @@ class EventRepeaterSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "ineligible_signup_handling",
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
             "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
@@ -639,6 +643,10 @@ class EventSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "ineligible_signup_handling",
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
             "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
@@ -1001,6 +1009,10 @@ class OrgEventDefaultsSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "ineligible_signup_handling",
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
             "allow_spot_transfer",
             # DiscordEventConfigMixin
             "discord_create_event",

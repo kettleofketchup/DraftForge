@@ -80,6 +80,12 @@ from .test_org_api_connections import (
 )
 from .test_org_features import login_org_features, org_features_data, reset_org_features
 from .test_org_navigation import org_navigation_data, reset_org_navigation
+from .test_org_promotion_credit import (
+    age_org_promotion_credit,
+    login_org_promotion_credit,
+    reset_org_promotion_credit,
+    state_org_promotion_credit,
+)
 from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
@@ -87,6 +93,7 @@ from .test_signup_records_export import (
     reset_signup_records_export,
     signup_records_export_data,
 )
+from .test_signup_refusals import reset_signup_refusals, signup_refusals_data
 from .test_steam import create_test_match
 from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
@@ -460,6 +467,16 @@ urlpatterns = [
         name="test-signup-history-reset",
     ),
     path(
+        "signup-refusals/data/",
+        signup_refusals_data,
+        name="test-signup-refusals-data",
+    ),
+    path(
+        "signup-refusals/reset/",
+        reset_signup_refusals,
+        name="test-signup-refusals-reset",
+    ),
+    path(
         "team-history/<str:key>/",
         team_history_data,
         name="test-team-history-data",
@@ -504,5 +521,25 @@ urlpatterns = [
         "bracket/force-mismatched-winning-team/",
         force_mismatched_winning_team,
         name="test-bracket-force-mismatched-winning-team",
+    ),
+    path(
+        "login-org-promotion-credit/<str:role>/",
+        login_org_promotion_credit,
+        name="login-org-promotion-credit",
+    ),
+    path(
+        "org-promotion-credit/reset/",
+        reset_org_promotion_credit,
+        name="org-promotion-credit-reset",
+    ),
+    path(
+        "org-promotion-credit/state/",
+        state_org_promotion_credit,
+        name="org-promotion-credit-state",
+    ),
+    path(
+        "org-promotion-credit/age/",
+        age_org_promotion_credit,
+        name="org-promotion-credit-age",
     ),
 ]

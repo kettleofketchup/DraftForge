@@ -2,7 +2,7 @@ name: df-dev
 services:
   frontend:
     container_name: frontend-dev
-    image: ghcr.io/kettleofketchup/draftforge/frontend-dev:latest
+    image: ghcr.io/kettleofketchup/draftforge/frontend-dev:${DF_FRONTEND_DEV_TAG:-latest}
     user: "1000:1000"
     env_file: "./docker/.env.dev"
     volumes:
@@ -18,7 +18,7 @@ services:
   backend:
     container_name: backend-dev
     env_file: "./docker/.env.dev"
-    image: ghcr.io/kettleofketchup/draftforge/backend-dev:latest
+    image: ghcr.io/kettleofketchup/draftforge/backend-dev:${DF_BACKEND_DEV_TAG:-latest}
     restart: always
     environment:
       OTEL_SERVICE_NAME: backend
@@ -33,7 +33,7 @@ services:
       - ./backend/.redis_data-dev:/data
     restart: always
   nginx:
-    image: ghcr.io/kettleofketchup/draftforge/nginx:latest
+    image: ghcr.io/kettleofketchup/draftforge/nginx:${DF_NGINX_TAG:-latest}
     container_name: nginx-dev
     restart: always
     env_file: "./docker/.env.dev"
@@ -53,7 +53,7 @@ services:
       - backend
 
   celery-worker:
-    image: ghcr.io/kettleofketchup/draftforge/backend-dev:latest
+    image: ghcr.io/kettleofketchup/draftforge/backend-dev:${DF_BACKEND_DEV_TAG:-latest}
     user: "1000:1000"
     entrypoint: ["celery"]
     # Keep in sync with prod/release.
@@ -70,7 +70,7 @@ services:
     restart: always
 
   celery-beat:
-    image: ghcr.io/kettleofketchup/draftforge/backend-dev:latest
+    image: ghcr.io/kettleofketchup/draftforge/backend-dev:${DF_BACKEND_DEV_TAG:-latest}
     user: "1000:1000"
     entrypoint: ["celery"]
     command: ["-A", "config.celery_light", "beat", "-l", "info", "-s", "/app/backend/celerybeat-schedule-dev"]
@@ -86,7 +86,7 @@ services:
     restart: always
 
   discord-bot:
-    image: ghcr.io/kettleofketchup/draftforge/backend-dev:latest
+    image: ghcr.io/kettleofketchup/draftforge/backend-dev:${DF_BACKEND_DEV_TAG:-latest}
     user: "1000:1000"
     entrypoint: ["python", "manage.py", "run_discord_bot"]
     volumes:

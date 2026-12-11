@@ -19,7 +19,8 @@ from events.constants import (
     SignupStatus,
 )
 from events.discord import notify_mark_interested, notify_signup_changed
-from events.eligibility import EligibilityResult, ReasonCode, Severity, evaluate_signup
+from events.eligibility import evaluate_signup
+from events.eligibility_contract.reasons import EligibilityResult, ReasonCode, Severity
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup, ReadyCheck
 from events.ready_check_constants import (
@@ -102,6 +103,7 @@ _MEMBER_GENERIC_REASON: dict[str, Any] = {
     "rule": "eligibility",
     "message": "Not eligible for this event",
     "fix": None,
+    "fixes": [],
     "params": {},
 }
 # The giver sees the recipient's reasons: drop params that describe the
