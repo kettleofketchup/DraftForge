@@ -59,7 +59,7 @@ describe('/edit-profile', () => {
     });
     renderRoute();
     expect(replace).toHaveBeenCalledWith(
-      '/login/discord/?next=%2Fedit-profile',
+      '/login/discord/launch/?next=%2Fedit-profile',
     );
   });
 });

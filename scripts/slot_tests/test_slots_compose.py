@@ -8,6 +8,7 @@ import pytest
 
 import scripts.slots as slots
 from scripts.slot_tests._helpers import REG, ROOTX, FakeHost, owner, reserve
+from scripts.slot_tests.conftest import FAKE_HASH
 from scripts.slots import (
     SLOT_FILE_REL,
     NoSlotFile,
@@ -26,6 +27,9 @@ from scripts.slots import (
 )
 
 MakeWt = Callable[[str], Path]
+IMAGE_TAGS = dict.fromkeys(
+    ("DF_BACKEND_DEV_TAG", "DF_FRONTEND_DEV_TAG", "DF_NGINX_TAG"), FAKE_HASH
+)
 SCALE = ["--scale", "celery-beat=0", "--scale", "discord-bot=0"]
 CONFIG_JSON = json.dumps(
     {
@@ -197,7 +201,7 @@ def test_dev_guard_passes_own_or_empty(
     )
     argv, env = prepare("dev", args, root=wt, host=fake_host)
     assert argv[argv.index("-p") + 1] == "df-dev" and not any(
-        k.startswith("DF_") for k in env
+        k.startswith("DF_") and k not in IMAGE_TAGS for k in env
     )
     assert fake_host.compose_calls == [] and not (wt / SLOT_FILE_REL).exists()
 
@@ -587,7 +591,8 @@ def test_dev_prod_release_bypass(
 ) -> None:
     wt = make_worktree("a")
     argv, env = prepare(stack, ["up", "-d"], root=wt, host=fake_host)
-    assert env == {"COMPOSE_PROJECT_NAME": _project(argv)}
+    tags = IMAGE_TAGS if stack in ("dev", "dev-m1") else {}
+    assert env == {"COMPOSE_PROJECT_NAME": _project(argv), **tags}
     assert (
         not (wt / SLOT_FILE_REL).exists()
         and not (fake_host.common / "df-slots").exists()

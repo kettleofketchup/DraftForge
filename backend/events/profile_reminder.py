@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from events.constants import UNMET_TRACKED_STATUSES
 from events.discord.embeds import COLOR_PROFILE, SITE_URL, _event_url
-from events.eligibility.reasons import ReasonCode
+from events.eligibility_contract.reasons import ReasonCode
 
 if TYPE_CHECKING:
     from events.models import Event

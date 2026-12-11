@@ -73,7 +73,7 @@ from events.discord.gates import (
     signup_reminder_gate,
     start_mention_gate,
 )
-from events.eligibility.reasons import ReasonCode
+from events.eligibility_contract.reasons import ReasonCode
 from events.profile_reminder import build_profile_reminder_dm, profile_gaps
 from events.scheduling.fire import fire_due_reminders
 from events.signup_post_lock import (

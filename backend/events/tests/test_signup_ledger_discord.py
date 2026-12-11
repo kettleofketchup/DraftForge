@@ -1,6 +1,7 @@
 import itertools
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 from django.test import override_settings
 from django.utils import timezone
@@ -272,8 +273,10 @@ class ReactionLedgerTests(EventTestCase):
 
     def test_reaction_add_and_remove_share_reaction_key(self) -> None:
         bind_contextvars(interaction_id="111")
-        ok, detail = handle_reaction_signup(self.MESSAGE_ID, self.discord_id)
-        self.assertTrue(ok, detail)
+        result = handle_reaction_signup(
+            self.MESSAGE_ID, self.discord_id, attempt_id=str(uuid4())
+        )
+        self.assertTrue(result.success, result.detail)
         ok, detail = handle_reaction_cancel(self.MESSAGE_ID, self.discord_id)
         self.assertTrue(ok, detail)
         entries = list(

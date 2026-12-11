@@ -13,6 +13,7 @@ from draft.services.team_history import draft_action
 from org.mmr import game_for_tournament, org_mmr_for, org_mmr_map
 from org.models import Organization
 from tournament.models import Team
+from tournament.services.ownership import tournament_organization
 
 # Maximum team size (captain + 4 drafted players)
 MAX_TEAM_SIZE = 5
@@ -30,8 +31,8 @@ def get_user_org_mmr(
 def get_team_total_mmr(team: Team, organization: Organization | None = None) -> int:
     """Total org MMR (captain + members) for the game of the team's tournament."""
     tournament = team.tournament
-    if organization is None and tournament and tournament.league:
-        organization = tournament.league.organization
+    if organization is None:
+        organization = tournament_organization(tournament)
     if organization is None:
         return 0
 
@@ -83,7 +84,8 @@ def get_lowest_mmr_team(teams: list) -> tuple:
     Returns:
         Tuple of (winner_team, tie_resolution_data or None)
     """
-    team_mmrs = [(team, get_team_total_mmr(team)) for team in teams]
+    org = tournament_organization(teams[0].tournament) if teams else None
+    team_mmrs = [(team, get_team_total_mmr(team, organization=org)) for team in teams]
     min_mmr = min(mmr for _, mmr in team_mmrs)
     tied = [t for t, mmr in team_mmrs if mmr == min_mmr]
 
@@ -91,7 +93,9 @@ def get_lowest_mmr_team(teams: list) -> tuple:
         winner, roll_rounds = roll_until_winner(tied)
         tie_data = {
             "tied_teams": [
-                {"id": t.id, "name": t.name, "mmr": get_team_total_mmr(t)} for t in tied
+                {"id": t.id, "name": t.name, "mmr": mmr}
+                for t, mmr in team_mmrs
+                if mmr == min_mmr
             ],
             "roll_rounds": roll_rounds,
             "winner_id": winner.id,

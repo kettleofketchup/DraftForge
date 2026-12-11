@@ -35,7 +35,7 @@ They accept a `BrowserContext` and return `Promise<LoginResponse>`.
 | `loginAsUser(context, userPk)` | POST `/api/tests/login-as/` | Any user by PK |
 | `loginAsDiscordId(context, discordId)` | POST `/api/tests/login-as-discord/` | Any user by Discord ID |
 
-Special variant: `loginAdminFromPage(page)` uses `page.evaluate()` for native cookie handling.
+Call these before navigating: the page fetches `current_user` once on load and does not refetch after a later login.
 
 ### Response Type
 

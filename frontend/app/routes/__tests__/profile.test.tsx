@@ -58,6 +58,8 @@ describe('/profile', () => {
       currentUser: {} as UserType,
     });
     renderRoute();
-    expect(replace).toHaveBeenCalledWith('/login/discord/?next=%2Fprofile');
+    expect(replace).toHaveBeenCalledWith(
+      '/login/discord/launch/?next=%2Fprofile',
+    );
   });
 });

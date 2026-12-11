@@ -21,7 +21,7 @@ from discordbot.models import (
 )
 from discordbot.tests.ledger_bridge import ledger_bridge
 from events.constants import SignupStatus
-from events.eligibility.reasons import ReasonCode
+from events.eligibility_contract.reasons import ReasonCode
 from events.models import EventSignup
 from events.profile_reminder import edit_profile_url
 from events.signups.views import EventSignupViewSet
