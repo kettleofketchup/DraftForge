@@ -75,6 +75,13 @@ export const UserSchema = z.object({
   member_organization_ids: z.array(z.number()).optional(),
 });
 
+// backend/user/serializers.py UserSerializer: avatar is a Discord hash and
+// nickname may be blank, which the form-facing UserSchema rejects.
+export const SerializedUserSchema = UserSchema.extend({
+  avatar: z.string().nullable().optional(),
+  nickname: z.string().max(100).nullable().optional(),
+});
+
 /**
  * Core user fields for the entity cache.
  * Omits context-scoped fields (orgUserPk, mmr/game_mmrs/mmr_game_type=org MMR, league_mmr,
