@@ -31,6 +31,7 @@ APPS = [
     "league",
     "draft",
     "tournament",
+    "surveys",
 ]
 
 pytestmark = pytest.mark.skipif(JUST is None, reason="just is not on PATH")
