@@ -787,11 +787,10 @@ class FriendIdReentryButtonTest(IsolatedAsyncioTestCase):
         self,
         results: list[dict[str, object]],
         interaction: MagicMock | None = None,
-        **button_kwargs: object,
     ) -> tuple[MagicMock, MagicMock, AsyncMock]:
         interaction = interaction or _component_interaction()
         interaction.user.name = "alice"
-        button = FriendIdReentryButton(5, **button_kwargs)
+        button = FriendIdReentryButton(5)
         self.respond, base_respond, shared_respond = _patch_respond()
         with (
             mock_patch(
@@ -806,7 +805,7 @@ class FriendIdReentryButtonTest(IsolatedAsyncioTestCase):
                 "discordbot.components.base.discord_log_context", _fake_log_context
             ),
         ):
-            await button.callback(interaction)
+            await button.press(interaction)
         return interaction, client, send_modal
 
     async def test_reopens_provider_modal_with_empty_friend_id(self) -> None:
@@ -821,17 +820,6 @@ class FriendIdReentryButtonTest(IsolatedAsyncioTestCase):
         self.assertEqual(len(fields), 1)
         self.assertEqual(fields[0].default, "")
         interaction.response.send_message.assert_not_awaited()
-
-    async def test_uses_stored_config_when_result_lacks_it(self) -> None:
-        _, _, send_modal = await self._press(
-            [{**TENTATIVE_NOT_FOUND, "game_type": None}],
-            game_type=GameType.DEADLOCK,
-            prefill={"friend_id": ""},
-            modal_config=DeadlockModalConfig(require_steam_id=True).model_dump(),
-        )
-        modal = send_modal.await_args.args[1]
-        self.assertIsInstance(modal, DeadlockSignupModal)
-        self.assertEqual(len(_friend_id_inputs(modal)), 1)
 
     async def test_already_acknowledged_does_not_send_modal(self) -> None:
         interaction = _component_interaction()
@@ -880,34 +868,6 @@ class FriendIdReentryButtonTest(IsolatedAsyncioTestCase):
             self.respond.await_args.kwargs["view"], FriendIdReentryView
         )
         _assert_private(self, interaction)
-
-
-class FriendIdReentryViewTimeoutTest(IsolatedAsyncioTestCase):
-    async def test_timeout_disables_and_edits_followup_message(self) -> None:
-        view = FriendIdReentryView(5, GameType.DOTA2, {"friend_id": ""}, {})
-        self.assertEqual(view.timeout, 300)
-        view.message = MagicMock()
-        view.message.edit = AsyncMock()
-        await view.on_timeout()
-        self.assertTrue(all(item.disabled for item in view.children))
-        view.message.edit.assert_awaited_once_with(view=view)
-
-    async def test_timeout_edits_original_response(self) -> None:
-        view = FriendIdReentryView(5)
-        view.origin = _component_interaction()
-        await view.on_timeout()
-        view.origin.edit_original_response.assert_awaited_once_with(view=view)
-
-    async def test_timeout_edit_failure_is_swallowed(self) -> None:
-        view = FriendIdReentryView(5)
-        view.message = MagicMock()
-        view.message.edit = AsyncMock(
-            side_effect=discord.NotFound(
-                MagicMock(status=404, reason="Not Found"), "Unknown Message"
-            )
-        )
-        await view.on_timeout()
-        self.assertTrue(view.children[0].disabled)
 
 
 class TentativeButtonFriendIdTest(IsolatedAsyncioTestCase):

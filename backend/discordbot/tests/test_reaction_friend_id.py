@@ -93,8 +93,6 @@ class ReactionFriendIdDMTests(IsolatedAsyncioTestCase):
         button = view.children[0]
         self.assertIsInstance(button, FriendIdReentryButton)
         self.assertEqual(button.custom_id, f"signup_friend_id_retry:{EVENT_ID}")
-        self.assertEqual(button.prefill, {"friend_id": ""})
-        self.assertEqual(view.message, send.return_value)
         body: DMClaimBody = claim.call_args.args[0]
         self.assertEqual(body.kind, "friend_id_check")
         self.assertEqual(body.context, {"result": "not_found"})

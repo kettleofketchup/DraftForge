@@ -88,8 +88,6 @@ async def dm_reaction_friend_id_result(
         embed=embed,
         view=view,
     )
-    if view is not None:
-        view.message = sent.message
     if sent.outcome in _DELIVERED:
         log.info(
             "reaction_friend_id_dm_sent",

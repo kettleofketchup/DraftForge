@@ -230,21 +230,22 @@ class FriendIdReentryViewTests(IsolatedAsyncioTestCase):
         self.assertEqual(view.children[0].custom_id, "signup_friend_id_retry:5")
         self.assertEqual(len(view.children), 3)
 
-    async def test_missing_prefill_forces_empty_friend_id(self) -> None:
-        view = friend_id_reentry_view({**NOT_FOUND, "prefill": None}, 5)
-        self.assertEqual(view.children[0].prefill, {"friend_id": ""})
-
-    async def test_followup_after_defer_keeps_message(self) -> None:
+    async def test_followup_after_defer_uses_followup(self) -> None:
         interaction = _interaction()
         interaction.response.is_done.return_value = True
         await send_modal_followup(interaction, FOLLOWUP, event_id=5)
         kwargs = interaction.followup.send.await_args.kwargs
-        self.assertTrue(kwargs["wait"])
-        self.assertEqual(kwargs["view"].message, interaction.followup.send.return_value)
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertEqual(
+            kwargs["view"].children[0].custom_id, "signup_friend_id_retry:5"
+        )
         interaction.response.send_message.assert_not_awaited()
 
     async def test_followup_without_defer_uses_response(self) -> None:
         interaction = _interaction()
         await send_modal_followup(interaction, FOLLOWUP, event_id=5)
         kwargs = interaction.response.send_message.await_args.kwargs
-        self.assertIs(kwargs["view"].origin, interaction)
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertEqual(
+            kwargs["view"].children[0].custom_id, "signup_friend_id_retry:5"
+        )

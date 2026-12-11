@@ -172,12 +172,7 @@ def friend_id_reentry_view(
     result: Mapping[str, Any], event_id: int, links: discord.ui.View | None = None
 ) -> FriendIdReentryView:
     """The re-entry button, followed by any fix links from the refusal."""
-    view = FriendIdReentryView(
-        event_id,
-        result.get("game_type"),
-        result.get("prefill") or {"friend_id": ""},
-        result.get("modal_config") or {},
-    )
+    view = FriendIdReentryView(event_id)
     for item in links.children if links is not None else ():
         view.add_item(item)
     return view
@@ -211,12 +206,9 @@ async def send_modal_followup(
     view = friend_id_reentry_view(result, event_id)
     content = f"ℹ️ {result.get('message') or ''}"
     if interaction.response.is_done():
-        view.message = await interaction.followup.send(
-            content, view=view, ephemeral=True, wait=True
-        )
+        await interaction.followup.send(content, view=view, ephemeral=True)
         return
     await interaction.response.send_message(content, view=view, ephemeral=True)
-    view.origin = interaction
 
 
 async def open_signup_modal(
@@ -359,56 +351,27 @@ class SignupButton(ui.Button):
 class FriendIdReentryView(ui.View):
     """Ephemeral or DM prompt to re-enter a Friend ID Steam could not find."""
 
-    def __init__(
-        self,
-        event_id: int,
-        game_type: int | None = None,
-        prefill: dict[str, Any] | None = None,
-        modal_config: dict[str, Any] | None = None,
-    ) -> None:
+    def __init__(self, event_id: int) -> None:
         super().__init__(timeout=300)
-        self.message: discord.Message | None = None
-        self.origin: discord.Interaction | None = None
-        self.add_item(FriendIdReentryButton(event_id, game_type, prefill, modal_config))
-
-    async def on_timeout(self) -> None:
-        for item in self.children:
-            item.disabled = True  # type: ignore[attr-defined]
-        try:
-            if self.message is not None:
-                await self.message.edit(view=self)
-            elif self.origin is not None:
-                await self.origin.edit_original_response(view=self)
-        except discord.HTTPException:
-            log.info(
-                "friend_id_reentry_disable_failed",
-                system="discord",
-                subsystem="interaction",
-                exc_info=True,
-            )
+        self.add_item(FriendIdReentryButton(event_id))
 
 
 class FriendIdReentryButton(ui.Button):
-    """Reopens the signup modal with an empty Friend ID field."""
+    """Reopens the signup modal with an empty Friend ID field.
 
-    def __init__(
-        self,
-        event_id: int,
-        game_type: int | None = None,
-        prefill: dict[str, Any] | None = None,
-        modal_config: dict[str, Any] | None = None,
-    ) -> None:
+    No ``callback``: ``interaction_router`` calls ``press`` from the custom
+    id, so the button keeps working after the view expires or the bot restarts.
+    """
+
+    def __init__(self, event_id: int) -> None:
         super().__init__(
             label="Re-enter Friend ID",
             style=discord.ButtonStyle.primary,
             custom_id=SignupFriendIdRetryId(event_id=event_id).encode(),
         )
         self.event_id = event_id
-        self.game_type = game_type
-        self.prefill = prefill or {"friend_id": ""}
-        self.modal_config = modal_config or {}
 
-    async def callback(self, interaction: discord.Interaction) -> None:
+    async def press(self, interaction: discord.Interaction) -> None:
         async with discord_log_context(
             interaction, custom_id=self.custom_id, event_id=self.event_id
         ) as ctx:
@@ -430,13 +393,12 @@ class FriendIdReentryButton(ui.Button):
                 await reply_to_signup_button(interaction, self.event_id, result, ctx)
                 return
             ctx.set_outcome("modal_sent")
-            game_type = result.get("game_type")
             await open_signup_modal(
                 interaction,
                 self.event_id,
-                self.game_type if game_type is None else game_type,
-                result.get("prefill") or self.prefill,
-                result.get("modal_config") or self.modal_config,
+                result.get("game_type"),
+                result.get("prefill") or {"friend_id": ""},
+                result.get("modal_config") or {},
             )
 
 
