@@ -16,7 +16,7 @@ from discordbot.dm_keys import friend_id_check_key
 from discordbot.gateway_dm import send_user_dm
 from discordbot.models import DMKind, DMSubject
 from discordbot.schemas import ReactionResponse
-from discordbot.signup_responses import refusal_reply
+from discordbot.signup_responses import notice_line, refusal_reply
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -43,7 +43,7 @@ async def dm_reaction_friend_id_result(
         if not result.notice:
             return False
         outcome = "unconfirmed"
-        content = f"⚠️ {result.notice}"
+        content = notice_line(result.notice)
     elif offers_friend_id_reentry(payload):
         outcome = "not_found"
     else:

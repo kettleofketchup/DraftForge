@@ -48,6 +48,7 @@ from discordbot.signup_responses import (
     respond_to_refusal,
     respond_to_signed_up,
     respond_to_signup_user,
+    with_notice,
 )
 from events.eligibility_contract.reasons import ReasonCode
 from events.schemas import STALE_MODAL_MESSAGE
@@ -150,11 +151,6 @@ async def send_modal_error(interaction: discord.Interaction, message: str) -> No
         await interaction.followup.send(f"❌ {message}", ephemeral=True)
         return
     await interaction.response.send_message(f"❌ {message}", ephemeral=True)
-
-
-def with_notice(text: str, notice: str | None) -> str:
-    """Append the unconfirmed Friend ID notice to a success reply."""
-    return f"{text}\n⚠️ {notice}" if notice else text
 
 
 def friend_id_not_found(result: Mapping[str, Any]) -> bool:

@@ -12,8 +12,8 @@ from discordbot.components.base import (
     friend_id_reentry_view,
     offers_friend_id_reentry,
     send_modal_followup,
-    with_notice,
 )
+from discordbot.signup_responses import with_notice
 from events.discord._shared import _direct_signup
 from events.eligibility import UNMET_LABELS, Unmet
 from events.schemas import SignupActionResponse, signed_up_text
