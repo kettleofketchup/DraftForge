@@ -15,7 +15,7 @@ import {
 const KEY = 'draft_completed';
 const BUDGET_MS = 3_000;
 
-test.describe('openDraftModal socket readiness', () => {
+test.describe('openDraftModal socket readiness (@cicd)', () => {
   let pk: number;
 
   test.beforeEach(async ({ context }) => {
