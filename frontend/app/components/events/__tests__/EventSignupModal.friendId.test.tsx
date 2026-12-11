@@ -10,11 +10,12 @@ import {
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SignupAdmissionError } from '~/components/api/eventsAPI';
 import { GAME_TYPE } from '~/components/game/constants';
 import type { UserType } from '~/components/user/types';
 import { useUserStore } from '~/store/userStore';
 import { EventSignupModal } from '../EventSignupModal';
-import type { EventType } from '../schemas';
+import { signupRefusalSchema, type EventType } from '../schemas';
 import { event, Wrapper } from './eventModalFixtures';
 
 const h = vi.hoisted(() => ({ signup: vi.fn() }));
@@ -30,11 +31,25 @@ function refusal(status: number, data: Record<string, unknown>) {
   return { response: { status, data: { reasons: [], ...data } } };
 }
 
-const notFound = refusal(400, {
-  error: NOT_FOUND,
-  code: 'steam_account_not_found',
-  field: 'steam_account_id',
-});
+const notFound = new SignupAdmissionError(
+  signupRefusalSchema.parse({
+    error: NOT_FOUND,
+    reasons: [
+      {
+        code: 'steam_account_not_found',
+        severity: 'block',
+        rule: 'steam-account-exists',
+        message: NOT_FOUND,
+        fix: null,
+        fixes: [],
+        params: { account_id: 123 },
+      },
+    ],
+    code: 'steam_account_not_found',
+    field: 'steam_account_id',
+  }),
+  400,
+);
 
 function RouterWrapper({ children }: { children: ReactNode }) {
   return (

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SignupAdmissionError } from '~/components/api/eventsAPI';
 import { fastPathSignup } from '~/components/events/EventSignupModal/fastPathSignup';
+import { signupRefusalSchema } from '~/components/events/schemas';
 import { GAME_TYPE } from '~/components/game/constants';
 
 const event = {
@@ -9,17 +11,26 @@ const event = {
   require_profile_complete: false,
 };
 
-const notFound = {
-  response: {
-    status: 400,
-    data: {
-      error: 'Steam has no account with Friend ID 123.',
-      reasons: [],
-      code: 'steam_account_not_found',
-      field: 'steam_account_id',
-    },
-  },
-};
+const NOT_FOUND = 'Steam has no account with Friend ID 123.';
+const notFound = new SignupAdmissionError(
+  signupRefusalSchema.parse({
+    error: NOT_FOUND,
+    reasons: [
+      {
+        code: 'steam_account_not_found',
+        severity: 'block',
+        rule: 'steam-account-exists',
+        message: NOT_FOUND,
+        fix: null,
+        fixes: [],
+        params: { account_id: 123 },
+      },
+    ],
+    code: 'steam_account_not_found',
+    field: 'steam_account_id',
+  }),
+  400,
+);
 
 function deps(overrides: Record<string, unknown> = {}) {
   return {
@@ -59,9 +70,14 @@ describe('trySignup fast path', () => {
   });
 
   it('opens the modal when Steam could not find the stored Friend ID', async () => {
-    const d = deps({ signup: vi.fn().mockRejectedValue(notFound) });
+    const showFeedback = vi.fn();
+    const d = deps({
+      signup: vi.fn().mockRejectedValue(notFound),
+      showFeedback,
+    });
     await fastPathSignup(d);
     expect(d.openModal).toHaveBeenCalledWith('rsvp');
+    expect(showFeedback).not.toHaveBeenCalled();
     expect(d.toastError).not.toHaveBeenCalled();
     expect(d.refetchProfile).not.toHaveBeenCalled();
   });
