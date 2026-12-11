@@ -295,6 +295,21 @@ def record_friend_id_lookup(user: CustomUser, exists: bool | None) -> None:
     )
 
 
+def stamp_new_friend_id_lookup(user: CustomUser, account_id: int) -> str | None:
+    """Stamp the cached Steam answer for a new ``account_id`` on ``user``, unsaved.
+
+    Returns the field set, or None when there is no cached answer.
+    """
+    if steam_account_exists(account_id, cache_only=True) is True:
+        field = "steam_account_exists_checked_at"
+    elif steam_account_unreachable(account_id):
+        field = "steam_account_lookup_failed_at"
+    else:
+        return None
+    setattr(user, field, timezone.now())
+    return field
+
+
 def _resolve_stored(
     user: CustomUser, account_id: int, exists: bool | None, *, flagged: bool
 ) -> FriendIdCheck:
@@ -497,12 +512,9 @@ def claim_friend_id(
     try:
         with transaction.atomic():
             user.steam_account_id = account_id
-            if steam_account_exists(account_id, cache_only=True) is True:
-                user.steam_account_exists_checked_at = timezone.now()
-                update_fields.append("steam_account_exists_checked_at")
-            elif steam_account_unreachable(account_id):
-                user.steam_account_lookup_failed_at = timezone.now()
-                update_fields.append("steam_account_lookup_failed_at")
+            stamped = stamp_new_friend_id_lookup(user, account_id)
+            if stamped is not None:
+                update_fields.append(stamped)
             if grant is not None:
                 mark_steam_account_verified(
                     user, verified_by, org_id=grant.org_id, save=False

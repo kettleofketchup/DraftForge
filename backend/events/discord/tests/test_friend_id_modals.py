@@ -791,6 +791,24 @@ class DiscordFriendIdTransportTests(TransactionTestCase):
         self.fetch.assert_called_once()
         self.assert_not_in_atomic()
 
+    def test_new_id_global_budget_exhausted_signs_up_unconfirmed(self) -> None:
+        self.user.steam_account_id = None
+        self.user.save()
+        event = self.event(GameType.DEADLOCK)
+        with patch.object(account_lookup, "GLOBAL_LOOKUP_LIMIT", 0):
+            result = handle_signup_modal_submit(
+                event_id=event.pk,
+                discord_user_id=self.user.discordId,
+                game_type=GameType.DEADLOCK,
+                values={"friend_id": "874002", "deadlock_rank": "Ritualist"},
+            )
+        self.assertEqual(result["action"], "signed_up", result)
+        self.assertEqual(result["notice"], NOTICE.format(id=874002))
+        self.assertEqual(self.fetch.call_count, 0)
+        row = CustomUser.objects.nocache().get(pk=self.user.pk)
+        self.assertEqual(row.steam_account_id, 874002)
+        self.assertIsNotNone(row.steam_account_lookup_failed_at)
+
     def test_flagged_button_no_fetch(self) -> None:
         self.user.steam_account_not_found_at = timezone.now()
         self.user.save()

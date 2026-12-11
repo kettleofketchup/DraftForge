@@ -1,6 +1,5 @@
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -12,11 +11,8 @@ from events.eligibility import (
     precheck_friend_id,
     recheck_stored_friend_id,
     refuse_verified_friend_id_change,
+    stamp_new_friend_id_lookup,
     validate_friend_id,
-)
-from steam.services.account_lookup import (
-    steam_account_exists,
-    steam_account_unreachable,
 )
 from telemetry.logging import get_logger
 from user.models import PositionsModel
@@ -116,10 +112,7 @@ def profile_update(request: Request) -> Response:
                 )
                 if new_id is not None:
                     user.steam_account_id = new_id
-                    if steam_account_exists(new_id, cache_only=True) is True:
-                        user.steam_account_exists_checked_at = timezone.now()
-                    elif steam_account_unreachable(new_id):
-                        user.steam_account_lookup_failed_at = timezone.now()
+                    stamp_new_friend_id_lookup(user, new_id)
             posObj.save()
             user.save()
     except ValidationError as exc:

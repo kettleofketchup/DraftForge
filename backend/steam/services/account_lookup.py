@@ -138,6 +138,7 @@ def _lookup_uncached(account_id: int) -> bool | None:
             account_id=account_id,
             reason="global_limit",
         )
+        cache.set(unreachable_key(account_id), True, STEAM_ACCOUNT_UNREACHABLE_TTL)
         return None
 
     try:

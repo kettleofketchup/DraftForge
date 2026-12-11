@@ -273,17 +273,14 @@ class UnreachableCacheAndFreshTest(TransactionTestCase):
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(cache.get(self.budget), charged)
 
-    def test_global_budget_exhaustion_returns_none_without_unreachable_key(
-        self,
-    ) -> None:
+    def test_global_budget_exhaustion_sets_unreachable_key(self) -> None:
         fetch = self._fetch(return_value=FOUND)
         with patch.object(account_lookup, "GLOBAL_LOOKUP_LIMIT", 0):
             self.assertIsNone(
                 ensure_steam_account_exists(ACCOUNT_ID, budget_user=self.user)
             )
         self.assertEqual(fetch.call_count, 0)
-        self.assertIsNone(cache.get(unreachable_key(ACCOUNT_ID)))
-        self.assertFalse(steam_account_unreachable(ACCOUNT_ID))
+        self.assertTrue(steam_account_unreachable(ACCOUNT_ID))
         reasons = [
             c.kwargs.get("reason")
             for c in self.log.warning.call_args_list

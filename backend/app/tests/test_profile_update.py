@@ -335,6 +335,16 @@ class ProfileUpdateFriendIdTransportTest(TransactionTestCase):
         self.assertIsNone(user.steam_account_not_found_at)
         self.assertIsNotNone(user.steam_account_exists_checked_at)
 
+    def test_new_id_global_budget_exhausted_stamps_lookup_failed(self) -> None:
+        with patch.object(account_lookup, "GLOBAL_LOOKUP_LIMIT", 0):
+            resp = self._post({"steam_account_id": 737374})
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(self.fetch.call_count, 0)
+        user = self._reload()
+        self.assertEqual(user.steam_account_id, 737374)
+        self.assertIsNotNone(user.steam_account_lookup_failed_at)
+        self.assertTrue(user.steam_account_unconfirmed)
+
     def test_nickname_only_with_unchanged_id_no_fetch(self) -> None:
         resp = self._post({"steam_account_id": 737373, "nickname": "nick"})
         self.assertEqual(resp.status_code, 201, resp.data)

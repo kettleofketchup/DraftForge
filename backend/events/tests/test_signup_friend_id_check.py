@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
 from events.eligibility.steam import (
@@ -481,6 +482,36 @@ class CheckSignupFriendIdTransportTests(_Helpers, TransactionTestCase):
         self.assertEqual(fetch.call_count, 0)
         user.refresh_from_db()
         self.assertTrue(user.steam_account_unconfirmed)
+
+    def test_new_id_global_budget_exhausted_unconfirmed(self) -> None:
+        user = CustomUser.objects.create_user(username="fid_budget", password="x")
+        fetch = self.fetch(return_value=EXISTS)
+        with patch.object(account_lookup, "GLOBAL_LOOKUP_LIMIT", 0):
+            self.assertIs(
+                check_signup_friend_id("820041", user, self.event),
+                FriendIdCheck.UNCONFIRMED,
+            )
+        self.assertEqual(fetch.call_count, 0)
+
+    def test_web_new_id_global_budget_exhausted_admitted_unconfirmed(self) -> None:
+        user = CustomUser.objects.create_user(username="fid_budget_web", password="x")
+        self.fetch(return_value=EXISTS)
+        api = APIClient()
+        api.force_authenticate(user)
+        with patch.object(account_lookup, "GLOBAL_LOOKUP_LIMIT", 0):
+            resp = api.post(
+                f"/api/events/{self.event.pk}/signup/",
+                {"intent": "rsvp", "profile": {"steam_account_id": "820042"}},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(
+            resp.json()["friend_id_notice"], UNCONFIRMED_NOTICE.format(id=820042)
+        )
+        row = CustomUser.objects.nocache().get(pk=user.pk)
+        self.assertEqual(row.steam_account_id, 820042)
+        self.assertIsNotNone(row.steam_account_lookup_failed_at)
+        self.assertTrue(row.steam_account_unconfirmed)
 
     def test_same_flagged_id_reentered_fresh_fetch(self) -> None:
         user = self.user_with(820003, steam_account_not_found_at=timezone.now())
