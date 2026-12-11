@@ -43,6 +43,7 @@ import {
   browserStorageText,
   clearBrowserStorage,
   connectionCredential,
+  promotionStream,
 } from './connectionFixtures';
 
 vi.mock('../connectionApi', () => ({
@@ -192,6 +193,9 @@ beforeEach(() => {
     guild_id: '42',
     events: [],
     transport: 'none',
+    credit_mode: 'event' as const,
+    credit_policy_revision: 1,
+    credit_mode_locked: false,
   });
 });
 
@@ -779,14 +783,15 @@ describe('ConnectionDialog', () => {
 
   it('guards close and keeps tab switches for unsaved event bindings', async () => {
     vi.mocked(getConnection).mockResolvedValue(apiConnection());
-    vi.mocked(getPromotionStream).mockResolvedValue({
-      source: 'none',
-      adopted: false,
-      connection_id: null,
-      guild_id: '42',
-      events: [],
-      transport: 'none',
-    });
+    vi.mocked(getPromotionStream).mockResolvedValue(
+      promotionStream({
+        source: 'none',
+        adopted: false,
+        connection_id: null,
+        guild_id: '42',
+        transport: 'none',
+      }),
+    );
     const { onDirtyChange, onOpenChange } = setup();
     await screen.findByTestId('api-connection-name');
     openTab('promotion');
@@ -819,6 +824,9 @@ describe('ConnectionDialog', () => {
       guild_id: '42',
       events: [{ event_id: '5', occasion_id: '10', effective_at: null }],
       transport: 'held' as const,
+      credit_mode: 'event' as const,
+      credit_policy_revision: 1,
+      credit_mode_locked: false,
     };
     vi.mocked(getConnection).mockResolvedValue(row);
     vi.mocked(getPromotionStream).mockResolvedValue(stream);
@@ -891,6 +899,9 @@ describe('ConnectionDialog', () => {
       guild_id: '42',
       events: [{ event_id: '5', occasion_id: '70', effective_at: null }],
       transport: 'held' as const,
+      credit_mode: 'event' as const,
+      credit_policy_revision: 1,
+      credit_mode_locked: false,
     };
     vi.mocked(getConnection).mockResolvedValue(
       apiConnection({ promotion_stream: true }),
@@ -939,6 +950,9 @@ describe('ConnectionDialog', () => {
       guild_id: '42',
       events: [{ event_id: '5', occasion_id: '70', effective_at: null }],
       transport: 'held' as const,
+      credit_mode: 'event' as const,
+      credit_policy_revision: 1,
+      credit_mode_locked: false,
     };
     vi.mocked(getConnection).mockResolvedValue(
       apiConnection({ promotion_stream: true }),
@@ -977,6 +991,9 @@ describe('ConnectionDialog', () => {
         guild_id: '42',
         events: [{ event_id: '5', occasion_id: '10', effective_at: null }],
         transport: 'held' as const,
+        credit_mode: 'event' as const,
+        credit_policy_revision: 1,
+        credit_mode_locked: false,
       };
       vi.mocked(getConnection).mockResolvedValue(row);
       vi.mocked(getPromotionStream).mockResolvedValue(stream);

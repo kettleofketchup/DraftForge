@@ -145,7 +145,7 @@ class FixtureRegistryTests(TransactionTestCase):
         with self.assertRaises(ConfigurationError):
             self.version(self.subject)
         self.assertEqual(
-            registry_for_subject(self.subject).default_dota().catalog_version, "1"
+            registry_for_subject(self.subject).default_dota().catalog_version, "2"
         )
         client.set(key, "unrecognized-profile", ex=60)
         with self.assertRaises(ConfigurationError) as caught:

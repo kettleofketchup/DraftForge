@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
-const { get, post, patch, del } = vi.hoisted(() => ({
+const { get, post, patch, del, put } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
   del: vi.fn(),
+  put: vi.fn(),
 }));
 
 vi.mock('~/components/api/axios', () => ({
-  default: { get, post, patch, delete: del },
+  default: { get, post, patch, delete: del, put },
 }));
 
 import {
@@ -22,6 +23,7 @@ import {
   listConnectionRuns,
   listConnections,
   revokeConnectionKey,
+  setPromotionBinding,
   updateConnection,
 } from '../connectionApi';
 import {
@@ -30,6 +32,7 @@ import {
   apiConnectionWire,
   connectionCredential,
   connectionRun,
+  promotionStream,
 } from './connectionFixtures';
 
 beforeEach(() => {
@@ -37,6 +40,7 @@ beforeEach(() => {
   post.mockReset();
   patch.mockReset();
   del.mockReset();
+  put.mockReset();
 });
 
 describe('connection api', () => {
@@ -203,4 +207,46 @@ describe('connection api', () => {
       { params: { state: 'paused' }, signal: undefined },
     );
   });
+});
+
+describe('promotion binding api', () => {
+  it('keeps the legacy body when the mode is omitted', async () => {
+    put.mockResolvedValue({ data: promotionStream() });
+    await setPromotionBinding(7, 12, [{ event_id: '5', occasion_id: '6' }]);
+    expect(put).toHaveBeenCalledWith(
+      '/organizations/7/api-connections/12/promotion-binding/',
+      { events: [{ event_id: '5', occasion_id: '6' }] },
+    );
+  });
+
+  it('sends organization mode with no events and parses the saved policy', async () => {
+    put.mockResolvedValue({
+      data: promotionStream({
+        credit_mode: 'organization',
+        credit_policy_revision: 2,
+      }),
+    });
+    const saved = await setPromotionBinding(7, 12, [], 'organization');
+    expect(put).toHaveBeenCalledWith(
+      '/organizations/7/api-connections/12/promotion-binding/',
+      { events: [], credit_mode: 'organization' },
+    );
+    expect(saved.credit_policy_revision).toBe(2);
+  });
+
+  it('rejects a stream with an unknown mode', async () => {
+    put.mockResolvedValue({
+      data: { ...promotionStream(), credit_mode: 'guild' },
+    });
+    await expect(
+      setPromotionBinding(7, 12, [], 'event'),
+    ).rejects.toBeInstanceOf(ZodError);
+  });
+});
+
+it('rejects an invalid contribution mode before sending a binding request', async () => {
+  await expect(
+    setPromotionBinding(7, 12, [], 'guild' as 'event'),
+  ).rejects.toBeInstanceOf(ZodError);
+  expect(put).not.toHaveBeenCalled();
 });

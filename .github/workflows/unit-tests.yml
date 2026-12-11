@@ -153,3 +153,6 @@ jobs:
 
       - name: Run affected-tests selector tests
         run: just test::affected-unit
+
+      - name: Run frontend musl binary tests
+        run: python3 -I scripts/test_frontend_musl_binaries.py

@@ -1,7 +1,8 @@
 """Playwright base URL and Redis flush for the test stack.
 
 CLI (from the repo root, used by just/test/pw.just and scripts/demo.py):
-    python -m scripts.compose env          # print `export DF_BASE_URL=...` lines
+    python -m scripts.compose env          # print `export DF_BASE_URL=...` lines (and
+                                           # DF_PW_IMAGE with DF_PW_CONTAINER=1)
     python -m scripts.compose flush-redis  # FLUSHALL the test stack's Redis
 """
 
@@ -17,6 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from scripts.slots import SlotError, prepare, read_slot
+from scripts.stack_images import PW_IMAGE_ENV, resolve_pw_image
 
 FLUSH_ARGS = ("exec", "-T", "redis", "redis-cli", "FLUSHALL")
 
@@ -80,7 +82,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ns = parser.parse_args(argv)
     try:
         if ns.cmd == "env":
-            for key, value in playwright_env().items():
+            env = playwright_env()
+            if os.environ.get("DF_PW_CONTAINER") == "1":
+                env[PW_IMAGE_ENV] = resolve_pw_image()
+            for key, value in env.items():
                 print(f"export {key}={shlex.quote(value)}")
         else:
             flush_test_redis()

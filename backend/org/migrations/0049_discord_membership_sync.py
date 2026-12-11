@@ -9,7 +9,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [('org', '0046_orglog_discord_channel_actions'), migrations.swappable_dependency(settings.AUTH_USER_MODEL)]
+    dependencies = [('org', '0048_promotion_reconciliation_action'), migrations.swappable_dependency(settings.AUTH_USER_MODEL)]
 
     operations = [
         migrations.CreateModel(
