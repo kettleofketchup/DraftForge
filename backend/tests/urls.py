@@ -1,5 +1,7 @@
 from django.urls import include, path
 
+from surveys.test_views import reset_survey
+
 from .herodraft_configuration_scenarios import configuration_scenario
 from .test_auth import (
     bulk_rsvp_for_event,
@@ -98,6 +100,7 @@ from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("surveys/reset/", reset_survey, name="test-surveys-reset"),
     path("discord-server-management/", include("tests.test_discord_server_management")),
     path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
     path(
