@@ -31,6 +31,7 @@ RAW_COMPOSE_EXEMPT: dict[str, str] = {
     "scripts/slot_tests/test_slots_stale.py": "asserts the stale reaper's down argv",
     "scripts/slot_tests/test_slots_done.py": "asserts the done fast path's down argv",
     "scripts/slot_tests/test_slots_run_orphans.py": "asserts the run-orphan reaper's down argv",
+    "scripts/slot_tests/test_stack_images.py": "renders compose config read-only to check image tags",
     "scripts/test_version.py": "matches compose file names to check they exist",
 }
 

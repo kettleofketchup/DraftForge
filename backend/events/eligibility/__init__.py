@@ -22,15 +22,6 @@ from events.eligibility.gating import (
     has_registered_steam_id,
     is_skill_gated,
 )
-from events.eligibility.reasons import (
-    EligibilityResult,
-    FixAction,
-    FixKind,
-    Reason,
-    ReasonCode,
-    Rule,
-    Severity,
-)
 from events.eligibility.steam import (
     FRIEND_ID_MAX_LENGTH,
     STEAM_ACCOUNT_ID_RANGE,
@@ -50,7 +41,9 @@ from events.eligibility.store import (
     refresh_unmet_requirements,
     stamp_eligibility,
 )
+from events.eligibility_contract.reasons import ReasonCode
 
+# Legacy unmet_labels API (still on the wire); contract types live in eligibility_contract.
 Unmet = ReasonCode
 UNMET_LABELS: dict[ReasonCode, str] = {code: code.label for code in ReasonCode}
 has_steam_id = has_registered_steam_id
@@ -69,16 +62,9 @@ __all__ = [
     "UNMET_LABELS",
     "DeadlockRequirements",
     "DotaRequirements",
-    "EligibilityResult",
     "EvalContext",
-    "FixAction",
-    "FixKind",
     "GameRequirements",
     "GatedMetric",
-    "Reason",
-    "ReasonCode",
-    "Rule",
-    "Severity",
     "Unmet",
     "admin_precheck_steam_account_id",
     "friend_id_error_status",

@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  type FixActionPayload,
+  ReasonPayloadSchema,
+  SignupRefusalPayloadSchema,
+} from '~/components/events/eligibility.generated';
 import { refineLobbyPassword } from '~/components/lobby/password';
 import {
   DraftSettingsFormSchema,
@@ -140,6 +145,17 @@ export const SIGNUP_OPEN_DEFAULTS: z.input<typeof signupOpenSchema> = {
   signups_open_hours_before: 72,
 };
 
+export const signupAdmissionConfigSchema = z.object({
+  ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
+  refusal_fix_channel_id: z
+    .string()
+    .max(20)
+    .regex(/^(\d{17,20})?$/)
+    .optional(),
+  refusal_fix_label: z.string().trim().min(1).max(100).optional(),
+  refusal_fix_host_fallback: z.boolean().optional(),
+});
+
 export const eventSchema = z
   .object({
     id: z.number(),
@@ -237,6 +253,7 @@ export const eventSchema = z
     line_withdraw_forfeits: z.boolean().optional(),
     line_switch_restamps: z.boolean().optional(),
     staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+    ...signupAdmissionConfigSchema.shape,
     allow_spot_transfer: z.boolean().optional(),
     event_voice_channel_id: z.string().optional(),
     voice_presence_confirms: z.boolean().optional(),
@@ -362,6 +379,7 @@ export const eventResponseSchema = z.object({
   line_withdraw_forfeits: z.boolean().optional(),
   line_switch_restamps: z.boolean().optional(),
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+  ...signupAdmissionConfigSchema.shape,
   allow_spot_transfer: z.boolean().optional(),
   discord_create_event: z.boolean(),
   discord_sync_signups: z.boolean(),
@@ -470,23 +488,51 @@ export const eventListItemSchema = eventResponseSchema
 
 export type EventListItem = z.infer<typeof eventListItemSchema>;
 
-export const ELIGIBILITY_SEVERITIES = ['block', 'needs_approval'] as const;
+export const ELIGIBILITY_SEVERITIES =
+  ReasonPayloadSchema.shape.severity.options;
 
-// Mirrors backend events.eligibility.Reason.as_dict().
-export const eligibilityReasonSchema = z.object({
-  code: z.string(),
-  severity: z.enum(ELIGIBILITY_SEVERITIES),
-  rule: z.string(),
-  message: z.string(),
-  fix: z
-    .object({
-      kind: z.string(),
-      url: z.string().nullable(),
-    })
-    .nullable(),
-  params: z.record(z.string(), z.unknown()).default({}),
+const FIX_DEFAULTS = {
+  url: null,
+  label: null,
+  channel_id: null,
+  user_id: null,
+  discord_user_id: null,
+  available_at: null,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeFix(value: unknown): unknown {
+  return isRecord(value) ? { ...FIX_DEFAULTS, ...value } : value;
+}
+
+/** Mirror ReasonPayload.normalize_fixes: legacy rows carry one bare `fix`. */
+function normalizeReason(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  if ('fixes' in value && !Array.isArray(value.fixes)) return value;
+  const fixes = Array.isArray(value.fixes)
+    ? value.fixes.map(normalizeFix)
+    : value.fix != null
+      ? [normalizeFix(value.fix)]
+      : [];
+  return { params: {}, ...value, fixes, fix: fixes[0] ?? null };
+}
+
+// ReasonPayloadSchema is generated from backend events/eligibility_contract/schemas.py.
+export const eligibilityReasonSchema = z.preprocess(
+  normalizeReason,
+  ReasonPayloadSchema,
+);
+
+export const signupRefusalSchema = z.object({
+  error: SignupRefusalPayloadSchema.shape.error,
+  reasons: z.array(eligibilityReasonSchema),
 });
 
+export type FixAction = FixActionPayload;
+export type SignupRefusal = z.infer<typeof signupRefusalSchema>;
 export type EligibilityReason = z.infer<typeof eligibilityReasonSchema>;
 
 export const eventEligibilitySchema = z.object({
@@ -816,9 +862,14 @@ export const discordConfigSchema = z
     require_profile_complete: z.boolean(),
   })
   .merge(signupRulesSchema)
-  .merge(signupLineSchema);
+  .merge(signupLineSchema)
+  .merge(signupAdmissionConfigSchema);
 
 export const DISCORD_CONFIG_DEFAULTS = {
+  ineligible_signup_handling: 'pending_approval',
+  refusal_fix_channel_id: '',
+  refusal_fix_label: 'Ask an event host',
+  refusal_fix_host_fallback: true,
   discord_create_event: false,
   discord_sync_signups: false,
   discord_event_title: '',
