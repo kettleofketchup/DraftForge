@@ -65,10 +65,14 @@ class SurveyHookBoundaryTest(SimpleTestCase):
 
     def test_known_callers_use_the_facade(self) -> None:
         callers = {
+            "app/admin.py",
             "events/completion.py",
             "events/event_lifecycle.py",
             "events/reopen.py",
             "org/conduct/finalize.py",
+            "org/profile_merge.py",
+            "user/discord_accounts.py",
+            "user/views_account.py",
         }
         for caller in callers:
             with self.subTest(caller=caller):
@@ -98,3 +102,11 @@ class SurveyHookDelegationTest(SimpleTestCase):
         with patch.object(hooks, "reconcile_enrolled_event") as target:
             hooks.attendance_finalized(5, self.now)
         target.assert_called_once_with(event_id=5, now=self.now)
+
+    def test_identity_hooks(self) -> None:
+        with patch.object(hooks, "merge_invitation_identity") as target:
+            hooks.identity_merged(3, 4)
+        target.assert_called_once_with(drop_user_id=3, keep_user_id=4)
+        with patch.object(hooks, "forget_invitation_identity") as target:
+            hooks.identity_forgotten(3)
+        target.assert_called_once_with(user_id=3)

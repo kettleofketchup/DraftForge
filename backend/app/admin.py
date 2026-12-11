@@ -11,6 +11,7 @@ from org.accounts import clear_mmr_verifier, lock_account_memberships
 from org.api_connections.lifecycle import handle_credential_owner_loss
 from org.promotion.services import release_earning_sends
 from org.standing import api as standing
+from surveys import hooks as survey_hooks
 
 from .models import CustomUser
 
@@ -57,6 +58,7 @@ class CustomUserAdmin(admin.ModelAdmin):
             release_earning_sends(obj)
             standing.on_user_deleted(obj, actor=request.user)
             clear_mmr_verifier(obj)
+            survey_hooks.identity_forgotten(obj.pk)
             super().delete_model(request, obj)
 
     def delete_queryset(
@@ -69,6 +71,7 @@ class CustomUserAdmin(admin.ModelAdmin):
                 release_earning_sends(user)
                 standing.on_user_deleted(user, actor=request.user)
                 clear_mmr_verifier(user)
+                survey_hooks.identity_forgotten(user.pk)
             super().delete_queryset(request, queryset)
 
 
