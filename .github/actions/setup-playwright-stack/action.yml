@@ -112,6 +112,12 @@ runs:
           just docker::backend::build-dev
         fi
 
+    # Pin the stack (and the playwright-runner) to this checkout's :<hash> tags, so every
+    # compose call below, raw or through just, runs the images the steps above checked.
+    - name: Pin stack images to this checkout's content hashes
+      shell: bash
+      run: just docker::stack-tags | tee -a "$GITHUB_ENV"
+
     - name: Get test database
       shell: bash
       run: |

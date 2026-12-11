@@ -4,6 +4,8 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
 root := clean(source_directory() / "../..")
+python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
+stack_images := "cd " + quote(root) + " && " + quote(python) + " -m scripts.stack_images"
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
 registry := "ghcr.io/kettleofketchup/draftforge"
 ci_registry := "ghcr.io/kettleofketchup/draftforge-ci"
@@ -46,6 +48,26 @@ test-pull:
         recipes+=(docker::frontend::pull-pw)
     fi
     {{just}} docker::parallel -- "${recipes[@]}"
+
+# Pull the test/dev stack images whose content-hash tag is not local (docker::test-pull's recipes, only those, by hash only and without moving :latest); a failed pull leaves that service on :latest with a warning
+[private]
+ensure-stack-images:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! out=$({{stack_images}} missing); then
+        echo "warning: could not check this checkout's stack images; services without one run :latest" >&2
+        exit 0
+    fi
+    [[ -n "$out" ]] || exit 0
+    mapfile -t recipes <<< "$out"
+    echo "Pulling this checkout's stack images by content hash: ${recipes[*]}"
+    DF_PULL_KEEP_LATEST=1 {{just}} docker::parallel -- "${recipes[@]}" \
+        || echo "warning: some stack images could not be pulled; those services run :latest" >&2
+
+# Print DF_BACKEND_DEV_TAG, DF_FRONTEND_DEV_TAG and DF_NGINX_TAG (and DF_PW_IMAGE with DF_PW_CONTAINER=1) as KEY=VALUE: this checkout's content hash when that image is local, else latest
+[group('docker')]
+stack-tags:
+    {{stack_images}} env
 
 # Output content hashes for Docker images
 [group('docker')]
@@ -161,7 +183,7 @@ buildx service image target dockerfile context *flags:
             --label "$2 ($target)" --seconds "$((SECONDS - start))" || true
     fi
 
-# Pull <image>:<content-hash>, else :latest, and tag it :latest for compose. With DF_CI_PR=<n> (test jobs after prepare ran on the home runner) first try that PR's draftforge-ci/<image>:pr-<n>-<hash> and tag it as the draftforge/ hash too
+# Pull <image>:<content-hash>, else :latest, and also tag it :latest (the prod compose file and stacks without their hash image run :latest; test and dev stacks otherwise run :<content-hash>, see scripts/stack_images.py). DF_PULL_KEEP_LATEST=1 pulls only by hash and never moves :latest. With DF_CI_PR=<n> (test jobs after prepare ran on the home runner) first try that PR's draftforge-ci/<image>:pr-<n>-<hash> and tag it as the draftforge/ hash too
 [private]
 pull-image service image:
     #!/usr/bin/env bash
@@ -169,6 +191,12 @@ pull-image service image:
     cd {{quote(root)}}
     image="{{registry}}/$2"
     hash=$(./scripts/hash-docker-image.sh "$1")
+    keep_latest="${DF_PULL_KEEP_LATEST-}"
+    tag_latest() {
+        if [[ "$keep_latest" != 1 ]]; then
+            docker tag "$1" "$image:latest"
+        fi
+    }
     pr="${DF_CI_PR-}"
     if [[ -n "$pr" && ! "$pr" =~ ^[0-9]+$ ]]; then
         echo "  ✗ DF_CI_PR must be a PR number, got '$pr'" >&2
@@ -179,7 +207,7 @@ pull-image service image:
         if docker pull -q "$ci" >/dev/null 2>&1; then
             echo "  ✓ Found PR $pr image $ci"
             docker tag "$ci" "$image:$hash"
-            docker tag "$ci" "$image:latest"
+            tag_latest "$ci"
             exit 0
         fi
         echo "  No PR $pr image for $2, trying $image..."
@@ -187,8 +215,12 @@ pull-image service image:
     echo "Pulling $image by hash (${hash:0:12}...)..."
     if docker pull -q "$image:$hash" >/dev/null 2>&1; then
         echo "  ✓ Found exact match for $image (hash: ${hash:0:12}...)"
-        docker tag "$image:$hash" "$image:latest"
+        tag_latest "$image:$hash"
         exit 0
+    fi
+    if [[ "$keep_latest" == 1 ]]; then
+        echo "  ✗ No $image:${hash:0:12}... to pull" >&2
+        exit 1
     fi
     echo "  Hash not found, trying $image:latest..."
     if docker pull -q "$image:latest" >/dev/null 2>&1; then
