@@ -5,6 +5,7 @@
  */
 
 import { isAxiosError } from 'axios';
+import { SerializedUserSchema } from '~/components/user/schemas';
 import type { SteamAccountIdHolder } from '~/components/user/userCard/steamAccountIdConflict';
 import type { GuildMembers, UsersType, UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
@@ -73,13 +74,15 @@ export async function UpdateProfile(
   data: Partial<UserType>,
 ): Promise<UserType> {
   const response = await axios.post(`/profile_update`, data);
-  return response.data as UserType;
+  return SerializedUserSchema.parse(response.data);
 }
 
 const PROFILE_FRIEND_ID_CODES: ReadonlySet<string> = new Set([
   'steam_account_not_found',
   'invalid_friend_id',
   'steam_lookup_rate_limited',
+  'steam_unreachable_recheck',
+  'steam_account_verified_elsewhere',
 ]);
 
 /** Friend ID message from a failed UpdateProfile, for the form field; else null. */

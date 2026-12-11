@@ -26,6 +26,7 @@ from discordbot.components.base import (
     GameComponentProvider,
     ScreenshotUploadPromptView,
     build_friend_id_input,
+    respond_to_signup_refusal,
     send_modal_error,
     send_unexpected_modal_result,
 )
@@ -49,7 +50,6 @@ from discordbot.internal_client.signup_actions import (
 from discordbot.log_context import discord_log_context
 from discordbot.signup_responses import (
     refusal_reply,
-    respond_to_refusal,
     respond_to_signed_up,
     signed_up_reply,
 )
@@ -645,7 +645,9 @@ class DotaSignupModal(ui.Modal):
             elif result["action"] == "signed_up":
                 await respond_to_signed_up(interaction, result, event_id=self.event_id)
             elif result["action"] == "refused":
-                await respond_to_refusal(interaction, result, event_id=self.event_id)
+                await respond_to_signup_refusal(
+                    interaction, result, event_id=self.event_id
+                )
             elif result["action"] == "error":
                 await send_modal_error(interaction, result["message"])
             else:

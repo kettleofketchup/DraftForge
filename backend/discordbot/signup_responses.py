@@ -47,6 +47,16 @@ from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
+
+def notice_line(notice: str) -> str:
+    return f"⚠️ {notice}"
+
+
+def with_notice(text: str, notice: str | None) -> str:
+    """Append the unconfirmed Friend ID notice to a success reply."""
+    return f"{text}\n{notice_line(notice)}" if notice else text
+
+
 SignupResult = Literal[
     "signed_up", "tentative", "declined", "screenshot_saved", "refused"
 ]
@@ -87,7 +97,9 @@ def signed_up_reply(
     status = payload.status or ""
     pending = status == SignupStatus.PENDING_APPROVAL and bool(payload.reasons)
     labels = None if pending else payload.unmet_labels
-    content = f"✅ {text or prefix + signed_up_text(status, labels)}"
+    content = with_notice(
+        f"✅ {text or prefix + signed_up_text(status, labels)}", payload.notice
+    )
     if not pending:
         return SignupReply(content)
     event = _presentation(payload, event_id)

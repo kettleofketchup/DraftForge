@@ -83,6 +83,10 @@ def resolve_reason(reason: Reason, event: Event) -> Reason:
         primary = FixAction(
             FixKind.LINK_STEAM, _site_url("/edit-profile"), label="Add your Steam ID"
         )
+    elif reason.code == ReasonCode.STEAM_ACCOUNT_NOT_FOUND:
+        primary = FixAction(
+            FixKind.LINK_STEAM, _site_url("/edit-profile"), label="Fix your Friend ID"
+        )
     elif reason.code == ReasonCode.PROFILE_INCOMPLETE:
         primary = FixAction(
             FixKind.UPDATE_PROFILE, _site_url("/profile"), label="Update your profile"

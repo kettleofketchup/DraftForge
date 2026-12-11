@@ -10,6 +10,7 @@ from datetime import time, timedelta
 from cacheops import invalidate_obj
 from django.utils import timezone as tz
 
+from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser, GameType
 from discordbot.models import DiscordEvent
 from events.constants import (
@@ -56,7 +57,10 @@ from tests.data.users import (
 )
 from tests.populate.constants import (
     LINE_ORDER_KEEP_PLACE_EVENT_NAME,
+    STEAM_FRIEND_ID_CHECK_EVENT_NAME,
+    STEAM_FRIEND_ID_CHECK_USERS,
     STEAM_VERIFY_EVENT_NAME,
+    FriendIdCheckUser,
 )
 from tests.populate.utils import ensure_league_user, ensure_org_user
 from tournament.models import Team, Tournament
@@ -621,6 +625,7 @@ def populate_events_data(force: bool = False) -> None:
     )
 
     populate_steam_verification_data(org, league, admin_user)
+    populate_steam_friend_id_check_data(org, league, admin_user)
 
     print(
         f"    Created org={org.name} (pk={org.pk}), league={league.name} (pk={league.pk})"
@@ -733,3 +738,102 @@ def populate_steam_verification_data(
 
     invalidate_obj(event)
     print(f"    Created {event.name} with an unverified and a verified Friend ID")
+
+
+def restore_friend_id_check_user(user: CustomUser, state: FriendIdCheckUser) -> None:
+    user.steam_account_id = state.friend_id
+    user.steamid = (
+        None
+        if state.friend_id is None
+        else state.friend_id + CustomUser.STEAM_ID_64_BASE
+    )
+    user.steam_account_verified_at = None
+    user.steam_account_verified_by = None
+    user.steam_account_verified_org = None
+    user.steam_account_exists_checked_at = None
+    user.steam_account_not_found_at = tz.now() if state.not_found else None
+    user.steam_account_lookup_failed_at = None
+    user.save(
+        update_fields=[
+            "steam_account_id",
+            "steamid",
+            *CustomUser.STEAM_VERIFICATION_FIELDS,
+        ]
+    )
+    invalidate_after_commit(user)
+
+
+def ensure_friend_id_check_signup(event: Event, user: CustomUser) -> None:
+    signup = EventSignup.objects.nocache().filter(event=event, user=user).first()
+    if signup is None or signup.status not in SEAT_HOLDING_STATUSES:
+        process_rsvp(
+            event,
+            user,
+            actor=SignupActor(user=user, role=ActorRole.MEMBER, means=SignupMeans.WEB),
+        )
+
+
+def _ensure_friend_id_check_user(
+    pk: int, state: FriendIdCheckUser, org: Organization, league: League
+) -> CustomUser:
+    user = CustomUser.objects.filter(pk=pk).first()
+    if user is None:
+        user = CustomUser(pk=pk, positions=PositionsModel.objects.create())
+        user.set_unusable_password()
+    user.username = state.username
+    user.nickname = state.nickname
+    user.discordId = state.discord_id
+    user.has_active_dota_mmr = True
+    user.save()
+    restore_friend_id_check_user(user, state)
+    org_user = ensure_org_user(user, org, mmr=3200)
+    ensure_league_user(user, org_user, league)
+    PlayerDotaProfile.objects.update_or_create(
+        org_user=org_user,
+        defaults={
+            "rank_status": "active",
+            "rank_declared_at": tz.now(),
+            "rank_medal": "Legend 3",
+            "mmr": 3200,
+            "pos_1": True,
+            "pos_3": True,
+            "pos_5": True,
+        },
+    )
+    return user
+
+
+def populate_steam_friend_id_check_data(
+    org: Organization, league: League, created_by: CustomUser
+) -> None:
+    """Members whose Friend ID the signup check confirms, flags or leaves unconfirmed."""
+    event, _ = Event.objects.update_or_create(
+        organization=org,
+        name=STEAM_FRIEND_ID_CHECK_EVENT_NAME,
+        defaults={
+            "description": "Signup Friend ID check E2E.",
+            "scheduled_at": tz.now() + timedelta(days=10),
+            "state": EventState.SIGNUPS_OPEN,
+            "created_by": created_by,
+            "tournament_name": "Steam Friend ID Check Tournament",
+            "tournament_league": league,
+            "tournament_type": "single_elimination",
+            "game_type": GameType.DOTA2,
+            "draft_type": "shuffle",
+            "people_per_team": 5,
+            "number_of_teams": 2,
+            "timezone": EVENTS_ORG.timezone,
+            "auto_approve": True,
+            "allow_user_signups": True,
+            "require_steam_id": True,
+            "max_players": 10,
+        },
+    )
+    for pk, state in STEAM_FRIEND_ID_CHECK_USERS.items():
+        user = _ensure_friend_id_check_user(pk, state, org, league)
+        if state.signed_up:
+            ensure_friend_id_check_signup(event, user)
+        else:
+            EventSignup.objects.filter(event=event, user=user).delete()
+    invalidate_obj(event)
+    print(f"    Created {event.name} with {len(STEAM_FRIEND_ID_CHECK_USERS)} members")

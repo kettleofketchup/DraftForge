@@ -14,6 +14,11 @@ Admission locks the event, re-reads it and the member, and collects reasons:
   (`already_signed_up`), or staff dropped them (`signup_dropped`).
 - **Eligibility rules:** the event's requirements (MMR, verified MMR, Steam ID,
   complete profile, conduct and the rest).
+- **Steam Friend ID:** for events that need a Friend ID, Steam has no account with
+  the member's ID (`steam_account_not_found`, `block`). Steam lookups cannot run
+  under the event lock, so this one step runs just before it, and only when nothing
+  else would refuse the signup. When Steam cannot be reached the member is let in
+  and staff see the ID as unconfirmed.
 
 Each reason has a severity. A `block` reason always refuses the signup. A
 `needs_approval` reason depends on the event's **ineligible signup handling**:
@@ -44,6 +49,7 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 | Reason | First fix |
 |---|---|
 | `steam_id_missing` | `link_steam`: the profile editor (`/edit-profile`). There is no Steam sign-in link. |
+| `steam_account_not_found` | `link_steam`: the profile editor, to fix the Friend ID. The web modal also shows the error on its Friend ID field; Discord adds a **Re-enter Friend ID** button to a Sign Up refusal. |
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
 | `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |

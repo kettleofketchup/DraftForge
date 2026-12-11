@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '~/components/ui/select';
+import { FriendIdChangeNote } from '~/components/user/FriendIdChangeNote';
 import { RolePositions } from '~/components/user/positions';
 import { useDialogOpener } from '~/hooks/useDialogOpener';
 import {
@@ -26,6 +27,7 @@ import {
   type DotaProfileApi,
 } from '~/hooks/useUserProfile';
 import { extractApiError } from '~/lib/apiError';
+import { useUserStore } from '~/store/userStore';
 
 type DotaProfile = DotaProfileApi;
 
@@ -146,6 +148,7 @@ export function DotaProfileCard({
         onSave={(data) => updateMutation.mutate(data)}
         onCancel={() => setEditing(false)}
         saving={updateMutation.isPending}
+        staffView={userPk != null}
       />
     );
   }
@@ -289,17 +292,47 @@ export function DotaProfileCard({
   );
 }
 
+/** How the stored Friend ID can be changed. */
+export function DotaProfileFriendIdNote({
+  profile,
+  staffView,
+}: {
+  profile: Pick<
+    DotaProfile,
+    'steam_account_verified' | 'steam_account_verified_org_name'
+  >;
+  staffView: boolean;
+}) {
+  const ownPk = useUserStore((s) => s.currentUser?.pk);
+  return (
+    <span
+      data-testid="dota-profile-friend-id-note"
+      className="text-xs text-muted-foreground"
+    >
+      <FriendIdChangeNote
+        verified={profile.steam_account_verified}
+        verifiedBy={profile.steam_account_verified_org_name}
+        profilePk={staffView ? null : ownPk}
+        linkTestId="dota-profile-friend-id-profile-link"
+        fallback="The member can change it from their profile"
+      />
+    </span>
+  );
+}
+
 /** Inline edit form */
 function DotaProfileEditForm({
   profile,
   onSave,
   onCancel,
   saving,
+  staffView,
 }: {
   profile: DotaProfile;
   onSave: (data: DotaProfilePatch) => void;
   onCancel: () => void;
   saving: boolean;
+  staffView: boolean;
 }) {
   const [rankStatus, setRankStatus] = useState(profile.rank_status);
   const medalParts = profile.rank_medal.split(' ');
@@ -454,9 +487,10 @@ function DotaProfileEditForm({
               <code className="bg-base-400 px-1 rounded">
                 {profile.steam_account_id}
               </code>{' '}
-              <span className="text-xs text-muted-foreground">
-                Contact an admin to change it
-              </span>
+              <DotaProfileFriendIdNote
+                profile={profile}
+                staffView={staffView}
+              />
             </p>
           ) : (
             <Input

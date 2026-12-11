@@ -3,12 +3,21 @@
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
 from events.constants import Commitment, SignupStatus
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.fixes import resolve_result
+from events.eligibility.steam import (
+    FriendIdCheck,
+    check_signup_friend_id,
+    event_requires_friend_id,
+    friend_id_check_needed,
+    friend_id_not_found_reason,
+    stored_not_found_reason,
+)
 from events.eligibility_contract.reasons import (
     EligibilityResult,
     Reason,
@@ -199,6 +208,15 @@ def admit_signup(
         existing=existing,
         discord_role_ids=discord_role_ids,
     )
+    flagged_id = fresh_user.steam_account_id
+    if (
+        flagged_id is not None
+        and fresh_user.steam_account_not_found
+        and event_requires_friend_id(locked)
+    ):
+        decision = _decision(
+            locked, (*decision.result.reasons, stored_not_found_reason(flagged_id))
+        )
     _refuse(decision, locked, fresh_user, intent=intent, actor=actor)
     try:
         with transaction.atomic():
@@ -239,3 +257,55 @@ def ensure_self_serve(
     )
     _refuse(decision, event, user, intent=intent, actor=actor)
     return decision.result
+
+
+def friend_id_check_applies(
+    event: Event, user: CustomUser, intent: Commitment = Commitment.MAIN
+) -> bool:
+    """Whether a self-serve signup would get past everything but the Friend ID.
+
+    Read-only; NEEDS_APPROVAL reasons never make it False.
+    """
+    decision = decide_signup(
+        event, user, intent=intent, existing=_existing(event, user)
+    )
+    return not decision.result.blocking
+
+
+def check_friend_id(
+    event: Event,
+    user: CustomUser,
+    fid: str | None,
+    *,
+    intent: Commitment,
+    actor: SignupActor | None = None,
+    network: bool = True,
+    gated: bool = True,
+    not_found_message: str | None = None,
+) -> FriendIdCheck:
+    """The Friend ID step of a self-serve signup, run before ``admit_signup``.
+
+    Steam lookups cannot run under the event lock, so this is the one
+    admission step outside it. ``gated`` skips it when the signup would be
+    refused for another reason. Raises SignupRefused when Steam has no account
+    with the ID (``not_found_message`` formats ``{id}``); other Friend ID
+    input errors propagate as ValidationError. Call outside atomic.
+    """
+    if not friend_id_check_needed(fid, user, event):
+        return FriendIdCheck.SKIPPED
+    if gated and not friend_id_check_applies(event, user, intent):
+        return FriendIdCheck.SKIPPED
+    try:
+        return check_signup_friend_id(fid, user, event, network=network)
+    except ValidationError as exc:
+        if exc.code != ReasonCode.STEAM_ACCOUNT_NOT_FOUND or not exc.params:
+            raise
+        account_id = exc.params["account_id"]
+        message = (
+            not_found_message.format(id=account_id)
+            if not_found_message
+            else exc.messages[0]
+        )
+        decision = _decision(event, (friend_id_not_found_reason(account_id, message),))
+        _refuse(decision, event, user, intent=intent, actor=actor)
+        raise

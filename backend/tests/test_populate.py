@@ -20,6 +20,8 @@ from app.permissions_steam import can_verify_steam_account
 from draft.models import Draft, DraftRound
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
+from events.signups.ledger import SignupActor
+from events.signups.lifecycle import process_rsvp
 from league.models import League
 from org.conduct.constants import Outcome
 from org.contributions.kinds import ContributionKind
@@ -43,6 +45,7 @@ from org.models_leadership import (
     EventCaptain,
     OrgLeadershipSettings,
 )
+from org.models_profiles import PlayerDotaProfile
 from org.models_promotion import PromoTemplate
 from org.promotion.recipients import CandidateSource, candidates
 from org.promotion.services import record_promo_send
@@ -97,6 +100,14 @@ from tests.populate.bracket import (
 from tests.populate.constants import (
     NAME_SYNC_GLOBAL_ONLY_USERNAME,
     NAME_SYNC_USERNAME,
+    STEAM_FRIEND_ID_CHECK_EVENT_NAME,
+    STEAM_FRIEND_ID_CHECK_FLAGGED_PK,
+    STEAM_FRIEND_ID_CHECK_LEGACY_PK,
+    STEAM_FRIEND_ID_CHECK_NO_ID_PK,
+    STEAM_FRIEND_ID_CHECK_UNCHECKED_FRIEND_ID,
+    STEAM_FRIEND_ID_CHECK_UNCHECKED_PK,
+    STEAM_FRIEND_ID_CHECK_UNCHECKED_REPLACEMENT_FRIEND_ID,
+    STEAM_FRIEND_ID_CHECK_USERS,
     STEAM_VERIFY_EVENT_NAME,
     STEAM_VERIFY_UNVERIFIED_FRIEND_ID,
     STEAM_VERIFY_UNVERIFIED_PK,
@@ -1086,6 +1097,99 @@ class SteamVerificationPopulateTest(TestCase):
         )
         self.assertTrue(
             CustomUser.objects.get(pk=STEAM_VERIFY_VERIFIED_PK).steam_account_verified
+        )
+
+
+class SteamFriendIdCheckPopulateTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        populate_organizations_and_leagues(force=True)
+        populate_test_auth_users(force=True)
+        populate_events_data(force=True)
+
+    def _event(self) -> Event:
+        return Event.objects.get(
+            organization_id=EVENTS_ORG.pk, name=STEAM_FRIEND_ID_CHECK_EVENT_NAME
+        )
+
+    def test_event_requires_friend_id_and_auto_approves(self) -> None:
+        event = self._event()
+        self.assertTrue(event.require_steam_id)
+        self.assertTrue(event.auto_approve)
+        self.assertTrue(event.allow_user_signups)
+        self.assertEqual(event.state, EventState.SIGNUPS_OPEN)
+
+    def test_users_match_their_populate_state(self) -> None:
+        event = self._event()
+        for pk, state in STEAM_FRIEND_ID_CHECK_USERS.items():
+            with self.subTest(pk=pk):
+                user = CustomUser.objects.get(pk=pk)
+                self.assertEqual(user.username, state.username)
+                self.assertEqual(user.steam_account_id, state.friend_id)
+                self.assertFalse(user.steam_account_verified)
+                self.assertIsNone(user.steam_account_exists_checked_at)
+                self.assertIsNone(user.steam_account_lookup_failed_at)
+                self.assertEqual(
+                    user.steam_account_not_found_at is not None, state.not_found
+                )
+                org_user = OrgUser.objects.get(user=user, organization_id=EVENTS_ORG.pk)
+                self.assertTrue(
+                    PlayerDotaProfile.objects.filter(org_user=org_user).exists()
+                )
+                signups = EventSignup.objects.filter(event=event, user=user)
+                self.assertEqual(signups.count(), 1 if state.signed_up else 0)
+        self.assertIsNone(
+            CustomUser.objects.get(pk=STEAM_FRIEND_ID_CHECK_NO_ID_PK).steam_account_id
+        )
+        self.assertTrue(
+            CustomUser.objects.get(
+                pk=STEAM_FRIEND_ID_CHECK_FLAGGED_PK
+            ).steam_account_not_found
+        )
+        legacy = EventSignup.objects.get(
+            event=event, user_id=STEAM_FRIEND_ID_CHECK_LEGACY_PK
+        )
+        self.assertTrue(legacy.self_made)
+        self.assertEqual(legacy.status, SignupStatus.APPROVED)
+
+    def test_replacement_ids_are_distinct_and_unused(self) -> None:
+        replacements = [
+            state.replacement_friend_id
+            for state in STEAM_FRIEND_ID_CHECK_USERS.values()
+            if state.replacement_friend_id is not None
+        ]
+        self.assertEqual(len(replacements), len(set(replacements)))
+        self.assertFalse(
+            CustomUser.objects.filter(steam_account_id__in=replacements).exists()
+        )
+
+    def test_repopulate_restores_mutated_users(self) -> None:
+        event = self._event()
+        unchecked = CustomUser.objects.get(pk=STEAM_FRIEND_ID_CHECK_UNCHECKED_PK)
+        unchecked.steam_account_id = (
+            STEAM_FRIEND_ID_CHECK_UNCHECKED_REPLACEMENT_FRIEND_ID
+        )
+        unchecked.steam_account_exists_checked_at = timezone.now()
+        unchecked.save()
+        process_rsvp(event, unchecked, actor=SignupActor.system())
+        flagged = CustomUser.objects.get(pk=STEAM_FRIEND_ID_CHECK_FLAGGED_PK)
+        flagged.steam_account_not_found_at = None
+        flagged.save(update_fields=["steam_account_not_found_at"])
+
+        populate_events_data(force=True)
+
+        unchecked = CustomUser.objects.get(pk=STEAM_FRIEND_ID_CHECK_UNCHECKED_PK)
+        self.assertEqual(
+            unchecked.steam_account_id, STEAM_FRIEND_ID_CHECK_UNCHECKED_FRIEND_ID
+        )
+        self.assertIsNone(unchecked.steam_account_exists_checked_at)
+        self.assertFalse(
+            EventSignup.objects.filter(event=event, user=unchecked).exists()
+        )
+        self.assertTrue(
+            CustomUser.objects.get(
+                pk=STEAM_FRIEND_ID_CHECK_FLAGGED_PK
+            ).steam_account_not_found
         )
 
 

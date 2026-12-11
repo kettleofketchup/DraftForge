@@ -59,6 +59,10 @@ class LeadershipReviewContext(_Context):
     trait_ids: list[int]
 
 
+class FriendIdCheckContext(_Context):
+    result: Literal["not_found", "unconfirmed"]
+
+
 class EmptyContext(_Context):
     pass
 
@@ -75,6 +79,7 @@ CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
     DMKind.SIGNUP_CONFIRMATION: SignupConfirmationContext,
     DMKind.LEADERSHIP_REVIEW: LeadershipReviewContext,
     DMKind.TEST_NOTIFICATION: EmptyContext,
+    DMKind.FRIEND_ID_CHECK: FriendIdCheckContext,
 }
 
 

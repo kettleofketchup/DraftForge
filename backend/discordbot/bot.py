@@ -21,6 +21,7 @@ from discordbot.internal_client.bot_actions import (
     remove_legacy_rsvp,
     set_legacy_rsvp,
 )
+from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.schemas import ReactionResponse
 from discordbot.signup_responses import (
     ReactionRecipient,
@@ -192,14 +193,15 @@ class KettleBot(discord.Client):
                     success=result.success,
                     reason=result.detail,
                 )
-                await self._send_reaction_feedback(
-                    ReactionRecipient(
-                        discord_user_id=str(payload.user_id),
-                        source_message_id=str(payload.message_id),
-                        attempt_id=attempt_id,
-                    ),
-                    result,
-                )
+                if not await dm_reaction_friend_id_result(payload.member, result):
+                    await self._send_reaction_feedback(
+                        ReactionRecipient(
+                            discord_user_id=str(payload.user_id),
+                            source_message_id=str(payload.message_id),
+                            attempt_id=attempt_id,
+                        ),
+                        result,
+                    )
                 return
             # Fall through to old ScheduledEvent RSVP system
 

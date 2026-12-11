@@ -52,6 +52,7 @@ the frontend gates on: `admin_organization_ids`, `staff_organization_ids`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `member_organization_ids` | int[] | Sorted, deduplicated union of the organizations the user is a member of (`OrgUser`), admins or staffs, and the organizations of leagues the user admins or staffs. The `/tournaments` page uses it to fill the "Your organizations" tier |
+| `steam_account_not_found` | bool | Steam reported the user's Friend ID as not found and staff have not verified it. Drives the Friend ID banner |
 
 ### User search
 
@@ -1324,6 +1325,30 @@ approve the signup.
 New games add codes through the backend eligibility registry
 (`events/eligibility/`, one module per check under `checks/`); the frontend labels live in
 `frontend/app/components/events/unmetRequirements.ts` and show unknown codes as-is.
+
+#### Friend ID at signup
+
+The signup checks the Friend ID before admission (see
+[Checking stored IDs at signup](../features/steam-friend-id.md#checking-stored-ids-at-signup)).
+A Friend ID error adds `code` and `"field": "steam_account_id"` to the error body:
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | `steam_account_not_found` | Steam has no account with the typed or stored ID. The body also carries `reasons` with one `steam_account_not_found` reason, as for any refusal |
+| 400 | `invalid_friend_id`, `friend_id_already_set`, `duplicate_friend_id` | The typed ID is not a valid number, a different ID is already set, or another account holds it |
+| 429 | `steam_lookup_rate_limited` | The member typed too many IDs this hour |
+| 503 | `steam_unreachable_recheck` | The member re-entered a flagged ID and Steam couldn't be reached |
+
+The 201 body is the signup plus:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `friend_id_notice` | string \| null | Set when the member was admitted but Steam couldn't be reached to confirm their Friend ID |
+| `user_steam` | object | The member's Friend ID state after the signup: `steam_account_id`, `steam_account_exists_checked`, `steam_account_not_found` |
+
+Signup rows (`EventSignupSerializer`) carry `friend_id_status`: `"not_found"`,
+`"unconfirmed"` or `null`. It is set only for viewers who see eligibility (the member and
+event staff) and only on events that need a Friend ID.
 
 ## Leagues
 

@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import { GAME_TYPE } from '~/components/game/constants';
 import type { DotaProfileData } from '~/components/user';
+import { friendIdInputSchema } from '~/components/user/friendId';
 import { type EventType } from '../schemas';
 import {
+  eventRequiresFriendId,
   hasFriendId,
   isRankSectionComplete,
   type SteamGateOptions,
 } from './evaluateSignupGap';
 
-const STEAM_ACCOUNT_ID_MAX = 2 ** 32 - 1;
 const SCREENSHOT_URL_RE = /^https?:\/\/.+\.(png|jpe?g|webp)(\?.*)?$/i;
 
 /**
@@ -43,18 +44,10 @@ export function buildSignupPatchSchema(
   const { userPositions } = opts;
   const fields: Record<string, z.ZodType> = {};
 
-  const friendId = z
-    .string()
-    .trim()
-    .max(20)
-    .regex(/^[0-9]*$/, 'Friend ID must be digits only')
-    .refine(
-      (v) => v === '' || (Number(v) >= 1 && Number(v) <= STEAM_ACCOUNT_ID_MAX),
-      `Friend ID must be between 1 and ${STEAM_ACCOUNT_ID_MAX}`,
-    );
+  const friendId = friendIdInputSchema;
   // A stored Friend ID is shown read-only and never sent.
   if (!hasFriendId(opts)) {
-    fields.steam_account_id = event.require_steam_id
+    fields.steam_account_id = eventRequiresFriendId(event)
       ? friendId.min(1)
       : friendId.optional();
   }

@@ -563,6 +563,7 @@ class DMKind(models.TextChoices):
     SIGNUP_CONFIRMATION = "signup_confirmation"
     LEADERSHIP_REVIEW = "leadership_review"
     TEST_NOTIFICATION = "test_notification"
+    FRIEND_ID_CHECK = "friend_id_check"
 
 
 class DMStatus(models.TextChoices):

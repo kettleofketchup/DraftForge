@@ -295,6 +295,7 @@ class WebSignupFriendIdLookupTest(EventTestCase):
                 {"intent": "rsvp", "profile": {"steam_account_id": "424243"}},
                 format="json",
             )
-        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp.data["code"], "steam_lookup_rate_limited")
         self.assertIn("Too many Friend ID checks", resp.data["error"])
         self.assertFalse(EventSignup.objects.filter(event=ev, user=user).exists())

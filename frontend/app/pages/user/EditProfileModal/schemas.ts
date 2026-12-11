@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { friendIdInputSchema } from '~/components/user/friendId';
 
 // Avatar is synced server-side from Discord (avatar hash, not URL). Users
 // don't edit it — the field stays on BaseUserProfile and is updated by
@@ -6,6 +7,7 @@ import { z } from 'zod';
 // are ever added, the schema would gain `avatar` here.
 export const BaseProfileFormSchema = z.object({
   nickname: z.string().min(0).max(100).nullable().optional(),
+  steam_account_id: friendIdInputSchema.optional(),
 });
 
 export type BaseProfileFormValues = z.infer<typeof BaseProfileFormSchema>;

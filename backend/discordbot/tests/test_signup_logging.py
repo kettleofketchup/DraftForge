@@ -66,6 +66,7 @@ def _mock_interaction(event_id, *, interaction_id=12345, user_id=67890):
     interaction.type.name = "component"
     interaction.data = {"custom_id": f"event_signup:{event_id}"}
     interaction.response = MagicMock()
+    interaction.response.is_done = MagicMock(return_value=False)
     interaction.response.send_message = AsyncMock()
     return interaction
 

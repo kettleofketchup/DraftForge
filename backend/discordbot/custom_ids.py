@@ -75,6 +75,10 @@ class SignupFriendId(CustomId):
     PREFIX = "signup_friend_id"
 
 
+class SignupFriendIdRetryId(CustomId):
+    PREFIX = "signup_friend_id_retry"
+
+
 class SignupRankStatusId(CustomId):
     PREFIX = "signup_rank_status"
 
@@ -217,6 +221,7 @@ ALL_CODECS: tuple[type[CustomId], ...] = (
     DeclineId,
     NotifyId,
     SignupFriendId,
+    SignupFriendIdRetryId,
     SignupRankStatusId,
     SignupDeadlockRankId,
     SignupDeadlockDateId,

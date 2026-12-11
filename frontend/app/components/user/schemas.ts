@@ -53,6 +53,7 @@ export const UserSchema = z.object({
   steam_account_verified: z.boolean().optional(),
   steam_account_verified_at: z.string().nullable().optional(),
   steam_account_exists_checked: z.boolean().optional(),
+  steam_account_not_found: z.boolean().optional(),
   // Org member payloads only (backend/org/serializers.py OrgUserSerializer).
   steam_account_verified_org_name: z.string().nullable().optional(),
   avatar: z.string().url().nullable().optional(),
@@ -72,6 +73,13 @@ export const UserSchema = z.object({
   admin_league_ids: z.array(z.number()).optional(),
   staff_league_ids: z.array(z.number()).optional(),
   member_organization_ids: z.array(z.number()).optional(),
+});
+
+// backend/user/serializers.py UserSerializer: avatar is a Discord hash and
+// nickname may be blank, which the form-facing UserSchema rejects.
+export const SerializedUserSchema = UserSchema.extend({
+  avatar: z.string().nullable().optional(),
+  nickname: z.string().max(100).nullable().optional(),
 });
 
 /**

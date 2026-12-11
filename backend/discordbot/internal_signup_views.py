@@ -109,7 +109,7 @@ def _bad_request(exc: ValidationError) -> Response:
 @authentication_classes(_auth)
 @permission_classes(_perm)
 def signup_button(request: Request) -> Response:
-    """Wrap handle_signup_button. Body: event_id, discord_user_id, discord_username?."""
+    """Wrap handle_signup_button. Body: event_id, discord_user_id, discord_username?, deferred?."""
     _bind_interaction(request)
     try:
         body = SignupButtonRequest.model_validate(request.data)

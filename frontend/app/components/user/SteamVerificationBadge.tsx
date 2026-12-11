@@ -14,7 +14,9 @@ import { cn } from '~/lib/utils';
 
 const STEAM_ID_64_BASE = BigInt('76561197960265728');
 
-const UNVERIFIED_TONE = 'bg-warning/20 text-warning border-warning/30';
+export const UNVERIFIED_TONE = 'bg-warning/20 text-warning border-warning/30';
+export const NOT_FOUND_TONE =
+  'bg-destructive/20 text-destructive border-destructive/30';
 const VERIFIED_TONE = 'text-success border-success/30';
 
 export function steamProfileUrl(steamAccountId: number): string {

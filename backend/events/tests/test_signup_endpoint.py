@@ -1,16 +1,31 @@
 from datetime import timedelta
+from typing import Any
 from unittest.mock import patch
 
-from django.test import TestCase, TransactionTestCase
+from django.core.cache import cache
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser, GameType
+from events.constants import Commitment, SignupStatus
+from events.eligibility import evaluate_signup, friend_id_check_needed
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
+)
 from events.models import Event, EventSignup, EventState
 from events.signups import admission
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
+from events.tests.friend_id_helpers import ENSURE, LOCMEM, NOTICE, fake_ensure
 from org.models import Organization, OrgUser
+from steam.services.account_lookup import (
+    SteamLookupRateLimited,
+)
 
 
 class SignupEndpointAuthTests(TestCase):
@@ -485,3 +500,310 @@ class EventEligibilityEndpointTests(EventTestCase):
     def test_rejects_unknown_intent(self) -> None:
         self.api.force_authenticate(self.make_user())
         self.assertEqual(self._get(self.make_event(), "?intent=rsvp").status_code, 400)
+
+
+STORED_NOT_FOUND = (
+    "Steam has no account with Friend ID {id}. Check the number on your Dota 2 "
+    "profile or Steam friends page and enter it again. Entering the same number "
+    "checks it again."
+)
+NEW_NOT_FOUND = (
+    "No Steam account has Friend ID {id}. Check the number on your Dota 2 "
+    "profile or Steam friends page."
+)
+
+
+@override_settings(STEAM_ACCOUNT_LOOKUP_ENABLED=True, CACHES=LOCMEM)
+class SignupEndpointFriendIdCheckTests(EventTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        cache.clear()
+        self.api = APIClient()
+        self.event_fid = self.make_event(require_steam_id=True)
+
+    def member(self, account_id: int | None = None, **fields: object) -> CustomUser:
+        user = self.make_user()
+        if account_id is not None:
+            user.steam_account_id = account_id
+            for name, value in fields.items():
+                setattr(user, name, value)
+            user.save()
+        self.api.force_authenticate(user)
+        return user
+
+    def post(
+        self,
+        profile: dict[str, object] | None = None,
+        *,
+        event: Event | None = None,
+        intent: str = "rsvp",
+    ) -> Any:
+        return self.api.post(
+            f"/api/events/{(event or self.event_fid).pk}/signup/",
+            {"intent": intent, "profile": profile or {}},
+            format="json",
+        )
+
+    def row(self, user: CustomUser) -> CustomUser:
+        return CustomUser.objects.nocache().get(pk=user.pk)
+
+    def signed_up(self, user: CustomUser, event: Event | None = None) -> bool:
+        return EventSignup.objects.filter(
+            event=event or self.event_fid, user=user
+        ).exists()
+
+    def test_stored_exists_confirms(self) -> None:
+        user = self.member(830001)
+        with patch(ENSURE, side_effect=fake_ensure(True)) as ensure:
+            resp = self.post()
+        self.assertEqual(resp.status_code, 201, resp.content)
+        ensure.assert_called_once()
+        body = resp.json()
+        self.assertIsNone(body["friend_id_notice"])
+        self.assertEqual(
+            body["user_steam"],
+            {
+                "steam_account_id": 830001,
+                "steam_account_exists_checked": True,
+                "steam_account_not_found": False,
+            },
+        )
+        self.assertIsNotNone(self.row(user).steam_account_exists_checked_at)
+
+    def test_stored_not_found_refused(self) -> None:
+        user = self.member(830002)
+        with patch(ENSURE, side_effect=fake_ensure(False)):
+            resp = self.post()
+        self.assertEqual(resp.status_code, 400, resp.content)
+        body = resp.json()
+        self.assertEqual(body["code"], "steam_account_not_found")
+        self.assertEqual(body["field"], "steam_account_id")
+        self.assertEqual(body["error"], STORED_NOT_FOUND.format(id=830002))
+        self.assertIn("reasons", body)
+        self.assertIsNotNone(self.row(user).steam_account_not_found_at)
+        self.assertFalse(self.signed_up(user))
+
+    def test_stored_unreachable_admitted_with_notice(self) -> None:
+        for intent in ("rsvp", "tentative"):
+            with self.subTest(intent=intent):
+                account_id = 830010 + len(intent)
+                user = self.member(account_id)
+                with patch(ENSURE, side_effect=fake_ensure(None)):
+                    resp = self.post(intent=intent)
+                self.assertEqual(resp.status_code, 201, resp.content)
+                body = resp.json()
+                self.assertEqual(body["friend_id_notice"], NOTICE.format(id=account_id))
+                self.assertEqual(
+                    body["user_steam"],
+                    {
+                        "steam_account_id": account_id,
+                        "steam_account_exists_checked": False,
+                        "steam_account_not_found": False,
+                    },
+                )
+                self.assertIsNotNone(self.row(user).steam_account_lookup_failed_at)
+                self.assertTrue(self.signed_up(user))
+
+    def test_typed_exists(self) -> None:
+        user = self.member()
+        with patch(ENSURE, side_effect=fake_ensure(True)) as ensure:
+            resp = self.post({"steam_account_id": "830020"})
+        self.assertEqual(resp.status_code, 201, resp.content)
+        ensure.assert_called_once()
+        self.assertIsNone(resp.json()["friend_id_notice"])
+        self.assertTrue(resp.json()["user_steam"]["steam_account_exists_checked"])
+        row = self.row(user)
+        self.assertEqual(row.steam_account_id, 830020)
+        self.assertIsNotNone(row.steam_account_exists_checked_at)
+
+    def test_typed_not_found_refused(self) -> None:
+        user = self.member()
+        with patch(ENSURE, side_effect=fake_ensure(False)):
+            resp = self.post({"steam_account_id": "830021"})
+        self.assertEqual(resp.status_code, 400, resp.content)
+        body = resp.json()
+        self.assertEqual(body["code"], "steam_account_not_found")
+        self.assertEqual(body["field"], "steam_account_id")
+        self.assertEqual(body["error"], NEW_NOT_FOUND.format(id=830021))
+        self.assertIsNone(self.row(user).steam_account_id)
+        self.assertFalse(self.signed_up(user))
+
+    def test_typed_unreachable_admitted_with_notice(self) -> None:
+        user = self.member()
+        with patch(ENSURE, side_effect=fake_ensure(None)):
+            resp = self.post({"steam_account_id": "830022"})
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.json()["friend_id_notice"], NOTICE.format(id=830022))
+        row = self.row(user)
+        self.assertEqual(row.steam_account_id, 830022)
+        self.assertIsNotNone(row.steam_account_lookup_failed_at)
+
+    def test_typed_rate_limited_429(self) -> None:
+        user = self.member()
+        with patch(ENSURE, side_effect=SteamLookupRateLimited):
+            resp = self.post({"steam_account_id": "830023"})
+        self.assertEqual(resp.status_code, 429, resp.content)
+        self.assertEqual(resp.json()["code"], "steam_lookup_rate_limited")
+        self.assertEqual(resp.json()["field"], "steam_account_id")
+        self.assertIsNone(self.row(user).steam_account_id)
+        self.assertFalse(self.signed_up(user))
+
+    def test_auto_approve_status_unchanged_when_unconfirmed(self) -> None:
+        event = self.make_event(require_steam_id=True, game_type=GameType.DEADLOCK)
+        confirmed = self.member(830030)
+        with patch(ENSURE, side_effect=fake_ensure(True)):
+            ok = self.post(event=event)
+        unconfirmed = self.member(830031)
+        with patch(ENSURE, side_effect=fake_ensure(None)):
+            down = self.post(event=event)
+        self.assertEqual(ok.status_code, 201, ok.content)
+        self.assertEqual(down.status_code, 201, down.content)
+        self.assertIn(ok.json()["status"], ("approved", "confirmed"))
+        self.assertEqual(down.json()["status"], ok.json()["status"])
+        self.assertIsNotNone(down.json()["friend_id_notice"])
+        self.assertTrue(self.signed_up(confirmed, event))
+        self.assertTrue(self.signed_up(unconfirmed, event))
+
+    def test_flagged_member_replaces_id(self) -> None:
+        user = self.member(830040, steam_account_not_found_at=timezone.now())
+        with patch(ENSURE, side_effect=fake_ensure(True)):
+            resp = self.post({"steam_account_id": "830041"})
+        self.assertEqual(resp.status_code, 201, resp.content)
+        row = self.row(user)
+        self.assertEqual(row.steam_account_id, 830041)
+        self.assertIsNone(row.steam_account_not_found_at)
+        self.assertIsNotNone(row.steam_account_exists_checked_at)
+        self.assertFalse(resp.json()["user_steam"]["steam_account_not_found"])
+
+    def test_other_refusals_skip_lookup(self) -> None:
+        closed = self.make_event(require_steam_id=True, state=EventState.UPCOMING)
+        no_self_serve = self.make_event(require_steam_id=True, allow_user_signups=False)
+        cases = (
+            (closed, admission.NOT_ACCEPTING_MESSAGE, 830050),
+            (no_self_serve, admission.SELF_SERVE_DISABLED_MESSAGE, 830051),
+        )
+        for event, message, account_id in cases:
+            with self.subTest(message=message):
+                self.member(account_id)
+                with patch(ENSURE, side_effect=fake_ensure(False)) as ensure:
+                    resp = self.post(event=event)
+                self.assertEqual(resp.status_code, 400, resp.content)
+                self.assertEqual(resp.json()["error"], message)
+                self.assertNotIn("code", resp.json())
+                ensure.assert_not_called()
+
+        user = self.member(830052)
+        EventSignup.objects.create(
+            event=self.event_fid, user=user, status=SignupStatus.APPROVED
+        )
+        with patch(ENSURE, side_effect=fake_ensure(False)) as ensure:
+            resp = self.post()
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertEqual(
+            resp.json()["error"], "User has already signed up for this event."
+        )
+        ensure.assert_not_called()
+        self.assertIsNone(self.row(user).steam_account_not_found_at)
+
+    def test_needs_approval_reason_still_checks(self) -> None:
+        event = self.make_event(require_steam_id=True, min_mmr=3000)
+        user = self.member(830060)
+        self.assertIn(
+            ReasonCode.DOTA_RANK_UNDECLARED, evaluate_signup(event, user).codes
+        )
+        with patch(ENSURE, side_effect=fake_ensure(False)) as ensure:
+            resp = self.post(event=event)
+        ensure.assert_called_once()
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertEqual(resp.json()["code"], "steam_account_not_found")
+        self.assertFalse(self.signed_up(user, event))
+
+    def test_flagged_member_unrelated_event_no_lookup(self) -> None:
+        event = self.make_event()
+        user = self.member(830070, steam_account_not_found_at=timezone.now())
+        with patch(ENSURE, side_effect=fake_ensure(None)) as ensure:
+            resp = self.post(event=event)
+        self.assertEqual(resp.status_code, 201, resp.content)
+        ensure.assert_not_called()
+        self.assertIsNone(resp.json()["friend_id_notice"])
+        self.assertTrue(resp.json()["user_steam"]["steam_account_not_found"])
+        self.assertTrue(self.signed_up(user, event))
+
+
+class FriendIdCheckGateTests(EventTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.ev = self.make_event(require_steam_id=True)
+        self.member = self.make_user()
+
+    def with_status(self, status: str) -> None:
+        EventSignup.objects.update_or_create(
+            event=self.ev, user=self.member, defaults={"status": status}
+        )
+
+    def test_existing_signup_follows_admission(self) -> None:
+        cases = (
+            (SignupStatus.DROPPED, False, False),
+            (SignupStatus.CANCELLED, True, True),
+            (SignupStatus.TENTATIVE, True, False),
+            (SignupStatus.APPROVED, False, True),
+        )
+        for status, main, maybe in cases:
+            with self.subTest(status=status):
+                self.with_status(status)
+                self.assertEqual(
+                    admission.friend_id_check_applies(self.ev, self.member), main
+                )
+                self.assertEqual(
+                    admission.friend_id_check_applies(
+                        self.ev, self.member, Commitment.MAYBE
+                    ),
+                    maybe,
+                )
+
+    def test_applies_when_only_friend_id_or_approval_reasons_remain(self) -> None:
+        self.assertTrue(admission.friend_id_check_applies(self.ev, self.member))
+        gated = self.make_event(require_steam_id=True, min_mmr=3000)
+        self.assertTrue(evaluate_signup(gated, self.member).approval)
+        self.assertTrue(admission.friend_id_check_applies(gated, self.member))
+        self.with_status(SignupStatus.TENTATIVE)
+        self.assertTrue(admission.friend_id_check_applies(self.ev, self.member))
+
+    def test_refusals_make_it_false(self) -> None:
+        closed = self.make_event(state=EventState.UPCOMING)
+        self.assertFalse(admission.friend_id_check_applies(closed, self.member))
+        off = self.make_event(allow_user_signups=False)
+        self.assertFalse(admission.friend_id_check_applies(off, self.member))
+        self.with_status(SignupStatus.DROPPED)
+        self.assertFalse(admission.friend_id_check_applies(self.ev, self.member))
+        self.with_status(SignupStatus.TENTATIVE)
+        self.assertFalse(
+            admission.friend_id_check_applies(self.ev, self.member, Commitment.MAYBE)
+        )
+
+    def test_blocking_reason_makes_it_false(self) -> None:
+        block = Reason(
+            code=ReasonCode.CONDUCT_BELOW_THRESHOLD,
+            severity=Severity.BLOCK,
+            rule=Rule.CONDUCT_BLOCK,
+            message="blocked",
+        )
+        with patch.object(
+            admission,
+            "evaluate_signup",
+            return_value=EligibilityResult(reasons=(block,)),
+        ):
+            self.assertFalse(admission.friend_id_check_applies(self.ev, self.member))
+
+    def test_check_needed(self) -> None:
+        unrelated = self.make_event()
+        self.assertFalse(friend_id_check_needed(None, self.member, self.ev))
+        self.assertFalse(friend_id_check_needed(" ", self.member, self.ev))
+        self.assertTrue(friend_id_check_needed("123", self.member, unrelated))
+        self.member.steam_account_id = 840001
+        self.member.save()
+        self.assertTrue(friend_id_check_needed(None, self.member, self.ev))
+        self.assertFalse(friend_id_check_needed(None, self.member, unrelated))
+        self.member.steam_account_exists_checked_at = timezone.now()
+        self.member.save()
+        self.assertFalse(friend_id_check_needed(None, self.member, self.ev))

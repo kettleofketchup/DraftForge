@@ -22,7 +22,9 @@ import {
   eventResponseSchema,
   eventSignupSchema,
   signupRefusalSchema,
+  signupResponseSchema,
   type DiscordEventState,
+  type SignupResponse,
 } from '~/components/events/schemas';
 import {
   signupHistoryPageSchema,
@@ -150,6 +152,8 @@ export async function deleteEvent(
   }
 }
 
+export type { SignupResponse };
+
 export type SignupBody = {
   intent: 'rsvp' | 'tentative';
   profile?: Record<string, unknown>;
@@ -201,7 +205,7 @@ export type EventEligibilityResponse = EventEligibility;
 export async function signupForEvent(
   eventId: number,
   body: SignupBody,
-): Promise<EventSignupType> {
+): Promise<SignupResponse> {
   let data: unknown;
   try {
     ({ data } = await axios.post(`/events/${eventId}/signup/`, body));
@@ -217,7 +221,7 @@ export async function signupForEvent(
     }
     throw err;
   }
-  return parseContract(eventSignupSchema, data, 'response');
+  return parseContract(signupResponseSchema, data, 'response');
 }
 
 export async function openSignups(eventId: number): Promise<EventType> {

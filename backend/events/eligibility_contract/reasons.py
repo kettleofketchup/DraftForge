@@ -21,6 +21,7 @@ class ReasonCode(models.TextChoices):
     ALREADY_SIGNED_UP = "already_signed_up", "Already signed up"
     SIGNUP_DROPPED = "signup_dropped", "Signup dropped by staff"
     STEAM_ID_MISSING = "steam_id_missing", "Steam friend ID missing"
+    STEAM_ACCOUNT_NOT_FOUND = "steam_account_not_found", "Steam friend ID not found"
     MMR_UNVERIFIED = "mmr_unverified", "MMR not verified"
     PROFILE_INCOMPLETE = "profile_incomplete", "Profile incomplete"
     DOTA_RANK_UNDECLARED = "dota_rank_undeclared", "Rank not declared"
@@ -55,6 +56,7 @@ class Rule:
     """Slugs naming the rule each reason enforces."""
 
     REQUIRE_STEAM_ID: Final = "require-steam-id"
+    STEAM_ACCOUNT_EXISTS: Final = "steam-account-exists"
     REQUIRE_MMR_VERIFIED: Final = "require-mmr-verified"
     REQUIRE_PROFILE_COMPLETE: Final = "require-profile-complete"
     DOTA_RANK_DECLARED: Final = "dota-rank-declared"

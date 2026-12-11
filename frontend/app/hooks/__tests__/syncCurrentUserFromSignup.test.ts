@@ -91,4 +91,31 @@ describe('syncCurrentUserFromSignup', () => {
       OLD_POSITIONS,
     );
   });
+
+  it('replaces a Friend ID Steam could not find', () => {
+    setUser(111);
+    useUserStore.getState().patchCurrentUser({ steam_account_not_found: true });
+    syncCurrentUserFromSignup({
+      intent: 'rsvp',
+      profile: { steam_account_id: '222' },
+    });
+    expect(useUserStore.getState().currentUser.steam_account_id).toBe(222);
+  });
+
+  it('applies the user_steam returned by the signup', () => {
+    setUser(111);
+    useUserStore.getState().patchCurrentUser({ steam_account_not_found: true });
+    syncCurrentUserFromSignup(
+      { intent: 'rsvp', profile: { steam_account_id: '222' } },
+      {
+        steam_account_id: 222,
+        steam_account_exists_checked: true,
+        steam_account_not_found: false,
+      },
+    );
+    const { currentUser } = useUserStore.getState();
+    expect(currentUser.steam_account_id).toBe(222);
+    expect(currentUser.steam_account_exists_checked).toBe(true);
+    expect(currentUser.steam_account_not_found).toBe(false);
+  });
 });
