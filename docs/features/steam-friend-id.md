@@ -13,12 +13,16 @@ This page is for organization, league and site staff.
 
 | Place | Behaviour |
 |-------|-----------|
-| Profile edit (`POST /api/profile_update`) | Sets or changes the ID. A change resets verification |
-| Web event signup | Fills the ID when it is empty; the same ID again is accepted; a different ID is refused |
+| Profile edit dialog, Base tab (`POST /api/profile_update`) | Sets or changes the ID, checking it with Steam. A change resets verification. A verified ID is shown read-only ("Verified by &lt;org&gt;, contact them to change it") and the endpoint refuses to change it (`steam_account_verified_elsewhere`, 403) |
+| Web event signup | Fills the ID when it is empty; the same ID again is accepted. A different ID is refused ("change it from your profile"), unless Steam reported the stored ID as not found: then the new ID replaces it |
 | Discord signup modals (Dota 2, Deadlock, default) | Same rules as the web signup |
-| Org Dota profile (`/api/organizations/<org>/my-dota-profile/update/`) | Same rules as the web signup |
+| Org Dota profile (`/api/organizations/<org>/my-dota-profile/update/`) | Fills an empty ID or accepts the same ID; a different ID is refused |
 
 A self-set ID is always **Unverified**, whatever the Steam check says.
+
+On the profile edit dialog a member can only edit their own ID, and cannot clear it. When
+Steam reported the stored ID as not found, the field says so and offers **Check again**,
+which asks Steam about the same number again.
 
 Staff can also write a member's ID (organization Users tab, player modal edit, the user
 edit dialog, CSV import, claim approval). See [Who can verify](#who-can-verify) for when
@@ -47,7 +51,80 @@ profiles still count as existing.
 Untrusted staff writes (see below) go through the same check. CSV rows are not checked.
 
 The check is controlled by the `STEAM_ACCOUNT_LOOKUP_ENABLED` setting (on by default,
-off in the test stack).
+off in the test stack). With it off, nothing below runs: no signup check, no notice and no
+staff marker.
+
+---
+
+## Checking stored IDs at signup
+
+An ID saved earlier (before this check existed, or while Steam was down) may never have
+been confirmed. So when a member signs themselves up to an event with **Require Friend
+ID** or **Require complete profile** on, DraftForge checks their stored ID with Steam
+first. It runs only when nothing else would refuse the signup, and never for an ID that
+Steam already confirmed or that staff verified. Signups that staff add are not checked.
+
+| Steam says | What happens |
+|------------|--------------|
+| The account exists | The signup goes ahead. The ID is recorded as found and not checked again |
+| No such account | The signup is refused (`steam_account_not_found`) and the ID is flagged as not found. The member has to enter the right number before they can sign up |
+| No answer (down, slow, no API key, or over the site-wide budget) | The signup goes ahead with a notice: "Steam couldn't be reached to confirm your Friend ID N. You're signed up; organizers will see it as unconfirmed." The ID is recorded as unconfirmed and checked again at the member's next signup |
+
+A flagged ID can be fixed in the signup itself or from the profile. A new number replaces
+the flagged one after the usual checks. **Entering the same number again** asks Steam
+again, so a member whose ID was wrongly reported can confirm it; if Steam can't be
+reached for that re-check, the request is refused (`steam_unreachable_recheck`, 503)
+rather than letting the flagged ID through.
+
+- **Unreachable answers are cached for 2 minutes** per ID. Signing up again within that
+  window does not call Steam again; the result is "unconfirmed" straight away.
+- **Rate limits:** a number the member types (a new ID, or the same one entered again)
+  counts towards their 10 checks an hour, and past it they get
+  `steam_lookup_rate_limited` (429). The automatic check of a stored ID does not count
+  towards the member's limit; it only uses the site-wide budget, and past that the
+  signup goes ahead as unconfirmed.
+
+### Where it runs
+
+| Entry point | Not found | Unconfirmed |
+|-------------|-----------|-------------|
+| Web **RSVP** / **Tentative** | The signup modal opens with the Friend ID field and "Steam couldn't find N" under it | A warning toast with the notice |
+| Discord **Sign Up** button | A refusal with a **Re-enter Friend ID** button, which reopens the signup modal with the Friend ID field emptied. The bot acknowledges the click before asking Steam, so Discord does not time out | The notice is added to the reply |
+| Discord signup modal | Same as the Sign Up button | Same |
+| Discord **Tentative** button | A refusal asking the member to update the ID on their DraftForge profile, then press Tentative again | Same |
+| ✅ reaction on a signup post | The refusal and the **Re-enter Friend ID** button come by DM | The notice comes by DM |
+
+A member with closed DMs gets nothing for a reaction signup; the outcome is only logged.
+
+---
+
+## Friend ID banner
+
+Signed-in members see a dismissible banner at the top of the site when:
+
+- they have no Friend ID: "Add your Steam Friend ID so organizers can invite you to
+  lobbies."
+- Steam reported their ID as not found: "Steam couldn't find Friend ID N. Please check
+  and update it."
+
+**Update Friend ID** opens the profile edit dialog. Dismissing hides that banner for the
+rest of the browser session. Verified and unconfirmed IDs get no banner, and the banner
+is not shown inside the Discord Activity.
+
+---
+
+## Staff marker on signups
+
+On an event that needs a Friend ID, the Signups tab marks signups whose ID has a problem:
+
+| Marker | Meaning |
+|--------|---------|
+| **Friend ID not found on Steam** | Steam has no account with this ID. Ask the member to correct it before inviting |
+| **Friend ID not confirmed** | Steam couldn't be reached the last time this ID was checked. Check it before inviting |
+
+There is no marker until a check has actually happened, so an old ID that has not been
+through a signup yet shows nothing. Staff verification clears the marker. The marker does
+not affect auto-approve or eligibility.
 
 ---
 
@@ -161,8 +238,13 @@ is verified, ask the organization named in its badge, or site staff, to clear it
 
 ## Existing IDs
 
-The upgrade does not backfill anything. Every Friend ID saved before this release starts
-**Unverified** and "Not checked against Steam".
+The upgrade does not backfill anything. Every Friend ID saved before the Steam check
+existed starts **Unverified** and "Not checked against Steam", with no staff marker.
+
+Each one is checked at the member's next signup to an event that needs a Friend ID (see
+[Checking stored IDs at signup](#checking-stored-ids-at-signup)). If many members sign up
+at once and the checks go over the site-wide budget (60 a minute), the extra signups go
+ahead as "Friend ID not confirmed" and are checked again at their next signup.
 
 ---
 
@@ -170,14 +252,17 @@ The upgrade does not backfill anything. Every Friend ID saved before this releas
 
 | Code | Status | Where | Meaning |
 |------|--------|-------|---------|
-| `steam_account_not_found` | 400 | Self-service writes, untrusted staff writes | No Steam account has this ID |
-| `steam_lookup_rate_limited` | 429 | Profile edit, staff profile edits | Too many uncached checks this hour |
+| `steam_account_not_found` | 400 | Self-service writes, untrusted staff writes, signups | No Steam account has this ID |
+| `steam_lookup_rate_limited` | 429 | Profile edit, staff profile edits, signups with a typed ID | Too many uncached checks this hour |
+| `steam_unreachable_recheck` | 503 | Profile edit, signups | The member re-entered a flagged ID and Steam couldn't be reached to re-check it |
 | `invalid_friend_id` | 400 | All writes | Not a whole number in 1 to 4294967295 |
-| `friend_id_already_set` | 400 | Signups | A different ID is already set; ask an admin |
+| `friend_id_already_set` | 400 | Signups, org Dota profile | A different ID is already set; change it from the profile (a verified ID: contact the verifier) |
 | `duplicate_friend_id` | 409 | Profile edit, signups | Another account holds this ID |
-| `steam_account_verified_elsewhere` | 403 | Staff edits | Another org or site staff verified this ID |
+| `steam_account_verified_elsewhere` | 403 | Staff edits, profile edit | Another org or site staff verified this ID; members can't change their own verified ID |
 | `no_steam_account_id` | 400 | Verify endpoint | The member has no Friend ID |
 | `id_changed` | 409 | Verify endpoint | The ID changed since it was loaded |
 
-Signups report these as a refusal message rather than a status code. The endpoint is
-documented under [Users](../api/endpoints.md#steam-friend-id-verification).
+The web signup endpoint returns these with the status above, `code` and
+`"field": "steam_account_id"` (duplicate IDs are 400 there); Discord shows the message.
+See [Friend ID at signup](../api/endpoints.md#friend-id-at-signup). The verification
+endpoint is documented under [Users](../api/endpoints.md#steam-friend-id-verification).
