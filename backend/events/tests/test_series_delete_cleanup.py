@@ -25,6 +25,7 @@ from events.models import Event, EventRepeater, EventSignup, SignupLedgerEntry
 from events.signups.capacity import lock_event
 from events.signups.ledger import SignupActor, record_signup_change
 from events.tests.base import EventTestCase
+from surveys.models import EventSurvey, SurveyTemplate
 from tournament.models import Tournament
 
 
@@ -85,6 +86,24 @@ class SeriesDeleteCleanupTest(EventTestCase):
         )
         self.past_event.refresh_from_db()
         self.assertIsNone(self.past_event.event_repeater_id)
+
+    @patch("events.event_lifecycle.delete_discord_scheduled_event")
+    def test_delete_series_closes_surveys_before_detaching_events(
+        self, mock_delete_task: MagicMock
+    ) -> None:
+        template = SurveyTemplate.objects.create(organization=self.org)
+        survey = EventSurvey.objects.create(
+            organization=self.org,
+            event=self.future_event,
+            template=template,
+        )
+        historical_event_id = self.future_event.pk
+        with self.captureOnCommitCallbacks(execute=True):
+            teardown_event_repeater(self.repeater, actor=self.admin)
+        survey.refresh_from_db()
+        self.assertEqual(survey.state, "closed")
+        self.assertIsNone(survey.event_id)
+        self.assertEqual(survey.historical_event_id, historical_event_id)
 
     @patch("events.event_lifecycle.delete_discord_scheduled_event")
     def test_delete_single_event_deletes_live_discord_event(
