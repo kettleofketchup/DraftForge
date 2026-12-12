@@ -1,22 +1,20 @@
 [
   {
     "game_type": 2,
-    "code": "deadlock_catalog_unverified",
-    "detail": "A complete pinned Deadlock hero catalog has not been verified."
-  },
-  {
-    "game_type": 2,
-    "code": "deadlock_eligibility_unverified",
-    "detail": "No explicit organizer-compatible eligible hero pool has been verified."
-  },
-  {
-    "game_type": 2,
-    "code": "deadlock_asset_terms_unverified",
-    "detail": "Actual data and image-use terms remain unverified; no images are included."
-  },
-  {
-    "game_type": 2,
     "code": "deadlock_top_event_coverage_incomplete",
-    "detail": "The requested top-professional-tournament collection remains incomplete."
+    "detail": "Night Shift, 1win, Death Slam, R1 and Guildlock publish no quotable draft sequence; only College Deadlock S3 and APL S1/S2 are covered.",
+    "kind": "coverage"
+  },
+  {
+    "game_type": 2,
+    "code": "deadlock_eligibility_not_organizer_approved",
+    "detail": "The hero pool is derived from released game data; no organizer publishes an approved hero-ID list.",
+    "kind": "coverage"
+  },
+  {
+    "game_type": 2,
+    "code": "deadlock_source_unversioned",
+    "detail": "The College Deadlock S3 rules page is unversioned and may change; the order is pinned by a committed extract digest and the archive capture https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3.",
+    "kind": "coverage"
   }
 ]

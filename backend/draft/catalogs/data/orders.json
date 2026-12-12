@@ -104,6 +104,160 @@
         }
       ],
       "sequence_digest": "24b2096d12eeea8a06b8e11feeedc09a77295311fdaa95df80d4793f82406891"
+    },
+    {
+      "key": "deadlock-order-16",
+      "version": "1",
+      "game_type": 2,
+      "team_size": 6,
+      "sequence": [
+        {
+          "team": "first",
+          "action": "ban"
+        },
+        {
+          "team": "second",
+          "action": "ban"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "ban"
+        },
+        {
+          "team": "first",
+          "action": "ban"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        }
+      ],
+      "sequence_digest": "128cc653a1470eb50b55069cdb3b36b0cef177464dae2ffe944fdeab497fdde3"
+    },
+    {
+      "key": "deadlock-order-18",
+      "version": "1",
+      "game_type": 2,
+      "team_size": 6,
+      "sequence": [
+        {
+          "team": "first",
+          "action": "ban"
+        },
+        {
+          "team": "second",
+          "action": "ban"
+        },
+        {
+          "team": "first",
+          "action": "ban"
+        },
+        {
+          "team": "second",
+          "action": "ban"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "ban"
+        },
+        {
+          "team": "first",
+          "action": "ban"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        },
+        {
+          "team": "first",
+          "action": "pick"
+        },
+        {
+          "team": "second",
+          "action": "pick"
+        }
+      ],
+      "sequence_digest": "6b6434ee4724a1238c369c812cc1b904cd1cb1edb42cf83fa8558fe961b6dea5"
     }
   ],
   "provenance": [
@@ -121,6 +275,98 @@
       "source_digest": "b975c6a05a4f0135eb7acaca2e1f079d01894249cd9e61b76a8cca55691cc6de",
       "limitations": [
         "Compatibility baseline only; no tournament affiliation or publisher endorsement asserted."
+      ],
+      "verified": true
+    },
+    {
+      "id": "dcs-season-3-groups",
+      "order_key": "deadlock-order-16",
+      "order_version": "1",
+      "competition": "College Deadlock DCS",
+      "season": "Season 3",
+      "stage": "Group stage",
+      "rulebook_version": "unversioned live page, retrieved 2026-12-10",
+      "source_url": "https://collegedeadlock.com/rules/season-3",
+      "section": "5.5.3",
+      "retrieved_at": "2026-12-10",
+      "source_digest": "3889967157cea7d7aa70741c3afd29c1d36fd99b701294af167e7933df5c9cfa",
+      "limitations": [
+        "No publisher endorsement; no pinned organizer-approved hero pool.",
+        "Ordinary order only; seed/loser priority and emergency-substitute ban forfeiture are not implemented.",
+        "Organizer may modify rules at any time (section 8.7); pinned by a committed extract of section 5.5.3.",
+        "Public archive capture: https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3",
+        "Order applies regardless of map side; DCS side and draft priority rules (section 5.5.4) are not modelled.",
+        "Section 5.5.9 sets Duplicate Heroes to disabled; each hero can be chosen once per draft.",
+        "Hero pool is the current released pool, not the pool at play time."
+      ],
+      "verified": true
+    },
+    {
+      "id": "apl-season-1",
+      "order_key": "deadlock-order-16",
+      "order_version": "1",
+      "competition": "Asia Pacific Pro League",
+      "season": "Season 1",
+      "stage": "Ordinary order",
+      "rulebook_version": "1.0.0",
+      "source_url": "https://liquipedia.net/commons/images/7/7b/Deadlock_Asia_Pacific_Pro_League_Season_1_Rulebook.pdf",
+      "section": "8.4; page 3",
+      "retrieved_at": "2026-12-10",
+      "source_digest": "cdd400194c9c0b6c2b7c4ccd2eccdb3154c4a2c9811c4e0c531378f77db4ec7d",
+      "limitations": [
+        "Organizer-authored rulebook observed via a third-party mirror; freshness not established.",
+        "No pinned eligible hero IDs; experimental/duplicate heroes excluded by rulebook.",
+        "Regional event; not comprehensive top-professional-event coverage or publisher endorsement.",
+        "Ordinary order only; complete side-priority rules are not implemented.",
+        "Secondary mirror of the organizer PDF; PDF SHA-256 023377882c3d58f9a0d2ab01ba9744ee67be6df79302eb8aa67fa2ce8e821e43 re-verified 2026-12-10.",
+        "Experimental heroes (section 10.5) are read as the in-development heroes the pool excludes; the rulebook does not define the term.",
+        "Hero pool is the current released pool, not the pool at play time."
+      ],
+      "verified": true
+    },
+    {
+      "id": "apl-season-2",
+      "order_key": "deadlock-order-16",
+      "order_version": "1",
+      "competition": "Asia Pacific Pro League",
+      "season": "Season 2",
+      "stage": "Ordinary order",
+      "rulebook_version": "1.0.2",
+      "source_url": "https://liquipedia.net/commons/images/f/f7/Deadlock_Asia_Pacific_Pro_League_Season_2_Rulebook.pdf",
+      "section": "8.4; pages 3-4",
+      "retrieved_at": "2026-12-10",
+      "source_digest": "7ef207e1ba00182afff6436a63cc5b797c4636d71e36619148abebd82fd09701",
+      "limitations": [
+        "Organizer-authored rulebook observed via a third-party mirror; freshness not established.",
+        "No pinned eligible hero IDs; experimental/duplicate heroes excluded by rulebook.",
+        "Regional event; not comprehensive top-professional-event coverage or publisher endorsement.",
+        "Ordinary order only; complete side-priority rules are not implemented.",
+        "Secondary mirror of the organizer PDF; PDF SHA-256 ecbb15c7dfda4f8fe32bc0badfde16cfff826eca80cc54d11191fb533c52de77 re-verified 2026-12-10.",
+        "Experimental heroes (section 10.5) are read as the in-development heroes the pool excludes; the rulebook does not define the term.",
+        "Hero pool is the current released pool, not the pool at play time."
+      ],
+      "verified": true
+    },
+    {
+      "id": "dcs-season-3-playoffs",
+      "order_key": "deadlock-order-18",
+      "order_version": "1",
+      "competition": "College Deadlock DCS",
+      "season": "Season 3",
+      "stage": "Playoffs",
+      "rulebook_version": "unversioned live page, retrieved 2026-12-10",
+      "source_url": "https://collegedeadlock.com/rules/season-3",
+      "section": "5.5.3",
+      "retrieved_at": "2026-12-10",
+      "source_digest": "3889967157cea7d7aa70741c3afd29c1d36fd99b701294af167e7933df5c9cfa",
+      "limitations": [
+        "No publisher endorsement; no pinned organizer-approved hero pool.",
+        "Ordinary order only; seed/loser priority and emergency-substitute ban forfeiture are not implemented.",
+        "Organizer may modify rules at any time (section 8.7); pinned by a committed extract of section 5.5.3.",
+        "Public archive capture: https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3",
+        "Order applies regardless of map side; DCS side and draft priority rules (section 5.5.4) are not modelled.",
+        "Section 5.5.9 sets Duplicate Heroes to disabled; each hero can be chosen once per draft.",
+        "Hero pool is the current released pool, not the pool at play time."
       ],
       "verified": true
     }
@@ -418,6 +664,130 @@
       "side_labels": [
         "Radiant",
         "Dire"
+      ],
+      "active": true,
+      "successor": null
+    },
+    {
+      "key": "deadlock-16",
+      "version": "1",
+      "catalog_key": "deadlock",
+      "catalog_version": "1",
+      "order_key": "deadlock-order-16",
+      "order_version": "1",
+      "eligible_hero_ids": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        25,
+        27,
+        31,
+        35,
+        50,
+        52,
+        58,
+        60,
+        63,
+        64,
+        65,
+        66,
+        67,
+        69,
+        72,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        84,
+        85,
+        87
+      ],
+      "provenance_ids": [
+        "dcs-season-3-groups",
+        "apl-season-1",
+        "apl-season-2"
+      ],
+      "side_labels": [
+        "Side A",
+        "Side B"
+      ],
+      "active": true,
+      "successor": null
+    },
+    {
+      "key": "deadlock-18",
+      "version": "1",
+      "catalog_key": "deadlock",
+      "catalog_version": "1",
+      "order_key": "deadlock-order-18",
+      "order_version": "1",
+      "eligible_hero_ids": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        25,
+        27,
+        31,
+        35,
+        50,
+        52,
+        58,
+        60,
+        63,
+        64,
+        65,
+        66,
+        67,
+        69,
+        72,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        84,
+        85,
+        87
+      ],
+      "provenance_ids": [
+        "dcs-season-3-playoffs"
+      ],
+      "side_labels": [
+        "Side A",
+        "Side B"
       ],
       "active": true,
       "successor": null

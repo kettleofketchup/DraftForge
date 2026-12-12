@@ -42,16 +42,18 @@ CATALOGS_PATH = Path(__file__).resolve().parents[1] / "catalogs"
 
 
 class ConfigurationOptionsTests(TestCase):
-    def test_public_deadlock_options_are_unavailable_without_network(self) -> None:
+    def test_public_deadlock_options_are_served_without_network(self) -> None:
         with patch("socket.socket.connect", side_effect=AssertionError("network")):
             response = APIClient().get("/api/herodraft/options/?game_type=2")
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body, get_registry().options(2).model_dump(mode="json"))
-        self.assertEqual(body["presets"], [])
-        self.assertEqual(body["catalogs"], [])
-        self.assertEqual(body["availability"], "unavailable")
-        self.assertEqual(len(body["blockers"]), 4)
+        self.assertEqual(
+            [p["key"] for p in body["presets"]], ["deadlock-16", "deadlock-18"]
+        )
+        self.assertEqual([c["key"] for c in body["catalogs"]], ["deadlock"])
+        self.assertEqual(body["availability"], "supported")
+        self.assertEqual({b["kind"] for b in body["blockers"]}, {"coverage"})
         self.assertNotIn("candidates", body)
 
     def test_invalid_query_is_field_level_400_never_dota(self) -> None:
@@ -146,7 +148,10 @@ class ConfigurationStateTests(TransportFixture, TestCase):
         self.assert_config(Context().run(self.get_state, draft), draft)
         response = APIClient().get("/api/herodraft/options/?game_type=2")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["presets"], [])
+        self.assertEqual(
+            [p["key"] for p in response.json()["presets"]],
+            ["deadlock-16", "deadlock-18"],
+        )
 
     def test_unbound_copy_and_corrupt_state_are_neutral_with_structured_defect(
         self,
@@ -340,8 +345,12 @@ class ConfigurationExportTests(SimpleTestCase):
                 self.assertIn("$defs", bundle["schema"])
 
     def test_archive_keeps_old_dota_versions_across_bump(self) -> None:
-        before = archive(get_registry())
-        after = archive(synthetic_registry("synthetic-v2"))
+        before = next(g for g in archive(get_registry()).games if g.game_type == 1)
+        after = next(
+            g
+            for g in archive(synthetic_registry("synthetic-v2")).games
+            if g.game_type == 1
+        )
         self.assertTrue(
             set(c.catalog_version for c in after.configurations) >= {"1", "2"}
         )

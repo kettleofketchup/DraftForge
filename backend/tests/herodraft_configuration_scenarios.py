@@ -1,11 +1,12 @@
 """Dedicated synthetic roots; drafts are created only by the ordinary API."""
 
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 from rest_framework.decorators import (
@@ -26,7 +27,7 @@ from draft.services.configuration.registry import (
     unbind_fixture_subject,
 )
 from draft.services.configuration.resolution import configuration_for_new_game
-from events.models import Event
+from events.models import Event, EventRepeater, OrgEventDefaults
 from events.tournament_sync import create_tournament_for_event
 from league.models import League
 from org.models import Organization
@@ -37,6 +38,8 @@ class ScenarioRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal[
         "supported",
+        "deadlock_supported",
+        "deadlock_preset_controls",
         "deadlock_collision",
         "missing_config",
         "malformed_config",
@@ -53,6 +56,16 @@ class CleanupRequest(BaseModel):
 SELECTION: dict[str, object] = {
     "schema_version": 1,
     "preset_key": "synthetic-deadlock-16",
+    "preset_version": "1",
+}
+DEADLOCK_SELECTION: dict[str, object] = {
+    "schema_version": 1,
+    "preset_key": "deadlock-18",
+    "preset_version": "1",
+}
+CONTROLS_SELECTION: dict[str, object] = {
+    "schema_version": 1,
+    "preset_key": "deadlock-16",
     "preset_version": "1",
 }
 SALT = "herodraft-configuration-scenario-cleanup-v1"
@@ -72,7 +85,10 @@ def configuration_scenario(request: Request) -> Response:
             return Response({"detail": "Invalid cleanup token"}, status=400)
         unbind_fixture_subject(RegistrySubject("event", roots["event_id"]))
         with transaction.atomic():
-            Tournament.objects.filter(pk=roots["tournament_id"]).delete()
+            Tournament.objects.filter(
+                Q(pk=roots["tournament_id"])
+                | Q(source_event__organization_id=roots["organization_id"])
+            ).delete()
             Organization.objects.filter(pk=roots["organization_id"]).delete()
             CustomUser.objects.filter(pk__in=roots["actor_ids"]).delete()
         return Response(status=204)
@@ -85,8 +101,19 @@ def configuration_scenario(request: Request) -> Response:
         with transaction.atomic():
             tag = uuid4().hex
             synthetic = kind in {"deadlock_collision", "revision_reset"}
-            preconfigured = kind == "deadlock_collision"
-            size = 6 if synthetic else 5
+            controls = kind == "deadlock_preset_controls"
+            deadlock = synthetic or controls or kind == "deadlock_supported"
+            selection: dict[str, object] | None = (
+                SELECTION
+                if synthetic
+                else DEADLOCK_SELECTION
+                if kind == "deadlock_supported"
+                else CONTROLS_SELECTION
+                if controls
+                else None
+            )
+            stored = selection if kind != "revision_reset" else None
+            size = 6 if deadlock else 5
             org = Organization.objects.create(name=f"Configuration fixture {tag}")
             league = League.objects.create(
                 name="Configuration fixture league", organization=org
@@ -97,21 +124,68 @@ def configuration_scenario(request: Request) -> Response:
             org.admins.add(staff)
             invalidate_obj(org)
             actors = [staff]
+            org_admin: CustomUser | None = None
+            repeater: EventRepeater | None = None
+            five_player: Event | None = None
+            if controls:
+                org_admin = CustomUser.objects.create_user(
+                    username=f"configuration_admin_{tag}"
+                )
+                org.admins.add(org_admin)
+                invalidate_obj(org)
+                actors.append(org_admin)
+                OrgEventDefaults.objects.create(
+                    organization=org,
+                    tournament_league=league,
+                    game_type=2,
+                    people_per_team=6,
+                    hero_draft_config=selection,
+                )
+                repeater = EventRepeater.objects.create(
+                    organization=org,
+                    name="Deadlock preset controls series",
+                    frequency="weekly",
+                    day_of_week=1,
+                    time_of_day=time(20, 0),
+                    starts_at=(timezone.now() + timedelta(days=30)).date(),
+                    is_active=False,
+                    created_by=org_admin,
+                    tournament_league=league,
+                    game_type=2,
+                    people_per_team=6,
+                    hero_draft_config=selection,
+                )
+                five_player = Event.objects.create(
+                    organization=org,
+                    name="Five-player Deadlock fixture",
+                    scheduled_at=timezone.now() + timedelta(days=2),
+                    tournament_name=f"Five-player fixture {tag}",
+                    tournament_league=league,
+                    game_type=2,
+                    people_per_team=5,
+                    number_of_teams=2,
+                    discord_send_draft_link=False,
+                    discord_send_herodraft_link=False,
+                )
             event = Event.objects.create(
                 organization=org,
                 name="Synthetic configuration fixture"
                 if synthetic
+                else "Deadlock preset controls fixture"
+                if controls
+                else "Deadlock configuration fixture"
+                if deadlock
                 else "Dota configuration fixture",
                 scheduled_at=timezone.now() + timedelta(days=1),
                 tournament_name=f"Configuration fixture {tag}",
                 tournament_league=league,
-                game_type=2 if synthetic else 1,
+                game_type=2 if deadlock else 1,
                 people_per_team=size,
                 number_of_teams=2,
                 auto_create_hero_drafts=False,
                 discord_send_draft_link=False,
                 discord_send_herodraft_link=False,
-                hero_draft_config=SELECTION if preconfigured else None,
+                hero_draft_config=stored,
                 hero_timer_enabled=False,
             )
             if synthetic:
@@ -165,8 +239,12 @@ def configuration_scenario(request: Request) -> Response:
                     "draft_id": None,
                     "draft_config": snapshot,
                     "configuration_revision": 1,
-                    "selection": SELECTION if synthetic else None,
+                    "selection": selection,
                     "staff_id": staff.pk,
+                    "org_id": org.pk,
+                    "org_admin_id": org_admin.pk if org_admin else None,
+                    "repeater_id": repeater.pk if repeater else None,
+                    "five_player_event_id": five_player.pk if five_player else None,
                     "captain_ids": [team.captain_id for team in teams],
                     "member_ids": list(
                         teams[0]

@@ -25,8 +25,8 @@ const Probe = memo(function Probe({ label }: { label: string }) {
   return (
     <div data-testid={label}>
       <span>{hero?.name}</span>
-      <img src={hero?.iconUrl} alt="icon" />
-      <img src={hero?.portraitUrl} alt="portrait" />
+      <img src={hero?.iconUrl ?? undefined} alt="icon" />
+      <img src={hero?.portraitUrl ?? undefined} alt="portrait" />
       <span data-testid={`${label}-unknown`}>
         {catalog.getHero(2)?.name ?? 'absent'}
       </span>

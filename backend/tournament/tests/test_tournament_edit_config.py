@@ -162,6 +162,54 @@ class TournamentEditConfigTests(TournamentEditConfigBase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(self.client.get(self.url).data["game_mode"], "turbo")
 
+    def _make_deadlock(self) -> None:
+        Tournament.objects.filter(pk=self.tournament.pk).update(
+            game_type=GameType.DEADLOCK,
+            people_per_team=6,
+            auto_create_hero_drafts=False,
+        )
+
+    def test_null_deadlock_selection_saves_with_auto_create_off(self) -> None:
+        self._make_deadlock()
+        resp = self.patch(
+            {
+                "auto_create_hero_drafts": False,
+                "draft_options": {"hero_draft_config": None},
+            }
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        status = resp.data["draft_options"]["hero_draft_config_status"]
+        self.assertEqual(status["code"], "deadlock_preset_required")
+
+    def test_null_deadlock_selection_with_auto_create_on_requires_preset(
+        self,
+    ) -> None:
+        self._make_deadlock()
+        resp = self.patch(
+            {
+                "auto_create_hero_drafts": True,
+                "draft_options": {"hero_draft_config": None},
+            }
+        )
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertEqual(
+            resp.data["draft_options"]["hero_draft_config"][0].code,
+            "deadlock_preset_required",
+        )
+        self.assertEqual(
+            resp.json(),
+            {
+                "draft_options": {
+                    "hero_draft_config": [
+                        "Choose a Deadlock hero-draft preset before enabling "
+                        "auto-create."
+                    ]
+                }
+            },
+        )
+        self.tournament.refresh_from_db()
+        self.assertFalse(self.tournament.auto_create_hero_drafts)
+
 
 class TournamentLobbySteamLeagueIdTests(TournamentEditConfigBase):
     def setUp(self) -> None:

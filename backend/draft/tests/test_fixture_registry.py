@@ -3,11 +3,12 @@ from contextvars import Context
 from datetime import date, time
 from unittest.mock import patch
 
-from django.test import TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from common.redis_client import get_redis_client
+from draft.catalogs.fixture_profiles import SYNTHETIC_SEQUENCES
 from draft.catalogs.registry import get_registry
 from draft.catalogs.schemas import PresetSelection
 from draft.catalogs.validation import ConfigurationError
@@ -119,7 +120,9 @@ class FixtureRegistryTests(TransactionTestCase):
             with self.subTest(subject=subject), self.assertRaises(ConfigurationError):
                 self.version(subject)
         self.assertEqual(self.version(defaults_subject), "2")
-        self.assertEqual(get_registry().options(2).presets, ())
+        self.assertFalse(
+            [p for p in get_registry().options(2).presets if "synthetic" in p.key]
+        )
 
     def test_distinct_profiles_do_not_interfere_in_threads(self) -> None:
         self.bind(self.subject)
@@ -218,8 +221,15 @@ class FixtureRegistryTests(TransactionTestCase):
                     "draft.services.configuration.registry.get_redis_client",
                     side_effect=AssertionError("Redis must not be consulted"),
                 ):
-                    self.assertEqual(
-                        registry_for_subject(self.subject).options(2).presets, ()
+                    self.assertIs(registry_for_subject(self.subject), get_registry())
+                    self.assertFalse(
+                        [
+                            p
+                            for p in registry_for_subject(self.subject)
+                            .options(2)
+                            .presets
+                            if "synthetic" in p.key
+                        ]
                     )
                     self.assertEqual(
                         registry_for_subject(self.subject).default_dota().catalog_key,
@@ -237,3 +247,20 @@ class FixtureRegistryTests(TransactionTestCase):
                 registry_for_subject(self.subject)
         self.assertEqual(caught.exception.code, "fixture_registry_unavailable")
         self.assertEqual(registry_for_subject(None).default_dota().catalog_key, "dota")
+
+
+class SyntheticSequenceTests(SimpleTestCase):
+    def test_synthetic_sequences_match_candidate_orders(self) -> None:
+        registry = get_registry()
+        orders = {o.key: o for o in registry.orders} | {
+            c.order.key: c.order for c in registry.candidates
+        }
+        self.assertEqual(
+            set(SYNTHETIC_SEQUENCES), {"synthetic-deadlock-16", "synthetic-deadlock-18"}
+        )
+        for count in ("16", "18"):
+            with self.subTest(count=count):
+                self.assertEqual(
+                    SYNTHETIC_SEQUENCES[f"synthetic-deadlock-{count}"],
+                    orders[f"deadlock-order-{count}"].sequence,
+                )

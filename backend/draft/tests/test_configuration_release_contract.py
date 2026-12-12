@@ -11,14 +11,23 @@ from rest_framework.test import APIRequestFactory
 
 from draft.catalogs import registry as registry_module
 from draft.catalogs.export_archive import archive, bundle
-from draft.catalogs.fixture_profiles import FIXTURE_PROFILES, synthetic_registry
+from draft.catalogs.fixture_profiles import (
+    FIXTURE_PROFILES,
+    SYNTHETIC_SEQUENCES,
+    synthetic_registry,
+)
 from draft.catalogs.registry import (
     DOTA_GAME_TYPE,
     CatalogRegistry,
     get_registry,
     load_archive,
 )
-from draft.catalogs.schemas import CatalogRecord, HeroRecord, PresetSelection
+from draft.catalogs.schemas import (
+    ArchiveGame,
+    CatalogRecord,
+    HeroRecord,
+    PresetSelection,
+)
 from draft.catalogs.validation import (
     ConfigurationError,
     canonical_digest,
@@ -35,14 +44,14 @@ from org.models import Organization
 from tests.herodraft_configuration_scenarios import configuration_scenario
 
 DEADLOCK_GAME_TYPE = 2
-GATED_BLOCKERS = frozenset(
+GATED_RELEASE_BLOCKERS = frozenset(
     {
         "deadlock_catalog_unverified",
         "deadlock_eligibility_unverified",
         "deadlock_asset_terms_unverified",
-        "deadlock_top_event_coverage_incomplete",
     }
 )
+COVERAGE_BLOCKER = "deadlock_top_event_coverage_incomplete"
 RELEASE_LIKE_SETTINGS: tuple[dict[str, Any], ...] = (
     {"TEST": False},
     {"RELEASE": True},
@@ -83,6 +92,10 @@ def _synthetic_snapshots() -> list[dict[str, Any]]:
     return snapshots
 
 
+def _dota_archive(registry: CatalogRegistry) -> ArchiveGame:
+    return next(g for g in archive(registry).games if g.game_type == DOTA_GAME_TYPE)
+
+
 def _production_only(raw: dict[str, Any]) -> bool:
     try:
         validate_snapshot(raw)
@@ -92,9 +105,9 @@ def _production_only(raw: dict[str, Any]) -> bool:
 
 
 def assert_release_contract(registry: CatalogRegistry) -> None:
-    """Gated (all blockers open, no Deadlock presets) or fully evidenced."""
+    """Gated (all release blockers open, no Deadlock presets) or fully evidenced."""
     options = registry.options(DEADLOCK_GAME_TYPE)
-    codes = {b.code for b in options.blockers}
+    release = {b.code for b in options.blockers if b.kind == "release"}
     deadlock_presets = [
         p
         for p in registry.presets
@@ -104,12 +117,14 @@ def assert_release_contract(registry: CatalogRegistry) -> None:
             for c in registry.catalogs
         )
     ]
-    if codes:
-        if not GATED_BLOCKERS <= codes:
-            raise AssertionError(f"Partially closed gate: open {sorted(codes)}.")
+    if release:
+        if not GATED_RELEASE_BLOCKERS <= release:
+            raise AssertionError(f"Partially closed gate: open {sorted(release)}.")
         if deadlock_presets or options.presets or options.availability != "unavailable":
             raise AssertionError("Gated Deadlock must expose no executable preset.")
         return
+    if any(b.kind != "coverage" for b in options.blockers):
+        raise AssertionError("Open Deadlock may only carry coverage blockers.")
     if not deadlock_presets or options.availability != "supported":
         raise AssertionError("Closed gates require supported Deadlock presets.")
     for preset in deadlock_presets:
@@ -142,12 +157,23 @@ class ProductionReleaseContractTests(SimpleTestCase):
     def test_production_registry_satisfies_the_release_contract(self) -> None:
         assert_release_contract(get_registry())
 
-    def test_gated_state_has_no_deadlock_presets_and_all_four_blockers(self) -> None:
+    def test_gated_state_has_no_deadlock_presets_and_all_release_blockers(
+        self,
+    ) -> None:
         registry = get_registry()
         options = registry.options(DEADLOCK_GAME_TYPE)
         if options.availability == "supported":
             self.skipTest("Evidenced supported state is checked by the contract.")
-        self.assertEqual({b.code for b in options.blockers}, GATED_BLOCKERS)
+        kinds = {b.code: b.kind for b in options.blockers}
+        self.assertEqual(
+            {code for code, kind in kinds.items() if kind == "release"},
+            GATED_RELEASE_BLOCKERS,
+        )
+        self.assertEqual(
+            {b.code for b in registry.release_blockers(DEADLOCK_GAME_TYPE)},
+            GATED_RELEASE_BLOCKERS,
+        )
+        self.assertEqual(kinds.get(COVERAGE_BLOCKER), "coverage")
         self.assertEqual(options.presets, ())
         self.assertEqual(options.catalogs, ())
         self.assertEqual(registry.archive(DEADLOCK_GAME_TYPE), ((), ()))
@@ -157,7 +183,9 @@ class ProductionReleaseContractTests(SimpleTestCase):
             with self.subTest(profile=profile), self.assertRaises(AssertionError):
                 assert_release_contract(synthetic_registry(profile))
 
-    def test_production_metadata_never_exposes_candidates_or_fixtures(self) -> None:
+    def test_production_metadata_never_exposes_synthetic_or_fixture_keys(
+        self,
+    ) -> None:
         registry = get_registry()
         hidden = {c.order.key for c in registry.candidates} | {
             s.id for c in registry.candidates for s in c.provenance
@@ -231,13 +259,15 @@ class ProductionReleaseContractTests(SimpleTestCase):
         self.assertEqual(
             registry.options(DOTA_GAME_TYPE).current_default, registry.current_default
         )
-        self.assertEqual(archive(registry).current_default, registry.current_default)
+        self.assertEqual(
+            _dota_archive(registry).current_default, registry.current_default
+        )
 
     def test_historical_dota_backfill_identity_remains_covered(self) -> None:
         registry = get_registry()
         frozen = validate_snapshot(FROZEN_DOTA_V1)
         self.assertEqual(registry.recognize(frozen), frozen)
-        published = archive(registry)
+        published = _dota_archive(registry)
         self.assertIn(frozen, published.configurations)
         for snapshot in published.configurations:
             slugs = {
@@ -309,17 +339,36 @@ class ReleaseSettingsScenarioEndpointTests(TestCase):
         self.assertEqual(Organization.objects.count(), before)
 
 
+GATE_ORDER_KEY = "gate-order-16"
+GATE_CATALOG_KEY = "gate-deadlock"
+GATE_RELEASE_BLOCKER = "gate_release_blocker"
+
+
+def _is_release(blocker: dict[str, Any]) -> bool:
+    return blocker.get("kind", "release") == "release"
+
+
 def _write_manifest(data: Path, mutate: dict[str, Any]) -> None:
     orders = json.loads((data / "orders.json").read_text())
     candidates = json.loads((data / "candidates.json").read_text())
     blockers = json.loads((data / "blockers.json").read_text())
-    candidate = next(c for c in candidates if len(c["order"]["sequence"]) == 16)
+    sequence = [
+        s.model_dump(mode="json") for s in SYNTHETIC_SEQUENCES["synthetic-deadlock-16"]
+    ]
+    order = {
+        "key": GATE_ORDER_KEY,
+        "version": "1",
+        "game_type": DEADLOCK_GAME_TYPE,
+        "team_size": 6,
+        "sequence": sequence,
+        "sequence_digest": canonical_digest(sequence),
+    }
     heroes = tuple(
         HeroRecord(id=i, slug=f"gate-hero-{i}", name=f"Gate hero {i}")
         for i in range(1, 17)
     )
     catalog = CatalogRecord(
-        key="deadlock",
+        key=GATE_CATALOG_KEY,
         version="1",
         game_type=DEADLOCK_GAME_TYPE,
         digest=canonical_digest([h.model_dump(mode="json") for h in heroes]),
@@ -335,34 +384,60 @@ def _write_manifest(data: Path, mutate: dict[str, Any]) -> None:
         terms_verified=True,
         heroes=heroes,
     ).model_dump(mode="json")
-    sources = [
-        {**s, "verified": True, "source_digest": s["source_digest"] or "1" * 64}
-        for s in candidate["provenance"]
-    ]
+    source: dict[str, Any] = {
+        "id": "gate-source",
+        "order_key": GATE_ORDER_KEY,
+        "order_version": "1",
+        "competition": "Temporary gate fixture",
+        "season": "Gate",
+        "stage": "Gate",
+        "rulebook_version": "Gate 1",
+        "source_url": "https://gate.invalid/rules",
+        "section": "Gate",
+        "retrieved_at": "2026-12-01",
+        "source_digest": "1" * 64,
+        "limitations": ["Temporary gate fixture."],
+        "verified": True,
+    }
     for field, value in mutate.get("catalog", {}).items():
         catalog[field] = value
     if mutate.get("provenance_unverified"):
-        sources = candidate["provenance"]
-    orders["orders"].append(candidate["order"])
-    orders["provenance"].extend(sources)
+        source = source | {"verified": False, "source_digest": None}
+    orders["orders"].append(order)
+    orders["provenance"].append(source)
     orders["presets"].append(
         {
-            "key": "gate-deadlock",
+            "key": GATE_CATALOG_KEY,
             "version": "1",
-            "catalog_key": "deadlock",
+            "catalog_key": GATE_CATALOG_KEY,
             "catalog_version": "1",
-            "order_key": candidate["order"]["key"],
-            "order_version": candidate["order"]["version"],
+            "order_key": GATE_ORDER_KEY,
+            "order_version": "1",
             "eligible_hero_ids": list(range(1, 17)),
-            "provenance_ids": [s["id"] for s in sources],
-            "side_labels": ["First slot", "Second slot"],
+            "provenance_ids": [source["id"]],
+            "side_labels": ["Side A", "Side B"],
         }
     )
-    if not mutate.get("keep_candidate"):
-        candidates = [c for c in candidates if c is not candidate]
-    if not mutate.get("keep_blockers"):
-        blockers = [b for b in blockers if b["game_type"] != DEADLOCK_GAME_TYPE]
-    (data / "deadlock-v1.json").write_text(json.dumps(catalog))
+    if mutate.get("keep_candidate"):
+        candidates.append(
+            {"order": order, "provenance": [source | {"id": "gate-candidate-source"}]}
+        )
+    if mutate.get("keep_blockers"):
+        blockers.append(
+            {
+                "game_type": DEADLOCK_GAME_TYPE,
+                "code": GATE_RELEASE_BLOCKER,
+                "detail": "Temporary gate release blocker.",
+                "kind": "release",
+            }
+        )
+    else:
+        blockers = [
+            b
+            for b in blockers
+            if not (b["game_type"] == DEADLOCK_GAME_TYPE and _is_release(b))
+        ]
+    (data / f"{GATE_CATALOG_KEY}-v1.json").write_text(json.dumps(catalog))
     (data / "orders.json").write_text(json.dumps(orders))
     (data / "candidates.json").write_text(json.dumps(candidates))
     (data / "blockers.json").write_text(json.dumps(blockers))
@@ -394,19 +469,82 @@ class AccidentalActivationTests(SimpleTestCase):
             ):
                 self.load(mutate)
             self.assertEqual(caught.exception.code, "invalid_registry")
+        control = self.load({})
+        options = control.options(DEADLOCK_GAME_TYPE)
+        self.assertEqual(options.availability, "supported")
+        self.assertIn(GATE_CATALOG_KEY, {p.key for p in options.presets})
+        self.assertTrue(all(b.kind == "coverage" for b in options.blockers))
+        self.assertIs(get_registry(), production)
+        assert_release_contract(production)
+        offered = {p.key for p in production.options(DEADLOCK_GAME_TYPE).presets}
+        if production.release_blockers(DEADLOCK_GAME_TYPE):
+            self.assertEqual(offered, set())
+            return
+        orders = json.loads(
+            (registry_module.DATA_DIR / "orders.json").read_text(encoding="utf-8")
+        )
+        deadlock_catalogs = {
+            (c.key, c.version)
+            for c in production.catalogs
+            if c.game_type == DEADLOCK_GAME_TYPE
+        }
+        self.assertEqual(
+            offered,
+            {
+                p["key"]
+                for p in orders["presets"]
+                if (p["catalog_key"], p["catalog_version"]) in deadlock_catalogs
+                and p.get("active", True)
+            },
+        )
+
+    def test_partial_release_closure_is_rejected(self) -> None:
         with TemporaryDirectory() as directory:
             data = Path(directory) / "data"
             shutil.copytree(registry_module.DATA_DIR, data)
-            blockers = json.loads((data / "blockers.json").read_text())
-            (data / "blockers.json").write_text(
-                json.dumps(blockers[:-1]), encoding="utf-8"
-            )
+            orders = json.loads((data / "orders.json").read_text())
+            orders["presets"] = [
+                p for p in orders["presets"] if p["catalog_key"] == "dota"
+            ]
+            blockers = [
+                b
+                for b in json.loads((data / "blockers.json").read_text())
+                if not (b["game_type"] == DEADLOCK_GAME_TYPE and _is_release(b))
+            ] + [
+                {
+                    "game_type": DEADLOCK_GAME_TYPE,
+                    "code": code,
+                    "detail": "Gate.",
+                    "kind": "release",
+                }
+                for code in sorted(GATED_RELEASE_BLOCKERS)[1:]
+            ]
+            (data / "orders.json").write_text(json.dumps(orders), encoding="utf-8")
+            (data / "blockers.json").write_text(json.dumps(blockers), encoding="utf-8")
             with patch("draft.catalogs.registry.DATA_DIR", data):
                 partial = load_archive()
         with self.assertRaisesRegex(AssertionError, "Partially closed gate"):
             assert_release_contract(partial)
-        control = self.load({})
-        self.assertEqual(control.options(DEADLOCK_GAME_TYPE).availability, "supported")
-        self.assertIs(get_registry(), production)
-        assert_release_contract(production)
-        self.assertEqual(production.options(DEADLOCK_GAME_TYPE).presets, ())
+
+    def test_production_release_blocker_readded_is_rejected(self) -> None:
+        if get_registry().release_blockers(DEADLOCK_GAME_TYPE):
+            self.skipTest("Gated production has no Deadlock presets to reject.")
+        with TemporaryDirectory() as directory:
+            data = Path(directory) / "data"
+            shutil.copytree(registry_module.DATA_DIR, data)
+            blockers = json.loads((data / "blockers.json").read_text())
+            blockers.append(
+                {
+                    "game_type": DEADLOCK_GAME_TYPE,
+                    "code": "deadlock_asset_terms_unverified",
+                    "detail": "Reverted names and IDs approval.",
+                    "kind": "release",
+                }
+            )
+            (data / "blockers.json").write_text(json.dumps(blockers), encoding="utf-8")
+            with (
+                patch("draft.catalogs.registry.DATA_DIR", data),
+                self.assertRaises(ConfigurationError) as caught,
+            ):
+                load_archive()
+        self.assertEqual(caught.exception.code, "invalid_registry")

@@ -10,7 +10,7 @@ import {
 } from '~/components/ui/tooltip';
 import { cn } from '~/lib/utils';
 import { draftTeamLabel } from './pinnedTeam';
-import { useHeroDraftPresentation } from './presentation';
+import { HeroImage, useHeroDraftPresentation } from './presentation';
 
 interface DraftPanelProps {
   draft: HeroDraft;
@@ -109,7 +109,6 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
             const hero = round.hero_id
               ? catalog.getHero(round.hero_id)
               : undefined;
-            const heroImg = hero?.portraitUrl ?? null;
             const heroName = hero?.name ?? '';
             const isActive = round.round_number === activeRoundNumber;
             const isPick = round.action_type === 'pick';
@@ -188,12 +187,12 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                             'w-full h-full overflow-hidden relative',
                           )}
                         >
-                          {heroImg ? (
+                          {hero ? (
                             <>
-                              <img
-                                src={heroImg}
-                                alt={heroName}
-                                className="w-full h-full object-cover"
+                              <HeroImage
+                                hero={hero}
+                                size="portrait"
+                                className="w-full h-full text-[9px] sm:text-[10px] lg:text-xs"
                               />
                               {isCompleted && (
                                 <div className="absolute inset-0 bg-ban/20" />
@@ -224,11 +223,11 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                       data-testid={`herodraft-round-${round.round_number}-hero`}
                       data-hero-id={round.hero_id}
                     >
-                      {heroImg ? (
-                        <img
-                          src={heroImg}
-                          alt={heroName}
-                          className="w-full h-full object-cover"
+                      {hero ? (
+                        <HeroImage
+                          hero={hero}
+                          size="portrait"
+                          className="w-full h-full text-[9px] sm:text-[10px] lg:text-xs"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold bg-pick-surface/60 text-pick [text-shadow:0_0_4px_rgba(0,0,0,0.8)]">

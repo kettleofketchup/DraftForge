@@ -115,12 +115,18 @@ gen-herodraft-config *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/schemas.generated.ts")}} "$@"
 
-# Regenerate the complete shipped Dota archive; --check fails when stale
+# Regenerate the complete per-game shipped archive; --check fails when stale
 [group('py')]
 gen-herodraft-archive *args:
     {{quote(python)}} -I {{quote(backend / "draft/catalogs/export_archive.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/archive.generated.ts")}} "$@"
+
+# Import the Deadlock catalog from pinned local game files; --check diffs instead of writing
+[group('py')]
+[no-cd]
+import-deadlock-catalog *args:
+    {{quote(python)}} -I {{quote(backend / "draft/catalogs/import_deadlock.py")}} "$@"
 
 # Regenerate Discord server-management settings API schemas; --check fails when stale
 [group('py')]

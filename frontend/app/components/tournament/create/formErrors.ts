@@ -18,6 +18,7 @@ const CONFIG_FIELDS = new Set([
   'hero_timer_enabled',
   'hero_grace_time_s',
   'hero_reserve_time_s',
+  'hero_draft_config',
 ]);
 
 const DRAFT_OPTION_FIELDS: Record<string, string> = {
@@ -27,6 +28,7 @@ const DRAFT_OPTION_FIELDS: Record<string, string> = {
   hero_timer_enabled: 'hero_timer_enabled',
   hero_grace_time_ms: 'hero_grace_time_s',
   hero_reserve_time_ms: 'hero_reserve_time_s',
+  hero_draft_config: 'hero_draft_config',
 };
 
 const DISCORD_FIELDS = new Set([

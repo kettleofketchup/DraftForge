@@ -6,7 +6,11 @@ import { HeroGrid } from '../HeroGrid';
 import { initialChatState } from '../chat/chatState';
 import type { HeroDraftPresentation } from '../presentation';
 import { HeroDraftPresentationProvider } from '../presentation';
-import { SYNTHETIC_PRESENTATION } from '../presentation/__tests__/fixtures';
+import {
+  DEADLOCK_ASSET_BASE,
+  DEADLOCK_PRESENTATION,
+  SYNTHETIC_PRESENTATION,
+} from '../presentation/__tests__/fixtures';
 import type { HeroDraft } from '../types';
 
 class ResizeObserverStub {
@@ -83,6 +87,37 @@ describe('HeroGrid scoped presentation', () => {
     fireEvent.click(hero(9001));
     expect(useHeroDraftStore.getState().selectedHeroId).toBeNull();
     expect(onHeroClick).not.toHaveBeenCalled();
+  });
+
+  it('renders Deadlock heroes with deadlock-api icons in one group and searches by name', () => {
+    const { container } = render(grid(DEADLOCK_PRESENTATION));
+    expect(screen.getByTestId('herodraft-attr-label-heroes')).toHaveTextContent(
+      'Heroes',
+    );
+    expect(
+      within(screen.getByTestId('herodraft-attr-grid-heroes')).getAllByRole(
+        'button',
+      ),
+    ).toHaveLength(DEADLOCK_PRESENTATION.catalog.heroes.length);
+    expect(
+      within(hero(2)).getByRole('img', { name: 'Deadman Danny' }),
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`);
+    expect(
+      container.querySelectorAll('[data-testid="hero-visual"] img'),
+    ).toHaveLength(DEADLOCK_PRESENTATION.catalog.heroes.length);
+    fireEvent.error(within(hero(2)).getByRole('img'));
+    expect(within(hero(2)).getByTestId('hero-name-tile')).toHaveTextContent(
+      'Deadman Danny',
+    );
+    expect(within(hero(2)).getByRole('img')).toHaveAttribute(
+      'aria-label',
+      'Deadman Danny',
+    );
+    fireEvent.change(screen.getByTestId('herodraft-hero-search'), {
+      target: { value: 'eclair' },
+    });
+    expect(hero(4)).toHaveClass('ring-search-match');
+    expect(hero(2)).toHaveClass('opacity-30');
   });
 
   it('delegates alias search and updates metadata and search when the provider changes', () => {

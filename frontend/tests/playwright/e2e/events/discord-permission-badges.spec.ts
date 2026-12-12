@@ -22,6 +22,10 @@ function badge(scope: Page | Locator, key: string): Locator {
   return scope.getByTestId(`discord-permission-badge-${key}`);
 }
 
+// Scroll offsets are whole pixels while layout boxes can be fractional, so a
+// fully scrolled viewport may leave its content a sub-pixel past the edge.
+const SUBPIXEL = 1;
+
 async function expectFullyInside(content: Locator, container: Locator) {
   await expect
     .poll(async () => {
@@ -30,10 +34,10 @@ async function expectFullyInside(content: Locator, container: Locator) {
       return (
         !!inner &&
         !!outer &&
-        inner.y >= outer.y &&
-        inner.y + inner.height <= outer.y + outer.height &&
-        inner.x >= outer.x &&
-        inner.x + inner.width <= outer.x + outer.width
+        inner.y >= outer.y - SUBPIXEL &&
+        inner.y + inner.height <= outer.y + outer.height + SUBPIXEL &&
+        inner.x >= outer.x - SUBPIXEL &&
+        inner.x + inner.width <= outer.x + outer.width + SUBPIXEL
       );
     })
     .toBe(true);

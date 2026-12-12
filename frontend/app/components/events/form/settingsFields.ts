@@ -128,6 +128,10 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       description: 'Shared bank for the whole hero draft',
       keywords: ['hero draft timer'],
     },
+    hero_draft_config: {
+      label: 'Hero draft preset',
+      keywords: ['preset', 'hero draft', 'pick order'],
+    },
   },
   lobby: {
     game_mode: {

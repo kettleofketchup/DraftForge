@@ -19,12 +19,14 @@ import {
   SelectValue,
 } from '~/components/ui/select';
 import { GameMode } from '../../schemas';
+import type { HeroDraftPresetDefault } from '../heroDraftPresetDefaults';
 
 export interface GameTypeFields {
   game_type: number;
   people_per_team: number;
   game_mode: string;
   lobby_steam_league_id?: number | null;
+  hero_draft_config?: unknown;
 }
 
 interface Props<T extends FieldValues & GameTypeFields> {
@@ -32,12 +34,17 @@ interface Props<T extends FieldValues & GameTypeFields> {
   testId: string;
   /** Clear lobby_steam_league_id when leaving Dota 2. */
   resetLobbyLeague?: boolean;
+  /** Present when the form has a hero-draft preset field to reset on a user switch. */
+  heroDraftPresetDefault?: HeroDraftPresetDefault;
+  onHeroDraftPresetReset?: (picked: boolean) => void;
 }
 
 export function GameTypeField<T extends FieldValues & GameTypeFields>({
   control: parentControl,
   testId,
   resetLobbyLeague = true,
+  heroDraftPresetDefault,
+  onHeroDraftPresetReset,
 }: Props<T>) {
   const control = parentControl as unknown as Control<GameTypeFields>;
   const { setValue, getValues } = useFormContext<GameTypeFields>();
@@ -65,6 +72,13 @@ export function GameTypeField<T extends FieldValues & GameTypeFields>({
                   setValue('game_mode', GameMode.NORMAL);
                 }
                 if (resetLobbyLeague) setValue('lobby_steam_league_id', null);
+              }
+              if (heroDraftPresetDefault) {
+                const preset = heroDraftPresetDefault(gameType);
+                setValue('hero_draft_config', preset ?? null, {
+                  shouldDirty: true,
+                });
+                onHeroDraftPresetReset?.(preset != null);
               }
             }}
             value={field.value?.toString()}

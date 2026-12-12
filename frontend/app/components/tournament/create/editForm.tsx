@@ -8,6 +8,7 @@ import {
   useFormState,
   type Control,
   type FieldErrors,
+  type FieldValues,
   type UseFormSetValue,
 } from 'react-hook-form';
 import { useLocation } from 'react-router';
@@ -18,6 +19,7 @@ import type { TournamentWritePayload } from '~/components/api/tournamentAPI';
 import { DiscordIcon } from '~/components/events/DiscordConfigSection';
 import { BracketTypeField } from '~/components/events/form/fields/BracketTypeField';
 import { TimezoneField } from '~/components/events/form/fields/TimezoneField';
+import { OwnerHeroDraftPresetField } from '~/components/events/form/sections/EventTournamentFields';
 import { LobbyConfigSection } from '~/components/events/LobbyConfigSection';
 import { useLeagues } from '~/components/league/hooks/useLeagues';
 import type { LeagueType } from '~/components/league/schemas';
@@ -31,6 +33,7 @@ import { DraftSettingsSection } from '~/components/teamdraft/DraftSettingsSectio
 import {
   draftSettingsFormToPatch,
   draftSettingsToFormInput,
+  shouldSendHeroDraftConfig,
 } from '~/components/teamdraft/schemas';
 import { Button } from '~/components/ui/button';
 import { Calendar } from '~/components/ui/calendar';
@@ -179,6 +182,7 @@ export const TournamentEditForm: React.FC<Props> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const sections = useRef<SettingsDialogHandle<string>>(null);
+  const heroDraftPicked = useRef(false);
 
   const isEditing = !!tourn?.pk;
   const sourceEvent = tourn?.source_event
@@ -232,7 +236,10 @@ export const TournamentEditForm: React.FC<Props> = ({
   // The dialog stays mounted between openings; start each one from the
   // tournament's current values.
   useEffect(() => {
-    if (open) form.reset(defaultValues());
+    if (open) {
+      form.reset(defaultValues());
+      heroDraftPicked.current = false;
+    }
     // Reset only on opening; defaultValues reads the latest tourn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -285,7 +292,13 @@ export const TournamentEditForm: React.FC<Props> = ({
         dota_lobby_launch: data.dota_lobby_launch,
         dota_lobby_region: data.dota_lobby_region.trim(),
         discord_send_lobby_info: data.discord_send_lobby_info,
-        draft_options: draftSettingsFormToPatch(data),
+        draft_options: draftSettingsFormToPatch(data, {
+          includeHeroDraftConfig: shouldSendHeroDraftConfig(
+            isEditing ? 'edit' : 'create',
+            form,
+            heroDraftPicked.current,
+          ),
+        }),
       };
 
       if (isEditing) {
@@ -467,6 +480,13 @@ export const TournamentEditForm: React.FC<Props> = ({
           control={form.control}
           showDraftType={false}
           showTimeoutAction={false}
+        />
+        <OwnerHeroDraftPresetField
+          control={form.control as unknown as Control<FieldValues>}
+          status={tourn?.draft_options?.hero_draft_config_status}
+          onUserPick={() => {
+            heroDraftPicked.current = true;
+          }}
         />
         <DotaLobbyConfigSection
           control={form.control}

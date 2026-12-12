@@ -11,6 +11,7 @@ from draft.catalogs.validation import ConfigurationError
 from draft.services.configuration.registry import RegistrySubject, registry_for_subject
 from draft.services.configuration.resolution import (
     OWNER_CONFIGURATION_FIELDS,
+    current_owner_selection,
     normalize_selection,
     owner_configuration_status,
     owner_configuration_values,
@@ -184,8 +185,13 @@ class HeroDraftOwnerMixin(serializers.Serializer):
             or int(defaults.game_type) != int(game_type)
         ):
             return None
-        data["hero_draft_config"] = defaults.hero_draft_config
-        return _subject(defaults)
+        subject = _subject(defaults)
+        data["hero_draft_config"] = current_owner_selection(
+            game_type=game_type,
+            selection=defaults.hero_draft_config,
+            subject=subject,
+        )
+        return subject
 
     def validate_hero_draft_config(self, value: object | None) -> object | None:
         try:

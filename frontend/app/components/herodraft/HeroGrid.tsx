@@ -15,7 +15,11 @@ import {
 } from './chat/suggestions';
 import { useDraftDispatchToken } from './configuration/tokenContext';
 import { isOverlaidByOtherLayer } from './keyboardLayers';
-import { useHeroDraftPresentation, type DraftHero } from './presentation';
+import {
+  HeroImage,
+  useHeroDraftPresentation,
+  type DraftHero,
+} from './presentation';
 import { SuggesterStack } from './SuggesterStack';
 
 // Takes precomputed booleans, not searchQuery, so a keystroke doesn't re-render every button.
@@ -99,11 +103,10 @@ const HeroButton = memo(function HeroButton({
       >
         <SuggesterStack users={pick} kind="pick" heroId={hero.id} />
         <SuggesterStack users={ban} kind="ban" heroId={hero.id} />
-        <img
-          src={hero.iconUrl}
-          alt={hero.name}
-          style={{ display: 'block' }}
-          className="size-full rounded-full object-cover"
+        <HeroImage
+          hero={hero}
+          size="icon"
+          className="size-full rounded-full text-[5px] sm:text-[6px] md:text-[7px] lg:text-[8px] xl:text-[9px] 2xl:text-[10px]"
         />
       </button>
     </FastTooltip>

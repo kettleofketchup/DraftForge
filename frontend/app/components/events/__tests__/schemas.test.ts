@@ -55,8 +55,6 @@ const baseDiscordConfig = {
   allow_active_mmr: true,
   allow_previous_rank: true,
   allow_battlecup_rating: true,
-  // Approval requirements added on main `b95a0b37` (the schema was updated
-  // but this fixture wasn't — surfaced when vitest started running in CI).
   require_steam_id: false,
   require_mmr_verified: false,
   require_profile_complete: false,
@@ -421,6 +419,7 @@ describe('event form schema key sets', () => {
           'hero_timer_enabled',
           'hero_grace_time_s',
           'hero_reserve_time_s',
+          'hero_draft_config',
         ],
       ].sort(),
     );
