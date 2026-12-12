@@ -13,6 +13,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/signups/lifecycle.py": "I",
     "events/views/__init__.py": "I",
     "events/signups/views.py": "I",
+    "events/signups/friend_id.py": "A",  # Departed members recheck the signup like non-members.
     "events/signups/transfer.py": "A",  # Recipient must be a current member; override never reactivates.
     "league/views_admin_team.py": "G",
     "league/views.py": "H",  # Count belongs to retained LeagueUser memberships.
@@ -79,6 +80,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "user/member_search.py": "A",
     "user/serializers.py": "H",  # Cache invalidation covers every membership.
     "user/views_account.py": "H",  # Admin view of a target's memberships.
+    "user/views_profile.py": "H",  # Steam ID change refreshes every membership.
     "user/views_search.py": "A",
 }
 
