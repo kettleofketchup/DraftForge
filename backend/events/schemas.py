@@ -298,6 +298,25 @@ class SignupInputPatch(BaseModel):
         return v
 
 
+class StaffFriendIdIn(BaseModel):
+    """Body of POST /api/events/signups/<pk>/friend-id/.
+
+    Format, uniqueness and the already-set rule are checked by
+    eligibility.validate_friend_id.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    steam_account_id: Annotated[str, Field(min_length=1, max_length=64)]
+
+    @field_validator("steam_account_id", mode="before")
+    @classmethod
+    def _strip_friend_id(cls, v: object) -> object:
+        if isinstance(v, int) and not isinstance(v, bool):
+            return str(v)
+        return v.strip() if isinstance(v, str) else v
+
+
 # ---------------------------------------------------------------------------
 # Bot-API response schemas — contract of events.discord.handlers.handle_*.
 # Validated client-side in discordbot/internal_client/signup_actions.py and

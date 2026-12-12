@@ -79,6 +79,7 @@
   },
   "note": {
     "dm_per_subscriber": "Se envía por mensaje directo a cada suscriptor de la serie que no se inscribió.",
+    "dm_per_incomplete_signup": "Cada inscrito al que le faltan datos del perfil también recibe un mensaje directo con lo que debe completar.",
     "edits_refresh_embed_only": "Los cambios de inscripción posteriores solo actualizan el embed y los botones.",
     "existing_event_still_posts": "La serie no crea eventos nuevos, pero su próximo evento existente sí publica.",
     "fallback_drops_role_mentions": "Si falla la publicación en el canal de inscripción, se publica en el canal de anuncios sin mencionar roles.",

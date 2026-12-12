@@ -6,7 +6,6 @@ import { TeamCard } from '~/components/teamdraft/CompletedTeamDraftView';
 import { DraftModal } from '~/components/teamdraft/draftModal';
 import { CaptainSelectionModal } from '~/components/tournament/captains/captainSelectionModal';
 import { useSharedPopoverActions } from '~/components/ui/shared-popover-context';
-import { DiscordTeamChannelsPanel } from '~/features/discord-team-channels/DiscordTeamChannelsPanel';
 import { userMatchesQuery } from '~/lib/userSearch';
 
 import type { UserType } from '~/components/user/types';
@@ -21,7 +20,6 @@ export const TeamsTab: React.FC = memo(() => {
   const canEdit = useCanEditCurrentTournament();
   const { openTeamModal } = useSharedPopoverActions();
 
-  // Memoize filtered teams to prevent recalculation on every render
   const filteredTeams = useMemo(() => {
     if (!tournament.teams) return [];
     if (query === '') return tournament.teams;
@@ -29,12 +27,10 @@ export const TeamsTab: React.FC = memo(() => {
     const q = query.toLowerCase();
     return tournament.teams
       .filter((team: TeamType) => {
-        // Check if any user in the team matches the query
         const userMatches = team.members?.some((user: UserType) =>
           userMatchesQuery(user, q),
         );
 
-        // Check if team name matches
         const teamNameMatch = team.name?.toLowerCase().includes(q);
 
         return userMatches || teamNameMatch;
@@ -63,12 +59,6 @@ export const TeamsTab: React.FC = memo(() => {
         onReview={openTeamModal}
       />
       {teamButtonsView()}
-      {tournament?.pk != null && (
-        <DiscordTeamChannelsPanel
-          scope={{ kind: 'tournament', id: tournament.pk }}
-          orgId={tournament.organization_pk}
-        />
-      )}
       <div className="w-full">
         <SearchTeamsDropdown
           teams={tournament?.teams || []}

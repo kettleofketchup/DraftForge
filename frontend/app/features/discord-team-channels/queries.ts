@@ -40,21 +40,28 @@ function useViewerPk(): number | null {
 /**
  * Whether the server says this viewer manages channels for the scope. Events pass
  * `can_manage_discord_channels` from their payload; tournaments read the viewer endpoint.
+ * Pending until both the current user and the tournament are known.
  */
 export function useChannelAccess(
   scope: TeamChannelScope,
   eventFlag?: boolean,
-): { allowed: boolean } {
+): { allowed: boolean; pending: boolean } {
   const viewerPk = useViewerPk();
+  const userResolved = useUserStore(
+    (state) => state.currentUserStatus === 'resolved',
+  );
   const tournament = scope.kind === 'tournament' && eventFlag === undefined;
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: teamChannelKeys.access(scope, viewerPk ?? 0),
     queryFn: () => getTournamentChannelAccess(scope.id),
     enabled: tournament && !!scope.id && viewerPk != null,
   });
-  if (viewerPk == null) return { allowed: false };
-  if (!tournament) return { allowed: eventFlag === true };
-  return { allowed: data?.can_manage_discord_channels === true };
+  if (viewerPk == null) return { allowed: false, pending: !userResolved };
+  if (!tournament) return { allowed: eventFlag === true, pending: false };
+  return {
+    allowed: data?.can_manage_discord_channels === true,
+    pending: isPending,
+  };
 }
 
 export function useTeamChannels(

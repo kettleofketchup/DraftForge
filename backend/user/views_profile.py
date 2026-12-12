@@ -7,8 +7,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-# Create your views here.
-from events.eligibility import precheck_friend_id, validate_friend_id
+from events.eligibility import (
+    precheck_friend_id,
+    refresh_members_eligibility,
+    validate_friend_id,
+)
+from org.models import OrgUser
 from steam.services.account_lookup import steam_account_exists
 from telemetry.logging import get_logger
 from user.models import PositionsModel
@@ -98,6 +102,9 @@ def profile_update(request: Request) -> Response:
         has_steam_account_id=steam_account_id is not None,
         has_nickname=nickname is not None,
     )
+    old_steam_id: int | None = user.steam_account_id
+    was_verified: bool = user.steam_account_verified
+    new_id: int | None = None
     try:
         with transaction.atomic():
             if steam_account_id is not None:
@@ -117,4 +124,16 @@ def profile_update(request: Request) -> Response:
         user.refresh_from_db()
         return Response(DUPLICATE_FRIEND_ID_BODY, status=status.HTTP_409_CONFLICT)
 
+    if new_id is not None:
+        log.info(
+            "profile_steam_friend_id_changed",
+            system="user",
+            subsystem="functions",
+            user_id=user.pk,
+            old_steam_account_id=old_steam_id,
+            new_steam_account_id=new_id,
+            was_verified=was_verified,
+        )
+    if new_id is not None or nickname is not None:
+        refresh_members_eligibility(list(OrgUser.objects.nocache().filter(user=user)))
     return Response(UserSerializer(user).data, status=201)

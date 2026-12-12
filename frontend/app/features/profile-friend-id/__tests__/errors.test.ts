@@ -1,9 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('../axios', () => ({ default: {} }));
-
-import { profileFriendIdError } from '../userAPI';
+import { profileFriendIdError } from '../errors';
 
 function httpError(status: number, data: unknown): AxiosError {
   const response = {
@@ -30,6 +28,11 @@ describe('profileFriendIdError', () => {
       'No Steam account has Friend ID 123. Check the number on your Dota 2 profile or Steam friends page.',
     ],
     [400, 'invalid_friend_id', 'Friend ID must be a number.'],
+    [
+      403,
+      'steam_account_verified_elsewhere',
+      'Friend ID 123 was verified by site staff. Only site staff can change or clear it.',
+    ],
     [
       429,
       'steam_lookup_rate_limited',

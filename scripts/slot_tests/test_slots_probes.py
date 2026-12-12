@@ -9,6 +9,7 @@ from scripts.slots import (
     DF_PROJECT_RE,
     REAL_HOST,
     WorktreeHead,
+    _blocks_publish,
     parse_ps_output,
     port_busy,
 )
@@ -59,6 +60,39 @@ def test_port_busy_detects_listener() -> None:
         s.bind(("127.0.0.1", 0))
         free = s.getsockname()[1]
     assert port_busy(free) is False
+
+
+def test_port_busy_ignores_other_addresses_when_publish_addr_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with socket.socket() as s:
+        s.bind(("127.0.0.2", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        monkeypatch.delenv("DF_PUBLISH_ADDR", raising=False)
+        assert port_busy(port) is True
+        monkeypatch.setenv("DF_PUBLISH_ADDR", "127.0.0.1")
+        assert port_busy(port) is False
+        monkeypatch.setenv("DF_PUBLISH_ADDR", "127.0.0.2")
+        assert port_busy(port) is True
+
+
+@pytest.mark.parametrize(
+    ("local", "busy"),
+    [
+        ("0.0.0.0:443", True),
+        ("*:443", True),
+        ("[::]:443", True),
+        ("127.0.0.1:443", True),
+        ("[::ffff:127.0.0.1]:443", True),
+        ("127.0.0.1%lo:443", True),
+        ("127.0.0.2:443", False),
+        ("[::1]:443", False),
+        ("192.168.1.5:443", False),
+    ],
+)
+def test_blocks_publish(local: str, busy: bool) -> None:
+    assert _blocks_publish(local, "127.0.0.1") is busy
 
 
 GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]

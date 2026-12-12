@@ -24,6 +24,7 @@ SIGNUP_MODULES = frozenset(
         "admission",
         "capacity",
         "creation",
+        "friend_id",
         "gates",
         "history",
         "input",

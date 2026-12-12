@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -20,6 +21,11 @@ import {
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import {
+  profileFriendIdError,
+  useUpdateProfileFriendId,
+} from '~/features/profile-friend-id';
+import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { Sentry } from '~/lib/sentry';
 import { useUserCacheStore } from '~/store/userCacheStore';
@@ -27,6 +33,7 @@ import { useUserProfileStore } from '~/store/userProfileStore';
 import type { UserProfileEntry } from '~/store/userProfileTypes';
 import { useUserStore } from '~/store/userStore';
 
+import { FriendIdSection } from '../FriendIdSection';
 import { BaseProfileFormSchema, type BaseProfileFormValues } from '../schemas';
 
 const log = getLogger('user.editProfile.base');
@@ -39,13 +46,28 @@ interface BaseTabProps {
 
 export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
   const queryClient = useQueryClient();
+  const currentFriendId = useUserStore(
+    (s) => s.currentUser?.steam_account_id ?? null,
+  );
+  const friendIdVerified = useUserStore(
+    (s) => s.currentUser?.steam_account_verified === true,
+  );
+  const [editingFriendId, setEditingFriendId] = useState(false);
+  const friendIdMutation = useUpdateProfileFriendId();
 
   const form = useForm<BaseProfileFormValues>({
     resolver: zodResolver(BaseProfileFormSchema),
     defaultValues: {
       nickname: profile.base.nickname ?? '',
+      steam_account_id: '',
     },
   });
+
+  const friendIdInputShown = currentFriendId == null || editingFriendId;
+
+  useEffect(() => {
+    if (friendIdInputShown) form.setFocus('steam_account_id');
+  }, [friendIdInputShown, form]);
 
   const mutation = useMutation({
     mutationFn: (patch: BasePatchPayload) => patchBaseProfile(patch),
@@ -85,9 +107,6 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
       queryClient.invalidateQueries({ queryKey: ['user', profile.pk] });
 
       log.debug('base_patch_success', { userPk: profile.pk, updated });
-      toast.success('Profile updated');
-      onSave?.();
-      onClose();
     },
     onError: (err) => {
       log.error('base_patch_failed', {
@@ -102,17 +121,50 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     },
   });
 
-  const onSubmit = form.handleSubmit((values) => {
-    // Only send dirty fields.
+  const onSubmit = form.handleSubmit(async (values) => {
     const payload: BasePatchPayload = {};
     if (form.getFieldState('nickname').isDirty) {
       payload.nickname = values.nickname ?? null;
     }
-    if (Object.keys(payload).length === 0) {
+    const friendIdInput = values.steam_account_id ?? '';
+    const newFriendId =
+      friendIdInputShown && friendIdInput !== '' ? Number(friendIdInput) : null;
+    const friendIdChanged =
+      newFriendId !== null && newFriendId !== currentFriendId;
+    const nicknameChanged = Object.keys(payload).length > 0;
+    if (!friendIdChanged && !nicknameChanged) {
       onClose();
       return;
     }
-    mutation.mutate(payload);
+    if (friendIdChanged) {
+      try {
+        await friendIdMutation.mutateAsync(newFriendId);
+      } catch (err) {
+        const fieldMessage = profileFriendIdError(err);
+        if (fieldMessage) {
+          form.setError('steam_account_id', { message: fieldMessage });
+          return;
+        }
+        log.error('friend_id_update_failed', {
+          userPk: profile.pk,
+          error: String(err),
+        });
+        toast.error(extractApiError(err) ?? 'Failed to update Friend ID');
+        return;
+      }
+      setEditingFriendId(false);
+      form.resetField('steam_account_id', { defaultValue: '' });
+    }
+    if (nicknameChanged) {
+      try {
+        await mutation.mutateAsync(payload);
+      } catch {
+        return;
+      }
+    }
+    toast.success('Profile updated');
+    onSave?.();
+    onClose();
   });
 
   const watchedNickname = form.watch('nickname');
@@ -159,12 +211,24 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
           )}
         />
 
+        <FriendIdSection
+          control={form.control}
+          currentFriendId={currentFriendId}
+          verified={friendIdVerified}
+          editing={editingFriendId}
+          onEdit={() => setEditingFriendId(true)}
+          onCancelEdit={() => {
+            setEditingFriendId(false);
+            form.resetField('steam_account_id', { defaultValue: '' });
+          }}
+        />
+
         <div className="flex justify-end gap-2 pt-4">
           <CancelButton type="button" onClick={onClose}>
             Cancel
           </CancelButton>
           <SubmitButton
-            loading={mutation.isPending}
+            loading={mutation.isPending || friendIdMutation.isPending}
             loadingText="Saving..."
             data-testid="edit-user-save"
           >

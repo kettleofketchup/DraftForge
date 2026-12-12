@@ -107,6 +107,7 @@ import {
   useOrgFeatureAccess,
 } from '~/features/org-features';
 import { canPromoteEvent, PromoteEventButton } from '~/features/promotion';
+import { FriendIdDialog, useSetMyFriendId } from '~/features/signup-friend-id';
 import {
   removeSignupHistoryQueries,
   useEvent,
@@ -148,6 +149,7 @@ export default function EventPage() {
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [showCancelRsvpConfirm, setShowCancelRsvpConfirm] = useState(false);
   const [showTransferDialog, setShowTransferDialog] = useState(false);
+  const [showMyFriendIdDialog, setShowMyFriendIdDialog] = useState(false);
   const [transferGiver, setTransferGiver] = useState<EventSignupType | null>(
     null,
   );
@@ -213,6 +215,7 @@ export default function EventPage() {
   } | null>(null);
   const actions = useEventActionMutation(id ?? 0);
   const signupActions = useSignupActionMutations(id ?? 0);
+  const setMyFriendId = useSetMyFriendId(id ?? 0, event?.organization);
 
   // Fresh dota profile for the skip-the-form fast path. Profiles are org-scoped
   // (PlayerDotaProfile hangs off OrgUser), so the hook needs the event's org.
@@ -623,8 +626,26 @@ export default function EventPage() {
                     setTransferGiver(mySignup);
                     setShowTransferDialog(true);
                   }}
+                  onAddFriendId={
+                    event.organization
+                      ? () => setShowMyFriendIdDialog(true)
+                      : undefined
+                  }
                 />
               )}
+              <FriendIdDialog
+                open={showMyFriendIdDialog}
+                onOpenChange={setShowMyFriendIdDialog}
+                title="Add Steam ID"
+                description="Your signup is waiting for your Friend ID. Once it is saved, staff can approve you."
+                gameType={event.game_type}
+                isSaving={setMyFriendId.isPending}
+                testId="my-friend-id-dialog"
+                onSave={async (steamAccountId) => {
+                  await setMyFriendId.mutateAsync(steamAccountId);
+                  toast.success('Friend ID saved');
+                }}
+              />
             </div>
           </div>
         )}
