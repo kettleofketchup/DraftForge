@@ -7,6 +7,7 @@ import { initialChatState } from '../chat/chatState';
 import type { HeroDraftPresentation } from '../presentation';
 import { HeroDraftPresentationProvider } from '../presentation';
 import {
+  DEADLOCK_ASSET_BASE,
   DEADLOCK_PRESENTATION,
   SYNTHETIC_PRESENTATION,
 } from '../presentation/__tests__/fixtures';
@@ -88,7 +89,7 @@ describe('HeroGrid scoped presentation', () => {
     expect(onHeroClick).not.toHaveBeenCalled();
   });
 
-  it('renders Deadlock heroes as initials tiles in one group and searches by name', () => {
+  it('renders Deadlock heroes with deadlock-api icons in one group and searches by name', () => {
     const { container } = render(grid(DEADLOCK_PRESENTATION));
     expect(screen.getByTestId('herodraft-attr-label-heroes')).toHaveTextContent(
       'Heroes',
@@ -98,16 +99,20 @@ describe('HeroGrid scoped presentation', () => {
         'button',
       ),
     ).toHaveLength(DEADLOCK_PRESENTATION.catalog.heroes.length);
-    expect(within(hero(2)).getByTestId('hero-initials')).toHaveTextContent(
-      'DD',
+    expect(
+      within(hero(2)).getByRole('img', { name: 'Deadman Danny' }),
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`);
+    expect(
+      container.querySelectorAll('[data-testid="hero-visual"] img'),
+    ).toHaveLength(DEADLOCK_PRESENTATION.catalog.heroes.length);
+    fireEvent.error(within(hero(2)).getByRole('img'));
+    expect(within(hero(2)).getByTestId('hero-name-tile')).toHaveTextContent(
+      'Deadman Danny',
     );
     expect(within(hero(2)).getByRole('img')).toHaveAttribute(
       'aria-label',
       'Deadman Danny',
     );
-    expect(
-      container.querySelectorAll('[data-testid="hero-visual"] img'),
-    ).toHaveLength(0);
     fireEvent.change(screen.getByTestId('herodraft-hero-search'), {
       target: { value: 'eclair' },
     });

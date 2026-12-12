@@ -24,6 +24,7 @@ export const IMAGE_HOST_PATTERNS = [
   'https://cdn.discordapp.com/**',
   'https://cdn.cloudflare.steamstatic.com/**',
   'https://cdn.brandfetch.io/**',
+  'https://assets-bucket.deadlock-api.com/**',
 ];
 const STUB_IMAGE_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 16 9">' +

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HeroDraftPresentation } from '../../presentation';
 import { HeroDraftPresentationProvider } from '../../presentation';
 import {
+  DEADLOCK_ASSET_BASE,
   DEADLOCK_PRESENTATION,
   SYNTHETIC_PRESENTATION,
 } from '../../presentation/__tests__/fixtures';
@@ -156,7 +157,7 @@ describe('scoped chat presentation', () => {
     expect(
       within(
         screen.getByTestId('herodraft-chat-suggestion-suggestion'),
-      ).getByTestId('hero-initials'),
+      ).getByTestId('hero-name-tile'),
     ).toHaveTextContent('?');
     expect(
       screen.getByTestId('herodraft-chat-withdrawal-withdrawal'),
@@ -168,7 +169,7 @@ describe('scoped chat presentation', () => {
     const menu = screen.getByRole('menu');
     expect(menu).toHaveTextContent('Unknown Hero');
     expect(menu.querySelector('img')).toBeNull();
-    expect(within(menu).getByTestId('hero-initials')).toHaveTextContent('?');
+    expect(within(menu).getByTestId('hero-name-tile')).toHaveTextContent('?');
     expect(screen.queryByText('Axe')).toBeNull();
   });
 
@@ -231,7 +232,7 @@ describe('scoped chat presentation', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('renders Deadlock suggestions and the suggest menu with initials tiles', () => {
+  it('renders Deadlock suggestions and the suggest menu with deadlock-api icons', () => {
     const { container } = render(
       <HeroDraftPresentationProvider value={DEADLOCK_PRESENTATION}>
         <ChatMessageRow message={message({ hero_id: 2 })} />
@@ -249,21 +250,23 @@ describe('scoped chat presentation', () => {
       'herodraft-chat-suggestion-suggestion',
     );
     expect(suggestion).toHaveTextContent('Deadman Danny');
-    expect(within(suggestion).getByTestId('hero-initials')).toHaveTextContent(
-      'DD',
+    expect(suggestion.querySelector('img')).toHaveAttribute(
+      'src',
+      `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`,
     );
     expect(screen.getByTestId('herodraft-chat-preview')).toHaveTextContent(
       'Deadman Danny',
     );
     fireEvent.contextMenu(screen.getByTestId('target'));
     const menu = screen.getByRole('menu');
-    expect(within(menu).getByTestId('hero-initials')).toHaveTextContent('NH');
     expect(
-      container.querySelectorAll('[data-testid="hero-visual"] img'),
-    ).toHaveLength(0);
+      menu.querySelector('[data-testid="hero-visual"] img'),
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_1_sm.webp`);
     expect(
-      menu.querySelectorAll('[data-testid="hero-visual"] img'),
-    ).toHaveLength(0);
+      [...container.querySelectorAll('[data-testid="hero-visual"] img')].every(
+        (img) => img.getAttribute('src')!.startsWith(DEADLOCK_ASSET_BASE),
+      ),
+    ).toBe(true);
   });
 
   it('leaves all-channel text and null-hero bodies unchanged', () => {

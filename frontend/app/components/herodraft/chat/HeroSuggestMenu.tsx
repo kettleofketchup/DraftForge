@@ -81,7 +81,7 @@ export function HeroSuggestMenu({
               hero={hero}
               size="icon"
               decorative
-              className="size-5 shrink-0 rounded-full text-[8px]"
+              className="size-5 shrink-0 rounded-full text-[5px]"
             />
             <span className="truncate">{hero?.name ?? 'Unknown Hero'}</span>
           </ContextMenuLabel>

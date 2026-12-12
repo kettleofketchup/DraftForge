@@ -59,7 +59,7 @@ function SuggestionBody({
         hero={hero}
         size="icon"
         decorative
-        className="size-5 shrink-0 rounded-sm text-[8px]"
+        className="size-5 shrink-0 rounded-sm text-[5px]"
       />
       <span>{heroName}</span>
     </SecondaryButton>

@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
@@ -8,6 +14,7 @@ import { DraftPanel } from '../DraftPanel';
 import { HeroDraftHistoryModal } from '../HeroDraftHistoryModal';
 import { HeroDraftPresentationProvider } from '../presentation';
 import {
+  DEADLOCK_ASSET_BASE,
   DEADLOCK_PRESENTATION,
   SYNTHETIC_PRESENTATION,
 } from '../presentation/__tests__/fixtures';
@@ -157,7 +164,7 @@ describe('scoped draft result presentation', () => {
     for (const index of [1, 2]) {
       const slot = picks.getByTestId(`completed-draft-radiant-pick-${index}`);
       expect(within(slot).getByRole('img', { name: 'Unknown Hero' })).toBe(
-        within(slot).getByTestId('hero-initials'),
+        within(slot).getByTestId('hero-name-tile'),
       );
       expect(slot.querySelector('img')).toBeNull();
     }
@@ -172,13 +179,13 @@ describe('scoped draft result presentation', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog.querySelectorAll('img')).toHaveLength(0);
     expect(
-      [...dialog.querySelectorAll('[data-testid="hero-initials"]')].map(
+      [...dialog.querySelectorAll('[data-testid="hero-name-tile"]')].map(
         (tile) => tile.textContent,
       ),
     ).toEqual(['?', '?']);
   });
 
-  it('renders Deadlock heroes as initials tiles on every result surface', () => {
+  it('renders Deadlock portraits and icons on every result surface', () => {
     const rounds = [round(1, 1), round(2, 2), round(3, 3, 2)];
     const scoped = (children: ReactNode) =>
       render(
@@ -187,7 +194,11 @@ describe('scoped draft result presentation', () => {
         </HeroDraftPresentationProvider>,
       );
     const heroImages = (root: ParentNode) =>
-      root.querySelectorAll('[data-testid="hero-visual"] img');
+      [
+        ...root.querySelectorAll<HTMLImageElement>(
+          '[data-testid="hero-visual"] img',
+        ),
+      ].map((img) => img.getAttribute('src'));
 
     const timeline = scoped(
       <DraftPanel draft={draft(rounds)} currentRound={null} />,
@@ -196,10 +207,16 @@ describe('scoped draft result presentation', () => {
       within(screen.getByTestId('herodraft-round-1-hero')).getByRole('img', {
         name: 'Nurse Harrow',
       }),
-    ).toHaveTextContent('NH');
-    expect(screen.getAllByTestId('hero-initials')).toHaveLength(3);
-    expect(heroImages(timeline.container)).toHaveLength(0);
-    expect(timeline.container.querySelectorAll('img')).toHaveLength(0);
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_1_card.webp`);
+    expect(heroImages(timeline.container)).toEqual(
+      [1, 2, 3].map((id) => `${DEADLOCK_ASSET_BASE}/test_hero_${id}_card.webp`),
+    );
+    for (const img of timeline.container.querySelectorAll('img')) {
+      fireEvent.error(img);
+    }
+    expect(
+      screen.getAllByTestId('hero-name-tile').map((tile) => tile.textContent),
+    ).toEqual(['Nurse Harrow', 'Deadman Danny', 'Vyper']);
     timeline.unmount();
 
     const completed = scoped(<CompletedDraftView draft={draft(rounds)} />);
@@ -208,25 +225,22 @@ describe('scoped draft result presentation', () => {
         'img',
         { name: 'Deadman Danny' },
       ),
-    ).toHaveTextContent('DD');
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`);
     expect(
       within(screen.getByTestId('completed-draft-radiant')).getByText('Side A'),
     ).toHaveClass('text-side-first');
     expect(
       within(screen.getByTestId('completed-draft-dire')).getByText('Side B'),
     ).toHaveClass('text-side-second');
-    expect(heroImages(completed.container)).toHaveLength(0);
+    expect(heroImages(completed.container)).toHaveLength(3);
     completed.unmount();
 
     scoped(history(rounds));
     const dialog = screen.getByRole('dialog');
     expect(screen.getByText('Pick 3: Vyper')).toBeInTheDocument();
-    expect(
-      [...dialog.querySelectorAll('[data-testid="hero-initials"]')].map(
-        (tile) => tile.textContent,
-      ),
-    ).toEqual(['NH', 'DD', 'V']);
-    expect(heroImages(dialog)).toHaveLength(0);
+    expect(heroImages(dialog)).toEqual(
+      [1, 2, 3].map((id) => `${DEADLOCK_ASSET_BASE}/test_hero_${id}_sm.webp`),
+    );
   });
 
   it('timeline_side_labels_keep_first_pick_order', () => {

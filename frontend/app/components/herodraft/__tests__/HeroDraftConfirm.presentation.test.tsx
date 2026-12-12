@@ -17,7 +17,10 @@ import { useHeroDraftStore } from '~/store/heroDraftStore';
 import { useUserStore } from '~/store/userStore';
 import { initialChatState } from '../chat/chatState';
 import { HeroDraftContent } from '../HeroDraftContent';
-import { DEADLOCK_PRESENTATION } from '../presentation/__tests__/fixtures';
+import {
+  DEADLOCK_ASSET_BASE,
+  DEADLOCK_PRESENTATION,
+} from '../presentation/__tests__/fixtures';
 import type { HeroDraft } from '../types';
 import { TEST_DISPATCH_TOKEN, acceptedDraftState } from './supportedDraft';
 
@@ -145,19 +148,30 @@ function renderContent() {
 }
 
 describe('Deadlock confirmation and toast visuals', () => {
-  it('renders initials in the Deadlock pick confirm dialog', () => {
+  it('renders the deadlock-api icon in the Deadlock pick confirm dialog', () => {
     renderContent();
     fireEvent.click(screen.getByTestId('herodraft-hero-1'));
     const confirm = screen.getByTestId('herodraft-confirm-hero');
     expect(confirm).toHaveTextContent('Nurse Harrow');
-    expect(within(confirm).getByTestId('hero-initials')).toHaveTextContent(
-      'NH',
+    expect(confirm.querySelector('img')).toHaveAttribute(
+      'src',
+      `${DEADLOCK_ASSET_BASE}/test_hero_1_sm.webp`,
     );
-    expect(confirm.querySelector('img')).toBeNull();
     expect(document.querySelector('img[src*="placeholder-hero"]')).toBeNull();
+    expect(document.querySelector('img[src*="steamstatic"]')).toBeNull();
   });
 
-  it('renders no hero img for a Deadlock hero_selected toast', () => {
+  it('falls back to the full name when the confirm icon fails', () => {
+    renderContent();
+    fireEvent.click(screen.getByTestId('herodraft-hero-1'));
+    const confirm = screen.getByTestId('herodraft-confirm-hero');
+    fireEvent.error(confirm.querySelector('img')!);
+    expect(within(confirm).getByTestId('hero-name-tile')).toHaveTextContent(
+      'Nurse Harrow',
+    );
+  });
+
+  it('renders the deadlock-api icon for a Deadlock hero_selected toast', () => {
     renderContent();
     act(() =>
       useHeroDraftStore.setState({
@@ -170,8 +184,10 @@ describe('Deadlock confirmation and toast visuals', () => {
     const element = vi.mocked(toast).mock.calls.at(-1)?.[0] as ReactElement;
     const { container } = render(element);
     const visual = within(container).getByTestId('hero-visual');
-    expect(within(visual).getByTestId('hero-initials')).toHaveTextContent('DD');
-    expect(visual.querySelector('img')).toBeNull();
+    expect(visual.querySelector('img')).toHaveAttribute(
+      'src',
+      `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`,
+    );
     expect(container).toHaveTextContent('Deadman Danny');
   });
 });

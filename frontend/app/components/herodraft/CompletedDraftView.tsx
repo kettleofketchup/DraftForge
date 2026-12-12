@@ -87,7 +87,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
                   <HeroImage
                     hero={hero}
                     size="icon"
-                    className="size-full rounded-full text-xs md:text-sm lg:text-base"
+                    className="size-full rounded-full text-[9px] sm:text-[10px] md:text-xs lg:text-sm"
                   />
                 ) : (
                   <div className="size-full rounded-full bg-base-200 flex items-center justify-center">

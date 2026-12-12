@@ -70,7 +70,7 @@ export function HeroDraftHistoryModal({
                       hero={hero}
                       size="icon"
                       decorative
-                      className="size-8 shrink-0 rounded"
+                      className="size-8 shrink-0 rounded text-[7px]"
                     />
                   ) : null}
                   <div className="flex-1 min-w-0">

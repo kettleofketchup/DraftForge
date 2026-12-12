@@ -828,7 +828,7 @@ export const SHIPPED_ARCHIVE: ShippedArchive = {
           data_terms:
             "Hero numeric IDs, internal class names and English display names are taken from Deadlock game files as mirrored by SteamDatabase/GameTracking-Deadlock (commit 741383d8ab9953c63d42ebff59b51ea180805e1f; the repository carries no license). Valve's Steam Subscriber Agreement (https://store.steampowered.com/subscriber_agreement/, revision dated September 10, 2026, retrieved 2026-12-10) and video policy (https://store.steampowered.com/video_policy, retrieved 2026-12-10) govern Valve game content. SSA section 2.D permits non-commercial use of Valve game content in fan works; section 2.G restricts copying, publishing and distributing Content and Services without Valve's written consent except as the Agreement permits; the video policy forbids distributing game assets separately. DraftForge ships only the identifiers and names needed to label draft choices, and no art, audio or game files. No permission from Valve is asserted.",
           asset_terms:
-            'No Deadlock hero images are hosted, vendored or linked. Presentation is text-only.',
+            'Hero portraits are hotlinked from the community deadlock-api.com asset host (https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/, listed by https://api.deadlock-api.com/v1/assets/heroes, retrieved 2026-12-11). The images are Valve game art. DraftForge hosts and vendors no art. The asset host publishes no terms. No permission from Valve or the host is asserted.',
           catalog_verified: true,
           eligibility_verified: true,
           terms_verified: true,

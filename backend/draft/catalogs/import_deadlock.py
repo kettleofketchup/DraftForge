@@ -58,10 +58,7 @@ EDITORIAL_DEFAULTS: dict[str, object] = {
         "m_bInDevelopment. Debug-only, disabled and unreleased heroes are excluded."
     ),
     "data_terms": "Terms references not yet recorded.",
-    "asset_terms": (
-        "No Deadlock hero images are hosted, vendored or linked. "
-        "Presentation is text-only."
-    ),
+    "asset_terms": "Asset terms not yet recorded.",
     "catalog_verified": False,
     "eligibility_verified": False,
     "terms_verified": False,

@@ -106,7 +106,7 @@ const HeroButton = memo(function HeroButton({
         <HeroImage
           hero={hero}
           size="icon"
-          className="size-full rounded-full text-[9px] lg:text-xs 2xl:text-sm"
+          className="size-full rounded-full text-[5px] sm:text-[6px] md:text-[7px] lg:text-[8px] xl:text-[9px] 2xl:text-[10px]"
         />
       </button>
     </FastTooltip>

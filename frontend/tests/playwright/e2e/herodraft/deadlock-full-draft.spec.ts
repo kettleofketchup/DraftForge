@@ -12,11 +12,18 @@ import { HeroDraftPage } from '../../helpers/HeroDraftPage';
 
 /**
  * Deadlock six-a-side hero draft on the verified deadlock-18 preset, driven
- * through the shared draft UI with the text-only Deadlock presentation.
+ * through the shared draft UI with the Deadlock presentation. Portraits point
+ * at the deadlock-api asset host, which the external-apis fixture stubs.
  */
 
 const DESKTOP = { width: 1440, height: 900 };
 const ACTIONS = 18;
+const ASSET_HOST = 'https://assets-bucket.deadlock-api.com/**';
+const ASSET_PREFIX =
+  'https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/';
+const ASSET_PATTERN = ASSET_PREFIX.replace(/[.\/]/g, '\\$&');
+const ICON_SRC = new RegExp(`^${ASSET_PATTERN}[a-z0-9_]+_sm\\.webp$`);
+const CARD_SRC = new RegExp(`^${ASSET_PATTERN}[a-z0-9_]+_card\\.webp$`);
 
 interface Actor {
   context: BrowserContext;
@@ -83,13 +90,23 @@ function heroVisualImages(page: Page): Locator {
   return page.locator('[data-testid="hero-visual"] img');
 }
 
-async function expectNoHeroArt(page: Page): Promise<void> {
-  await expect(
-    page.locator(
-      '[data-testid="herodraft-modal"] [data-testid="hero-visual"] img',
-    ),
-  ).toHaveCount(0);
-  await expect(heroVisualImages(page)).toHaveCount(0);
+async function expectDeadlockArt(page: Page): Promise<void> {
+  const images = heroVisualImages(page);
+  await expect(images.first()).toBeVisible();
+  await expect
+    .poll(() =>
+      images.evaluateAll((imgs) =>
+        (imgs as HTMLImageElement[])
+          .filter((img) => !(img.complete && img.naturalWidth > 0))
+          .map((img) => img.src),
+      ),
+    )
+    .toEqual([]);
+  const sources = await images.evaluateAll((imgs) =>
+    imgs.map((img) => img.getAttribute('src') ?? ''),
+  );
+  expect(sources.filter((src) => !src.startsWith(ASSET_PREFIX))).toEqual([]);
+  await expect(page.getByTestId('hero-name-tile')).toHaveCount(0);
   await expect(
     page.locator('img[src*="placeholder-hero"], img[src*="steamstatic"]'),
   ).toHaveCount(0);
@@ -116,7 +133,10 @@ async function suggestPick(actor: Actor, heroId: number): Promise<void> {
   });
   const menu = actor.page.getByTestId('herodraft-hero-suggest-menu');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('[data-testid="hero-visual"] img')).toHaveCount(0);
+  await expect(menu.locator('[data-testid="hero-visual"] img')).toHaveAttribute(
+    'src',
+    ICON_SRC,
+  );
   await actor.page.getByTestId('herodraft-hero-suggest-pick').click();
   await expect(menu).toBeHidden();
 }
@@ -157,24 +177,53 @@ async function chooseSide(
 
 async function submitHero(captain: Actor, heroId: number): Promise<void> {
   const page = captain.page;
-  const tile = page
-    .getByTestId(`herodraft-hero-${heroId}`)
-    .getByTestId('hero-initials');
-  await expect(tile).toBeVisible();
+  const tile = page.getByTestId(`herodraft-hero-${heroId}`).locator('img');
+  await expect(tile).toHaveAttribute('src', ICON_SRC);
   await tile.scrollIntoViewIfNeeded();
   await tile.click();
   const dialog = page.getByTestId('herodraft-confirm-dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByTestId('hero-initials')).toBeVisible();
-  await expect(dialog.locator('[data-testid="hero-visual"] img')).toHaveCount(
-    0,
-  );
+  await expect(
+    dialog.locator('[data-testid="hero-visual"] img'),
+  ).toHaveAttribute('src', ICON_SRC);
   const pick = page.waitForResponse((r) =>
     /\/api\/herodraft\/\d+\/submit-pick\/$/.test(r.url()),
   );
   await page.getByTestId('herodraft-confirm-submit').click();
   expect((await pick).status()).toBe(200);
   await expect(dialog).toBeHidden();
+}
+
+async function startDrafting(
+  probe: BrowserContext,
+  draftId: number,
+  byPk: Map<number, Actor>,
+): Promise<void> {
+  const [captainA, captainB] = [...byPk.values()];
+  await openDraft(captainA, draftId);
+  await openDraft(captainB, draftId);
+  await captainA.draftPage.clickReady();
+  await captainB.draftPage.clickReady();
+  await captainA.draftPage.flipCoinButton.waitFor({ timeout: 15_000 });
+  await captainA.draftPage.clickFlipCoin();
+  await expect
+    .poll(async () => (await fetchDraft(probe, draftId)).state, {
+      timeout: 15_000,
+    })
+    .toBe('choosing');
+  const rolled = await fetchDraft(probe, draftId);
+  const winner = byPk.get(rolled.roll_winner!.captain!.pk)!;
+  const loser = winner === captainA ? captainB : captainA;
+  await expect(winner.page.getByTestId('herodraft-winner-choices')).toBeVisible(
+    { timeout: 15_000 },
+  );
+  await chooseSide(winner, 'choice', 'first-pick');
+  await expect(loser.page.getByTestId('herodraft-loser-choices')).toBeVisible({
+    timeout: 15_000,
+  });
+  await chooseSide(loser, 'remaining', 'radiant');
+  await captainA.draftPage.waitForPhaseTransition('drafting', 15_000);
+  await captainB.draftPage.waitForPhaseTransition('drafting', 15_000);
 }
 
 test.describe('@cicd Deadlock six-a-side hero draft', () => {
@@ -186,7 +235,7 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
     }
   });
 
-  test('@cicd drafts all 18 actions with Deadlock labels, rosters, privacy and no hero art', async ({
+  test('@cicd drafts all 18 actions with Deadlock labels, rosters, privacy and portraits', async ({
     browser,
     actor,
     configurationScenario,
@@ -220,32 +269,7 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
       [captainBPk, captainB],
     ]);
 
-    await openDraft(captainA, created.id);
-    await openDraft(captainB, created.id);
-    await captainA.draftPage.clickReady();
-    await captainB.draftPage.clickReady();
-    await captainA.draftPage.flipCoinButton.waitFor({ timeout: 15_000 });
-    await captainA.draftPage.clickFlipCoin();
-    await expect
-      .poll(async () => (await fetchDraft(probe, created.id)).state, {
-        timeout: 15_000,
-      })
-      .toBe('choosing');
-    const rolled = await fetchDraft(probe, created.id);
-    const winner = byPk.get(rolled.roll_winner!.captain!.pk)!;
-    const loser = winner === captainA ? captainB : captainA;
-    await expect(
-      winner.page.getByTestId('herodraft-winner-choices'),
-    ).toBeVisible({ timeout: 15_000 });
-    await chooseSide(winner, 'choice', 'first-pick');
-    await expect(loser.page.getByTestId('herodraft-loser-choices')).toBeVisible(
-      {
-        timeout: 15_000,
-      },
-    );
-    await chooseSide(loser, 'remaining', 'radiant');
-    await captainA.draftPage.waitForPhaseTransition('drafting', 15_000);
-    await captainB.draftPage.waitForPhaseTransition('drafting', 15_000);
+    await startDrafting(probe, created.id, byPk);
 
     await openDraft(member, created.id);
     await openDraft(spectator, created.id);
@@ -255,10 +279,10 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
       await expect(rosterButtons(viewer.page, 'b')).toHaveCount(6);
       await expect(
         viewer.page.locator(
-          '[data-testid="herodraft-hero-grid"] [data-testid="hero-initials"]',
+          '[data-testid="herodraft-hero-grid"] [data-testid="hero-visual"] img',
         ),
       ).toHaveCount(heroes.length);
-      await expectNoHeroArt(viewer.page);
+      await expectDeadlockArt(viewer.page);
     }
     await captainA.page.getByTestId('herodraft-topbar').screenshot({
       path: testInfo.outputPath('deadlock-topbar.png'),
@@ -293,10 +317,9 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
         );
         await openChatPanel(captainA.page);
         await expect(suggestion).toHaveCount(1, { timeout: 15_000 });
-        await expect(suggestion.getByTestId('hero-visual')).not.toHaveCount(0);
         await expect(
           suggestion.locator('[data-testid="hero-visual"] img'),
-        ).toHaveCount(0);
+        ).toHaveAttribute('src', ICON_SRC);
 
         await sendTeamChat(member.page, sentinel);
         await expect(
@@ -354,11 +377,20 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
         '[data-sonner-toast] [data-testid="hero-visual"]',
       );
       await expect(toastVisuals.first()).toBeVisible({ timeout: 10_000 });
-      await expect(toastVisuals.locator('img')).toHaveCount(0);
-      if (index < ACTIONS - 1)
-        await expect(
-          spectator.page.getByTestId(`herodraft-round-${index + 1}-hero`),
-        ).toHaveAttribute('data-hero-id', String(heroes[index]));
+      await expect(toastVisuals.locator('img').first()).toHaveAttribute(
+        'src',
+        ICON_SRC,
+      );
+      if (index < ACTIONS - 1) {
+        const slot = spectator.page.getByTestId(
+          `herodraft-round-${index + 1}-hero`,
+        );
+        await expect(slot).toHaveAttribute(
+          'data-hero-id',
+          String(heroes[index]),
+        );
+        await expect(slot.locator('img')).toHaveAttribute('src', CARD_SRC);
+      }
     }
 
     await expect
@@ -376,9 +408,11 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
         await expect(
           panel.locator(`[data-testid^="completed-draft-${side}-pick-"]`),
         ).toHaveCount(6);
-        await expect(panel.getByTestId('hero-initials')).toHaveCount(6);
+        await expect(
+          panel.locator('[data-testid="hero-visual"] img'),
+        ).toHaveCount(6);
       }
-      await expectNoHeroArt(viewer.page);
+      await expectDeadlockArt(viewer.page);
     }
     await spectator.page.getByTestId('completed-draft-view').screenshot({
       path: testInfo.outputPath('deadlock-completed.png'),
@@ -389,7 +423,7 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
       await expect(
         spectator.page.getByTestId(`herodraft-round-${index + 1}-hero`),
       ).toHaveAttribute('data-hero-id', String(heroes[index]));
-    await expectNoHeroArt(spectator.page);
+    await expectDeadlockArt(spectator.page);
 
     await spectator.page.getByTestId('herodraft-history-btn').click();
     const history = spectator.page.getByRole('dialog', {
@@ -398,9 +432,77 @@ test.describe('@cicd Deadlock six-a-side hero draft', () => {
     await expect(history).toBeVisible();
     await expect(history.getByText(/^(Ban|Pick) \d+: /)).toHaveCount(ACTIONS);
     await expect(history).not.toContainText('Unknown Hero');
-    await expect(history.getByTestId('hero-initials')).toHaveCount(ACTIONS);
-    await expectNoHeroArt(spectator.page);
+    await expect(
+      history.locator('[data-testid="hero-visual"] img'),
+    ).toHaveCount(ACTIONS);
+    await expectDeadlockArt(spectator.page);
     expectNoFrameContains(spectator, sentinel);
     expectNoFrameContains(spectator, 'suggest_');
+  });
+
+  test('@cicd shows full hero names when Deadlock portraits fail to load', async ({
+    browser,
+    actor,
+    configurationScenario,
+  }) => {
+    test.setTimeout(120_000);
+    const scenario = await configurationScenario('deadlock_supported');
+    const created = await createConfigurationDraft(actor, scenario);
+    const heroes = created.draft_config.eligible_hero_ids;
+    const probe = await browser.newContext({ ignoreHTTPSErrors: true });
+    opened.push(probe);
+    const [captainAPk, captainBPk] = scenario.captain_ids;
+    const captainA = await newActor(browser, (c) => loginAsUser(c, captainAPk));
+    const captainB = await newActor(browser, (c) => loginAsUser(c, captainBPk));
+    const spectator = await newActor(browser, loginUser);
+    opened.push(captainA.context, captainB.context, spectator.context);
+    const byPk = new Map([
+      [captainAPk, captainA],
+      [captainBPk, captainB],
+    ]);
+    await startDrafting(probe, created.id, byPk);
+
+    await spectator.page.route(ASSET_HOST, (route) => route.abort('failed'));
+    await openDraft(spectator, created.id);
+    await submitHero(
+      byPk.get(activeCaptain(await fetchDraft(probe, created.id)))!,
+      heroes[0],
+    );
+
+    const grid = spectator.page.getByTestId('herodraft-hero-grid');
+    await expect(grid.getByTestId('hero-name-tile')).toHaveCount(heroes.length);
+    await expect(heroVisualImages(spectator.page)).toHaveCount(0);
+    const tiles = await grid
+      .locator('[data-hero-name]')
+      .evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const tile = button.querySelector('[data-testid="hero-name-tile"]');
+          return {
+            name: button.getAttribute('data-hero-name'),
+            text: tile?.textContent,
+            label: tile?.getAttribute('aria-label'),
+            title: tile?.getAttribute('title'),
+          };
+        }),
+      );
+    expect(tiles).toHaveLength(heroes.length);
+    for (const tile of tiles)
+      expect(tile).toEqual({
+        name: tile.name,
+        text: tile.name,
+        label: tile.name,
+        title: tile.name,
+      });
+    expect(new Set(tiles.map((tile) => tile.text)).size).toBe(heroes.length);
+
+    const slot = spectator.page.getByTestId('herodraft-round-1-hero');
+    await expect(slot).toHaveAttribute('data-hero-id', String(heroes[0]));
+    const firstName = await spectator.page
+      .getByTestId(`herodraft-hero-${heroes[0]}`)
+      .getAttribute('data-hero-name');
+    await expect(slot.getByTestId('hero-name-tile')).toHaveText(firstName!);
+    await spectator.page.getByTestId('herodraft-modal').screenshot({
+      path: test.info().outputPath('deadlock-name-fallback.png'),
+    });
   });
 });

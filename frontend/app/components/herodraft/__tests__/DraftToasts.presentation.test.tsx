@@ -2,7 +2,10 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HeroActionToast } from '../DraftToasts';
-import { DEADLOCK_PRESENTATION } from '../presentation/__tests__/fixtures';
+import {
+  DEADLOCK_ASSET_BASE,
+  DEADLOCK_PRESENTATION,
+} from '../presentation/__tests__/fixtures';
 
 afterEach(cleanup);
 
@@ -15,7 +18,7 @@ const captain = {
 };
 
 describe('HeroActionToast hero visual', () => {
-  it('renders no hero img for a Deadlock hero_selected toast', () => {
+  it('renders the deadlock-api icon for a Deadlock hero_selected toast', () => {
     const hero = DEADLOCK_PRESENTATION.catalog.getHero(2);
     render(
       <HeroActionToast
@@ -27,8 +30,11 @@ describe('HeroActionToast hero visual', () => {
       />,
     );
     const visual = screen.getByTestId('hero-visual');
-    expect(within(visual).getByTestId('hero-initials')).toHaveTextContent('DD');
-    expect(visual.querySelector('img')).toBeNull();
+    expect(visual.querySelector('img')).toHaveAttribute(
+      'src',
+      `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`,
+    );
+    expect(within(visual).queryByTestId('hero-name-tile')).toBeNull();
     expect(screen.getByText('Deadman Danny')).toBeInTheDocument();
   });
 
@@ -57,7 +63,7 @@ describe('HeroActionToast hero visual', () => {
         hero={undefined}
       />,
     );
-    expect(screen.getByTestId('hero-initials')).toHaveTextContent('?');
+    expect(screen.getByTestId('hero-name-tile')).toHaveTextContent('?');
     rerender(
       <HeroActionToast
         captain={captain}

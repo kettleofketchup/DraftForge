@@ -1070,7 +1070,7 @@ function SupportedContent({
                 size="icon"
                 decorative
                 className={cn(
-                  'size-14 shrink-0 rounded-full border-2 text-base shadow-lg shadow-black/50',
+                  'size-14 shrink-0 rounded-full border-2 text-[11px] shadow-lg shadow-black/50',
                   currentAction === 'ban'
                     ? 'border-destructive'
                     : 'border-success',

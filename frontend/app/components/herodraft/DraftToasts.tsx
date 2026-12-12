@@ -76,7 +76,7 @@ export function HeroActionToast({
           hero={hero}
           size="icon"
           decorative
-          className="size-6 shrink-0 rounded"
+          className="size-6 shrink-0 rounded text-[6px]"
         />
       )}
     </div>

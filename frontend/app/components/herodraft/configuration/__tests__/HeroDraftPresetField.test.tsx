@@ -104,8 +104,8 @@ const DEADLOCK_OPTIONS: SupportedOptions = {
     },
     {
       game_type: 2,
-      code: 'deadlock_hero_art_unavailable',
-      detail: 'No hero images are shipped; the roster is text-only.',
+      code: 'deadlock_source_unversioned',
+      detail: 'The rules page is unversioned and may change.',
       kind: 'coverage',
     },
   ],
@@ -394,7 +394,7 @@ describe('HeroDraftPresetField', () => {
 
     const notices = screen.getByTestId('hero-draft-preset-notices');
     expect(notices).toHaveTextContent('Night Shift publishes no quotable');
-    expect(notices).toHaveTextContent('No hero images are shipped');
+    expect(notices).toHaveTextContent('The rules page is unversioned');
   });
 
   it('shows the team-size hint', async () => {

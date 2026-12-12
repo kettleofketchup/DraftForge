@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { SHIPPED_ARCHIVE } from '../../configuration/archive.generated';
 import { evaluateCompatibility } from '../../configuration/compatibility';
-import { presentationForDeadlock } from '../deadlock';
+import { deadlockHeroImageUrls, presentationForDeadlock } from '../deadlock';
 import {
   DEADLOCK_TEST_ARCHIVE,
   DEADLOCK_TEST_CATALOG,
   DEADLOCK_TEST_CONFIG,
 } from './fixtures';
 
+const ASSET_BASE =
+  'https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes';
 const presentation = presentationForDeadlock(
   DEADLOCK_TEST_CONFIG,
   DEADLOCK_TEST_CATALOG,
@@ -27,7 +30,7 @@ describe('presentationForDeadlock', () => {
     ).toBe('supported');
   });
 
-  it('builds text-only heroes from the catalog limited to the eligible pool', () => {
+  it('builds heroes from the catalog limited to the eligible pool', () => {
     const { catalog, gameType } = presentation;
     expect(gameType).toBe(2);
     expect(catalog.key).toBe('deadlock');
@@ -37,21 +40,44 @@ describe('presentationForDeadlock', () => {
     expect(catalog.getHero(idOf('Nurse Harrow'))).toEqual({
       id: idOf('Nurse Harrow'),
       name: 'Nurse Harrow',
-      iconUrl: null,
-      portraitUrl: null,
+      iconUrl: `${ASSET_BASE}/test_hero_1_sm.webp`,
+      portraitUrl: `${ASSET_BASE}/test_hero_1_card.webp`,
       groupId: 'heroes',
     });
-    expect(
-      catalog.heroes.every(
-        (hero) => hero.iconUrl === null && hero.portraitUrl === null,
-      ),
-    ).toBe(true);
     expect(catalog.heroes.some((hero) => hero.name === 'Excluded Hero')).toBe(
       false,
     );
     expect(catalog.groups).toEqual([
       { id: 'heroes', label: 'Heroes', className: '' },
     ]);
+  });
+
+  it('builds portrait URLs from every shipped slug', () => {
+    const shipped = SHIPPED_ARCHIVE.games
+      .find((game) => game.game_type === 2)!
+      .catalogs.find((catalog) => catalog.key === 'deadlock')!;
+    const stems = new Map(
+      shipped.heroes.map((hero) => {
+        const { iconUrl, portraitUrl } = deadlockHeroImageUrls(hero.slug);
+        const stem = iconUrl!.slice(ASSET_BASE.length + 1, -'_sm.webp'.length);
+        expect(portraitUrl).toBe(`${ASSET_BASE}/${stem}_card.webp`);
+        return [hero.slug, stem];
+      }),
+    );
+    expect(stems.size).toBe(42);
+    expect(stems.get('inferno')).toBe('inferno');
+    expect(stems.get('gigawatt')).toBe('gigawatt');
+    expect(
+      Object.fromEntries([...stems].filter(([slug, stem]) => slug !== stem)),
+    ).toEqual({
+      atlas: 'bull',
+      dynamo: 'sumo',
+      forge: 'engineer',
+      ghost: 'spectre',
+      krill: 'digger',
+      orion: 'archer',
+      viper: 'kali',
+    });
   });
 
   it('labels sides from the configuration with neutral side tokens', () => {

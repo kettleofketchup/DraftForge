@@ -635,9 +635,10 @@ class CommittedEvidenceTests(SimpleTestCase):
         self.assertFalse(ids & excluded.keys())
         self.assertEqual(len(ids), 42)
 
-    def test_catalog_has_no_image_fields_and_text_terms(self) -> None:
+    def test_catalog_has_no_image_fields_and_records_asset_host(self) -> None:
         catalog = _committed_catalog()
-        self.assertIn("No Deadlock hero images", catalog["asset_terms"])
+        self.assertIn("assets-bucket.deadlock-api.com", catalog["asset_terms"])
+        self.assertIn("hosts and vendors no art", catalog["asset_terms"])
         self.assertIn("Steam Subscriber Agreement", catalog["data_terms"])
         for hero in catalog["heroes"]:
             self.assertEqual(set(hero), {"id", "slug", "name"})

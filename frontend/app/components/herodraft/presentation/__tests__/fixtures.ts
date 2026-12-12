@@ -8,6 +8,9 @@ import { canonicalDigest } from '../../configuration/digest';
 import { presentationForDeadlock } from '../deadlock';
 import type { HeroDraftPresentation } from '../types';
 
+export const DEADLOCK_ASSET_BASE =
+  'https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes';
+
 const heroes = [
   {
     id: 1,

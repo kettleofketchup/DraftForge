@@ -8,6 +8,30 @@ import type {
   HeroDraftPresentation,
 } from './types';
 
+const DEADLOCK_ASSET_BASE =
+  'https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes';
+
+/** deadlock-api file stems that differ from the catalog slug. */
+const ASSET_STEM_BY_SLUG: Readonly<Record<string, string>> = {
+  atlas: 'bull',
+  dynamo: 'sumo',
+  forge: 'engineer',
+  ghost: 'spectre',
+  krill: 'digger',
+  orion: 'archer',
+  viper: 'kali',
+};
+
+export function deadlockHeroImageUrls(
+  slug: string,
+): Pick<DraftHero, 'iconUrl' | 'portraitUrl'> {
+  const stem = ASSET_STEM_BY_SLUG[slug] ?? slug;
+  return {
+    iconUrl: `${DEADLOCK_ASSET_BASE}/${stem}_sm.webp`,
+    portraitUrl: `${DEADLOCK_ASSET_BASE}/${stem}_card.webp`,
+  };
+}
+
 const foldSearch = (text: string): string =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -33,7 +57,7 @@ const side = (
         pickBorderClassName: 'border-side-second/70',
       };
 
-/** Text-only Deadlock presentation for an accepted snapshot; no hero art ships. */
+/** Deadlock presentation for an accepted snapshot, with portraits hotlinked from deadlock-api. */
 export function presentationForDeadlock(
   config: DraftConfiguration,
   catalog: CatalogRecord,
@@ -44,8 +68,7 @@ export function presentationForDeadlock(
     .map((hero) => ({
       id: hero.id,
       name: hero.name,
-      iconUrl: null,
-      portraitUrl: null,
+      ...deadlockHeroImageUrls(hero.slug),
       groupId: 'heroes',
     }));
   const heroById = new Map(heroes.map((hero) => [hero.id, hero]));

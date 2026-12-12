@@ -457,7 +457,7 @@ describe('complete modal presentation', () => {
     ).toBeNull();
     expect(
       within(screen.getByTestId('herodraft-confirm-hero')).getByTestId(
-        'hero-initials',
+        'hero-name-tile',
       ),
     ).toHaveTextContent('?');
     heroEvent(2);

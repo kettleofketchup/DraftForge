@@ -16,11 +16,5 @@
     "code": "deadlock_source_unversioned",
     "detail": "The College Deadlock S3 rules page is unversioned and may change; the order is pinned by a committed extract digest and the archive capture https://web.archive.org/web/20261210163617/https://collegedeadlock.com/rules/season-3.",
     "kind": "coverage"
-  },
-  {
-    "game_type": 2,
-    "code": "deadlock_hero_art_unavailable",
-    "detail": "No hero images are shipped; the roster is text-only.",
-    "kind": "coverage"
   }
 ]
