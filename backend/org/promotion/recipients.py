@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Any, Final, TypedDict
 
 from django.conf import settings
-from django.db.models import Count, OuterRef, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
@@ -128,6 +128,18 @@ def recent_org_tournaments(
 
 def _with_discord(qs: QuerySet[CustomUser]) -> QuerySet[CustomUser]:
     return qs.filter(discordId__isnull=False).exclude(discordId="")
+
+
+def _without_departed(
+    qs: QuerySet[CustomUser], org: Organization
+) -> QuerySet[CustomUser]:
+    return qs.exclude(
+        Exists(
+            OrgUser.objects.filter(
+                user=OuterRef("pk"), organization=org, is_active=False
+            )
+        )
+    )
 
 
 def _with_guild_nickname(
@@ -404,7 +416,7 @@ def candidates(
     else:
         qs = _pool_users(org, event, source=source, n=n, days=days, sender=sender)
 
-    qs = qs.exclude(pk__in=declined.values("user_id"))
+    qs = _without_departed(qs, org).exclude(pk__in=declined.values("user_id"))
     if hide_signed_up:
         qs = qs.exclude(pk__in=active_signups.values("user_id"))
     if hide_messaged:
@@ -519,14 +531,27 @@ def _attach_external_contacts(event: Event, rows: list[CandidateRow]) -> None:
 def in_pool(org: Organization, event: Event, recipient: CustomUser) -> bool:
     if not recipient.discordId:
         return False
-    if OrgUser.objects.filter(organization=org, user=recipient).exists():
-        return True
+    active = (
+        OrgUser.objects.nocache()
+        .filter(organization=org, user=recipient)
+        .values_list("is_active", flat=True)
+        .first()
+    )
+    if active is not None:
+        return active
     tournament_ids = recent_org_tournaments(org, exclude_event=event, n=MAX_POOL_N)
     recent = CustomUser.objects.nocache().filter(
         pk=recipient.pk, tournaments__pk__in=tournament_ids
     )
-    if recent.exists():
+    if _without_departed(recent, org).exists():
         return True
-    if active_pool(org, event, days=MAX_DAYS).filter(pk=recipient.pk).exists():
+    active = active_pool(org, event, days=MAX_DAYS).filter(pk=recipient.pk)
+    if _without_departed(active, org).exists():
         return True
-    return find_guild_joiner(org, recipient.discordId) is not None
+    if find_guild_joiner(org, recipient.discordId) is None:
+        return False
+    return not (
+        OrgUser.objects.nocache()
+        .filter(user=recipient, organization=org, is_active=False)
+        .exists()
+    )

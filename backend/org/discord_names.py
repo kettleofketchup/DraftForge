@@ -125,7 +125,8 @@ def apply_guild_member_names(
     payload = {m.discord_id: m for m in members}
 
     org_users = list(
-        OrgUser.objects.filter(organization_id__in=allowed_org_ids)
+        OrgUser.objects.active()
+        .filter(organization_id__in=allowed_org_ids)
         .select_related("user")
         .nocache()
     )

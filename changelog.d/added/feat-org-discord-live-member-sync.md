@@ -1,0 +1,3 @@
+- Add opt-in live organization membership sync in Discord settings: import all human server members, add joiners and remove departed Discord-linked memberships while protecting the organization owner and admins. Profiles without Discord stay unchanged.
+- Preserve MMR, teams and event history on departure, revoke organization staff/promoter roles and suspend retained league/operator access until rejoin. Rejoining restores membership, not revoked staff/promoter roles.
+- Document setup, sync health, bounded repairs and operator rollback. Unavailable or incomplete Discord responses never authorize removals; disabling stops automation without restoring earlier removals.

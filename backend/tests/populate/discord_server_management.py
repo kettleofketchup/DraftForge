@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 from social_django.models import UserSocialAuth
 
@@ -85,7 +86,9 @@ def populate_discord_server_management_data(
             "timezone": DSM_ORG.timezone,
         },
     )
-    Organization.objects.filter(pk=org.pk).update(discord_server_id=DSM_GUILD_ID)
+    QuerySet.update(
+        Organization.objects.filter(pk=org.pk), discord_server_id=DSM_GUILD_ID
+    )
     _set_roster(org, "admins", users[DSM_ADMIN.pk])
     _set_roster(org, "staff", users[DSM_STAFF.pk])
     for data in (DSM_OWNER, DSM_ADMIN, DSM_STAFF, DSM_MEMBER, *DSM_PLAYERS):

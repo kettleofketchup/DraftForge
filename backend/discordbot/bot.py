@@ -21,6 +21,8 @@ from discordbot.internal_client.bot_actions import (
     remove_legacy_rsvp,
     set_legacy_rsvp,
 )
+from discordbot.internal_client.membership_sync import MembershipSyncClient
+from discordbot.membership_feed import MembershipFeed
 from discordbot.schemas import ReactionResponse
 from discordbot.signup_responses import (
     ReactionRecipient,
@@ -81,6 +83,9 @@ class KettleBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.guild_id = settings.DISCORD_GUILD_ID
         self.voice_feed = VoiceFeed(self)
+        self.membership_feed: MembershipFeed = MembershipFeed(
+            self, MembershipSyncClient()
+        )
         self._voice_worker_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
@@ -93,6 +98,8 @@ class KettleBot(discord.Client):
         )
         self._voice_worker_task = asyncio.create_task(self.voice_feed.worker())
         self.voice_snapshot_loop.start()
+        if not settings.TEST:
+            self.membership_feed.start()
 
     @tasks.loop(seconds=60)
     async def voice_snapshot_loop(self) -> None:
@@ -123,12 +130,53 @@ class KettleBot(discord.Client):
             "bot_guild_count", system="discord", subsystem="bot", count=len(self.guilds)
         )
         await self._resync_voice()
+        if not settings.TEST:
+            await self.membership_feed.on_ready()
 
     async def on_resumed(self) -> None:
         await self._resync_voice()
+        if not settings.TEST:
+            await self.membership_feed.on_resumed()
 
     async def on_disconnect(self) -> None:
         self.voice_feed.mark_disconnected()
+        await self.membership_feed.on_disconnect()
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        if not settings.TEST:
+            await self.membership_feed.on_guild_available(guild)
+
+    async def on_guild_available(self, guild: discord.Guild) -> None:
+        if not settings.TEST:
+            await self.membership_feed.on_guild_available(guild)
+
+    async def on_guild_unavailable(self, guild: discord.Guild) -> None:
+        await self.membership_feed.on_guild_unavailable(guild)
+
+    async def on_guild_remove(self, guild: discord.Guild) -> None:
+        await self.membership_feed.on_guild_remove(guild)
+
+    async def on_member_join(self, member: discord.Member) -> None:
+        if not settings.TEST:
+            self.membership_feed.on_member_join(member)
+
+    async def on_raw_member_remove(self, payload: discord.RawMemberRemoveEvent) -> None:
+        if not settings.TEST:
+            self.membership_feed.on_raw_member_remove(payload)
+
+    async def on_member_ban(self, guild: discord.Guild, user: discord.User) -> None:
+        if not settings.TEST:
+            self.membership_feed.on_member_ban(guild, user)
+
+    async def close(self) -> None:
+        try:
+            await self.membership_feed.close()
+        finally:
+            self.voice_snapshot_loop.cancel()
+            if self._voice_worker_task is not None:
+                self._voice_worker_task.cancel()
+                await asyncio.gather(self._voice_worker_task, return_exceptions=True)
+            await super().close()
 
     async def on_voice_state_update(
         self,

@@ -222,6 +222,7 @@ export const ConfirmDialog = React.forwardRef<
           ) : null}
           <AlertDialogFooter className="flex-col-reverse sm:flex-row gap-3">
             <CancelButton
+              type="button"
               onClick={handleCancel}
               disabled={isLoading}
               variant={
@@ -235,6 +236,7 @@ export const ConfirmDialog = React.forwardRef<
               {cancelLabel}
             </CancelButton>
             <ConfirmButton
+              type="button"
               onClick={handleConfirm}
               loading={isLoading}
               disabled={confirmDisabled}

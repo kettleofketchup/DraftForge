@@ -34,6 +34,12 @@ from org.models_contributions import (
     ContributionEntry,  # noqa: F401
     ContributionPointValue,  # noqa: F401
 )
+from org.models_discord_sync import (
+    OrgDiscordMembershipCheck,  # noqa: F401
+    OrgDiscordMembershipRun,  # noqa: F401
+    OrgDiscordMembershipRunPage,  # noqa: F401
+    OrgDiscordMembershipSync,  # noqa: F401
+)
 from org.models_features import OrgFeature  # noqa: F401
 from org.models_leadership import (
     CaptainReview,  # noqa: F401
@@ -63,11 +69,24 @@ from tournament.services.team_state_deletion import (
     TeamStateDeletionQuerySet,
 )
 
+GUILD_FIELD = "discord_server_id"
+
+
+class OrganizationQuerySet(TeamStateDeletionQuerySet):
+    def update(self, **kwargs: Any) -> int:
+        if GUILD_FIELD not in kwargs:
+            return super().update(**kwargs)
+        with transaction.atomic(using=self.db):
+            orgs = list(self.nocache().order_by("pk"))
+            for org in orgs:
+                for field, value in kwargs.items():
+                    setattr(org, field, value)
+                org.save(update_fields=list(kwargs))
+            return len(orgs)
+
 
 class Organization(TeamStateDeletionModel, models.Model):
     """Organization that owns leagues and tournaments."""
-
-    objects = TeamStateDeletionQuerySet.as_manager()
 
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True, default="", max_length=10000)
@@ -127,12 +146,38 @@ class Organization(TeamStateDeletionModel, models.Model):
             models.Index(fields=["created_at"]),
         ]
 
+    objects = OrganizationQuerySet.as_manager()
+
     def __str__(self) -> str:
         return self.name
 
-    @transaction.atomic(savepoint=False)
-    def save(self, *args: object, **kwargs: object) -> None:
-        super().save(*args, **kwargs)
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        fields = kwargs.get("update_fields")
+        writes_guild = fields is None or GUILD_FIELD in fields
+        saved = (
+            None
+            if self._state.adding or not writes_guild
+            else type(self)
+            .objects.nocache()
+            .filter(pk=self.pk)
+            .values_list(GUILD_FIELD)
+            .first()
+        )
+        if saved is None:
+            with transaction.atomic(savepoint=False):
+                super().save(*args, **kwargs)
+        elif (saved[0] or None) == (self.discord_server_id or None):
+            names = fields or [
+                f.name
+                for f in self._meta.concrete_fields
+                if not f.primary_key and f.name != GUILD_FIELD
+            ]
+            kwargs["update_fields"] = [n for n in names if n != GUILD_FIELD]
+            with transaction.atomic(savepoint=False):
+                super().save(*args, **kwargs)
+        else:
+            persist = import_string("org.discord_sync.config.persist_linked_guild")
+            persist(self, save=lambda: super(Organization, self).save(*args, **kwargs))
         # cacheops' post_save handles invalidation.
 
     @transaction.atomic
@@ -152,6 +197,12 @@ class OrgUserQuerySet(TeamStateDeletionQuerySet):
         with transaction.atomic(using=self.db):
             list(self.select_for_update().order_by("pk").values_list("pk", flat=True))
             return super().delete()
+
+    def active(self) -> Self:
+        return self.filter(is_active=True)
+
+
+OrgUserManager = models.Manager.from_queryset(OrgUserQuerySet)
 
 
 class OrgUser(TeamStateDeletionModel, models.Model):
@@ -176,7 +227,16 @@ class OrgUser(TeamStateDeletionModel, models.Model):
     has_active_dota_mmr = models.BooleanField(default=False)
     dota_mmr_last_verified = models.DateTimeField(null=True, blank=True)
 
-    objects: models.Manager["OrgUser"] = models.Manager.from_queryset(OrgUserQuerySet)()
+    is_active = models.BooleanField(default=True)
+    deactivated_at = models.DateTimeField(null=True, blank=True)
+    deactivation_reason = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        choices=[("", "None"), ("discord_departure", "Discord departure")],
+    )
+
+    objects = OrgUserManager()
     _membership_user_id: int | None
 
     @classmethod
@@ -242,6 +302,12 @@ class OrgUser(TeamStateDeletionModel, models.Model):
     class Meta:
         base_manager_name = "objects"
         unique_together = ["user", "organization"]
+        indexes = [
+            models.Index(
+                fields=["organization", "is_active", "user"],
+                name="org_orguser_active_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.user.username} @ {self.organization.name}"

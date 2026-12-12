@@ -9,9 +9,18 @@ from rest_framework.test import APIRequestFactory
 
 from app.models import CustomUser
 from events.models import Event
+from org.api_connections.promotion_stream import PromotionStreamError
+from org.api_tokens.tokens import issue_token
 from org.integration.contacts import contact_sync_status
 from org.integration.receipts import import_source_hash
-from org.models import ContributionEntry, Organization, OrgUser, PromoSend
+from org.models import (
+    ContributionEntry,
+    Organization,
+    OrgApiConnection,
+    OrgApiToken,
+    OrgUser,
+    PromoSend,
+)
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     PromotionContactOutbox,
@@ -185,6 +194,36 @@ class PromotionIntegrationFixtureTests(TestCase):
                 organization_id=FEATURES_ORG.pk
             ).exists()
         )
+
+    def test_reset_clears_stale_stream_credentials_only_for_fixture_org(self) -> None:
+        org = Organization.objects.get(pk=FEATURES_ORG.pk)
+        actor = CustomUser.objects.get(pk=OF_PROMOTER.pk)
+        stale = issue_token(org, actor, "Old adaptor", operations=["promotion:import"])
+        OrgApiConnection.objects.filter(pk=stale.token.connection_id).update(
+            legacy_multi_credential=False
+        )
+        other_org = Organization.objects.create(name="Unaffected stream")
+        other = issue_token(
+            other_org, actor, "Other adaptor", operations=["promotion:import"]
+        )
+        with self.assertRaises(PromotionStreamError):
+            issue_token(
+                org, actor, "Conflicting adaptor", operations=["promotion:import"]
+            )
+
+        with patch("discordbot.services.discord_members.requests.get"):
+            reset_org_features_data(external_contacts=True)
+        self.assertFalse(
+            OrgApiConnection.objects.filter(pk=stale.token.connection_id).exists()
+        )
+        self.assertFalse(OrgApiToken.objects.filter(pk=stale.token.pk).exists())
+        self.assertTrue(OrgApiToken.objects.filter(pk=other.token.pk).exists())
+        issued = issue_token(
+            org, actor, "Fresh adaptor", operations=["promotion:import"]
+        )
+        self.assertTrue(issued.token.connection.legacy_multi_credential)
+        reset_org_features_data()
+        self.assertFalse(OrgApiConnection.objects.filter(organization=org).exists())
 
     def test_reset_rejects_non_boolean_external_contacts_option(self) -> None:
         request = APIRequestFactory().post(

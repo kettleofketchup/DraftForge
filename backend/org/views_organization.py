@@ -2,7 +2,7 @@ from typing import Any
 
 from cacheops import cached_as
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -15,6 +15,7 @@ from rest_framework.serializers import BaseSerializer
 from app.models import CustomUser
 from discordbot.server_management.hooks import management_state, management_states
 from league.models import League
+from org.discord_sync.fence import membership_fence
 from org.features import FeatureKey, active_features
 from org.membership import member_access
 from org.mmr import game_mmrs_prefetch
@@ -105,7 +106,9 @@ class OrganizationView(viewsets.ModelViewSet):
             .annotate(
                 league_count=Count("leagues", distinct=True),
                 tournament_count=Count("leagues__tournaments", distinct=True),
-                users_count=Count("members", distinct=True),  # OrgUser memberships
+                users_count=Count(
+                    "members", filter=Q(members__is_active=True), distinct=True
+                ),
             )
             .order_by("name")
         )
@@ -126,6 +129,13 @@ class OrganizationView(viewsets.ModelViewSet):
         org = serializer.save(owner=self.request.user)
         org.admins.add(self.request.user)
         OrgUser.objects.get_or_create(user=self.request.user, organization=org)
+
+    def perform_update(self, serializer: OrganizationSerializer) -> None:
+        if "discord_server_id" in serializer.validated_data:
+            with membership_fence(serializer.instance.pk):
+                serializer.save()
+        else:
+            serializer.save()
 
     def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         response = super().update(request, *args, **kwargs)
@@ -183,7 +193,7 @@ class OrganizationView(viewsets.ModelViewSet):
         )
         def get_data() -> Any:
             org_users = with_user_profiles(
-                OrgUser.objects.filter(organization=org),
+                OrgUser.objects.active().filter(organization=org),
                 "user",
                 dota=True,
                 steam_verified_org=True,

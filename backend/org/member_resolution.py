@@ -1,13 +1,15 @@
 """Resolve a user and their cached Discord guild member for member-add endpoints."""
 
 from django.core.cache import cache
+from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.response import Response
 
 from app.models import CustomUser
+from discordbot.membership_schemas import DiscordMemberPayload
 from discordbot.services.member_names import normalise_name
 from org.models import Organization
-from user.models import PositionsModel
+from user.discord_identity import resolve_discord_member
 
 
 def find_member(members: list[dict], discord_id: str) -> dict | None:
@@ -80,10 +82,19 @@ def resolve_member_user(
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        positions = PositionsModel.objects.create()
-        user = CustomUser(positions=positions)
-        user.createFromDiscordData(discord_member)
-        user.save()
+        try:
+            payload = DiscordMemberPayload.from_discord_api(discord_member)
+        except ValidationError:
+            return Response(
+                {"error": "Cached Discord member data is invalid"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if payload.bot:
+            return Response(
+                {"error": "Discord bots cannot be added as members"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user, _created = resolve_discord_member(payload)
         return user, discord_member
     else:
         return Response(

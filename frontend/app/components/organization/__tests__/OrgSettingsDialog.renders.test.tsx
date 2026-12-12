@@ -13,9 +13,16 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import type { UserType } from '~/components/user/types';
+import { status as membershipStatus } from '~/features/discord-membership-sync/__tests__/fixtures';
 import { createI18nInstance } from '~/i18n/config';
 import { useUserStore } from '~/store/userStore';
 import type { OrganizationType } from '../schemas';
+
+vi.mock('~/features/discord-membership-sync/api', () => ({
+  getMembershipSync: vi.fn(async () => membershipStatus),
+  patchMembershipSync: vi.fn(),
+  reconcileMembershipSync: vi.fn(),
+}));
 
 const api = vi.hoisted(() => ({
   updateOrganization: vi.fn(),

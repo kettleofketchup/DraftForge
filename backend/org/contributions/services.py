@@ -235,7 +235,7 @@ def create_manual_award(
     cleaned = _check_reason(reason)
     _check_event(org, event)
     if not (
-        OrgUser.objects.filter(user=user, organization=org).exists()
+        OrgUser.objects.active().filter(user=user, organization=org).exists()
         or is_org_role_holder(user, org)
     ):
         raise ValueError("user is not a member of this organization")

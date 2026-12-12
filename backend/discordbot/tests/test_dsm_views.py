@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from django.db.models import QuerySet
 from django.test import SimpleTestCase
 from django.utils import timezone
 
@@ -502,8 +503,8 @@ class ConfigViewTests(DsmViewTestCase):
     def test_stale_config_409_on_every_write(self) -> None:
         row = self.ready()
         category = row.categories.get()
-        Organization.objects.filter(pk=self.org.pk).update(
-            discord_server_id=OTHER_GUILD
+        QuerySet.update(
+            Organization.objects.filter(pk=self.org.pk), discord_server_id=OTHER_GUILD
         )
         body = self.config(self.client.get(self.base))
         self.assertTrue(body["stale"])

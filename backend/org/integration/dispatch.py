@@ -15,7 +15,8 @@ no Celery task or schedule. Each row moves through three short steps:
 States after an answer:
 
 - ``applied`` only for a fully validated applied outcome. Terminal.
-- ``paused`` for the adaptor's disabled or dry-run answer and for 401/403.
+- ``paused`` for the adaptor's disabled or dry-run answer, for 401/403 and,
+  before any send, for a recipient whose org membership is inactive.
   No retry is scheduled; ``resume_paused=True`` (the command's
   ``--resume-paused``) is the only way back to ``pending``.
 - ``reconciliation_required`` for already_contacted, mapping or idempotency
@@ -80,7 +81,12 @@ from org.integration.adaptor_client import (
 )
 from org.integration.event_lock import with_event_mutations
 from org.integration.receipts import canonical_receipt_hash
-from org.models import Organization, OrgApiConnection, OrgApiPromotionEventBinding
+from org.models import (
+    Organization,
+    OrgApiConnection,
+    OrgApiPromotionEventBinding,
+    OrgUser,
+)
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     OutboxState,
@@ -94,6 +100,7 @@ log = get_logger(__name__)
 PAYLOAD_INTEGRITY: Final[str] = "payload_integrity"
 RETRIES_EXHAUSTED: Final[str] = "retries_exhausted"
 DISPATCH_ERROR: Final[str] = "dispatch_error"
+MEMBER_INACTIVE: Final[str] = "member_inactive"
 BASE_BACKOFF_SECONDS: Final[float] = 5.0
 # Retry-After is honored even past the backoff cap, up to this ceiling.
 MAX_RETRY_AFTER_SECONDS: Final[float] = 3600.0
@@ -311,6 +318,18 @@ def _claim(
                 )
             return None, "changed"
         _lock_org(row.organization_id)
+        if _recipient_inactive(row):
+            moved = current.update(
+                state=OutboxState.PAUSED,
+                last_reason=MEMBER_INACTIVE,
+                due_at=None,
+                lease_token=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+            if moved:
+                _log_finished(row, row.attempts, OutboxState.PAUSED, MEMBER_INACTIVE)
+            return None, OutboxState.PAUSED if moved else "changed"
         route = _route(row)
         if route.kind == "held":
             return None, "held"
@@ -360,6 +379,19 @@ def _claim(
             config_version=route.config_version,
         ),
         "leased",
+    )
+
+
+def _recipient_inactive(row: PromotionContactOutbox) -> bool:
+    return (
+        row.recipient_user_id is not None
+        and OrgUser.objects.nocache()
+        .filter(
+            organization_id=row.organization_id,
+            user_id=row.recipient_user_id,
+            is_active=False,
+        )
+        .exists()
     )
 
 

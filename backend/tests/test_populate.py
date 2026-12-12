@@ -378,7 +378,8 @@ class OrgFeaturesPopulateTest(TestCase):
         self.assertIn(roles["admin"].pk, org.admins.values_list("pk", flat=True))
         self.assertIn(roles["staff"].pk, org.staff.values_list("pk", flat=True))
         self.assertEqual(
-            list(org.promoters.values_list("pk", flat=True)), [roles["promoter"].pk]
+            set(org.promoters.values_list("pk", flat=True)),
+            {roles["promoter"].pk, roles["sync_staff"].pk},
         )
         self.assertTrue(
             OrgUser.objects.filter(
@@ -746,7 +747,8 @@ class OrgFeaturesPopulateTest(TestCase):
         )
         self.assertTrue(org_has_feature(org, FeatureKey.PROMOTION))
         self.assertEqual(
-            list(org.promoters.values_list("pk", flat=True)), [promoter.pk]
+            set(org.promoters.values_list("pk", flat=True)),
+            {promoter.pk, ORG_FEATURES_ROLE_USERS["sync_staff"].pk},
         )
         self.assertEqual(PromoTemplate.objects.filter(organization=org).count(), 2)
         self.assertFalse(Event.objects.filter(pk=event.pk).exists())

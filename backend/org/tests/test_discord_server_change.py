@@ -188,11 +188,14 @@ class ServerIdManagementSwitchTest(TestCase):
         self.assertEqual(self._row().guild_id, BOUND_GUILD)
         self.assertFalse(DiscordRoleRevocation.objects.exists())
 
-    def test_queryset_update_leaves_row_stale(self) -> None:
-        Organization.objects.filter(pk=self.org.pk).update(discord_server_id=NEW_GUILD)
+    def test_queryset_update_switches_like_save(self) -> None:
+        with mock.patch(APPLY), self.captureOnCommitCallbacks(execute=True):
+            Organization.objects.filter(pk=self.org.pk).update(
+                discord_server_id=NEW_GUILD
+            )
 
         row = self._row()
-        self.assertEqual(row.guild_id, BOUND_GUILD)
-        self.assertEqual(row.admin_role_id, "400000000000000011")
+        self.assertIsNone(row.guild_id)
+        self.assertIsNone(row.admin_role_id)
         self.assertFalse(row.is_verified_fresh(NEW_GUILD))
-        self.assertEqual(self._switch_logs(), 0)
+        self.assertEqual(self._switch_logs(), 1)

@@ -128,3 +128,10 @@ gen-discord-server-management-api *args:
     {{quote(python)}} -I {{quote(backend / "discordbot/server_management/export_schema.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/discord-server-management/api.generated.ts")}} "$@"
+
+# Regenerate Discord membership sync API schemas; --check fails when stale
+[group('py')]
+gen-discord-membership-sync-api *args:
+    {{quote(python)}} -I {{quote(backend / "org/discord_sync/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/discord-membership-sync/api.generated.ts")}} "$@"

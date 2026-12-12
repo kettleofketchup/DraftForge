@@ -1,0 +1,4 @@
+- Add resumable, fenced Discord membership reconciliation with validated roster staging, fresh departure checks, protected owner/admin memberships, and retry health reporting.
+- Add an authenticated internal membership-sync API and shared worker client with bounded batches, renewable run leases, and timestamped guild-access proofs for departure checks.
+- Feed Discord membership changes into fresh member checks and schedule bounded, resumable repairs every minute, with source invalidation on gateway disconnect or guild unavailability.
+- Let organization admins enable live membership sync in Discord settings with explicit confirmation, separate sync health and repair summaries, and a reconciliation action with its own 60-second manual cooldown independent of automatic repair scheduling.
