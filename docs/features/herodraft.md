@@ -1,6 +1,6 @@
 # Hero Draft (Captain's Mode)
 
-The Hero Draft system implements Dota 2's Captain's Mode for tournament matches, allowing team captains to ban and pick heroes in real-time via WebSocket. The same engine runs Deadlock drafts with tournament-sourced orders and a text-only hero roster; see [Game support and preset rollout](#game-support-and-preset-rollout).
+The Hero Draft system implements Dota 2's Captain's Mode for tournament matches, allowing team captains to ban and pick heroes in real-time via WebSocket. The same engine runs Deadlock drafts with tournament-sourced orders and hero portraits hotlinked from the community deadlock-api.com asset host; see [Game support and preset rollout](#game-support-and-preset-rollout).
 
 | Captain 1 Perspective | Captain 2 Perspective |
 |-----------------------|-----------------------|
@@ -738,8 +738,8 @@ All components have `data-testid` attributes for Playwright testing:
 | `herodraft-hero-unsuggest-pick` / `herodraft-hero-unsuggest-ban` | Remove pick / ban suggestion menu items |
 | `herodraft-hero-{heroId}-pick-suggesters` / `-ban-suggesters` | Suggester avatar stack on a hero (`data-count` = total suggesters) |
 | `herodraft-chat-withdrawal-{id}` | A "removed suggestion" row in the log |
-| `hero-visual` | Wrapper around every hero image or initials tile |
-| `hero-initials` | Text tile shown when a hero has no image (every Deadlock hero) |
+| `hero-visual` | Wrapper around every hero image or name tile |
+| `hero-name-tile` | Full-name tile shown when a hero has no image URL or its image fails to load |
 | `hero-draft-preset-select` | Preset picker on event, series, org-default and tournament forms |
 | `hero-draft-preset-status` | Status badge for the stored selection |
 | `hero-draft-preset-details` | Provenance, sides and pool of the shown preset |
@@ -865,8 +865,7 @@ The Deadlock response, with the catalog's hero list and long text shortened:
   "blockers": [
     {"game_type": 2, "code": "deadlock_top_event_coverage_incomplete", "kind": "coverage", "detail": "Night Shift, 1win, Death Slam, R1 and Guildlock publish no quotable draft sequence; only College Deadlock S3 and APL S1/S2 are covered."},
     {"game_type": 2, "code": "deadlock_eligibility_not_organizer_approved", "kind": "coverage", "detail": "…"},
-    {"game_type": 2, "code": "deadlock_source_unversioned", "kind": "coverage", "detail": "…"},
-    {"game_type": 2, "code": "deadlock_hero_art_unavailable", "kind": "coverage", "detail": "No hero images are shipped; the roster is text-only."}
+    {"game_type": 2, "code": "deadlock_source_unversioned", "kind": "coverage", "detail": "…"}
   ],
   "catalogs": [
     {
@@ -880,7 +879,7 @@ The Deadlock response, with the catalog's hero list and long text shortened:
       "source_digest": "08f2549529135386935ab358b572c5abc0eca578e8d64e39bd8b6ec5317d6108",
       "eligibility_policy": "Released heroes (EHeroDevState_Release) at build 6899, excluding heroes flagged m_bInDevelopment (ids 86 and 88). …",
       "data_terms": "… DraftForge ships only the identifiers and names needed to label draft choices, and no art, audio or game files. No permission from Valve is asserted.",
-      "asset_terms": "No Deadlock hero images are hosted, vendored or linked. Presentation is text-only.",
+      "asset_terms": "Hero portraits are hotlinked from the community deadlock-api.com asset host (https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/, …, retrieved 2026-12-11). The images are Valve game art. DraftForge hosts and vendors no art. The asset host publishes no terms. …",
       "catalog_verified": true,
       "eligibility_verified": true,
       "terms_verified": true,
@@ -1087,26 +1086,39 @@ per side and Deadlock six (captain plus five).
 Presentation grants no permission: captain-only mutations, teammate selection,
 spectators, clocks, team-chat privacy and membership tenure remain server-controlled.
 
-### Deadlock presentation (text-only)
+### Deadlock presentation
 
-Deadlock heroes have no images. `presentation/deadlock.ts` builds the presentation
-from the snapshot's eligible pool only: names from the catalog, one "Heroes" group,
-case- and accent-insensitive search, null icon and portrait URLs, and the snapshot's
-side labels. The shared `HeroImage` renders an `<img>` when a URL exists and
-otherwise a text tile with the hero's initials (`role="img"`, labelled with the
-name); an unknown ID renders a `?` tile labelled "Unknown Hero". The grid, pick/ban
-panel, completion view, history, suggestion menu, chat rows, confirm dialog and
-pick toasts all use it, so no Deadlock surface requests an image and nothing falls
-back to `/placeholder-hero.png`. Side colours come from the `--side-first` and
-`--side-second` tokens. There is no Deadlock-specific modal, grid or chat; picks,
-bans, suggestions, team-chat privacy, reconnect and spectating work as for Dota.
+`presentation/deadlock.ts` builds the presentation from the snapshot's eligible
+pool only: names from the catalog, one "Heroes" group, case- and accent-insensitive
+search, hero image URLs and the snapshot's side labels. Images come from the
+community [deadlock-api](https://deadlock-api.com) asset host,
+`https://assets-bucket.deadlock-api.com/assets-api-res/images/heroes/`: the icon is
+`<stem>_sm.webp` (128×128) and the portrait is `<stem>_card.webp` (280×380). The
+stem is the catalog slug, except for seven heroes whose asset files keep an older
+internal name (`atlas` → `bull`, `dynamo` → `sumo`, `forge` → `engineer`,
+`ghost` → `spectre`, `krill` → `digger`, `orion` → `archer`, `viper` → `kali`);
+`deadlock.ts` holds that map. Catalog hero records stay `{id, slug, name}`.
 
-**Asset decision.** The Steam Subscriber Agreement (§2.G) restricts copying and
-distributing Valve content without written consent, and the Valve video policy
-rejects distributing game assets separately. No other license for Deadlock art was
-found. DraftForge therefore hosts, vendors and hotlinks no Deadlock art, including
-from community APIs and wikis, and there is no 3D renderer. Adding art needs a
-documented license first.
+As for Dota, icons appear in the grid, confirm dialog, toasts, suggestion menu,
+chat, completion view and history, and portraits in the pick/ban panel. The shared
+`HeroImage` renders an `<img>` when a URL exists. With no URL, or when the image
+fails to load (`onError`), it renders a tile with the hero's full name (`role="img"`,
+labelled and titled with the name, clamped to fit), so heroes that share an initial
+stay distinguishable. An unknown ID renders a `?` tile labelled "Unknown Hero".
+Nothing falls back to `/placeholder-hero.png`. Side colours come from the
+`--side-first` and `--side-second` tokens. There is no Deadlock-specific modal, grid
+or chat; picks, bans, suggestions, team-chat privacy, reconnect and spectating work
+as for Dota.
+
+Inside the Discord Activity, image `src` attributes are rewritten through the
+`/external/deadlock` mapping (see [Discord Activities](../development/discord-activities.md#external-image-mappings)).
+
+**Asset decision.** Portraits are hotlinked from the deadlock-api asset host, not
+hosted or vendored by DraftForge. The images are Valve game art; the host publishes
+no terms and no permission from Valve or the host is asserted. The host has moved
+once already (`assets.deadlock-api.com` no longer resolves), so a host change shows
+full-name tiles until the base URL is updated. Playwright stubs the host, so tests
+never depend on it.
 
 ### Choosing a preset
 
@@ -1266,7 +1278,7 @@ flag with this meaning:
 |-----------------------|------|---------------|
 | `deadlock_catalog_unverified` | `catalog_verified` | An operator ran the importer's `--check` against the three files fetched at the pinned commit (blob IDs and SHA-256 recorded); command, date and result are in the manifest `verification` record. A test ties the manifest digests to the loaded catalog. CI does not re-derive the catalog. |
 | `deadlock_eligibility_unverified` | `eligibility_verified` | The pool comes from a stated, cited policy (`eligibility_policy`) and is visible per preset. It is not organizer approval of an ID list. |
-| `deadlock_asset_terms_unverified` | `terms_verified` | The terms covering what ships (numeric IDs and display names, no art) were read and cited with URL, section and retrieval date in `data_terms`, and no art ships. |
+| `deadlock_asset_terms_unverified` | `terms_verified` | The terms covering what ships (numeric IDs and display names, no art) were read and cited with URL, section and retrieval date in `data_terms`, and no art ships. `asset_terms` records the hotlinked portrait host. |
 
 The remaining limitations are open `coverage` notices. The picker and options
 endpoint show them; they never hide presets.
@@ -1276,7 +1288,6 @@ endpoint show them; they never hide presets.
 | `deadlock_top_event_coverage_incomplete` | Only DCS Season 3 and APL Seasons 1–2 publish a quotable order; see [top events checked](#top-events-checked) |
 | `deadlock_eligibility_not_organizer_approved` | The pool is derived from released game data; no organizer publishes an ID list |
 | `deadlock_source_unversioned` | The DCS rules page is unversioned; the order is pinned by an extract digest and an archive capture |
-| `deadlock_hero_art_unavailable` | No hero images ship; the roster is text-only |
 
 **Names and IDs terms.** The cited terms are Steam Subscriber Agreement
 §2.D, §2.F and §2.G (revision dated September 10, 2026) and the Valve video policy,
