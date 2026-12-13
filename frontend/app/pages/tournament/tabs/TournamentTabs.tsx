@@ -1,10 +1,12 @@
 import { ScrollArea, ScrollBar } from '~/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
+import { useTournamentDiscordAccess } from '~/features/discord-team-channels/access';
+import { DiscordTab } from './DiscordTab';
 import { GamesTab } from './GamesTab';
 import { PlayersTab } from './PlayersTab';
 import { TeamsTab } from './TeamsTab';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
 import { usePageNav } from '~/hooks/usePageNav';
@@ -24,45 +26,51 @@ export default function TournamentTabs() {
     [pk, navigate],
   );
 
-  const tournament = useUserStore(useShallow((state) => state.tournament)); // Zustand setter
+  const tournament = useUserStore(useShallow((state) => state.tournament));
 
   const playerCount = useMemo(() => {
-    // Assuming you have a way to get the players array, e.g., from props or context
     if (!tournament || !tournament.users) {
-      return 0; // Return 0 if tournament or users is not defined
+      return 0;
     }
     return tournament.users.length;
   }, [tournament.users]);
 
   const teamCount = useMemo(() => {
-    // Assuming you have a way to get the players array, e.g., from props or context
     if (!tournament || !tournament.teams) {
-      return 0; // Return 0 if tournament or users is not defined
+      return 0;
     }
     return tournament.teams.length;
   }, [tournament.teams]);
 
   const gameCount = useMemo(() => {
-    // Assuming you have a way to get the players array, e.g., from props or context
     if (!tournament || !tournament.games) {
-      return 0; // Return 0 if tournament or users is not defined
+      return 0;
     }
     return tournament.games.length;
   }, [tournament.games]);
+  const discord = useTournamentDiscordAccess(tournament?.pk);
+  const discordDenied =
+    activeTab === 'discord' && !discord.allowed && !discord.pending;
+  useEffect(() => {
+    if (discordDenied) navigate(`/tournament/${pk}/players`, { replace: true });
+  }, [discordDenied, pk, navigate]);
+  const shownTab = discordDenied ? 'players' : activeTab;
+
   const tabOptions = useMemo(
     () => [
       { value: 'players', label: `Players (${playerCount})` },
       { value: 'teams', label: `Teams (${teamCount})` },
       { value: 'bracket', label: `Bracket (${gameCount})` },
+      ...(discord.allowed ? [{ value: 'discord', label: 'Discord' }] : []),
     ],
-    [playerCount, teamCount, gameCount],
+    [playerCount, teamCount, gameCount, discord.allowed],
   );
 
   // Register page-level nav tabs in the global navbar (mobile only)
-  usePageNav(tabOptions, activeTab, handleTabChange);
+  usePageNav(tabOptions, shownTab, handleTabChange);
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+    <Tabs value={shownTab} onValueChange={handleTabChange} className="w-full">
       {/* Desktop: Full tabs */}
       <ScrollArea className="hidden md:block w-full whitespace-nowrap pb-2">
         <TabsList
@@ -90,6 +98,15 @@ export default function TournamentTabs() {
           >
             Bracket ({gameCount})
           </TabsTrigger>
+          {discord.allowed && (
+            <TabsTrigger
+              className="flex-1 min-w-[100px] min-h-11"
+              value="discord"
+              data-testid="discordTab"
+            >
+              Discord
+            </TabsTrigger>
+          )}
         </TabsList>
         <ScrollBar orientation="horizontal" className="h-1.5" />
       </ScrollArea>
@@ -105,6 +122,11 @@ export default function TournamentTabs() {
         {' '}
         <GamesTab />
       </TabsContent>
+      {discord.allowed && (
+        <TabsContent value="discord" data-testid="discordTabContent">
+          <DiscordTab />
+        </TabsContent>
+      )}
     </Tabs>
   );
 }

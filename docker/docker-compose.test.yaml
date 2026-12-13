@@ -59,9 +59,11 @@ services:
     container_name: nginx
     restart: always
     env_file: "./docker/.env.test"
+    # DF_PUBLISH_ADDR=127.0.0.1 keeps the stack off other host addresses; empty
+    # publishes on all of them, so other devices can open it by its .local name.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${DF_PUBLISH_ADDR:-}:80:80"
+      - "${DF_PUBLISH_ADDR:-}:443:443"
     volumes:
       - ./nginx/default.template.conf:/etc/nginx/templates/default.template.conf
       - ./nginx/data/ssl/cert.crt:/etc/letsencrypt/live/dota.kettle.sh/fullchain.pem
