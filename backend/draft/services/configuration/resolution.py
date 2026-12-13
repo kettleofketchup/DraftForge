@@ -160,8 +160,8 @@ def validate_owner_configuration(
     registry = registry or get_registry()
     if selection is None and game_type != DOTA_GAME_TYPE:
         raise ConfigurationError(
-            "hero_draft_preset_unavailable",
-            "Choose a supported hero-draft preset before enabling auto-create.",
+            "deadlock_preset_required",
+            "Choose a Deadlock hero-draft preset before enabling auto-create.",
         )
     config = resolve_configuration(
         game_type=game_type,
@@ -213,6 +213,21 @@ def owner_configuration_status(
         registry=registry,
         people_per_team=people_per_team,
     )
+
+
+def current_owner_selection(
+    *, game_type: object, selection: object | None, subject: RegistrySubject | None
+) -> object | None:
+    """Upgrade a stored selection whose preset has a reviewed successor."""
+    status = owner_configuration_status(
+        game_type=game_type, selection=selection, subject=subject
+    )
+    if status.state != "superseded" or status.resolved_preset_version is None:
+        return selection
+    return {
+        **validate_selection(selection).model_dump(mode="json"),
+        "preset_version": status.resolved_preset_version,
+    }
 
 
 def _owner_selection(tournament: "Tournament") -> object | None:

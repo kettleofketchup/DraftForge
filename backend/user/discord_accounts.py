@@ -45,11 +45,13 @@ from org.accounts import (
 )
 from org.api_connections.identity import batch_identity_changes
 from org.api_connections.lifecycle import handle_credential_owner_loss
+from org.discord_sync.access import is_departed_org_member
+from org.discord_sync.lifecycle import preserve_merged_membership
 from org.integration import points as promotion_points
 from org.integration.lifecycle import reconcile_promotion_identity
 from org.mmr import merge_org_mmrs
 from org.mmr_requests.services import repoint_mmr_requests
-from org.models import OrgUser
+from org.models import Organization, OrgUser
 from org.promotion.services import demote_colliding_earning_sends
 from org.standing import api as standing
 from telemetry.logging import get_logger
@@ -76,6 +78,9 @@ _POSITION_FIELDS = ("carry", "mid", "offlane", "soft_support", "hard_support")
 
 _REPOINTED_ELSEWHERE: frozenset[tuple[type[Model], str]] = frozenset(
     {(DraftRound, "captain"), (DraftRound, "choice")}
+)
+_DEPARTURE_REVOKED: frozenset[tuple[type[Model], str]] = frozenset(
+    {(Organization, "staff"), (Organization, "promoters")}
 )
 
 
@@ -222,6 +227,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                         keep_ou.guild_nickname = drop_ou.guild_nickname
                         keep_ou.save(update_fields=["guild_nickname"])
                         invalidate_after_commit(keep)
+                    preserve_merged_membership(drop_ou, keep_ou)
                     merge_org_mmrs(drop_ou, keep_ou)
                     pairs.append((drop_ou, keep_ou))
             standing.merge_users(drop, keep, member_pairs=pairs)
@@ -265,7 +271,11 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                 if rel.many_to_many:
                     for obj in list(manager.all()):
                         related_manager = getattr(obj, field_name)
-                        related_manager.add(keep)
+                        if not (
+                            (rel.related_model, field_name) in _DEPARTURE_REVOKED
+                            and is_departed_org_member(keep, obj.pk)
+                        ):
+                            related_manager.add(keep)
                         related_manager.remove(drop)
                         invalidate_obj(obj)
                     continue

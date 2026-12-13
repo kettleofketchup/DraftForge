@@ -8,10 +8,28 @@ from .schemas import (
     PresetRecord,
     PresetSelection,
     ProvenanceRecord,
+    SequenceStep,
 )
 from .validation import ConfigurationError, canonical_digest
 
 FIXTURE_PROFILES = frozenset({"synthetic-v1", "synthetic-v2", "synthetic-withdrawn"})
+_TEAMS = {"F": "first", "S": "second"}
+_ACTIONS = {"b": "ban", "p": "pick"}
+
+
+def _steps(compact: str) -> tuple[SequenceStep, ...]:
+    return tuple(
+        SequenceStep(team=_TEAMS[token[0]], action=_ACTIONS[token[1]])
+        for token in compact.split()
+    )
+
+
+SYNTHETIC_SEQUENCES: dict[str, tuple[SequenceStep, ...]] = {
+    "synthetic-deadlock-16": _steps("Fb Sb Fp Sp Sp Fp Fp Sp Sb Fb Sp Fp Fp Sp Sp Fp"),
+    "synthetic-deadlock-18": _steps(
+        "Fb Sb Fb Sb Fp Sp Sp Fp Sp Fp Sb Fb Sp Fp Fp Sp Fp Sp"
+    ),
+}
 
 
 def _catalog(version: str, heroes: tuple[HeroRecord, ...]) -> CatalogRecord:
@@ -102,16 +120,16 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
             previous_dota,
             next_dota,
         )
-    for candidate in production.candidates:
-        count = len(candidate.order.sequence)
-        key = f"synthetic-deadlock-{count}"
+    for key, sequence in SYNTHETIC_SEQUENCES.items():
         order = OrderRecord(
             key=f"{key}-order",
             version="1",
             game_type=2,
             team_size=6,
-            sequence=candidate.order.sequence,
-            sequence_digest=candidate.order.sequence_digest,
+            sequence=sequence,
+            sequence_digest=canonical_digest(
+                [step.model_dump(mode="json") for step in sequence]
+            ),
         )
         source = ProvenanceRecord(
             id=f"{key}-fixture-source",

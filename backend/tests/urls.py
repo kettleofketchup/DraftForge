@@ -78,7 +78,13 @@ from .test_org_api_connections import (
     reset_org_api_connections,
     seed_org_api_promotion_backlog,
 )
-from .test_org_features import login_org_features, org_features_data, reset_org_features
+from .test_org_features import (
+    login_org_features,
+    observe_discord_membership,
+    org_features_data,
+    repair_discord_membership,
+    reset_org_features,
+)
 from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_org_promotion_credit import (
     age_org_promotion_credit,
@@ -86,6 +92,7 @@ from .test_org_promotion_credit import (
     reset_org_promotion_credit,
     state_org_promotion_credit,
 )
+from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -102,6 +109,16 @@ urlpatterns = [
     path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
     path(
         "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
+    path(
+        "discord-membership-sync/repair/",
+        repair_discord_membership,
+        name="test-discord-membership-repair",
+    ),
+    path(
+        "discord-membership-sync/observe/",
+        observe_discord_membership,
+        name="test-discord-membership-observe",
     ),
     path(
         "herodraft-configuration/scenario/",
@@ -325,6 +342,11 @@ urlpatterns = [
         name="test-seed-discord-members",
     ),
     path("events/data/", events_data, name="test-events-data"),
+    path(
+        "events/signup-friend-id/setup/",
+        signup_friend_id_setup,
+        name="test-signup-friend-id-setup",
+    ),
     # Discord Activity launch staged against the TEST-stack Discord fake
     path(
         "discord-activity/setup/",
