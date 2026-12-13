@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
+from org.discord_sync.gates import check_scoped_grant, grant_fence
 from org.feature_errors import not_permitted, require_org_admin
 from org.features import FeatureKey, set_org_feature
 from org.models import Organization, OrgFeature, OrgLog, OrgUser
@@ -118,7 +119,8 @@ def org_promoters(request: Request, org_id: int) -> Response:
     serializer.is_valid(raise_exception=True)
     user = get_object_or_404(CustomUser, pk=serializer.validated_data["user_id"])
 
-    with transaction.atomic():
+    with grant_fence(org):
+        check_scoped_grant(org, user)
         if _is_promoter(org, user):
             return Response(
                 {"error": "already a promoter"},

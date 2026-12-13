@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("discordbot", "0024_discorddm_kind_profile_reminder"),
+        ("discordbot", "0025_discord_membership_source"),
     ]
 
     operations = [

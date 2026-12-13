@@ -3,7 +3,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -25,6 +25,14 @@ from events.eligibility import (
 )
 from league.models import LeagueUser
 from league.permissions import has_league_staff_access
+from org.discord_sync.fence import membership_fence
+from org.discord_sync.gates import (
+    check_scoped_grant,
+    grant_fence,
+    require_member_check,
+    sync_enabled_for,
+)
+from org.discord_sync.lifecycle import activate_membership, ensure_active_for_protected
 from org.member_resolution import member_nick, resolve_member_user
 from org.mmr import (
     OrgMmrError,
@@ -74,49 +82,54 @@ def add_org_admin(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    if not has_org_admin_access(request.user, org):
-        return Response(
-            {"error": "You do not have permission to manage this organization"},
-            status=status.HTTP_403_FORBIDDEN,
+    with membership_fence(org.pk):
+        org = Organization.objects.nocache().get(pk=org.pk)
+        if not has_org_admin_access(request.user, org):
+            return Response(
+                {"error": "You do not have permission to manage this organization"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (refused := _roster_guard(request, org)) is not None:
+            return refused
+
+        user_id = request.data.get("user_id")
+        if not user_id:
+            return Response(
+                {"error": "user_id is required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            user = CustomUser.objects.get(pk=user_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Don't add owner as admin
+        if org.owner_id == user.pk:
+            return Response(
+                {"error": "Owner cannot be added as admin"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        org.admins.add(user)
+        OrgUser.objects.get_or_create(user=user, organization=org)
+        ensure_active_for_protected(org, user)
+        invalidate_obj(org)
+
+        OrgLog.objects.create(
+            organization=org,
+            actor=request.user,
+            action="add_admin",
+            target_user=user,
         )
 
-    if (refused := _roster_guard(request, org)) is not None:
-        return refused
-
-    user_id = request.data.get("user_id")
-    if not user_id:
         return Response(
-            {"error": "user_id is required"},
-            status=status.HTTP_400_BAD_REQUEST,
+            {"status": "added", "user": TournamentUserSerializer(user).data}
         )
-
-    try:
-        user = CustomUser.objects.get(pk=user_id)
-    except CustomUser.DoesNotExist:
-        return Response(
-            {"error": "User not found"},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    # Don't add owner as admin
-    if org.owner_id == user.pk:
-        return Response(
-            {"error": "Owner cannot be added as admin"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    org.admins.add(user)
-    OrgUser.objects.get_or_create(user=user, organization=org)
-    invalidate_obj(org)
-
-    OrgLog.objects.create(
-        organization=org,
-        actor=request.user,
-        action="add_admin",
-        target_user=user,
-    )
-
-    return Response({"status": "added", "user": TournamentUserSerializer(user).data})
 
 
 @api_view(["DELETE"])
@@ -131,35 +144,37 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Only owner or superuser can remove admins
-    if not (is_org_owner(request.user, org) or request.user.is_superuser):
-        return Response(
-            {"error": "Only owner can remove admins"},
-            status=status.HTTP_403_FORBIDDEN,
+    with membership_fence(org.pk):
+        org = Organization.objects.nocache().get(pk=org.pk)
+        # Only owner or superuser can remove admins
+        if not (is_org_owner(request.user, org) or request.user.is_superuser):
+            return Response(
+                {"error": "Only owner can remove admins"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (refused := _roster_guard(request, org)) is not None:
+            return refused
+
+        try:
+            user = CustomUser.objects.get(pk=user_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        org.admins.remove(user)
+        invalidate_obj(org)
+
+        OrgLog.objects.create(
+            organization=org,
+            actor=request.user,
+            action="remove_admin",
+            target_user=user,
         )
 
-    if (refused := _roster_guard(request, org)) is not None:
-        return refused
-
-    try:
-        user = CustomUser.objects.get(pk=user_id)
-    except CustomUser.DoesNotExist:
-        return Response(
-            {"error": "User not found"},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    org.admins.remove(user)
-    invalidate_obj(org)
-
-    OrgLog.objects.create(
-        organization=org,
-        actor=request.user,
-        action="remove_admin",
-        target_user=user,
-    )
-
-    return Response({"status": "removed"})
+        return Response({"status": "removed"})
 
 
 @api_view(["POST"])
@@ -174,42 +189,47 @@ def add_org_staff(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    if not has_org_admin_access(request.user, org):
-        return Response(
-            {"error": "You do not have permission to manage this organization"},
-            status=status.HTTP_403_FORBIDDEN,
+    with grant_fence(org):
+        org = Organization.objects.nocache().get(pk=org.pk)
+        if not has_org_admin_access(request.user, org):
+            return Response(
+                {"error": "You do not have permission to manage this organization"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (refused := _roster_guard(request, org)) is not None:
+            return refused
+
+        user_id = request.data.get("user_id")
+        if not user_id:
+            return Response(
+                {"error": "user_id is required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            user = CustomUser.objects.get(pk=user_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        check_scoped_grant(org, user)
+        org.staff.add(user)
+        OrgUser.objects.get_or_create(user=user, organization=org)
+        invalidate_obj(org)
+
+        OrgLog.objects.create(
+            organization=org,
+            actor=request.user,
+            action="add_staff",
+            target_user=user,
         )
 
-    if (refused := _roster_guard(request, org)) is not None:
-        return refused
-
-    user_id = request.data.get("user_id")
-    if not user_id:
         return Response(
-            {"error": "user_id is required"},
-            status=status.HTTP_400_BAD_REQUEST,
+            {"status": "added", "user": TournamentUserSerializer(user).data}
         )
-
-    try:
-        user = CustomUser.objects.get(pk=user_id)
-    except CustomUser.DoesNotExist:
-        return Response(
-            {"error": "User not found"},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    org.staff.add(user)
-    OrgUser.objects.get_or_create(user=user, organization=org)
-    invalidate_obj(org)
-
-    OrgLog.objects.create(
-        organization=org,
-        actor=request.user,
-        action="add_staff",
-        target_user=user,
-    )
-
-    return Response({"status": "added", "user": TournamentUserSerializer(user).data})
 
 
 @api_view(["DELETE"])
@@ -224,34 +244,36 @@ def remove_org_staff(request: Request, org_id: int, user_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    if not has_org_admin_access(request.user, org):
-        return Response(
-            {"error": "You do not have permission to manage this organization"},
-            status=status.HTTP_403_FORBIDDEN,
+    with membership_fence(org.pk):
+        org = Organization.objects.nocache().get(pk=org.pk)
+        if not has_org_admin_access(request.user, org):
+            return Response(
+                {"error": "You do not have permission to manage this organization"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (refused := _roster_guard(request, org)) is not None:
+            return refused
+
+        try:
+            user = CustomUser.objects.get(pk=user_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        org.staff.remove(user)
+        invalidate_obj(org)
+
+        OrgLog.objects.create(
+            organization=org,
+            actor=request.user,
+            action="remove_staff",
+            target_user=user,
         )
 
-    if (refused := _roster_guard(request, org)) is not None:
-        return refused
-
-    try:
-        user = CustomUser.objects.get(pk=user_id)
-    except CustomUser.DoesNotExist:
-        return Response(
-            {"error": "User not found"},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    org.staff.remove(user)
-    invalidate_obj(org)
-
-    OrgLog.objects.create(
-        organization=org,
-        actor=request.user,
-        action="remove_staff",
-        target_user=user,
-    )
-
-    return Response({"status": "removed"})
+        return Response({"status": "removed"})
 
 
 @api_view(["POST"])
@@ -266,69 +288,74 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    # Only owner or superuser can transfer ownership
-    if not (is_org_owner(request.user, org) or request.user.is_superuser):
-        return Response(
-            {"error": "Only owner or site admin can transfer ownership"},
-            status=status.HTTP_403_FORBIDDEN,
+    with membership_fence(org.pk):
+        org = Organization.objects.nocache().get(pk=org.pk)
+        # Only owner or superuser can transfer ownership
+        if not (is_org_owner(request.user, org) or request.user.is_superuser):
+            return Response(
+                {"error": "Only owner or site admin can transfer ownership"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (refused := _roster_guard(request, org)) is not None:
+            return refused
+
+        new_owner_id = request.data.get("user_id")
+        if not new_owner_id:
+            return Response(
+                {"error": "user_id is required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            new_owner = CustomUser.objects.get(pk=new_owner_id)
+        except CustomUser.DoesNotExist:
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # New owner must be an admin (or current owner can transfer to anyone)
+        if (
+            not org.admins.filter(pk=new_owner.pk).exists()
+            and not request.user.is_superuser
+        ):
+            return Response(
+                {"error": "New owner must be an existing admin"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        old_owner = org.owner
+
+        org.owner = new_owner
+        org.save(update_fields=["owner"])
+
+        # Remove new owner from admins (owner is separate role)
+        org.admins.remove(new_owner)
+
+        # Add old owner as admin (if they existed)
+        if old_owner:
+            org.admins.add(old_owner)
+
+        ensure_active_for_protected(org, new_owner)
+        if old_owner:
+            ensure_active_for_protected(org, old_owner)
+        invalidate_obj(org)
+
+        OrgLog.objects.create(
+            organization=org,
+            actor=request.user,
+            action="transfer_ownership",
+            target_user=new_owner,
+            details={"previous_owner_id": old_owner.pk if old_owner else None},
         )
 
-    if (refused := _roster_guard(request, org)) is not None:
-        return refused
-
-    new_owner_id = request.data.get("user_id")
-    if not new_owner_id:
         return Response(
-            {"error": "user_id is required"},
-            status=status.HTTP_400_BAD_REQUEST,
+            {
+                "status": "transferred",
+                "new_owner": TournamentUserSerializer(new_owner).data,
+            }
         )
-
-    try:
-        new_owner = CustomUser.objects.get(pk=new_owner_id)
-    except CustomUser.DoesNotExist:
-        return Response(
-            {"error": "User not found"},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    # New owner must be an admin (or current owner can transfer to anyone)
-    if (
-        not org.admins.filter(pk=new_owner.pk).exists()
-        and not request.user.is_superuser
-    ):
-        return Response(
-            {"error": "New owner must be an existing admin"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    old_owner = org.owner
-
-    org.owner = new_owner
-    org.save(update_fields=["owner"])
-
-    # Remove new owner from admins (owner is separate role)
-    org.admins.remove(new_owner)
-
-    # Add old owner as admin (if they existed)
-    if old_owner:
-        org.admins.add(old_owner)
-
-    invalidate_obj(org)
-
-    OrgLog.objects.create(
-        organization=org,
-        actor=request.user,
-        action="transfer_ownership",
-        target_user=new_owner,
-        details={"previous_owner_id": old_owner.pk if old_owner else None},
-    )
-
-    return Response(
-        {
-            "status": "transferred",
-            "new_owner": TournamentUserSerializer(new_owner).data,
-        }
-    )
 
 
 @api_view(["POST"])
@@ -348,25 +375,41 @@ def add_org_member(request: Request, org_id: int) -> Response:
         return result
     user, member = result
 
-    try:
-        with transaction.atomic():
+    with grant_fence(org):
+        member_row = (
+            OrgUser.objects.nocache()
+            .select_for_update()
+            .filter(user=user, organization=org)
+            .first()
+        )
+        if member_row is not None and member_row.is_active:
+            return Response(
+                {"error": "User is already a member of this organization"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reactivated = member_row is not None
+        if member_row is None:
             OrgUser.objects.create(
                 user=user, organization=org, guild_nickname=member_nick(member)
             )
-            invalidate_after_commit(user)
-    except IntegrityError:
-        return Response(
-            {"error": "User is already a member of this organization"},
-            status=status.HTTP_400_BAD_REQUEST,
+        else:
+            current_user = CustomUser.objects.nocache().get(pk=user.pk)
+            if current_user.discordId and sync_enabled_for(org.pk):
+                require_member_check(org, current_user)
+            activate_membership(
+                org, user, origin="manual", nickname=member_nick(member)
+            )
+        invalidate_after_commit(user)
+        OrgLog.objects.create(
+            organization=org,
+            actor=request.user,
+            action="add_member",
+            target_user=user,
         )
-
-    OrgLog.objects.create(
-        organization=org,
-        actor=request.user,
-        action="add_member",
-        target_user=user,
-    )
-    return Response({"status": "added", "user": TournamentUserSerializer(user).data})
+    payload = {"status": "added", "user": TournamentUserSerializer(user).data}
+    if reactivated:
+        payload["reactivated"] = True
+    return Response(payload)
 
 
 LEAGUE_STAFF_FIELDS = frozenset({"game_mmrs", "mmr", "mmr_game_type"})
@@ -413,7 +456,7 @@ def update_org_user(request: Request, org_id: int, org_user_id: int) -> Response
             )
 
     org_user = get_object_or_404(
-        with_user_profiles(OrgUser.objects.all(), "user", dota=True),
+        with_user_profiles(OrgUser.objects.active(), "user", dota=True),
         pk=org_user_id,
         organization=org,
     )
