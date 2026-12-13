@@ -4,7 +4,10 @@ import {
   HistoryAvailabilitySchema,
 } from '~/features/draft-history/schemas';
 import { TickEnvelopeSchema } from '~/lib/draftClock';
-import { ConfigurationStatusSchema as HeroDraftConfigStatusSchema } from '../herodraft/configuration/schemas.generated';
+import {
+  ConfigurationStatusSchema as HeroDraftConfigStatusSchema,
+  PresetSelectionSchema,
+} from '../herodraft/configuration/schemas.generated';
 import { TeamSchema } from '../team/schemas';
 import { UserSchema } from '../user/schemas';
 
@@ -24,6 +27,11 @@ export {
 
 // Stored owner selection; the server alone resolves it into draft rules.
 export const HeroDraftSelectionSchema = z.unknown();
+
+export const HeroDraftSelectionWriteSchema = PresetSelectionSchema.nullable();
+export type HeroDraftSelectionWrite = z.infer<
+  typeof HeroDraftSelectionWriteSchema
+>;
 
 export const DraftOptionsSchema = z.object({
   timer_enabled: z.boolean(),
@@ -175,6 +183,8 @@ export const DraftSettingsFormSchema = z.object({
   hero_reserve_time_s: wholeSeconds(M.hero_reserve_time_s).default(
     D.hero_reserve_time_ms / 1000,
   ),
+  // Raw stored selection; validated with HeroDraftSelectionWriteSchema only when sent.
+  hero_draft_config: z.unknown().default(null),
 });
 export type DraftSettingsFormInput = z.input<typeof DraftSettingsFormSchema>;
 export type DraftSettingsFormValues = z.output<typeof DraftSettingsFormSchema>;
@@ -191,6 +201,7 @@ export type DraftSettingsPatch = {
   hero_timer_enabled: boolean;
   hero_grace_time_ms: number;
   hero_reserve_time_ms: number;
+  hero_draft_config?: HeroDraftSelectionWrite;
 };
 
 /** Flat fields as written by the event / repeater API. */
@@ -202,10 +213,42 @@ export type EventDraftSettingsFields = {
   hero_timer_enabled: boolean;
   hero_grace_time_ms: number;
   hero_reserve_time_ms: number;
+  hero_draft_config?: HeroDraftSelectionWrite;
 };
+
+export interface HeroDraftPayloadOptions {
+  includeHeroDraftConfig?: boolean;
+}
+
+function heroDraftConfigEntry(
+  v: Pick<DraftSettingsFormValues, 'hero_draft_config'>,
+  opts: HeroDraftPayloadOptions | undefined,
+): { hero_draft_config?: HeroDraftSelectionWrite } {
+  if (!opts?.includeHeroDraftConfig) return {};
+  return {
+    hero_draft_config: HeroDraftSelectionWriteSchema.parse(
+      v.hero_draft_config ?? null,
+    ),
+  };
+}
+
+interface HeroDraftFieldState {
+  getFieldState: (name: 'hero_draft_config') => { isDirty: boolean };
+}
+
+/** Create sends only a user pick (else the server inherits the org default); edit sends a dirty field. */
+export function shouldSendHeroDraftConfig(
+  mode: 'create' | 'edit',
+  form: HeroDraftFieldState,
+  userPicked: boolean,
+): boolean {
+  if (mode === 'create') return userPicked;
+  return form.getFieldState('hero_draft_config').isDirty;
+}
 
 export function draftSettingsFormToPatch(
   v: DraftSettingsFormValues,
+  opts?: HeroDraftPayloadOptions,
 ): DraftSettingsPatch {
   return {
     ...draftOptionsFormToPatch({
@@ -216,11 +259,13 @@ export function draftSettingsFormToPatch(
     hero_timer_enabled: v.hero_timer_enabled,
     hero_grace_time_ms: v.hero_grace_time_s * 1000,
     hero_reserve_time_ms: v.hero_reserve_time_s * 1000,
+    ...heroDraftConfigEntry(v, opts),
   };
 }
 
 export function draftSettingsFormToEventFields(
   v: DraftSettingsFormValues,
+  opts?: HeroDraftPayloadOptions,
 ): EventDraftSettingsFields {
   const p = draftSettingsFormToPatch(v);
   return {
@@ -231,6 +276,7 @@ export function draftSettingsFormToEventFields(
     hero_timer_enabled: p.hero_timer_enabled,
     hero_grace_time_ms: p.hero_grace_time_ms,
     hero_reserve_time_ms: p.hero_reserve_time_ms,
+    ...heroDraftConfigEntry(v, opts),
   };
 }
 
@@ -246,6 +292,7 @@ export function draftSettingsToFormInput(
     hero_timer_enabled: d.hero_timer_enabled,
     hero_grace_time_s: d.hero_grace_time_ms / 1000,
     hero_reserve_time_s: d.hero_reserve_time_ms / 1000,
+    hero_draft_config: o?.hero_draft_config ?? null,
   };
 }
 
@@ -264,6 +311,7 @@ export function eventFieldsToDraftSettingsFormInput(
     hero_timer_enabled: f.hero_timer_enabled as boolean | undefined,
     hero_grace_time_ms: f.hero_grace_time_ms as number | undefined,
     hero_reserve_time_ms: f.hero_reserve_time_ms as number | undefined,
+    hero_draft_config: f.hero_draft_config,
   });
 }
 

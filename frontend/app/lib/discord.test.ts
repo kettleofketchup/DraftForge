@@ -88,9 +88,12 @@ describe('Discord handshake', () => {
         patchSrcAttributes: true,
       },
     );
-    expect(
-      ACTIVITY_RESOURCE_MAPPINGS.map((mapping) => mapping.target),
-    ).toContain('cdn.cloudflare.steamstatic.com');
+    expect(ACTIVITY_RESOURCE_MAPPINGS.map((mapping) => mapping.target)).toEqual(
+      expect.arrayContaining([
+        'cdn.cloudflare.steamstatic.com',
+        'assets-bucket.deadlock-api.com',
+      ]),
+    );
   });
   it('does not construct the SDK or fetch config on ordinary browser visits', async () => {
     window.history.replaceState(null, '', '/activity');
