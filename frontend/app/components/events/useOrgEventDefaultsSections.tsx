@@ -20,11 +20,13 @@ import {
   submitForm,
   type SettingsFormUnit,
 } from '~/components/patterns/settingsSaveBar';
+import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 import {
   DraftSettingsFormSchema,
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
 } from '~/components/teamdraft/schemas';
 import {
   Form,
@@ -54,6 +56,10 @@ import {
   TimezoneField,
   type EventFormTabValue,
 } from './form';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
 import { EVENT_SECTION_FIELDS } from './form/settingsFields';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
@@ -224,25 +230,39 @@ export function useOrgEventDefaultsSections(
       hero_timer_enabled,
       hero_grace_time_s,
       hero_reserve_time_s,
+      hero_draft_config,
       ...rest
     } = data;
     const payload = {
       ...rest,
-      ...draftSettingsFormToEventFields({
-        draft_timer_enabled,
-        draft_grace_time_s,
-        draft_reserve_time_s,
-        draft_timeout_action,
-        hero_timer_enabled,
-        hero_grace_time_s,
-        hero_reserve_time_s,
-      }),
+      ...draftSettingsFormToEventFields(
+        {
+          draft_timer_enabled,
+          draft_grace_time_s,
+          draft_reserve_time_s,
+          draft_timeout_action,
+          hero_timer_enabled,
+          hero_grace_time_s,
+          hero_reserve_time_s,
+          hero_draft_config,
+        },
+        {
+          includeHeroDraftConfig: shouldSendHeroDraftConfig(
+            'edit',
+            form,
+            false,
+          ),
+        },
+      ),
     };
     try {
       await mutation.mutateAsync({ id: defaults.id, data: payload });
       form.reset(data);
       return true;
-    } catch {
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        sectionsRef.current?.selectSection(sectionFor('hero_draft_config'));
+      }
       toast.error('Failed to update defaults');
       return false;
     }
@@ -269,9 +289,11 @@ export function useOrgEventDefaultsSections(
 
   // Memoized: dirty and error changes re-render the dialog, not these fields.
   const ready = !!defaults && hydrated;
+  const status = defaults?.hero_draft_config_status;
   const content = useMemo(
-    () => defaultsContent({ form, organizationId, ready, isError, error }),
-    [form, organizationId, ready, isError, error],
+    () =>
+      defaultsContent({ form, organizationId, ready, isError, error, status }),
+    [form, organizationId, ready, isError, error, status],
   );
 
   const errorKeys = Object.keys(form.formState.errors).filter(
@@ -299,12 +321,14 @@ function defaultsContent({
   ready,
   isError,
   error,
+  status,
 }: {
   form: UseFormReturn<OrgDefaultsFormInput, unknown, OrgDefaultsInput>;
   organizationId: number;
   ready: boolean;
   isError: boolean;
   error: unknown;
+  status: HeroDraftConfigStatus | undefined;
 }): Record<DefaultsTab, ReactNode> {
   const wrap = (children: ReactNode) => {
     if (isError) {
@@ -398,6 +422,7 @@ function defaultsContent({
         }}
         draftTypeTestId={ids.draftType}
         resetLobbyLeague={false}
+        heroDraft={{ status }}
       />,
     ),
     lobby: wrap(

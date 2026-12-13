@@ -119,6 +119,14 @@ test.describe('@cicd configuration ordinary APIs (synthetic only, not tournament
     const publicOptions = await actor.request.get(
       `${API_URL}/herodraft/options/?game_type=2`,
     );
-    expect((await publicOptions.json()).presets).toEqual([]);
+    const options = await publicOptions.json();
+    const keys = options.presets.map((preset: { key: string }) => preset.key);
+    expect(keys).toEqual(['deadlock-16', 'deadlock-18']);
+    expect(keys.some((key: string) => key.includes('synthetic'))).toBe(false);
+    expect(
+      options.blockers.every(
+        (blocker: { kind: string }) => blocker.kind === 'coverage',
+      ),
+    ).toBe(true);
   });
 });

@@ -4,11 +4,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q
 from rest_framework import permissions, serializers
 from rest_framework.request import Request
 
 from app.models import CustomUser
 from league.models import League, LeagueUser
+from org.discord_sync.access import is_departed_org_member, not_departed_q
 from org.permissions import (
     _payload_lists_user,
     can_view_org_members,
@@ -28,14 +30,13 @@ def has_league_admin_access(user: CustomUser | AnonymousUser, league: League) ->
     if user.is_staff or user.is_superuser:
         return True
 
-    if league.admins.filter(pk=user.pk).exists():
-        return True
-
-    # Check if user is admin (or owner) of the linked organization
     if league.organization and has_org_admin_access(user, league.organization):
         return True
 
-    return False
+    if is_departed_org_member(user, league.organization_id):
+        return False
+
+    return league.admins.filter(pk=user.pk).exists()
 
 
 def has_league_staff_access(user: CustomUser | AnonymousUser, league: League) -> bool:
@@ -45,6 +46,9 @@ def has_league_staff_access(user: CustomUser | AnonymousUser, league: League) ->
 
     if has_league_admin_access(user, league):
         return True
+
+    if is_departed_org_member(user, league.organization_id):
+        return False
 
     if league.staff.filter(pk=user.pk).exists():
         return True
@@ -56,11 +60,16 @@ def has_league_staff_access(user: CustomUser | AnonymousUser, league: League) ->
 
 
 def _is_league_member(user: CustomUser, league_pk: int) -> bool:
-    return (
-        LeagueUser.objects.nocache()
-        .filter(league_id=league_pk, user_id=user.pk)
-        .exists()
+    memberships = LeagueUser.objects.nocache().filter(
+        league_id=league_pk, user_id=user.pk
     )
+    if not (user.is_staff or user.is_superuser):
+        memberships = memberships.filter(
+            Q(league__organization__owner_id=user.pk)
+            | Q(league__organization__admins__pk=user.pk)
+            | not_departed_q(user.pk, "league__organization_id")
+        )
+    return memberships.exists()
 
 
 def can_view_league_members(user: CustomUser | AnonymousUser, league: League) -> bool:
@@ -82,9 +91,12 @@ def can_view_league_members_from_payload(
     """can_view_league_members for a serialized LeagueSerializer payload."""
     if not user.is_authenticated:
         return False
-    if user.is_staff or user.is_superuser or _payload_lists_user(user, data):
+    if user.is_staff or user.is_superuser:
         return True
     organization = data.get("organization")
+    org_pk = organization.get("pk") if isinstance(organization, Mapping) else None
+    if _payload_lists_user(user, data) and not is_departed_org_member(user, org_pk):
+        return True
     if isinstance(organization, Mapping) and can_view_org_members(
         user, organization["pk"]
     ):

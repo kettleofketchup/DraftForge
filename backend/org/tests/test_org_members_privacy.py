@@ -142,7 +142,7 @@ class OrgMembersPrivacyTest(TestCase):
         with self.assertNumQueries(1):
             self.assertFalse(can_view_org_members(self.outsider, self.org))
 
-    def test_payload_check_skips_query_for_listed_staff(self) -> None:
+    def test_payload_check_skips_query_for_listed_admins(self) -> None:
         payload = {
             "pk": self.org.pk,
             "owner": {"pk": self.owner.pk},
@@ -150,5 +150,7 @@ class OrgMembersPrivacyTest(TestCase):
             "staff": [{"pk": self.staff.pk}],
         }
         with self.assertNumQueries(0):
-            for user in (self.owner, self.admin, self.staff, self.site_admin):
+            for user in (self.owner, self.admin, self.site_admin):
                 self.assertTrue(can_view_org_members_from_payload(user, payload))
+        with self.assertNumQueries(1):
+            self.assertTrue(can_view_org_members_from_payload(self.staff, payload))
