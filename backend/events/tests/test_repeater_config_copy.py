@@ -5,6 +5,7 @@ from datetime import timezone as dt_tz
 from typing import Any
 
 from django.test import override_settings
+from rest_framework.test import APIClient
 
 from draft.catalogs.validation import ConfigurationError
 from draft.services.configuration.registry import (
@@ -256,7 +257,7 @@ class RepeaterConfigCascadeTest(EventTestCase):
         repeater, event = self._make(hero_draft_config=None)
         with self.assertRaises(ConfigurationError) as raised:
             sync_future_events(repeater)
-        self.assertEqual(raised.exception.code, "hero_draft_preset_unavailable")
+        self.assertEqual(raised.exception.code, "deadlock_preset_required")
         event.refresh_from_db()
         self.assertEqual(event.name, "Old Name")
         self.assertEqual(event.game_type, 1)
@@ -270,3 +271,44 @@ class RepeaterConfigCascadeTest(EventTestCase):
         event.refresh_from_db()
         self.assertEqual(event.name, "Series Name")
         self.assertIsNone(event.hero_draft_config)
+
+    def _patch_repeater(self, repeater: EventRepeater, auto_create: bool) -> Any:
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        return client.patch(
+            f"/api/events/repeaters/{repeater.pk}/",
+            {"hero_draft_config": None, "auto_create_hero_drafts": auto_create},
+            format="json",
+        )
+
+    def test_null_deadlock_selection_saves_with_auto_create_off(self) -> None:
+        repeater, _ = self._make(auto_create_hero_drafts=False, game_mode="normal")
+        response = self._patch_repeater(repeater, auto_create=False)
+        self.assertEqual(response.status_code, 200, response.data)
+        repeater.refresh_from_db()
+        self.assertIsNone(repeater.hero_draft_config)
+        self.assertEqual(
+            response.data["hero_draft_config_status"]["code"],
+            "deadlock_preset_required",
+        )
+
+    def test_null_deadlock_selection_with_auto_create_on_requires_preset(
+        self,
+    ) -> None:
+        repeater, _ = self._make(auto_create_hero_drafts=False, game_mode="normal")
+        response = self._patch_repeater(repeater, auto_create=True)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(
+            response.data["hero_draft_config"][0].code, "deadlock_preset_required"
+        )
+        self.assertEqual(
+            response.json(),
+            {
+                "hero_draft_config": [
+                    "Choose a Deadlock hero-draft preset before enabling auto-create."
+                ]
+            },
+        )
+        repeater.refresh_from_db()
+        self.assertEqual(repeater.hero_draft_config, SERIES_CONFIG["hero_draft_config"])
+        self.assertFalse(repeater.auto_create_hero_drafts)
