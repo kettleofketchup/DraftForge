@@ -60,6 +60,18 @@ class LeadershipReviewContext(_Context):
     trait_ids: list[int]
 
 
+class ProfileReminderContext(_Context):
+    gaps: list[
+        Literal[
+            "steam_id_missing",
+            "profile_incomplete",
+            "dota_rank_undeclared",
+            "rank_screenshot_missing",
+            "battlecup_screenshot_missing",
+        ]
+    ] = Field(min_length=1)
+
+
 class SurveyDMContext(_Context):
     survey_id: UUID
     purpose: MessagePurpose
@@ -82,6 +94,7 @@ CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
     DMKind.SIGNUP_CONFIRMATION: SignupConfirmationContext,
     DMKind.LEADERSHIP_REVIEW: LeadershipReviewContext,
     DMKind.TEST_NOTIFICATION: EmptyContext,
+    DMKind.PROFILE_REMINDER: ProfileReminderContext,
 }
 
 
