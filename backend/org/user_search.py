@@ -19,7 +19,7 @@ def user_name_q(term: str, *, org_id: int | None = None, prefix: str = "") -> Q:
     )
     if org_id is not None:
         q |= Exists(
-            OrgUser.objects.filter(
+            OrgUser.objects.active().filter(
                 user=OuterRef(f"{prefix}pk"),
                 organization_id=org_id,
                 guild_nickname__icontains=term,

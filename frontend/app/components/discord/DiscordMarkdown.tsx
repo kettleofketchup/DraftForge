@@ -42,7 +42,7 @@ function renderNodes(nodes: MdNode[], ctx: Ctx): ReactNode[] {
 }
 
 function renderNode(node: MdNode, key: number, ctx: Ctx): ReactNode {
-  const { resolve, options, t } = ctx;
+  const { resolve, options } = ctx;
   switch (node.type) {
     case 'text':
       return node.value;
@@ -60,7 +60,7 @@ function renderNode(node: MdNode, key: number, ctx: Ctx): ReactNode {
       return (
         <span
           key={key}
-          title={t('markdown.spoiler')}
+          title={ctx.t('markdown.spoiler')}
           className="rounded-sm bg-base-700 px-0.5"
         >
           {renderNodes(node.children, ctx)}
@@ -162,7 +162,7 @@ function renderNode(node: MdNode, key: number, ctx: Ctx): ReactNode {
         <span key={key} title={node.id} className={PILL}>
           {name !== undefined
             ? `@${name}`
-            : t('mention.unknown_user', { id: node.id })}
+            : ctx.t('mention.unknown_user', { id: node.id })}
         </span>
       );
     }
@@ -178,7 +178,7 @@ function renderNode(node: MdNode, key: number, ctx: Ctx): ReactNode {
         >
           {role
             ? `@${role.name}`
-            : t('mention.unknown_role', { id: shortId(node.id) })}
+            : ctx.t('mention.unknown_role', { id: shortId(node.id) })}
         </span>
       );
     }
@@ -188,7 +188,7 @@ function renderNode(node: MdNode, key: number, ctx: Ctx): ReactNode {
         <span key={key} title={node.id} className={PILL}>
           {name !== undefined
             ? `#${name}`
-            : t('mention.unknown_channel', { id: shortId(node.id) })}
+            : ctx.t('mention.unknown_channel', { id: shortId(node.id) })}
         </span>
       );
     }

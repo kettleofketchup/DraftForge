@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { DraftTopBar } from '../DraftTopBar';
 import { HeroDraftPresentationProvider } from '../presentation';
-import { SYNTHETIC_PRESENTATION } from '../presentation/__tests__/fixtures';
+import {
+  DEADLOCK_PRESENTATION,
+  SYNTHETIC_PRESENTATION,
+} from '../presentation/__tests__/fixtures';
 import { HeroDraftSchema } from '../schemas';
 import type { HeroDraft } from '../types';
 import { renderSupported as render } from './supportedDraft';
@@ -90,6 +93,25 @@ describe('DraftTopBar roster presentation', () => {
       'player21',
       'player20',
     ]);
+  });
+
+  it('shows six players per team for a Deadlock presentation without hero images', () => {
+    const { container } = render(
+      <HeroDraftPresentationProvider value={DEADLOCK_PRESENTATION}>
+        <DraftTopBar draft={draft} tick={null} />
+      </HeroDraftPresentationProvider>,
+      { wrapper: SharedPopoverProvider },
+    );
+    for (const side of ['a', 'b'] as const) {
+      expect(
+        within(screen.getByTestId(`herodraft-team-${side}`)).getAllByTestId(
+          /-name$/,
+        ),
+      ).toHaveLength(6);
+    }
+    expect(
+      container.querySelectorAll('[data-testid="hero-visual"] img'),
+    ).toHaveLength(0);
   });
 
   it.each([1, 0])(

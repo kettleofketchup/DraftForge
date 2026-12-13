@@ -7,18 +7,109 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
 } from '@testing-library/react';
-import type { ReactNode, RefObject } from 'react';
+import { useMemo, type ReactNode, type RefObject } from 'react';
 import { toast } from 'sonner';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { updateOrganization } from '~/components/api/api';
 import type { OrganizationType } from '~/components/organization/schemas';
 import type { SettingsDialogHandle } from '~/components/patterns/SettingsDialog';
 import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
+import { status } from '~/features/discord-membership-sync/__tests__/fixtures';
+import { getMembershipSync } from '~/features/discord-membership-sync/api';
 import { promotionKeys } from '~/features/org-features/queryKeys';
+import { useUserStore } from '~/store/userStore';
 import { useOrgProfileSections } from '../useOrgProfileSections';
 
-vi.mock('~/components/api/api', () => ({ updateOrganization: vi.fn() }));
+vi.mock('~/features/discord-membership-sync/api', () => ({
+  getMembershipSync: vi.fn(),
+  patchMembershipSync: vi.fn(),
+  reconcileMembershipSync: vi.fn(),
+}));
+vi.mock('~/features/discord-connect/api', () => ({
+  getDiscordBotStatus: vi.fn().mockResolvedValue({
+    has_bot: false,
+    reason: 'no_server_configured',
+    guild_name: null,
+  }),
+  getDiscordInstallLink: vi.fn(),
+}));
+
+function DiscordHarness() {
+  const viewerPk = useUserStore((s) => s.currentUser?.pk ?? null);
+  const org = useMemo(
+    () => ({
+      ...ORG,
+      owner_id: 11,
+      discord_server_id: status.guild_id,
+      admin_ids: [14],
+      staff_ids: [13],
+      members_viewer_pk: viewerPk,
+    }),
+    [viewerPk],
+  );
+  const { sections } = useOrgProfileSections(org, sectionsRef);
+  return <>{sections.find((s) => s.value === 'discord')?.content}</>;
+}
+
+it.each([
+  { viewer: { pk: 11 }, visible: true, role: 'owner' },
+  { viewer: { pk: 14 }, visible: true, role: 'org admin' },
+  { viewer: { pk: 12, is_staff: true }, visible: true, role: 'site admin' },
+  {
+    viewer: { pk: 12, org_admin_ids: [7] },
+    visible: false,
+    role: 'untrusted user snapshot',
+  },
+  { viewer: { pk: 13 }, visible: false, role: 'staff' },
+])(
+  'membership panel visible=$visible for $role',
+  async ({ viewer, visible }) => {
+    useUserStore.setState({ currentUser: viewer as never });
+    vi.mocked(getMembershipSync).mockReset().mockResolvedValue(status);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DiscordHarness />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByTestId('membership-sync-panel') !== null).toBe(
+      visible,
+    );
+    expect(screen.getByTestId('org-discord-connection')).toBeInTheDocument();
+    if (!visible) expect(getMembershipSync).not.toHaveBeenCalled();
+  },
+);
+
+it('only unsaved guild changes block the independent sync control', async () => {
+  useUserStore.setState({ currentUser: { pk: 11 } as never });
+  vi.mocked(getMembershipSync).mockResolvedValue(status);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DiscordHarness />
+    </QueryClientProvider>,
+  );
+  const toggle = screen.getByTestId('membership-sync-toggle');
+  await waitFor(() => expect(toggle).not.toBeDisabled());
+  fireEvent.change(screen.getByTestId('org-discord-input'), {
+    target: { value: 'https://discord.gg/new-invite' },
+  });
+  expect(toggle).not.toBeDisabled();
+  fireEvent.change(screen.getByTestId('org-discord-server-id-input'), {
+    target: { value: '987654321098765432' },
+  });
+  expect(toggle).toBeDisabled();
+  expect(screen.getByText('Save the linked server first.')).toBeInTheDocument();
+  fireEvent.change(screen.getByTestId('org-discord-server-id-input'), {
+    target: { value: status.guild_id },
+  });
+  expect(toggle).not.toBeDisabled();
+});
+
+vi.mock('~/components/api/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/api')>()),
+  updateOrganization: vi.fn(),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 beforeAll(() => {

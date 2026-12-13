@@ -51,7 +51,11 @@ from user.querysets import with_user_profiles
 def _is_member(viewer: CustomUser | AnonymousUser | None, org_id: int) -> bool:
     if viewer is None or not viewer.is_authenticated:
         return False
-    return OrgUser.objects.filter(organization_id=org_id, user_id=viewer.pk).exists()
+    return (
+        OrgUser.objects.active()
+        .filter(organization_id=org_id, user_id=viewer.pk)
+        .exists()
+    )
 
 
 LEADERBOARD_LIMIT = 100
