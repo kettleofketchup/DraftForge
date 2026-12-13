@@ -225,6 +225,10 @@ body {
   --color-radiant-surface: var(--radiant-surface);
   --color-dire: var(--dire);
   --color-dire-surface: var(--dire-surface);
+  --color-side-first: var(--side-first);
+  --color-side-first-surface: var(--side-first-surface);
+  --color-side-second: var(--side-second);
+  --color-side-second-surface: var(--side-second-surface);
   --color-pick: var(--pick);
   --color-pick-surface: var(--pick-surface);
   --color-ban: var(--ban);
@@ -516,6 +520,11 @@ body {
   --radiant-surface: oklch(0.266 0.065 152.9);
   --dire: oklch(0.704 0.191 22.2);
   --dire-surface: oklch(0.258 0.092 26);
+  /* Game-neutral sides (no Radiant/Dire meaning) */
+  --side-first: oklch(0.746 0.16 233);
+  --side-first-surface: oklch(0.27 0.07 238);
+  --side-second: oklch(0.78 0.14 300);
+  --side-second-surface: oklch(0.27 0.08 300);
 
   /* Draft actions */
   --pick: oklch(0.792 0.209 151.7);

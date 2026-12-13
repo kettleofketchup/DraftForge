@@ -13,6 +13,7 @@ from typing import Any
 
 from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
+from django.utils.module_loading import import_string
 
 from org.discord_names import reset_org_guild_nicknames
 from org.models import Organization
@@ -59,6 +60,7 @@ def reset_guild_nicknames_on_server_change(
     current = instance.discord_server_id or None
     if (prior or None) == current:
         return
+    import_string("org.discord_sync.config.on_guild_changed")(instance.pk, current)
     reset_org_guild_nicknames(instance, enqueue=current is not None)
 
 
