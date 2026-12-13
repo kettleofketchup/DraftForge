@@ -54,7 +54,7 @@ def conduct_board(
 ) -> ConductBoard:
     scores = member_scores(org.pk, None, now=now, settings=settings)
     members = with_user_profiles(
-        OrgUser.objects.filter(pk__in=scores), "user"
+        OrgUser.objects.active().filter(pk__in=scores), "user"
     ).in_bulk()
     ranked = _ranked(
         [

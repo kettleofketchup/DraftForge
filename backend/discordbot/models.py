@@ -734,3 +734,21 @@ class LiveDiscordMessage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.renderer} {self.subject_id} ({self.message_id})"
+
+
+class DiscordMembershipSource(models.Model):
+    """Current bot producer and availability lease for one guild's member hints."""
+
+    guild_id = models.CharField(max_length=20, unique=True)
+    epoch = models.UUIDField(null=True, blank=True)
+    owner_token_hash = models.CharField(max_length=64, blank=True, default="")
+    owner_lease_expires_at = models.DateTimeField(null=True, blank=True)
+    available = models.BooleanField(default=False)
+    available_until = models.DateTimeField(null=True, blank=True)
+    retired_at = models.DateTimeField(null=True, blank=True)
+    observation_revision = models.PositiveBigIntegerField(default=0)
+    producer_label = models.CharField(max_length=64, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Membership source {self.guild_id} (rev {self.observation_revision})"

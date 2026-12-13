@@ -1,6 +1,7 @@
 from typing import Any
 
 from django.core.cache import cache
+from django.db.models import QuerySet
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.response import Response
@@ -205,8 +206,8 @@ class ManagementChecksTests(APITestCase):
         self.assertEqual(response.json()["code"], "unverified_guild")
 
     def test_stale_config_409(self) -> None:
-        Organization.objects.filter(pk=self.org.pk).update(
-            discord_server_id=OTHER_GUILD
+        QuerySet.update(
+            Organization.objects.filter(pk=self.org.pk), discord_server_id=OTHER_GUILD
         )
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 409)

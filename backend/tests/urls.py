@@ -78,7 +78,13 @@ from .test_org_api_connections import (
     reset_org_api_connections,
     seed_org_api_promotion_backlog,
 )
-from .test_org_features import login_org_features, org_features_data, reset_org_features
+from .test_org_features import (
+    login_org_features,
+    observe_discord_membership,
+    org_features_data,
+    repair_discord_membership,
+    reset_org_features,
+)
 from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_org_promotion_credit import (
     age_org_promotion_credit,
@@ -103,6 +109,16 @@ urlpatterns = [
     path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
     path(
         "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
+    path(
+        "discord-membership-sync/repair/",
+        repair_discord_membership,
+        name="test-discord-membership-repair",
+    ),
+    path(
+        "discord-membership-sync/observe/",
+        observe_discord_membership,
+        name="test-discord-membership-observe",
     ),
     path(
         "herodraft-configuration/scenario/",

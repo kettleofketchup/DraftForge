@@ -35,6 +35,7 @@ def staff_set_friend_id(
     with transaction.atomic():
         org_user = (
             OrgUser.objects.nocache()
+            .active()
             .filter(user_id=user.pk, organization_id=event.organization_id)
             .first()
         )
