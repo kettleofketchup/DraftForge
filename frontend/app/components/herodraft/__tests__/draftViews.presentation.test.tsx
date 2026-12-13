@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
@@ -7,7 +13,11 @@ import { CompletedDraftView } from '../CompletedDraftView';
 import { DraftPanel } from '../DraftPanel';
 import { HeroDraftHistoryModal } from '../HeroDraftHistoryModal';
 import { HeroDraftPresentationProvider } from '../presentation';
-import { SYNTHETIC_PRESENTATION } from '../presentation/__tests__/fixtures';
+import {
+  DEADLOCK_ASSET_BASE,
+  DEADLOCK_PRESENTATION,
+  SYNTHETIC_PRESENTATION,
+} from '../presentation/__tests__/fixtures';
 import type { DraftTeam, HeroDraft, HeroDraftRound } from '../types';
 
 vi.mock('~/components/player', () => ({
@@ -152,24 +162,85 @@ describe('scoped draft result presentation', () => {
       picks.getByTestId('completed-draft-radiant-pick-0').parentElement,
     ).toHaveAttribute('title', 'Unknown');
     for (const index of [1, 2]) {
-      expect(
-        within(
-          picks.getByTestId(`completed-draft-radiant-pick-${index}`),
-        ).getByAltText('Unknown Hero'),
-      ).toHaveAttribute('src', '/placeholder-hero.png');
+      const slot = picks.getByTestId(`completed-draft-radiant-pick-${index}`);
+      expect(within(slot).getByRole('img', { name: 'Unknown Hero' })).toBe(
+        within(slot).getByTestId('hero-name-tile'),
+      );
+      expect(slot.querySelector('img')).toBeNull();
     }
     expect(completed.container.innerHTML).not.toContain('steamstatic');
+    expect(completed.container.innerHTML).not.toContain('placeholder-hero');
     completed.unmount();
 
     renderScoped(history(rounds));
     expect(screen.getByText('Pick 1: —')).toBeInTheDocument();
     expect(screen.getByText('Pick 2: Unknown Hero')).toBeInTheDocument();
     expect(screen.getByText('Pick 3: Unknown Hero')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelectorAll('img')).toHaveLength(0);
     expect(
-      within(screen.getByRole('dialog'))
-        .getAllByAltText('')
-        .map((image) => image.getAttribute('src')),
-    ).toEqual(['/placeholder-hero.png', '/placeholder-hero.png']);
+      [...dialog.querySelectorAll('[data-testid="hero-name-tile"]')].map(
+        (tile) => tile.textContent,
+      ),
+    ).toEqual(['?', '?']);
+  });
+
+  it('renders Deadlock portraits and icons on every result surface', () => {
+    const rounds = [round(1, 1), round(2, 2), round(3, 3, 2)];
+    const scoped = (children: ReactNode) =>
+      render(
+        <HeroDraftPresentationProvider value={DEADLOCK_PRESENTATION}>
+          <TooltipProvider>{children}</TooltipProvider>
+        </HeroDraftPresentationProvider>,
+      );
+    const heroImages = (root: ParentNode) =>
+      [
+        ...root.querySelectorAll<HTMLImageElement>(
+          '[data-testid="hero-visual"] img',
+        ),
+      ].map((img) => img.getAttribute('src'));
+
+    const timeline = scoped(
+      <DraftPanel draft={draft(rounds)} currentRound={null} />,
+    );
+    expect(
+      within(screen.getByTestId('herodraft-round-1-hero')).getByRole('img', {
+        name: 'Nurse Harrow',
+      }),
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_1_card.webp`);
+    expect(heroImages(timeline.container)).toEqual(
+      [1, 2, 3].map((id) => `${DEADLOCK_ASSET_BASE}/test_hero_${id}_card.webp`),
+    );
+    for (const img of timeline.container.querySelectorAll('img')) {
+      fireEvent.error(img);
+    }
+    expect(
+      screen.getAllByTestId('hero-name-tile').map((tile) => tile.textContent),
+    ).toEqual(['Nurse Harrow', 'Deadman Danny', 'Vyper']);
+    timeline.unmount();
+
+    const completed = scoped(<CompletedDraftView draft={draft(rounds)} />);
+    expect(
+      within(screen.getByTestId('completed-draft-radiant-pick-1')).getByRole(
+        'img',
+        { name: 'Deadman Danny' },
+      ),
+    ).toHaveAttribute('src', `${DEADLOCK_ASSET_BASE}/test_hero_2_sm.webp`);
+    expect(
+      within(screen.getByTestId('completed-draft-radiant')).getByText('Side A'),
+    ).toHaveClass('text-side-first');
+    expect(
+      within(screen.getByTestId('completed-draft-dire')).getByText('Side B'),
+    ).toHaveClass('text-side-second');
+    expect(heroImages(completed.container)).toHaveLength(3);
+    completed.unmount();
+
+    scoped(history(rounds));
+    const dialog = screen.getByRole('dialog');
+    expect(screen.getByText('Pick 3: Vyper')).toBeInTheDocument();
+    expect(heroImages(dialog)).toEqual(
+      [1, 2, 3].map((id) => `${DEADLOCK_ASSET_BASE}/test_hero_${id}_sm.webp`),
+    );
   });
 
   it('timeline_side_labels_keep_first_pick_order', () => {

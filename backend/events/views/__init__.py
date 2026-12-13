@@ -158,6 +158,7 @@ from events.tournament_sync import (
 from events.utils import _pk_or_none, starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode
+from org.discord_sync.gates import check_scoped_grant, grant_fence
 from org.feature_errors import not_permitted
 from org.membership import resolve_or_create_org_user
 from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
@@ -221,7 +222,14 @@ def _attach_user_can_manage(
                 Event.helpers.through.objects.filter(
                     event_id=OuterRef("pk"), customuser_id=user.pk
                 )
-            )
+            ),
+            user_departed=Exists(
+                OrgUser.objects.nocache().filter(
+                    organization_id=OuterRef("organization_id"),
+                    user_id=user.pk,
+                    is_active=False,
+                )
+            ),
         )
     }
     admin_by_org: dict[int, bool] = {}
@@ -229,8 +237,8 @@ def _attach_user_can_manage(
         ev = events_by_pk.get(p["id"])
         if ev is not None:
             p["user_can_manage"] = has_event_staff_access(user, ev)
-            p["user_is_event_operator"] = (
-                p["user_can_manage"] or ev.host_id == user.pk or ev.user_is_helper
+            p["user_is_event_operator"] = p["user_can_manage"] or (
+                not ev.user_departed and (ev.host_id == user.pk or ev.user_is_helper)
             )
             if ev.organization_id not in admin_by_org:
                 admin_by_org[ev.organization_id] = has_org_admin_access(
@@ -1414,17 +1422,22 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         host_id: int | None = body.validated_data["host_id"]
         helper_ids: list[int] = body.validated_data["helper_ids"]
         org = event.organization
-        with transaction.atomic():
+        with grant_fence(org):
             event = Event.objects.nocache().select_for_update().get(pk=event.pk)
             users = CustomUser.objects.nocache().in_bulk(
                 [*helper_ids, *([host_id] if host_id is not None else [])]
             )
-            for user in users.values():
-                resolve_or_create_org_user(user, org)
             previous_host_id = event.host_id
             previous_helper_ids = sorted(
                 event.helpers.nocache().values_list("pk", flat=True)
             )
+            new_staff = set(helper_ids) - set(previous_helper_ids)
+            if host_id != previous_host_id and host_id is not None:
+                new_staff.add(host_id)
+            for user_id in sorted(new_staff):
+                check_scoped_grant(org, users[user_id])
+            for user in users.values():
+                resolve_or_create_org_user(user, org)
             event.host_id = host_id
             event.save(update_fields=["host", "updated_at"])
             event.helpers.set(helper_ids)

@@ -107,6 +107,12 @@ class Captured:
     scheduled_create: list[dict[str, Any]] = field(default_factory=list)
     scheduled_patch: list[dict[str, Any]] = field(default_factory=list)
 
+    dm_indexes: set[int] = field(default_factory=set)
+
+    def channel_posts(self) -> tuple[list[dict[str, Any]], list[str]]:
+        keep = [i for i in range(len(self.messages)) if i not in self.dm_indexes]
+        return [self.messages[i] for i in keep], [self.message_urls[i] for i in keep]
+
 
 class _PreviewTestCase(_DiscordTaskTestCase):
     def setUp(self) -> None:
@@ -210,7 +216,9 @@ class _PreviewTestCase(_DiscordTaskTestCase):
         dm_ids = itertools.count(700)
 
         def fake_dm_request(method: str, url: str, **kwargs: Any) -> MagicMock:
+            before = len(captured.messages)
             fake_request(method, url, **kwargs)
+            captured.dm_indexes.update(range(before, len(captured.messages)))
             return _ok_response({"id": str(next(dm_ids))})
 
         def fake_post(url: str, **kwargs: Any) -> MagicMock:
@@ -288,8 +296,10 @@ class PreviewParityTest(_PreviewTestCase):
     def test_parity_profile_reminder(self) -> None:
         response = self.preview("profile_reminder")
         sent = self.run_task(lambda: send_profile_reminder(self.ev.pk))
-        self.assertEqual([_dump(m) for m in response.messages], sent.messages)
-        self.assertEqual(len(sent.messages), 1)
+        posts, _urls = sent.channel_posts()
+        self.assertEqual([_dump(m) for m in response.messages], posts)
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(len(sent.messages) - len(posts), 4)
 
     def test_parity_start_mention_both_scopes_with_chunks(self) -> None:
         for i in range(85):
@@ -995,9 +1005,10 @@ class PerPostChannelParityTests(_PreviewTestCase):
     def assert_destination_matches_task(self, kind: PreviewKind, channel: str) -> None:
         response = self.preview(kind)
         sent = self.run_task(self.tasks()[kind])
+        _posts, urls = sent.channel_posts()
         self.assertEqual(response.destination.channel_id, channel)
-        self.assertEqual(len(sent.message_urls), 1)
-        self.assertTrue(sent.message_urls[0].endswith(f"/{channel}/messages"))
+        self.assertEqual(len(urls), 1)
+        self.assertTrue(urls[0].endswith(f"/{channel}/messages"))
         self.assertNotIn("no_channel", response.gate.reasons)
 
     def test_own_channel_matches_task(self) -> None:

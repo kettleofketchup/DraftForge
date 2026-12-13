@@ -59,6 +59,11 @@
     "signup_reminder": "MD de recordatorio de inscripción",
     "start_mention": "Mención de inicio"
   },
+  "leadership_review": {
+    "description": "Un ejemplo de la evaluación de un compañero con los rasgos de capitán guardados.",
+    "no_traits": "Activa y guarda al menos un rasgo del capitán para previsualizar el mensaje de evaluación.",
+    "title": "Mensaje de evaluación del capitán"
+  },
   "markdown": {
     "spoiler": "Spoiler"
   },
@@ -79,6 +84,7 @@
   },
   "note": {
     "dm_per_subscriber": "Se envía por mensaje directo a cada suscriptor de la serie que no se inscribió.",
+    "dm_per_incomplete_signup": "Cada inscrito al que le faltan datos del perfil también recibe un mensaje directo con lo que debe completar.",
     "edits_refresh_embed_only": "Los cambios de inscripción posteriores solo actualizan el embed y los botones.",
     "existing_event_still_posts": "La serie no crea eventos nuevos, pero su próximo evento existente sí publica.",
     "fallback_drops_role_mentions": "Si falla la publicación en el canal de inscripción, se publica en el canal de anuncios sin mencionar roles.",
@@ -109,10 +115,5 @@
   },
   "variant": {
     "current_post": "La publicación existente, como se actualiza ahora"
-  },
-  "leadership_review": {
-    "title": "Mensaje de evaluación del capitán",
-    "description": "Un ejemplo de la evaluación de un compañero con los rasgos de capitán guardados.",
-    "no_traits": "Activa y guarda al menos un rasgo del capitán para previsualizar el mensaje de evaluación."
   }
 }
