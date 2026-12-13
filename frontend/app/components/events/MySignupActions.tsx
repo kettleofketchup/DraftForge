@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   HelpCircle,
+  KeyRound,
   XCircle,
 } from 'lucide-react';
 import {
@@ -9,6 +10,7 @@ import {
   PrimaryButton,
   SecondaryButton,
 } from '~/components/ui/buttons';
+import { needsFriendId } from '~/features/signup-friend-id/needsFriendId';
 import { EventStateBadge } from './EventStateBadge';
 import type { EventSignupType } from './schemas';
 import { SignupStatus } from './schemas';
@@ -27,6 +29,8 @@ export interface MySignupActionsProps {
   onSignup: (intent: SignupIntent) => void;
   onCancel: () => void;
   onTransfer: () => void;
+  /** Opens the Friend ID input for a signup held on a missing Friend ID. */
+  onAddFriendId?: () => void;
 }
 
 export function MySignupActions({
@@ -39,6 +43,7 @@ export function MySignupActions({
   onSignup,
   onCancel,
   onTransfer,
+  onAddFriendId,
 }: MySignupActionsProps) {
   if (mySignup?.status === SignupStatus.DROPPED) {
     return (
@@ -63,6 +68,19 @@ export function MySignupActions({
     </span>
   );
 
+  const addFriendIdButton = onAddFriendId &&
+    mySignup?.status === SignupStatus.PENDING_APPROVAL &&
+    needsFriendId(mySignup, true) && (
+      <PrimaryButton
+        size="sm"
+        onClick={onAddFriendId}
+        data-testid="event-add-friend-id-btn"
+      >
+        <KeyRound className="mr-1.5" aria-hidden />
+        Add Steam ID
+      </PrimaryButton>
+    );
+
   const transferButton = transferOpen &&
     mySignup &&
     !isRemovedSignup(mySignup.status) && (
@@ -81,6 +99,7 @@ export function MySignupActions({
     return (
       <>
         {pendingNotice}
+        {addFriendIdButton}
         {transferButton}
       </>
     );
@@ -154,6 +173,7 @@ export function MySignupActions({
   return (
     <>
       {pendingNotice}
+      {addFriendIdButton}
       {transferButton}
       <DestructiveButton
         size="sm"

@@ -22,6 +22,16 @@ Tournament 264 holds the leadership event's captained teams.
 from typing import Final
 
 from tests.data.models import TestLeague, TestOrganization, TestUser
+from tests.data.users import (
+    OF_SYNC_ADMIN,
+    OF_SYNC_MEMBER,
+    OF_SYNC_STAFF,
+    OF_SYNC_UNLINKED,
+)
+
+SYNC_GUILD_ID: Final[str] = "730000000000000040"
+SYNC_ALTERNATE_GUILD_ID: Final[str] = "730000000000000042"
+SYNC_BOT_ID: Final[str] = "730000000000000041"
 
 FEATURES_ORG: TestOrganization = TestOrganization(
     pk=40,
@@ -110,6 +120,10 @@ ORG_FEATURES_ROLE_USERS: Final[dict[str, TestUser]] = {
     "outsider": OF_OUTSIDER,
     "locked_admin": OF_LOCKED_ADMIN,
     "private_member": OF_PRIVATE_MEMBER,
+    "sync_member": OF_SYNC_MEMBER,
+    "sync_staff": OF_SYNC_STAFF,
+    "sync_admin": OF_SYNC_ADMIN,
+    "sync_unlinked": OF_SYNC_UNLINKED,
 }
 
 ORG_FEATURES_PLAYERS: Final[list[TestUser]] = [
@@ -130,6 +144,10 @@ ORG_FEATURES_MEMBERS: Final[dict[int, list[TestUser]]] = {
         OF_STAFF,
         OF_PROMOTER,
         OF_MEMBER,
+        OF_SYNC_MEMBER,
+        OF_SYNC_STAFF,
+        OF_SYNC_ADMIN,
+        OF_SYNC_UNLINKED,
         *ORG_FEATURES_PLAYERS,
     ],
     LOCKED_FEATURES_ORG.pk: [OF_LOCKED_ADMIN, *ORG_FEATURES_PLAYERS[:3]],
@@ -148,7 +166,7 @@ ORG_FEATURES_SERVER_NICKNAMES: Final[dict[tuple[int, int], str]] = {
 
 # (pk, name, days before now, players) — past tournaments in FEATURES_LEAGUE.
 ORG_FEATURES_TOURNAMENTS: Final[list[tuple[int, str, int, list[TestUser]]]] = [
-    (260, "Features Cup 1", 28, ORG_FEATURES_PLAYERS[0:6]),
+    (260, "Features Cup 1", 28, [*ORG_FEATURES_PLAYERS[0:6], OF_SYNC_MEMBER]),
     (261, "Features Cup 2", 21, ORG_FEATURES_PLAYERS[2:8]),
     (262, "Features Cup 3", 14, ORG_FEATURES_PLAYERS[4:10]),
     (

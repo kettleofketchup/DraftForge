@@ -17,6 +17,8 @@ const ConfiguredDraftSchema = HeroDraftSchema.extend({
 
 export type ScenarioKind =
   | 'supported'
+  | 'deadlock_supported'
+  | 'deadlock_preset_controls'
   | 'deadlock_collision'
   | 'missing_config'
   | 'malformed_config'
@@ -33,6 +35,11 @@ export interface ConfigurationScenario {
   draft_config: DraftConfiguration | null;
   configuration_revision: number;
   staff_id: number;
+  org_id: number;
+  /** Set only for `deadlock_preset_controls`. */
+  org_admin_id: number | null;
+  repeater_id: number | null;
+  five_player_event_id: number | null;
   captain_ids: [number, number];
   member_ids: number[];
   selection: Record<string, unknown> | null;

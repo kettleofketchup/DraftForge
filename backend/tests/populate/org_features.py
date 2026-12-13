@@ -23,12 +23,14 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser
+from discordbot.models import DiscordMembershipSource
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from league.models import League
 from org.conduct.constants import Outcome, OutcomeSource
 from org.contributions.kinds import ContributionKind
 from org.contributions.services import award_entry, sync_event_staff_entries
+from org.discord_sync import config as membership_config
 from org.features import FeatureKey, set_org_feature
 from org.leadership.lifecycle import snapshot_event
 from org.leadership.reviews import submit_review
@@ -37,6 +39,7 @@ from org.models import (
     ContributionEntry,
     ContributionPointValue,
     Organization,
+    OrgDiscordMembershipSync,
     OrgSettings,
     OrgUser,
     PromoSend,
@@ -59,6 +62,10 @@ from tests.data.org_features import (
     OF_OWNER,
     OF_PROMOTER,
     OF_STAFF,
+    OF_SYNC_ADMIN,
+    OF_SYNC_MEMBER,
+    OF_SYNC_STAFF,
+    OF_SYNC_UNLINKED,
     ORG_FEATURES_COMPLETED_EVENT_NAME,
     ORG_FEATURES_CONDUCT_EVENT_NAME,
     ORG_FEATURES_CONDUCT_NEW_MEMBER,
@@ -84,6 +91,8 @@ from tests.data.org_features import (
     ORG_FEATURES_UPCOMING_EVENT_NAME,
     ORG_FEATURES_USERS,
     PRIVATE_FEATURES_ORG,
+    SYNC_ALTERNATE_GUILD_ID,
+    SYNC_GUILD_ID,
 )
 from tests.populate.promotion_audiences import GUILD_ID as PROMOTION_GUILD_ID
 from tests.populate.promotion_audiences import (
@@ -104,7 +113,13 @@ from user.models import PositionsModel
 
 # (org pk, owner, admins, staff, promoters)
 _ROLES: list[tuple[int, TestUser, list[TestUser], list[TestUser], list[TestUser]]] = [
-    (FEATURES_ORG.pk, OF_OWNER, [OF_OWNER, OF_ADMIN], [OF_STAFF], [OF_PROMOTER]),
+    (
+        FEATURES_ORG.pk,
+        OF_OWNER,
+        [OF_OWNER, OF_ADMIN, OF_SYNC_ADMIN],
+        [OF_STAFF, OF_SYNC_STAFF],
+        [OF_PROMOTER, OF_SYNC_STAFF],
+    ),
     (LOCKED_FEATURES_ORG.pk, OF_LOCKED_ADMIN, [OF_LOCKED_ADMIN], [], []),
     (PRIVATE_FEATURES_ORG.pk, OF_OWNER, [OF_OWNER, OF_ADMIN], [], []),
 ]
@@ -221,6 +236,17 @@ def _reset_roles(orgs: dict[int, Organization], users: dict[int, CustomUser]) ->
         org.admins.set([users[u.pk] for u in admins])
         org.staff.set([users[u.pk] for u in staff])
         org.promoters.set([users[u.pk] for u in promoters])
+        sync = OrgDiscordMembershipSync.for_org(org)
+        membership_config.set_enabled(
+            org,
+            enabled=False,
+            expected_generation=sync.generation,
+            actor=users[owner.pk],
+        )
+        OrgUser.objects.filter(organization=org).update(
+            is_active=True, deactivated_at=None, deactivation_reason=""
+        )
+        invalidate_obj(org)
         member_pks = [m.pk for m in ORG_FEATURES_MEMBERS[org_pk]]
         OrgUser.objects.nocache().filter(organization=org).exclude(
             user_id__in=member_pks
@@ -461,6 +487,9 @@ def _rebuild() -> list[Organization]:
 
     _ensure_tournaments()
     _reset_roles(orgs, users)
+    DiscordMembershipSource.objects.filter(
+        guild_id__in=[SYNC_GUILD_ID, SYNC_ALTERNATE_GUILD_ID]
+    ).delete()
     for org_pk in sorted(ORG_FEATURES_UNLOCKED_PKS):
         for name, body in ORG_FEATURES_TEMPLATES:
             PromoTemplate.objects.create(
@@ -607,6 +636,26 @@ def org_features_test_data() -> dict[str, Any]:
             "conduct_upcoming": _event_payload(
                 features, ORG_FEATURES_CONDUCT_EVENT_NAME
             ),
+        },
+        "membership_sync": {
+            "guild_id": SYNC_GUILD_ID,
+            "alternate_guild_id": SYNC_ALTERNATE_GUILD_ID,
+            "users": {
+                role: {
+                    "pk": data.pk,
+                    "discord_id": data.discord_id,
+                    "org_user_pk": OrgUser.objects.nocache()
+                    .get(organization=features, user_id=data.pk)
+                    .pk,
+                }
+                for role, data in {
+                    "owner": OF_OWNER,
+                    "admin": OF_SYNC_ADMIN,
+                    "member": OF_SYNC_MEMBER,
+                    "staff": OF_SYNC_STAFF,
+                    "unlinked": OF_SYNC_UNLINKED,
+                }.items()
+            },
         },
         "conduct": _conduct_payload(features),
         "leadership": _leadership_payload(features),
