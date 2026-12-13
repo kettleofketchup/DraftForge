@@ -59,7 +59,11 @@ def search_org_members(request: Request, query: str) -> Response:
     users_qs = (
         with_user_profiles(CustomUser.objects.all(), dota=True)
         .filter(name_or_steam_q(query, org.pk))
-        .filter(Exists(OrgUser.objects.filter(user=OuterRef("pk"), organization=org)))
+        .filter(
+            Exists(
+                OrgUser.objects.active().filter(user=OuterRef("pk"), organization=org)
+            )
+        )
         .order_by("username")
     )
     return Response(TournamentUserSerializer(users_qs[:MAX_RESULTS], many=True).data)

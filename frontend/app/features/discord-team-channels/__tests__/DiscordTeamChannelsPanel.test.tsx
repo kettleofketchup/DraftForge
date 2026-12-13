@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter } from 'react-router';
@@ -48,7 +49,7 @@ const category = {
 let data: TeamChannelsResponse;
 let currentJob: JobStatus | undefined;
 let client: QueryClient;
-function tree(orgId: number | null = 4) {
+function tree(orgId: number | null = 4, hideSettingsLink?: boolean) {
   return (
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -56,15 +57,16 @@ function tree(orgId: number | null = 4) {
           <DiscordTeamChannelsPanel
             scope={{ kind: 'tournament', id: 7 }}
             orgId={orgId}
+            hideSettingsLink={hideSettingsLink}
           />
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>
   );
 }
-function mount(orgId: number | null = 4) {
+function mount(orgId: number | null = 4, hideSettingsLink?: boolean) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(tree(orgId));
+  return render(tree(orgId, hideSettingsLink));
 }
 function apiError(code: string, status = 409) {
   const body = {
@@ -199,6 +201,63 @@ describe('DiscordTeamChannelsPanel', () => {
       'href',
       '/organizations/4?settings=discord-server-management',
     );
+  });
+  it('keeps the no-lobby guidance but drops its settings link when the host links there already', () => {
+    mount(4, true);
+    expect(
+      screen.getByTestId('discord-team-channels-no-lobby'),
+    ).toHaveTextContent('An org admin can pick one in Server management');
+    expect(
+      screen.queryByRole('link', { name: /Server management/ }),
+    ).not.toBeInTheDocument();
+  });
+  it('gives the no-lobby settings link and category picker a 44px touch target', () => {
+    mount();
+    expect(screen.getByRole('link', { name: /Server management/ })).toHaveClass(
+      'min-h-11',
+    );
+    expect(screen.getByRole('combobox', { name: 'Category' })).toHaveClass(
+      'min-h-11',
+    );
+  });
+  it('keeps every action button 44px tall above the phone breakpoint too', () => {
+    mount();
+    for (const name of [
+      'Create team channels',
+      'Move players to team channels',
+      'Return to lobby',
+      'Remove team channels',
+    ])
+      expect(screen.getByRole('button', { name })).toHaveClass(
+        'min-h-11',
+        'sm:min-h-11',
+      );
+  });
+  it('keeps the remove confirmation buttons 44px tall above the phone breakpoint too', () => {
+    mount();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove team channels' }),
+    );
+    const dialog = screen.getByRole('alertdialog');
+    for (const name of ['Cancel', 'Remove'])
+      expect(within(dialog).getByRole('button', { name })).toHaveClass(
+        'min-h-11',
+        'sm:min-h-11',
+      );
+  });
+  it('expands the per-player report from a 44px toggle', () => {
+    currentJob = {
+      ...job('done'),
+      kind: 'move_to_teams',
+      moves: [{ user_pk: 11, outcome: 'moved', detail: null }],
+    };
+    mount();
+    const toggle = screen.getByText('Per-player report').closest('summary')!;
+    expect(toggle).toHaveClass('min-h-11');
+    const details = toggle.closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    fireEvent.click(toggle);
+    expect(details).toHaveAttribute('open');
   });
   it('hides the lobby checkbox when the selected category has a lobby', () => {
     data.categories = [{ ...category, lobby_channel_id: '100000000000000002' }];

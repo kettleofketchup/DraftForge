@@ -74,9 +74,9 @@ CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 14
 REOPEN_QUERIES = 16
 PATCH_NAME_QUERIES = 22
 PATCH_UNRELATED_QUERIES = 16
-STAFF_PUT_QUERIES = 42
-STAFF_PUT_NOOP_QUERIES = 27
-STAFF_PUT_OPEN_QUERIES = 23
+STAFF_PUT_QUERIES = 49
+STAFF_PUT_NOOP_QUERIES = 32
+STAFF_PUT_OPEN_QUERIES = 30
 # Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
 # seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
 # run requester, adoption actor, token issuer), and three membership cascades
@@ -94,20 +94,21 @@ STAFF_PUT_OPEN_QUERIES = 23
 # (confirmation and deletion), while confirmation alone collects once.
 # Identity merge/cleanup adds one invitation EXISTS to avoid empty-survey writes.
 # DSM role-sync cleanup adds five queries to Discord merges and three to claim merges, deletes and promotion release.
+# Persisted identity comparison adds one query to claim merges.
+# Membership-check retention adds one SET_NULL/collector query; admin delete includes confirmation.
 # Notification preferences, deliveries and policy editors (three user relations) add
 # five queries to Discord merges, three to claim merges, user deletes and promotion
 # release, four to admin deletion and one to the admin confirmation.
-MERGE_DISCORD_QUERIES = 283
-# Persisted identity comparison adds one query to claim merges.
-MERGE_CLAIM_QUERIES = 261
-DELETE_API_QUERIES = 155
-DELETE_ADMIN_QUERIES = 213
-DELETE_ADMIN_CONFIRM_QUERIES = 60
+MERGE_DISCORD_QUERIES = 284
+MERGE_CLAIM_QUERIES = 262
+DELETE_API_QUERIES = 156
+DELETE_ADMIN_QUERIES = 215
+DELETE_ADMIN_CONFIRM_QUERIES = 61
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 172
+PROMO_RELEASE_QUERIES = 173
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

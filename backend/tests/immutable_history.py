@@ -106,7 +106,12 @@ def validate_test_connection(alias: str) -> BaseDatabaseWrapper:
 
 @contextmanager
 def suspend_immutable_triggers(aliases: Sequence[str]) -> Iterator[None]:
-    connections_to_flush = [validate_test_connection(alias) for alias in aliases]
+    # The triggers exist only on SQLite (tournament 0004 refuses other vendors).
+    connections_to_flush = [
+        validate_test_connection(alias)
+        for alias in aliases
+        if connections[alias].vendor == "sqlite"
+    ]
     suspended: list[tuple[BaseDatabaseWrapper, str]] = []
     try:
         for connection in connections_to_flush:

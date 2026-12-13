@@ -94,30 +94,40 @@ it('exports config, selection, owner status and options schemas from Pydantic', 
   ).toBe('unavailable');
 });
 
-it('archives every shipped Dota identity with bundled metadata coverage', async () => {
-  const { SHIPPED_DOTA_ARCHIVE, DotaArchiveSchema } =
+it('archives every shipped game sorted by unique game_type', async () => {
+  const { SHIPPED_ARCHIVE, ShippedArchiveSchema } =
     await import('../archive.generated');
-  expect(DotaArchiveSchema.parse(SHIPPED_DOTA_ARCHIVE)).toEqual(
-    SHIPPED_DOTA_ARCHIVE,
-  );
-  expect(SHIPPED_DOTA_ARCHIVE.configurations).toContainEqual(
-    fixture.draft_config,
-  );
+  expect(ShippedArchiveSchema.parse(SHIPPED_ARCHIVE)).toEqual(SHIPPED_ARCHIVE);
+  const types = SHIPPED_ARCHIVE.games.map((g) => g.game_type);
+  expect(types).toEqual([...new Set(types)].sort((a, b) => a - b));
+  for (const game of SHIPPED_ARCHIVE.games) {
+    for (const record of [...game.catalogs, ...game.configurations])
+      expect(record.game_type).toBe(game.game_type);
+    for (const config of game.configurations) {
+      const catalog = game.catalogs.find(
+        (c) =>
+          c.key === config.catalog_key && c.version === config.catalog_version,
+      );
+      expect(catalog).toBeDefined();
+      for (const id of config.eligible_hero_ids)
+        expect(catalog!.heroes.some((h) => h.id === id)).toBe(true);
+    }
+  }
+});
+
+it('archives every shipped Dota identity with bundled metadata coverage', async () => {
+  const { SHIPPED_ARCHIVE } = await import('../archive.generated');
+  const dota = SHIPPED_ARCHIVE.games.find((g) => g.game_type === 1)!;
+  expect(dota.current_default).toEqual({
+    schema_version: 1,
+    preset_key: fixture.draft_config.sequence_source.key,
+    preset_version: fixture.draft_config.sequence_source.version,
+  });
+  expect(dota.configurations).toContainEqual(fixture.draft_config);
   const metadata = heroes as Record<string, { name: string }>;
-  for (const catalog of SHIPPED_DOTA_ARCHIVE.catalogs) {
-    expect(catalog.game_type).toBe(1);
+  for (const catalog of dota.catalogs)
     for (const hero of catalog.heroes)
       expect(metadata[String(hero.id)]?.name).toBe(hero.slug);
-  }
-  for (const config of SHIPPED_DOTA_ARCHIVE.configurations) {
-    const catalog = SHIPPED_DOTA_ARCHIVE.catalogs.find(
-      (c) =>
-        c.key === config.catalog_key && c.version === config.catalog_version,
-    );
-    expect(catalog).toBeDefined();
-    for (const id of config.eligible_hero_ids)
-      expect(catalog!.heroes.some((h) => h.id === id)).toBe(true);
-  }
 });
 
 describe('deterministic common-converter exports', () => {
