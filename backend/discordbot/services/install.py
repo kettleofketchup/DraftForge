@@ -40,6 +40,7 @@ from discordbot.services.users import (
     bot_access_cache_key,
     check_bot_guild_access,
 )
+from org.discord_sync.config import set_linked_guild
 from org.models import Organization, OrgLog
 from org.permissions import (
     has_org_admin_access,
@@ -430,8 +431,7 @@ def discord_install_callback(request: HttpRequest) -> HttpResponseRedirect:
                 return _redirect(org_pk, DiscordConnectError.SERVER_MISMATCH)
         previous = org.discord_server_id
         verified = roster_admin and _bind_management(org, request.user, guild_id, tier)
-        org.discord_server_id = guild_id
-        org.save(update_fields=["discord_server_id"])
+        set_linked_guild(org, guild_id=guild_id)
     cache.delete_many(
         [bot_access_cache_key(guild_id), f"discord_bot_guild_name_{guild_id}"]
     )

@@ -1610,6 +1610,26 @@ class DraftBookkeepingTests(TeamManagementFixture, TestCase):
         self.assertIsNone(DraftRound.objects.nocache().get(pk=last.pk).choice_id)
         self.assertIn(self.p1.pk, self.pool())
 
+    def test_undo_pick_of_deputy_clears_deputy(self) -> None:
+        self.pick(self.c, self.p1, 1)
+        set_deputy(self.team, self.p1, actor=self.actor, via=TeamLogVia.WEB, reason="r")
+        self.mark_operation()
+
+        response = self.undo()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        team = self.refresh(self.team)
+        self.assertNotIn(self.p1.pk, self.member_pks(team))
+        self.assertIsNone(team.deputy_captain_id)
+        self.assertEqual(team.captain_id, self.c.pk)
+        self.assertEqual(_problems(team), {})
+        self.assertEqual(self.only_log().action, TeamLogAction.SYSTEM_SUCCESSION)
+        latest = TeamState.objects.filter(team_identity_id=self.team.pk).latest(
+            "revision"
+        )
+        self.assertEqual(latest.revision, self.revision_marker[self.team.pk] + 1)
+        self.assertIsNone(latest.payload["deputy_captain_id"])
+
     def test_rounds_stay_when_old_captain_leads_another_team(self) -> None:
         legacy_set_captain(self.other, self.c)
         draft_round = DraftRound.objects.create(
