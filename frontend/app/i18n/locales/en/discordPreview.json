@@ -59,6 +59,11 @@
     "signup_reminder": "Signup reminder DM",
     "start_mention": "Start mention"
   },
+  "leadership_review": {
+    "description": "A sample teammate review using your saved captain traits.",
+    "no_traits": "Enable and save at least one captain trait to preview the review DM.",
+    "title": "Captain review DM"
+  },
   "markdown": {
     "spoiler": "Spoiler"
   },
@@ -79,6 +84,7 @@
   },
   "note": {
     "dm_per_subscriber": "Sent as a direct message to each series subscriber who has not signed up.",
+    "dm_per_incomplete_signup": "Each signup missing profile details also gets a direct message listing what to fix.",
     "edits_refresh_embed_only": "Later signup changes update this post's embed and buttons only.",
     "existing_event_still_posts": "The series makes no new events, but its existing upcoming event still posts.",
     "fallback_drops_role_mentions": "If posting in the signup channel fails, it is posted in the announcement channel without role mentions.",
@@ -109,10 +115,5 @@
   },
   "variant": {
     "current_post": "The existing post, as it is updated now"
-  },
-  "leadership_review": {
-    "title": "Captain review DM",
-    "description": "A sample teammate review using your saved captain traits.",
-    "no_traits": "Enable and save at least one captain trait to preview the review DM."
   }
 }

@@ -31,6 +31,12 @@ There are 12 slots (0-11). Slot 0 is exactly the stack CI and older docs assume.
 Slots N ≥ 1 publish HTTPS only: nginx's HTTP→HTTPS redirect drops the port, so an HTTP
 port would send the browser to slot 0.
 
+nginx publishes these ports on every host address, so other devices on the network can
+open a slot by the machine's `.local` name. Export `DF_PUBLISH_ADDR=127.0.0.1` before
+`just test::upd` to publish on loopback only; the helper's port checks then ignore
+listeners on other addresses. `https://localhost` still works: browsers, Playwright and
+curl fall back from `::1` to `127.0.0.1`.
+
 The dev stack (`df-dev`) uses containers `frontend-dev`, `backend-dev`, `redis-dev`,
 `nginx-dev`, `backend/.redis_data-dev`, and ports 80/443. It cannot run at the same
 time as test slot 0; the helper refuses before any container starts.
@@ -325,7 +331,9 @@ before the change keep running unlimited until they are recreated.
 CI has no slot file and never allocates. With `GITHUB_ACTIONS=true` the helper uses a
 synthetic slot 0: project `df`, `docker-compose.test.yaml` +
 `docker-compose.ci.override.yaml`, `https://localhost`, no registry, no probes. CI
-workflow files are unchanged.
+workflow files are unchanged. The CI override publishes nginx on `127.0.0.1` only,
+whatever `DF_PUBLISH_ADDR` says: CI runners can run an egress proxy on
+`127.0.0.2:443`, and an all-address bind of 443 fails with "address already in use".
 
 ## Known limitations
 

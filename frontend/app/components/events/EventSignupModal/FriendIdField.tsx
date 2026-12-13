@@ -4,6 +4,7 @@ import { GAME_TYPE } from '~/components/game/constants';
 import { Badge } from '~/components/ui/badge';
 import {
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -11,7 +12,13 @@ import {
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
 
-type Props = { control: Control; gameType: number };
+type Props = {
+  control: Control;
+  gameType?: number;
+  testId?: string;
+  description?: string;
+  placeholder?: string;
+};
 
 const DOTA_COPY = {
   label: 'Dota 2 Friend ID',
@@ -23,7 +30,13 @@ const STEAM_COPY = {
   placeholder: 'Your Steam Friend Code (Friends > Add a Friend)',
 };
 
-export function FriendIdField({ control, gameType }: Props) {
+export function FriendIdField({
+  control,
+  gameType,
+  testId = 'signup-friend-id',
+  description,
+  placeholder,
+}: Props) {
   const copy = gameType === GAME_TYPE.DOTA2 ? DOTA_COPY : STEAM_COPY;
   return (
     <FormField
@@ -35,12 +48,13 @@ export function FriendIdField({ control, gameType }: Props) {
           <FormControl>
             <Input
               {...field}
-              data-testid="signup-friend-id"
+              data-testid={testId}
               inputMode="numeric"
               pattern="[0-9]*"
-              placeholder={copy.placeholder}
+              placeholder={placeholder ?? copy.placeholder}
             />
           </FormControl>
+          {description && <FormDescription>{description}</FormDescription>}
           <FormMessage />
         </FormItem>
       )}
