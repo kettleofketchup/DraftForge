@@ -50,6 +50,8 @@ export interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   /** Let the caller close after success, keeping refusals and follow-up dialogs open. */
   closeOnConfirm?: boolean;
+  /** Keep both buttons 44px tall above `sm` too, not only on phones. */
+  largeTouchTargets?: boolean;
 }
 
 const contentVariantStyles = {
@@ -114,6 +116,7 @@ export const ConfirmDialog = React.forwardRef<
       bodyContent,
       confirmDisabled = false,
       closeOnConfirm = true,
+      largeTouchTargets = false,
     },
     ref,
   ) => {
@@ -147,6 +150,8 @@ export const ConfirmDialog = React.forwardRef<
         event.preventDefault();
       }
     };
+
+    const buttonSize = largeTouchTargets ? 'min-h-11 sm:min-h-11' : undefined;
 
     const handleConfirm = async () => {
       if (isLoading || confirmDisabled) return;
@@ -223,6 +228,8 @@ export const ConfirmDialog = React.forwardRef<
                 cancelVariant ?? (variant === 'warning' ? 'success' : 'default')
               }
               hotkey="⌫"
+              // eslint-disable-next-line draftforge/no-button-size-override -- opt-in tablet touch target
+              className={buttonSize}
               data-testid={cancelTestId}
             >
               {cancelLabel}
@@ -233,6 +240,8 @@ export const ConfirmDialog = React.forwardRef<
               disabled={confirmDisabled}
               variant={confirmButtonVariantMap[variant]}
               hotkey="↵"
+              // eslint-disable-next-line draftforge/no-button-size-override -- opt-in tablet touch target
+              className={buttonSize}
               data-testid={confirmTestId}
             >
               {confirmLabel}

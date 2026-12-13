@@ -45,6 +45,7 @@ row. `DiscordDM.delete()` and `DiscordDM.objects.delete()` raise
 | `signup_confirmation` | the gateway bot, after a signup button or modal | `signup_confirmation:interaction:{interaction_id}` | `result`, `interaction_id` |
 | `leadership_review` | `org/leadership/tasks.py send_leadership_review_dms` | `leadership_review:snapshot:{snapshot_id}:rater:{org_user_id}:part:{n}` | `snapshot_id`, `part`, `parts`, `trait_ids` |
 | `test_notification` | the TEST-only `send_test_notification` view | `test_notification:event:{event_pk}:discord:{discord_id}:req:{uuid}` | none |
+| `profile_reminder` | `events/tasks.py send_profile_reminder` (and the manual profile-reminder fire) | `profile_reminder:event:{event_id}:user:{user_pk}` | `gaps` |
 | `friend_id_check` | the gateway bot, after a reaction signup whose Friend ID Steam could not find or could not reach | `friend_id_check:event:{event_id}:discord:{discord_id}:req:{uuid}` | `result` (`not_found` or `unconfirmed`) |
 
 Keys are built by one helper per kind in `discordbot/dm_keys.py`, and `context` is

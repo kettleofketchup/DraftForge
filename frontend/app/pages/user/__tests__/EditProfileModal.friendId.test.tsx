@@ -16,12 +16,14 @@ import type { UserProfileEntry } from '~/store/userProfileTypes';
 import { useUserStore } from '~/store/userStore';
 
 const api = vi.hoisted(() => ({
-  UpdateProfile: vi.fn(),
+  updateProfileFriendId: vi.fn(),
   patchBaseProfile: vi.fn(),
+}));
+vi.mock('~/features/profile-friend-id/api', () => ({
+  updateProfileFriendId: api.updateProfileFriendId,
 }));
 vi.mock('~/components/api/userAPI', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  UpdateProfile: api.UpdateProfile,
   fetchCurrentUser: () => new Promise(() => {}),
 }));
 vi.mock('~/components/api/userProfileApi', async (importOriginal) => ({
@@ -75,7 +77,18 @@ function renderTab(onClose = vi.fn()) {
 }
 
 function friendIdInput(): HTMLInputElement {
-  return screen.getByTestId('edit-profile-friend-id') as HTMLInputElement;
+  return screen.getByTestId('edit-user-friend-id') as HTMLInputElement;
+}
+
+function saved(friendId: number, notFound = false) {
+  return {
+    pk: 5,
+    steam_account_id: friendId,
+    steam_account_verified: false,
+    steam_account_verified_at: null,
+    steam_account_exists_checked: !notFound,
+    steam_account_not_found: notFound,
+  };
 }
 
 function save() {
@@ -91,45 +104,35 @@ afterEach(() => cleanup());
 describe('BaseTab Friend ID editor', () => {
   it('saves a new Friend ID and patches the current user', async () => {
     setUser({ steam_account_id: null });
-    api.UpdateProfile.mockResolvedValue({
-      pk: 5,
-      username: 'me',
-      nickname: 'Me',
-      steam_account_id: 456,
-      steam_account_not_found: false,
-      steam_account_exists_checked: true,
-    });
+    api.updateProfileFriendId.mockResolvedValue(saved(456));
     const { onClose } = renderTab();
-    fireEvent.change(friendIdInput(), { target: { value: ' 456 ' } });
+    fireEvent.change(friendIdInput(), { target: { value: '456' } });
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.UpdateProfile).toHaveBeenCalledWith({ steam_account_id: 456 });
+    expect(api.updateProfileFriendId).toHaveBeenCalledWith(456);
     expect(api.patchBaseProfile).not.toHaveBeenCalled();
     const current = useUserStore.getState().currentUser;
     expect(current.steam_account_id).toBe(456);
     expect(current.steam_account_not_found).toBe(false);
   });
 
-  it('sends the nickname with a changed Friend ID in one request', async () => {
+  it('saves a changed Friend ID and then the nickname', async () => {
     setUser({ steam_account_id: 123 });
-    api.UpdateProfile.mockResolvedValue({
-      pk: 5,
-      username: 'me',
-      nickname: 'New',
-      steam_account_id: 456,
-    });
+    api.updateProfileFriendId.mockResolvedValue(saved(456));
+    api.patchBaseProfile.mockResolvedValue({ nickname: 'New' });
     const { onClose } = renderTab();
     fireEvent.change(screen.getByTestId('edit-user-nickname'), {
       target: { value: 'New' },
     });
+    fireEvent.click(screen.getByTestId('edit-user-friend-id-change'));
     fireEvent.change(friendIdInput(), { target: { value: '456' } });
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.UpdateProfile).toHaveBeenCalledWith({
-      steam_account_id: 456,
-      nickname: 'New',
-    });
-    expect(api.patchBaseProfile).not.toHaveBeenCalled();
+    expect(api.updateProfileFriendId).toHaveBeenCalledWith(456);
+    expect(api.patchBaseProfile).toHaveBeenCalledWith({ nickname: 'New' });
+    const current = useUserStore.getState().currentUser;
+    expect(current.steam_account_id).toBe(456);
+    expect(current.nickname).toBe('New');
   });
 
   it('a nickname-only save never sends the Friend ID', async () => {
@@ -142,38 +145,37 @@ describe('BaseTab Friend ID editor', () => {
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.patchBaseProfile).toHaveBeenCalledWith({ nickname: 'New' });
-    expect(api.UpdateProfile).not.toHaveBeenCalled();
+    expect(api.updateProfileFriendId).not.toHaveBeenCalled();
     expect(useUserStore.getState().currentUser.nickname).toBe('New');
   });
 
-  it('prefills the stored ID and closes without a request when nothing changed', async () => {
+  it('shows a stored ID read-only and closes without a request when nothing changed', async () => {
     setUser({ steam_account_id: 123 });
     const { onClose } = renderTab();
-    expect(friendIdInput().value).toBe('123');
-    expect(screen.queryByTestId('edit-profile-friend-id-recheck')).toBeNull();
+    expect(screen.getByTestId('edit-user-friend-id-value').textContent).toBe(
+      '123',
+    );
+    expect(screen.queryByTestId('edit-user-friend-id')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id-recheck')).toBeNull();
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.UpdateProfile).not.toHaveBeenCalled();
+    expect(api.updateProfileFriendId).not.toHaveBeenCalled();
     expect(api.patchBaseProfile).not.toHaveBeenCalled();
   });
 
   it('shows the not-found hint and re-checks the same flagged ID', async () => {
     setUser({ steam_account_id: 123, steam_account_not_found: true });
-    api.UpdateProfile.mockResolvedValue({
-      pk: 5,
-      username: 'me',
-      steam_account_id: 123,
-      steam_account_not_found: false,
-    });
+    api.updateProfileFriendId.mockResolvedValue(saved(123));
     const { onClose } = renderTab();
+    expect(friendIdInput().value).toBe('123');
     expect(
-      screen.getByTestId('edit-profile-friend-id-not-found-hint').textContent,
+      screen.getByTestId('edit-user-friend-id-not-found-hint').textContent,
     ).toBe(
       "Steam couldn't find 123. Check the number on your Dota 2 profile or Steam friends page.",
     );
-    fireEvent.click(screen.getByTestId('edit-profile-friend-id-recheck'));
+    fireEvent.click(screen.getByTestId('edit-user-friend-id-recheck'));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.UpdateProfile).toHaveBeenCalledWith({ steam_account_id: 123 });
+    expect(api.updateProfileFriendId).toHaveBeenCalledWith(123);
     expect(useUserStore.getState().currentUser.steam_account_not_found).toBe(
       false,
     );
@@ -183,11 +185,13 @@ describe('BaseTab Friend ID editor', () => {
     setUser({ steam_account_id: null });
     renderTab();
     fireEvent.change(friendIdInput(), { target: { value: '12a' } });
-    save();
+    // The input's numeric pattern blocks a button click natively; submit the
+    // form directly to reach the schema check.
+    fireEvent.submit(screen.getByTestId('edit-user-save').closest('form')!);
     expect(
       await screen.findByText('Friend ID must be digits only'),
     ).toBeTruthy();
-    expect(api.UpdateProfile).not.toHaveBeenCalled();
+    expect(api.updateProfileFriendId).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -225,7 +229,7 @@ describe('BaseTab Friend ID editor', () => {
     ],
   ])('shows a %i refusal inline', async (status, body) => {
     setUser({ steam_account_id: null });
-    api.UpdateProfile.mockRejectedValue(httpError(status, body));
+    api.updateProfileFriendId.mockRejectedValue(httpError(status, body));
     const { onClose } = renderTab();
     fireEvent.change(friendIdInput(), { target: { value: '456' } });
     save();
@@ -240,11 +244,12 @@ describe('BaseTab Friend ID editor', () => {
       steam_account_not_found: true,
     });
     renderTab();
-    expect(screen.queryByTestId('edit-profile-friend-id')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id')).toBeNull();
     expect(
-      screen.getByTestId('edit-profile-friend-id-readonly').textContent,
+      screen.getByTestId('edit-user-friend-id-current').textContent,
     ).toContain('Verified by site staff, contact them to change it');
-    expect(screen.queryByTestId('edit-profile-friend-id-recheck')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id-change')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id-recheck')).toBeNull();
   });
 });
 
@@ -261,14 +266,14 @@ describe('BaseTab for staff editing another member', () => {
     });
     api.patchBaseProfile.mockResolvedValue({ nickname: 'Renamed' });
     const { onClose } = renderTab();
-    expect(screen.queryByTestId('edit-profile-friend-id')).toBeNull();
-    expect(screen.queryByTestId('edit-profile-friend-id-readonly')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id-current')).toBeNull();
     fireEvent.change(screen.getByTestId('edit-user-nickname'), {
       target: { value: 'Renamed' },
     });
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(api.UpdateProfile).not.toHaveBeenCalled();
+    expect(api.updateProfileFriendId).not.toHaveBeenCalled();
     expect(api.patchBaseProfile).toHaveBeenCalledWith({ nickname: 'Renamed' });
   });
 });
@@ -281,7 +286,7 @@ describe('EditProfileModal', () => {
         <EditProfileModal userPk={5} open onOpenChange={vi.fn()} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByTestId('edit-profile-friend-id')).toBeTruthy();
+    expect(await screen.findByTestId('edit-user-friend-id')).toBeTruthy();
     expect(
       screen.getByTestId('edit-user-tab-base').getAttribute('data-state'),
     ).toBe('active');

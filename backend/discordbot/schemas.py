@@ -360,6 +360,7 @@ DMKindValue = Literal[
     "signup_confirmation",
     "leadership_review",
     "test_notification",
+    "profile_reminder",
     "friend_id_check",
 ]
 DMStatusValue = Literal[

@@ -170,11 +170,13 @@ class EventOwnedRecordedScopeTests(TestCase):
         self.other_org.staff.add(self.other_staff)
         self.player = CustomUser.objects.create_user(username="event-player")
 
-    def test_records_event_organization_without_rating_scope(self) -> None:
+    def test_records_event_organization_as_scope_and_rating_source(self) -> None:
         self.assertEqual(
             self.state.scope, RecordedScope(self.event_org.pk, None, self.tournament.pk)
         )
-        self.assertIsNone(self.state.payload["rating_context"]["organization_id"])
+        self.assertEqual(
+            self.state.payload["rating_context"]["organization_id"], self.event_org.pk
+        )
 
     def test_event_staff_manage_and_public_reads_while_owned(self) -> None:
         scope = self.state.scope

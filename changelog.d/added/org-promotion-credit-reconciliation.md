@@ -1,0 +1,1 @@
+- Operators can preview and then apply a change to an organization's historical promotion credit mode with `reconcile_promotion_credit_mode`. The preview writes nothing and returns a digest. Applying requires that digest and an operator name, and it voids and re-awards points atomically with audit entries. One run is limited to 1,000 contacts and 500 affected events.

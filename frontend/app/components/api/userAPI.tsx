@@ -4,8 +4,6 @@
  * API functions for user, auth, profile, and search operations.
  */
 
-import { isAxiosError } from 'axios';
-import { SerializedUserSchema } from '~/components/user/schemas';
 import type { SteamAccountIdHolder } from '~/components/user/userCard/steamAccountIdConflict';
 import type { GuildMembers, UsersType, UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
@@ -67,36 +65,6 @@ export async function lookupSteamAccountIdHolder(
 
 export async function deleteUser(userId: number): Promise<void> {
   await axios.delete(`/users/${userId}/`);
-}
-
-// Profile
-export async function UpdateProfile(
-  data: Partial<UserType>,
-): Promise<UserType> {
-  const response = await axios.post(`/profile_update`, data);
-  return SerializedUserSchema.parse(response.data);
-}
-
-const PROFILE_FRIEND_ID_CODES: ReadonlySet<string> = new Set([
-  'steam_account_not_found',
-  'invalid_friend_id',
-  'steam_lookup_rate_limited',
-  'steam_unreachable_recheck',
-  'steam_account_verified_elsewhere',
-]);
-
-/** Friend ID message from a failed UpdateProfile, for the form field; else null. */
-export function profileFriendIdError(err: unknown): string | null {
-  if (!isAxiosError(err) || !err.response) return null;
-  const data: unknown = err.response.data;
-  if (!data || typeof data !== 'object') return null;
-  const { error, code } = data as { error?: unknown; code?: unknown };
-  if (typeof error !== 'string' || error.length === 0) return null;
-  if (err.response.status === 409) return error;
-  if (typeof code === 'string' && PROFILE_FRIEND_ID_CODES.has(code)) {
-    return error;
-  }
-  return null;
 }
 
 /**

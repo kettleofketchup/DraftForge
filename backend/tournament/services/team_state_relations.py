@@ -221,6 +221,13 @@ def _run_post(
                 sender, current, action, removed, reverse=reverse, using=using
             )
             emptied = not reverse and current.pk is None
+            if not reverse and not emptied and current is not instance:
+                # Keep a later full save by the caller from restoring old leaders.
+                for field in ("captain", "deputy_captain"):
+                    if getattr(instance, f"{field}_id") != getattr(
+                        current, f"{field}_id"
+                    ):
+                        setattr(instance, field, getattr(current, field))
     tenure = _tenure_handler()
     if tenure is not None:
         tenure(sender, instance, action, changed, reverse=reverse, using=using)

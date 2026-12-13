@@ -1,15 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
-import { profileFriendIdError, UpdateProfile } from '~/components/api/userAPI';
 import {
   patchBaseProfile,
   type BasePatchPayload,
 } from '~/components/api/userProfileApi';
-import { Badge } from '~/components/ui/badge';
-import { SecondaryButton } from '~/components/ui/buttons';
 import { CancelButton } from '~/components/ui/buttons/CancelButton';
 import { SubmitButton } from '~/components/ui/buttons/SubmitButton';
 import {
@@ -22,12 +20,13 @@ import {
   FormMessage,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
-import {
-  friendIdNotFoundHint,
-  verifiedFriendIdNote,
-} from '~/components/user/friendId';
 import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
+import {
+  profileFriendIdError,
+  useUpdateProfileFriendId,
+} from '~/features/profile-friend-id';
+import { extractApiError } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import { Sentry } from '~/lib/sentry';
 import { useUserCacheStore } from '~/store/userCacheStore';
@@ -35,6 +34,7 @@ import { useUserProfileStore } from '~/store/userProfileStore';
 import type { UserProfileEntry } from '~/store/userProfileTypes';
 import { useUserStore } from '~/store/userStore';
 
+import { FriendIdSection } from '../FriendIdSection';
 import { BaseProfileFormSchema, type BaseProfileFormValues } from '../schemas';
 
 const log = getLogger('user.editProfile.base');
@@ -45,40 +45,37 @@ interface BaseTabProps {
   onClose: () => void;
 }
 
-type FriendIdPatch = { steam_account_id: number; nickname?: string };
-
 export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
   const queryClient = useQueryClient();
   const currentUser = useUserStore((s) => s.currentUser);
   const isSelf = currentUser?.pk === profile.pk;
-  const storedId = isSelf ? (currentUser.steam_account_id ?? null) : null;
+  const currentFriendId = isSelf
+    ? (currentUser.steam_account_id ?? null)
+    : null;
   const verified = isSelf && !!currentUser.steam_account_verified;
-  const flagged = isSelf && !verified && !!currentUser.steam_account_not_found;
+  const flagged =
+    isSelf &&
+    !verified &&
+    currentFriendId != null &&
+    !!currentUser.steam_account_not_found;
+  const storedInput = currentFriendId != null ? String(currentFriendId) : '';
+  const [editingFriendId, setEditingFriendId] = useState(flagged);
+  const friendIdMutation = useUpdateProfileFriendId();
 
   const form = useForm<BaseProfileFormValues>({
     resolver: zodResolver(BaseProfileFormSchema),
     defaultValues: {
       nickname: profile.base.nickname ?? '',
-      steam_account_id: storedId != null ? String(storedId) : '',
+      steam_account_id: flagged ? storedInput : '',
     },
   });
 
-  const finishSave = () => {
-    queryClient.invalidateQueries({ queryKey: ['userProfile', profile.pk] });
-    queryClient.invalidateQueries({ queryKey: ['user', profile.pk] });
-    toast.success('Profile updated');
-    onSave?.();
-    onClose();
-  };
+  const friendIdInputShown =
+    isSelf && !verified && (currentFriendId == null || editingFriendId);
 
-  const reportFailure = (event: string, err: unknown) => {
-    log.error(event, { userPk: profile.pk, error: String(err) });
-    Sentry.captureException(err, {
-      tags: { system: 'users', subsystem: 'profile' },
-      extra: { userPk: profile.pk },
-    });
-    toast.error('Failed to update profile');
-  };
+  useEffect(() => {
+    if (friendIdInputShown) form.setFocus('steam_account_id');
+  }, [friendIdInputShown, form]);
 
   const applyUpdatedUser = (updated: Partial<UserType>) => {
     const existing = useUserCacheStore.getState().getById(profile.pk);
@@ -103,62 +100,85 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     }
   };
 
-  const friendIdMutation = useMutation({
-    mutationFn: (patch: FriendIdPatch) => UpdateProfile(patch),
-    onSuccess: (updated: UserType) => {
-      applyUpdatedUser(updated);
-      log.debug('friend_id_update_success', {
-        userPk: profile.pk,
-        notFound: updated.steam_account_not_found ?? null,
-      });
-      finishSave();
-    },
-    onError: (err) => {
-      const message = profileFriendIdError(err);
-      if (message) {
-        log.info('friend_id_update_refused', { userPk: profile.pk });
-        form.setError('steam_account_id', { type: 'server', message });
-        return;
-      }
-      reportFailure('friend_id_update_failed', err);
-    },
-  });
-
   const mutation = useMutation({
     mutationFn: (patch: BasePatchPayload) => patchBaseProfile(patch),
     onSuccess: (updated) => {
       applyUpdatedUser(updated);
+      // UserProfilePage's header reads the ['user', pk] query, not
+      // ['userProfile', pk]; both must refresh without a reload.
+      queryClient.invalidateQueries({ queryKey: ['userProfile', profile.pk] });
+      queryClient.invalidateQueries({ queryKey: ['user', profile.pk] });
       log.debug('base_patch_success', { userPk: profile.pk, updated });
-      finishSave();
     },
-    onError: (err) => reportFailure('base_patch_failed', err),
+    onError: (err) => {
+      log.error('base_patch_failed', {
+        userPk: profile.pk,
+        error: String(err),
+      });
+      Sentry.captureException(err, {
+        tags: { system: 'users', subsystem: 'profile' },
+        extra: { userPk: profile.pk },
+      });
+      toast.error('Failed to update profile');
+    },
   });
 
-  const submitValues = (values: BaseProfileFormValues, recheck: boolean) => {
-    const nicknameDirty = form.getFieldState('nickname').isDirty;
-    const friendId = isSelf && !verified ? (values.steam_account_id ?? '') : '';
-    const stored = storedId != null ? String(storedId) : '';
-    if (isSelf && !verified && friendId === '' && stored !== '') {
-      form.setError('steam_account_id', {
-        type: 'validate',
-        message: 'Enter your Friend ID',
-      });
-      return;
+  const submitValues = async (
+    values: BaseProfileFormValues,
+    recheck: boolean,
+  ) => {
+    const payload: BasePatchPayload = {};
+    if (form.getFieldState('nickname').isDirty) {
+      payload.nickname = values.nickname ?? null;
     }
-    const sendFriendId =
-      friendId !== '' && (friendId !== stored || (recheck && flagged));
-    if (sendFriendId) {
-      friendIdMutation.mutate({
-        steam_account_id: Number(friendId),
-        ...(nicknameDirty ? { nickname: values.nickname ?? '' } : {}),
-      });
-      return;
-    }
-    if (!nicknameDirty) {
+    const friendIdInput = values.steam_account_id ?? '';
+    const newFriendId =
+      friendIdInputShown && friendIdInput !== '' ? Number(friendIdInput) : null;
+    const friendIdChanged =
+      newFriendId !== null &&
+      (newFriendId !== currentFriendId || (recheck && flagged));
+    const nicknameChanged = Object.keys(payload).length > 0;
+    if (!friendIdChanged && !nicknameChanged) {
       onClose();
       return;
     }
-    mutation.mutate({ nickname: values.nickname ?? null });
+    if (friendIdChanged) {
+      try {
+        const updated = await friendIdMutation.mutateAsync(newFriendId);
+        log.debug('friend_id_update_success', {
+          userPk: profile.pk,
+          notFound: updated.steam_account_not_found,
+        });
+      } catch (err) {
+        const fieldMessage = profileFriendIdError(err);
+        if (fieldMessage) {
+          log.info('friend_id_update_refused', { userPk: profile.pk });
+          form.setError('steam_account_id', {
+            type: 'server',
+            message: fieldMessage,
+          });
+          return;
+        }
+        log.error('friend_id_update_failed', {
+          userPk: profile.pk,
+          error: String(err),
+        });
+        toast.error(extractApiError(err) ?? 'Failed to update Friend ID');
+        return;
+      }
+      setEditingFriendId(false);
+      form.resetField('steam_account_id', { defaultValue: '' });
+    }
+    if (nicknameChanged) {
+      try {
+        await mutation.mutateAsync(payload);
+      } catch {
+        return;
+      }
+    }
+    toast.success('Profile updated');
+    onSave?.();
+    onClose();
   };
 
   const onSubmit = form.handleSubmit((values) => submitValues(values, false));
@@ -166,8 +186,6 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
 
   const watchedNickname = form.watch('nickname');
   const watchedFriendId = (form.watch('steam_account_id') ?? '').trim();
-  const showFlag =
-    flagged && storedId != null && watchedFriendId === String(storedId);
   const saving = mutation.isPending || friendIdMutation.isPending;
 
   return (
@@ -212,68 +230,21 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
           )}
         />
 
-        {isSelf && verified && storedId != null && (
-          <div
-            data-testid="edit-profile-friend-id-readonly"
-            className="flex flex-col gap-1"
-          >
-            <span className="text-sm font-medium">Steam Friend ID</span>
-            <p className="flex flex-wrap items-center gap-2 text-sm">
-              <Badge variant="secondary">{storedId}</Badge>
-              <span className="text-xs text-muted-foreground">
-                {verifiedFriendIdNote(
-                  currentUser.steam_account_verified_org_name,
-                )}
-              </span>
-            </p>
-          </div>
-        )}
-
-        {isSelf && !verified && (
-          <FormField
+        {isSelf && (
+          <FriendIdSection
             control={form.control}
-            name="steam_account_id"
-            render={({ field, fieldState }) => (
-              <FormItem>
-                <FormLabel>Steam Friend ID</FormLabel>
-                <div className="flex gap-2">
-                  <FormControl>
-                    <Input
-                      placeholder="Your Friend ID (number from your Dotabuff URL)"
-                      inputMode="numeric"
-                      data-testid="edit-profile-friend-id"
-                      {...field}
-                      value={field.value ?? ''}
-                    />
-                  </FormControl>
-                  {showFlag && (
-                    <SecondaryButton
-                      type="button"
-                      className="shrink-0"
-                      disabled={saving}
-                      onClick={() => void onRecheck()}
-                      data-testid="edit-profile-friend-id-recheck"
-                    >
-                      Check again
-                    </SecondaryButton>
-                  )}
-                </div>
-                {showFlag && !fieldState.error ? (
-                  <p
-                    data-testid="edit-profile-friend-id-not-found-hint"
-                    className="text-sm text-warning"
-                  >
-                    {friendIdNotFoundHint(String(storedId))}
-                  </p>
-                ) : (
-                  <FormDescription>
-                    Organizers use it to invite you to lobbies. We check it with
-                    Steam when you save.
-                  </FormDescription>
-                )}
-                <FormMessage />
-              </FormItem>
-            )}
+            currentFriendId={currentFriendId}
+            verified={verified}
+            verifiedBy={currentUser.steam_account_verified_org_name}
+            editing={editingFriendId}
+            showNotFound={flagged && watchedFriendId === storedInput}
+            recheckDisabled={saving}
+            onEdit={() => setEditingFriendId(true)}
+            onCancelEdit={() => {
+              setEditingFriendId(false);
+              form.resetField('steam_account_id', { defaultValue: '' });
+            }}
+            onRecheck={() => void onRecheck()}
           />
         )}
 

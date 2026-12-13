@@ -191,7 +191,7 @@ test.describe('Events - Steam Friend ID check at signup (@cicd)', () => {
       await expect(freshPage).toHaveURL(
         new RegExp(`/user/${STEAM_FRIEND_ID_CHECK_NO_ID_PK}\\?edit=true`),
       );
-      const input = freshPage.getByTestId('edit-profile-friend-id');
+      const input = freshPage.getByTestId('edit-user-friend-id');
       await expect(input).toBeVisible({ timeout: 10000 });
       await input.fill(
         String(STEAM_FRIEND_ID_CHECK_NO_ID_REPLACEMENT_FRIEND_ID),
@@ -226,14 +226,14 @@ test.describe('Events - Steam Friend ID check at signup (@cicd)', () => {
     await page.getByTestId('friend-id-banner-update').click();
 
     await expect(
-      page.getByTestId('edit-profile-friend-id-not-found-hint'),
+      page.getByTestId('edit-user-friend-id-not-found-hint'),
     ).toBeVisible({ timeout: 10000 });
-    await expect(page.getByTestId('edit-profile-friend-id')).toHaveValue(
+    await expect(page.getByTestId('edit-user-friend-id')).toHaveValue(
       String(STEAM_FRIEND_ID_CHECK_FLAGGED_FRIEND_ID),
     );
-    await page.getByTestId('edit-profile-friend-id-recheck').click();
+    await page.getByTestId('edit-user-friend-id-recheck').click();
 
-    await expect(page.getByTestId('edit-profile-friend-id')).toHaveCount(0, {
+    await expect(page.getByTestId('edit-user-friend-id')).toHaveCount(0, {
       timeout: 10000,
     });
     await expect(banner).toHaveCount(0);

@@ -6,6 +6,7 @@ from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
+from structlog.testing import capture_logs
 
 from app.models import CustomUser
 from org.models import Organization
@@ -43,6 +44,7 @@ class ProfileUpdateFriendIdTests(APITestCase):
         cache.clear()
         self.user = _make_profile_user("pu-user")
         self.staff = _make_profile_user("pu-staff")
+        self.org = Organization.objects.create(name="pu-org", owner=self.staff)
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
@@ -171,6 +173,47 @@ class ProfileUpdateFriendIdTests(APITestCase):
         )
         self._assert_own_verified_id_refused(456456)
 
+    def test_set_when_empty(self) -> None:
+        with patch(ENSURE, return_value=True), capture_logs() as logs:
+            resp = self._post(414141)
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["steam_account_id"], 414141)
+        self.assertEqual(self._reload().steam_account_id, 414141)
+        (entry,) = [e for e in logs if e["event"] == "profile_steam_friend_id_changed"]
+        self.assertIsNone(entry["old_steam_account_id"])
+        self.assertEqual(entry["new_steam_account_id"], 414141)
+        self.assertFalse(entry["was_verified"])
+
+    def test_change_when_set(self) -> None:
+        self.user.steam_account_id = 404040
+        self.user.save()
+        self.client.force_authenticate(self._reload())
+        with patch(ENSURE, return_value=True):
+            resp = self._post(404041)
+        self.assertEqual(resp.status_code, 201)
+        user = self._reload()
+        self.assertEqual(user.steam_account_id, 404041)
+        self.assertEqual(user.steamid, 404041 + CustomUser.STEAM_ID_64_BASE)
+
+    def test_change_of_verified_id_refused_without_change_log(self) -> None:
+        self.user.steam_account_id = 393939
+        self.user.save()
+        self.assertTrue(
+            mark_steam_account_verified(self.user, self.staff, org_id=self.org.pk)
+        )
+        self.client.force_authenticate(self._reload())
+        with patch(ENSURE, return_value=True), capture_logs() as logs:
+            resp = self._post(393940)
+        self.assertEqual(resp.status_code, 403, resp.data)
+        self.assertEqual(resp.data["code"], "steam_account_verified_elsewhere")
+        user = self._reload()
+        self.assertEqual(user.steam_account_id, 393939)
+        self.assertTrue(user.steam_account_verified)
+        self.assertEqual(user.steam_account_verified_org_id, self.org.pk)
+        self.assertFalse(
+            [e for e in logs if e["event"] == "profile_steam_friend_id_changed"]
+        )
+
     def test_profile_update_same_id_keeps_verification(self) -> None:
         self.user.steam_account_id = 474747
         self.user.save()
@@ -192,11 +235,14 @@ class ProfileUpdateFriendIdTests(APITestCase):
         self.user.steam_account_id = 484848
         self.user.save()
         self.client.force_authenticate(self._reload())
-        with patch(ENSURE) as ensure:
+        with patch(ENSURE) as ensure, capture_logs() as logs:
             resp = self._post(None)
         self.assertEqual(resp.status_code, 201)
         ensure.assert_not_called()
         self.assertEqual(self._reload().steam_account_id, 484848)
+        self.assertFalse(
+            [e for e in logs if e["event"] == "profile_steam_friend_id_changed"]
+        )
 
 
 @LOOKUP_ON

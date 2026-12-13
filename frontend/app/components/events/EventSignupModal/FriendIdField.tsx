@@ -4,6 +4,7 @@ import { GAME_TYPE } from '~/components/game/constants';
 import { Badge } from '~/components/ui/badge';
 import {
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -13,7 +14,14 @@ import { Input } from '~/components/ui/input';
 import { friendIdNotFoundHint } from '~/components/user/friendId';
 import { FriendIdChangeNote } from '~/components/user/FriendIdChangeNote';
 
-type Props = { control: Control; gameType: number; notFoundId?: string };
+type Props = {
+  control: Control;
+  gameType?: number;
+  notFoundId?: string;
+  testId?: string;
+  description?: string;
+  placeholder?: string;
+};
 
 const DOTA_COPY = {
   label: 'Dota 2 Friend ID',
@@ -25,7 +33,14 @@ const STEAM_COPY = {
   placeholder: 'Your Steam Friend Code (Friends > Add a Friend)',
 };
 
-export function FriendIdField({ control, gameType, notFoundId }: Props) {
+export function FriendIdField({
+  control,
+  gameType,
+  notFoundId,
+  testId = 'signup-friend-id',
+  description,
+  placeholder,
+}: Props) {
   const copy = gameType === GAME_TYPE.DOTA2 ? DOTA_COPY : STEAM_COPY;
   return (
     <FormField
@@ -37,20 +52,21 @@ export function FriendIdField({ control, gameType, notFoundId }: Props) {
           <FormControl>
             <Input
               {...field}
-              data-testid="signup-friend-id"
+              data-testid={testId}
               inputMode="numeric"
               pattern="[0-9]*"
-              placeholder={copy.placeholder}
+              placeholder={placeholder ?? copy.placeholder}
             />
           </FormControl>
           {notFoundId && !fieldState.error && (
             <p
-              data-testid="signup-friend-id-not-found-hint"
+              data-testid={`${testId}-not-found-hint`}
               className="text-sm text-warning"
             >
               {friendIdNotFoundHint(notFoundId)}
             </p>
           )}
+          {description && <FormDescription>{description}</FormDescription>}
           <FormMessage />
         </FormItem>
       )}

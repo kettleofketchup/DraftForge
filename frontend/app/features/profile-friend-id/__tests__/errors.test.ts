@@ -1,9 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('../axios', () => ({ default: {} }));
-
-import { profileFriendIdError } from '../userAPI';
+import { profileFriendIdError } from '../errors';
 
 function httpError(status: number, data: unknown): AxiosError {
   const response = {
@@ -31,9 +29,19 @@ describe('profileFriendIdError', () => {
     ],
     [400, 'invalid_friend_id', 'Friend ID must be a number.'],
     [
+      403,
+      'steam_account_verified_elsewhere',
+      'Friend ID 123 was verified by site staff. Only site staff can change or clear it.',
+    ],
+    [
       429,
       'steam_lookup_rate_limited',
       'Too many Friend ID checks. Try again in an hour.',
+    ],
+    [
+      503,
+      'steam_unreachable_recheck',
+      "Steam couldn't be reached to re-check Friend ID 123. Try again in a few minutes or enter a different number.",
     ],
   ])('maps a %i %s to its message', (status, code, message) => {
     expect(

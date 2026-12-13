@@ -53,3 +53,42 @@ def test_test_pull_adds_the_playwright_runner_in_container_mode(tmp_path: Path) 
     assert result.returncode == 0, result.stdout + result.stderr
     pulled = {argv[-1] for argv in calls(log) if argv[:1] == ["pull"]}
     assert pulled == stack
+
+
+def test_keep_latest_pulls_by_hash_without_moving_latest(tmp_path: Path) -> None:
+    ref = f"{REGISTRY}/backend-dev:{content_hash('backend')}"
+    env, log = docker_stub(tmp_path, existing={ref})
+    env["DF_PULL_KEEP_LATEST"] = "1"
+    result = run_just(env, "docker::pull-image", "backend", "backend-dev")
+    assert result.returncode == 0, result.stdout + result.stderr
+    recorded = calls(log)
+    assert ["pull", "-q", ref] in recorded
+    assert not [argv for argv in recorded if argv[:1] == ["tag"]]
+
+
+def test_keep_latest_never_falls_back_to_pulling_latest(tmp_path: Path) -> None:
+    env, log = docker_stub(tmp_path, existing={f"{REGISTRY}/backend-dev:latest"})
+    env["DF_PULL_KEEP_LATEST"] = "1"
+    result = run_just(env, "docker::pull-image", "backend", "backend-dev")
+    assert result.returncode == 1
+    assert not [
+        a for a in calls(log) if a[:1] == ["pull"] and a[-1].endswith(":latest")
+    ]
+
+
+def test_ensure_stack_images_pulls_only_missing_hashes_and_keeps_latest(
+    tmp_path: Path,
+) -> None:
+    nginx = f"{REGISTRY}/nginx:{content_hash('nginx')}"
+    env, log = docker_stub(tmp_path, existing={nginx})
+    for k in ("DF_PW_CONTAINER", "DF_BACKEND_DEV_TAG", "DF_FRONTEND_DEV_TAG"):
+        env.pop(k, None)
+    env["DF_NGINX_TAG"] = ""
+    result = run_just(env, "docker::ensure-stack-images")
+    assert result.returncode == 0, result.stdout + result.stderr
+    pulled = {argv[-1] for argv in calls(log) if argv[:1] == ["pull"]}
+    assert pulled == {
+        f"{REGISTRY}/backend-dev:{content_hash('backend')}",
+        f"{REGISTRY}/frontend-dev:{content_hash('frontend')}",
+    }
+    assert "those services run :latest" in result.stderr

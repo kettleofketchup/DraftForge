@@ -94,8 +94,10 @@ binding fails closed (`403 binding_missing`):
   guild's numeric ID.
 - The `events` entries map external occasions to DraftForge events. A contact on an
   occasion with no entry is still stored, but it ticks nobody and holds no point. A
-  contact linked only by date is never matched to an event; nothing is inferred from
-  event names or dates.
+  contact linked only by date, or with neither an occasion nor a date, is never matched
+  to an event; nothing is inferred from event names or dates. In the default `event`
+  credit mode such a contact is stored and earns nothing, so one unlinked row never
+  rejects the rest of its batch.
 - **After changing a binding, run a full adaptor import** (`promotion contacts --full`).
   A changed occasion → event mapping reaches a stored contact only when that row is
   posted again, and the adaptor's incremental runs re-post only recent rows. The full

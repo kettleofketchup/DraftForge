@@ -298,6 +298,7 @@ Website requests and draft WebSocket URLs retain their normal behavior.
 | `/external/steam` | `cdn.cloudflare.steamstatic.com` |
 | `/external/discord` | `cdn.discordapp.com` |
 | `/external/avatars` | `ui-avatars.com` |
+| `/external/deadlock` | `assets-bucket.deadlock-api.com` |
 
 Without these mappings Discord's proxy policy blocks hero portraits and avatars,
 even if the same absolute URLs load in an ordinary browser.

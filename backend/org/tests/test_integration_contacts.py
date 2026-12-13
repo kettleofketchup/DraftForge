@@ -427,6 +427,7 @@ class ImportTests(_ImportBase):
                 "changed",
                 "old_event_id",
                 "new_event_id",
+                "previous",
             },
         )
         self.assertEqual(set(log.details["changed"]), changed)

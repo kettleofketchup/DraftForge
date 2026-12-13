@@ -3,6 +3,7 @@ import { BarChart3, Link2, Loader2, RotateCcw, Swords } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
+import { CONFIG_STATUS_MESSAGES } from '~/components/herodraft/configuration/statusMessages';
 import { LobbyPanel } from '~/components/lobby/LobbyPanel';
 import { provisionalWinnerSlot } from '~/components/lobby/provisional';
 import { AdminOnlyButton } from '~/components/reusable/adminButton';
@@ -205,6 +206,15 @@ export function MatchStatsModal({
           });
         }
       } catch (error) {
+        const code = (error as { response?: { data?: { code?: unknown } } })
+          ?.response?.data?.code;
+        if (
+          typeof code === 'string' &&
+          Object.hasOwn(CONFIG_STATUS_MESSAGES, code)
+        ) {
+          toast.error(CONFIG_STATUS_MESSAGES[code]);
+          return;
+        }
         const message =
           error instanceof Error ? error.message : 'Unknown error';
         toast.error(`Failed to create draft: ${message}`);

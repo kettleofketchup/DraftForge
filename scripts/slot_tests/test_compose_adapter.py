@@ -9,7 +9,9 @@ import scripts.compose
 import scripts.slots as slots
 from scripts.compose import flush_test_redis, main, playwright_env
 from scripts.slot_tests._helpers import FakeHost
+from scripts.slot_tests.conftest import FAKE_HASH
 from scripts.slots import NoSlotFile, SlotError
+from scripts.stack_images import REGISTRY
 
 
 def _ci(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -39,7 +41,9 @@ class RecordedRun:
         self.argvs: list[list[str]] = []
         self.kws: list[dict[str, object]] = []
 
-    def __call__(self, argv: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+    def __call__(
+        self, argv: list[str], **kw: object
+    ) -> subprocess.CompletedProcess[str]:
         self.argvs.append(list(argv))
         self.kws.append(kw)
         return subprocess.CompletedProcess(argv, 0)
@@ -106,6 +110,23 @@ def test_env_cli_prints_shell_quoted_exports(
         "export DF_BASE_URL=https://localhost:13443",
         "export DF_BASE_URL_SOURCE=runner",
     ]
+
+
+def test_env_cli_container_mode_adds_the_hash_runner_image(
+    slotless: tuple[Path, FakeHost],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DF_SLOT", "3")
+    monkeypatch.setenv("DF_PW_CONTAINER", "1")
+    slots.ensure_slot()
+    assert main(["env"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        f"export DF_PW_IMAGE={REGISTRY}/playwright-runner:{FAKE_HASH}"
+    )
+    monkeypatch.setenv("DF_PW_IMAGE", "custom:tag")
+    assert main(["env"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "export DF_PW_IMAGE=custom:tag"
 
 
 def test_env_cli_without_slot_exits_1(

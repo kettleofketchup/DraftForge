@@ -47,6 +47,7 @@ from org.api_connections.promotion_config import (
     check_promotion_grants,
     describe,
     lock_org,
+    parse_credit_mode,
     parse_event_bindings,
     resolve_promotion_config,
     set_promotion_binding,
@@ -541,7 +542,9 @@ def connection_promotion_binding(
 ) -> Response:
     org = _org(request, org_id)
     connection = _connection(org, connection_id)
-    if type(request.data) is not dict or set(request.data) != {"events"}:
+    if type(request.data) is not dict or not (
+        {"events"} <= set(request.data) <= {"events", "credit_mode"}
+    ):
         return _invalid()
     require_feature(org, FeatureKey.PROMOTION)
     check_action_budget(org.pk, request.user.pk)
@@ -550,6 +553,11 @@ def connection_promotion_binding(
             connection,
             actor=request.user,
             events=parse_event_bindings(request.data["events"]),
+            credit_mode=(
+                parse_credit_mode(request.data["credit_mode"])
+                if "credit_mode" in request.data
+                else None
+            ),
         )
     except PromotionStreamError as exc:
         return Response({"code": exc.code, "detail": exc.code}, status=exc.status)
