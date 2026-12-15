@@ -145,6 +145,16 @@ class MembershipFactsTests(MembershipTestCase):
         assert (facts := membership_facts(event, member)) is not None
         self.assertTrue(facts.org_member)
 
+    def test_org_member_ignores_departed_membership(self) -> None:
+        event = self.members_only("org_member")
+        member = self.make_user()
+        departed = OrgUser.objects.filter(
+            user=member, organization_id=event.organization_id
+        ).update(is_active=False)
+        self.assertEqual(departed, 1)
+        assert (facts := membership_facts(event, member)) is not None
+        self.assertFalse(facts.org_member)
+
     def test_interaction_hint_from_org_guild_is_trusted(self) -> None:
         event = self.members_only("discord_role")
         user = self.outsider("hinted", "300000000000000050")
@@ -185,13 +195,6 @@ class MembershipFactsTests(MembershipTestCase):
         lookup.assert_not_called()
         assert facts is not None
         self.assertIsNone(facts.in_guild)
-
-    def test_departed_member_is_not_an_org_member(self) -> None:
-        event = self.members_only("org_member")
-        member = self.make_user()
-        OrgUser.objects.filter(user=member).update(is_active=False)
-        assert (facts := membership_facts(event, member)) is not None
-        self.assertFalse(facts.org_member)
 
 
 class SyncedMembershipFactsTests(MembershipTestCase):
