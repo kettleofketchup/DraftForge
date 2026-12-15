@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
+from uuid import uuid4
 
 import aiohttp
 import discord
@@ -116,14 +117,20 @@ async def _http_failure(
     return "unknown"
 
 
+@dataclass(frozen=True, slots=True)
+class GatewayDMResult:
+    outcome: GatewayDMOutcome
+    message: discord.Message | None = None
+
+
 async def _deliver(
     state: _SendState,
-    interaction: discord.Interaction,
+    recipient: discord.abc.User,
     *,
     content: str | None,
     embed: discord.Embed | None,
     view: discord.ui.View | None,
-) -> GatewayDMOutcome:
+) -> GatewayDMResult:
     try:
         marked = await sync_to_async(mark_dm_sending, thread_sensitive=False)(
             state.ledger_id, claim_token=state.claim_token
@@ -146,11 +153,11 @@ async def _deliver(
                 if marked is False
                 else "mark_sending_unavailable",
             )
-            return "ledger_unavailable"
+            return GatewayDMResult("ledger_unavailable")
         state.marked = True
 
         try:
-            dm_channel = await interaction.user.create_dm()
+            dm_channel = await recipient.create_dm()
             message = await dm_channel.send(
                 content=content,
                 embed=embed,
@@ -158,12 +165,12 @@ async def _deliver(
                 nonce=f"dm{state.ledger_id}",
             )
         except discord.HTTPException as exc:
-            return await _http_failure(state, exc)
+            return GatewayDMResult(await _http_failure(state, exc))
         except (TimeoutError, aiohttp.ClientError) as exc:
             await _finalize(
                 state, DMStatus.UNKNOWN, error=f"{type(exc).__name__}: {exc}"
             )
-            return "unknown"
+            return GatewayDMResult("unknown")
 
         await _finalize(
             state,
@@ -171,7 +178,7 @@ async def _deliver(
             channel_id=str(dm_channel.id),
             message_id=str(message.id),
         )
-        return "sent"
+        return GatewayDMResult("sent", message)
     finally:
         if not state.finalized:
             if state.marked:
@@ -187,24 +194,24 @@ async def _deliver(
                 )
 
 
-async def send_interaction_dm(
-    interaction: discord.Interaction,
+async def _send(
+    recipient: discord.abc.User,
     *,
+    claim_token: str,
     kind: DMKind,
     idempotency_key: str,
     subject: tuple[DMSubject, int] | None,
     context: Mapping[str, object],
-    content: str | None = None,
-    embed: discord.Embed | None = None,
-    view: discord.ui.View | None = None,
-) -> GatewayDMOutcome:
-    token = str(interaction.id)
-    discord_user_id = str(interaction.user.id)
+    content: str | None,
+    embed: discord.Embed | None,
+    view: discord.ui.View | None,
+) -> GatewayDMResult:
+    discord_user_id = str(recipient.id)
     subject_type, subject_id = subject if subject else (None, None)
     body = DMClaimBody(
         kind=kind.value,
         idempotency_key=idempotency_key,
-        claim_token=token,
+        claim_token=claim_token,
         discord_user_id=discord_user_id,
         subject_type=subject_type.value if subject_type else None,
         subject_id=subject_id,
@@ -218,10 +225,10 @@ async def send_interaction_dm(
             **_LOG,
             dm_kind=kind.value,
             discord_user_id=discord_user_id,
-            interaction_id=token,
+            interaction_id=claim_token,
             status="ledger_unavailable",
         )
-        return "ledger_unavailable"
+        return GatewayDMResult("ledger_unavailable")
     if not claim.granted:
         log.info(
             "dm_duplicate_suppressed",
@@ -231,18 +238,66 @@ async def send_interaction_dm(
             discord_user_id=discord_user_id,
             status=claim.status.value,
         )
-        return "duplicate"
+        return GatewayDMResult("duplicate")
 
     state = _SendState(
         kind=kind,
         ledger_id=claim.id,
-        claim_token=token,
+        claim_token=claim_token,
         discord_user_id=discord_user_id,
     )
     flag = _IN_GATEWAY_DM.set(True)
     try:
-        return await _deliver(
-            state, interaction, content=content, embed=embed, view=view
-        )
+        return await _deliver(state, recipient, content=content, embed=embed, view=view)
     finally:
         _IN_GATEWAY_DM.reset(flag)
+
+
+async def send_interaction_dm(
+    interaction: discord.Interaction,
+    *,
+    kind: DMKind,
+    idempotency_key: str,
+    subject: tuple[DMSubject, int] | None,
+    context: Mapping[str, object],
+    content: str | None = None,
+    embed: discord.Embed | None = None,
+    view: discord.ui.View | None = None,
+) -> GatewayDMOutcome:
+    result = await _send(
+        interaction.user,
+        claim_token=str(interaction.id),
+        kind=kind,
+        idempotency_key=idempotency_key,
+        subject=subject,
+        context=context,
+        content=content,
+        embed=embed,
+        view=view,
+    )
+    return result.outcome
+
+
+async def send_user_dm(
+    recipient: discord.abc.User,
+    *,
+    kind: DMKind,
+    idempotency_key: str,
+    subject: tuple[DMSubject, int] | None,
+    context: Mapping[str, object],
+    content: str | None = None,
+    embed: discord.Embed | None = None,
+    view: discord.ui.View | None = None,
+) -> GatewayDMResult:
+    """DM a member outside an interaction, such as after a gateway reaction."""
+    return await _send(
+        recipient,
+        claim_token=uuid4().hex,
+        kind=kind,
+        idempotency_key=idempotency_key,
+        subject=subject,
+        context=context,
+        content=content,
+        embed=embed,
+        view=view,
+    )

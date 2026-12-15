@@ -23,6 +23,8 @@ class CustomUserAdmin(admin.ModelAdmin):
         "steam_account_verified_by",
         "steam_account_verified_org",
         "steam_account_exists_checked_at",
+        "steam_account_not_found_at",
+        "steam_account_lookup_failed_at",
     ]
     exclude = ["guildNickname"]
 

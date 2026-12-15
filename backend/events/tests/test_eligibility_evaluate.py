@@ -483,5 +483,6 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.USER_SIGNUPS_DISABLED,
                 ReasonCode.ALREADY_SIGNED_UP,
                 ReasonCode.SIGNUP_DROPPED,
+                ReasonCode.STEAM_ACCOUNT_NOT_FOUND,
             },
         )

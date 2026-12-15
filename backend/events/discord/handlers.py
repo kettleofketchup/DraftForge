@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.exceptions import ValidationError
 from structlog.contextvars import bind_contextvars
 
 from app.cache_utils import invalidate_obj
@@ -32,11 +31,16 @@ from events.discord._shared import (
     _log_interaction,
     _log_signup,
     _preflight_refusal,
+    friend_id_notice,
     refusal_response,
+)
+from events.discord.friend_id import (
+    discord_friend_id_check,
+    needs_modal_followup,
 )
 from events.discord.providers.dota import DotaHandler
 from events.discord.providers.registry import SIGNUP_HANDLERS, get_signup_handler
-from events.eligibility import precheck_friend_id
+from events.eligibility import FriendIdCheck, event_requires_friend_id
 from events.models import RepeaterSubscription
 from events.schemas import STALE_MODAL_MESSAGE
 from events.signups.ledger import SignupActor
@@ -70,8 +74,14 @@ def handle_signup_button(
     event_id: int,
     discord_user_id: str,
     discord_username: str | None = None,
+    deferred: bool = False,
 ) -> dict[str, Any]:
-    """Handle Sign Up button click. Returns action dict."""
+    """Handle Sign Up button click. Returns action dict.
+
+    The first, undeferred call never waits on Steam: when the stored Friend
+    ID needs a lookup it returns ``confirm_signup`` and the bot defers and
+    calls again with ``deferred=True``.
+    """
     log.info(
         "handler_invoked",
         system="discord",
@@ -107,7 +117,13 @@ def handle_signup_button(
     handler = get_signup_handler(event.game_type)
 
     if handler.profile_complete(org_user, event):
-        # Direct signup — no modal needed
+        check = discord_friend_id_check(
+            None, user, event, handler="signup_button", network=deferred
+        )
+        if isinstance(check, dict):
+            return check
+        if check is FriendIdCheck.NEEDS_LOOKUP:
+            return {"action": "confirm_signup"}
         try:
             result = _final_signup(event, user)
             _log_signup(
@@ -138,6 +154,14 @@ def handle_signup_button(
             )
             return {"action": "error", "message": str(e)}
 
+    if user.steam_account_not_found and event_requires_friend_id(event):
+        check = discord_friend_id_check(
+            None, user, event, handler="signup_button", network=False
+        )
+        if isinstance(check, dict):
+            return check
+    if deferred:
+        return needs_modal_followup(event, handler.prefill(org_user))
     _log_interaction(event_id, "signup_modal_opened", discord_user_id, discord_username)
     # Needs modal — return prefill data + typed per-game modal_config
     return {
@@ -207,17 +231,16 @@ def handle_signup_modal_submit(
         )
         return {"action": "error", "message": STALE_MODAL_MESSAGE}
 
-    try:
-        precheck_friend_id(values.get("friend_id"), user)
-    except ValidationError as exc:
-        log.info(
-            "signup_input_rejected",
-            system="discord",
-            subsystem="interaction",
-            handler="signup_modal_submit",
-            reason=exc.code,
-        )
-        return {"action": "error", "message": exc.messages[0]}
+    fid = values.get("friend_id")
+    check = discord_friend_id_check(
+        fid,
+        user,
+        event,
+        handler="signup_modal_submit",
+        gated=not (fid or "").strip(),
+    )
+    if isinstance(check, dict):
+        return check
 
     handler = get_signup_handler(event.game_type)
     return handler.apply_modal_submit(event, org_user, user, values)
@@ -435,6 +458,12 @@ def handle_tentative_button(
     from events.signups.admission import SignupRefused
     from events.signups.lifecycle import create_tentative_signup
 
+    check = discord_friend_id_check(
+        None, user, event, handler="tentative_button", intent=Commitment.MAYBE
+    )
+    if isinstance(check, dict):
+        return check
+
     try:
         signup = create_tentative_signup(event, user, actor=SignupActor.discord(user))
     except SignupRefused as exc:
@@ -459,7 +488,11 @@ def handle_tentative_button(
     )
     # notify_signup_changed is dispatched by create_tentative_signup's on_commit
     # hook — do NOT call directly.
-    return {"action": "tentative", "message": "Marked as tentative."}
+    result: dict[str, Any] = {"action": "tentative", "message": "Marked as tentative."}
+    notice = friend_id_notice(event, user)
+    if notice is not None:
+        result["notice"] = notice
+    return result
 
 
 def handle_set_position(

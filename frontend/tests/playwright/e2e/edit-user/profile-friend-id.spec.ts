@@ -100,7 +100,7 @@ test.describe('Edit Profile - Steam Friend ID (@cicd)', () => {
     );
   });
 
-  test('changing a verified Friend ID warns, then saves it unverified', async ({
+  test('a verified Friend ID is shown read-only with no Change action', async ({
     context,
     page,
   }) => {
@@ -118,33 +118,15 @@ test.describe('Edit Profile - Steam Friend ID (@cicd)', () => {
     await expect(
       dialog.getByTestId('edit-user-friend-id-verified'),
     ).toBeVisible();
+    await expect(
+      dialog.getByTestId('edit-user-friend-id-verified-note'),
+    ).toContainText('contact them to change it');
+    await expect(dialog.getByTestId('edit-user-friend-id-change')).toHaveCount(
+      0,
+    );
+    await expect(dialog.getByTestId('edit-user-friend-id')).toHaveCount(0);
     await expect(page.getByTestId('profile-friend-id-unverified')).toHaveCount(
       0,
     );
-
-    await dialog.getByTestId('edit-user-friend-id-change').click();
-    await expect(
-      dialog.getByTestId('edit-user-friend-id-verified-warning'),
-    ).toBeVisible();
-
-    const changed = uniqueFriendId(3);
-    await dialog.getByTestId('edit-user-friend-id').fill(String(changed));
-    await saveProfile(page);
-
-    await expect(page.getByTestId('profile-friend-id')).toHaveText(
-      String(changed),
-      { timeout: 10_000 },
-    );
-    await expect(
-      page.getByTestId('profile-friend-id-unverified'),
-    ).toBeVisible();
-
-    await page.getByTestId('edit-user-btn').click();
-    await expect(dialog.getByTestId('edit-user-friend-id-value')).toHaveText(
-      String(changed),
-    );
-    await expect(
-      dialog.getByTestId('edit-user-friend-id-verified'),
-    ).toHaveCount(0);
   });
 });
