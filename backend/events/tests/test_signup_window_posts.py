@@ -1,4 +1,4 @@
-"""Signup posts show rank windows, the close and late sign-ups (#504)."""
+"""Signup posts show rank windows, the close and late sign-ups."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

@@ -93,9 +93,8 @@ def closes_at(event: WindowEvent) -> datetime | None:
 def is_late(event: WindowEvent, now: datetime) -> bool:
     """A sign-up now would join a running roll call or event.
 
-    Under the default close (roll call) a sign-up past the start while signups
-    are still open keeps today's seating, and so do system placements in a
-    late state that does not take self sign-ups.
+    Not late under the roll-call close while signups are still open past the
+    start, nor in a late state that takes no self sign-ups (system placements).
     """
     if event.state in LATE_STATES:
         return event.state in accepting_states(event)
@@ -106,7 +105,7 @@ def is_late(event: WindowEvent, now: datetime) -> bool:
 
 
 def shows_window(config: WindowConfig) -> bool:
-    """Whether sign-up posts list the windows; default settings show nothing new."""
+    """Whether sign-up posts list the windows; False under default settings."""
     return (
         has_rank_windows(config)
         or config.signup_close_mode != SignupCloseMode.ROLL_CALL

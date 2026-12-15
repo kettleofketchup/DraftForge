@@ -1,4 +1,4 @@
-"""Sign-up window E2E test data (#504).
+"""Sign-up window E2E test data.
 
 Used by frontend/tests/playwright/e2e/events/signup-windows.spec.ts.
 Created by tests.populate.signup_windows.populate_signup_windows_data, which

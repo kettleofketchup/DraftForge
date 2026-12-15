@@ -1,4 +1,4 @@
-"""Sign-up windows by rank and the configurable sign-up close (#504)."""
+"""Sign-up windows by rank and the configurable sign-up close."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
