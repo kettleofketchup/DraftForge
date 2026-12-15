@@ -529,6 +529,8 @@ export const eligibilityReasonSchema = z.preprocess(
 export const signupRefusalSchema = z.object({
   error: SignupRefusalPayloadSchema.shape.error,
   reasons: z.array(eligibilityReasonSchema),
+  code: z.string().optional(),
+  field: z.string().optional(),
 });
 
 export type FixAction = FixActionPayload;
@@ -627,9 +629,28 @@ export const eventSignupSchema = z.object({
   rsvp_class: z.string().default('standard'),
   first_signed_up_at: z.string().nullable().default(null),
   line_rank: z.number().int().nullable().default(null),
+  friend_id_status: z.enum(['not_found', 'unconfirmed']).nullable().optional(),
 });
 
 export type EventSignupType = z.infer<typeof eventSignupSchema>;
+
+// backend/events/signups/views.py signup(): 201 body.
+export const signupUserSteamSchema = z.object({
+  steam_account_id: z.number().nullable(),
+  steam_account_exists_checked: z.boolean(),
+  steam_account_not_found: z.boolean(),
+});
+
+export type SignupUserSteam = z.infer<typeof signupUserSteamSchema>;
+
+export const signupResponseSchema = eventSignupSchema.extend({
+  friend_id_notice: z.string().nullable().default(null),
+  user_steam: signupUserSteamSchema.nullable().default(null),
+});
+
+export type SignupResponse = z.infer<typeof signupResponseSchema>;
+
+export const FRIEND_ID_NOT_FOUND_CODE = 'steam_account_not_found';
 
 export const eventTeamSchema = z.object({
   id: z.number(),

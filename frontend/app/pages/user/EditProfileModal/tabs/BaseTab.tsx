@@ -20,6 +20,7 @@ import {
   FormMessage,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
+import type { UserType } from '~/components/user/types';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import {
   profileFriendIdError,
@@ -46,66 +47,67 @@ interface BaseTabProps {
 
 export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
   const queryClient = useQueryClient();
-  const currentFriendId = useUserStore(
-    (s) => s.currentUser?.steam_account_id ?? null,
-  );
-  const friendIdVerified = useUserStore(
-    (s) => s.currentUser?.steam_account_verified === true,
-  );
-  const [editingFriendId, setEditingFriendId] = useState(false);
+  const currentUser = useUserStore((s) => s.currentUser);
+  const isSelf = currentUser?.pk === profile.pk;
+  const currentFriendId = isSelf
+    ? (currentUser.steam_account_id ?? null)
+    : null;
+  const verified = isSelf && !!currentUser.steam_account_verified;
+  const flagged =
+    isSelf &&
+    !verified &&
+    currentFriendId != null &&
+    !!currentUser.steam_account_not_found;
+  const storedInput = currentFriendId != null ? String(currentFriendId) : '';
+  const [editingFriendId, setEditingFriendId] = useState(flagged);
   const friendIdMutation = useUpdateProfileFriendId();
 
   const form = useForm<BaseProfileFormValues>({
     resolver: zodResolver(BaseProfileFormSchema),
     defaultValues: {
       nickname: profile.base.nickname ?? '',
-      steam_account_id: '',
+      steam_account_id: flagged ? storedInput : '',
     },
   });
 
-  const friendIdInputShown = currentFriendId == null || editingFriendId;
+  const friendIdInputShown =
+    isSelf && !verified && (currentFriendId == null || editingFriendId);
 
   useEffect(() => {
     if (friendIdInputShown) form.setFocus('steam_account_id');
   }, [friendIdInputShown, form]);
 
+  const applyUpdatedUser = (updated: Partial<UserType>) => {
+    const existing = useUserCacheStore.getState().getById(profile.pk);
+    if (existing) {
+      useUserCacheStore.getState().upsert({ ...existing, ...updated });
+    }
+    const currentProfile = useUserProfileStore.getState().entities[profile.pk];
+    if (currentProfile) {
+      const { nickname, avatar } = updated;
+      useUserProfileStore.getState().upsert({
+        ...currentProfile,
+        base: {
+          ...currentProfile.base,
+          ...(nickname !== undefined && { nickname }),
+          ...(avatar !== undefined && { avatar }),
+        },
+        _fetchedAt: Date.now(),
+      });
+    }
+    if (useUserStore.getState().currentUser?.pk === profile.pk) {
+      useUserStore.getState().patchCurrentUser(updated);
+    }
+  };
+
   const mutation = useMutation({
     mutationFn: (patch: BasePatchPayload) => patchBaseProfile(patch),
     onSuccess: (updated) => {
-      // userCacheStore: spread existing entry through the adapter's
-      // upsert(), which preserves orgData/leagueData and runs its own
-      // change-detection. Skip if the user isn't cached yet — the query
-      // invalidation below covers that case.
-      const existing = useUserCacheStore.getState().getById(profile.pk);
-      if (existing) {
-        useUserCacheStore.getState().upsert({ ...existing, ...updated });
-      }
-
-      // userProfileStore: same idea via its upsert() — built-in
-      // hasChanged() short-circuits no-op writes.
-      const currentProfile =
-        useUserProfileStore.getState().entities[profile.pk];
-      if (currentProfile) {
-        useUserProfileStore.getState().upsert({
-          ...currentProfile,
-          base: { ...currentProfile.base, ...updated },
-          _fetchedAt: Date.now(),
-        });
-      }
-
-      // Navbar/header read nickname off currentUser, so patch it if the
-      // edited row is the logged-in user.
-      if (useUserStore.getState().currentUser?.pk === profile.pk) {
-        useUserStore.getState().patchCurrentUser(updated);
-      }
-
+      applyUpdatedUser(updated);
+      // UserProfilePage's header reads the ['user', pk] query, not
+      // ['userProfile', pk]; both must refresh without a reload.
       queryClient.invalidateQueries({ queryKey: ['userProfile', profile.pk] });
-      // The profile-page header (UserProfilePage) reads the ['user', pk] query
-      // (fetchUser), a DIFFERENT key — invalidate it too or the header keeps the
-      // stale nickname until a manual refresh. The profile-edit acceptance
-      // spec asserts the header updates without reload.
       queryClient.invalidateQueries({ queryKey: ['user', profile.pk] });
-
       log.debug('base_patch_success', { userPk: profile.pk, updated });
     },
     onError: (err) => {
@@ -121,7 +123,10 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     },
   });
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const submitValues = async (
+    values: BaseProfileFormValues,
+    recheck: boolean,
+  ) => {
     const payload: BasePatchPayload = {};
     if (form.getFieldState('nickname').isDirty) {
       payload.nickname = values.nickname ?? null;
@@ -130,7 +135,8 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     const newFriendId =
       friendIdInputShown && friendIdInput !== '' ? Number(friendIdInput) : null;
     const friendIdChanged =
-      newFriendId !== null && newFriendId !== currentFriendId;
+      newFriendId !== null &&
+      (newFriendId !== currentFriendId || (recheck && flagged));
     const nicknameChanged = Object.keys(payload).length > 0;
     if (!friendIdChanged && !nicknameChanged) {
       onClose();
@@ -138,11 +144,19 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     }
     if (friendIdChanged) {
       try {
-        await friendIdMutation.mutateAsync(newFriendId);
+        const updated = await friendIdMutation.mutateAsync(newFriendId);
+        log.debug('friend_id_update_success', {
+          userPk: profile.pk,
+          notFound: updated.steam_account_not_found,
+        });
       } catch (err) {
         const fieldMessage = profileFriendIdError(err);
         if (fieldMessage) {
-          form.setError('steam_account_id', { message: fieldMessage });
+          log.info('friend_id_update_refused', { userPk: profile.pk });
+          form.setError('steam_account_id', {
+            type: 'server',
+            message: fieldMessage,
+          });
           return;
         }
         log.error('friend_id_update_failed', {
@@ -165,9 +179,14 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
     toast.success('Profile updated');
     onSave?.();
     onClose();
-  });
+  };
+
+  const onSubmit = form.handleSubmit((values) => submitValues(values, false));
+  const onRecheck = form.handleSubmit((values) => submitValues(values, true));
 
   const watchedNickname = form.watch('nickname');
+  const watchedFriendId = (form.watch('steam_account_id') ?? '').trim();
+  const saving = mutation.isPending || friendIdMutation.isPending;
 
   return (
     <Form {...form}>
@@ -211,24 +230,30 @@ export default function BaseTab({ profile, onSave, onClose }: BaseTabProps) {
           )}
         />
 
-        <FriendIdSection
-          control={form.control}
-          currentFriendId={currentFriendId}
-          verified={friendIdVerified}
-          editing={editingFriendId}
-          onEdit={() => setEditingFriendId(true)}
-          onCancelEdit={() => {
-            setEditingFriendId(false);
-            form.resetField('steam_account_id', { defaultValue: '' });
-          }}
-        />
+        {isSelf && (
+          <FriendIdSection
+            control={form.control}
+            currentFriendId={currentFriendId}
+            verified={verified}
+            verifiedBy={currentUser.steam_account_verified_org_name}
+            editing={editingFriendId}
+            showNotFound={flagged && watchedFriendId === storedInput}
+            recheckDisabled={saving}
+            onEdit={() => setEditingFriendId(true)}
+            onCancelEdit={() => {
+              setEditingFriendId(false);
+              form.resetField('steam_account_id', { defaultValue: '' });
+            }}
+            onRecheck={() => void onRecheck()}
+          />
+        )}
 
         <div className="flex justify-end gap-2 pt-4">
           <CancelButton type="button" onClick={onClose}>
             Cancel
           </CancelButton>
           <SubmitButton
-            loading={mutation.isPending || friendIdMutation.isPending}
+            loading={saving}
             loadingText="Saving..."
             data-testid="edit-user-save"
           >

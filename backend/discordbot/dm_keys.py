@@ -47,6 +47,10 @@ def test_notification_key(*, event_pk: int, discord_id: str, request_id: str) ->
 test_notification_key.__test__ = False  # type: ignore[attr-defined]
 
 
+def friend_id_check_key(*, event_id: int, discord_id: str, request_id: str) -> str:
+    return f"friend_id_check:event:{event_id}:discord:{discord_id}:req:{request_id}"
+
+
 KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.SIGNUP_REMINDER: signup_reminder_key,
     DMKind.TOURNAMENT_DRAFT_LINK: tournament_draft_link_key,
@@ -56,4 +60,5 @@ KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.LEADERSHIP_REVIEW: leadership_review_key,
     DMKind.TEST_NOTIFICATION: test_notification_key,
     DMKind.PROFILE_REMINDER: profile_reminder_key,
+    DMKind.FRIEND_ID_CHECK: friend_id_check_key,
 }

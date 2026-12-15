@@ -53,6 +53,7 @@ export const UserSchema = z.object({
   steam_account_verified: z.boolean().optional(),
   steam_account_verified_at: z.string().nullable().optional(),
   steam_account_exists_checked: z.boolean().optional(),
+  steam_account_not_found: z.boolean().optional(),
   // Org member payloads only (backend/org/serializers.py OrgUserSerializer).
   steam_account_verified_org_name: z.string().nullable().optional(),
   avatar: z.string().url().nullable().optional(),
