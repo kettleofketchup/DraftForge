@@ -259,7 +259,10 @@ function OverviewTab({
           {user.steam_account_id && (
             <div className="flex justify-between gap-2">
               <span className="text-muted-foreground shrink-0">Friend ID</span>
-              <span className="font-medium font-mono text-sm">
+              <span
+                className="font-medium font-mono text-sm"
+                data-testid="profile-friend-id"
+              >
                 {user.steam_account_id}
               </span>
             </div>

@@ -122,4 +122,37 @@ describe('evaluateSignupGap', () => {
       }),
     ).toEqual(['friend_id']);
   });
+
+  it('flags friend_id when the stored Friend ID was not found on Steam', () => {
+    const event = { ...baseEvent, require_steam_id: true };
+    expect(
+      evaluateSignupGap(event as never, completeProfile as never, {
+        steamAccountId: 123,
+        steamAccountNotFound: true,
+      }),
+    ).toEqual(['friend_id']);
+  });
+
+  it('ignores a not-found flag when the event needs no Friend ID', () => {
+    expect(
+      evaluateSignupGap(baseEvent as never, completeProfile as never, {
+        steamAccountId: 123,
+        steamAccountNotFound: true,
+      }),
+    ).toBe('complete');
+  });
+
+  it('flags friend_id for require_profile_complete events', () => {
+    const event = { ...baseEvent, require_profile_complete: true };
+    expect(
+      evaluateSignupGap(event as never, completeProfile as never, {
+        steamAccountId: null,
+      }),
+    ).toEqual(['friend_id']);
+    expect(
+      evaluateSignupGap(event as never, completeProfile as never, {
+        steamAccountId: 123,
+      }),
+    ).toBe('complete');
+  });
 });

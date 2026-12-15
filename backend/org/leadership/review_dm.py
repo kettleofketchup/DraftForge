@@ -311,7 +311,8 @@ def apply_click(
                 ephemeral="Leadership is disabled for this organization.",
             )
         rater = (
-            OrgUser.objects.nocache()
+            OrgUser.objects.active()
+            .nocache()
             .filter(organization_id=ec.organization_id, user__discordId=discord_user_id)
             .order_by("pk")
             .first()

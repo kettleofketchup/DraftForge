@@ -16,16 +16,20 @@ from app.models import CustomUser
 from events.constants import Commitment, SignupAction
 from events.discord.state import signup_list_queryset
 from events.eligibility import (
+    FriendIdCheck,
+    friend_id_error_status,
     has_registered_steam_id,
-    precheck_friend_id,
     recheck_signup,
+    unconfirmed_notice,
 )
+from events.eligibility_contract.reasons import ReasonCode
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
-from events.schemas import SignupInputPatch
-from events.signups.admission import SignupRefused, decide_signup
+from events.schemas import SignupInputPatch, StaffFriendIdIn
+from events.signups.admission import SignupRefused, check_friend_id, decide_signup
+from events.signups.friend_id import staff_set_friend_id
 from events.signups.history import (
     HISTORY_MAX_PAGE_SIZE,
     HISTORY_PAGE_SIZE,
@@ -62,6 +66,10 @@ from org.membership import resolve_or_create_org_user
 from org.mmr import OrgMmrError, game_for_event, validate_org_mmr
 from telemetry.logging import get_logger
 from tournament.listing import build_cursor_envelope
+from user.steam_accounts import (
+    steam_account_id_conflict_payload,
+    steam_account_id_holder,
+)
 
 logger = get_logger(__name__)
 
@@ -111,15 +119,35 @@ _SIGNUP_INTENT_COMMITMENT: dict[str, Commitment] = {
 }
 
 
-def _signup_error(error: str) -> Response:
-    return Response({"error": error, "reasons": []}, status=status.HTTP_400_BAD_REQUEST)
+def _signup_error(
+    error: str,
+    *,
+    code: str | None = None,
+    field: str | None = None,
+    http_status: int = status.HTTP_400_BAD_REQUEST,
+) -> Response:
+    body: dict[str, Any] = {"error": error, "reasons": []}
+    if code is not None:
+        body["code"] = code
+    if field is not None:
+        body["field"] = field
+    return Response(body, status=http_status)
 
 
 def _signup_refusal(exc: SignupRefused) -> Response:
-    return Response(
-        {"error": str(exc), "reasons": exc.result.as_dicts()},
-        status=status.HTTP_400_BAD_REQUEST,
-    )
+    body: dict[str, Any] = {"error": str(exc), "reasons": exc.result.as_dicts()}
+    if exc.result.codes == [ReasonCode.STEAM_ACCOUNT_NOT_FOUND]:
+        body["code"] = ReasonCode.STEAM_ACCOUNT_NOT_FOUND.value
+        body["field"] = "steam_account_id"
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _user_steam(user: CustomUser) -> dict[str, Any]:
+    return {
+        "steam_account_id": user.steam_account_id,
+        "steam_account_exists_checked": user.steam_account_exists_checked,
+        "steam_account_not_found": user.steam_account_not_found,
+    }
 
 
 class EventSignupActionsMixin:
@@ -225,9 +253,23 @@ class EventSignupActionsMixin:
             return _signup_error(msg)
 
         try:
-            precheck_friend_id(patch.steam_account_id, request.user)
+            check = check_friend_id(
+                event,
+                request.user,
+                patch.steam_account_id,
+                intent=_SIGNUP_INTENT_COMMITMENT[intent],
+                actor=SignupActor.from_request(request),
+            )
+        except SignupRefused as exc:
+            return _signup_refusal(exc)
         except DjangoValidationError as exc:
-            return _signup_error(exc.messages[0])
+            code = getattr(exc, "code", None)
+            return _signup_error(
+                exc.messages[0],
+                code=code,
+                field="steam_account_id",
+                http_status=friend_id_error_status(code),
+            )
 
         try:
             with transaction.atomic():
@@ -249,8 +291,18 @@ class EventSignupActionsMixin:
         except ValueError as exc:
             return _signup_error(str(exc))
 
+        user = CustomUser.objects.nocache().get(pk=request.user.pk)
+        notice = (
+            unconfirmed_notice(user)
+            if check is FriendIdCheck.UNCONFIRMED and user.steam_account_unconfirmed
+            else None
+        )
         return Response(
-            EventSignupSerializer(signup, context={"request": request}).data,
+            {
+                **EventSignupSerializer(signup, context={"request": request}).data,
+                "friend_id_notice": notice,
+                "user_steam": _user_steam(user),
+            },
             status=status.HTTP_201_CREATED,
         )
 
@@ -541,6 +593,38 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
             EventSignupSerializer(restored, context={"request": request}).data
         )
 
+    @action(detail=True, methods=["post"], url_path="friend-id")
+    def friend_id(self, request: Request, pk: str | None = None) -> Response:
+        """Staff fill the signed-up user's missing Friend ID.
+        POST /api/events/signups/<pk>/friend-id/ {"steam_account_id": str}
+        """
+        signup = self.get_object()
+        if (
+            not has_event_staff_access(request.user, signup.event)
+            or signup.user_id == request.user.pk
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        try:
+            body = StaffFriendIdIn.model_validate(request.data)
+        except PydanticValidationError:
+            return Response(
+                {"error": "Enter a Friend ID.", "code": "invalid_friend_id"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            updated = staff_set_friend_id(
+                signup, body.steam_account_id, actor=request.user
+            )
+        except DjangoValidationError as exc:
+            return _staff_friend_id_error(
+                exc, signup, body.steam_account_id, actor=request.user
+            )
+        return Response(
+            EventSignupSerializer(
+                self.get_queryset().get(pk=updated.pk), context={"request": request}
+            ).data
+        )
+
     @action(detail=True, methods=["post"], url_path="transfer")
     def transfer(self, request: Request, pk: str | None = None) -> Response:
         signup = self.get_object()
@@ -584,6 +668,37 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                 ).data,
             }
         )
+
+
+def _staff_friend_id_error(
+    exc: DjangoValidationError, signup: EventSignup, fid: str, *, actor: CustomUser
+) -> Response:
+    user = signup.user
+    logger.info(
+        "signup_friend_id_refused",
+        system="events",
+        subsystem="views",
+        actor_id=actor.pk,
+        user_id=user.pk,
+        event_id=signup.event_id,
+        signup_id=signup.pk,
+        code=exc.code,
+    )
+    if exc.code == "duplicate_friend_id":
+        holder = steam_account_id_holder(int(fid), exclude_pk=user.pk)
+        if holder is not None:
+            return Response(
+                steam_account_id_conflict_payload(int(fid), holder),
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(
+            {"error": exc.messages[0], "code": exc.code},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return Response(
+        {"error": exc.messages[0], "code": exc.code},
+        status=friend_id_error_status(exc.code),
+    )
 
 
 def _transfer_recipient(data: Any) -> CustomUser | None:

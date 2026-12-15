@@ -11,6 +11,7 @@ from app.permissions_steam import VOUCH_EXCLUDED_STATUSES
 from common.game import GameType
 from events.constants import LINE_EXCLUDED_STATUSES, SignupStatus
 from events.eligibility.fixes import resolve_reason
+from events.eligibility.steam import event_requires_friend_id
 from events.eligibility_contract.schemas import ReasonPayload
 from events.mmr_suggestions import suggest_mmr
 from events.models import Event, EventSignup, SignupLedgerEntry
@@ -130,6 +131,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
     waitlist_position = serializers.SerializerMethodField()
     can_verify_steam_account = serializers.SerializerMethodField()
     can_void_withdrawal = serializers.SerializerMethodField()
+    friend_id_status = serializers.SerializerMethodField()
 
     class Meta:
         model = EventSignup
@@ -159,6 +161,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "eligibility_reasons",
             "can_verify_steam_account",
             "can_void_withdrawal",
+            "friend_id_status",
             "created_at",
             "updated_at",
             "signed_up_at",
@@ -323,7 +326,11 @@ class EventSignupSerializer(serializers.ModelSerializer):
 
     def get_can_verify_steam_account(self, signup: EventSignup) -> bool:
         request = self.context.get("request")
-        if request is None or not request.user.is_authenticated:
+        if (
+            request is None
+            or not request.user.is_authenticated
+            or isinstance(request.user, InternalServiceUser)
+        ):
             return False
         viewer = request.user
         if viewer.pk == signup.user_id or not self._viewer_sees_eligibility(signup):
@@ -354,11 +361,13 @@ class EventSignupSerializer(serializers.ModelSerializer):
         return signup.status in seat_holding_statuses(signup.event)
 
     def _viewer_sees_eligibility(self, signup: EventSignup) -> bool:
-        """The signup owner and event staff only."""
+        """The signup owner, event staff and internal services only."""
         request = self.context.get("request")
         if request is None:
             return False
         user = request.user
+        if isinstance(user, InternalServiceUser):
+            return True
         if not user.is_authenticated:
             return False
         if user.pk == signup.user_id:
@@ -379,6 +388,17 @@ class EventSignupSerializer(serializers.ModelSerializer):
         if not self._viewer_sees_eligibility(signup):
             return []
         return list(signup.unmet_requirements or [])
+
+    def get_friend_id_status(self, signup: EventSignup) -> str | None:
+        if not self._viewer_sees_eligibility(signup) or not event_requires_friend_id(
+            signup.event
+        ):
+            return None
+        if signup.user.steam_account_not_found:
+            return "not_found"
+        if signup.user.steam_account_unconfirmed:
+            return "unconfirmed"
+        return None
 
     def get_eligibility_reasons(self, signup: EventSignup) -> list[dict[str, Any]]:
         if not self._viewer_sees_eligibility(signup):

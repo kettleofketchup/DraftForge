@@ -15,6 +15,7 @@ from django.urls import URLPattern, URLResolver, include, path
 from . import internal_dm_views as _dm_views
 from . import internal_leadership_views as _leadership_views
 from . import internal_live_views as _live_views
+from . import internal_membership_views as _membership_views
 from . import internal_signup_views as _signup_views
 from . import internal_voice_views as _voice_views
 from .activity_launch import activity_launch, activity_notification_invite
@@ -25,6 +26,45 @@ urlpatterns: list[URLPattern | URLResolver] = [
         include("discordbot.server_management.internal_urls_channels"),
     ),
     path("server-management/", include("discordbot.server_management.internal_urls")),
+    path(
+        "membership-sync/targets/",
+        _membership_views.targets,
+        name="internal_membership_targets",
+    ),
+    *[
+        path(
+            f"membership-sync/{operation}/",
+            _membership_views.membership_endpoint,
+            {"operation": operation},
+            name="internal_membership_" + operation.replace("/", "_").replace("-", "_"),
+        )
+        for operation in (
+            "sources/claim",
+            "sources/heartbeat",
+            "hints",
+            "runs/claim-due",
+            "checks/claim",
+            "checks/results",
+            "sweep",
+        )
+    ],
+    *[
+        path(
+            f"membership-sync/runs/<uuid:run_id>/{operation}/",
+            _membership_views.membership_endpoint,
+            {"operation": operation},
+            name="internal_membership_run_" + operation,
+        )
+        for operation in (
+            "pages",
+            "finalize",
+            "advance",
+            "renew",
+            "release",
+            "finish",
+            "fail",
+        )
+    ],
     path("live-messages/claim/", _live_views.claim, name="internal_live_edit_claim"),
     path(
         "live-messages/<int:pk>/finish/",

@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.catalogs.registry import get_registry
+from draft.catalogs.schemas import PresetSelection
 from draft.catalogs.validation import ConfigurationError
 from draft.models import (
     DraftTeam,
@@ -160,6 +161,34 @@ class DraftCreationTests(TestCase):
                 self.assertEqual(draft.rounds.count(), steps)
                 self.assertEqual(draft.rounds.filter(action_type="pick").count(), 12)
                 self.assertEqual(get_available_heroes(draft), list(range(1, 33)))
+
+    def test_creates_deadlock_draft_from_event_preset(self) -> None:
+        registry = get_registry()
+        org = Organization.objects.create(name="Deadlock creation")
+        for key, steps in (("deadlock-16", 16), ("deadlock-18", 18)):
+            with self.subTest(key=key):
+                event = Event.objects.create(
+                    organization=org,
+                    name=f"Deadlock {key}",
+                    scheduled_at=timezone.now() + timedelta(days=3),
+                    game_type=2,
+                    people_per_team=6,
+                    hero_draft_config=selection(key),
+                )
+                tournament = create_tournament_for_event(event)
+                draft = create_draft_for_game(self.game(tournament).pk)
+                expected = registry.resolve(
+                    PresetSelection(preset_key=key, preset_version="1")
+                )
+                self.assertEqual(draft.draft_config, expected.model_dump(mode="json"))
+                self.assertEqual(draft.draft_config["catalog_key"], "deadlock")
+                hero_ids, count = self.rules(draft)
+                self.assertEqual(hero_ids, expected.eligible_hero_ids)
+                self.assertEqual(count, steps)
+                first, second = draft.draft_teams.order_by("pk")
+                build_draft_rounds(draft, first, second)
+                self.assertEqual(draft.rounds.count(), steps)
+                self.assertEqual(draft.rounds.filter(action_type="pick").count(), 12)
 
     def test_deadlock_without_usable_selection_fails_closed(self) -> None:
         cases = (
