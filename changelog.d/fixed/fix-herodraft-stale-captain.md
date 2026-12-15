@@ -1,1 +1,0 @@
-- Hero draft screens now show a team's new captain and a newly pinned game lineup right away, instead of the old values until the cache expired.
