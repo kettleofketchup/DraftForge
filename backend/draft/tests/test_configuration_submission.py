@@ -10,6 +10,8 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
+from draft.catalogs.registry import get_registry
+from draft.catalogs.schemas import PresetSelection
 from draft.catalogs.validation import ConfigurationError
 from draft.models import DraftTeam, HeroDraft, HeroDraftEvent, HeroDraftRound
 from draft.services.configuration.creation import create_draft_for_game
@@ -54,10 +56,30 @@ class ConfigurationSubmissionTests(TestCase):
                 "preset_version": "1",
             }
             options.save()
-            subject = RegistrySubject(kind="game", pk=self.game.pk)
-            bind_fixture_subject(subject, "synthetic-v1")
-            self.addCleanup(unbind_fixture_subject, subject)
+            if key.startswith("synthetic-"):
+                subject = RegistrySubject(kind="game", pk=self.game.pk)
+                bind_fixture_subject(subject, "synthetic-v1")
+                self.addCleanup(unbind_fixture_subject, subject)
         return create_draft_for_game(self.game.pk)
+
+    def choose(self, draft: HeroDraft) -> None:
+        first = draft.draft_teams.order_by("pk").first()
+        draft.state = "choosing"
+        draft.roll_winner = first
+        draft.save(update_fields=["state", "roll_winner"])
+        for cap, body in (
+            (self.captains[0], {"choice_type": "pick_order", "value": "first"}),
+            (self.captains[1], {"choice_type": "side", "value": "radiant"}),
+        ):
+            response = self.post(draft, cap, "submit-choice", body)
+            self.assertEqual(response.status_code, 200, response.data)
+
+    def new_game(self) -> None:
+        self.game = Game.objects.create(
+            tournament=self.owner,
+            radiant_team=self.teams[0],
+            dire_team=self.teams[1],
+        )
 
     def start(self, draft: HeroDraft) -> tuple[DraftTeam, DraftTeam]:
         first, second = draft.draft_teams.order_by("pk")
@@ -365,3 +387,57 @@ class ConfigurationSubmissionTests(TestCase):
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(response.data["code"], "unknown_configuration")
         self.assertEqual(self.state(copied), before)
+
+    @patch("draft.views.hero.hero_tick.start_tick_broadcaster")
+    def test_full_deadlock_pick_ban_run_completes(self, _tick: Any) -> None:
+        for key, count in (("deadlock-16", 16), ("deadlock-18", 18)):
+            with self.subTest(key=key):
+                if HeroDraft.objects.filter(game=self.game).exists():
+                    self.new_game()
+                draft = self.make_draft(key)
+                self.assertEqual(draft.draft_config["catalog_key"], "deadlock")
+                pool = (
+                    get_registry()
+                    .resolve(PresetSelection(preset_key=key, preset_version="1"))
+                    .eligible_hero_ids
+                )
+                self.choose(draft)
+                for hero_id in pool[:count]:
+                    active = draft.rounds.get(state="active")
+                    response = self.post(
+                        draft,
+                        active.draft_team.captain,
+                        "submit-pick",
+                        {"hero_id": hero_id},
+                    )
+                    self.assertEqual(response.status_code, 200, response.data)
+                draft.refresh_from_db()
+                self.assertEqual(draft.state, "completed")
+                rounds = draft.rounds.order_by("round_number")
+                self.assertEqual([r.hero_id for r in rounds], list(pool[:count]))
+                self.assertEqual(rounds.filter(action_type="pick").count(), 12)
+
+    @patch("draft.views.hero.hero_tick.start_tick_broadcaster")
+    def test_rejects_ineligible_and_in_development_hero_ids(self, _tick: Any) -> None:
+        draft = self.make_draft("deadlock-16")
+        self.choose(draft)
+        active = draft.rounds.get(state="active")
+        before = self.state(draft)
+        for hero_id in (86, 88, 5, 999):
+            with self.subTest(hero_id=hero_id):
+                response = self.post(
+                    draft,
+                    active.draft_team.captain,
+                    "submit-pick",
+                    {"hero_id": hero_id},
+                )
+                self.assertEqual(response.status_code, 400, response.data)
+                with self.assertRaises(SubmissionError) as raised:
+                    submit_pick(
+                        draft,
+                        active.draft_team,
+                        hero_id,
+                        actor_user_id=active.draft_team.captain.pk,
+                    )
+                self.assertEqual(raised.exception.code, "hero_not_eligible")
+                self.assertEqual(self.state(draft), before)

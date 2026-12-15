@@ -49,6 +49,7 @@ def membership_facts(
     org_member = (
         event.organization_id is not None
         and OrgUser.objects.nocache()
+        .active()
         .filter(user_id=user.pk, organization_id=event.organization_id)
         .exists()
     )

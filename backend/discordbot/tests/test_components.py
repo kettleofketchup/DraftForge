@@ -19,12 +19,16 @@ from discordbot.components import (
     DotaComponents,
     DotaSignupModal,
     EventSignupView,
+    FriendIdReentryButton,
+    FriendIdReentryView,
     MedalSelect,
     PositionConfirmButton,
     PositionSelectView,
     RankDetailsView,
     StarSelect,
+    TentativeButton,
 )
+from discordbot.components.base import STALE_SIGNUP_MESSAGE, ScreenshotUploadModal
 from discordbot.custom_ids import SignupFriendId
 from events.discord.handlers import handle_save_positions
 from events.schemas import DeadlockModalConfig, DotaModalConfig, SignupInputPatch
@@ -735,3 +739,328 @@ class SignupModalDeferTest(IsolatedAsyncioTestCase):
                 self.assertTrue(kwargs["ephemeral"])
                 self.assertIsNotNone(kwargs["view"])
                 interaction.response.send_message.assert_not_awaited()
+
+
+NOTICE = "Steam couldn't be reached to confirm your Friend ID 880001."
+NOT_FOUND_MESSAGE = "Steam has no account with Friend ID 880001."
+NOT_FOUND_REASON = {
+    "code": "steam_account_not_found",
+    "severity": "block",
+    "rule": "steam-account-exists",
+    "message": NOT_FOUND_MESSAGE,
+    "fix": None,
+    "fixes": [],
+    "params": {"account_id": 880001},
+}
+NOT_FOUND = {
+    "action": "refused",
+    "message": NOT_FOUND_MESSAGE,
+    "reasons": [NOT_FOUND_REASON],
+    "game_type": GameType.DOTA2,
+    "prefill": {"friend_id": ""},
+    "modal_config": DotaModalConfig(require_steam_id=True).model_dump(),
+}
+TENTATIVE_NOT_FOUND = {
+    "action": "refused",
+    "message": NOT_FOUND_MESSAGE,
+    "reasons": [NOT_FOUND_REASON],
+}
+
+
+def _patch_respond() -> tuple[AsyncMock, object, object]:
+    respond = AsyncMock()
+    return (
+        respond,
+        mock_patch("discordbot.components.base.respond_to_signup_user", respond),
+        mock_patch("discordbot.signup_responses.respond_to_signup_user", respond),
+    )
+
+
+def _assert_private(test: IsolatedAsyncioTestCase, interaction: MagicMock) -> None:
+    for sender in (interaction.response.send_message, interaction.followup.send):
+        for call in sender.await_args_list:
+            test.assertTrue(call.kwargs.get("ephemeral"), call)
+
+
+class FriendIdReentryButtonTest(IsolatedAsyncioTestCase):
+    async def _press(
+        self,
+        results: list[dict[str, object]],
+        interaction: MagicMock | None = None,
+    ) -> tuple[MagicMock, MagicMock, AsyncMock]:
+        interaction = interaction or _component_interaction()
+        interaction.user.name = "alice"
+        button = FriendIdReentryButton(5)
+        self.respond, base_respond, shared_respond = _patch_respond()
+        with (
+            mock_patch(
+                "discordbot.components.base.signup_button", side_effect=results
+            ) as client,
+            mock_patch(
+                "discordbot.components.base.send_modal_v2", new_callable=AsyncMock
+            ) as send_modal,
+            base_respond,
+            shared_respond,
+            mock_patch(
+                "discordbot.components.base.discord_log_context", _fake_log_context
+            ),
+        ):
+            await button.press(interaction)
+        return interaction, client, send_modal
+
+    async def test_reopens_provider_modal_with_empty_friend_id(self) -> None:
+        interaction, client, send_modal = await self._press([dict(NOT_FOUND)])
+        client.assert_called_once_with(
+            event_id=5, discord_user_id="7", discord_username="alice"
+        )
+        send_modal.assert_awaited_once()
+        modal = send_modal.await_args.args[1]
+        self.assertIsInstance(modal, DotaSignupModal)
+        fields = _friend_id_inputs(modal)
+        self.assertEqual(len(fields), 1)
+        self.assertEqual(fields[0].default, "")
+        interaction.response.send_message.assert_not_awaited()
+
+    async def test_already_acknowledged_does_not_send_modal(self) -> None:
+        interaction = _component_interaction()
+        interaction.response.is_done.return_value = True
+        _, client, send_modal = await self._press([], interaction=interaction)
+        client.assert_not_called()
+        send_modal.assert_not_awaited()
+
+    async def test_closed_or_already_signed_up_replies_ephemerally(self) -> None:
+        for message in (
+            "Signups are closed.",
+            "You're already signed up (status: approved).",
+        ):
+            with self.subTest(message=message):
+                interaction, _, send_modal = await self._press(
+                    [{"action": "error", "message": message}]
+                )
+                interaction.response.send_message.assert_awaited_once_with(
+                    f"❌ {message}", ephemeral=True
+                )
+                send_modal.assert_not_awaited()
+
+    async def test_needs_modal_after_fix_opens_returned_modal(self) -> None:
+        _, _, send_modal = await self._press(
+            [
+                {
+                    "action": "needs_modal",
+                    "game_type": GameType.DOTA2,
+                    "prefill": {"friend_id": "880002"},
+                    "modal_config": DotaModalConfig().model_dump(),
+                }
+            ]
+        )
+        self.assertEqual(_friend_id_inputs(send_modal.await_args.args[1]), [])
+
+    async def test_confirm_signup_defers_and_retries(self) -> None:
+        interaction, client, send_modal = await self._press(
+            [{"action": "confirm_signup"}, dict(NOT_FOUND)]
+        )
+        interaction.response.defer.assert_awaited_once_with(
+            ephemeral=True, thinking=True
+        )
+        self.assertTrue(client.call_args_list[1].kwargs["deferred"])
+        send_modal.assert_not_awaited()
+        self.assertIsInstance(
+            self.respond.await_args.kwargs["view"], FriendIdReentryView
+        )
+        _assert_private(self, interaction)
+
+
+class TentativeButtonFriendIdTest(IsolatedAsyncioTestCase):
+    async def _press(
+        self, result: dict[str, object]
+    ) -> tuple[MagicMock, AsyncMock, list[bool]]:
+        interaction = _component_interaction()
+        interaction.user.name = "alice"
+        deferred_at_call: list[bool] = []
+
+        def backend(**_kwargs: object) -> dict[str, object]:
+            deferred_at_call.append(interaction.response.defer.await_count == 1)
+            return result
+
+        respond, base_respond, shared_respond = _patch_respond()
+        with (
+            mock_patch(
+                "discordbot.components.base.tentative_button", side_effect=backend
+            ),
+            base_respond,
+            shared_respond,
+            mock_patch(
+                "discordbot.components.base.discord_log_context", _fake_log_context
+            ),
+        ):
+            await TentativeButton(3).callback(interaction)
+        return interaction, respond, deferred_at_call
+
+    async def test_defers_before_backend(self) -> None:
+        interaction, _, deferred_at_call = await self._press({"action": "tentative"})
+        interaction.response.defer.assert_awaited_once_with(
+            ephemeral=True, thinking=True
+        )
+        self.assertEqual(deferred_at_call, [True])
+
+    async def test_error_uses_followup(self) -> None:
+        interaction, _, _ = await self._press({"action": "error", "message": "closed"})
+        interaction.followup.send.assert_awaited_once_with("closed", ephemeral=True)
+        interaction.response.send_message.assert_not_awaited()
+
+    async def test_tentative_reply_carries_notice(self) -> None:
+        _, respond, _ = await self._press({"action": "tentative", "notice": NOTICE})
+        self.assertTrue(respond.await_args.kwargs["content"].endswith(NOTICE))
+
+    async def test_not_found_sends_no_reentry_view(self) -> None:
+        interaction, respond, _ = await self._press(dict(TENTATIVE_NOT_FOUND))
+        kwargs = respond.await_args.kwargs
+        self.assertEqual(kwargs["result"], "refused")
+        self.assertIn(NOT_FOUND_MESSAGE, kwargs["embed"].fields[0].value)
+        self.assertNotIsInstance(kwargs["view"], FriendIdReentryView)
+        interaction.followup.send.assert_not_awaited()
+
+    async def test_not_found_never_reaches_signup_button(self) -> None:
+        with mock_patch("discordbot.components.base.signup_button") as signup:
+            await self._press(dict(TENTATIVE_NOT_FOUND))
+        signup.assert_not_called()
+
+    async def test_already_tentative_replies_privately(self) -> None:
+        interaction, respond, _ = await self._press(
+            {"action": "already_tentative", "message": "Already tentative."}
+        )
+        self.assertEqual(respond.await_args.kwargs["content"], "❌ Already tentative.")
+        interaction.response.send_message.assert_not_awaited()
+
+    async def test_unknown_action_replies_with_stale_message(self) -> None:
+        interaction, _, _ = await self._press({"action": "position_set"})
+        interaction.followup.send.assert_awaited_once_with(
+            STALE_SIGNUP_MESSAGE, ephemeral=True
+        )
+
+
+class SignupModalFriendIdTest(IsolatedAsyncioTestCase):
+    MODALS = SignupModalDeferTest.MODALS
+
+    async def _submit(
+        self, module: str, modal_cls: type, result: dict[str, object]
+    ) -> tuple[MagicMock, AsyncMock]:
+        modal = modal_cls(event_id=9, prefill={}, config={})
+        interaction = _component_interaction()
+        respond, base_respond, shared_respond = _patch_respond()
+        with (
+            mock_patch(
+                f"discordbot.components.{module}.signup_modal_submit",
+                return_value=result,
+            ),
+            base_respond,
+            shared_respond,
+            mock_patch(
+                f"discordbot.components.{module}.discord_log_context",
+                _fake_log_context,
+            ),
+        ):
+            await modal.on_submit(interaction)
+        return interaction, respond
+
+    async def test_not_found_branches_to_reentry_helper(self) -> None:
+        for module, modal_cls in self.MODALS:
+            with self.subTest(module=module):
+                interaction, respond = await self._submit(
+                    module, modal_cls, dict(NOT_FOUND)
+                )
+                kwargs = respond.await_args.kwargs
+                self.assertIn(NOT_FOUND_MESSAGE, kwargs["embed"].fields[0].value)
+                self.assertIsInstance(kwargs["view"], FriendIdReentryView)
+                self.assertEqual(
+                    kwargs["view"].children[0].custom_id, "signup_friend_id_retry:9"
+                )
+                _assert_private(self, interaction)
+
+    async def test_signed_up_reply_carries_notice(self) -> None:
+        for module, modal_cls in self.MODALS:
+            with self.subTest(module=module):
+                _, respond = await self._submit(
+                    module,
+                    modal_cls,
+                    {"action": "signed_up", "status": "approved", "notice": NOTICE},
+                )
+                self.assertTrue(
+                    respond.await_args.kwargs["content"].endswith(f"⚠️ {NOTICE}")
+                )
+
+
+class RankFlowNoticeTest(IsolatedAsyncioTestCase):
+    async def test_battle_cup_signup_carries_notice(self) -> None:
+        view = RankDetailsView(event_id=42, rank_status="never")
+        select = next(c for c in view.children if isinstance(c, BattleCupTierSelect))
+        select._values = ["3"]
+        interaction = _component_interaction()
+        with (
+            mock_patch(
+                "discordbot.components.dota.battle_cup_submit",
+                return_value={
+                    "action": "signed_up",
+                    "status": "approved",
+                    "notice": NOTICE,
+                },
+            ),
+            mock_patch(
+                "discordbot.components.dota.discord_log_context", _fake_log_context
+            ),
+        ):
+            await select.callback(interaction)
+        content = interaction.edit_original_response.await_args.kwargs["content"]
+        self.assertTrue(content.endswith(f"⚠️ {NOTICE}"))
+
+    async def test_star_select_signup_carries_notice(self) -> None:
+        view = RankDetailsView(
+            event_id=42, rank_status="active", selected_medal="Archon"
+        )
+        star = next(c for c in view.children if isinstance(c, StarSelect))
+        star._values = ["2"]
+        interaction = _component_interaction()
+        with (
+            mock_patch(
+                "discordbot.components.dota.rank_medal_select",
+                return_value={
+                    "action": "signed_up",
+                    "status": "approved",
+                    "notice": NOTICE,
+                },
+            ),
+            mock_patch(
+                "discordbot.components.dota.discord_log_context", _fake_log_context
+            ),
+        ):
+            await star.callback(interaction)
+        content = interaction.edit_original_response.await_args.kwargs["content"]
+        self.assertTrue(content.endswith(f"⚠️ {NOTICE}"))
+
+    async def test_screenshot_signup_carries_notice(self) -> None:
+        modal = ScreenshotUploadModal(event_id=42, screenshot_type="rank")
+        interaction = _component_interaction()
+        interaction.data = {"resolved": {}}
+        with (
+            mock_patch(
+                "discordbot.components.base.screenshot_upload",
+                return_value={
+                    "success": True,
+                    "signed_up": True,
+                    "message": "Screenshot uploaded!",
+                    "notice": NOTICE,
+                },
+            ),
+            mock_patch(
+                "discordbot.signup_responses.respond_to_signup_user",
+                new_callable=AsyncMock,
+            ) as respond,
+            mock_patch(
+                "discordbot.components.base.discord_log_context", _fake_log_context
+            ),
+        ):
+            await modal.on_submit(interaction)
+        self.assertEqual(
+            respond.await_args.kwargs["content"],
+            f"✅ Screenshot uploaded!\n⚠️ {NOTICE}",
+        )

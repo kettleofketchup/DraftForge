@@ -16,6 +16,9 @@ export type InfoDialogSize = 'sm' | 'md' | 'lg';
 export interface InfoDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenAutoFocus?: React.ComponentProps<
+    typeof DialogContent
+  >['onOpenAutoFocus'];
   onCloseAutoFocus?: React.ComponentProps<
     typeof DialogContent
   >['onCloseAutoFocus'];
@@ -54,6 +57,7 @@ export const InfoDialog = React.forwardRef<HTMLDivElement, InfoDialogProps>(
     {
       open,
       onOpenChange,
+      onOpenAutoFocus,
       onCloseAutoFocus,
       title,
       description,
@@ -69,6 +73,7 @@ export const InfoDialog = React.forwardRef<HTMLDivElement, InfoDialogProps>(
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           ref={ref}
+          onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
           data-testid={testId}
           className={cn('max-w-[calc(100%-2rem)]', sizeClasses[size])}

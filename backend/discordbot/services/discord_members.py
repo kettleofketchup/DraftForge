@@ -9,7 +9,8 @@ worker hits `settings_celery.DATABASES = {}` and raises
 helper but must NOT pull in the ORM-heavy DRF module.
 
 Keep this module's imports limited to `requests`, `time`, stdlib typing,
-`django.core.cache`, `django.conf.settings` and `telemetry.logging`.
+`django.core.cache`, `django.conf.settings`, `telemetry.logging` and the
+Django-free `discordbot.member_transport`.
 """
 
 import time
@@ -20,6 +21,13 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
+from discordbot.member_transport import (
+    DISCORD_HTTP_TIMEOUT_S,  # noqa: F401
+    DISCORD_MAX_RETRY_AFTER_S,
+    _retry_after_s,
+    get_response,
+    member_page_params,
+)
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -41,12 +49,6 @@ log = get_logger(__name__)
 #   3. Discord name sync — the worker task always refetches and never
 #      writes the cache.
 DISCORD_MEMBER_CACHE_TTL_S = 60 * 60  # 1 hour
-
-# Per-request bound for Discord REST calls. Without one, a request whose TCP
-# handshake is dropped (filtered egress) blocks its caller indefinitely.
-DISCORD_HTTP_TIMEOUT_S = 10
-
-DISCORD_MAX_RETRY_AFTER_S = 10.0
 
 
 # Single-member role lookups for members-only signups.
@@ -175,34 +177,13 @@ def get_member_role_ids(
     return roles
 
 
-def _retry_after_s(response: requests.Response) -> float | None:
-    try:
-        body = response.json()
-    except ValueError:
-        body = None
-    if isinstance(body, dict) and body.get("retry_after") is not None:
-        try:
-            return float(body["retry_after"])
-        except (TypeError, ValueError):
-            pass
-    header = response.headers.get("Retry-After")
-    if header is None:
-        return None
-    try:
-        return float(header)
-    except ValueError:
-        return None
-
-
 def _get_page(
     url: str, headers: dict[str, str], params: dict[str, int | str], guild_id: str
 ) -> list[dict]:
     retried = False
     while True:
         try:
-            response = requests.get(
-                url, headers=headers, params=params, timeout=DISCORD_HTTP_TIMEOUT_S
-            )
+            response = get_response(url, headers, params)
         except requests.exceptions.RequestException as e:
             raise DiscordMembersFetchError(f"Discord API error: {e}") from e
 
@@ -267,10 +248,7 @@ def get_discord_members_data(
     members: list[dict] = []
 
     while True:
-        params: dict[str, int | str] = {"limit": limit}
-        if after:
-            params["after"] = after
-
+        params = member_page_params(after, limit)
         page = _get_page(url, headers, params, str(guild_id))
         if not page:
             break
