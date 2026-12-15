@@ -30,6 +30,7 @@ export interface UserEntry {
   steam_account_verified_at?: string | null;
   steam_account_verified_org_name?: string | null;
   steam_account_exists_checked?: boolean;
+  steam_account_not_found?: boolean;
   discordId?: string | null;
   discordNickname?: string | null;
   nickname?: string | null;

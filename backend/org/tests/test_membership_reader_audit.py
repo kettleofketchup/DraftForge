@@ -8,6 +8,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "app/views/internal.py": "H",  # Repeater subscription identity, not authorization.
     "draft/serializers/hero.py": "H",  # Retained draft roster display.
     "events/discord/_shared.py": "I",
+    "events/discord/friend_id.py": "I",  # Re-entry modal prefill, as _shared.py.
     "events/eligibility/context.py": "A",
     "events/signups/serializers.py": "H",  # Existing signups show their retained profile.
     "events/signups/lifecycle.py": "I",

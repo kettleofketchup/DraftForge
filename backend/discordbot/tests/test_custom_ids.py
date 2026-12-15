@@ -8,6 +8,7 @@ components.py, or persistent components on posted messages break.
 from django.test import SimpleTestCase
 
 from discordbot import custom_ids as cid
+from discordbot.components.registry import iter_component_providers
 from discordbot.log_context import parse_event_id, resolve_tags
 
 
@@ -129,3 +130,26 @@ class LeadershipScoreIdTest(SimpleTestCase):
     def test_lr_log_tags(self) -> None:
         self.assertEqual(resolve_tags("lr:1:2:3"), ["leadership", "review"])
         self.assertIsNone(parse_event_id("lr:1:2:3"))
+
+
+class SignupFriendIdRetryIdTest(SimpleTestCase):
+    def test_round_trip(self) -> None:
+        obj = cid.SignupFriendIdRetryId(event_id=12)
+        self.assertEqual(obj.encode(), "signup_friend_id_retry:12")
+        self.assertTrue(cid.SignupFriendIdRetryId.matches("signup_friend_id_retry:12"))
+        self.assertEqual(
+            cid.SignupFriendIdRetryId.decode("signup_friend_id_retry:12"), obj
+        )
+
+    def test_registered_for_signup_tags_not_bare_selects(self) -> None:
+        self.assertIn(cid.SignupFriendIdRetryId, cid.ALL_CODECS)
+        self.assertEqual(resolve_tags("signup_friend_id_retry:1"), ["events", "signup"])
+        self.assertEqual(parse_event_id("signup_friend_id_retry:1"), 1)
+        for provider in iter_component_providers():
+            self.assertNotIn(cid.SignupFriendIdRetryId, provider.bare_select_ids)
+
+    def test_does_not_collide_with_friend_id_field(self) -> None:
+        self.assertFalse(cid.SignupFriendId.matches("signup_friend_id_retry:1"))
+        self.assertFalse(cid.SignupFriendIdRetryId.matches("signup_friend_id:1"))
+        with self.assertRaises(ValueError):
+            cid.SignupFriendId.decode("signup_friend_id_retry:1")
