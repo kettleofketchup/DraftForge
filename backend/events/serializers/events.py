@@ -17,7 +17,7 @@ from draft.services.configuration.resolution import (
     owner_configuration_values,
     validate_owner_configuration,
 )
-from events.constants import MAX_SIGNUP_LEAD_MINUTES, EventState
+from events.constants import MAX_SIGNUP_LEAD_MINUTES, EventState, SignupOpenMode
 from events.models import (
     Event,
     EventRepeater,
@@ -98,6 +98,27 @@ SIGNUP_WINDOW_FIELD_KWARGS: dict[str, dict[str, Any]] = {
         "max_value": MAX_SIGNUPS_OPEN_HOURS_BEFORE,
     },
 }
+
+
+def validate_signup_window(data: dict[str, Any], current: object | None) -> None:
+    """A scheduled open must come before the deadline close."""
+
+    def value(name: str) -> Any:
+        return data[name] if name in data else getattr(current, name, None)
+
+    deadline = value("signup_deadline_hours")
+    if value("signup_open_mode") != SignupOpenMode.SCHEDULED or deadline is None:
+        return
+    open_hours = value("signups_open_hours_before")
+    if open_hours is not None and deadline >= open_hours:
+        raise serializers.ValidationError(
+            {
+                "signup_deadline_hours": (
+                    "Sign-ups would close before they open: they open "
+                    f"{open_hours} hours before the start, so use fewer hours."
+                )
+            }
+        )
 
 
 def _configuration_error(exc: ConfigurationError) -> serializers.ValidationError:
@@ -476,6 +497,7 @@ class EventRepeaterSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_signup_window(data, self.instance)
         # Fixed: the series stores the password. Random: it stores none,
         # each event generates its own.
         mode = data.get(
@@ -826,6 +848,7 @@ class EventSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_signup_window(data, self.instance)
 
         # Single events have no subscriber list — discord_signup_reminder DMs
         # subscribed users, which is a series-level concept on EventRepeater.
@@ -1096,6 +1119,7 @@ class OrgEventDefaultsSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_signup_window(data, self.instance)
         return data
 
 
@@ -1202,6 +1226,7 @@ class OneOffEventCreateSerializer(
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         data = super().validate(data)
         repeater = self.context["repeater"]
+        validate_signup_window(data, repeater)
         # Same cross-field rule EventSerializer.validate and
         # EventRepeaterSerializer.validate carry; "effective" = override else series.
         game_type = data.get("game_type", repeater.game_type)

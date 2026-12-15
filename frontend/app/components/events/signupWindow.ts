@@ -180,6 +180,13 @@ export function signupClosesAt(event: AcceptingEvent): Date | null {
   return valid.length ? new Date(Math.min(...valid)) : null;
 }
 
+/** Whether members can still manage a sign-up they hold: the state alone. */
+export function signupsManageable(event: AcceptingEvent): boolean {
+  return ACCEPTING_STATES[event.signup_close_mode ?? 'roll_call'].includes(
+    event.state,
+  );
+}
+
 /** Whether the event takes self sign-ups now, by its state and close mode. */
 export function signupsAccepting(
   event: AcceptingEvent,

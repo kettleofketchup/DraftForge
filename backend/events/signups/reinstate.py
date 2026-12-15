@@ -3,6 +3,7 @@
 from enum import Enum
 
 from django.db import transaction
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -15,7 +16,7 @@ from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntry
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
 from events.schemas import SignupSnapshot
-from events.signup_windows import LATE_STATES
+from events.signup_windows import is_late
 from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
 from events.signups.ledger import SignupActor, latest_restorable_withdrawal
@@ -72,7 +73,7 @@ def reinstate_signup(
         event = lock_event(event)
         fresh_user = CustomUser.objects.nocache().get(pk=signup.user_id)
         member_result = ensure_self_serve(event, fresh_user, actor=actor)
-        if event.state in LATE_STATES:
+        if is_late(event, timezone.now()):
             raise ValueError(LATE_REINSTATE_MESSAGE)
     if event.state == "roll_call":
         if signup.status not in (

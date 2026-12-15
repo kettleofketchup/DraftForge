@@ -29,13 +29,32 @@ export function ownSignupOpening(
   return new Date(Math.max(...times.map((at) => at.getTime())));
 }
 
+interface WindowedEvent {
+  id: number;
+  state: string;
+  staff_signup_lead_minutes?: number | null;
+  contributor_signup_lead_minutes?: number | null;
+}
+
+/** Rank windows are set; without them every member shares one opening. */
+export function hasRankWindows(event: WindowedEvent): boolean {
+  return (
+    (event.staff_signup_lead_minutes ?? 0) > 0 ||
+    (event.contributor_signup_lead_minutes ?? 0) > 0
+  );
+}
+
 export function useOwnSignupOpening(
-  event: { id: number; state: string } | undefined,
+  event: WindowedEvent | undefined,
 ): Date | null {
   const viewerPk = useUserStore((s) => s.currentUser?.pk ?? null);
   const eventId = event?.id ?? 0;
   const state = event?.state ?? '';
-  const enabled = !!event && viewerPk !== null && QUERY_STATES.includes(state);
+  const enabled =
+    !!event &&
+    viewerPk !== null &&
+    QUERY_STATES.includes(state) &&
+    hasRankWindows(event);
   const { data } = useQuery({
     queryKey: signupWindowKeys.eligibility(eventId, viewerPk, state),
     queryFn: () => getEventEligibility(eventId, 'main'),

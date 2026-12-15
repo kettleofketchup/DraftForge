@@ -112,6 +112,7 @@ describe('useOwnSignupOpening', () => {
   }
 
   const future = new Date(Date.now() + 3_600_000).toISOString();
+  const windowed = { id: 9, staff_signup_lead_minutes: 60 };
 
   beforeEach(() => {
     getEventEligibility.mockReset();
@@ -131,7 +132,7 @@ describe('useOwnSignupOpening', () => {
 
   it('asks the eligibility endpoint while sign-ups are open', async () => {
     const { result } = renderHook(
-      () => useOwnSignupOpening({ id: 9, state: 'signups_open' }),
+      () => useOwnSignupOpening({ ...windowed, state: 'signups_open' }),
       { wrapper },
     );
     await waitFor(() => expect(result.current).toEqual(new Date(future)));
@@ -142,7 +143,7 @@ describe('useOwnSignupOpening', () => {
     'does not ask while the event is %s',
     (state) => {
       const { result } = renderHook(
-        () => useOwnSignupOpening({ id: 9, state }),
+        () => useOwnSignupOpening({ ...windowed, state }),
         { wrapper },
       );
       expect(result.current).toBeNull();
@@ -150,9 +151,23 @@ describe('useOwnSignupOpening', () => {
     },
   );
 
+  it('does not ask without rank windows', () => {
+    renderHook(
+      () =>
+        useOwnSignupOpening({
+          id: 9,
+          state: 'upcoming',
+          staff_signup_lead_minutes: null,
+          contributor_signup_lead_minutes: 0,
+        }),
+      { wrapper },
+    );
+    expect(getEventEligibility).not.toHaveBeenCalled();
+  });
+
   it('does not ask when signed out', () => {
     useUserStore.setState({ currentUser: null as never });
-    renderHook(() => useOwnSignupOpening({ id: 9, state: 'upcoming' }), {
+    renderHook(() => useOwnSignupOpening({ ...windowed, state: 'upcoming' }), {
       wrapper,
     });
     expect(getEventEligibility).not.toHaveBeenCalled();

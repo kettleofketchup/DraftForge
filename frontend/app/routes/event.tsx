@@ -80,7 +80,10 @@ import type {
 } from '~/components/events/schemas';
 import { EventState } from '~/components/events/schemas';
 import { partitionSignups } from '~/components/events/signupPartitions';
-import { signupsAccepting } from '~/components/events/signupWindow';
+import {
+  signupsAccepting,
+  signupsManageable,
+} from '~/components/events/signupWindow';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
@@ -502,7 +505,9 @@ export default function EventPage() {
         {/* Row 3: Admin button group (left) + Subscribe/RSVP (right) */}
         {(isAdmin ||
           canPromoteEvent(event, eventOrgAccess) ||
-          (currentUser && (acceptingSignups || transferOpen) && signups) ||
+          (currentUser &&
+            (acceptingSignups || transferOpen || signupsManageable(event)) &&
+            signups) ||
           (currentUser && ownSignupOpening) ||
           (currentUser && event.event_repeater)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -595,7 +600,9 @@ export default function EventPage() {
               {currentUser && signups && (
                 <MySignupActions
                   mySignup={mySignup}
-                  signupsOpen={acceptingSignups}
+                  signupsOpen={
+                    mySignup ? signupsManageable(event) : acceptingSignups
+                  }
                   allowUserSignups={event.allow_user_signups}
                   signupDisabled={!profileLoaded || signupMutation.isPending}
                   cancelPending={signupActions.cancel.isPending}

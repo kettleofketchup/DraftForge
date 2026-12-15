@@ -8,9 +8,17 @@ from django.db.models import F
 
 
 def backfill_signup_windows(apps: StateApps, schema_editor: BaseDatabaseSchemaEditor) -> None:
-    """No event has a lead yet, so its first window is its normal opening."""
+    """No event has a lead yet, so its first window is its normal opening.
+
+    The deadline was stored but never enforced; clear it so enforcing it now
+    closes nothing that was open before.
+    """
     Event = apps.get_model("events", "Event")
     Event.objects.update(signups_first_open_at=F("signups_open_at"))
+    for name in ("Event", "EventRepeater", "OrgEventDefaults"):
+        apps.get_model("events", name).objects.exclude(
+            signup_deadline_hours=None
+        ).update(signup_deadline_hours=None)
 
 
 class Migration(migrations.Migration):

@@ -11,6 +11,7 @@ import {
   formatLead,
   signupClosesAt,
   signupsAccepting,
+  signupsManageable,
   signupTimeline,
   signupWindowFrom,
   type TimelineValues,
@@ -276,6 +277,13 @@ describe('signupsAccepting', () => {
       signupsAccepting({ ...running, ends_at: '2026-12-15T13:00:00Z' }, now),
     ).toBe(true);
     expect(signupsAccepting(running, now)).toBe(true);
+  });
+
+  it('keeps held sign-ups manageable after a timed close', () => {
+    const closed = event({ signup_deadline_hours: 6 });
+    expect(signupsAccepting(closed, now)).toBe(false);
+    expect(signupsManageable(closed)).toBe(true);
+    expect(signupsManageable(event({ state: 'roll_call' }))).toBe(false);
   });
 
   it('treats a missing close mode as roll call', () => {

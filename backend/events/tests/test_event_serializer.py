@@ -1,4 +1,5 @@
 from datetime import time, timedelta
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -17,6 +18,7 @@ from events.serializers import (
     OneOffEventCreateSerializer,
     OrgEventDefaultsSerializer,
 )
+from events.serializers.events import validate_signup_window
 from events.tests.base import EventTestCase
 from league.models import League
 from org.models import Organization
@@ -174,6 +176,21 @@ class SignupWindowFieldsTest(TestCase):
                 with self.subTest(serializer=serializer.__name__, field=name):
                     with self.assertRaises(ValidationError):
                         fields[name].run_validation(value)
+
+    def test_deadline_must_close_after_a_scheduled_open(self) -> None:
+        current = SimpleNamespace(
+            signup_open_mode="scheduled",
+            signups_open_hours_before=24,
+            signup_deadline_hours=None,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            validate_signup_window({"signup_deadline_hours": 24}, current)
+        self.assertIn("signup_deadline_hours", ctx.exception.detail)
+        validate_signup_window({"signup_deadline_hours": 23}, current)
+        validate_signup_window(
+            {"signup_deadline_hours": 48, "signup_open_mode": "manual"}, current
+        )
+        validate_signup_window({"signup_deadline_hours": 48}, None)
 
     def test_window_bounds_accept_the_limits(self) -> None:
         for serializer in self.SERIALIZERS:

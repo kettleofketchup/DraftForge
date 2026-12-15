@@ -1,6 +1,7 @@
 """The waitlist: line positions, promotion into free seats, and demotion."""
 
 from django.db import models, transaction
+from django.db.models import Q
 
 from app.cache_utils import invalidate_after_commit
 from events import discord as events_discord
@@ -62,12 +63,15 @@ def _promote_from_waitlist(
     locked = lock_event(event)
     promoted: list[EventSignup] = []
     if has_free_seat(locked):
-        waiting = EventSignup.objects.nocache().filter(
-            event=locked, status=SignupStatus.WAITLISTED
+        # Late sign-ups wait for staff while roll call or the event runs.
+        late = Q(joined_late=True) if locked.state in LATE_STATES else Q()
+        candidates = list(
+            EventSignup.objects.nocache()
+            .filter(event=locked, status=SignupStatus.WAITLISTED)
+            .exclude(late)
+            .select_related("user__base_profile")
+            .in_line_order()
         )
-        if locked.state in LATE_STATES:
-            waiting = waiting.exclude(joined_late=True)
-        candidates = list(waiting.select_related("user__base_profile").in_line_order())
         cache = StandingCache()
         correlation_id = cause.correlation_id if cause is not None else ""
         promoter = actor or SignupActor.system(correlation_id=correlation_id)

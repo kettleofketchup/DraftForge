@@ -394,6 +394,20 @@ class LateSignupTests(SignupWindowTestCase):
         with frozen(NOW), self.assertRaisesMessage(ValueError, LATE_REINSTATE_MESSAGE):
             reinstate_signup(signup, actor=SYSTEM, for_staff_placement=False)
 
+    def test_member_reinstate_is_refused_past_the_start_while_open(self) -> None:
+        event = self.late_event(EventState.SIGNUPS_OPEN)
+        user = self.make_user()
+        with frozen(NOW):
+            signup = process_rsvp(event, user, actor=SYSTEM)
+            cancel_signup(signup, actor=SYSTEM)
+        signup.refresh_from_db()
+        after_start = event.scheduled_at + timedelta(minutes=1)
+        with (
+            frozen(after_start),
+            self.assertRaisesMessage(ValueError, LATE_REINSTATE_MESSAGE),
+        ):
+            reinstate_signup(signup, actor=SYSTEM, for_staff_placement=False)
+
     def test_refused_late_signup_writes_nothing(self) -> None:
         event = self.late_event(EventState.ROLL_CALL, SignupCloseMode.ROLL_CALL)
         user = self.make_user()

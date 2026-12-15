@@ -88,7 +88,7 @@ Content-Type: application/json
 
 - The window maths is pure, in `backend/events/signup_windows.py`.
 - Ranks come from `events/eligibility/ranks.py`; the contributor test is
-  `org/contributions/eligibility.py`.
+  `is_contributor` in `org/standing/api.py`.
 - The refusal reasons come from `events/eligibility/checks/window.py` inside
   `decide_signup`, the same choke point as every other admission rule.
 - `Event.signups_first_open_at` stores the earliest window; the beat task
