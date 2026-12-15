@@ -55,6 +55,10 @@ def post_event_survey_key(*, invitation_id: UUID, purpose: MessagePurpose) -> st
     return f"post_event_survey:invitation:{invitation_id}:{purpose}"
 
 
+def friend_id_check_key(*, event_id: int, discord_id: str, request_id: str) -> str:
+    return f"friend_id_check:event:{event_id}:discord:{discord_id}:req:{request_id}"
+
+
 KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.POST_EVENT_SURVEY: post_event_survey_key,
     DMKind.SIGNUP_REMINDER: signup_reminder_key,
@@ -65,4 +69,5 @@ KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.LEADERSHIP_REVIEW: leadership_review_key,
     DMKind.TEST_NOTIFICATION: test_notification_key,
     DMKind.PROFILE_REMINDER: profile_reminder_key,
+    DMKind.FRIEND_ID_CHECK: friend_id_check_key,
 }

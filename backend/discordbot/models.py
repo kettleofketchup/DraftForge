@@ -564,6 +564,7 @@ class DMKind(models.TextChoices):
     LEADERSHIP_REVIEW = "leadership_review"
     TEST_NOTIFICATION = "test_notification"
     PROFILE_REMINDER = "profile_reminder"
+    FRIEND_ID_CHECK = "friend_id_check"
     POST_EVENT_SURVEY = "post_event_survey"
 
 

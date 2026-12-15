@@ -113,6 +113,7 @@ class SignupButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    deferred: bool = False
     model_config = {"extra": "ignore"}
 
 
@@ -262,6 +263,11 @@ class ReactionResponse(BaseModel):
     event_id: int | None = None
     event: EventPresentation | None = None
     reasons: list[ReasonPayload] | None = None
+    message: str | None = None
+    notice: str | None = None
+    game_type: int | None = None
+    prefill: dict[str, Any] | None = None
+    modal_config: dict[str, Any] | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -356,6 +362,7 @@ DMKindValue = Literal[
     "leadership_review",
     "test_notification",
     "profile_reminder",
+    "friend_id_check",
     "post_event_survey",
 ]
 DMStatusValue = Literal[
