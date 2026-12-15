@@ -1,4 +1,3 @@
-from collections import Counter
 from datetime import datetime, timedelta
 from datetime import timezone as tz
 from typing import TYPE_CHECKING, Any
@@ -35,9 +34,9 @@ from app.internal_client import (
     update_event_dm,
 )
 from discordbot.delivery_types import SendOutcome, SendResult
-from discordbot.dm import DELIVERED_OUTCOMES, DMOutcome, DMRequest, send_dm
+from discordbot.dm import DMOutcome
 from discordbot.dm_keys import profile_reminder_key, signup_reminder_key
-from discordbot.models import DMKind, DMStatus, DMSubject, DMType
+from discordbot.models import DMStatus, DMSubject, DMType
 from discordbot.payloads import live_component_digest
 from discordbot.utils import (
     DISCORD_API_BASE,
@@ -87,6 +86,8 @@ from events.signup_post_lock import (
 from events.signup_post_send import run_signup_post
 from events.start_mention import build_start_mention_messages, start_mention_payload
 from events.utils import starts_in_future
+from notifications.dispatch import MemberDM, Recipient, Render, send_member_message
+from notifications.registry import MessageKey
 from telemetry.logging import get_logger
 
 from .logging import (
@@ -100,7 +101,6 @@ if TYPE_CHECKING:
     from events.schemas import (
         EventSignupSchema,
         EventTaskSchema,
-        RepeaterSubscriberSchema,
     )
 
 logger = get_logger(__name__)
@@ -687,38 +687,40 @@ def send_profile_reminder_dms(
         )
         return "message log unavailable"
 
-    counts: Counter[str] = Counter()
+    gaps_by_user = {signup.user: gaps for signup, gaps in targets}
+
+    def render(recipient: Recipient, discord_id: str) -> MemberDM:
+        gaps = gaps_by_user[recipient.user_id]
+        payload = build_profile_reminder_dm(event, gaps)
+        return MemberDM(
+            idempotency_key=profile_reminder_key(
+                event_id=event.pk, user_pk=recipient.user_id
+            ),
+            subject=(DMSubject.EVENT, event.pk),
+            context={"gaps": [str(code) for code in gaps]},
+            embed=payload["embed"],
+            components=payload["components"],
+        )
+
     try:
-        for signup, gaps in targets:
-            payload = build_profile_reminder_dm(event, gaps)
-            outcome = send_dm(
-                DMRequest(
-                    kind=DMKind.PROFILE_REMINDER,
-                    idempotency_key=profile_reminder_key(
-                        event_id=event.pk, user_pk=signup.user
-                    ),
-                    discord_user_id=signup.user_data.discordId,
-                    recipient_user_id=signup.user,
-                    organization_id=event.organization_id or None,
-                    subject=(DMSubject.EVENT, event.pk),
-                    context={"gaps": [str(code) for code in gaps]},
-                    embed=payload["embed"],
-                    components=payload["components"],
-                )
-            )
-            counts[str(outcome.status)] += 1
-            if outcome.auth_rejected:
-                break
+        summary = send_member_message(
+            MessageKey.EVENT_PROFILE_REMINDER,
+            [Recipient(signup.user) for signup, _ in targets],
+            organization_id=event.organization_id or None,
+            event_id=event.pk,
+            dedupe_scope=f"event.profile_reminder:{event.pk}",
+            render=render,
+        )
     except Exception as exc:
         finalize_discord_message_log(
             claim.log_id,
             success=False,
-            response_data={"error": str(exc), **counts},
+            response_data={"error": str(exc)},
         )
         raise
 
-    delivered = sum(counts[str(s)] for s in DELIVERED_OUTCOMES)
-    success = counts["ledger_unavailable"] == 0 and delivered > 0
+    counts = summary.counts()
+    success = summary.unavailable == 0 and summary.succeeded
     finalize_discord_message_log(
         claim.log_id,
         success=success,
@@ -1549,42 +1551,39 @@ class EventDMCreateFailed(RuntimeError):
     pass
 
 
-def _send_subscriber_reminder(
+def _subscriber_reminder_render(
     *,
     event_id: int,
-    organization_id: int | None,
     repeater_id: int | None,
     discord_event_pk: int | None,
-    sub: "RepeaterSubscriberSchema",
+    org_users: dict[int, int | None],
     payload: dict[str, Any],
     digest: str,
-) -> tuple[DMOutcome, int | None]:
-    dm_pk: int | None = None
+    event_dms: dict[int, int],
+) -> Render:
+    def render(recipient: Recipient, discord_id: str) -> MemberDM:
+        assert recipient.user_id is not None
+        user_pk = recipient.user_id
 
-    def _on_claimed(ledger_id: int, _status: DMStatus) -> None:
-        nonlocal dm_pk
-        if not sub.org_user_pk:
-            return
-        resp = create_event_dm(
-            discord_event=discord_event_pk,
-            org_user=sub.org_user_pk,
-            dm_type=DMType.SIGNUP_REMINDER,
-            delivered=False,
-            ledger_entry=ledger_id,
-        )
-        if not resp or not resp.ok:
-            raise EventDMCreateFailed(
-                f"create_event_dm failed: {resp.status_code if resp else 'no response'}"
+        def on_claimed(ledger_id: int, _status: DMStatus) -> None:
+            org_user_pk = org_users.get(user_pk)
+            if not org_user_pk:
+                return
+            resp = create_event_dm(
+                discord_event=discord_event_pk,
+                org_user=org_user_pk,
+                dm_type=DMType.SIGNUP_REMINDER,
+                delivered=False,
+                ledger_entry=ledger_id,
             )
-        dm_pk = resp.json().get("id")
+            if not resp or not resp.ok:
+                raise EventDMCreateFailed(
+                    f"create_event_dm failed: {resp.status_code if resp else 'no response'}"
+                )
+            event_dms[user_pk] = resp.json().get("id")
 
-    outcome = send_dm(
-        DMRequest(
-            kind=DMKind.SIGNUP_REMINDER,
-            idempotency_key=signup_reminder_key(event_id=event_id, user_pk=sub.user_pk),
-            discord_user_id=sub.discord_id or None,
-            recipient_user_id=sub.user_pk,
-            organization_id=organization_id,
+        return MemberDM(
+            idempotency_key=signup_reminder_key(event_id=event_id, user_pk=user_pk),
             subject=(DMSubject.EVENT, event_id),
             context={
                 "discord_event_id": discord_event_pk,
@@ -1595,10 +1594,10 @@ def _send_subscriber_reminder(
             components=payload["components"],
             flags=payload["flags"],
             allowed_mentions=payload["allowed_mentions"],
-        ),
-        on_claimed=_on_claimed,
-    )
-    return outcome, dm_pk
+            on_claimed=on_claimed,
+        )
+
+    return render
 
 
 @shared_task(acks_late=True, reject_on_worker_lost=True)
@@ -1612,9 +1611,10 @@ def send_subscriber_notifications(event_id: int) -> str:
     (source="signup_reminder", source_id=event_id) only.
 
     Filters out subscribers who already have an EventSignup for this event.
-    Each DM goes through ``send_dm``: the ledger row is claimed first, the
-    DiscordEventDM (delivered=False) is created from the claim hook, then the
-    DM is sent and the record updated with the delivery status.
+    The rest go through ``send_member_message``: opted-out members are
+    suppressed, the ledger row is claimed, the DiscordEventDM
+    (delivered=False) is created from the claim hook, then the DM is sent and
+    the record updated with the delivery status.
 
     Paced by the shared Discord token bucket in ``_rate_limited_request``.
     """
@@ -1678,66 +1678,63 @@ def send_subscriber_notifications(event_id: int) -> str:
 
     subscribers = get_repeater_subscribers(event.event_repeater_id)
 
-    sent = 0
-    skipped = 0
-    failed = 0
-    duplicate = 0
-    test_mode = 0
-    ledger_unavailable = 0
+    targets = [s for s in subscribers if s.user_pk not in signed_up_user_pks]
+    already_signed_up = len(subscribers) - len(targets)
+    event_dms: dict[int, int] = {}
+
+    def on_outcome(recipient: Recipient, outcome: DMOutcome) -> None:
+        dm_pk = event_dms.get(recipient.user_id or 0)
+        if dm_pk and outcome.status in (DMStatus.SENT, DMStatus.SKIPPED_TEST_MODE):
+            update_event_dm(
+                dm_pk,
+                message_id=outcome.message_id or TEST_FAKE_MESSAGE_ID,
+                sent_at=datetime.now(tz.utc).isoformat(),
+                delivered=True,
+            )
 
     try:
-        for sub in subscribers:
-            if sub.user_pk in signed_up_user_pks:
-                skipped += 1
-                continue
-
-            outcome, dm_pk = _send_subscriber_reminder(
+        summary = send_member_message(
+            MessageKey.SERIES_SIGNUP_REMINDER,
+            [Recipient(sub.user_pk) for sub in targets],
+            organization_id=event.organization_id or None,
+            event_id=event_id,
+            dedupe_scope=f"series.signup_reminder:{event_id}",
+            render=_subscriber_reminder_render(
                 event_id=event_id,
-                organization_id=event.organization_id or None,
                 repeater_id=event.event_repeater_id,
                 discord_event_pk=discord_event_pk,
-                sub=sub,
+                org_users={sub.user_pk: sub.org_user_pk for sub in targets},
                 payload=payload,
                 digest=digest,
-            )
-            if outcome.status in (DMStatus.SENT, DMStatus.SKIPPED_TEST_MODE):
-                if dm_pk:
-                    update_event_dm(
-                        dm_pk,
-                        message_id=outcome.message_id or TEST_FAKE_MESSAGE_ID,
-                        sent_at=datetime.now(tz.utc).isoformat(),
-                        delivered=True,
-                    )
-                sent += 1
-                if outcome.status == DMStatus.SKIPPED_TEST_MODE:
-                    test_mode += 1
-            elif outcome.status == "duplicate":
-                duplicate += 1
-                skipped += 1
-            elif outcome.status == DMStatus.SKIPPED_NO_DISCORD:
-                skipped += 1
-            else:
-                if outcome.status == "ledger_unavailable":
-                    ledger_unavailable += 1
-                failed += 1
+                event_dms=event_dms,
+            ),
+            on_outcome=on_outcome,
+        )
     except Exception as exc:
         # Finalize as failure so the sweeper ages this out and admins can
         # investigate via the row's response_data
         finalize_discord_message_log(
             log_pk,
             success=False,
-            response_data={
-                "error": str(exc),
-                "sent": sent,
-                "skipped": skipped,
-                "failed": failed,
-            },
+            response_data={"error": str(exc)},
         )
         raise
 
-    # An unreachable ledger fails the batch so the lease retry runs; the
-    # idempotency keys turn already-sent subscribers into duplicates.
-    success = ledger_unavailable == 0 and (sent + duplicate) > 0
+    counts = summary.counts()
+    test_mode = counts[DMStatus.SKIPPED_TEST_MODE]
+    sent = counts[DMStatus.SENT] + test_mode
+    duplicate = counts["duplicate"]
+    opted_out = summary.opted_out
+    ledger_unavailable = summary.unavailable
+    skipped = (
+        already_signed_up + duplicate + opted_out + counts[DMStatus.SKIPPED_NO_DISCORD]
+    )
+    failed = len(summary.results) - sent - duplicate - opted_out
+    failed -= counts[DMStatus.SKIPPED_NO_DISCORD]
+    # An unreachable ledger or notifications API fails the batch so the lease
+    # retry runs; dedupe and idempotency keys turn already-sent subscribers
+    # into duplicates. A batch where everyone left had opted out is done.
+    success = ledger_unavailable == 0 and (sent + duplicate + opted_out) > 0
     finalize_discord_message_log(
         log_pk,
         success=success,
@@ -1748,6 +1745,7 @@ def send_subscriber_notifications(event_id: int) -> str:
             "failed": failed,
             "duplicate": duplicate,
             "skipped_test_mode": test_mode,
+            "opted_out": opted_out,
             "ledger_unavailable": ledger_unavailable,
         },
     )
@@ -1761,6 +1759,7 @@ def send_subscriber_notifications(event_id: int) -> str:
         skipped=skipped,
         failed=failed,
         duplicate=duplicate,
+        opted_out=opted_out,
         ledger_unavailable=ledger_unavailable,
     )
     return f"Sent {sent} DMs, skipped {skipped}, failed {failed} for event {event_id}"

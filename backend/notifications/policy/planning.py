@@ -45,14 +45,18 @@ class PlannedDelivery:
     outcome: PlanOutcome
     delivery_id: int | None
     discord_user_id: str
-    # For DUPLICATE: the status of the row that already holds the dedupe key.
+    # For DUPLICATE: the status of the row that already holds the dedupe key,
+    # and what this plan would decide for the member now.
     existing_status: str | None = None
+    decision: PlanOutcome | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class DeliveryPlan:
     message_key: str
     items: tuple[PlannedDelivery, ...]
+    essential: bool = False
+    dm_fallback_ephemeral: bool = True
 
     @property
     def to_send(self) -> tuple[PlannedDelivery, ...]:
@@ -198,7 +202,12 @@ def plan_deliveries(
                 existing_pk, status = existing[key]
                 items.append(
                     PlannedDelivery(
-                        pk, PlanOutcome.DUPLICATE, existing_pk, discord_ids[pk], status
+                        pk,
+                        PlanOutcome.DUPLICATE,
+                        existing_pk,
+                        discord_ids[pk],
+                        status,
+                        decisions[pk],
                     )
                 )
         return tuple(items)
@@ -212,7 +221,12 @@ def plan_deliveries(
             # A concurrent planner took a dedupe key between lookup and insert.
             items = attempt()
 
-    plan = DeliveryPlan(message_key=message_key, items=items)
+    plan = DeliveryPlan(
+        message_key=message_key,
+        items=items,
+        essential=effective.essential,
+        dm_fallback_ephemeral=catalog.dm_fallback_ephemeral,
+    )
     log.info(
         "deliveries_planned",
         **LOG,
@@ -242,16 +256,23 @@ class RecordSummary:
     ignored: int
 
 
+_SEND_OUTCOMES: frozenset[str] = frozenset(
+    {
+        DeliveryStatus.SENT,
+        DeliveryStatus.FAILED,
+        DeliveryStatus.SKIPPED_TEST,
+        DeliveryStatus.UNKNOWN,
+        DeliveryStatus.EPHEMERAL_FALLBACK,
+    }
+)
+# A member who opted out or unlinked Discord before an unconfirmed send was retried.
+_PLAN_SKIPS: frozenset[str] = frozenset(
+    {DeliveryStatus.SUPPRESSED_OPT_OUT, DeliveryStatus.SKIPPED_NO_DISCORD}
+)
 _TRANSITIONS: dict[str, frozenset[str]] = {
-    DeliveryStatus.PENDING: frozenset(
-        {
-            DeliveryStatus.SENT,
-            DeliveryStatus.FAILED,
-            DeliveryStatus.SKIPPED_TEST,
-            DeliveryStatus.EPHEMERAL_FALLBACK,
-        }
-    ),
-    DeliveryStatus.FAILED: frozenset({DeliveryStatus.EPHEMERAL_FALLBACK}),
+    DeliveryStatus.PENDING: _SEND_OUTCOMES | _PLAN_SKIPS,
+    # A resend of a retryable failure, or #512's ephemeral fallback.
+    DeliveryStatus.FAILED: _SEND_OUTCOMES | _PLAN_SKIPS,
     DeliveryStatus.SUPPRESSED_OPT_OUT: frozenset({DeliveryStatus.EPHEMERAL_OPTED_OUT}),
 }
 _DELIVERED: frozenset[str] = frozenset(
@@ -271,8 +292,38 @@ _RESULT_FIELDS = [
 ]
 
 
+@dataclass(slots=True)
+class _LedgerRow:
+    owner: int | None
+    error_code: int | None
+    http_status: int | None
+
+
+def _ledger_rows(results: list[DeliveryResult]) -> dict[int, _LedgerRow]:
+    """Existing ledger rows named by the results, with the delivery already linked."""
+    dm_ids = {r.dm_id for r in results if r.dm_id is not None}
+    if not dm_ids:
+        return {}
+    ledger = MessageDelivery._meta.get_field("dm").related_model
+    rows = {
+        pk: _LedgerRow(None, code, http)
+        for pk, code, http in ledger.objects.filter(pk__in=dm_ids).values_list(
+            "pk", "error_code", "http_status"
+        )
+    }
+    for pk, dm_id in MessageDelivery.objects.filter(dm_id__in=dm_ids).values_list(
+        "pk", "dm_id"
+    ):
+        rows[dm_id].owner = pk
+    return rows
+
+
 def record_results(results: Iterable[DeliveryResult]) -> RecordSummary:
-    """Apply send outcomes to planned rows. Invalid transitions are logged and skipped."""
+    """Apply send outcomes to planned rows. Invalid transitions are logged and skipped.
+
+    A ledger row links to one delivery only; a missing or taken dm_id is not
+    linked. A failure without an error code takes the linked ledger row's code.
+    """
     results = list(results)
     if not results:
         return RecordSummary(updated=0, ignored=0)
@@ -282,6 +333,7 @@ def record_results(results: Iterable[DeliveryResult]) -> RecordSummary:
         rows = MessageDelivery.objects.select_for_update().in_bulk(
             {r.delivery_id for r in results}
         )
+        ledger = _ledger_rows(results)
         changed: dict[int, MessageDelivery] = {}
         for result in results:
             row = rows.get(result.delivery_id)
@@ -299,8 +351,21 @@ def record_results(results: Iterable[DeliveryResult]) -> RecordSummary:
             row.status = status
             row.error_code = result.error_code
             row.http_status = result.http_status
-            if result.dm_id is not None:
+            dm = ledger.get(result.dm_id) if result.dm_id is not None else None
+            if dm is not None and dm.owner in (None, row.pk):
                 row.dm_id = result.dm_id
+                dm.owner = row.pk
+                if status == DeliveryStatus.FAILED and result.error_code is None:
+                    row.error_code = dm.error_code
+                    row.http_status = result.http_status or dm.http_status
+            elif result.dm_id is not None:
+                log.warning(
+                    "delivery_dm_link_skipped",
+                    **LOG,
+                    delivery_id=row.pk,
+                    dm_id=result.dm_id,
+                    linked_to=dm.owner if dm else None,
+                )
             row.sent_at = now if status in _DELIVERED else None
             row.updated_at = now
             changed[row.pk] = row

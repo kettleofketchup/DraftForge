@@ -296,6 +296,21 @@ class PlanTests(NotificationTestCase):
         third = self._plan(SERIES, [self.user.pk, unlinked.pk], dedupe_scope="s:2")
         self.assertEqual([i.outcome for i in third.items], [PlanOutcome.DUPLICATE] * 2)
 
+    def test_duplicate_carries_current_decision_and_policy_flags(self) -> None:
+        first = self._plan(SERIES, [self.user.pk], dedupe_scope="s:3")
+        self.assertEqual(first.items[0].decision, None)
+        self.assertFalse(first.essential)
+        self.assertTrue(first.dm_fallback_ephemeral)
+        NotificationPreference.objects.create(
+            user=self.user, scope="group:series_updates", opted_out=True
+        )
+        [item] = self._plan(SERIES, [self.user.pk], dedupe_scope="s:3").items
+        self.assertEqual(
+            (item.outcome, item.decision),
+            (PlanOutcome.DUPLICATE, PlanOutcome.SUPPRESSED_OPT_OUT),
+        )
+        self.assertTrue(self._plan(PROMOTION, [self.user.pk]).essential)
+
     def test_dedupe_race_retries_once(self) -> None:
         def racing_lookup(keys: list[str]) -> dict[str, tuple[int, str]]:
             if not racing_lookup.raced:  # type: ignore[attr-defined]
@@ -448,6 +463,98 @@ class RecordResultsTests(NotificationTestCase):
         self.assertEqual(
             MessageDelivery.objects.get(pk=pk).status, DeliveryStatus.EPHEMERAL_FALLBACK
         )
+
+    def test_send_outcomes_from_pending(self) -> None:
+        for status in (
+            DeliveryStatus.UNKNOWN,
+            DeliveryStatus.SKIPPED_NO_DISCORD,
+            DeliveryStatus.SKIPPED_TEST,
+        ):
+            with self.subTest(status=status):
+                pk = self._pending()
+                summary = record_results([DeliveryResult(pk, status)])
+                self.assertEqual(summary.updated, 1)
+                row = MessageDelivery.objects.get(pk=pk)
+                self.assertEqual(row.status, status)
+                self.assertIsNone(row.sent_at)
+
+    def test_failed_can_be_resent(self) -> None:
+        for status in (
+            DeliveryStatus.SENT,
+            DeliveryStatus.FAILED,
+            DeliveryStatus.UNKNOWN,
+            DeliveryStatus.SKIPPED_TEST,
+        ):
+            with self.subTest(status=status):
+                pk = self._pending()
+                record_results(
+                    [DeliveryResult(pk, DeliveryStatus.FAILED, error_code=500)]
+                )
+                summary = record_results([DeliveryResult(pk, status)])
+                self.assertEqual(summary.updated, 1)
+                self.assertEqual(MessageDelivery.objects.get(pk=pk).status, status)
+
+    def test_dm_link_is_one_to_one_and_must_exist(self) -> None:
+        first, second, third = self._pending(), self._pending(), self._pending()
+        ledger = DiscordDM.objects.create(
+            kind=DMKind.choices[0][0], idempotency_key="notify-link-1"
+        )
+        record_results([DeliveryResult(first, DeliveryStatus.SENT, dm_id=ledger.pk)])
+        with capture_logs() as logs:
+            summary = record_results(
+                [
+                    DeliveryResult(second, DeliveryStatus.SENT, dm_id=ledger.pk),
+                    DeliveryResult(third, DeliveryStatus.SENT, dm_id=999_999),
+                ]
+            )
+        self.assertEqual((summary.updated, summary.ignored), (2, 0))
+        rows = MessageDelivery.objects.in_bulk([first, second, third])
+        self.assertEqual(rows[first].dm_id, ledger.pk)
+        self.assertEqual((rows[second].status, rows[second].dm_id), ("sent", None))
+        self.assertIsNone(rows[third].dm_id)
+        skipped = [e for e in logs if e["event"] == "delivery_dm_link_skipped"]
+        self.assertEqual(len(skipped), 2)
+
+    def test_failure_without_code_takes_ledger_code(self) -> None:
+        pk = self._pending()
+        ledger = DiscordDM.objects.create(
+            kind=DMKind.choices[0][0],
+            idempotency_key="notify-link-3",
+            status="failed",
+            error_code=50007,
+            http_status=403,
+        )
+        record_results([DeliveryResult(pk, DeliveryStatus.FAILED, dm_id=ledger.pk)])
+        row = MessageDelivery.objects.get(pk=pk)
+        self.assertEqual(
+            (row.status, row.error_code, row.http_status, row.dm_id),
+            ("failed", 50007, 403, ledger.pk),
+        )
+
+    def test_unconfirmed_send_can_become_suppressed(self) -> None:
+        for prior in (None, DeliveryStatus.FAILED):
+            with self.subTest(prior=prior):
+                pk = self._pending()
+                if prior:
+                    record_results([DeliveryResult(pk, prior)])
+                summary = record_results(
+                    [DeliveryResult(pk, DeliveryStatus.SUPPRESSED_OPT_OUT)]
+                )
+                self.assertEqual(summary.updated, 1)
+
+    def test_same_dm_twice_in_one_batch_links_once(self) -> None:
+        first, second = self._pending(), self._pending()
+        ledger = DiscordDM.objects.create(
+            kind=DMKind.choices[0][0], idempotency_key="notify-link-2"
+        )
+        record_results(
+            [
+                DeliveryResult(first, DeliveryStatus.SENT, dm_id=ledger.pk),
+                DeliveryResult(second, DeliveryStatus.SENT, dm_id=ledger.pk),
+            ]
+        )
+        linked = MessageDelivery.objects.filter(dm_id=ledger.pk)
+        self.assertEqual(list(linked.values_list("pk", flat=True)), [first])
 
     def test_suppressed_can_become_ephemeral_opted_out(self) -> None:
         NotificationPreference.objects.create(

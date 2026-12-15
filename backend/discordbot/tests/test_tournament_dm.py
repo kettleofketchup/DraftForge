@@ -1,5 +1,7 @@
+import json
 from unittest.mock import MagicMock, patch
 
+import requests
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -27,6 +29,12 @@ from events.tournament_tasks import (
     sweep_auto_herodrafts,
 )
 from league.models import League
+from notifications.models import (
+    MessageDelivery,
+    NotificationPreference,
+    OrgNotificationPolicy,
+)
+from notifications.tests.fakes import plan_everyone
 from org.models import Organization
 from tournament.models import Tournament
 from tournament.schemas import (
@@ -34,6 +42,17 @@ from tournament.schemas import (
     TournamentParticipantSchema,
     TournamentTaskSchema,
 )
+
+
+def _json_response(status: int, body: dict[str, object]) -> requests.Response:
+    resp = requests.Response()
+    resp.status_code = status
+    resp._content = json.dumps(body).encode()
+    resp.headers["Content-Type"] = "application/json"
+    return resp
+
+
+PARTICIPANT_DISCORD_IDS: dict[int, str] = {1: "111", 2: "222"}
 
 SENT = DMOutcome(
     status=DMStatus.SENT,
@@ -135,8 +154,11 @@ class TournamentDiscordLogAPITest(TestCase):
 
 
 class SendDraftLinksTaskTest(TestCase):
+    def setUp(self) -> None:
+        self.enterContext(plan_everyone(PARTICIPANT_DISCORD_IDS))
+
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_sends_dm_to_participants(
@@ -165,7 +187,7 @@ class SendDraftLinksTaskTest(TestCase):
     )
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_activity_button_uses_actual_draft_id_in_sent_dm(
@@ -198,7 +220,7 @@ class SendDraftLinksTaskTest(TestCase):
     @patch("events.tournament_tasks.create_activity_notification_invite")
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_known_voice_channel_sends_one_click_invite_to_everyone(
@@ -237,7 +259,7 @@ class SendDraftLinksTaskTest(TestCase):
     @patch("events.tournament_tasks.create_activity_notification_invite")
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_match_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_hero_draft_without_shared_channel_keeps_two_step_launch(
@@ -282,7 +304,7 @@ class SendDraftLinksTaskTest(TestCase):
         self.assertIn("disabled", result.lower())
 
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_creates_log(self, mock_get_tourn, mock_get_parts, mock_dm, mock_log):
@@ -308,8 +330,11 @@ class SendDraftLinksTaskTest(TestCase):
 
 
 class SendHeroDraftLinksTaskTest(TestCase):
+    def setUp(self) -> None:
+        self.enterContext(plan_everyone(PARTICIPANT_DISCORD_IDS))
+
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_match_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_sends_dm_to_match_players(self, mock_tourn, mock_parts, mock_dm, mock_log):
@@ -334,7 +359,7 @@ class SendHeroDraftLinksTaskTest(TestCase):
     @override_settings(DISCORD_ACTIVITY_ENABLED=True)
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_match_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_activity_button_is_in_hero_draft_dm(
@@ -483,9 +508,12 @@ class SendDraftLinksRaceTest(TestCase):
     The create-time row should be in-flight (success=None); the post-loop
     update is what flips success to True/False with the final count."""
 
+    def setUp(self) -> None:
+        self.enterContext(plan_everyone(PARTICIPANT_DISCORD_IDS))
+
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_create_log_passes_success_none(
@@ -520,7 +548,7 @@ class SendDraftLinksRaceTest(TestCase):
 
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_update_log_sets_terminal_state(
@@ -551,9 +579,12 @@ class SendDraftLinksRaceTest(TestCase):
 class SendHerodraftLinksRaceTest(TestCase):
     """Same contract as SendDraftLinksRaceTest, for herodraft variant."""
 
+    def setUp(self) -> None:
+        self.enterContext(plan_everyone(PARTICIPANT_DISCORD_IDS))
+
     @patch("events.tournament_tasks.update_tournament_log")
     @patch("events.tournament_tasks.create_tournament_log")
-    @patch("events.tournament_tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("events.tournament_tasks.get_match_participants")
     @patch("events.tournament_tasks.get_tournament_for_task")
     def test_create_log_passes_success_none(
@@ -599,6 +630,7 @@ def _not_granted() -> ClaimResult:
 @patch("events.tournament_tasks.get_tournament_for_task")
 class TournamentLinkLedgerKeyTest(TestCase):
     def setUp(self) -> None:
+        self.enterContext(plan_everyone(PARTICIPANT_DISCORD_IDS))
         self.enterContext(
             patch(
                 "events.tournament_tasks.create_activity_notification_invite",
@@ -790,6 +822,9 @@ class TournamentLinkAuthErrorTest(TestCase):
             CustomUser.objects.create_user(username=f"auth_p{i}", password="x")
             for i in (1, 2)
         ]
+        for i, user in enumerate(users, start=1):
+            user.discordId = f"{i}11"
+            user.save(update_fields=["discordId"])
         self.participants = [
             TournamentParticipantSchema(
                 user_pk=u.pk, discord_id=f"{i}11", username=u.username
@@ -869,3 +904,115 @@ class TournamentTaskOrganizationTest(TestCase):
                 for t in (with_league, without)
             ]
         self.assertEqual([g.get("organization_id") for g in got], [org.pk, None])
+
+
+@override_settings(TEST=False)
+class TournamentLinkPolicyTest(TestCase):
+    def setUp(self) -> None:
+        self.enterContext(
+            patch(
+                "events.tournament_tasks.create_activity_notification_invite",
+                return_value=None,
+            )
+        )
+        self.mock_update = self.enterContext(
+            patch("events.tournament_tasks.update_tournament_log")
+        )
+        self.org = Organization.objects.create(name="Policy Org")
+        OrgNotificationPolicy.objects.create(
+            organization=self.org, opt_out_groups=["match_links"], essential_keys=[]
+        )
+        league = League.objects.create(
+            name="Policy League", organization=self.org, steam_league_id=77403
+        )
+        self.tournament = Tournament.objects.create(
+            name="Policy",
+            state="in_progress",
+            date_played=timezone.now(),
+            league=league,
+        )
+        self.tlog = DiscordTournamentLog.objects.create(
+            tournament=self.tournament, notification_type="draft_link", message="..."
+        )
+        self.users = []
+        for i in (1, 2):
+            user = CustomUser.objects.create_user(username=f"policy_p{i}", password="x")
+            user.discordId = f"{i}22"
+            user.save()
+            self.users.append(user)
+        NotificationPreference.objects.create(
+            user=self.users[1], scope="group:match_links", opted_out=True
+        )
+        self.discord = self.enterContext(patch("discordbot.dm._rate_limited_request"))
+        ok = MagicMock(status_code=200)
+        ok.json.return_value = {"id": "900300"}
+        self.discord.return_value = ok
+
+    def _send(self, participants: list[TournamentParticipantSchema]) -> str:
+        task = TournamentTaskSchema(
+            id=self.tournament.pk,
+            name="Policy",
+            state="in_progress",
+            discord_send_draft_link=True,
+            organization_id=self.org.pk,
+        )
+        with (
+            patch("events.tournament_tasks.get_tournament_for_task", return_value=task),
+            patch(
+                "events.tournament_tasks.get_tournament_participants",
+                return_value=participants,
+            ),
+            patch(
+                "events.tournament_tasks.create_tournament_log",
+                return_value=MagicMock(ok=True, json=lambda: {"id": self.tlog.pk}),
+            ),
+            ledger_bridge(),
+        ):
+            return send_tournament_draft_links(self.tournament.pk, 42)
+
+    def _participant(self, user: CustomUser) -> TournamentParticipantSchema:
+        return TournamentParticipantSchema(
+            user_pk=user.pk, discord_id=user.discordId, username=user.username
+        )
+
+    def test_opted_out_player_is_skipped_and_reported(self) -> None:
+        result = self._send([self._participant(u) for u in self.users])
+
+        self.assertEqual(result, "Sent draft link to 1/2 participants. Opted out: 1")
+        self.assertEqual(DiscordDM.objects.get().recipient_id, self.users[0].pk)
+        kwargs = self.mock_update.call_args.kwargs
+        self.assertEqual((kwargs["success"], kwargs["recipient_count"]), (True, 1))
+        statuses = dict(MessageDelivery.objects.values_list("recipient_id", "status"))
+        self.assertEqual(
+            statuses,
+            {self.users[0].pk: "sent", self.users[1].pk: "suppressed_opt_out"},
+        )
+
+    def test_everyone_opted_out_is_not_a_failed_batch(self) -> None:
+        result = self._send([self._participant(self.users[1])])
+
+        self.assertEqual(result, "Sent draft link to 0/1 participants. Opted out: 1")
+        self.assertIs(self.mock_update.call_args.kwargs["success"], True)
+        self.discord.assert_not_called()
+
+    def test_failed_usernames_still_listed(self) -> None:
+        bad = MagicMock(status_code=200)
+        bad.json.return_value = {"id": "900301"}
+        self.discord.side_effect = [
+            bad,
+            requests.HTTPError(
+                "403",
+                response=_json_response(
+                    403, {"code": 50007, "message": "Cannot send messages"}
+                ),
+            ),
+        ]
+        self.discord.return_value = None
+        result = self._send([self._participant(self.users[0])])
+
+        self.assertEqual(
+            result,
+            "Sent draft link to 0/1 participants. Failed: policy_p1",
+        )
+        delivery = MessageDelivery.objects.get()
+        self.assertEqual((delivery.status, delivery.error_code), ("failed", 50007))

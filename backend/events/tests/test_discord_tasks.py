@@ -53,6 +53,7 @@ from events.tasks import (
 from events.tests._internal_client_orm import DiscordTestMixin
 from events.tests.base import EventTestCase
 from events.tests.test_signup_post_independence import destination_pairs
+from notifications.models import MessageDelivery, NotificationPreference
 from org.models import OrgUser
 from user.models import PositionsModel
 
@@ -927,6 +928,140 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
         self.assertEqual(lease.response_data["sent"], 1)
         self.assertEqual(DiscordEventDM.objects.count(), 1)
 
+    def _delivery(self, user: CustomUser) -> MessageDelivery:
+        return MessageDelivery.objects.get(
+            message_key="series.signup_reminder", recipient=user
+        )
+
+    def test_reminder_deliveries_link_ledger_rows(self) -> None:
+        self._run()
+
+        for user in (self.member, self.outsider):
+            delivery = self._delivery(user)
+            self.assertEqual(delivery.status, "sent")
+            self.assertEqual(delivery.dm_id, self._row(user).pk)
+            self.assertEqual(delivery.event_id, self.event.pk)
+            self.assertEqual(delivery.organization_id, self.org.pk)
+            self.assertEqual(
+                delivery.dedupe_key, f"series.signup_reminder:{self.event.pk}:{user.pk}"
+            )
+            self.assertEqual(delivery.payload, {})
+
+    def test_opted_out_subscriber_gets_no_dm_and_no_ledger_claim(self) -> None:
+        NotificationPreference.objects.create(
+            user=self.outsider, scope="group:series_updates", opted_out=True
+        )
+
+        result = self._run()
+
+        self.assertEqual(self.discord.posts, 1)
+        self.assertFalse(
+            DiscordDM.objects.filter(
+                idempotency_key=signup_reminder_key(
+                    event_id=self.event.pk, user_pk=self.outsider.pk
+                )
+            ).exists()
+        )
+        delivery = self._delivery(self.outsider)
+        self.assertEqual(
+            (delivery.status, delivery.dm_id), ("suppressed_opt_out", None)
+        )
+        lease = self._lease()
+        self.assertTrue(lease.success)
+        self.assertEqual(lease.response_data["opted_out"], 1)
+        self.assertIn("Sent 1 DMs, skipped 1, failed 0", result)
+
+    def test_everyone_opted_out_finishes_the_batch(self) -> None:
+        for user in (self.member, self.outsider):
+            NotificationPreference.objects.create(
+                user=user, scope="group:series_updates", opted_out=True
+            )
+
+        self._run()
+
+        self.assertEqual(self.discord.posts, 0)
+        self.assertFalse(DiscordDM.objects.exists())
+        self.assertTrue(self._lease().success)
+
+    def test_closed_dms_store_50007_on_delivery_and_ledger(self) -> None:
+        self.outsider.delete()
+        self.discord.post_failures.append(
+            _discord_response(
+                403, {"code": 50007, "message": "Cannot send messages to this user"}
+            )
+        )
+
+        self._run()
+
+        row = self._row(self.member)
+        self.assertEqual((row.status, row.error_code), (DMStatus.FAILED, 50007))
+        delivery = self._delivery(self.member)
+        self.assertEqual(
+            (
+                delivery.status,
+                delivery.error_code,
+                delivery.http_status,
+                delivery.dm_id,
+            ),
+            ("failed", 50007, 403, row.pk),
+        )
+
+    def test_retry_never_dms_twice_and_resolves_the_same_delivery(self) -> None:
+        self.discord.post_failures.append(
+            _discord_response(400, {"code": 50035, "message": "Invalid Form Body"})
+        )
+        self._run()
+        self._lease().delete()
+        self._run()
+        self._lease().delete()
+        self._run()
+
+        self.assertEqual(self.discord.posts, 3)
+        for user in (self.member, self.outsider):
+            self.assertEqual(MessageDelivery.objects.filter(recipient=user).count(), 1)
+            delivery = self._delivery(user)
+            self.assertEqual(
+                (delivery.status, delivery.dm_id), ("sent", self._row(user).pk)
+            )
+
+    def test_unrecorded_outcome_is_resolved_on_retry(self) -> None:
+        with patch("notifications.dispatch.record_results_remote", return_value=None):
+            self._run()
+        self.assertFalse(self._lease().success)
+        self.assertEqual(self._delivery(self.member).status, "pending")
+        self._lease().delete()
+
+        self._run()
+
+        self.assertEqual(self.discord.posts, 2)
+        delivery = self._delivery(self.member)
+        self.assertEqual(
+            (delivery.status, delivery.dm_id), ("sent", self._row(self.member).pk)
+        )
+
+    def test_opt_out_after_unconfirmed_send_is_honoured_on_retry(self) -> None:
+        with patch(
+            "discordbot.dm.claim_dm",
+            side_effect=self._claim_unavailable_for(self.outsider),
+        ):
+            self._run()
+        NotificationPreference.objects.create(
+            user=self.outsider, scope="group:series_updates", opted_out=True
+        )
+        self._lease().delete()
+
+        self._run()
+
+        self.assertEqual(self.discord.posts, 1)
+        self.assertEqual(self._delivery(self.outsider).status, "suppressed_opt_out")
+
+    @override_settings(TEST=True, TEST_DISCORD_USER_ID="999999999")
+    def test_reminder_test_mode_records_skipped_test(self) -> None:
+        self._run()
+
+        self.assertEqual(self.discord.posts, 0)
+        self.assertEqual(self._delivery(self.member).status, "skipped_test")
+
     @override_settings(TEST=True, TEST_DISCORD_USER_ID="999999999")
     def test_reminder_test_mode_marks_delivered_fake_id(self) -> None:
         self._run()
@@ -1098,7 +1233,7 @@ class SignupReadUnavailableTest(_DiscordTaskTestCase):
 
         self._assert_skipped(logs, mock_req)
 
-    @patch("events.tasks.send_dm")
+    @patch("notifications.dispatch.send_dm")
     @patch("discordbot.utils._rate_limited_request")
     def test_subscriber_dms_not_sent_and_no_lease_held(
         self, mock_req: MagicMock, mock_send_dm: MagicMock
