@@ -12,6 +12,7 @@ from discordbot.activity_ids import decode_draft_launch
 from discordbot.activity_launch_gateway import handle_draft_launch
 from discordbot.components import (
     DeclineButton,
+    FriendIdReentryButton,
     NotifyButton,
     SignupButton,
     TentativeButton,
@@ -23,6 +24,7 @@ from discordbot.custom_ids import (
     DeclineId,
     LeadershipScoreId,
     NotifyId,
+    SignupFriendIdRetryId,
     SignupId,
     TentativeId,
 )
@@ -154,6 +156,15 @@ async def route_component_interaction(
             await _reject_bad_custom_id(interaction, custom_id, NotifyId, exc)
             return
         await NotifyButton(notify.event_id).callback(interaction)
+    elif SignupFriendIdRetryId.matches(custom_id):
+        try:
+            retry = SignupFriendIdRetryId.decode(custom_id)
+        except ValueError as exc:
+            await _reject_bad_custom_id(
+                interaction, custom_id, SignupFriendIdRetryId, exc
+            )
+            return
+        await FriendIdReentryButton(retry.event_id).press(interaction)
     else:
         # Game-specific bare ui.Selects (no overridden callback) are the
         # ONLY components routed here — e.g. pos_select_. Every other

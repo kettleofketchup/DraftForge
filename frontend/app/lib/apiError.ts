@@ -38,3 +38,17 @@ export function extractApiError(err: unknown): string | undefined {
   }
   return undefined;
 }
+
+export type ApiErrorCode = { code?: string; field?: string };
+
+/** Machine-readable `code` / `field` from an `{error, code?, field?}` body. */
+export function extractApiErrorCode(err: unknown): ApiErrorCode {
+  const data = (err as AxiosLikeError)?.response?.data;
+  if (!data || typeof data !== 'object') return {};
+  const obj = data as Record<string, unknown>;
+  const out: ApiErrorCode = {};
+  if (typeof obj.code === 'string' && obj.code.length > 0) out.code = obj.code;
+  if (typeof obj.field === 'string' && obj.field.length > 0)
+    out.field = obj.field;
+  return out;
+}
