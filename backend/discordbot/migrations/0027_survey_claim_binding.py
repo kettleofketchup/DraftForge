@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('discordbot', '0025_discord_membership_source'),
+        ('discordbot', '0026_discorddm_friend_id_check_kind'),
     ]
 
     operations = [
@@ -28,6 +28,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='discorddm',
             name='kind',
-            field=models.CharField(choices=[('signup_reminder', 'Signup Reminder'), ('tournament_draft_link', 'Tournament Draft Link'), ('tournament_herodraft_link', 'Tournament Herodraft Link'), ('lobby_info', 'Lobby Info'), ('signup_confirmation', 'Signup Confirmation'), ('leadership_review', 'Leadership Review'), ('test_notification', 'Test Notification'), ('profile_reminder', 'Profile Reminder'), ('post_event_survey', 'Post Event Survey')], max_length=32),
+            field=models.CharField(choices=[('signup_reminder', 'Signup Reminder'), ('tournament_draft_link', 'Tournament Draft Link'), ('tournament_herodraft_link', 'Tournament Herodraft Link'), ('lobby_info', 'Lobby Info'), ('signup_confirmation', 'Signup Confirmation'), ('leadership_review', 'Leadership Review'), ('test_notification', 'Test Notification'), ('profile_reminder', 'Profile Reminder'), ('friend_id_check', 'Friend Id Check'), ('post_event_survey', 'Post Event Survey')], max_length=32),
         ),
     ]
