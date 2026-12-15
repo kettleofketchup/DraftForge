@@ -1,1 +1,0 @@
-- Preserve organization promotion credits when a linked event is deleted, release duplicate contacts for independent settlement, and retain historical accounting through edits, retractions, and account merges.

@@ -14,6 +14,156 @@ Releases made before this file was added are not listed here; see the git tags a
 
 <!-- Do not edit. Unreleased changes live in changelog.d/; `just version::set` assembles them here. -->
 
+## [0.28.0] - 2026-12-13
+
+### Upgrading
+
+The social-auth upgrade adds `social_django` migrations 0018 to 0022, including a data
+migration that backfills the identifier key on every linked social account. They run
+with the normal `migrate` on deploy; snapshot the database first as usual.
+
+Discord logins that are mid-flight during the deploy must start again. Bookmarks or
+external links to `/login/discord/` now get HTTP 405; point them at
+`/login/discord/launch/` instead.
+
+### Security
+
+- Replaced the deprecated `i18next-parser` with `i18next-cli` for translation key
+  extraction, removing its vulnerable nested js-yaml, esbuild and i18next copies.
+  `npm audit` drops from 13 advisories to 9. Extraction now also covers the captain
+  review preview strings, which `i18n:extract` previously deleted.
+- Upgraded the frontend Sentry SDK (`@sentry/react-router`) from 10 to 11, which clears the
+  moderate `glob` and `minimatch` advisories in its bundled build plugins.
+- Clear the remaining high-severity zod advisories in the frontend: the Discord Activity SDK's
+  type-only `zod` 3 dependency now resolves to the app's patched zod 4, and the unused
+  `eslint-plugin-react-compiler` (which pulled in zod 3) is removed.
+- Updated backend Python dependencies with published security fixes, including Django
+  5.2.19, Django REST framework 3.18.3, social-auth-core 7.3 / social-auth-app-django 8.2,
+  cryptography 50, Pillow 13, Twisted 26.10, Daphne 4.2.3, aiohttp, urllib3, requests,
+  PyJWT and oauthlib 4. `pip-audit` on `poetry.lock` drops from 237 advisories across
+  35 packages to none.
+- Discord login now starts at `/login/discord/launch/`, which hands the browser a
+  CSRF-protected form for the POST-only `/login/discord/`, closing the login CSRF that
+  a plain GET start allowed.
+- The backend image installs Poetry 2.5.2 instead of 2.1.2, dropping its vulnerable
+  bundled dulwich and virtualenv.
+
+### Added
+
+- Bex, the new Dota 2 hero, can be picked and banned in hero drafts. New drafts use the
+  `dota-captains@2` preset; drafts already in progress keep their hero pool.
+- A nightly job now deletes operations notices older than the 365-day retention period: closed notices and log notices. Open urgent and task notices are kept (#1029).
+- Signups that miss an event rule now list every unmet rule with a next step (update
+  your profile, add your Steam ID, ask in the event's help channel or ask the host), on
+  the web and privately in Discord, including ✅ reactions. Events, series and
+  organization defaults can choose to refuse signups that miss approval rules instead
+  of holding them for staff (#501).
+- Backend notification policy models (#510): an org-level `OrgNotificationPolicy`
+  (opt-out groups, essential messages, granularity, DM fallback), per-member
+  `NotificationPreference` opt-outs (global or per org), and a `MessageDelivery` record
+  that outlives its event or org. `plan_deliveries` resolves opt-outs against policy in one
+  batch, so essential and locked conduct messages always go out and repeated sends are
+  deduplicated. Nothing sends through it yet.
+- Add versioned hero-draft preset/configuration infrastructure, API-only owner selections,
+  frozen draft snapshots and a recoverable frontend compatibility gate. A game's presets
+  are offered only while none of its release evidence gates is open; tournament orders
+  keep per-edition provenance and are not Valve-official rules or a complete
+  top-tournament collection.
+- On upgrade, legacy Deadlock events/repeaters/tournaments with hero-draft auto-create on
+  but no preset stop receiving new Dota hero drafts and report `deadlock_preset_required`.
+  Unrelated edits remain possible unless their cascade changes invalid destination
+  configuration. All existing drafts retain an explicit Dota compatibility snapshot,
+  including drafts under Deadlock tournaments. Explicit reset may adopt only same-lineage
+  versions; catalog conversion requires a new draft. A corrupt snapshot discovered during
+  team-slot replacement terminally deletes its draft and chat instead of blocking the bracket.
+- Deploy backend migrations and cache-busted compatibility-gate assets together;
+  additive configuration alone cannot revoke cached old clients. Reusable custom
+  templates and exceptional skipped bans remain future work.
+- Deadlock hero drafts: two presets with the draft orders College Deadlock Season 3 used
+  in its group stage (also used by Asia Pacific Pro League Seasons 1 and 2) and its
+  playoffs, labelled with the events that used them and not Valve-official. The shared
+  draft shows six-player rosters, neutral Side A/Side B labels and hero portraits
+  hotlinked from the community deadlock-api.com asset host; a hero whose image fails to
+  load shows its full name. Events, repeating events, organization event defaults
+  and tournament settings get a hero-draft preset picker that shows each preset's
+  sources, limitations and status.
+- Org Settings now has a Discord group with the connection and a Server management
+  section for roles, categories, permissions, sync and diagnostics. Owners and roster
+  admins can edit it; staff and non-roster site admins can view it read-only. Adopting
+  a role or including a private channel requires explicit confirmation.
+- Discord server management API can create team voice channels for tournaments and
+  events, move rostered players to them and back to a lobby, and clean them up after the
+  event without deleting occupied, excluded or unapproved private channels.
+- Tournament Teams and event Discord tabs now offer team voice channel controls to
+  server-authorized managers: create channels with an optional lobby, move players to
+  teams or back to the lobby, and confirm removal. Polled job progress and per-player
+  reports show failures and skips without treating queued actions as completed.
+- Add opt-in live organization membership sync in Discord settings: import all human server members, add joiners and remove departed Discord-linked memberships while protecting the organization owner and admins. Profiles without Discord stay unchanged.
+- Preserve MMR, teams and event history on departure, revoke organization staff/promoter roles and suspend retained league/operator access until rejoin. Rejoining restores membership, not revoked staff/promoter roles.
+- Document setup, sync health, bounded repairs and operator rollback. Unavailable or incomplete Discord responses never authorize removals; disabling stops automation without restoring earlier removals.
+- The event profile reminder now also sends a Discord DM to each signed-up player
+  whose profile is missing something they can fix themselves (Steam friend ID, rank
+  declaration or screenshots), listing exactly what is missing with a link to Edit
+  Profile. The channel post is unchanged.
+- Players can set or change their Steam friend ID from Edit Profile. Changing an ID
+  that staff verified clears the verification.
+- Players held for a missing Steam friend ID can add it from their signup, and event
+  staff can set it from the approval list with "Set Friend ID".
+- Add resumable, fenced Discord membership reconciliation with validated roster staging, fresh departure checks, protected owner/admin memberships, and retry health reporting.
+- Add an authenticated internal membership-sync API and shared worker client with bounded batches, renewable run leases, and timestamped guild-access proofs for departure checks.
+- Feed Discord membership changes into fresh member checks and schedule bounded, resumable repairs every minute, with source invalidation on gateway disconnect or guild unavailability.
+- Let organization admins enable live membership sync in Discord settings with explicit confirmation, separate sync health and repair summaries, and a reconciliation action with its own 60-second manual cooldown independent of automatic repair scheduling.
+- Operators can preview and then apply a change to an organization's historical promotion credit mode with `reconcile_promotion_credit_mode`. The preview writes nothing and returns a digest. Applying requires that digest and an operator name, and it voids and re-awards points atomically with audit entries. One run is limited to 1,000 contacts and 500 affected events.
+- Organization connection settings can select event-invitation or organization-contact contribution credit. Organization contacts can be imported without event mappings or outbound promotion push. Imported history locks the choice and directs administrators to operator reconciliation; DM delivery outcomes do not earn points.
+- Support organization-wide promotion credit imports without event mappings, including invitations and follow-ups. Organization admins can select the accounting mode before importing contacts; streams with import history require an operator reconciliation to change modes.
+- Document organization-level promotion credit, guild-only contact imports and history-locked policy settings, with an operator runbook for digest-reviewed reconciliation, configuration alignment and audited reversal.
+
+### Changed
+
+- License DraftForge under GNU AGPLv3 (AGPL-3.0-only). Commercial use remains allowed; modified versions offered over a network must offer their corresponding source to those users. Previously granted license rights and third-party licenses remain unchanged.
+- Giving your place in line now searches only the event organization's members, so the
+  picker no longer offers people who can never take the place. Organizations with a
+  private member list keep the site-wide search (#1028).
+- The user search API has an `org_members` scope that returns only one organization's
+  members to anyone who may view its member list (#1028).
+- Tournament Discord voice channel controls moved from the Teams tab to a new
+  Discord tab after Bracket (`/tournament/<id>/discord`). Only viewers who can manage
+  the tournament's Discord channels see the tab; anyone else opening the link lands on
+  Players.
+- Shuffle drafts in a tournament without a league organization, such as one created
+  from an event, now order teams by the event organization's MMR, the ratings captains
+  already see, instead of rolling dice for every pick. The snake and normal pick
+  previews use the same ratings.
+- Discord permission checks know the Set Voice Channel Status, Pin Messages and Bypass
+  Slowmode permissions, matching discord.py 2.7.
+
+### Fixed
+
+- Draft history now says its recorded ratings are the organization's MMR, the value the
+  live draft uses, instead of calling them the league's ranking.
+- Draft history and recorded team states of a tournament created from an event now
+  record the event organization's MMR instead of N/A. Earlier records are unchanged.
+- Creating or editing a game through the games API now stores `radiant_team_id`
+  on the Radiant side; it was being ignored or written to Dire.
+- Hero draft screens now show a team's new captain and a newly pinned game lineup right away, instead of the old values until the cache expired.
+- The team details dialog no longer opens its position-coverage breakdown on
+  its own, which covered the roster on desktop. Tab still reaches it.
+- On phones, the team draft's staff footer keeps the More button on screen when Undo is shown, and league match cards no longer have an empty band above the header.
+- Toggle switches now show their state by colour: off has a red outline,
+  so it stays visible on dark backgrounds, and on fills green.
+- Local test and dev stacks now run the images built for their own checkout
+  (`:<content-hash>`) instead of the shared `:latest`, so pulling or building in one
+  worktree no longer swaps the dependencies another worktree's stack runs (#1239). A
+  stack whose hash image is missing pulls it on start, else falls back to `:latest`
+  with a warning; `just docker::stack-tags` shows what a checkout resolves to.
+- Undoing a draft pick of a player who had been made deputy captain now
+  clears the deputy instead of leaving a deputy who is no longer on the team.
+- Preserve organization promotion credits when a linked event is deleted, release duplicate contacts for independent settlement, and retain historical accounting through edits, retractions, and account merges.
+- In the default event credit mode, an imported promotion contact with neither an occasion
+  nor a date is stored with no point instead of rejecting its whole import batch.
+- Changing an organization's promotion credit mode settles quarantined contacts the same
+  way a later import does, so rescanning afterwards no longer awards or voids points again.
+
 ## [0.27.0] - 2026-12-02
 
 ### Upgrading

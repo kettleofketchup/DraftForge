@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 from unittest.mock import patch
 
 from django.core.cache import cache
@@ -12,6 +13,8 @@ from events.constants import EventState
 from events.discord import handle_signup_modal_submit
 from events.models import Event
 from org.models import Organization, OrgUser
+from steam.services import account_lookup
+from steam.services.account_lookup import USER_LOOKUP_LIMIT, user_budget_key
 from user.models import PositionsModel
 
 ENSURE = "events.eligibility.steam.ensure_steam_account_exists"
@@ -92,3 +95,83 @@ class SignupLookupOutsideAtomicTest(TransactionTestCase):
                 self.assertEqual(
                     CustomUser.objects.get(pk=self.user.pk).steam_account_id, fid
                 )
+
+
+EXISTS: dict[str, Any] = {"response": {"players": [{"steamid": "x"}]}}
+
+
+@override_settings(
+    STEAM_ACCOUNT_LOOKUP_ENABLED=True,
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+class WebSignupFriendIdTransportTest(TransactionTestCase):
+    def setUp(self) -> None:
+        cache.clear()
+        self.owner = CustomUser.objects.create(username="wsf-owner")
+        self.org = Organization.objects.create(name="WSF Org", owner=self.owner)
+        self.event = Event.objects.create(
+            organization=self.org,
+            name="WSF Event",
+            scheduled_at=tz.now() + timedelta(days=7),
+            state=EventState.SIGNUPS_OPEN,
+            created_by=self.owner,
+            auto_approve=True,
+            game_type=GameType.DEADLOCK,
+            require_steam_id=True,
+        )
+        self.user = CustomUser.objects.create(username="wsf-user")
+        self.client_api = APIClient()
+        self.client_api.force_authenticate(self.user)
+        log_patcher = patch.object(account_lookup, "log")
+        self.lookup_log = log_patcher.start()
+        self.addCleanup(log_patcher.stop)
+        fetch_patcher = patch.object(account_lookup, "_fetch", return_value=EXISTS)
+        self.fetch = fetch_patcher.start()
+        self.addCleanup(fetch_patcher.stop)
+
+    def post(self, profile: dict[str, object]) -> Any:
+        return self.client_api.post(
+            f"/api/events/{self.event.pk}/signup/",
+            {"intent": "rsvp", "profile": profile},
+            format="json",
+        )
+
+    def logged_events(self) -> list[str]:
+        return [
+            c.args[0]
+            for level in ("error", "warning", "info", "debug")
+            for c in getattr(self.lookup_log, level).call_args_list
+        ]
+
+    def test_stored_id_budget_exhausted_uncharged(self) -> None:
+        self.user.steam_account_id = 646464
+        self.user.save()
+        budget = user_budget_key(self.user.pk)
+        cache.set(budget, USER_LOOKUP_LIMIT + 3, 3600)
+        resp = self.post({})
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.fetch.assert_called_once()
+        self.assertEqual(cache.get(budget), USER_LOOKUP_LIMIT + 3)
+        self.assertIsNone(resp.data["friend_id_notice"])
+        self.assertIsNotNone(
+            CustomUser.objects.nocache()
+            .get(pk=self.user.pk)
+            .steam_account_exists_checked_at
+        )
+
+    def test_typed_id_one_fetch_outside_atomic(self) -> None:
+        resp = self.post({"steam_account_id": "656565"})
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.fetch.assert_called_once()
+        self.assertNotIn("steam_account_lookup_in_atomic", self.logged_events())
+        row = CustomUser.objects.nocache().get(pk=self.user.pk)
+        self.assertEqual(row.steam_account_id, 656565)
+        self.assertIsNotNone(row.steam_account_exists_checked_at)
+
+    def test_stored_id_one_fetch_outside_atomic(self) -> None:
+        self.user.steam_account_id = 666666
+        self.user.save()
+        resp = self.post({})
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.fetch.assert_called_once()
+        self.assertNotIn("steam_account_lookup_in_atomic", self.logged_events())
