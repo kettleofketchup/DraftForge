@@ -1,4 +1,4 @@
-# Backend tests: the full suite in this worktree's test stack (as CI runs it), or focused pytest on the host
+# Backend tests: the full suite in throwaway test::run containers (as CI runs it), or focused pytest on the host
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
