@@ -2,9 +2,27 @@ import type {
   ApiConnection,
   ConnectionCredential,
   ConnectionRun,
+  PromotionStream,
 } from '../connectionSchemas';
 
 export const RAW_KEY = 'dfk_feedbeef_onlyshownonce';
+
+export function promotionStream(
+  overrides: Partial<PromotionStream> = {},
+): PromotionStream {
+  return {
+    source: 'connection',
+    adopted: true,
+    connection_id: 12,
+    guild_id: '900000000000000007',
+    events: [],
+    transport: 'held',
+    credit_mode: 'event',
+    credit_policy_revision: 1,
+    credit_mode_locked: false,
+    ...overrides,
+  };
+}
 
 export function connectionCredential(
   overrides: Partial<ConnectionCredential> = {},

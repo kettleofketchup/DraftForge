@@ -57,10 +57,12 @@ populate_imports=(
     backend/lobby/passwords.py
     backend/lobby/services.py
     backend/lobby/states.py
+    backend/notifications/policy/store.py
     backend/org/api_connections/runs.py
     backend/org/conduct/constants.py
     backend/org/contributions/kinds.py
     backend/org/contributions/services.py
+    backend/org/discord_sync/config.py
     backend/org/feature_keys.py
     backend/org/features.py
     backend/org/integration/contacts.py
@@ -92,6 +94,7 @@ files=$({
         while IFS= read -r f; do
             [[ -f "$f" ]] || continue
             case "$f" in
+                backend/draft/catalogs/data/*/*) ;;
                 backend/tests/populate.py | \
                 backend/tests/populate/*.py | \
                 backend/tests/data/*.py | \

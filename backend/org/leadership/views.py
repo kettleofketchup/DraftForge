@@ -123,7 +123,12 @@ def _moderator_org(request: Request, org_id: int) -> Organization:
 def _viewer_member(user: CustomUser | AnonymousUser, org: Organization) -> OrgUser:
     if not user.is_authenticated:
         raise NotAuthenticated()
-    member = OrgUser.objects.nocache().filter(organization=org, user_id=user.pk).first()
+    member = (
+        OrgUser.objects.active()
+        .nocache()
+        .filter(organization=org, user_id=user.pk)
+        .first()
+    )
     if member is None:
         raise not_permitted()
     return member

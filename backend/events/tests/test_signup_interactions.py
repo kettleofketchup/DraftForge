@@ -76,7 +76,10 @@ class HandleSignupButtonTest(EventTestCase):
         self.event.state = EventState.COMPLETED
         self.event.save()
         result = handle_signup_button(self.event.pk, "100000000000000001")
-        self.assertEqual(result["action"], "error")
+        self.assertEqual(result["action"], "refused")
+        self.assertEqual(
+            [r["code"] for r in result["reasons"]], ["event_not_accepting_signups"]
+        )
 
     def test_signup_button_returns_screenshot_config(self):
         """handle_signup_button includes screenshot config in needs_modal response."""

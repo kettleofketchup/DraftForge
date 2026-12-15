@@ -413,6 +413,13 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
     'This connection carries the promotion stream and cannot be archived.',
   binding_locked:
     'The destination cannot change after contacts have been imported.',
+  invalid_credit_mode: 'Choose event invitations or organization contacts.',
+  credit_mode_locked:
+    'Contacts have already been imported, so contribution credit is locked. An operator must preview and reconcile existing credits before it can change.',
+  credit_mode_mismatch:
+    'The saved contribution credit no longer matches this stream. Reload it; an operator must reconcile existing credits before it can change.',
+  stale_policy:
+    'Contribution credit changed while you were editing. Reload it before saving again.',
   inbound_disabled: 'Turn on inbound access and save before issuing a key.',
   operations_required: 'Grant at least one operation and save first.',
   credential_exists: 'This connection already has a key. Rotate it instead.',
@@ -464,6 +471,8 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
     'The organization has more members than one run may cover.',
   cursor_too_large: 'The next cursor was larger than 1 KiB.',
   missing_identifier: 'A member had no identifier for this request.',
+  member_inactive:
+    'Delivery is paused because this person is no longer an active organization member.',
   run_deadline_exceeded: 'The run took longer than 10 minutes and stopped.',
   run_abandoned: 'The run stopped responding and was ended.',
   auth_failed:
@@ -874,6 +883,9 @@ export const ResumedSchema = z.object({ resumed: z.number().int() });
 export const EnqueuedSchema = z.object({ enqueued: z.number().int() });
 export const ReleasedSchema = z.object({ released: z.number().int() });
 
+export const PromotionCreditModeSchema = z.enum(['event', 'organization']);
+export type PromotionCreditMode = z.infer<typeof PromotionCreditModeSchema>;
+
 // backend/org/api_connections/promotion_config.py (describe).
 export const PromotionStreamSchema = z.object({
   source: z.enum(['deployment', 'connection', 'none']),
@@ -888,6 +900,10 @@ export const PromotionStreamSchema = z.object({
     }),
   ),
   transport: z.enum(['env', 'connection', 'held', 'none']),
+  credit_mode: PromotionCreditModeSchema.default('event'),
+  credit_policy_revision: z.number().int().positive().nullable().default(null),
+  // Unknown history must not unlock a mode change.
+  credit_mode_locked: z.boolean().default(true),
 });
 export type PromotionStream = z.infer<typeof PromotionStreamSchema>;
 
@@ -918,3 +934,11 @@ export interface PromotionEventBinding {
   event_id: string;
   occasion_id: string;
 }
+
+// backend/org/api_connections/views.py (promotion binding PUT).
+export const PromotionBindingRequestSchema = z.strictObject({
+  events: z.array(
+    z.strictObject({ event_id: z.string(), occasion_id: z.string() }),
+  ),
+  credit_mode: PromotionCreditModeSchema.optional(),
+});

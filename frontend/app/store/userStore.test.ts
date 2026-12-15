@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchCurrentUser } from '~/components/api/api';
-import type { UserType } from '~/index';
+import { fetchCurrentUser, getTeams } from '~/components/api/api';
+import type { TeamType } from '~/components/tournament/types';
+import type { GameType, UserType } from '~/index';
 
 import { useUserStore } from './userStore';
 
 vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
   fetchCurrentUser: vi.fn(),
+  getTeams: vi.fn(),
 }));
 
 const mockFetchCurrentUser = vi.mocked(fetchCurrentUser);
+const mockGetTeams = vi.mocked(getTeams);
 
 function freshUser(overrides: Partial<UserType> = {}): UserType {
   return {
@@ -119,5 +122,21 @@ describe('userStore.currentUserStatus', () => {
     expect(partialize(useUserStore.getState())).not.toHaveProperty(
       'currentUserStatus',
     );
+  });
+});
+
+describe('userStore.getTeams', () => {
+  const games = [{ pk: 7 }] as GameType[];
+  const teams = [{ pk: 1, name: 'Radiant' }] as TeamType[];
+
+  beforeEach(() => {
+    useUserStore.setState({ games, teams: [] });
+    mockGetTeams.mockResolvedValue(teams);
+  });
+
+  it('stores fetched teams in teams and leaves games alone', async () => {
+    await useUserStore.getState().getTeams();
+    expect(useUserStore.getState().teams).toEqual(teams);
+    expect(useUserStore.getState().games).toBe(games);
   });
 });

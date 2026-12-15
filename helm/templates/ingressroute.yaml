@@ -60,9 +60,13 @@ covers Traefik's pod IPs, so external /api/internal requests get 403 here.
   "match" (printf "%s && (%s)" $host (join " || " $prefixes))
   "middlewares" $common
   "services" $backend) -}}
+{{- /*
+Discord's proxy serves the Activity's /external/ image mappings
+(frontend/app/lib/discord.ts); keep them off SSR so Traefik answers 404.
+*/ -}}
 {{- $routes = append $routes (dict
   "priority" 100
-  "match" $host
+  "match" (printf "%s && !PathPrefix(`/external/`)" $host)
   "middlewares" $common
   "services" $frontend) }}
 apiVersion: traefik.io/v1alpha1

@@ -11,8 +11,9 @@ Environment variables:
     PROMOTION_SYNC_BINDINGS  JSON array, default empty. Each item is
         {"org_id": "41", "guild_id": "555000000000000001",
          "events": [{"event_id": "720", "occasion_id": "88"}]}
-        IDs are canonical positive decimal strings. Every field is required,
-        unknown fields are rejected, and an org, guild, event or occasion may
+        IDs are canonical positive decimal strings. These fields are required;
+        optional credit_mode is event (default) or organization. Unknown fields
+        are rejected, and an org, guild, event or occasion may
         appear only once (occasions once per org). Only occasion linkage is
         supported: there is no date fallback.
 
@@ -66,6 +67,7 @@ class OrgPromotionBinding:
     org_id: int
     guild_id: int
     events: Mapping[int, int] = field(default_factory=lambda: MappingProxyType({}))
+    credit_mode: str = "event"
 
 
 @dataclass(frozen=True)
@@ -101,11 +103,17 @@ def _error(message: str) -> ImproperlyConfigured:
     return ImproperlyConfigured(f"{ENV_KEY}: {message}")
 
 
-def _exact(obj: Any, keys: frozenset[str], where: str) -> dict[str, Any]:
+def _exact(
+    obj: Any,
+    keys: frozenset[str],
+    where: str,
+    *,
+    optional: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     if not isinstance(obj, dict):
         raise _error(f"{where} must be an object")
     missing = sorted(keys - obj.keys())
-    unknown = sorted(obj.keys() - keys)
+    unknown = sorted(obj.keys() - keys - optional)
     if missing:
         raise _error(f"{where} is missing {', '.join(missing)}")
     if unknown:
@@ -122,7 +130,10 @@ def _id(obj: dict[str, Any], key: str, where: str) -> int:
 
 def _binding(index: int, item: Any) -> OrgPromotionBinding:
     where = f"[{index}]"
-    obj = _exact(item, _BINDING_KEYS, where)
+    obj = _exact(item, _BINDING_KEYS, where, optional=frozenset({"credit_mode"}))
+    credit_mode = obj.get("credit_mode", "event")
+    if credit_mode not in ("event", "organization"):
+        raise _error(f"{where}.credit_mode must be event or organization")
     if not isinstance(obj["events"], list):
         raise _error(f"{where}.events must be an array")
     events: dict[int, int] = {}
@@ -142,6 +153,7 @@ def _binding(index: int, item: Any) -> OrgPromotionBinding:
         org_id=_id(obj, "org_id", where),
         guild_id=_id(obj, "guild_id", where),
         events=MappingProxyType(events),
+        credit_mode=credit_mode,
     )
 
 

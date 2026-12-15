@@ -9,6 +9,7 @@ import {
 import { API_URL } from '../../fixtures/base-url';
 import { postWithCsrf } from '../../fixtures/events';
 import {
+  expectBoxInside,
   formatReports,
   loadKnownFindings,
   partitionFindings,
@@ -348,6 +349,9 @@ test.describe('bracket ring audit (@cicd)', () => {
         'true',
       );
       await sweep(page, vp, 'match-details-lobby-result', dialog, OVERLAYS);
+      for (const id of ['radiantWinsButton', 'direWinsButton']) {
+        await expectBoxInside(dialog.getByTestId(id), dialog, id);
+      }
     });
 
     test(`link steam match with the linked card at ${vp}`, async ({ page }) => {

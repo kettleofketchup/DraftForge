@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { SignupFeedbackDialog } from '../SignupFeedbackDialog';
+import { SignupReasons } from '../SignupReasons';
+import { eligibilityReasonSchema } from '../schemas';
+import { Wrapper } from './eventModalFixtures';
+
+function show(ui: ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
+
+function reason(fixes: unknown[] = []) {
+  return eligibilityReasonSchema.parse({
+    code: 'mmr_unverified',
+    severity: 'needs_approval',
+    rule: 'require-mmr-verified',
+    message: 'This event requires staff-verified MMR.',
+    fixes,
+  });
+}
+
+describe('SignupReasons', () => {
+  it('renders every message and action with host links, not web mentions', () => {
+    show(
+      <SignupReasons
+        reasons={[
+          reason([
+            { kind: 'open_ticket', label: 'Rank help', channel_id: '123' },
+            {
+              kind: 'contact_host',
+              label: 'Ask an event host',
+              url: '/user/3',
+              discord_user_id: '223456789012345678',
+            },
+          ]),
+          { ...reason(), code: 'other', message: 'Another requirement.' },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText('This event requires staff-verified MMR.'),
+    ).toBeVisible();
+    expect(screen.getByText('Another requirement.')).toBeVisible();
+    expect(screen.getByText('Rank help')).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Ask an event host' }),
+    ).toHaveAttribute('href', '/user/3');
+    expect(document.body.textContent).not.toContain('<@');
+    expect(document.body.textContent).not.toContain('<#');
+  });
+
+  it('allows a configured Discord channel link', () => {
+    const url =
+      'https://discord.com/channels/876543210987654321/123456789012345678';
+    show(<SignupReasons reasons={[reason([{ kind: 'open_ticket', url }])]} />);
+    expect(screen.getByRole('link')).toHaveAttribute('href', url);
+  });
+
+  it('keeps site fixes in the app and ignores unsafe URLs and unknown actions', () => {
+    show(
+      <SignupReasons
+        reasons={[
+          reason([
+            { kind: 'update_profile', url: 'javascript:alert(1)' },
+            { kind: 'update_profile', url: '//evil.example/profile' },
+            { kind: 'update_profile', url: 'https://evil.example/profile' },
+            { kind: 'teleport', url: '/somewhere', label: 'Teleport' },
+          ]),
+        ]}
+      />,
+    );
+    const hrefs = screen
+      .queryAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(['/profile']);
+    expect(
+      screen.getByText('This event requires staff-verified MMR.'),
+    ).toBeVisible();
+    expect(screen.queryByText('Teleport')).toBeNull();
+  });
+
+  it('keeps label-only host guidance and opening time', () => {
+    show(
+      <SignupReasons
+        reasons={[
+          reason([
+            { kind: 'contact_host', label: 'Contact the event organizers' },
+            { kind: 'wait_until', available_at: '2030-01-01T00:00:00Z' },
+          ]),
+        ]}
+      />,
+    );
+    expect(screen.getByText('Contact the event organizers')).toBeVisible();
+    expect(screen.getByText(/Signups open/)).toBeVisible();
+  });
+});
+
+describe('SignupFeedbackDialog', () => {
+  it('shows pending approval with a Done action', () => {
+    const change = vi.fn();
+    render(
+      <SignupFeedbackDialog
+        open
+        mode="pending"
+        reasons={[reason()]}
+        onOpenChange={change}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Your RSVP is pending staff approval',
+    );
+    fireEvent.click(screen.getByTestId('signup-feedback-done'));
+    expect(change).toHaveBeenCalledWith(false);
+  });
+
+  it('shows a refusal summary and every reason', () => {
+    render(
+      <SignupFeedbackDialog
+        open
+        mode="refused"
+        reasons={[reason()]}
+        onOpenChange={() => {}}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "We couldn't sign you up",
+    );
+    expect(screen.getByTestId('signup-reason-mmr_unverified')).toBeVisible();
+  });
+});

@@ -33,6 +33,7 @@ from draft.services.hero_chat import (
     PostResult,
     post_suggestion,
     resolve_chat_viewer,
+    visible_messages,
     withdraw_suggestion,
 )
 from tournament.models import Game, Team, Tournament
@@ -41,7 +42,7 @@ Kind = HeroDraftChatMessage.Kind
 
 
 class SuggestionFixtureMixin:
-    def build(self, *, synthetic: bool) -> None:
+    def build(self, *, deadlock: bool, preset: str = "synthetic-deadlock-16") -> None:
         self.cap_a = CustomUser.objects.create_user(username="cs_cap_a")
         self.mem_a = CustomUser.objects.create_user(username="cs_mem_a")
         self.cap_b = CustomUser.objects.create_user(username="cs_cap_b")
@@ -64,20 +65,21 @@ class SuggestionFixtureMixin:
             radiant_team=self.team_a,
             dire_team=self.team_b,
         )
-        if synthetic:
+        if deadlock:
             self.tournament.game_type = 2
             self.tournament.people_per_team = 6
             self.tournament.save()
             options = self.tournament.get_draft_options(fresh=True)
             options.hero_draft_config = {
                 "schema_version": 1,
-                "preset_key": "synthetic-deadlock-16",
+                "preset_key": preset,
                 "preset_version": "1",
             }
             options.save()
-            subject = RegistrySubject(kind="game", pk=self.game.pk)
-            bind_fixture_subject(subject, "synthetic-v1")
-            self.addCleanup(unbind_fixture_subject, subject)
+            if preset.startswith("synthetic-"):
+                subject = RegistrySubject(kind="game", pk=self.game.pk)
+                bind_fixture_subject(subject, "synthetic-v1")
+                self.addCleanup(unbind_fixture_subject, subject)
         self.draft: HeroDraft = create_draft_for_game(self.game.pk)
         HeroDraft.objects.filter(pk=self.draft.pk).update(state=HeroDraftState.DRAFTING)
 
@@ -124,7 +126,7 @@ class SuggestionFixtureMixin:
 @override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
 class LockedSuggestionTests(SuggestionFixtureMixin, TestCase):
     def setUp(self) -> None:
-        self.build(synthetic=False)
+        self.build(deadlock=False)
 
     def test_suggestion_locks_the_draft_row_before_persisting(self) -> None:
         locked: list[type] = []
@@ -257,7 +259,7 @@ class LockedSuggestionTests(SuggestionFixtureMixin, TestCase):
 @override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
 class SyntheticSuggestionTests(SuggestionFixtureMixin, TestCase):
     def setUp(self) -> None:
-        self.build(synthetic=True)
+        self.build(deadlock=True)
 
     def test_colliding_id_is_suggestable_and_dota_only_id_is_not(self) -> None:
         result = self.suggest(self.mem_a, 1)
@@ -272,9 +274,39 @@ class SyntheticSuggestionTests(SuggestionFixtureMixin, TestCase):
 
 
 @override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
+class DeadlockSuggestionTests(SuggestionFixtureMixin, TestCase):
+    def setUp(self) -> None:
+        self.build(deadlock=True, preset="deadlock-16")
+
+    def test_deadlock_suggestion_stays_team_private(self) -> None:
+        self.assertEqual(self.draft.draft_config["catalog_key"], "deadlock")
+        result = self.suggest(self.mem_a, 87)
+        self.assertEqual(result.message["hero_id"], 87)
+        row = HeroDraftChatMessage.objects.get(public_id=result.message["id"])
+        self.assertEqual((row.channel, row.team_id), ("team", self.team_a.pk))
+        outsider = CustomUser.objects.create_user(username="cs_outsider")
+        for user, sees in (
+            (self.cap_a, True),
+            (self.mem_a, True),
+            (self.cap_b, False),
+            (outsider, False),
+        ):
+            with self.subTest(user=user.username):
+                ids = [
+                    m["id"] for m in visible_messages(self.draft.pk, self.viewer(user))
+                ]
+                self.assertEqual(result.message["id"] in ids, sees)
+        for hero_id in (86, 88, 74):
+            with self.subTest(hero_id=hero_id):
+                self.assert_rejected(
+                    "hero_unavailable", lambda h=hero_id: self.suggest(self.mem_a, h)
+                )
+
+
+@override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
 class FreshContextSuggestionTests(SuggestionFixtureMixin, TransactionTestCase):
     def setUp(self) -> None:
-        self.build(synthetic=True)
+        self.build(deadlock=True)
 
     def test_suggestion_from_empty_context_thread_uses_bound_registry(self) -> None:
         outcome: dict[str, Any] = {}

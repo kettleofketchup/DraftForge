@@ -15,12 +15,12 @@ from events.eligibility import evaluate_signup
 from events.eligibility.checks.conduct import check_conduct, prime_conduct
 from events.eligibility.checks.requirements import check_event_requirements
 from events.eligibility.evaluate import CHECKS, PRIMERS, prime_checks
-from events.eligibility.reasons import ReasonCode, Rule, Severity
 from events.eligibility.store import (
     refresh_members_eligibility,
     refresh_org_eligibility,
     refresh_unmet_requirements,
 )
+from events.eligibility_contract.reasons import ReasonCode, Rule, Severity
 from events.models import EventSignup
 from events.signups.admission import SignupRefused, ensure_self_serve
 from events.signups.lifecycle import staff_add_signup

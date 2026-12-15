@@ -49,13 +49,16 @@ class PermissionFlag(StrEnum):
     CREATE_EVENTS = "CREATE_EVENTS"
     USE_EXTERNAL_SOUNDS = "USE_EXTERNAL_SOUNDS"
     SEND_VOICE_MESSAGES = "SEND_VOICE_MESSAGES"
+    SET_VOICE_CHANNEL_STATUS = "SET_VOICE_CHANNEL_STATUS"
     SEND_POLLS = "SEND_POLLS"
     USE_EXTERNAL_APPS = "USE_EXTERNAL_APPS"
+    PIN_MESSAGES = "PIN_MESSAGES"
+    BYPASS_SLOWMODE = "BYPASS_SLOWMODE"
 
 
 BIT: dict[PermissionFlag, int] = {
     flag: 1 << position
-    for flag, position in zip(PermissionFlag, (*range(47), 49, 50), strict=True)
+    for flag, position in zip(PermissionFlag, (*range(47), *range(48, 53)), strict=True)
 }
 ALL_KNOWN: int = sum(BIT.values())
 
@@ -75,6 +78,7 @@ _GUILD_SCOPED: tuple[PermissionFlag, ...] = (
     PermissionFlag.VIEW_CREATOR_MONETIZATION_ANALYTICS,
     PermissionFlag.CREATE_GUILD_EXPRESSIONS,
     PermissionFlag.CREATE_EVENTS,
+    PermissionFlag.SET_VOICE_CHANNEL_STATUS,
 )
 CHANNEL_SCOPED_MASK: int = ALL_KNOWN & ~sum(BIT[flag] for flag in _GUILD_SCOPED)
 

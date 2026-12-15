@@ -11,7 +11,7 @@ from events.constants import Commitment
 from events.eligibility.checks.conduct import check_conduct, prime_conduct
 from events.eligibility.checks.requirements import check_event_requirements
 from events.eligibility.context import EvalContext
-from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode
+from events.eligibility_contract.reasons import EligibilityResult, Reason, ReasonCode
 from events.models import Event
 from org.standing.cache import StandingCache
 from telemetry.logging import get_logger

@@ -7,6 +7,10 @@ def signup_reminder_key(*, event_id: int, user_pk: int) -> str:
     return f"signup_reminder:event:{event_id}:user:{user_pk}"
 
 
+def profile_reminder_key(*, event_id: int, user_pk: int) -> str:
+    return f"profile_reminder:event:{event_id}:user:{user_pk}"
+
+
 def tournament_draft_link_key(*, task_id: str, discord_id: str) -> str:
     return f"tournament_draft_link:run:{task_id}:discord:{discord_id}"
 
@@ -21,6 +25,10 @@ def lobby_info_key(*, game_lobby_id: int, task_id: str, discord_id: str) -> str:
 
 def signup_confirmation_key(*, interaction_id: int | str) -> str:
     return f"signup_confirmation:interaction:{interaction_id}"
+
+
+def reaction_signup_confirmation_key(*, attempt_id: str) -> str:
+    return f"signup_confirmation:reaction:{attempt_id}"
 
 
 def leadership_review_key(
@@ -39,6 +47,10 @@ def test_notification_key(*, event_pk: int, discord_id: str, request_id: str) ->
 test_notification_key.__test__ = False  # type: ignore[attr-defined]
 
 
+def friend_id_check_key(*, event_id: int, discord_id: str, request_id: str) -> str:
+    return f"friend_id_check:event:{event_id}:discord:{discord_id}:req:{request_id}"
+
+
 KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.SIGNUP_REMINDER: signup_reminder_key,
     DMKind.TOURNAMENT_DRAFT_LINK: tournament_draft_link_key,
@@ -47,4 +59,6 @@ KEY_BUILDERS: dict[DMKind, Callable[..., str]] = {
     DMKind.SIGNUP_CONFIRMATION: signup_confirmation_key,
     DMKind.LEADERSHIP_REVIEW: leadership_review_key,
     DMKind.TEST_NOTIFICATION: test_notification_key,
+    DMKind.PROFILE_REMINDER: profile_reminder_key,
+    DMKind.FRIEND_ID_CHECK: friend_id_check_key,
 }

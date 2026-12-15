@@ -57,6 +57,11 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("discord_management_reset", "Reset Discord Server Management"),
     ("discord_management_verified", "Verify Discord Server"),
     ("discord_management_guild_switch", "Switch Discord Server"),
+    ("discord_sync_enabled", "Enable Discord Membership Sync"),
+    ("discord_sync_disabled", "Disable Discord Membership Sync"),
+    ("discord_sync_added", "Discord Sync Added Member"),
+    ("discord_sync_reactivated", "Discord Sync Reactivated Member"),
+    ("discord_sync_deactivated", "Discord Sync Deactivated Member"),
     ("discord_sync_failed", "Discord Sync Failed"),
     ("discord_management_enable", "Enable Discord Server Management"),
     ("discord_management_disable", "Disable Discord Server Management"),
@@ -72,4 +77,5 @@ ORG_LOG_ACTION_CHOICES: list[tuple[str, str]] = [
     ("discord_team_channels_remove", "Remove Team Voice Channels"),
     ("discord_move_players", "Move Players to Team Channels"),
     ("discord_return_lobby", "Return Players to Lobby"),
+    ("reconcile_promotion_credit_mode", "Reconcile Promotion Credit Mode"),
 ]

@@ -1,13 +1,13 @@
 from urllib.parse import parse_qs, urlparse
 
-from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import NoReverseMatch, Resolver404, resolve, reverse
 from social_core.backends.discord import DiscordOAuth2
 from social_django.utils import load_strategy
 
 
 @override_settings(SOCIAL_AUTH_DISCORD_KEY="123456789012345678")
-class DiscordOAuthScopeTest(SimpleTestCase):
+class DiscordOAuthScopeTest(TestCase):
     def _backend(self) -> DiscordOAuth2:
         request = RequestFactory().get("/api/login/discord/")
         request.session = {}

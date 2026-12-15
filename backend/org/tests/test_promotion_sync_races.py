@@ -45,6 +45,7 @@ from org.integration.contacts import import_contact_receipts
 from org.integration.event_lock import with_event_mutation
 from org.integration.receipts import format_timestamp
 from org.models import ContributionEntry, Organization, OrgUser, PromoSend
+from org.models_promotion_policy import CreditMode
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     OutboxState,
@@ -747,3 +748,44 @@ class EventMutationRetryTests(_RaceBase):
 
         with patch.object(event_lock, "_backoff", lambda attempt: None):
             self.assertEqual(with_event_mutation(self.event.pk, operation), 1)
+
+
+class EventDeletionRaceTests(_RaceBase):
+    def test_import_and_delete_serialize(self) -> None:
+        import_contact_receipts(self.org, self.payload())
+        receipt = ExternalPromotionReceipt.objects.get(source_contact_id=9001)
+        with ExternalPromotionReceipt.credit_mode_update():
+            receipt.credit_mode = CreditMode.ORGANIZATION
+            receipt.save(update_fields=["credit_mode"])
+        payload = self.payload([self.entry(promoter=self.promoter.discordId)])
+        wrapper, inside, release = self.paused(contacts._apply_batch)
+        with patch.object(contacts, "_apply_batch", wrapper):
+            importer = _Worker(lambda: import_contact_receipts(self.org, payload))
+            deleter = _Worker(lambda: Event.objects.filter(pk=self.event.pk).delete())
+            importer.start()
+            try:
+                self.assertTrue(inside.wait(WAIT), importer.error)
+                deleter.start()
+                self.assertFalse(deleter.finished.wait(BLOCKED_PROBE))
+            finally:
+                release.set()
+                importer.join(WAIT)
+                if deleter.ident is not None:
+                    deleter.join(WAIT)
+        self.assertFalse(importer.is_alive())
+        self.assertFalse(deleter.is_alive())
+        self.assertIsNone(importer.error)
+        self.assertIsNone(deleter.error)
+        receipt.refresh_from_db()
+        self.assertEqual(
+            (receipt.event_id, receipt.point_status, receipt.holds_point),
+            (None, PointStatus.CREDITED, True),
+        )
+        entries = ContributionEntry.objects.nocache().filter(
+            external_contact=receipt, kind=ContributionKind.PROMO_MESSAGE
+        )
+        self.assertEqual(entries.count(), 1)
+        self.assertEqual(entries.get().event_id, None)
+        replay = import_contact_receipts(self.org, payload)
+        self.assertEqual(replay["results"][0]["point"], PointStatus.CREDITED)
+        self.assertEqual(entries.count(), 1)

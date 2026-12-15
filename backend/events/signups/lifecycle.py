@@ -13,9 +13,8 @@ from events.constants import (
     EventState,
     SignupAction,
     SignupStatus,
-    SignupType,
 )
-from events.eligibility import clear_eligibility, eligibility_values, evaluate_signup
+from events.eligibility import clear_eligibility, evaluate_signup
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import (
     DROPPED_SIGNUP_MESSAGE,
@@ -24,25 +23,22 @@ from events.ready_check_constants import (
 )
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
-from events.schemas import SignupSnapshot
-from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
-from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
-from events.signups.ledger import SignupActor, require_staff_reason, snapshot
-from events.signups.line import (
-    forfeits_on_withdraw,
-    restamp_to_back,
-    restamps_on_switch,
-    start_first_fields,
+from events.signups.admission import (
+    NOT_ACCEPTING_MESSAGE,
+    admit_signup,
 )
+from events.signups.capacity import lock_event, seat_holding_statuses
+from events.signups.creation import _create_action as _create_action
+from events.signups.creation import create_main_signup
+from events.signups.ledger import SignupActor, require_staff_reason, snapshot
 from events.signups.recording import (
     _by_member,
     _ranked_snapshot,
     _record_leaf,
     _require_reason,
 )
-from events.signups.requirements import _decide_signup_status
 from events.signups.reread import _reread_event, _reread_signup
-from events.signups.waitlist import _next_waitlist_position, _promote_from_waitlist
+from events.signups.waitlist import _promote_from_waitlist
 from org.membership import resolve_or_create_org_user
 from org.mmr import game_for_event
 from org.mmr_official import apply_official_org_mmr
@@ -50,20 +46,6 @@ from org.standing import api as standing
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)
-
-
-def _create_action(
-    existing: EventSignup | None, *, for_staff_placement: bool
-) -> SignupAction:
-    if for_staff_placement:
-        return SignupAction.STAFF_ADDED
-    if existing is None:
-        return SignupAction.SIGNED_UP
-    if existing.status == SignupStatus.TENTATIVE:
-        return SignupAction.SWITCHED_COMMITMENT
-    if existing.first_signed_up_at is not None:
-        return SignupAction.RESIGNED_UP
-    return SignupAction.SIGNED_UP
 
 
 def _existing_signup_or_refuse(event: Event, user: CustomUser) -> EventSignup | None:
@@ -112,118 +94,23 @@ def _create_signup(
     re-warm it with stale data.
     """
     existing = _existing_signup_or_refuse(event, user)
-    action = _create_action(existing, for_staff_placement=for_staff_placement)
-    signup_type = SignupType.TEAM if event_team else SignupType.USER
     result = evaluate_signup(event, user, for_staff_placement=for_staff_placement)
-    eligibility = eligibility_values(result)
-
     locked = lock_event(event)
-    waitlisted = not has_free_seat(locked)
-    status = (
-        SignupStatus.WAITLISTED if waitlisted else _decide_signup_status(event, result)
-    )
-    waitlist_position = _next_waitlist_position(locked) if waitlisted else None
-    before: SignupSnapshot | None = None
-    if existing is None:
-        signup = EventSignup.objects.create(
-            event=event,
-            user=user,
-            event_team=event_team,
-            signup_type=signup_type,
-            status=status,
-            waitlist_position=waitlist_position,
-            self_made=not for_staff_placement,
-            **eligibility,
-        )
-    else:
-        before = _ranked_snapshot(existing)
-        prior_status = existing.status
-        restamp = _return_restamp_reason(
-            existing, locked, for_staff_placement=for_staff_placement
-        )
-        existing.event = locked
-        existing.status = status
-        existing.commitment = Commitment.MAIN
-        existing.event_team = event_team
-        existing.signup_type = signup_type
-        existing.self_made = not for_staff_placement
-        existing.waitlist_position = waitlist_position
-        for name, value in eligibility.items():
-            setattr(existing, name, value)
-        fields = [
-            "status",
-            "commitment",
-            "event_team",
-            "signup_type",
-            "self_made",
-            "waitlist_position",
-            *eligibility,
-            "updated_at",
-        ]
-        if restamp is not None:
-            fields += restamp_to_back(existing, reason=restamp)
-            if existing.first_signed_up_at is None:
-                fields += start_first_fields(existing)
-        existing.save(update_fields=fields)
-        signup = existing
-        context: dict[str, Any] = {
-            "system": "events",
-            "subsystem": "services",
-            "signup_id": signup.pk,
-            "user_id": user.pk,
-            "event_id": event.pk,
-            "prior_status": prior_status,
-            "status": status,
-            "restamp_reason": restamp,
-        }
-        if prior_status == SignupStatus.TENTATIVE:
-            logger.info("signup_switched_to_main_in_place", **context)
-        else:
-            logger.info("signup_resigned_up_in_place", **context)
-
-    if not waitlisted:
-        _roster_add_if_joins(signup)
-    _record_leaf(
-        signup,
-        event=locked,
+    return create_main_signup(
+        locked,
+        user,
+        existing=existing,
+        result=result,
         actor=actor,
-        action=action,
-        before=before,
-        after=_ranked_snapshot(signup),
+        event_team=event_team,
+        for_staff_placement=for_staff_placement,
         reason=reason,
     )
-    invalidate_after_commit(event)
-    logger.info(
-        "signup_post_commit_hooks_scheduled",
-        system="events",
-        subsystem="services",
-        signup_id=signup.pk,
-        event_id=event.pk,
-    )
-    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
-    if status in (SignupStatus.CONFIRMED, SignupStatus.APPROVED):
-        transaction.on_commit(
-            lambda: events_discord.notify_mark_interested(event, user.pk)
-        )
-    return signup
 
 
 _RETURNABLE_STATUSES: frozenset[str] = frozenset(
     {SignupStatus.CANCELLED, SignupStatus.REJECTED, SignupStatus.TENTATIVE}
 )
-
-
-def _return_restamp_reason(
-    signup: EventSignup, event: Event, *, for_staff_placement: bool
-) -> str | None:
-    """Why a returning row goes to the back of the line, or None to keep its place."""
-    if for_staff_placement:
-        return "staff_add"
-    if signup.first_signed_up_at is None:
-        return "bare_decline"
-    if signup.status == SignupStatus.TENTATIVE:
-        return "switch" if restamps_on_switch(event) else None
-    return "resign_up" if forfeits_on_withdraw(event) else None
 
 
 @transaction.atomic
@@ -242,9 +129,9 @@ def process_rsvp(
         event_id=event.pk,
         user_id=user.pk,
     )
-    event = _reread_event(event)
-    ensure_self_serve(event, user, intent=Commitment.MAIN)
-    signup = _create_signup(event, user, event_team=event_team, actor=actor)
+    signup = admit_signup(
+        event, user, intent=Commitment.MAIN, actor=actor, event_team=event_team
+    )
     # Defer signup_created log until the outermost atomic commits — otherwise
     # rollback paths produce a log claiming a signup that doesn't persist.
     transaction.on_commit(
@@ -278,104 +165,7 @@ def create_tentative_signup(
       - If existing CANCELLED/REJECTED row -> bring it back as Maybe in place.
       - Records one ledger entry and dispatches notify_signup_changed once.
     """
-    event = _reread_event(event)
-    ensure_self_serve(event, user, intent=Commitment.MAYBE)
-
-    locked = lock_event(event)
-    existing = (
-        EventSignup.objects.nocache()
-        .select_related("user__base_profile")
-        .filter(event=event, user=user)
-        .first()
-    )
-    action = _create_action(existing, for_staff_placement=False)
-    before: SignupSnapshot | None = None
-    prior_status: str | None = None
-    if existing is None:
-        signup = EventSignup.objects.create(
-            event=event,
-            user=user,
-            status=SignupStatus.TENTATIVE,
-            self_made=True,
-        )
-    else:
-        if existing.status == SignupStatus.TENTATIVE:
-            raise ValueError("Already marked as tentative")
-        if existing.status == SignupStatus.DROPPED:
-            raise ValueError(DROPPED_SIGNUP_MESSAGE)
-        before = _ranked_snapshot(existing)
-        prior_status = existing.status
-        withdrawing = prior_status not in REMOVED_SIGNUP_STATUSES
-        if withdrawing:
-            action = SignupAction.SWITCHED_COMMITMENT
-        restamp = _maybe_restamp_reason(existing, locked)
-        existing.event = locked
-        existing.status = SignupStatus.TENTATIVE
-        existing.commitment = Commitment.MAYBE
-        existing.self_made = True
-        existing.waitlist_position = None
-        existing.event_team = None
-        existing.signup_type = SignupType.USER
-        fields = [
-            "status",
-            "commitment",
-            "self_made",
-            "waitlist_position",
-            "event_team",
-            "signup_type",
-            *clear_eligibility(existing),
-            "updated_at",
-        ]
-        if restamp is not None:
-            fields += restamp_to_back(existing, reason=restamp)
-            if existing.first_signed_up_at is None:
-                fields += start_first_fields(existing)
-        existing.save(update_fields=fields)
-        signup = existing
-        if withdrawing:
-            standing.on_signup_withdrawn(
-                signup, prior_status=prior_status, by_member=_by_member(actor)
-            )
-            _roster_remove_if_left(signup)
-        context: dict[str, Any] = {
-            "system": "events",
-            "subsystem": "services",
-            "signup_id": signup.pk,
-            "user_id": user.pk,
-            "event_id": event.pk,
-            "prior_status": prior_status,
-            "status": signup.status,
-            "restamp_reason": restamp,
-        }
-        if withdrawing:
-            logger.info("signup_switched_to_maybe_in_place", **context)
-        else:
-            logger.info("signup_resigned_up_in_place", **context)
-
-    entry = _record_leaf(
-        signup,
-        event=locked,
-        actor=actor,
-        action=action,
-        before=before,
-        after=snapshot(signup, waitlist_rank=None),
-    )
-    if prior_status in seat_holding_statuses(locked):
-        _promote_from_waitlist(locked, cause=entry)
-    # invalidate_after_commit is on_commit-aware internally; do NOT wrap.
-    invalidate_after_commit(signup, event)
-    # notify_signup_changed is NOT on_commit-aware; wrap explicitly.
-    transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
-    return signup
-
-
-def _maybe_restamp_reason(signup: EventSignup, event: Event) -> str | None:
-    """Why a row turning Maybe goes to the back of the line, or None to keep its place."""
-    if signup.first_signed_up_at is None:
-        return "bare_decline"
-    if signup.status in REMOVED_SIGNUP_STATUSES:
-        return "resign_up" if forfeits_on_withdraw(event) else None
-    return "switch" if restamps_on_switch(event) else None
+    return admit_signup(event, user, intent=Commitment.MAYBE, actor=actor)
 
 
 @transaction.atomic

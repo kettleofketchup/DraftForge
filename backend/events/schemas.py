@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
 from user.schemas import TournamentUserSchema
 
 # Error ``message`` returned by ``handle_signup_modal_submit`` when the modal
@@ -65,6 +66,12 @@ class EventTaskSchema(BaseModel):
     description: str = ""
     state: str
     allow_user_signups: bool = True
+    ineligible_signup_handling: Literal["pending_approval", "refuse"] = (
+        "pending_approval"
+    )
+    refusal_fix_channel_id: str = ""
+    refusal_fix_label: str = "Ask an event host"
+    refusal_fix_host_fallback: bool = True
     scheduled_at: datetime
     ends_at: datetime | None = None
     signups_open_at: Optional[datetime] = None
@@ -291,6 +298,25 @@ class SignupInputPatch(BaseModel):
         return v
 
 
+class StaffFriendIdIn(BaseModel):
+    """Body of POST /api/events/signups/<pk>/friend-id/.
+
+    Format, uniqueness and the already-set rule are checked by
+    eligibility.validate_friend_id.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    steam_account_id: Annotated[str, Field(min_length=1, max_length=64)]
+
+    @field_validator("steam_account_id", mode="before")
+    @classmethod
+    def _strip_friend_id(cls, v: object) -> object:
+        if isinstance(v, int) and not isinstance(v, bool):
+            return str(v)
+        return v.strip() if isinstance(v, str) else v
+
+
 # ---------------------------------------------------------------------------
 # Bot-API response schemas — contract of events.discord.handlers.handle_*.
 # Validated client-side in discordbot/internal_client/signup_actions.py and
@@ -309,6 +335,7 @@ class SupportsDotaGates(Protocol):
     """The Event fields the Dota gates read."""
 
     require_steam_id: bool
+    require_profile_complete: bool
     discord_require_rank_screenshot: bool
     discord_require_battlecup_screenshot: bool
     min_mmr: int | None
@@ -329,7 +356,7 @@ class DotaModalConfig(SignupModalConfig):
     @classmethod
     def from_event(cls, event: SupportsDotaGates) -> DotaModalConfig:
         return cls(
-            require_steam_id=event.require_steam_id,
+            require_steam_id=event.require_steam_id or event.require_profile_complete,
             require_rank_screenshot=event.discord_require_rank_screenshot,
             require_battlecup_screenshot=event.discord_require_battlecup_screenshot,
             min_mmr=event.min_mmr,
@@ -387,19 +414,25 @@ class SignupActionResponse(BaseModel):
     so a single pydantic model can validate every signup-flow response.
     """
 
+    event_id: int | None = None
+    event: EventPresentation | None = None
+    reasons: list[ReasonPayload] | None = None
+
     # Common fields
     action: str | None = None  # signed_up | needs_modal | needs_screenshot |
     # needs_rank_details | needs_rank_status | error | tentative | declined |
     # already_declined | already_tentative | positions_saved |
-    # position_set
+    # position_set | refused | needs_modal_followup | confirm_signup
     status: str | None = None  # SignupStatus value when action == "signed_up"
     unmet_labels: list[str] | None = None  # set when status is pending_approval
     message: str | None = None  # human-readable for error / already_declined / etc.
+    notice: str | None = None  # unconfirmed Friend ID notice on a signup
 
-    # signup_modal_submit / signup_button: needs_modal payload
+    # needs_modal / needs_modal_followup payload, and the Friend ID re-entry
+    # modal on a refused signup
     game_type: int | None = None
     prefill: dict | None = None
-    modal_config: "ModalConfig | None" = None  # discriminated (was 8 flat flags)
+    modal_config: "ModalConfig | None" = None  # discriminated
 
     # rank_medal_select / battle_cup_submit: needs_screenshot payload
     screenshot_type: str | None = None  # stays FLAT (views bracket-index it)
@@ -450,7 +483,10 @@ class SignupSnapshot(BaseModel):
 
 def signed_up_text(status: str, unmet_labels: list[str] | None) -> str:
     """Discord reply after a signup; lists why it is held for approval."""
-    text = f"You're signed up! Status: **{status}**"
+    if status == "pending_approval":
+        text = "Your RSVP is pending staff approval"
+    else:
+        text = f"You're signed up! Status: **{status}**"
     if unmet_labels:
         text += "\nPending approval: " + ", ".join(unmet_labels)
     return text

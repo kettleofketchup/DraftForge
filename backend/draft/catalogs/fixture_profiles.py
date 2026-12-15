@@ -8,10 +8,28 @@ from .schemas import (
     PresetRecord,
     PresetSelection,
     ProvenanceRecord,
+    SequenceStep,
 )
 from .validation import ConfigurationError, canonical_digest
 
 FIXTURE_PROFILES = frozenset({"synthetic-v1", "synthetic-v2", "synthetic-withdrawn"})
+_TEAMS = {"F": "first", "S": "second"}
+_ACTIONS = {"b": "ban", "p": "pick"}
+
+
+def _steps(compact: str) -> tuple[SequenceStep, ...]:
+    return tuple(
+        SequenceStep(team=_TEAMS[token[0]], action=_ACTIONS[token[1]])
+        for token in compact.split()
+    )
+
+
+SYNTHETIC_SEQUENCES: dict[str, tuple[SequenceStep, ...]] = {
+    "synthetic-deadlock-16": _steps("Fb Sb Fp Sp Sp Fp Fp Sp Sb Fb Sp Fp Fp Sp Sp Fp"),
+    "synthetic-deadlock-18": _steps(
+        "Fb Sb Fb Sb Fp Sp Sp Fp Sp Fp Sb Fb Sp Fp Fp Sp Fp Sp"
+    ),
+}
 
 
 def _catalog(version: str, heroes: tuple[HeroRecord, ...]) -> CatalogRecord:
@@ -52,9 +70,21 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
     orders = production.orders
     provenance = production.provenance
     presets = production.presets
+    current = production.current_default
+    dota_version = current.preset_version
     bumped = profile == "synthetic-v2"
     if bumped:
-        dota = production.catalogs[0]
+        base = next(
+            p
+            for p in presets
+            if (p.key, p.version) == (current.preset_key, current.preset_version)
+        )
+        dota = next(
+            c
+            for c in production.catalogs
+            if (c.key, c.version) == (base.catalog_key, base.catalog_version)
+        )
+        dota_version = str(int(base.version) + 1)
         dota_heroes = dota.heroes + (
             HeroRecord(
                 id=32767, slug="synthetic-dota-added", name="Synthetic Dota addition"
@@ -62,41 +92,44 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
         )
         dota_bump = dota.model_copy(
             update={
-                "version": "2",
+                "version": dota_version,
                 "heroes": dota_heroes,
                 "digest": canonical_digest(
                     [hero.model_dump(mode="json") for hero in dota_heroes]
                 ),
-                "build": "Synthetic Dota version 2; not a shipped roster",
+                "build": f"Synthetic Dota version {dota_version}; not a shipped roster",
             }
         )
         catalogs += (dota_bump, _catalog("2", heroes[:31] + heroes[32:]))
-        previous_dota = presets[0].model_copy(
+        previous_dota = base.model_copy(
             update={
                 "active": False,
                 "successor": PresetSelection(
-                    preset_key="dota-captains", preset_version="2"
+                    preset_key=base.key, preset_version=dota_version
                 ),
             }
         )
-        next_dota = presets[0].model_copy(
+        next_dota = base.model_copy(
             update={
-                "version": "2",
-                "catalog_version": "2",
+                "version": dota_version,
+                "catalog_version": dota_version,
                 "eligible_hero_ids": tuple(hero.id for hero in dota_heroes),
             }
         )
-        presets = (previous_dota, next_dota)
-    for candidate in production.candidates:
-        count = len(candidate.order.sequence)
-        key = f"synthetic-deadlock-{count}"
+        presets = tuple(p for p in presets if p is not base) + (
+            previous_dota,
+            next_dota,
+        )
+    for key, sequence in SYNTHETIC_SEQUENCES.items():
         order = OrderRecord(
             key=f"{key}-order",
             version="1",
             game_type=2,
             team_size=6,
-            sequence=candidate.order.sequence,
-            sequence_digest=candidate.order.sequence_digest,
+            sequence=sequence,
+            sequence_digest=canonical_digest(
+                [step.model_dump(mode="json") for step in sequence]
+            ),
         )
         source = ProvenanceRecord(
             id=f"{key}-fixture-source",
@@ -151,6 +184,6 @@ def synthetic_registry(profile: str = "synthetic-v1") -> CatalogRegistry:
         presets=presets,
         provenance=provenance,
         current_default=PresetSelection(
-            preset_key="dota-captains", preset_version="2" if bumped else "1"
+            preset_key=current.preset_key, preset_version=dota_version
         ),
     )

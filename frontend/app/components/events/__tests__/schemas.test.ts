@@ -8,6 +8,7 @@ import {
   discordConfigSchema,
   DOTA_LOBBY_CONFIG_DEFAULTS,
   editEventFormSchema,
+  eligibilityReasonSchema,
   eventResponseSchema,
   eventSchema,
   eventSignupSchema,
@@ -54,8 +55,6 @@ const baseDiscordConfig = {
   allow_active_mmr: true,
   allow_previous_rank: true,
   allow_battlecup_rating: true,
-  // Approval requirements added on main `b95a0b37` (the schema was updated
-  // but this fixture wasn't — surfaced when vitest started running in CI).
   require_steam_id: false,
   require_mmr_verified: false,
   require_profile_complete: false,
@@ -66,6 +65,29 @@ const baseDiscordConfig = {
   staff_reason_policy: 'optional',
   allow_spot_transfer: false,
 };
+
+describe('signup admission configuration', () => {
+  it('retains all four configured fields', () => {
+    const settings = {
+      ineligible_signup_handling: 'refuse',
+      refusal_fix_channel_id: '123456789012345678',
+      refusal_fix_label: 'Ask for help',
+      refusal_fix_host_fallback: false,
+    };
+    expect(
+      discordConfigSchema.parse({ ...baseDiscordConfig, ...settings }),
+    ).toMatchObject(settings);
+  });
+
+  it('rejects an unknown policy', () => {
+    expect(
+      discordConfigSchema.safeParse({
+        ...baseDiscordConfig,
+        ineligible_signup_handling: 'unknown',
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe('discord_subscriber_dm tolerance', () => {
   it('discordConfigSchema parses payload missing the dropped fields', () => {
@@ -318,6 +340,10 @@ const DISCORD_KEYS = [
   'line_withdraw_forfeits',
   'line_switch_restamps',
   'staff_reason_policy',
+  'ineligible_signup_handling',
+  'refusal_fix_channel_id',
+  'refusal_fix_label',
+  'refusal_fix_host_fallback',
   'allow_spot_transfer',
 ];
 const SIGNUP_OPEN_KEYS = ['signup_open_mode', 'signups_open_hours_before'];
@@ -393,6 +419,7 @@ describe('event form schema key sets', () => {
           'hero_timer_enabled',
           'hero_grace_time_s',
           'hero_reserve_time_s',
+          'hero_draft_config',
         ],
       ].sort(),
     );
@@ -655,5 +682,59 @@ describe('signup line rules', () => {
     expect(Object.keys(STAFF_REASON_POLICY_LABELS)).toEqual([
       ...STAFF_REASON_POLICIES,
     ]);
+  });
+});
+
+describe('eligibility reason contract', () => {
+  const base = {
+    code: 'steam_id_missing',
+    severity: 'block',
+    rule: 'require-steam',
+    message: 'Add your Steam ID.',
+  };
+
+  it('normalizes a legacy single fix into fixes', () => {
+    const reason = eligibilityReasonSchema.parse({
+      ...base,
+      fix: { kind: 'link_steam', url: '/edit-profile' },
+    });
+    expect(reason.fixes).toHaveLength(1);
+    expect(reason.fixes[0].label).toBeNull();
+    expect(reason.fix).toEqual(reason.fixes[0]);
+    expect(reason.params).toEqual({});
+  });
+
+  it('keeps every fix with its metadata and unknown kinds', () => {
+    const fixes = [
+      {
+        kind: 'contact_host',
+        url: '/user/3',
+        label: 'Ask an event host',
+        channel_id: null,
+        user_id: 3,
+        discord_user_id: '223456789012345678',
+        available_at: null,
+      },
+      { kind: 'future_action', url: null },
+    ];
+    const reason = eligibilityReasonSchema.parse({ ...base, fix: null, fixes });
+    expect(reason.fixes.map((f) => f.kind)).toEqual([
+      'contact_host',
+      'future_action',
+    ]);
+    expect(reason.fixes[0]).toEqual(fixes[0]);
+    expect(reason.fix).toEqual(reason.fixes[0]);
+  });
+
+  it('accepts a reason with no fix at all', () => {
+    const reason = eligibilityReasonSchema.parse({ ...base, fix: null });
+    expect(reason.fix).toBeNull();
+    expect(reason.fixes).toEqual([]);
+  });
+
+  it('rejects an unknown severity', () => {
+    expect(() =>
+      eligibilityReasonSchema.parse({ ...base, severity: 'maybe' }),
+    ).toThrow();
   });
 });

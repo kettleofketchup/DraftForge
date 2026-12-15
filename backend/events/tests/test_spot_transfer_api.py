@@ -7,7 +7,13 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.constants import ActorRole, SignupMeans, SignupStatus, StaffReasonPolicy
-from events.eligibility import EligibilityResult, Reason, ReasonCode, Rule, Severity
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
+)
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import process_rsvp
@@ -262,7 +268,8 @@ class SpotTransferApiTests(EventTestCase):
         )
         for entry in body["reasons"]:
             self.assertEqual(
-                set(entry), {"code", "severity", "rule", "message", "fix", "params"}
+                set(entry),
+                {"code", "severity", "rule", "message", "fix", "fixes", "params"},
             )
             self.assertEqual(entry["severity"], "needs_approval")
 
@@ -283,6 +290,7 @@ class SpotTransferApiTests(EventTestCase):
                     "rule": "eligibility",
                     "message": "Not eligible for this event",
                     "fix": None,
+                    "fixes": [],
                     "params": {},
                 }
             ],

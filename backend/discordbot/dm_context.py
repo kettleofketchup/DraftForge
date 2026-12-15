@@ -1,7 +1,8 @@
 from collections.abc import Mapping
-from typing import Literal
+from typing import Literal, Self
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from discordbot.models import DMKind
 
@@ -28,8 +29,27 @@ class LobbyInfoContext(_Context):
 
 
 class SignupConfirmationContext(_Context):
-    result: Literal["signed_up", "tentative", "declined", "screenshot_saved"]
-    interaction_id: int | str
+    result: Literal["signed_up", "tentative", "declined", "screenshot_saved", "refused"]
+    source: Literal["interaction", "reaction"] = "interaction"
+    interaction_id: int | str | None = None
+    source_message_id: str | None = Field(default=None, pattern=r"^[0-9]{17,20}$")
+    attempt_id: str | None = None
+
+    @model_validator(mode="after")
+    def _source_identifiers(self) -> Self:
+        if self.source == "interaction":
+            if self.interaction_id is None:
+                raise ValueError("interaction source requires interaction_id")
+            if self.source_message_id is not None or self.attempt_id is not None:
+                raise ValueError("interaction source takes no reaction identifiers")
+            return self
+        if self.interaction_id is not None:
+            raise ValueError("reaction source takes no interaction_id")
+        if self.source_message_id is None or self.attempt_id is None:
+            raise ValueError("reaction source requires message and attempt ids")
+        if str(UUID(self.attempt_id)) != self.attempt_id:
+            raise ValueError("attempt_id must be a canonical UUID")
+        return self
 
 
 class LeadershipReviewContext(_Context):
@@ -37,6 +57,22 @@ class LeadershipReviewContext(_Context):
     part: int
     parts: int
     trait_ids: list[int]
+
+
+class ProfileReminderContext(_Context):
+    gaps: list[
+        Literal[
+            "steam_id_missing",
+            "profile_incomplete",
+            "dota_rank_undeclared",
+            "rank_screenshot_missing",
+            "battlecup_screenshot_missing",
+        ]
+    ] = Field(min_length=1)
+
+
+class FriendIdCheckContext(_Context):
+    result: Literal["not_found", "unconfirmed"]
 
 
 class EmptyContext(_Context):
@@ -55,6 +91,8 @@ CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
     DMKind.SIGNUP_CONFIRMATION: SignupConfirmationContext,
     DMKind.LEADERSHIP_REVIEW: LeadershipReviewContext,
     DMKind.TEST_NOTIFICATION: EmptyContext,
+    DMKind.PROFILE_REMINDER: ProfileReminderContext,
+    DMKind.FRIEND_ID_CHECK: FriendIdCheckContext,
 }
 
 

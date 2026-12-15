@@ -43,6 +43,10 @@ _DEFAULT_MESSAGES: dict[str, str] = {
     "import_conflict_retry": (
         "A concurrent import changed these contacts first; retry the batch."
     ),
+    "credit_mode_mismatch": (
+        "The binding's credit mode does not match the organization's credit "
+        "policy; retry after reconciliation."
+    ),
     "request_too_large": "Request body too large.",
     "unsupported_media_type": "Content type must be application/json.",
     "rate_limited": "Request limit exceeded.",

@@ -71,7 +71,7 @@ class GameSerializer(GameLineupFieldsMixin, serializers.ModelSerializer):
         write_only=True,
         required=False,
     )
-    dire_team_id = radiant_team_id = serializers.PrimaryKeyRelatedField(
+    dire_team_id = serializers.PrimaryKeyRelatedField(
         source="dire_team",
         many=False,
         queryset=Team.objects.all(),

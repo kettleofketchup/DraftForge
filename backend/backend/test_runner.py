@@ -3,12 +3,14 @@ import copy
 import faulthandler
 import multiprocessing
 import os
+import pickle
 import secrets
 import signal
 import sys
 import tempfile
 import threading
 import time
+import unittest
 from multiprocessing.reduction import ForkingPickler
 from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
@@ -23,7 +25,12 @@ from django.core.signals import setting_changed
 from django.db import connections
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.test import TransactionTestCase
-from django.test.runner import DiscoverRunner, ParallelTestSuite
+from django.test.runner import (
+    DiscoverRunner,
+    ParallelTestSuite,
+    RemoteTestResult,
+    RemoteTestRunner,
+)
 from django.test.utils import override_settings, setup_test_environment
 
 from backend.settings import test_process_namespace
@@ -120,16 +127,25 @@ def uses_file_test_db(connection: BaseDatabaseWrapper) -> bool:
 
 
 def assign_isolated_db_names(keepdb: bool) -> list[str]:
-    """Point every SQLite alias without an explicit TEST NAME at a temp file."""
+    """Point every SQLite alias without an explicit TEST NAME at a temp file.
+
+    Every SQLite test DB, explicit or not, is registered for immutable teardown.
+    """
+    sqlite = [
+        connection
+        for connection in connections.all(initialized_only=False)
+        if connection.vendor == "sqlite"
+    ]
+    live_names = [connection.settings_dict["NAME"] for connection in sqlite]
     names: list[str] = []
-    for connection in connections.all(initialized_only=False):
+    for connection in sqlite:
         test_settings = connection.settings_dict["TEST"]
-        if connection.vendor != "sqlite" or test_settings.get("NAME"):
-            continue
-        name = isolated_db_name(keepdb)
-        test_settings["NAME"] = name
-        names.append(name)
-        register_runner_database(connection.alias, name)
+        if not test_settings.get("NAME"):
+            test_settings["NAME"] = isolated_db_name(keepdb)
+            names.append(test_settings["NAME"])
+        register_runner_database(
+            connection.alias, test_settings["NAME"], live_names=live_names
+        )
     return names
 
 
@@ -252,7 +268,14 @@ def init_worker(
         flush_run_cache_after_transaction_tests()
     isolate_worker_redis_namespace()
 
-    for alias in used_aliases if used_aliases is not None else connections:
+    aliases = list(used_aliases if used_aliases is not None else connections)
+    # Before the spawn update below these are the settings' live DBs, not the test DBs.
+    live_names = (
+        [connections[alias].settings_dict["NAME"] for alias in aliases]
+        if start_method == "spawn"
+        else []
+    )
+    for alias in aliases:
         connection = connections[alias]
         if start_method == "spawn":
             assert initial_settings is not None and serialized_contents is not None
@@ -261,7 +284,10 @@ def init_worker(
                 connection._test_serialized_contents = value
         if connection.vendor == "sqlite":
             register_runner_database(
-                alias, connection.settings_dict["TEST"]["NAME"], worker_id=worker_id
+                alias,
+                connection.settings_dict["TEST"]["NAME"],
+                live_names=live_names,
+                worker_id=worker_id,
             )
         setup_worker_connection(connection, worker_id)
 
@@ -279,8 +305,35 @@ def checkpoint_before_clone(connection: BaseDatabaseWrapper) -> None:
     connection.creation.clone_test_db = checkpointed_clone_test_db
 
 
+class BackendRemoteTestResult(RemoteTestResult):
+    def addSubTest(
+        self, test: unittest.TestCase, subtest: unittest.TestCase, err: Any
+    ) -> None:
+        """Send a failed subtest with the test case as it was when it failed.
+
+        Django pickles a running SimpleTestCase without its unpicklable attributes,
+        but a finished one in full, and the worker pickles its events only after
+        the test ends. A mock kept on self then loses the whole batch, and with it
+        the failing test's name.
+        """
+        if err is not None:
+            try:
+                frozen = pickle.loads(pickle.dumps(subtest.test_case))  # type: ignore[attr-defined]
+            except Exception:
+                pass  # Django's own picklability check reports it
+            else:
+                subtest = copy.copy(subtest)
+                subtest.test_case = frozen  # type: ignore[attr-defined]
+        super().addSubTest(test, subtest, err)
+
+
+class BackendRemoteTestRunner(RemoteTestRunner):
+    resultclass = BackendRemoteTestResult
+
+
 class BackendParallelTestSuite(ParallelTestSuite):
     init_worker = init_worker
+    runner_class = BackendRemoteTestRunner
 
 
 class BackendDiscoverRunner(DiscoverRunner):

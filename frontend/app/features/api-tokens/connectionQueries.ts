@@ -7,7 +7,11 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { apiTokenKeys, type OrgFeatureAccess } from '~/features/org-features';
+import {
+  apiTokenKeys,
+  standingKeys,
+  type OrgFeatureAccess,
+} from '~/features/org-features';
 import {
   archiveConnection,
   createConnection,
@@ -39,6 +43,7 @@ import type {
   DeliveryState,
   IssueKeyOptions,
   IssuedKey,
+  PromotionCreditMode,
   PromotionEventBinding,
   PromotionOutbox,
   PromotionStream,
@@ -471,6 +476,8 @@ export function useResyncDeliveries(
 export interface PromotionBindingInput {
   connectionId: number;
   events: PromotionEventBinding[];
+  /** Omitted keeps the saved mode. */
+  credit_mode?: PromotionCreditMode;
 }
 
 export function useSetPromotionBinding(
@@ -479,19 +486,19 @@ export function useSetPromotionBinding(
 ): UseMutationResult<PromotionStream, unknown, PromotionBindingInput> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ connectionId, events }) =>
-      setPromotionBinding(orgId, connectionId, events),
+    mutationFn: ({ connectionId, events, credit_mode }) =>
+      setPromotionBinding(orgId, connectionId, events, credit_mode),
     onSuccess: (stream, { connectionId }) => {
       queryClient.setQueryData(
         connectionKeys.promotionStream(orgId, access.viewerPk),
         stream,
       );
-      return refreshConnection(
-        queryClient,
-        orgId,
-        access.viewerPk,
-        connectionId,
-      );
+      return Promise.all([
+        refreshConnection(queryClient, orgId, access.viewerPk, connectionId),
+        queryClient.invalidateQueries({
+          queryKey: standingKeys.all(orgId, access.viewerPk),
+        }),
+      ]).then(() => undefined);
     },
   });
 }

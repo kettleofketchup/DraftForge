@@ -35,6 +35,7 @@ from discordbot.delivery_types import (
     FailureCategory,
     FailurePhase,
 )
+from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
 
 DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
 
@@ -111,6 +112,7 @@ class SignupButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    deferred: bool = False
     model_config = {"extra": "ignore"}
 
 
@@ -209,6 +211,7 @@ class CheckSiteAdminRequest(BaseModel):
 class ReactionSignupRequest(BaseModel):
     discord_message_id: str
     discord_user_id: str
+    attempt_id: UUID
     model_config = {"extra": "ignore"}
 
 
@@ -255,6 +258,15 @@ class SiteAdminCheckResponse(BaseModel):
 class ReactionResponse(BaseModel):
     success: bool = False
     detail: str = ""
+    action: str | None = None
+    event_id: int | None = None
+    event: EventPresentation | None = None
+    reasons: list[ReasonPayload] | None = None
+    message: str | None = None
+    notice: str | None = None
+    game_type: int | None = None
+    prefill: dict[str, Any] | None = None
+    modal_config: dict[str, Any] | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -348,6 +360,8 @@ DMKindValue = Literal[
     "signup_confirmation",
     "leadership_review",
     "test_notification",
+    "profile_reminder",
+    "friend_id_check",
 ]
 DMStatusValue = Literal[
     "pending",

@@ -376,6 +376,35 @@ the **Promotion push** section shows "managed by deployment" and promotion push 
 on (`not_promotion_stream`). After adoption the section edits the event bindings and
 promotion push (bearer auth only).
 
+### Contribution credit
+
+The **Promotion** tab offers **Event invitations** (`event`, the default) and
+**Organization contacts** (`organization`). Event mode credits mapped `EVENT_INVITE`
+contacts only. Organization mode credits `EVENT_INVITE` and `FOLLOW_UP` source records,
+with or without an occasion or event date; `GENERAL` never earns. Organization credits
+are eventless entries in the org contribution ledger.
+
+A guild-only binding with an empty event list can import organization contacts. It does
+not make outbound promotion push ready: that still needs its own event bindings,
+credential, destination and enabled direction. Leaving push off does not block inbound
+credit. Adoption preserves the desired mode and transfers stream ownership; disabling
+an adopted connection never falls back to deployment settings.
+
+A promoter must resolve to a member of this org and cannot be the target. Unresolved,
+unmatched, nonmember and self-contact promoters hold eligible contacts uncredited.
+Mapped invitations still share the event/target duplicate guard and suppress local
+promotion points; applied local-send echoes do not earn again. Follow-ups and eventless
+contacts have no invitation guard. Each distinct source ID is the accounting unit, so
+independently duplicated contacts can earn independently. Deleting a mapped event can
+therefore turn former organization-mode duplicates into separate eventless awards.
+
+Before any receipts exist, an admin can save a mode change. Once there is history, the
+mode is locked (`credit_mode_locked`); an operator must preview and explicitly apply an
+[audited policy reconciliation](../development/promotion-credit-reconciliation.md).
+Changing deployment configuration alone never rewrites history: a mismatch pauses
+imports with `credit_mode_mismatch`. Old edits and deletions need full source rescans,
+not only recent-ID overlap.
+
 Sends recorded before an event's binding took effect are held as `backlog_held`.
 **Send backlog** shows the count and releases them once confirmed. **Resume** moves
 paused receipts back to pending with the same delivery ID and payload.

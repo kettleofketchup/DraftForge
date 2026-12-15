@@ -53,6 +53,47 @@ class BeatScheduleParityTest(SimpleTestCase):
 
 
 class CelerySettingsBootTest(SimpleTestCase):
+    def test_membership_dispatch_registered_and_scheduled(self) -> None:
+        for module in ("config.celery", "config.celery_light"):
+            env = {
+                **os.environ,
+                "DJANGO_SETTINGS_MODULE": "config.settings_celery"
+                if module.endswith("_light")
+                else "backend.settings",
+            }
+            code = (
+                f"from {module} import app\n"
+                "import json\n"
+                "app.loader.import_default_modules()\n"
+                "entry = app.conf.beat_schedule['dispatch-discord-membership-sync']\n"
+                "task = app.tasks[entry['task']]\n"
+                "print('MEMBERSHIP_RESULT=' + json.dumps([entry, task.soft_time_limit, task.time_limit]))\n"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=BACKEND_DIR,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+            payload = next(
+                line.removeprefix("MEMBERSHIP_RESULT=")
+                for line in result.stdout.splitlines()
+                if line.startswith("MEMBERSHIP_RESULT=")
+            )
+            entry, soft, hard = json.loads(payload)
+            self.assertEqual(
+                entry,
+                {
+                    "task": "discordbot.membership_tasks.dispatch_membership_sync",
+                    "schedule": 60.0,
+                    "options": {"expires": 60},
+                },
+            )
+            self.assertEqual((soft, hard), (300, 360))
+
     def test_celery_light_imports_under_settings_celery(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
         result = subprocess.run(

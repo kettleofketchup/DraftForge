@@ -1,9 +1,9 @@
-from types import SimpleNamespace
 from typing import Any
 
 from django.conf import settings
 from django.test import TestCase
 from django.utils.module_loading import import_string
+from social_core.backends.discord import DiscordOAuth2
 from social_django.models import DjangoStorage
 from social_django.strategy import DjangoStrategy
 
@@ -24,11 +24,7 @@ class PipelineSettingsTest(TestCase):
 
     def test_user_steps_run_in_settings_order(self) -> None:
         strategy = DjangoStrategy(storage=DjangoStorage())
-        backend = SimpleNamespace(
-            name="discord",
-            strategy=strategy,
-            extra_data=lambda user, uid, response, details, kwargs: response,
-        )
+        backend = DiscordOAuth2(strategy)
         paths = list(settings.SOCIAL_AUTH_PIPELINE)
         start = next(
             i

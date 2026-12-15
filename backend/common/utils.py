@@ -1,16 +1,21 @@
 import ipaddress
 import os
+from collections.abc import Sequence
+from typing import Any
 
 from django.conf import settings
-from social_core.backends.google import GooglePlusAuth
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
+from django.http import HttpRequest
 from social_core.backends.utils import load_backends
+from social_core.strategy import BaseStrategy
 
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
 
-def _is_ip_allowed(ip_str, allowed_ranges):
+def _is_ip_allowed(ip_str: str, allowed_ranges: Sequence[str]) -> bool:
     """Check if an IP address is in any of the allowed ranges."""
     try:
         ip = ipaddress.ip_address(ip_str)
@@ -30,7 +35,7 @@ def _is_ip_allowed(ip_str, allowed_ranges):
         return ip_str in allowed_ranges
 
 
-def isTestEnvironment(request=None):
+def isTestEnvironment(request: HttpRequest | None = None) -> bool:
     # Fast path: bail immediately in prod
     if not settings.TEST:
         return False
@@ -75,13 +80,15 @@ def isTestEnvironment(request=None):
     return True
 
 
-def is_authenticated(user):
+def is_authenticated(user: AbstractBaseUser | AnonymousUser) -> bool:
     if callable(user.is_authenticated):
         return user.is_authenticated()
     return user.is_authenticated
 
 
-def associations(user, strategy):
+def associations(
+    user: AbstractBaseUser | AnonymousUser, strategy: BaseStrategy
+) -> list[Any]:
     user_associations = strategy.storage.user.get_social_auth_for_user(user)
     if hasattr(user_associations, "all"):
         user_associations = user_associations.all()
@@ -89,8 +96,11 @@ def associations(user, strategy):
 
 
 def common_context(  # fix: skip
-    authentication_backends, strategy, user=None, plus_id=None, **extra
-):
+    authentication_backends: Sequence[str],
+    strategy: BaseStrategy,
+    user: AbstractBaseUser | AnonymousUser | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
     """Common view context"""
     context = {
         "user": user,
@@ -104,14 +114,10 @@ def common_context(  # fix: skip
             for association in associations(user, strategy)
         }
 
-    if plus_id:
-        context["plus_id"] = plus_id
-        context["plus_scope"] = " ".join(GooglePlusAuth.DEFAULT_SCOPE)
-
     return dict(context, **extra)
 
 
-def url_for(name, **kwargs):
+def url_for(name: str, **kwargs: Any) -> str:
     if name == "social:begin":
         url = "/login/{backend}/"
     elif name == "social:complete":

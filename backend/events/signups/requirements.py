@@ -2,7 +2,8 @@
 
 from app.models import CustomUser
 from events.constants import SignupStatus
-from events.eligibility import EligibilityResult, evaluate_signup
+from events.eligibility import evaluate_signup
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event
 
 

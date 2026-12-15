@@ -124,14 +124,8 @@ export async function loginAsDiscordId(
 
 /**
  * Login as admin user via context.request.
- * Note: Playwright's context.request automatically handles Set-Cookie headers.
- *
- * IMPORTANT: For cookies to work with page XHR requests, you should:
- * 1. Create a page first
- * 2. Navigate to a URL on the target domain
- * 3. Then call loginAdminFromPage() instead
- *
- * This function is kept for API-only tests where page XHR is not needed.
+ * The session cookie lands in the context's cookie jar, shared with its pages.
+ * Call it before navigating so the page's first current_user fetch is authenticated.
  */
 export async function loginAdmin(context: BrowserContext): Promise<void> {
   const url = `${API_URL}/tests/login-admin/`;
@@ -172,32 +166,6 @@ export async function loginAdmin(context: BrowserContext): Promise<void> {
 
   console.log(`[auth] loginAdmin: OK`);
   // Playwright automatically stores cookies from response - no manual handling needed
-}
-
-/**
- * Login as admin user from within a page context.
- * This ensures cookies are properly set in the browser's native cookie jar.
- * Use this when you need to make authenticated XHR requests from the page.
- */
-export async function loginAdminFromPage(page: Page): Promise<void> {
-  // Navigate to a page on the target domain first to establish origin
-  if (!page.url().startsWith(BASE_URL)) {
-    await page.goto(`${BASE_URL}/`);
-    await page.waitForLoadState('domcontentloaded');
-  }
-
-  // Make login request from within the page so browser handles cookies natively
-  const result = await page.evaluate(async (apiUrl: string) => {
-    const response = await fetch(`${apiUrl}/tests/login-admin/`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    return { ok: response.ok, status: response.status };
-  }, API_URL);
-
-  if (!result.ok) {
-    throw new Error(`Login failed with status ${result.status}`);
-  }
 }
 
 /**

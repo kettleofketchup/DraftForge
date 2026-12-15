@@ -51,9 +51,10 @@ import { EventAdminActions } from '~/components/events/EventAdminActions';
 import { EventDiscordTab } from '~/components/events/EventDiscordTab';
 import { EventOpsNoticesSlot } from '~/components/events/EventOpsNoticesSlot';
 import { EventSignupModal } from '~/components/events/EventSignupModal';
-import { evaluateSignupGap } from '~/components/events/EventSignupModal/evaluateSignupGap';
+import { fastPathSignup } from '~/components/events/EventSignupModal/fastPathSignup';
 import { EventStaffSection } from '~/components/events/EventStaffCard';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
 import { SignupHistorySection } from '~/components/events/SignupHistorySection';
 import {
   historySubjectFor,
@@ -69,12 +70,12 @@ import {
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
+  EligibilityReason,
   EventSignupType,
   HistorySubject,
 } from '~/components/events/schemas';
 import { EventState } from '~/components/events/schemas';
 import { partitionSignups } from '~/components/events/signupPartitions';
-import { signupSuccessMessage } from '~/components/events/unmetRequirements';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
@@ -104,6 +105,7 @@ import {
   useOrgFeatureAccess,
 } from '~/features/org-features';
 import { canPromoteEvent, PromoteEventButton } from '~/features/promotion';
+import { FriendIdDialog, useSetMyFriendId } from '~/features/signup-friend-id';
 import {
   removeSignupHistoryQueries,
   useEvent,
@@ -145,6 +147,7 @@ export default function EventPage() {
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [showCancelRsvpConfirm, setShowCancelRsvpConfirm] = useState(false);
   const [showTransferDialog, setShowTransferDialog] = useState(false);
+  const [showMyFriendIdDialog, setShowMyFriendIdDialog] = useState(false);
   const [transferGiver, setTransferGiver] = useState<EventSignupType | null>(
     null,
   );
@@ -203,8 +206,14 @@ export default function EventPage() {
     enabled: orgMemberAccessSettled && !!canViewOrgMembers,
   });
   const signupMutation = useSignupMutation(id ?? 0);
+  const [signupFeedback, setSignupFeedback] = useState<{
+    eventId: number;
+    mode: 'refused' | 'pending';
+    reasons: EligibilityReason[];
+  } | null>(null);
   const actions = useEventActionMutation(id ?? 0);
   const signupActions = useSignupActionMutations(id ?? 0);
+  const setMyFriendId = useSetMyFriendId(id ?? 0, event?.organization);
 
   // Fresh dota profile for the skip-the-form fast path. Profiles are org-scoped
   // (PlayerDotaProfile hangs off OrgUser), so the hook needs the event's org.
@@ -217,45 +226,33 @@ export default function EventPage() {
   const profileLoaded =
     profileQuery.status === 'success' || profileQuery.status === 'error';
 
-  // Signup trigger: fast-path mutate when the cached profile satisfies the
-  // event's requirements; otherwise open the modal. On fast-path failure,
-  // refetch the profile and re-evaluate — if the server now sees a gap, open
-  // the modal; otherwise surface the error as a toast.
   const trySignup = useCallback(
     async (intent: 'rsvp' | 'tentative') => {
       if (!event) return;
-      const steamGate = { steamAccountId: currentUser?.steam_account_id };
-      const gap = evaluateSignupGap(event, profile, steamGate);
-      const errorMsg =
-        intent === 'rsvp' ? 'Failed to sign up' : 'Failed to mark tentative';
-      if (gap === 'complete') {
-        try {
-          const created = await signupMutation.mutateAsync({
-            intent,
-            profile: {},
-          });
-          toast.success(signupSuccessMessage(intent, created?.status));
-        } catch (err) {
-          const refreshed = await profileQuery.refetch();
-          const newGap = event
-            ? evaluateSignupGap(event, refreshed.data, steamGate)
-            : 'complete';
-          if (newGap !== 'complete') {
-            setSignupModal({ open: true, intent });
-          } else {
-            toast.error(extractApiError(err) || errorMsg);
-          }
-        }
-      } else {
-        setSignupModal({ open: true, intent });
-      }
+      await fastPathSignup({
+        event,
+        intent,
+        profile,
+        steamGate: {
+          steamAccountId: currentUser?.steam_account_id,
+          steamAccountNotFound: currentUser?.steam_account_not_found,
+        },
+        signup: signupMutation.mutateAsync,
+        refetchProfile: profileQuery.refetch,
+        openModal: (i) => setSignupModal({ open: true, intent: i }),
+        showFeedback: (mode, reasons) =>
+          setSignupFeedback({ eventId: event.id, mode, reasons }),
+        toastSuccess: toast.success,
+        toastError: toast.error,
+      });
     },
     [
       event,
       profile,
-      profileQuery,
-      signupMutation,
+      profileQuery.refetch,
+      signupMutation.mutateAsync,
       currentUser?.steam_account_id,
+      currentUser?.steam_account_not_found,
     ],
   );
 
@@ -601,8 +598,26 @@ export default function EventPage() {
                     setTransferGiver(mySignup);
                     setShowTransferDialog(true);
                   }}
+                  onAddFriendId={
+                    event.organization
+                      ? () => setShowMyFriendIdDialog(true)
+                      : undefined
+                  }
                 />
               )}
+              <FriendIdDialog
+                open={showMyFriendIdDialog}
+                onOpenChange={setShowMyFriendIdDialog}
+                title="Add Steam ID"
+                description="Your signup is waiting for your Friend ID. Once it is saved, staff can approve you."
+                gameType={event.game_type}
+                isSaving={setMyFriendId.isPending}
+                testId="my-friend-id-dialog"
+                onSave={async (steamAccountId) => {
+                  await setMyFriendId.mutateAsync(steamAccountId);
+                  toast.success('Friend ID saved');
+                }}
+              />
             </div>
           </div>
         )}
@@ -847,12 +862,21 @@ export default function EventPage() {
         }}
       />
 
+      <SignupFeedbackDialog
+        open={signupFeedback !== null && signupFeedback.eventId === event?.id}
+        mode={signupFeedback?.mode ?? 'refused'}
+        reasons={signupFeedback?.reasons ?? []}
+        onOpenChange={(next) => {
+          if (!next) setSignupFeedback(null);
+        }}
+      />
       {event && (
         <EventSignupModal
           event={event}
           intent={signupModal.intent}
           profile={profile}
           steamAccountId={currentUser?.steam_account_id}
+          steamAccountNotFound={currentUser?.steam_account_not_found}
           open={signupModal.open}
           onOpenChange={(open) => setSignupModal((s) => ({ ...s, open }))}
         />

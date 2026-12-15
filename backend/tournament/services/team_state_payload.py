@@ -17,19 +17,19 @@ class ScopedPayload(NamedTuple):
 
 def owning_organization(tournament: str = "") -> Case:
     prefix = f"{tournament}__" if tournament else ""
-    first_event = (
+    latest_event = (
         Tournament.objects.filter(
             pk=OuterRef(f"{prefix}pk"), source_event__isnull=False
         )
-        .order_by("source_event__pk")
+        .order_by("-source_event__scheduled_at", "source_event__pk")
         .values("source_event__organization_id")[:1]
     )
     return Case(
         When(
-            **{f"{prefix}league__isnull": False},
+            **{f"{prefix}league__organization__isnull": False},
             then=F(f"{prefix}league__organization_id"),
         ),
-        default=Subquery(first_event),
+        default=Subquery(latest_event),
         output_field=IntegerField(),
     )
 
@@ -76,7 +76,7 @@ def capture_scoped_payloads(
     for team in persisted:
         tournament = team.tournament
         league = tournament.league if tournament else None
-        org_id = league.organization_id if league else None
+        org_id = team.owning_organization_id
         contexts[team.pk] = (
             org_id,
             league.pk if league else None,

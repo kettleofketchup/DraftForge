@@ -1,4 +1,5 @@
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 from django.test import override_settings
 from rest_framework.test import APIClient
@@ -36,8 +37,12 @@ class DiscordButtonAdmissionTests(EventTestCase):
         self.closed = self.make_event(allow_user_signups=False)
 
     def _assert_refused(self, result: dict[str, object]) -> None:
-        self.assertEqual(result["action"], "error")
+        self.assertEqual(result["action"], "refused")
         self.assertEqual(result["message"], SELF_SERVE_DISABLED_MESSAGE)
+        self.assertEqual(
+            [r["code"] for r in result["reasons"]],  # type: ignore[union-attr]
+            ["user_signups_disabled"],
+        )
         self.assertFalse(EventSignup.objects.filter(event=self.closed).exists())
 
     def test_signup_button_refused_before_profile_or_modal(self) -> None:
@@ -68,10 +73,13 @@ class DiscordButtonAdmissionTests(EventTestCase):
             success=True,
         )
 
-        success, detail = handle_reaction_signup("555000111", DISCORD_ID)
+        result = handle_reaction_signup(
+            "555000111", DISCORD_ID, attempt_id=str(uuid4())
+        )
 
-        self.assertFalse(success)
-        self.assertEqual(detail, SELF_SERVE_DISABLED_MESSAGE)
+        self.assertFalse(result.success)
+        self.assertEqual(result.action, "refused")
+        self.assertEqual(result.reasons[0].message, SELF_SERVE_DISABLED_MESSAGE)
         self.assertFalse(EventSignup.objects.filter(event=self.closed).exists())
 
 
@@ -85,6 +93,14 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
         self.player = self.make_user()
         self.player.discordId = DISCORD_ID
         self.player.save()
+
+    def _assert_disabled(self, result: dict[str, object]) -> None:
+        self.assertEqual(result["action"], "refused")
+        self.assertEqual(result["message"], SELF_SERVE_DISABLED_MESSAGE)
+        self.assertEqual(
+            [r["code"] for r in result["reasons"]],  # type: ignore[union-attr]
+            ["user_signups_disabled"],
+        )
 
     def _assert_untouched(self) -> None:
         self.assertFalse(
@@ -100,9 +116,7 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
             values={"friend_id": "12345", "rank_status": "active"},
         )
 
-        self.assertEqual(
-            result, {"action": "error", "message": SELF_SERVE_DISABLED_MESSAGE}
-        )
+        self._assert_disabled(result)
         self._assert_untouched()
 
     def test_rank_steps_refused_before_profile_write(self) -> None:
@@ -112,9 +126,7 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
             handle_rank_medal_select(pk, DISCORD_ID, "Legend"),
             handle_battle_cup_submit(pk, DISCORD_ID, "3"),
         ):
-            self.assertEqual(
-                result, {"action": "error", "message": SELF_SERVE_DISABLED_MESSAGE}
-            )
+            self._assert_disabled(result)
         self._assert_untouched()
 
     def test_screenshot_upload_refused_before_profile_write(self) -> None:
@@ -122,9 +134,8 @@ class DiscordFollowUpAdmissionTests(EventTestCase):
             self.closed.pk, DISCORD_ID, "rank", "https://cdn.example/r.png"
         )
 
-        self.assertEqual(
-            result, {"success": False, "message": SELF_SERVE_DISABLED_MESSAGE}
-        )
+        self.assertFalse(result["success"])
+        self._assert_disabled(result)
         self._assert_untouched()
 
 

@@ -29,6 +29,10 @@ _VERIFICATION_ATTNAMES: tuple[str, ...] = (
     "steam_account_verified_by_id",
     "steam_account_verified_org_id",
 )
+_OUTCOME_ATTNAMES: tuple[str, ...] = (
+    "steam_account_not_found_at",
+    "steam_account_lookup_failed_at",
+)
 
 
 def steam_account_id_holder(
@@ -84,6 +88,10 @@ def _apply_verification(user: CustomUser, values: dict[str, Any]) -> None:
     for attname in _VERIFICATION_ATTNAMES:
         setattr(user, attname, values[attname])
         snapshot[attname] = values[attname]
+    for attname in _OUTCOME_ATTNAMES:
+        if attname in values:
+            setattr(user, attname, values[attname])
+            snapshot[attname] = values[attname]
     for cached in ("steam_account_verified_by", "steam_account_verified_org"):
         user._state.fields_cache.pop(cached, None)
 
@@ -130,12 +138,16 @@ def mark_steam_account_verified(
         user.steam_account_verified_at = timezone.now()
         user.steam_account_verified_by = actor
         user.steam_account_verified_org_id = org_id
+        user.steam_account_not_found_at = None
+        user.steam_account_lookup_failed_at = None
         return True
 
     values: dict[str, Any] = {
         "steam_account_verified_at": timezone.now(),
         "steam_account_verified_by_id": actor.pk,
         "steam_account_verified_org_id": org_id,
+        "steam_account_not_found_at": None,
+        "steam_account_lookup_failed_at": None,
     }
     updated = CustomUser.objects.filter(
         pk=user.pk,

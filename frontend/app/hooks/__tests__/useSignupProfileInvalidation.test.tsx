@@ -3,7 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SignupBody } from '~/components/api/eventsAPI';
+import {
+  SignupAdmissionError,
+  type SignupBody,
+} from '~/components/api/eventsAPI';
 import type { UserType } from '~/components/user/types';
 import { useUserStore } from '~/store/userStore';
 
@@ -64,5 +67,40 @@ describe('useSignupMutation profile caches', () => {
       pk: USER_PK,
     });
     expect(client.getQueryState(['user', USER_PK])?.isInvalidated).toBe(false);
+  });
+
+  it('runs no success invalidation when the signup is refused', async () => {
+    api.signupForEvent.mockRejectedValue(
+      new SignupAdmissionError({ error: 'Refused', reasons: [] }, 400),
+    );
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    client.setQueryData(['event', EVENT], { id: EVENT });
+    client.setQueryData(['event-signups', EVENT], []);
+    client.setQueryData(['user', USER_PK], { pk: USER_PK });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useSignupMutation(EVENT), { wrapper });
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          intent: 'rsvp',
+          profile: { positions: POSITIONS },
+        }),
+      ).rejects.toBeInstanceOf(SignupAdmissionError);
+    });
+    for (const key of [
+      ['event', EVENT],
+      ['event-signups', EVENT],
+      ['user', USER_PK],
+    ]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    }
+    expect(client.getQueryData(['event-signups', EVENT])).toEqual([]);
   });
 });

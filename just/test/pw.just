@@ -8,6 +8,7 @@ python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
 pw := just + " test::pw::run"
 cicd := pw + " --grep @cicd"
+# DF_PW_IMAGE, else the hash-tagged runner `scripts.compose env` picks, else this
 pw_image := env("DF_PW_IMAGE", "ghcr.io/kettleofketchup/draftforge/playwright-runner:latest")
 
 # npx playwright test <args> with DF_BASE_URL set for this slot, after flushing the test Redis (DF_PW_CONTAINER=1: inside the playwright-runner image, as CI does)
@@ -45,7 +46,7 @@ run *args:
     cgroup=$({{quote(root / "scripts/test-limits.sh")}} cgroup)
     exec docker run --rm --network host --ipc host --entrypoint "" ${cgroup:+--cgroup-parent "$cgroup"} \
         --user "$(id -u):$(id -g)" -e HOME=/tmp "${env_args[@]}" \
-        -v "$PWD:$PWD" -w "$PWD" {{quote(pw_image)}} \
+        -v "$PWD:$PWD" -w "$PWD" "${DF_PW_IMAGE:-{{pw_image}}}" \
         node_modules/.bin/playwright test "$@"
 
 # All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential and org-features-sequential (they still run when chromium fails)

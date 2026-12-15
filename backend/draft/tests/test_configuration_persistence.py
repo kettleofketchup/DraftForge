@@ -58,7 +58,7 @@ class ConfigurationPersistenceTests(TestCase):
     def test_dota_default_is_resolved_from_game_subject(self) -> None:
         self.bind(self.game, "synthetic-v2")
         draft = HeroDraft.objects.create(game=self.game)
-        self.assertEqual(draft.draft_config["catalog_version"], "2")
+        self.assertEqual(draft.draft_config["catalog_version"], "3")
 
     def test_synthetic_creation_uses_persisted_game_ancestry_in_fresh_context(
         self,

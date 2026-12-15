@@ -15,8 +15,14 @@ from events.constants import (
     SignupStatus,
     StaffReasonPolicy,
 )
-from events.eligibility import EligibilityResult, Reason, ReasonCode, Rule, Severity
 from events.eligibility.checks.requirements import MESSAGES
+from events.eligibility_contract.reasons import (
+    EligibilityResult,
+    Reason,
+    ReasonCode,
+    Rule,
+    Severity,
+)
 from events.exceptions import SpotTransferRefused
 from events.models import (
     Event,
@@ -68,9 +74,10 @@ GENERIC = {
     "rule": "eligibility",
     "message": "Not eligible for this event",
     "fix": None,
+    "fixes": [],
     "params": {},
 }
-E2_KEYS = {"code", "severity", "rule", "message", "fix", "params"}
+E2_KEYS = {"code", "severity", "rule", "message", "fix", "fixes", "params"}
 STEAM_REASON = Reason(
     code=ReasonCode.STEAM_ID_MISSING,
     severity=Severity.NEEDS_APPROVAL,
@@ -460,7 +467,7 @@ class MemberTransferEligibilityTests(_TransferFixtures):
         steam = next(r for r in exc.reasons if r["code"] == ReasonCode.STEAM_ID_MISSING)
         self.assertEqual(steam["severity"], Severity.NEEDS_APPROVAL)
         self.assertEqual(steam["message"], MESSAGES[ReasonCode.STEAM_ID_MISSING])
-        self.assertEqual(steam["fix"]["kind"], "update_profile")
+        self.assertEqual(steam["fix"]["kind"], "link_steam")
 
     def test_non_member_refused(self) -> None:
         event = self.transfer_event()
@@ -470,6 +477,20 @@ class MemberTransferEligibilityTests(_TransferFixtures):
         )
         with capture_logs() as logs:
             exc = self.assert_refused("recipient_ineligible", giver, outsider)
+        self.assertEqual(list(exc.reasons), [GENERIC])
+        refused = [e for e in logs if e["event"] == "signup_spot_transfer_refused"]
+        self.assertEqual([e["code"] for e in refused], ["not_org_member"])
+        self.assertEqual(refused[0]["log_level"], "warning")
+
+    def test_departed_member_refused_as_non_member(self) -> None:
+        event = self.transfer_event()
+        giver = self.join(event)
+        departed = self.make_user()
+        OrgUser.objects.filter(user=departed, organization=self.org).update(
+            is_active=False
+        )
+        with capture_logs() as logs:
+            exc = self.assert_refused("recipient_ineligible", giver, departed)
         self.assertEqual(list(exc.reasons), [GENERIC])
         refused = [e for e in logs if e["event"] == "signup_spot_transfer_refused"]
         self.assertEqual([e["code"] for e in refused], ["not_org_member"])
@@ -957,6 +978,25 @@ class StaffTransferTests(_TransferFixtures):
 
         self.assertTrue(
             OrgUser.objects.filter(user=outsider, organization=self.org).exists()
+        )
+
+    def test_staff_override_for_departed_member_keeps_departure(self) -> None:
+        event = self.transfer_event()
+        giver = self.join(event)
+        departed = self.make_user()
+        OrgUser.objects.filter(user=departed, organization=self.org).update(
+            is_active=False
+        )
+
+        exc = self.assert_staff_raises(OverrideRequired, giver, departed)
+        assert isinstance(exc, OverrideRequired)
+        self.assertIn("not_org_member", [v.code for v in exc.violations])
+
+        self.staff_give(
+            giver, departed, acknowledged=["not_org_member"], reason="returning"
+        )
+        self.assertFalse(
+            OrgUser.objects.get(user=departed, organization=self.org).is_active
         )
 
     def test_staff_override_logged(self) -> None:

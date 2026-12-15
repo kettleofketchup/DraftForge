@@ -131,8 +131,11 @@ export const PermissionFlagSchema = z.enum([
   'CREATE_EVENTS',
   'USE_EXTERNAL_SOUNDS',
   'SEND_VOICE_MESSAGES',
+  'SET_VOICE_CHANNEL_STATUS',
   'SEND_POLLS',
   'USE_EXTERNAL_APPS',
+  'PIN_MESSAGES',
+  'BYPASS_SLOWMODE',
 ]);
 export type PermissionFlag = z.infer<typeof PermissionFlagSchema>;
 
