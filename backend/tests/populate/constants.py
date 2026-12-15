@@ -2,6 +2,7 @@
 Constants used for test database population.
 """
 
+from dataclasses import dataclass
 from typing import Final
 
 # Re-export from centralized test data
@@ -142,3 +143,72 @@ STEAM_VERIFY_UNVERIFIED_FRIEND_ID: Final[int] = 939924373
 STEAM_VERIFY_VERIFIED_USERNAME: Final[str] = "steam_verify_verified"
 STEAM_VERIFY_VERIFIED_PK: Final[int] = 5102
 STEAM_VERIFY_VERIFIED_FRIEND_ID: Final[int] = 939924374
+
+# populate_steam_friend_id_check; mirrored in frontend fixtures/constants.ts.
+STEAM_FRIEND_ID_CHECK_EVENT_NAME: Final[str] = "Steam Friend ID Check Event"
+STEAM_FRIEND_ID_CHECK_UNCHECKED_PK: Final[int] = 5111
+STEAM_FRIEND_ID_CHECK_UNCHECKED_USERNAME: Final[str] = "steam_fid_check_unchecked"
+STEAM_FRIEND_ID_CHECK_UNCHECKED_FRIEND_ID: Final[int] = 939924381
+STEAM_FRIEND_ID_CHECK_UNCHECKED_REPLACEMENT_FRIEND_ID: Final[int] = 939924390
+STEAM_FRIEND_ID_CHECK_NO_ID_PK: Final[int] = 5112
+STEAM_FRIEND_ID_CHECK_NO_ID_USERNAME: Final[str] = "steam_fid_check_no_id"
+STEAM_FRIEND_ID_CHECK_NO_ID_REPLACEMENT_FRIEND_ID: Final[int] = 939924391
+STEAM_FRIEND_ID_CHECK_FLAGGED_PK: Final[int] = 5113
+STEAM_FRIEND_ID_CHECK_FLAGGED_USERNAME: Final[str] = "steam_fid_check_flagged"
+STEAM_FRIEND_ID_CHECK_FLAGGED_FRIEND_ID: Final[int] = 939924383
+STEAM_FRIEND_ID_CHECK_LEGACY_PK: Final[int] = 5114
+STEAM_FRIEND_ID_CHECK_LEGACY_USERNAME: Final[str] = "steam_fid_check_legacy"
+STEAM_FRIEND_ID_CHECK_LEGACY_FRIEND_ID: Final[int] = 939924384
+STEAM_FRIEND_ID_CHECK_UNREACHABLE_PK: Final[int] = 5115
+STEAM_FRIEND_ID_CHECK_UNREACHABLE_USERNAME: Final[str] = "steam_fid_check_unreachable"
+STEAM_FRIEND_ID_CHECK_UNREACHABLE_FRIEND_ID: Final[int] = 939924385
+
+
+@dataclass(frozen=True)
+class FriendIdCheckUser:
+    username: str
+    nickname: str
+    discord_id: str
+    friend_id: int | None
+    replacement_friend_id: int | None = None
+    not_found: bool = False
+    signed_up: bool = False
+
+
+# Populate state per user; the reset endpoint restores the same state.
+STEAM_FRIEND_ID_CHECK_USERS: Final[dict[int, FriendIdCheckUser]] = {
+    STEAM_FRIEND_ID_CHECK_UNCHECKED_PK: FriendIdCheckUser(
+        username=STEAM_FRIEND_ID_CHECK_UNCHECKED_USERNAME,
+        nickname="Unchecked Friend ID",
+        discord_id="880000000000101111",
+        friend_id=STEAM_FRIEND_ID_CHECK_UNCHECKED_FRIEND_ID,
+        replacement_friend_id=STEAM_FRIEND_ID_CHECK_UNCHECKED_REPLACEMENT_FRIEND_ID,
+    ),
+    STEAM_FRIEND_ID_CHECK_NO_ID_PK: FriendIdCheckUser(
+        username=STEAM_FRIEND_ID_CHECK_NO_ID_USERNAME,
+        nickname="No Friend ID",
+        discord_id="880000000000101112",
+        friend_id=None,
+        replacement_friend_id=STEAM_FRIEND_ID_CHECK_NO_ID_REPLACEMENT_FRIEND_ID,
+    ),
+    STEAM_FRIEND_ID_CHECK_FLAGGED_PK: FriendIdCheckUser(
+        username=STEAM_FRIEND_ID_CHECK_FLAGGED_USERNAME,
+        nickname="Flagged Friend ID",
+        discord_id="880000000000101113",
+        friend_id=STEAM_FRIEND_ID_CHECK_FLAGGED_FRIEND_ID,
+        not_found=True,
+    ),
+    STEAM_FRIEND_ID_CHECK_LEGACY_PK: FriendIdCheckUser(
+        username=STEAM_FRIEND_ID_CHECK_LEGACY_USERNAME,
+        nickname="Legacy Friend ID",
+        discord_id="880000000000101114",
+        friend_id=STEAM_FRIEND_ID_CHECK_LEGACY_FRIEND_ID,
+        signed_up=True,
+    ),
+    STEAM_FRIEND_ID_CHECK_UNREACHABLE_PK: FriendIdCheckUser(
+        username=STEAM_FRIEND_ID_CHECK_UNREACHABLE_USERNAME,
+        nickname="Unreachable Friend ID",
+        discord_id="880000000000101115",
+        friend_id=STEAM_FRIEND_ID_CHECK_UNREACHABLE_FRIEND_ID,
+    ),
+}

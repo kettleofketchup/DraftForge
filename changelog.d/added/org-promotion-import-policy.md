@@ -1,1 +1,0 @@
-- Support organization-wide promotion credit imports without event mappings, including invitations and follow-ups. Organization admins can select the accounting mode before importing contacts; streams with import history require an operator reconciliation to change modes.

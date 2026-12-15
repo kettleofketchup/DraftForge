@@ -63,11 +63,21 @@ export function isRankSectionComplete(
   }
 }
 
-export type SteamGateOptions = { steamAccountId?: number | null };
+export type SteamGateOptions = {
+  steamAccountId?: number | null;
+  steamAccountNotFound?: boolean;
+};
 
-/** The user's stored Friend ID (`steam_account_id`) satisfies "Require Friend ID". */
+/** The user's stored Friend ID satisfies "Require Friend ID" unless Steam could not find it. */
 export function hasFriendId(opts: SteamGateOptions = {}): boolean {
-  return opts.steamAccountId != null;
+  return opts.steamAccountId != null && !opts.steamAccountNotFound;
+}
+
+/** Events whose signup needs a Friend ID: "Require Friend ID" or a complete profile. */
+export function eventRequiresFriendId(
+  event: Pick<EventType, 'require_steam_id' | 'require_profile_complete'>,
+): boolean {
+  return !!(event.require_steam_id || event.require_profile_complete);
 }
 
 /**
@@ -85,7 +95,8 @@ export function evaluateSignupGap(
 ): 'complete' | string[] {
   const missing: string[] = [];
 
-  if (event.require_steam_id && !hasFriendId(opts)) missing.push('friend_id');
+  if (eventRequiresFriendId(event) && !hasFriendId(opts))
+    missing.push('friend_id');
 
   if (event.game_type === GAME_TYPE.DOTA2) {
     if (!isRankSectionComplete(event, profile)) missing.push('rank_status');

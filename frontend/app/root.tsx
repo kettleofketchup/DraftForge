@@ -35,6 +35,7 @@ import {
   FloatingDraftIndicator,
   FloatingDraftSpacer,
 } from './components/teamdraft/FloatingDraftIndicator';
+import { FriendIdBanner } from './components/user/FriendIdBanner';
 import './i18n/types';
 
 const log = getLogger('root');
@@ -143,6 +144,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <div className="flex flex-col w-screen h-screen justify-between">
                 {!isActivity && <ResponsiveAppBar />}
                 {!isActivity && <ActiveDraftBanner />}
+                {!isActivity && <FriendIdBanner />}
                 {isActivity ? (
                   <main id="outlet_root" className="flex-grow h-0 min-h-0">
                     {children}
