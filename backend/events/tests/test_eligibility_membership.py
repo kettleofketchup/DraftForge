@@ -1,11 +1,18 @@
+from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from common.game import GameType
-from discordbot.models import DiscordEventMsgSignup, DiscordMessageLog
+from discordbot.models import (
+    DiscordEventMsgSignup,
+    DiscordMembershipSource,
+    DiscordMessageLog,
+)
 from discordbot.services.discord_members import GuildMemberRoles
 from events.constants import SignupStatus
 from events.discord.handlers import (
@@ -25,13 +32,14 @@ from events.models import Event, EventSignup
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import staff_add_signup
 from events.tests.base import EventTestCase
-from org.models import OrgUser
+from org.models import OrgDiscordMembershipSync, OrgUser
 
 GUILD = "876543210987654321"
 ROLE = "111111111111111111"
 OTHER_ROLE = "222222222222222222"
 STRANGER = "300000000000000077"
 LOOKUP = "events.eligibility.membership.get_member_role_ids"
+STEAM_ENSURE = "events.eligibility.steam.ensure_steam_account_exists"
 FETCH = "discordbot.services.discord_members._fetch_member_roles"
 
 
@@ -178,6 +186,92 @@ class MembershipFactsTests(MembershipTestCase):
         assert facts is not None
         self.assertIsNone(facts.in_guild)
 
+    def test_departed_member_is_not_an_org_member(self) -> None:
+        event = self.members_only("org_member")
+        member = self.make_user()
+        OrgUser.objects.filter(user=member).update(is_active=False)
+        assert (facts := membership_facts(event, member)) is not None
+        self.assertFalse(facts.org_member)
+
+
+class SyncedMembershipFactsTests(MembershipTestCase):
+    """Server mode reads #1233's synced roster before asking Discord."""
+
+    def sync(self, *, healthy: bool = True) -> None:
+        now = timezone.now()
+        seen = now - (timedelta(minutes=1) if healthy else timedelta(hours=1))
+        OrgDiscordMembershipSync.objects.update_or_create(
+            organization=self.org,
+            defaults={
+                "enabled": True,
+                "guild_id": GUILD,
+                "state": "healthy",
+                "last_attempt_at": seen,
+                "last_success_at": seen,
+            },
+        )
+        DiscordMembershipSource.objects.create(
+            guild_id=GUILD,
+            epoch=uuid4(),
+            available=True,
+            available_until=now + timedelta(seconds=90),
+            owner_lease_expires_at=now + timedelta(seconds=90),
+        )
+
+    def synced_member(self, discord_id: str) -> CustomUser:
+        member = self.make_user()
+        member.discordId = discord_id
+        member.save()
+        return member
+
+    def test_healthy_sync_vouches_for_active_member_without_lookup(self) -> None:
+        self.sync()
+        event = self.members_only("discord_guild")
+        member = self.synced_member("300000000000000060")
+        for network in (True, False):
+            with self.subTest(network=network), patch(LOOKUP) as lookup:
+                facts = membership_facts(event, member, network=network)
+                lookup.assert_not_called()
+                self.assertEqual(facts, MembershipFacts(org_member=True, in_guild=True))
+
+    def test_absent_or_departed_member_still_looks_up(self) -> None:
+        self.sync()
+        event = self.members_only("discord_guild")
+        outsider = self.outsider("sync_outsider", "300000000000000061")
+        departed = self.synced_member("300000000000000062")
+        OrgUser.objects.filter(user=departed).update(is_active=False)
+        for user in (outsider, departed):
+            with (
+                self.subTest(user=user.username),
+                patch(
+                    LOOKUP, return_value=GuildMemberRoles(True, frozenset())
+                ) as lookup,
+            ):
+                facts = membership_facts(event, user)
+                lookup.assert_called_once_with(GUILD, user.discordId, network=True)
+                assert facts is not None
+                self.assertTrue(facts.in_guild)
+
+    def test_unhealthy_sync_falls_back_to_lookup(self) -> None:
+        self.sync(healthy=False)
+        event = self.members_only("discord_guild")
+        member = self.synced_member("300000000000000063")
+        with patch(LOOKUP, return_value=None) as lookup:
+            facts = membership_facts(event, member)
+        lookup.assert_called_once()
+        assert facts is not None
+        self.assertIsNone(facts.in_guild)
+
+    def test_role_mode_ignores_synced_roster(self) -> None:
+        self.sync()
+        event = self.members_only("discord_role")
+        member = self.synced_member("300000000000000064")
+        with patch(LOOKUP, return_value=GuildMemberRoles(True, frozenset())) as lookup:
+            facts = membership_facts(event, member)
+        lookup.assert_called_once()
+        assert facts is not None
+        self.assertEqual(facts.role_ids, frozenset())
+
 
 class WebMembershipTests(MembershipTestCase):
     def test_org_member_refuses_non_member_without_writes(self) -> None:
@@ -194,6 +288,24 @@ class WebMembershipTests(MembershipTestCase):
         fix = body["reasons"][0]["fixes"][0]
         self.assertEqual(fix["kind"], "join_org")
         self.assertTrue(fix["url"].endswith(f"/organizations/{self.org.pk}"))
+        self.assertEqual(self.counts(), before)
+
+    @override_settings(STEAM_ACCOUNT_LOOKUP_ENABLED=True)
+    def test_non_member_is_refused_before_any_steam_lookup(self) -> None:
+        event = self.members_only("org_member", require_steam_id=True)
+        user = self.outsider("web_outsider_friend_id")
+        user.steam_account_id = 123456789
+        user.save()
+        self.api.force_authenticate(user)
+        before = self.counts()
+
+        with patch(STEAM_ENSURE) as ensure:
+            resp = self.post(event)
+
+        ensure.assert_not_called()
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("not_a_member", _codes(resp.json()))
+        self.assertNotIn("steam_account_not_found", _codes(resp.json()))
         self.assertEqual(self.counts(), before)
 
     def test_org_member_refuses_tentative_too(self) -> None:

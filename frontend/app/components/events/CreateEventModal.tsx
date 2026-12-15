@@ -46,7 +46,6 @@ import {
   TimezoneField,
   type EventFormDialogHandle,
 } from './form';
-import { MembershipRequirementSection } from './MembershipRequirementSection';
 import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
@@ -55,6 +54,7 @@ import {
   currentDefaultSelection,
   presetDefaultFrom,
 } from './form/heroDraftPresetDefaults';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createEventInputSchema,

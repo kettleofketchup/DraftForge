@@ -32,11 +32,11 @@ import {
   SeriesScheduleFields,
   TimezoneField,
 } from './form';
-import { MembershipRequirementSection } from './MembershipRequirementSection';
 import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
 } from './form/applyServerFieldErrors';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
