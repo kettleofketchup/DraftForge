@@ -14,6 +14,7 @@ const body = {
   steam_account_verified: false,
   steam_account_verified_at: null,
   steam_account_exists_checked: false,
+  steam_account_not_found: false,
   admin_organization_ids: [],
 };
 
@@ -26,6 +27,7 @@ describe('updateProfileFriendId', () => {
       steam_account_verified: false,
       steam_account_verified_at: null,
       steam_account_exists_checked: false,
+      steam_account_not_found: false,
     });
     expect(post).toHaveBeenCalledWith('/profile_update', {
       steam_account_id: 4242,

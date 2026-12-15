@@ -15,6 +15,7 @@ function friendIdFields(data: ProfileUpdateResponse) {
     steam_account_verified: data.steam_account_verified,
     steam_account_verified_at: data.steam_account_verified_at,
     steam_account_exists_checked: data.steam_account_exists_checked,
+    steam_account_not_found: data.steam_account_not_found,
   };
 }
 

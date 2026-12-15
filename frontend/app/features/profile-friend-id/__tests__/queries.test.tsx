@@ -17,6 +17,7 @@ const updated = {
   steam_account_verified: false,
   steam_account_verified_at: null,
   steam_account_exists_checked: false,
+  steam_account_not_found: false,
 };
 
 describe('useUpdateProfileFriendId', () => {
@@ -28,6 +29,7 @@ describe('useUpdateProfileFriendId', () => {
         steam_account_id: 4242,
         steam_account_verified: true,
         steam_account_verified_at: '2026-11-22T10:00:00+00:00',
+        steam_account_not_found: true,
       } as UserType,
     });
   });
@@ -51,6 +53,7 @@ describe('useUpdateProfileFriendId', () => {
     const user = useUserStore.getState().currentUser;
     expect(user.steam_account_id).toBe(5555);
     expect(user.steam_account_verified).toBe(false);
+    expect(user.steam_account_not_found).toBe(false);
     expect(user.username).toBe('player');
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['userProfile', 7] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['user', 7] });

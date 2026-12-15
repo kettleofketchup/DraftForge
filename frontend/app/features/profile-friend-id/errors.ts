@@ -4,6 +4,7 @@ const FRIEND_ID_ERROR_CODES: ReadonlySet<string> = new Set([
   'steam_account_not_found',
   'invalid_friend_id',
   'steam_lookup_rate_limited',
+  'steam_unreachable_recheck',
   'steam_account_verified_elsewhere',
 ]);
 

@@ -77,6 +77,10 @@ class SurveyDMContext(_Context):
     purpose: MessagePurpose
 
 
+class FriendIdCheckContext(_Context):
+    result: Literal["not_found", "unconfirmed"]
+
+
 class EmptyContext(_Context):
     pass
 
@@ -95,6 +99,7 @@ CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
     DMKind.LEADERSHIP_REVIEW: LeadershipReviewContext,
     DMKind.TEST_NOTIFICATION: EmptyContext,
     DMKind.PROFILE_REMINDER: ProfileReminderContext,
+    DMKind.FRIEND_ID_CHECK: FriendIdCheckContext,
 }
 
 
