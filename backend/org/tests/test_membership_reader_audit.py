@@ -61,6 +61,8 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "org/models.py": "H",  # Unfiltered manager intentionally preserves FK history.
     "org/permissions.py": "A",
     "org/promotion/recipients.py": "A",
+    "org/restrictions/services.py": "H",  # Locks the given row by pk; history stays with it.
+    "org/restrictions/views.py": "H",  # Staff manage a departed member's history; it applies again on return.
     "org/serializers.py": "H",  # Serialize both current and historical OrgUser.
     "org/standing/api.py": "H",  # Viewer's own standing history.
     "org/standing/ledger.py": "I",
