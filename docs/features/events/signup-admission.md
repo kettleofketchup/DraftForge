@@ -139,19 +139,25 @@ membership.
     An organization membership comes from staff adding the person, or from any signup
     to one of the organization's open (`none`) events. With `org_member`, a member of
     an open event is a member for members-only ones too.
+    Memberships that [Discord membership sync](../discord-membership-sync.md) marked as
+    departed do not count.
 
 ### How membership is checked
 
 - **Discord:** buttons, the signup modal and ✅ reactions send the member's roles in
   that server. The backend trusts them only when they come from the organization's
   server.
+- **Server mode with membership sync:** while the organization's membership sync is
+  enabled for the same server and healthy, an active member is admitted without asking
+  Discord. Anyone the synced list lacks is still looked up, since they may have just
+  joined.
 - **Web, or a Discord step without roles:** one Discord lookup of that member, cached
   for 5 minutes (30 seconds when they are not in the server, so joining and retrying
   works), with a 1.5 second timeout. When it fails, the cached server member
   list is used; when that has no answer, the signup is refused as
   `membership_unverified`.
 - The event page's preview and every check inside a database transaction read only
-  cached answers, never Discord.
+  cached answers or the synced member list, never Discord.
 
 ## What members see
 
