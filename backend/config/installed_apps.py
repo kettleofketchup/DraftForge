@@ -31,4 +31,5 @@ MODEL_APPS: list[str] = [
     "lobby",
     "opsnotices",
     "notifications",
+    "surveys.apps.SurveysConfig",
 ]
