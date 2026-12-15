@@ -37,6 +37,7 @@ export const ACTIVITY_RESOURCE_MAPPINGS = [
   { prefix: '/external/steam', target: 'cdn.cloudflare.steamstatic.com' },
   { prefix: '/external/discord', target: 'cdn.discordapp.com' },
   { prefix: '/external/avatars', target: 'ui-avatars.com' },
+  { prefix: '/external/deadlock', target: 'assets-bucket.deadlock-api.com' },
 ];
 
 // Keep one SDK listener per iframe, including after a failed OAuth exchange.

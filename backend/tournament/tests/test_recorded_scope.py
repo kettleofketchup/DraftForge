@@ -1,12 +1,14 @@
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.models import Event
 from events.tournament_sync import create_tournament_for_event
 from league.models import League
-from org.models import Organization
+from org.models import Organization, OrgUser
 from tournament.models import Team, TeamState, Tournament
 from tournament.services.recorded_scope import (
     can_manage_recorded_scope,
@@ -138,6 +140,36 @@ class RecordedScopeTests(TestCase):
         tournament.league = self.league_a
         tournament.save(update_fields=["league"])
         self.assertFalse(can_read_recorded_scope(AnonymousUser(), scope))
+
+    def _depart(self, user: CustomUser, org: Organization) -> None:
+        OrgUser.objects.create(
+            organization=org,
+            user=user,
+            is_active=False,
+            deactivation_reason="discord_departure",
+        )
+
+    def test_departed_league_staff_lose_private_recorded_scope(self) -> None:
+        self.league_a.admins.add(self.a_league_staff)
+        self._move_tournament()
+        scope = self.state.scope
+        self._depart(self.a_league_staff, self.org_a)
+        self.assertFalse(can_read_recorded_scope(self.a_league_staff, scope))
+        self.assertFalse(can_manage_recorded_scope(self.a_league_staff, scope))
+        client = APIClient()
+        client.force_authenticate(self.a_league_staff)
+        url = reverse("team_state_detail", args=[self.state.pk])
+        self.assertEqual(client.get(url).status_code, 404)
+        OrgUser.objects.filter(user=self.a_league_staff).update(is_active=True)
+        self.assertEqual(client.get(url).status_code, 200)
+
+    def test_departed_org_admin_keeps_recorded_scope(self) -> None:
+        self.org_a.admins.add(self.a_league_staff)
+        self._move_tournament()
+        self._depart(self.a_league_staff, self.org_a)
+        scope = self.state.scope
+        self.assertTrue(can_manage_recorded_scope(self.a_league_staff, scope))
+        self.assertTrue(can_read_recorded_scope(self.a_league_staff, scope))
 
 
 @override_settings(CACHEOPS_ENABLED=False)

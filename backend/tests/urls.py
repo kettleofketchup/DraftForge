@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from .herodraft_configuration_scenarios import configuration_scenario
+from .steam_lookup_stub import reset_steam_friend_id_check_user, steam_lookup_stub
 from .test_auth import (
     bulk_rsvp_for_event,
     create_claim_request,
@@ -78,7 +79,13 @@ from .test_org_api_connections import (
     reset_org_api_connections,
     seed_org_api_promotion_backlog,
 )
-from .test_org_features import login_org_features, org_features_data, reset_org_features
+from .test_org_features import (
+    login_org_features,
+    observe_discord_membership,
+    org_features_data,
+    repair_discord_membership,
+    reset_org_features,
+)
 from .test_org_navigation import org_navigation_data, reset_org_navigation
 from .test_org_promotion_credit import (
     age_org_promotion_credit,
@@ -87,6 +94,7 @@ from .test_org_promotion_credit import (
     state_org_promotion_credit,
 )
 from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
+from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
 from .test_signup_records import reset_signup_records, signup_records_data
 from .test_signup_records_export import (
@@ -99,10 +107,26 @@ from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("steam-lookup-stub/", steam_lookup_stub, name="test-steam-lookup-stub"),
+    path(
+        "steam-friend-id-check/reset/",
+        reset_steam_friend_id_check_user,
+        name="test-steam-friend-id-check-reset",
+    ),
     path("discord-server-management/", include("tests.test_discord_server_management")),
     path("org-navigation/data/", org_navigation_data, name="test-org-navigation-data"),
     path(
         "org-navigation/reset/", reset_org_navigation, name="test-org-navigation-reset"
+    ),
+    path(
+        "discord-membership-sync/repair/",
+        repair_discord_membership,
+        name="test-discord-membership-repair",
+    ),
+    path(
+        "discord-membership-sync/observe/",
+        observe_discord_membership,
+        name="test-discord-membership-observe",
     ),
     path(
         "herodraft-configuration/scenario/",
@@ -326,6 +350,11 @@ urlpatterns = [
         name="test-seed-discord-members",
     ),
     path("events/data/", events_data, name="test-events-data"),
+    path(
+        "events/signup-friend-id/setup/",
+        signup_friend_id_setup,
+        name="test-signup-friend-id-setup",
+    ),
     # Discord Activity launch staged against the TEST-stack Discord fake
     path(
         "discord-activity/setup/",

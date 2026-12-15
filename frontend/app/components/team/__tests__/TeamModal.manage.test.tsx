@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ManagedTeam } from '~/components/api/teamManagementAPI';
@@ -226,6 +227,20 @@ describe('TeamModal manage entry point', () => {
       organizationPk: 7,
       leaguePk: 3,
     });
+  });
+
+  it('opens with focus on the dialog, not the position-coverage hover trigger', async () => {
+    serve({ ...managedTeam, can_manage_team: false });
+    renderModal();
+    const modal = await screen.findByTestId('team-modal');
+    await waitFor(() => expect(teamGets()).toHaveLength(1));
+    expect(document.activeElement).toBe(modal);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(document.querySelector('[data-slot=hover-card-content]')).toBeNull();
+    await userEvent.tab();
+    expect(document.activeElement?.getAttribute('data-slot')).toBe(
+      'hover-card-trigger',
+    );
   });
 
   it('passes no org or league when the payload has none', async () => {

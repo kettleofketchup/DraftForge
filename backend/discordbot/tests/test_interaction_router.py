@@ -15,7 +15,13 @@ from discordbot import interaction_router
 from discordbot.custom_ids import LeadershipScoreId, PosSelectId
 
 MOD = "discordbot.interaction_router"
-BUTTONS = ("SignupButton", "TentativeButton", "DeclineButton", "NotifyButton")
+BUTTONS = (
+    "SignupButton",
+    "TentativeButton",
+    "DeclineButton",
+    "NotifyButton",
+    "FriendIdReentryButton",
+)
 STALE_MSG = "❌ This menu is out of date."
 
 MALFORMED: list[tuple[str, str]] = [
@@ -23,6 +29,7 @@ MALFORMED: list[tuple[str, str]] = [
     ("event_tentative:abc", "TentativeId"),
     ("event_decline:abc", "DeclineId"),
     ("event_notify:abc", "NotifyId"),
+    ("signup_friend_id_retry:abc", "SignupFriendIdRetryId"),
     ("pos_select_x:5", "PosSelectId"),
     ("pos_select_1", "PosSelectId"),
 ]
@@ -100,6 +107,24 @@ class RouteComponentInteractionTests(IsolatedAsyncioTestCase):
             signup.assert_called_once_with(3)
             signup.return_value.callback.assert_awaited_once_with(h.interaction)
             h.interaction.response.send_message.assert_not_awaited()
+
+    async def test_friend_id_retry_reopens_the_signup_modal(self) -> None:
+        with ExitStack() as stack:
+            h = _Harness(stack)
+            await interaction_router.route_component_interaction(
+                h.interaction, "signup_friend_id_retry:9"
+            )
+            reentry = h.buttons["FriendIdReentryButton"]
+            reentry.assert_called_once_with(9)
+            reentry.return_value.press.assert_awaited_once_with(h.interaction)
+            for name in BUTTONS[:4]:
+                h.buttons[name].assert_not_called()
+
+    def test_friend_id_retry_button_leaves_dispatch_to_the_router(self) -> None:
+        self.assertIs(
+            interaction_router.FriendIdReentryButton.callback,
+            discord.ui.Button.callback,
+        )
 
     async def test_lr_routes_to_leadership_handler(self) -> None:
         with ExitStack() as stack:

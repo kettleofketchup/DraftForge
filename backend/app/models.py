@@ -83,12 +83,16 @@ class CustomUser(TeamStateDeletionModel, AbstractUser):
         related_name="+",
     )
     steam_account_exists_checked_at = models.DateTimeField(null=True, blank=True)
+    steam_account_not_found_at = models.DateTimeField(null=True, blank=True)
+    steam_account_lookup_failed_at = models.DateTimeField(null=True, blank=True)
 
     STEAM_VERIFICATION_FIELDS: ClassVar[tuple[str, ...]] = (
         "steam_account_verified_at",
         "steam_account_verified_by",
         "steam_account_verified_org",
         "steam_account_exists_checked_at",
+        "steam_account_not_found_at",
+        "steam_account_lookup_failed_at",
     )
     _STEAM_SNAPSHOT_ATTNAMES: ClassVar[tuple[str, ...]] = (
         "steam_account_id",
@@ -97,6 +101,8 @@ class CustomUser(TeamStateDeletionModel, AbstractUser):
         "steam_account_verified_by_id",
         "steam_account_verified_org_id",
         "steam_account_exists_checked_at",
+        "steam_account_not_found_at",
+        "steam_account_lookup_failed_at",
     )
 
     _steam_snapshot: dict[str, Any]
@@ -109,6 +115,28 @@ class CustomUser(TeamStateDeletionModel, AbstractUser):
     @property
     def steam_account_exists_checked(self) -> bool:
         return self.steam_account_exists_checked_at is not None
+
+    @property
+    def steam_account_confirmed(self) -> bool:
+        return (
+            self.steam_account_exists_checked_at is not None
+            or self.steam_account_verified_at is not None
+        )
+
+    @property
+    def steam_account_not_found(self) -> bool:
+        return (
+            self.steam_account_not_found_at is not None
+            and self.steam_account_verified_at is None
+        )
+
+    @property
+    def steam_account_unconfirmed(self) -> bool:
+        return (
+            self.steam_account_lookup_failed_at is not None
+            and not self.steam_account_confirmed
+            and self.steam_account_not_found_at is None
+        )
 
     @property
     def steam_account_verified_org_name(self) -> str | None:
@@ -205,6 +233,12 @@ class CustomUser(TeamStateDeletionModel, AbstractUser):
             final_changed and not touched["steam_account_exists_checked_at"]
         ):
             self.steam_account_exists_checked_at = None
+        for outcome in (
+            "steam_account_not_found_at",
+            "steam_account_lookup_failed_at",
+        ):
+            if cleared or (final_changed and not touched[outcome]):
+                setattr(self, outcome, None)
 
         if self._state.adding or self.pk is None or kwargs.get("force_insert"):
             return

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from events.eligibility import event_requires_friend_id
 from events.models import Event
 from events.schemas import SignupModalConfig
 
@@ -47,7 +48,7 @@ class DefaultHandler:
         return {}
 
     def modal_config(self, event: Event) -> SignupModalConfig:
-        return SignupModalConfig(require_steam_id=event.require_steam_id)
+        return SignupModalConfig(require_steam_id=event_requires_friend_id(event))
 
     def apply_modal_submit(
         self, event: Event, org_user: OrgUser, user: CustomUser, values: dict

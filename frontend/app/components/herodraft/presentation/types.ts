@@ -1,8 +1,8 @@
 export interface DraftHero {
   readonly id: number;
   readonly name: string;
-  readonly iconUrl: string;
-  readonly portraitUrl: string;
+  readonly iconUrl: string | null;
+  readonly portraitUrl: string | null;
   readonly groupId: string;
 }
 
@@ -34,4 +34,5 @@ export interface HeroDraftPresentation {
     readonly dire: DraftSidePresentation;
   };
   readonly rosterDisplayLimit: number;
+  readonly gameType: number;
 }
