@@ -209,16 +209,21 @@ def _check_r7(path: str, tree: ast.Module) -> list[Violation]:
             found.append(
                 Violation(path, node.lineno, "R7", f"member kind DMKind.{kind}")
             )
-        if (
-            isinstance(node, ast.Call)
-            and _name_of(node.func) in R7_SEND_CALLS
-            and path != GATEWAY_DM_MODULE
-        ):
-            for kw in node.keywords:
-                if kw.arg == "kind" and _literal_kind(kw.value) is None:
-                    found.append(
-                        Violation(path, node.lineno, "R7", "DM kind is not a literal")
-                    )
+        if not (isinstance(node, ast.Call) and _name_of(node.func) in R7_SEND_CALLS):
+            continue
+        kinds = [kw.value for kw in node.keywords if kw.arg == "kind"]
+        if _name_of(node.func) == "DMRequest" and node.args:
+            kinds.append(node.args[0])
+        for kind_node in kinds:
+            literal = _literal_kind(kind_node)
+            if literal in R7_MEMBER_KINDS:
+                found.append(
+                    Violation(path, node.lineno, "R7", f"sends DMKind.{literal}")
+                )
+            elif literal is None and path != GATEWAY_DM_MODULE:
+                found.append(
+                    Violation(path, node.lineno, "R7", "DM kind is not a literal")
+                )
     return found
 
 
@@ -549,9 +554,14 @@ class RuleSelfTests(SimpleTestCase):
             "def f(k):\n    return DMRequest(kind=k, idempotency_key='k', discord_user_id='1')\n",
             "async def f(k, r):\n    await send_interaction_dm(r, kind=k)\n",
             "async def f(r):\n    await send_user_dm(r, kind=DMKind.PROFILE_REMINDER)\n",
+            "def f(k):\n    return DMRequest(k, 'k', '1')\n",
         ):
             with self.subTest(source=source):
                 self.assertIn("R7", _flags(source, "events/tasks/__init__.py"))
+        sends_member = "def f():\n    return DMRequest(DMKind.LOBBY_INFO, 'k', '1')\n"
+        for path in ("discordbot/live_messages.py", GATEWAY_DM_MODULE):
+            with self.subTest(path=path):
+                self.assertIn("R7", _flags(sends_member, path))
         member = "req = DMRequest(kind=DMKind.LOBBY_INFO, idempotency_key='k', discord_user_id='1')\n"
         for path in ("notifications/dispatch.py", "notifications/interaction.py"):
             with self.subTest(path=path):

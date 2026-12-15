@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 from discordbot.dm import DMOutcome, DMRequest
 from discordbot.models import DMKind, DMStatus
 from notifications import dispatch
-from notifications.dispatch import MemberDM, Recipient, send_member_message
+from notifications.dispatch import MemberDM, Recipient, Target, send_member_message
 from notifications.schemas import (
     PlanItem,
     PlanResponse,
@@ -30,7 +30,7 @@ def _outcome(status: Any, ledger_id: int | None = 50, **kwargs: Any) -> DMOutcom
     )
 
 
-def _render(recipient: Recipient, discord_id: str) -> MemberDM:
+def _render(recipient: Recipient, target: Target) -> MemberDM:
     return MemberDM(idempotency_key=f"k:{recipient.user_id}", content="hi")
 
 
@@ -277,10 +277,12 @@ class DispatchTests(SimpleTestCase):
             )
 
         self.plan.side_effect = planner
+        render = mock.Mock(side_effect=_render)
         send_member_message(
-            KEY, [Recipient(discord_id="555")], organization_id=None, render=_render
+            KEY, [Recipient(discord_id="555")], organization_id=None, render=render
         )
         self.assertEqual(self.send.call_args.args[0].recipient_user_id, 4)
+        self.assertEqual(render.call_args.args[1], Target(4, "555"))
 
     def test_chunks_of_100(self) -> None:
         summary = self._run(list(range(1, 251)))
@@ -322,7 +324,7 @@ class DispatchTests(SimpleTestCase):
         hook = mock.Mock()
         seen: list[tuple[int, str]] = []
 
-        def render(recipient: Recipient, discord_id: str) -> MemberDM:
+        def render(recipient: Recipient, target: Target) -> MemberDM:
             return MemberDM(idempotency_key="k", content="x", on_claimed=hook)
 
         self._run(

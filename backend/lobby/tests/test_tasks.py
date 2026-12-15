@@ -676,7 +676,7 @@ class LobbyInfoTests(TaskTestBase):
         self.assertNotIn("pw-from-lobby", str(logs))
 
     @override_settings(TEST=False)
-    def test_lobby_info_deliveries_recorded_without_password(self):
+    def test_lobby_info_deliveries_recorded_without_password(self) -> None:
         self._discord()
         self.run_task(tasks.send_lobby_info, self.row.pk)
         rows = list(MessageDelivery.objects.values())

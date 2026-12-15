@@ -35,7 +35,7 @@ from events.discord.tournament_embeds import build_lobby_info_embed
 from lobby import internal_api
 from lobby.client import DotaLobbyClient, DotaLobbyError
 from lobby.schemas import LobbyView
-from notifications.dispatch import MemberDM, Recipient, send_member_message
+from notifications.dispatch import MemberDM, Recipient, Target, send_member_message
 from notifications.registry import MessageKey
 from telemetry.logging import get_logger
 
@@ -548,8 +548,8 @@ def send_lobby_info(self: Task, game_lobby_id: int) -> str:
     task_id = task_run_id(self)
     people = {person["user_pk"]: person for person in recipients}
 
-    def render(recipient: Recipient, discord_id: str) -> MemberDM:
-        person = people[recipient.user_id]
+    def render(recipient: Recipient, target: Target) -> MemberDM:
+        person = people[target.user_id]
         # The password is only in the embed; the ledger keeps the side alone.
         embed = build_lobby_info_embed(
             info.get("tournament_name") or "",
@@ -562,7 +562,9 @@ def send_lobby_info(self: Task, game_lobby_id: int) -> str:
         )
         return MemberDM(
             idempotency_key=lobby_info_key(
-                game_lobby_id=game_lobby_id, task_id=task_id, discord_id=discord_id
+                game_lobby_id=game_lobby_id,
+                task_id=task_id,
+                discord_id=target.discord_user_id,
             ),
             subject=(DMSubject.GAME_LOBBY, game_lobby_id),
             tournament_log_id=tournament_log_id,

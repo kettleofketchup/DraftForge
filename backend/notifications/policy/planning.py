@@ -284,6 +284,7 @@ _DELIVERED: frozenset[str] = frozenset(
 )
 _RESULT_FIELDS = [
     "status",
+    "dedupe_key",
     "error_code",
     "http_status",
     "dm",
@@ -349,8 +350,13 @@ def record_results(results: Iterable[DeliveryResult]) -> RecordSummary:
                 )
                 continue
             row.status = status
-            row.error_code = result.error_code
-            row.http_status = result.http_status
+            if status in _PLAN_SKIPS:
+                # Like a planned skip: free the key so a later plan can send,
+                # and keep any error an earlier attempt stored.
+                row.dedupe_key = None
+            else:
+                row.error_code = result.error_code
+                row.http_status = result.http_status
             dm = ledger.get(result.dm_id) if result.dm_id is not None else None
             if dm is not None and dm.owner in (None, row.pk):
                 row.dm_id = result.dm_id

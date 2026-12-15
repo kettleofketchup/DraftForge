@@ -86,7 +86,13 @@ from events.signup_post_lock import (
 from events.signup_post_send import run_signup_post
 from events.start_mention import build_start_mention_messages, start_mention_payload
 from events.utils import starts_in_future
-from notifications.dispatch import MemberDM, Recipient, Render, send_member_message
+from notifications.dispatch import (
+    MemberDM,
+    Recipient,
+    Render,
+    Target,
+    send_member_message,
+)
 from notifications.registry import MessageKey
 from telemetry.logging import get_logger
 
@@ -689,12 +695,12 @@ def send_profile_reminder_dms(
 
     gaps_by_user = {signup.user: gaps for signup, gaps in targets}
 
-    def render(recipient: Recipient, discord_id: str) -> MemberDM:
-        gaps = gaps_by_user[recipient.user_id]
+    def render(recipient: Recipient, target: Target) -> MemberDM:
+        gaps = gaps_by_user[target.user_id]
         payload = build_profile_reminder_dm(event, gaps)
         return MemberDM(
             idempotency_key=profile_reminder_key(
-                event_id=event.pk, user_pk=recipient.user_id
+                event_id=event.pk, user_pk=target.user_id
             ),
             subject=(DMSubject.EVENT, event.pk),
             context={"gaps": [str(code) for code in gaps]},
@@ -1561,9 +1567,8 @@ def _subscriber_reminder_render(
     digest: str,
     event_dms: dict[int, int],
 ) -> Render:
-    def render(recipient: Recipient, discord_id: str) -> MemberDM:
-        assert recipient.user_id is not None
-        user_pk = recipient.user_id
+    def render(recipient: Recipient, target: Target) -> MemberDM:
+        user_pk = target.user_id
 
         def on_claimed(ledger_id: int, _status: DMStatus) -> None:
             org_user_pk = org_users.get(user_pk)

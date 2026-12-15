@@ -76,7 +76,15 @@ class MemberDM:
     on_claimed: OnClaimed | None = None
 
 
-Render = Callable[[Recipient, str], MemberDM]
+@dataclass(frozen=True, slots=True)
+class Target:
+    """The planned recipient of a send: always a known user."""
+
+    user_id: int
+    discord_user_id: str
+
+
+Render = Callable[[Recipient, Target], MemberDM]
 OnOutcome = Callable[[Recipient, DMOutcome], None]
 
 
@@ -221,7 +229,7 @@ def send_member_message(
 ) -> DispatchSummary:
     """Plan ``key`` for each recipient, DM the ones policy allows, record the outcomes.
 
-    ``render(recipient, discord_user_id)`` runs only for recipients that are
+    ``render(recipient, target)`` runs only for recipients that are
     sent. A rejected bot token stops the batch (``summary.auth_rejected``);
     rows not attempted stay pending.
     """
@@ -247,8 +255,11 @@ def send_member_message(
         try:
             for recipient, item in zip(chunk, plan.items, strict=True):
                 skip = _resend_skip(item)
-                if skip is not None and item.existing_status in _RESEND_STATUSES:
-                    assert item.delivery_id is not None
+                if (
+                    skip is not None
+                    and item.existing_status in _RESEND_STATUSES
+                    and item.delivery_id is not None
+                ):
                     records.append(
                         ResultBody(delivery_id=item.delivery_id, status=skip)
                     )
@@ -256,12 +267,12 @@ def send_member_message(
                         RecipientResult(recipient, skip, item.delivery_id)
                     )
                     continue
-                if not _should_send(item):
+                if not _should_send(item) or item.user_id is None:
                     summary.results.append(
                         RecipientResult(recipient, item.outcome, item.delivery_id)
                     )
                     continue
-                message = render(recipient, item.discord_user_id)
+                message = render(recipient, Target(item.user_id, item.discord_user_id))
                 outcome = send_dm(
                     _request(key, recipient, item, message, organization_id),
                     on_claimed=message.on_claimed,

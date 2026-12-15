@@ -536,11 +536,25 @@ class RecordResultsTests(NotificationTestCase):
             with self.subTest(prior=prior):
                 pk = self._pending()
                 if prior:
-                    record_results([DeliveryResult(pk, prior)])
+                    record_results([DeliveryResult(pk, prior, error_code=50007)])
                 summary = record_results(
                     [DeliveryResult(pk, DeliveryStatus.SUPPRESSED_OPT_OUT)]
                 )
                 self.assertEqual(summary.updated, 1)
+                row = MessageDelivery.objects.get(pk=pk)
+                self.assertEqual(row.error_code, 50007 if prior else None)
+
+    def test_skip_after_unconfirmed_send_frees_the_dedupe_key(self) -> None:
+        [first] = plan_deliveries(
+            SERIES, [self.user.pk], organization_id=self.org.pk, dedupe_scope="s:9"
+        ).items
+        assert first.delivery_id is not None
+        record_results([DeliveryResult(first.delivery_id, "suppressed_opt_out")])
+        self.assertIsNone(MessageDelivery.objects.get(pk=first.delivery_id).dedupe_key)
+        [again] = plan_deliveries(
+            SERIES, [self.user.pk], organization_id=self.org.pk, dedupe_scope="s:9"
+        ).items
+        self.assertEqual(again.outcome, PlanOutcome.SEND)
 
     def test_same_dm_twice_in_one_batch_links_once(self) -> None:
         first, second = self._pending(), self._pending()

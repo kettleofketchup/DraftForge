@@ -21,7 +21,7 @@ from events.discord.tournament_embeds import (
     build_herodraft_link_components,
     build_herodraft_link_embed,
 )
-from notifications.dispatch import MemberDM, Recipient, send_member_message
+from notifications.dispatch import MemberDM, Recipient, Target, send_member_message
 from notifications.registry import MessageKey
 from telemetry.logging import get_logger
 from tournament.internal_client import (
@@ -96,10 +96,10 @@ def send_tournament_draft_links(
 
     task_id = task_run_id(self)
 
-    def render(recipient: Recipient, discord_id: str) -> MemberDM:
+    def render(recipient: Recipient, target: Target) -> MemberDM:
         return MemberDM(
             idempotency_key=tournament_draft_link_key(
-                task_id=task_id, discord_id=discord_id
+                task_id=task_id, discord_id=target.discord_user_id
             ),
             subject=(DMSubject.TOURNAMENT, tournament_id),
             tournament_log_id=tournament_log_id,
@@ -192,10 +192,10 @@ def send_tournament_herodraft_links(
 
     task_id = task_run_id(self)
 
-    def render(recipient: Recipient, discord_id: str) -> MemberDM:
+    def render(recipient: Recipient, target: Target) -> MemberDM:
         return MemberDM(
             idempotency_key=tournament_herodraft_link_key(
-                task_id=task_id, discord_id=discord_id
+                task_id=task_id, discord_id=target.discord_user_id
             ),
             subject=(DMSubject.TOURNAMENT, tournament_id),
             tournament_log_id=tournament_log_id,
