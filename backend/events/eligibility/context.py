@@ -43,7 +43,7 @@ class EvalContext:
         return cls(
             event=event,
             user=user,
-            org_user=_load_org_user(event, user),
+            org_user=load_org_user(event, user),
             intent=intent,
             now=now,
             actor=actor,
@@ -61,7 +61,7 @@ class EvalContext:
         return getattr(self.org_user, "deadlock_profile", None)
 
 
-def _load_org_user(event: Event, user: CustomUser) -> OrgUser | None:
+def load_org_user(event: Event, user: CustomUser) -> OrgUser | None:
     if event.organization_id is None or user.pk is None:
         return None
     return (

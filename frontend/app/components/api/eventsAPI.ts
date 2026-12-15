@@ -10,6 +10,7 @@ import type {
   EventSignupType,
   EventType,
   RollCallMode,
+  SignupCloseMode,
   SignupOpenMode,
   SignupRefusal,
   StaffReasonPolicy,
@@ -18,6 +19,7 @@ import type {
 import {
   discordEventStateSchema,
   eligibilityReasonSchema,
+  eventEligibilitySchema,
   eventListItemSchema,
   eventResponseSchema,
   eventSignupSchema,
@@ -201,6 +203,16 @@ function parseContract<T>(
 /** GET /events/<id>/eligibility/?intent=… */
 export type EligibilityIntent = 'main' | 'maybe';
 export type EventEligibilityResponse = EventEligibility;
+
+export async function getEventEligibility(
+  eventId: number,
+  intent: EligibilityIntent = 'main',
+): Promise<EventEligibilityResponse> {
+  const { data } = await axios.get(`/events/${eventId}/eligibility/`, {
+    params: { intent },
+  });
+  return parseContract(eventEligibilitySchema, data, 'eligibility');
+}
 
 export async function signupForEvent(
   eventId: number,
@@ -499,6 +511,10 @@ export interface OrgEventDefaultsType extends ReadyCheckSettings {
   roll_call_mode: RollCallMode;
   signup_open_mode: SignupOpenMode;
   signups_open_hours_before: number;
+  staff_signup_lead_minutes: number | null;
+  contributor_signup_lead_minutes: number | null;
+  contributor_min_points: number;
+  signup_close_mode: SignupCloseMode;
   allow_active_mmr: boolean;
   allow_previous_rank: boolean;
   allow_battlecup_rating: boolean;

@@ -15,6 +15,7 @@ from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntry
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
 from events.schemas import SignupSnapshot
+from events.signup_windows import LATE_STATES
 from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
 from events.signups.ledger import SignupActor, latest_restorable_withdrawal
@@ -33,6 +34,8 @@ from events.signups.void import (
     void_withdrawal,
 )
 from events.signups.waitlist import _next_waitlist_position, _promote_from_waitlist
+
+LATE_REINSTATE_MESSAGE = "Sign up again to join the waitlist."
 
 
 @transaction.atomic
@@ -69,6 +72,8 @@ def reinstate_signup(
         event = lock_event(event)
         fresh_user = CustomUser.objects.nocache().get(pk=signup.user_id)
         member_result = ensure_self_serve(event, fresh_user, actor=actor)
+        if event.state in LATE_STATES:
+            raise ValueError(LATE_REINSTATE_MESSAGE)
     if event.state == "roll_call":
         if signup.status not in (
             SignupStatus.CANCELLED,

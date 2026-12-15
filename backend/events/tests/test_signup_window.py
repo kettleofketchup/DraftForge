@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import CustomUser
-from events.constants import EventState
+from events.constants import EventState, SignupCloseMode
 from events.models import Event
 from events.signups.lifecycle import process_rsvp
 from events.signups.window import user_signups_open_tournament_ids
@@ -76,15 +76,36 @@ class UserSignupsOpenTournamentIdsTests(TestCase):
                 listed = tournament.pk in user_signups_open_tournament_ids()
                 self.assertEqual(listed, self._rsvp_accepted(event))
 
-    def test_signups_open_regardless_of_schedule_fields(self) -> None:
+    def test_open_time_without_rank_windows_does_not_close_signups(self) -> None:
+        _, tournament = self._event(signups_open_at=timezone.now() + timedelta(days=1))
+        self.assertIn(tournament.pk, user_signups_open_tournament_ids())
+
+    def test_deadline_and_normal_window_hide_the_tournament(self) -> None:
         now = timezone.now()
         for overrides in (
-            {"signups_open_at": now + timedelta(days=1)},
             {"scheduled_at": now + timedelta(minutes=30), "signup_deadline_hours": 1},
+            {
+                "signups_open_at": now + timedelta(hours=1),
+                "staff_signup_lead_minutes": 120,
+            },
         ):
             with self.subTest(**{k: str(v) for k, v in overrides.items()}):
                 _, tournament = self._event(**overrides)
-                self.assertIn(tournament.pk, user_signups_open_tournament_ids())
+                self.assertNotIn(tournament.pk, user_signups_open_tournament_ids())
+
+    def test_close_mode_keeps_late_states_listed(self) -> None:
+        cases = [
+            (EventState.ROLL_CALL, SignupCloseMode.ROLL_CALL, False),
+            (EventState.ROLL_CALL, SignupCloseMode.START, True),
+            (EventState.IN_PROGRESS, SignupCloseMode.START, False),
+            (EventState.IN_PROGRESS, SignupCloseMode.END, True),
+        ]
+        for state, mode, listed in cases:
+            with self.subTest(state=state, mode=mode):
+                _, tournament = self._event(state=state, signup_close_mode=mode)
+                self.assertEqual(
+                    tournament.pk in user_signups_open_tournament_ids(), listed
+                )
 
     def test_event_without_tournament_is_ignored(self) -> None:
         Event.objects.create(

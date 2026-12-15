@@ -47,7 +47,9 @@ function FixAction({ code, fix }: { code: string; fix: FixAction }) {
     const when = new Date(fix.available_at).toLocaleString();
     return (
       <p data-testid={testId} className="text-sm text-muted-foreground">
-        Signups open {when}.
+        {code === 'signup_window_not_open'
+          ? `Sign-ups open for you ${when}.`
+          : `Signups open ${when}.`}
       </p>
     );
   }

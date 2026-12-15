@@ -48,8 +48,11 @@ import {
   READY_CHECK_CONFIG_DEFAULTS,
   readyCheckConfigSchema,
   refineReadyCheck,
+  refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   signupOpenSchema,
+  signupWindowSchema,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
 import { signupLineFrom } from './signupLine';
@@ -62,6 +65,8 @@ import {
 } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const editRepeaterSchema = eventIdentitySchema
   .merge(eventTemplateSchema)
@@ -78,7 +83,11 @@ const editRepeaterSchema = eventIdentitySchema
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
-  .superRefine(refineLobbyPassword);
+  .merge(signupWindowSchema)
+  .superRefine((values, ctx) => {
+    refineLobbyPassword(values, ctx);
+    refineSignupWindow(values, ctx);
+  });
 
 const ids = eventFieldTestIds('edit-series');
 
@@ -132,6 +141,7 @@ export function EditRepeaterModal({
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...draftSettingsToFormInput(null),
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
     },
   });
 
@@ -162,6 +172,7 @@ export function EditRepeaterModal({
         ...signupRulesFrom(repeater),
         ...signupLineFrom(repeater),
         ...signupOpenFrom(repeater),
+        ...signupWindowFrom(repeater),
         ...dotaLobbyResetValues(repeater, { savedFromMode: true }),
         ...readyCheckResetValues(repeater),
       });
@@ -274,6 +285,7 @@ export function EditRepeaterModal({
                 control={form.control}
                 helpText={`${SERIES_POLICY_CHANGE_HELP} ${SERIES_IMMEDIATE_HELP}`}
               />
+              <SignupWindowSection control={form.control} preview="series" />
               <SignupRulesSection control={form.control} />
               <SignupLineConfigSection control={form.control} />
             </>

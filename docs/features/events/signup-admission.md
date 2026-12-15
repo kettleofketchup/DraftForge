@@ -10,6 +10,9 @@ Admission locks the event, re-reads it and the member, and collects reasons:
 
 - **Event gates:** the event is not accepting signups (`event_not_accepting_signups`)
   or self-serve signups are off (`user_signups_disabled`).
+- **Sign-up windows:** the member's own window has not opened
+  (`signup_window_not_open`) or sign-ups have closed (`signup_window_closed`). See
+  [Sign-up Windows](signup-windows.md).
 - **Existing signup:** the member already holds this kind of signup
   (`already_signed_up`), or staff dropped them (`signup_dropped`).
 - **Eligibility rules:** the event's requirements (MMR, verified MMR, Steam ID,
@@ -53,6 +56,7 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
 | `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |
+| `signup_window_not_open` | `wait_until`: when the member's own window opens |
 
 After that come the event's contact options:
 

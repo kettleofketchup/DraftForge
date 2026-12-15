@@ -18,6 +18,8 @@ class ReasonCode(models.TextChoices):
         "Event not accepting signups",
     )
     USER_SIGNUPS_DISABLED = "user_signups_disabled", "Self-service signups disabled"
+    SIGNUP_WINDOW_NOT_OPEN = "signup_window_not_open", "Sign-ups not open for you yet"
+    SIGNUP_WINDOW_CLOSED = "signup_window_closed", "Sign-ups closed"
     ALREADY_SIGNED_UP = "already_signed_up", "Already signed up"
     SIGNUP_DROPPED = "signup_dropped", "Signup dropped by staff"
     STEAM_ID_MISSING = "steam_id_missing", "Steam friend ID missing"
@@ -66,6 +68,10 @@ class Rule:
     DOTA_MIN_MMR: Final = "dota-min-mmr"
     CONDUCT_REQUIRE_APPROVAL: Final = "conduct-require-approval"
     CONDUCT_BLOCK: Final = "conduct-block"
+    NORMAL_WINDOW: Final = "normal-window"
+    CONTRIBUTOR_WINDOW: Final = "contributor-window"
+    STAFF_WINDOW: Final = "staff-window"
+    SIGNUP_CLOSES: Final = "signup-closes"
 
 
 @dataclass(frozen=True, slots=True)

@@ -314,7 +314,7 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
             "league", "league__organization"
         ).annotate(user_count=Count("users", distinct=True))
 
-        open_ids = user_signups_open_tournament_ids()
+        open_ids = user_signups_open_tournament_ids(self._now)
         qs = qs.annotate(
             signups_open=Case(
                 When(pk__in=open_ids, then=Value(True)),

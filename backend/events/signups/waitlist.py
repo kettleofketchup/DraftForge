@@ -10,6 +10,7 @@ from events.models import Event, EventSignup, SignupLedgerEntry
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.ready_check_core import enrol_signup_if_live, ready_check_promotion_status
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.signup_windows import LATE_STATES
 from events.signups.capacity import has_free_seat, lock_event
 from events.signups.ledger import SignupActor, record_signup_change, snapshot
 from events.signups.line import restamp_to_back
@@ -61,12 +62,12 @@ def _promote_from_waitlist(
     locked = lock_event(event)
     promoted: list[EventSignup] = []
     if has_free_seat(locked):
-        candidates = list(
-            EventSignup.objects.nocache()
-            .filter(event=locked, status=SignupStatus.WAITLISTED)
-            .select_related("user__base_profile")
-            .in_line_order()
+        waiting = EventSignup.objects.nocache().filter(
+            event=locked, status=SignupStatus.WAITLISTED
         )
+        if locked.state in LATE_STATES:
+            waiting = waiting.exclude(joined_late=True)
+        candidates = list(waiting.select_related("user__base_profile").in_line_order())
         cache = StandingCache()
         correlation_id = cause.correlation_id if cause is not None else ""
         promoter = actor or SignupActor.system(correlation_id=correlation_id)

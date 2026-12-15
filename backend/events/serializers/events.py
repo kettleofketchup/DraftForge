@@ -17,7 +17,7 @@ from draft.services.configuration.resolution import (
     owner_configuration_values,
     validate_owner_configuration,
 )
-from events.constants import EventState
+from events.constants import MAX_SIGNUP_LEAD_MINUTES, EventState
 from events.models import (
     Event,
     EventRepeater,
@@ -89,6 +89,15 @@ TIMER_FIELD_KWARGS = {
     "hero_reserve_time_ms": RESERVE_TIME_MS_KWARGS,
 }
 SIGNUPS_OPEN_HOURS_KWARGS = {"max_value": MAX_SIGNUPS_OPEN_HOURS_BEFORE}
+SIGNUP_WINDOW_FIELD_KWARGS: dict[str, dict[str, Any]] = {
+    "staff_signup_lead_minutes": {"max_value": MAX_SIGNUP_LEAD_MINUTES},
+    "contributor_signup_lead_minutes": {"max_value": MAX_SIGNUP_LEAD_MINUTES},
+    "contributor_min_points": {"min_value": 1},
+    "signup_deadline_hours": {
+        "min_value": 0,
+        "max_value": MAX_SIGNUPS_OPEN_HOURS_BEFORE,
+    },
+}
 
 
 def _configuration_error(exc: ConfigurationError) -> serializers.ValidationError:
@@ -357,6 +366,10 @@ class EventRepeaterSerializer(
             "allow_battlecup_rating",
             "signup_open_mode",
             "signups_open_hours_before",
+            "staff_signup_lead_minutes",
+            "contributor_signup_lead_minutes",
+            "contributor_min_points",
+            "signup_close_mode",
             "ready_check_scope",
             "ready_check_open_minutes",
             "ready_check_escalation_minutes",
@@ -440,6 +453,7 @@ class EventRepeaterSerializer(
             "captains_draft_time": DRAFT_TIME_KWARGS,
             **TIMER_FIELD_KWARGS,
             "signups_open_hours_before": SIGNUPS_OPEN_HOURS_KWARGS,
+            **SIGNUP_WINDOW_FIELD_KWARGS,
             **READY_CHECK_FIELD_KWARGS,
         }
 
@@ -634,6 +648,10 @@ class EventSerializer(
             "allow_battlecup_rating",
             "signup_open_mode",
             "signups_open_hours_before",
+            "staff_signup_lead_minutes",
+            "contributor_signup_lead_minutes",
+            "contributor_min_points",
+            "signup_close_mode",
             "ready_check_scope",
             "ready_check_open_minutes",
             "ready_check_escalation_minutes",
@@ -721,6 +739,7 @@ class EventSerializer(
             "captains_draft_time": DRAFT_TIME_KWARGS,
             **TIMER_FIELD_KWARGS,
             "signups_open_hours_before": SIGNUPS_OPEN_HOURS_KWARGS,
+            **SIGNUP_WINDOW_FIELD_KWARGS,
             **READY_CHECK_FIELD_KWARGS,
         }
 
@@ -1000,6 +1019,10 @@ class OrgEventDefaultsSerializer(
             "allow_battlecup_rating",
             "signup_open_mode",
             "signups_open_hours_before",
+            "staff_signup_lead_minutes",
+            "contributor_signup_lead_minutes",
+            "contributor_min_points",
+            "signup_close_mode",
             "ready_check_scope",
             "ready_check_open_minutes",
             "ready_check_escalation_minutes",
@@ -1063,6 +1086,7 @@ class OrgEventDefaultsSerializer(
             "captains_draft_time": DRAFT_TIME_KWARGS,
             **TIMER_FIELD_KWARGS,
             "signups_open_hours_before": SIGNUPS_OPEN_HOURS_KWARGS,
+            **SIGNUP_WINDOW_FIELD_KWARGS,
             **READY_CHECK_FIELD_KWARGS,
         }
 
@@ -1146,6 +1170,10 @@ class OneOffEventCreateSerializer(
             "signups_open_hours_before": {
                 "required": False,
                 **SIGNUPS_OPEN_HOURS_KWARGS,
+            },
+            **{
+                name: {"required": False, **kwargs}
+                for name, kwargs in SIGNUP_WINDOW_FIELD_KWARGS.items()
             },
             **{
                 name: {"required": False, **kwargs}

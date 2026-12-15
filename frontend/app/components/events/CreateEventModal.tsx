@@ -65,7 +65,9 @@ import {
   READY_CHECK_PREFILL_KEYS,
   refineEventEnd,
   refineReadyCheck,
+  refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   type ReadyCheckFields,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
@@ -74,6 +76,8 @@ import { signupOpenFrom } from './signupOpen';
 import { SERIES_IMMEDIATE_HELP, SignupOpenSection } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('event');
 
@@ -84,6 +88,7 @@ const createEventFormSchema = createEventInputSchema
     refineLobbyPassword(values, ctx);
     if (!values.is_recurring) refineEventEnd(values, ctx);
     refineReadyCheck(values, ctx);
+    refineSignupWindow(values, ctx);
   });
 type CreateEventFormOutput = z.output<typeof createEventFormSchema>;
 
@@ -143,6 +148,7 @@ export function CreateEventModal({
       ...DOTA_LOBBY_CONFIG_DEFAULTS,
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
       is_recurring: false,
       frequency: Frequency.WEEKLY,
       generate_days_ahead: 7,
@@ -172,6 +178,7 @@ export function CreateEventModal({
         timezone: orgDefaults.timezone,
         discord_notify_new_events: true,
         ...signupOpenFrom(orgDefaults),
+        ...signupWindowFrom(orgDefaults),
         ...discordResetValues(orgDefaults),
         ...signupRulesFrom(orgDefaults),
         ...signupLineFrom(orgDefaults),
@@ -345,6 +352,10 @@ export function CreateEventModal({
               <SignupOpenSection
                 control={form.control}
                 helpText={isRecurring ? SERIES_IMMEDIATE_HELP : undefined}
+              />
+              <SignupWindowSection
+                control={form.control}
+                preview={isRecurring ? 'series' : 'event'}
               />
 
               <FormField

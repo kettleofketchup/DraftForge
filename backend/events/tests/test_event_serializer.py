@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from events.constants import EventState, RepeatFrequency
+from events.constants import MAX_SIGNUP_LEAD_MINUTES, EventState, RepeatFrequency
 from events.models import Event, EventRepeater, OrgEventDefaults
 from events.serializers import (
     EventRepeaterSerializer,
@@ -139,6 +139,53 @@ class SignupOpenPolicyFieldsTest(TestCase):
         ):
             for field in ("signup_open_mode", "signups_open_hours_before"):
                 self.assertIn(field, serializer.Meta.fields, serializer.__name__)
+
+
+class SignupWindowFieldsTest(TestCase):
+    SERIALIZERS = (
+        EventSerializer,
+        EventRepeaterSerializer,
+        OrgEventDefaultsSerializer,
+        OneOffEventCreateSerializer,
+    )
+
+    def test_window_fields_on_all_config_serializers(self) -> None:
+        for serializer in self.SERIALIZERS:
+            for field in (
+                "staff_signup_lead_minutes",
+                "contributor_signup_lead_minutes",
+                "contributor_min_points",
+                "signup_close_mode",
+                "signup_deadline_hours",
+            ):
+                self.assertIn(field, serializer.Meta.fields, serializer.__name__)
+
+    def test_window_bounds_are_enforced(self) -> None:
+        bad = {
+            "staff_signup_lead_minutes": MAX_SIGNUP_LEAD_MINUTES + 1,
+            "contributor_signup_lead_minutes": -1,
+            "contributor_min_points": 0,
+            "signup_deadline_hours": -1,
+            "signup_close_mode": "never",
+        }
+        for serializer in self.SERIALIZERS:
+            fields = serializer().fields
+            for name, value in bad.items():
+                with self.subTest(serializer=serializer.__name__, field=name):
+                    with self.assertRaises(ValidationError):
+                        fields[name].run_validation(value)
+
+    def test_window_bounds_accept_the_limits(self) -> None:
+        for serializer in self.SERIALIZERS:
+            fields = serializer().fields
+            self.assertEqual(
+                fields["staff_signup_lead_minutes"].run_validation(
+                    MAX_SIGNUP_LEAD_MINUTES
+                ),
+                MAX_SIGNUP_LEAD_MINUTES,
+            )
+            self.assertEqual(fields["contributor_min_points"].run_validation(1), 1)
+            self.assertEqual(fields["signup_deadline_hours"].run_validation(0), 0)
 
 
 POST_CHANNEL_FIELDS = (

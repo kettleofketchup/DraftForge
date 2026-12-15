@@ -60,6 +60,10 @@ import {
   historySubjectFor,
   SignupHistorySheet,
 } from '~/components/events/SignupHistorySheet';
+import {
+  SignupWindowNotice,
+  useOwnSignupOpening,
+} from '~/components/events/SignupWindowNotice';
 import { SubscriberList } from '~/components/events/SubscriberList';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import { canCompleteEvent } from '~/components/events/eventCompletion';
@@ -76,6 +80,7 @@ import type {
 } from '~/components/events/schemas';
 import { EventState } from '~/components/events/schemas';
 import { partitionSignups } from '~/components/events/signupPartitions';
+import { signupsAccepting } from '~/components/events/signupWindow';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
@@ -141,6 +146,7 @@ export default function EventPage() {
   const { data: signups } = useEventSignups(id);
   useEventSignupUsers(signups, undefined, toGameType(event?.game_type));
   const currentUser = useUserStore((state) => state.currentUser);
+  const ownSignupOpening = useOwnSignupOpening(event);
 
   const [activeTab, setActiveTab] = useState(tab || 'details');
   const [showRollCallConfirm, setShowRollCallConfirm] = useState(false);
@@ -375,6 +381,7 @@ export default function EventPage() {
     !!event.allow_spot_transfer &&
     (event.state === EventState.SIGNUPS_OPEN ||
       event.state === EventState.ROLL_CALL);
+  const acceptingSignups = signupsAccepting(event);
   const spotTransfer = transferOpen
     ? { event, signups: signups ?? [] }
     : undefined;
@@ -495,9 +502,8 @@ export default function EventPage() {
         {/* Row 3: Admin button group (left) + Subscribe/RSVP (right) */}
         {(isAdmin ||
           canPromoteEvent(event, eventOrgAccess) ||
-          (currentUser &&
-            (event.state === EventState.SIGNUPS_OPEN || transferOpen) &&
-            signups) ||
+          (currentUser && (acceptingSignups || transferOpen) && signups) ||
+          (currentUser && ownSignupOpening) ||
           (currentUser && event.event_repeater)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             {/* Admin actions — left side */}
@@ -583,10 +589,13 @@ export default function EventPage() {
                     Subscribe
                   </PrimaryButton>
                 ))}
+              {currentUser && !mySignup && (
+                <SignupWindowNotice opensAt={ownSignupOpening} />
+              )}
               {currentUser && signups && (
                 <MySignupActions
                   mySignup={mySignup}
-                  signupsOpen={event.state === EventState.SIGNUPS_OPEN}
+                  signupsOpen={acceptingSignups}
                   allowUserSignups={event.allow_user_signups}
                   signupDisabled={!profileLoaded || signupMutation.isPending}
                   cancelPending={signupActions.cancel.isPending}
