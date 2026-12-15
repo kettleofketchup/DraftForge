@@ -10,6 +10,7 @@ from app.models import GameType
 from discordbot.signup_delivery import clear_signup_success_gates
 from events.eligibility import (
     claim_friend_id,
+    friend_id_replaceable,
     refresh_unmet_requirements,
     validate_friend_id,
 )
@@ -54,8 +55,8 @@ def apply_signup_input(
     Used by both the web `/signup/` endpoint and the Discord adapters so the
     write path is identical. Per-field branches:
       - steam_account_id: validate_friend_id (digits, range, site-wide
-        uniqueness, never replaces a set ID), then fills an empty
-        CustomUser.steam_account_id.
+        uniqueness, never replaces a set ID unless Steam reported it as not
+        found), then fills or replaces CustomUser.steam_account_id.
       - positions: priorities dict or list[int] of roles; writes pos_1..pos_5
         booleans and CustomUser.positions priorities.
       - rank_status: validated against event.allow_* flags on Dota events.
@@ -78,7 +79,11 @@ def apply_signup_input(
 
     user = org_user.user
     if "steam_account_id" in set_fields:
-        validate_friend_id(set_fields["steam_account_id"], user)
+        validate_friend_id(
+            set_fields["steam_account_id"],
+            user,
+            allow_change=friend_id_replaceable(user),
+        )
     profile, _ = PlayerDotaProfile.objects.get_or_create(org_user=org_user)
     if "positions" in set_fields:
         # Two accepted input shapes (normalized to per-role priorities here):
@@ -179,7 +184,12 @@ def apply_signup_input(
         profile.battlecup_screenshot = set_fields["battlecup_screenshot"] or ""
 
     if "steam_account_id" in set_fields:
-        claim_friend_id(user, set_fields["steam_account_id"], event=event)
+        claim_friend_id(
+            user,
+            set_fields["steam_account_id"],
+            event=event,
+            allow_change=friend_id_replaceable(user),
+        )
     profile.save()
     invalidate_after_commit(profile, org_user, event)
     refresh_unmet_requirements(org_user)

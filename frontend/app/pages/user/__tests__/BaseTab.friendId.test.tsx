@@ -81,6 +81,7 @@ function saved(friendId: number) {
     steam_account_verified: false,
     steam_account_verified_at: null,
     steam_account_exists_checked: false,
+    steam_account_not_found: false,
   };
 }
 
@@ -129,26 +130,19 @@ describe('BaseTab Friend ID', () => {
     expect(screen.queryByTestId('edit-user-friend-id')).toBeNull();
   });
 
-  it('warns that changing a verified Friend ID removes verification', async () => {
+  it('shows a verified Friend ID read-only with the verifier copy', () => {
     setUser(1234, true);
-    vi.mocked(updateProfileFriendId).mockResolvedValueOnce(saved(5678));
-    const { onClose } = renderTab();
+    renderTab();
 
     expect(screen.getByTestId('edit-user-friend-id-verified')).toBeVisible();
-    fireEvent.click(screen.getByTestId('edit-user-friend-id-change'));
+    expect(screen.getByTestId('edit-user-friend-id-value')).toHaveTextContent(
+      '1234',
+    );
     expect(
-      screen.getByTestId('edit-user-friend-id-verified-warning'),
-    ).toHaveTextContent(/removes the verification/);
-
-    fireEvent.change(screen.getByTestId('edit-user-friend-id'), {
-      target: { value: '5678' },
-    });
-    fireEvent.click(screen.getByTestId('edit-user-save'));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    const user = useUserStore.getState().currentUser;
-    expect(user.steam_account_id).toBe(5678);
-    expect(user.steam_account_verified).toBe(false);
+      screen.getByTestId('edit-user-friend-id-verified-note'),
+    ).toHaveTextContent('Verified by site staff, contact them to change it');
+    expect(screen.queryByTestId('edit-user-friend-id-change')).toBeNull();
+    expect(screen.queryByTestId('edit-user-friend-id')).toBeNull();
   });
 
   it('does not call the API when the input is unchanged', async () => {

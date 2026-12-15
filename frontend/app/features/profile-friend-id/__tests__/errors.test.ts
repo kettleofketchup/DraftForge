@@ -38,6 +38,11 @@ describe('profileFriendIdError', () => {
       'steam_lookup_rate_limited',
       'Too many Friend ID checks. Try again in an hour.',
     ],
+    [
+      503,
+      'steam_unreachable_recheck',
+      "Steam couldn't be reached to re-check Friend ID 123. Try again in a few minutes or enter a different number.",
+    ],
   ])('maps a %i %s to its message', (status, code, message) => {
     expect(
       profileFriendIdError(httpError(status, { error: message, code })),

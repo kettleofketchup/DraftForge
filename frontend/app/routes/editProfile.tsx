@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { buildDiscordLoginUrl } from '~/components/navbar/login';
 import { Spinner } from '~/components/ui/spinner';
+import { profileEditUrl } from '~/components/user/friendId';
 import { useUserStore } from '~/store/userStore';
 
 export function meta() {
@@ -21,7 +22,7 @@ function EditProfileRedirect() {
   useEffect(() => {
     if (!hasHydrated) return;
     if (currentUser?.pk) {
-      navigate(`/user/${currentUser.pk}?edit=true`, { replace: true });
+      navigate(profileEditUrl(currentUser.pk), { replace: true });
     } else if (status === 'resolved') {
       window.location.replace(buildDiscordLoginUrl('/edit-profile'));
     }
