@@ -10,6 +10,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/discord/_shared.py": "I",
     "events/discord/friend_id.py": "I",  # Re-entry modal prefill, as _shared.py.
     "events/eligibility/context.py": "A",
+    "events/eligibility/membership.py": "A",  # Members-only signups count current members.
     "events/signups/serializers.py": "H",  # Existing signups show their retained profile.
     "events/signups/lifecycle.py": "I",
     "events/views/__init__.py": "I",
