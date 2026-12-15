@@ -7,13 +7,15 @@ root := clean(source_directory() / "../..")
 python := env("DF_JUST_PYTHON", root / ".venv/bin/python")
 just := quote(just_executable()) + " --justfile " + quote(root / "justfile")
 pytest := quote(root / "scripts/in-env.sh") + " test backend " + quote(python) + " -m pytest"
+limits := quote(root / "scripts/test-limits.sh")
 
-# Full suite as CI runs it: manage.py test --parallel auto in this slot's stack, one ci::backend-test-labels group at a time; args go to manage.py test
+# Full suite as CI runs it: manage.py test --parallel auto in a throwaway test::run container, one ci::backend-test-labels group at a time; args go to manage.py test
 [group('test::backend')]
 all *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{just}} test::upd
+    {{limits}} apply
+    {{just}} docker::ensure-stack-images
     # One group at a time: both at once oversubscribes the CPU and measured slower.
     summary=() fail=0 start=$SECONDS
     procs=()
@@ -24,7 +26,8 @@ all *args:
         local name=$1 t=$SECONDS status=pass
         shift
         echo "==> $name"
-        {{just}} test::compose exec -T "${procs[@]}" backend python manage.py "$@" || { status=FAIL; fail=1; }
+        # Not exec in the slot stack: test::pw::run FLUSHALLs that Redis mid-suite.
+        {{just}} test::compose run --rm -T --entrypoint "" "${procs[@]}" backend python manage.py "$@" || { status=FAIL; fail=1; }
         summary+=("$(printf '%-17s %-4s %4ss' "$name" "$status" $((SECONDS - t)))")
     }
     run makemigrations makemigrations --check --dry-run

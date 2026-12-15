@@ -246,7 +246,20 @@ def test_test_run_leaves_django_test_processes_alone_in_ci(run: Runner) -> None:
 
 def _backend_all_execs(run: Runner) -> list[list[str]]:
     assert run("test::backend::all").returncode == 0
-    return [c.argv for c in run.calls() if "exec" in c.argv]
+    return [c.argv for c in run.calls() if c.argv[: len(SLOTS) + 1] == [*SLOTS, "run"]]
+
+
+def test_backend_all_runs_off_the_slot_stack_redis(run: Runner) -> None:
+    # test::pw::run FLUSHALLs the slot stack's Redis, wiping a suite exec'd there.
+    assert run("test::backend::all").returncode == 0
+    calls = run.calls()
+    composed = [c.argv[len(SLOTS) :] for c in calls if c.argv[: len(SLOTS)] == SLOTS]
+    assert composed
+    assert all(argv[0] == "run" for argv in composed), composed
+    for argv in composed:
+        at = argv.index("backend")
+        assert argv[:4] == ["run", "--rm", "-T", "--entrypoint"]
+        assert argv[at + 1 : at + 3] == ["python", "manage.py"]
 
 
 def test_backend_all_caps_django_test_processes(run: Runner) -> None:
