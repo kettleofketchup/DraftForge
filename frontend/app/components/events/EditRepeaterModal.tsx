@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import {
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
   toDraftStyle,
 } from '~/components/teamdraft/schemas';
 import { useUpdateEventRepeaterMutation } from '~/hooks/useEvent';
@@ -23,6 +24,7 @@ import {
   EVENT_TEMPLATE_DEFAULTS,
   eventFieldTestIds,
   EventFormDialog,
+  type EventFormDialogHandle,
   EventIdentityFields,
   EventLobbyFields,
   EventTournamentFields,
@@ -31,6 +33,10 @@ import {
   TimezoneField,
 } from './form';
 import { MembershipRequirementSection } from './MembershipRequirementSection';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
@@ -94,6 +100,7 @@ export function EditRepeaterModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const mutation = useUpdateEventRepeaterMutation(repeater?.id ?? 0);
   const { data: savedPassword } = useRepeaterLobbyPassword(repeater?.id, open);
+  const tabs = useRef<EventFormDialogHandle>(null);
   const schema = useMemo(
     () =>
       editRepeaterSchema
@@ -194,19 +201,30 @@ export function EditRepeaterModal({
         hero_timer_enabled,
         hero_grace_time_s,
         hero_reserve_time_s,
+        hero_draft_config,
         ...rest
       } = data;
       await mutation.mutateAsync({
         ...rest,
-        ...draftSettingsFormToEventFields({
-          draft_timer_enabled,
-          draft_grace_time_s,
-          draft_reserve_time_s,
-          draft_timeout_action,
-          hero_timer_enabled,
-          hero_grace_time_s,
-          hero_reserve_time_s,
-        }),
+        ...draftSettingsFormToEventFields(
+          {
+            draft_timer_enabled,
+            draft_grace_time_s,
+            draft_reserve_time_s,
+            draft_timeout_action,
+            hero_timer_enabled,
+            hero_grace_time_s,
+            hero_reserve_time_s,
+            hero_draft_config,
+          },
+          {
+            includeHeroDraftConfig: shouldSendHeroDraftConfig(
+              'edit',
+              form,
+              false,
+            ),
+          },
+        ),
         ...lobbyPasswordPayload({
           game_type: data.game_type,
           dota_lobby_password_mode,
@@ -218,7 +236,10 @@ export function EditRepeaterModal({
       });
       toast.success('Series updated — upcoming events have been synced');
       onOpenChange(false);
-    } catch {
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        tabs.current?.selectTab('tournament');
+      }
       toast.error('Failed to update repeating event');
     } finally {
       setIsSubmitting(false);
@@ -236,6 +257,7 @@ export function EditRepeaterModal({
       onValid={onSubmit}
       isSubmitting={isSubmitting}
       tabTestIdPrefix="edit-series"
+      tabRef={tabs}
       data-testid="edit-series-modal"
       tabs={[
         {
@@ -268,7 +290,11 @@ export function EditRepeaterModal({
         {
           value: 'tournament',
           content: (
-            <EventTournamentFields control={form.control} testIds={ids} />
+            <EventTournamentFields
+              control={form.control}
+              testIds={ids}
+              heroDraft={{ status: repeater?.hero_draft_config_status }}
+            />
           ),
         },
         {

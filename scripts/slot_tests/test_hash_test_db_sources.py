@@ -169,6 +169,12 @@ def test_hashes_draft_configuration_sources() -> None:
     )
 
 
+def test_skips_unloaded_catalog_subdirectories() -> None:
+    data = "backend/draft/catalogs/data/"
+    nested = [f for f in _list(ROOT) if f.startswith(data) and "/" in f[len(data) :]]
+    assert nested == []
+
+
 def _workflow_paths() -> list[str]:
     text = (ROOT / ".github" / "workflows" / "build-test-db.yml").read_text()
     block = text.split("paths:", 1)[1].split("workflow_dispatch:", 1)[0]

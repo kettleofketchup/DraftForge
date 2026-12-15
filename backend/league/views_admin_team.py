@@ -13,6 +13,7 @@ from app.models import CustomUser
 from league.mmr_sync import league_mmr_seeds
 from league.models import League, LeagueLog, LeagueUser
 from league.permissions import has_league_admin_access
+from org.discord_sync.gates import check_scoped_grant, grant_fence
 from org.member_resolution import member_nick, resolve_member_user
 from org.mmr import LEAGUE_GAME, org_mmr_for
 from org.models import OrgUser
@@ -57,17 +58,22 @@ def add_league_admin(request: Request, league_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    league.admins.add(user)
-    invalidate_obj(league)
+    with grant_fence(league.organization):
+        if league.organization is not None:
+            check_scoped_grant(league.organization, user)
+        league.admins.add(user)
+        invalidate_obj(league)
 
-    LeagueLog.objects.create(
-        league=league,
-        actor=request.user,
-        action="add_admin",
-        target_user=user,
-    )
+        LeagueLog.objects.create(
+            league=league,
+            actor=request.user,
+            action="add_admin",
+            target_user=user,
+        )
 
-    return Response({"status": "added", "user": TournamentUserSerializer(user).data})
+        return Response(
+            {"status": "added", "user": TournamentUserSerializer(user).data}
+        )
 
 
 @api_view(["DELETE"])
@@ -146,17 +152,22 @@ def add_league_staff(request: Request, league_id: int) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    league.staff.add(user)
-    invalidate_obj(league)
+    with grant_fence(league.organization):
+        if league.organization is not None:
+            check_scoped_grant(league.organization, user)
+        league.staff.add(user)
+        invalidate_obj(league)
 
-    LeagueLog.objects.create(
-        league=league,
-        actor=request.user,
-        action="add_staff",
-        target_user=user,
-    )
+        LeagueLog.objects.create(
+            league=league,
+            actor=request.user,
+            action="add_staff",
+            target_user=user,
+        )
 
-    return Response({"status": "added", "user": TournamentUserSerializer(user).data})
+        return Response(
+            {"status": "added", "user": TournamentUserSerializer(user).data}
+        )
 
 
 @api_view(["DELETE"])

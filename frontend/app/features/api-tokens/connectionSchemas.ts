@@ -471,6 +471,8 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
     'The organization has more members than one run may cover.',
   cursor_too_large: 'The next cursor was larger than 1 KiB.',
   missing_identifier: 'A member had no identifier for this request.',
+  member_inactive:
+    'Delivery is paused because this person is no longer an active organization member.',
   run_deadline_exceeded: 'The run took longer than 10 minutes and stopped.',
   run_abandoned: 'The run stopped responding and was ended.',
   auth_failed:

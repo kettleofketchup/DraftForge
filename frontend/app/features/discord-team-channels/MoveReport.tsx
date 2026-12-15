@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { UserAvatar } from '~/components/user/UserAvatar';
 import { DisplayName } from '~/components/user/avatar';
 import {
@@ -79,11 +80,15 @@ export function MoveReport({ job }: { job: JobStatus }) {
         </ul>
       )}
       {job.moves.length > 0 && (
-        <details>
+        <details className="group">
           <summary
-            className="cursor-pointer text-muted-foreground"
+            className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-muted-foreground [&::-webkit-details-marker]:hidden"
             data-testid="discord-team-channels-report-players"
           >
+            <ChevronRight
+              className="size-4 transition-transform group-open:rotate-90"
+              aria-hidden
+            />
             Per-player report
           </summary>
           <ul className="mt-1 flex flex-col gap-1">

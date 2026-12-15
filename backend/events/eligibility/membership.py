@@ -6,6 +6,8 @@ from __future__ import annotations
 import re
 from collections.abc import Collection
 
+from django.utils import timezone
+
 from app.models import CustomUser
 from discordbot.services.discord_members import (
     get_member_role_ids,
@@ -14,6 +16,7 @@ from discordbot.services.discord_members import (
 from events.constants import MembershipRequirement
 from events.eligibility.context import MembershipFacts
 from events.models import Event
+from org.discord_sync.health import roster_trusted
 from org.models import OrgUser
 
 _SNOWFLAKE = re.compile(r"[0-9]{17,20}")
@@ -49,6 +52,7 @@ def membership_facts(
     org_member = (
         event.organization_id is not None
         and OrgUser.objects.nocache()
+        .active()
         .filter(user_id=user.pk, organization_id=event.organization_id)
         .exists()
     )
@@ -60,6 +64,14 @@ def membership_facts(
         return MembershipFacts(org_member=org_member)
     if role_ids is not None and str(guild_id or "") == guild:
         roles = remember_member_roles(guild, discord_id, role_ids)
+    elif (
+        mode == MembershipRequirement.DISCORD_GUILD
+        and org_member
+        and roster_trusted(event.organization_id, guild, timezone.now())
+    ):
+        # A healthy membership sync deactivates anyone who left the server,
+        # so an active member is in it. Absence may just be sync lag: look up.
+        return MembershipFacts(org_member=True, in_guild=True)
     else:
         roles = get_member_role_ids(guild, discord_id, network=network)
     if roles is None:

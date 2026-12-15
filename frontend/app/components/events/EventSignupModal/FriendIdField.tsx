@@ -4,14 +4,24 @@ import { GAME_TYPE } from '~/components/game/constants';
 import { Badge } from '~/components/ui/badge';
 import {
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
+import { friendIdNotFoundHint } from '~/components/user/friendId';
+import { FriendIdChangeNote } from '~/components/user/FriendIdChangeNote';
 
-type Props = { control: Control; gameType: number };
+type Props = {
+  control: Control;
+  gameType?: number;
+  notFoundId?: string;
+  testId?: string;
+  description?: string;
+  placeholder?: string;
+};
 
 const DOTA_COPY = {
   label: 'Dota 2 Friend ID',
@@ -23,24 +33,40 @@ const STEAM_COPY = {
   placeholder: 'Your Steam Friend Code (Friends > Add a Friend)',
 };
 
-export function FriendIdField({ control, gameType }: Props) {
+export function FriendIdField({
+  control,
+  gameType,
+  notFoundId,
+  testId = 'signup-friend-id',
+  description,
+  placeholder,
+}: Props) {
   const copy = gameType === GAME_TYPE.DOTA2 ? DOTA_COPY : STEAM_COPY;
   return (
     <FormField
       control={control}
       name="steam_account_id"
-      render={({ field }) => (
+      render={({ field, fieldState }) => (
         <FormItem>
           <FormLabel>{copy.label}</FormLabel>
           <FormControl>
             <Input
               {...field}
-              data-testid="signup-friend-id"
+              data-testid={testId}
               inputMode="numeric"
               pattern="[0-9]*"
-              placeholder={copy.placeholder}
+              placeholder={placeholder ?? copy.placeholder}
             />
           </FormControl>
+          {notFoundId && !fieldState.error && (
+            <p
+              data-testid={`${testId}-not-found-hint`}
+              className="text-sm text-warning"
+            >
+              {friendIdNotFoundHint(notFoundId)}
+            </p>
+          )}
+          {description && <FormDescription>{description}</FormDescription>}
           <FormMessage />
         </FormItem>
       )}
@@ -48,10 +74,22 @@ export function FriendIdField({ control, gameType }: Props) {
   );
 }
 
-type ReadOnlyProps = { friendId: string; gameType: number };
+type ReadOnlyProps = {
+  friendId: string;
+  gameType: number;
+  userPk?: number;
+  verified?: boolean;
+  verifiedBy?: string | null;
+};
 
 /** The user's stored Friend ID; a signup cannot change it. */
-export function FriendIdReadOnly({ friendId, gameType }: ReadOnlyProps) {
+export function FriendIdReadOnly({
+  friendId,
+  gameType,
+  userPk,
+  verified,
+  verifiedBy,
+}: ReadOnlyProps) {
   const copy = gameType === GAME_TYPE.DOTA2 ? DOTA_COPY : STEAM_COPY;
   return (
     <div
@@ -63,7 +101,12 @@ export function FriendIdReadOnly({ friendId, gameType }: ReadOnlyProps) {
         <Badge variant="secondary">{friendId}</Badge>
       </div>
       <span className="text-xs text-muted-foreground">
-        Contact an admin to change it
+        <FriendIdChangeNote
+          verified={verified}
+          verifiedBy={verifiedBy}
+          profilePk={userPk}
+          linkTestId="signup-friend-id-profile-link"
+        />
       </span>
     </div>
   );
