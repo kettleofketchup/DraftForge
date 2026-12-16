@@ -57,6 +57,41 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       description: 'Signups open this many days before the scheduled start',
       keywords: ['hours before'],
     },
+    staff_signup_lead_minutes: {
+      label: 'Staff lead (hours)',
+      description:
+        'Org staff, league staff, the event host and helpers can sign up this many hours before everyone else',
+      keywords: ['early signup', 'early access', 'sign-up window', 'rank'],
+    },
+    contributor_signup_lead_minutes: {
+      label: 'Contributor lead (hours)',
+      description:
+        'Contributors can sign up this many hours before everyone else',
+      keywords: ['early signup', 'early access', 'sign-up window', 'rank'],
+    },
+    contributor_min_points: {
+      label: 'Contributor minimum points',
+      description:
+        'All-time contribution points a member needs to count as a contributor',
+      keywords: ['contributions', 'early signup'],
+    },
+    signup_close_mode: {
+      label: 'When sign-ups close',
+      description:
+        'Sign-ups during roll call or after the start join the waitlist.',
+      keywords: [
+        'close signups',
+        'late signup',
+        'roll call',
+        'waitlist',
+        'sign-up window',
+      ],
+    },
+    signup_deadline_hours: {
+      label: 'Close hours before start',
+      description: 'Sign-ups close this many hours before the start',
+      keywords: ['deadline', 'close signups', 'cutoff'],
+    },
     timezone: { label: 'Timezone', keywords: ['time zone', 'tz', 'utc'] },
     frequency: {
       label: 'Frequency',

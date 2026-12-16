@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -19,6 +20,7 @@ from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
 from events.schemas import SignupSnapshot
+from events.signup_windows import is_late
 from events.signups.capacity import has_free_seat, seat_holding_statuses
 from events.signups.ledger import SignupActor, snapshot
 from events.signups.line import (
@@ -69,7 +71,9 @@ def create_main_signup(
     signup_type = SignupType.TEAM if event_team else SignupType.USER
     eligibility = eligibility_values(result)
 
-    waitlisted = not has_free_seat(locked)
+    # Late self sign-ups never enter a running roll call or event directly.
+    late = not for_staff_placement and is_late(locked, timezone.now())
+    waitlisted = late or not has_free_seat(locked)
     status = (
         SignupStatus.WAITLISTED if waitlisted else _decide_signup_status(event, result)
     )
@@ -84,6 +88,7 @@ def create_main_signup(
             status=status,
             waitlist_position=waitlist_position,
             self_made=not for_staff_placement,
+            joined_late=late,
             **eligibility,
         )
     else:
@@ -98,6 +103,7 @@ def create_main_signup(
         existing.event_team = event_team
         existing.signup_type = signup_type
         existing.self_made = not for_staff_placement
+        existing.joined_late = late
         existing.waitlist_position = waitlist_position
         for name, value in eligibility.items():
             setattr(existing, name, value)
@@ -107,6 +113,7 @@ def create_main_signup(
             "event_team",
             "signup_type",
             "self_made",
+            "joined_late",
             "waitlist_position",
             *eligibility,
             "updated_at",

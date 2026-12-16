@@ -2,13 +2,16 @@
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from app.models import CustomUser
-from events.constants import Commitment, SignupStatus
+from events.constants import Commitment, EventState, SignupStatus
 from events.eligibility.checks.membership import membership_reasons
+from events.eligibility.checks.window import member_opens_at, window_reasons
 from events.eligibility.context import MembershipFacts
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.fixes import resolve_result
@@ -25,10 +28,12 @@ from events.eligibility_contract.reasons import (
     EligibilityResult,
     Reason,
     ReasonCode,
+    Rule,
     Severity,
 )
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
+from events.signup_windows import has_rank_windows
 from events.signups.capacity import lock_event
 from events.signups.creation import create_main_signup, create_maybe_signup
 from events.signups.gates import (
@@ -125,23 +130,34 @@ def decide_signup(
     discord_role_ids: Collection[str] | None = None,
     standing_cache: StandingCache | None = None,
     membership: MembershipFacts | None = None,
+    now: datetime | None = None,
 ) -> AdmissionDecision:
     """Preview public admission against the caller's supplied snapshot; never write."""
     intent = Commitment(intent)
+    now = now or timezone.now()
     evaluated = evaluate_signup(
         event,
         user,
         intent=intent,
+        now=now,
         discord_role_ids=discord_role_ids,
         standing_cache=standing_cache,
         membership=membership,
     )
     duplicate = _duplicate_reason(existing, intent)
+    opens = (
+        member_opens_at(event, user)
+        if event.state == EventState.UPCOMING and has_rank_windows(event)
+        else None
+    )
+    members_only = tuple(r for r in evaluated.reasons if r.rule == Rule.MEMBERSHIP_ONLY)
     return _decision(
         event,
         (
-            *event_gate_reasons(event),
-            *evaluated.reasons,
+            *event_gate_reasons(event, opens_at=opens),
+            *members_only,
+            *window_reasons(event, user, now=now),
+            *(r for r in evaluated.reasons if r.rule != Rule.MEMBERSHIP_ONLY),
             *((duplicate,) if duplicate else ()),
         ),
     )

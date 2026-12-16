@@ -9,7 +9,9 @@ from django.db import models
 from common.game import GameType
 from draft.models import TimeoutAction
 from events.constants import (
+    MAX_SIGNUP_LEAD_MINUTES,
     MembershipRequirement,
+    SignupCloseMode,
     SignupOpenMode,
     StaffReasonPolicy,
 )
@@ -110,8 +112,10 @@ class EventConfigMixin(models.Model):
     timezone = models.CharField(max_length=50, default="America/New_York")
     min_players = models.IntegerField(null=True, blank=True)
     max_players = models.IntegerField(null=True, blank=True)
-    # Inert until #504.
-    signup_deadline_hours = models.IntegerField(null=True, blank=True)
+    # Hours before the start that self sign-ups close.
+    signup_deadline_hours = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(0)]
+    )
     # Inert until #547.
     allow_team_signups = models.BooleanField(default=False)
     allow_user_signups = models.BooleanField(default=True)
@@ -248,6 +252,31 @@ class EventConfigMixin(models.Model):
     signups_open_hours_before = models.PositiveIntegerField(
         default=72,
         help_text="Hours before the start that signups open (scheduled mode)",
+    )
+    staff_signup_lead_minutes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(MAX_SIGNUP_LEAD_MINUTES)],
+        help_text="Minutes before the normal opening that staff may sign up (blank = no early window)",
+    )
+    contributor_signup_lead_minutes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(MAX_SIGNUP_LEAD_MINUTES)],
+        help_text="Minutes before the normal opening that contributors may sign up (blank = no early window)",
+    )
+    contributor_min_points = models.PositiveIntegerField(
+        default=1,
+        db_default=1,
+        validators=[MinValueValidator(1)],
+        help_text="All-time contribution points a member needs to count as a contributor",
+    )
+    signup_close_mode = models.CharField(
+        max_length=16,
+        choices=SignupCloseMode.choices,
+        default=SignupCloseMode.ROLL_CALL,
+        db_default=SignupCloseMode.ROLL_CALL,
+        help_text="When self sign-ups close; later sign-ups join the waitlist",
     )
 
     class Meta:

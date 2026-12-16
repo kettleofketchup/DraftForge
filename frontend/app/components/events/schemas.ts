@@ -145,6 +145,79 @@ export const SIGNUP_OPEN_DEFAULTS: z.input<typeof signupOpenSchema> = {
   signups_open_hours_before: 72,
 };
 
+/** When self sign-ups close; mirrors SignupCloseMode in backend/events/constants.py. */
+export const SIGNUP_CLOSE_MODES = ['roll_call', 'start', 'end'] as const;
+export type SignupCloseMode = (typeof SIGNUP_CLOSE_MODES)[number];
+
+/** Mirrors MAX_SIGNUP_LEAD_MINUTES in backend/events/constants.py. */
+export const MAX_SIGNUP_LEAD_MINUTES = 30 * 24 * 60;
+export const MAX_SIGNUP_DEADLINE_HOURS = MAX_SIGNUPS_OPEN_HOURS_BEFORE;
+
+const leadMinutesSchema = z
+  .number()
+  .int({ error: 'Enter a whole number' })
+  .min(0, { error: "Lead time can't be negative" })
+  .max(MAX_SIGNUP_LEAD_MINUTES, {
+    error: `Must be ${MAX_SIGNUP_LEAD_MINUTES / 60} hours (30 days) or fewer`,
+  })
+  .nullable();
+
+export const signupWindowSchema = z.object({
+  staff_signup_lead_minutes: leadMinutesSchema,
+  contributor_signup_lead_minutes: leadMinutesSchema,
+  contributor_min_points: z
+    .number()
+    .int({ error: 'Enter a whole number' })
+    .min(1, { error: 'Must be at least 1 point' }),
+  signup_close_mode: z.enum(SIGNUP_CLOSE_MODES),
+  signup_deadline_hours: z
+    .number()
+    .int({ error: 'Enter a whole number of hours' })
+    .min(0, { error: "Hours can't be negative" })
+    .max(MAX_SIGNUP_DEADLINE_HOURS, {
+      error: `Must be ${MAX_SIGNUP_DEADLINE_HOURS} hours or fewer`,
+    })
+    .nullable(),
+});
+
+export type SignupWindowFields = z.infer<typeof signupWindowSchema>;
+
+export const SIGNUP_WINDOW_DEFAULTS: SignupWindowFields = {
+  staff_signup_lead_minutes: null,
+  contributor_signup_lead_minutes: null,
+  contributor_min_points: 1,
+  signup_close_mode: 'roll_call',
+  signup_deadline_hours: null,
+};
+
+interface SignupWindowRefineValues {
+  signup_open_mode: SignupOpenMode;
+  signups_open_hours_before: number;
+  signup_deadline_hours: number | null;
+}
+
+/** zod superRefine: sign-ups must close after they open. */
+export function refineSignupWindow(
+  values: SignupWindowRefineValues,
+  ctx: {
+    addIssue: (issue: {
+      code: 'custom';
+      path: string[];
+      message: string;
+    }) => void;
+  },
+): void {
+  const deadline = values.signup_deadline_hours;
+  if (values.signup_open_mode !== 'scheduled' || deadline == null) return;
+  if (deadline >= values.signups_open_hours_before) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['signup_deadline_hours'],
+      message: `Sign-ups would close before they open: they open ${values.signups_open_hours_before} hours before the start, so use fewer hours`,
+    });
+  }
+}
+
 export const MEMBERSHIP_REQUIREMENTS = [
   'none',
   'org_member',
@@ -235,6 +308,10 @@ export const eventSchema = z
     roll_call_mode: z.enum(ROLL_CALL_MODES),
     signup_open_mode: z.enum(SIGNUP_OPEN_MODES).default('manual'),
     signups_open_hours_before: z.number().default(72),
+    staff_signup_lead_minutes: z.number().nullable().default(null),
+    contributor_signup_lead_minutes: z.number().nullable().default(null),
+    contributor_min_points: z.number().default(1),
+    signup_close_mode: z.enum(SIGNUP_CLOSE_MODES).default('roll_call'),
     allow_active_mmr: z.boolean(),
     allow_previous_rank: z.boolean(),
     allow_battlecup_rating: z.boolean(),
@@ -398,6 +475,10 @@ export const eventResponseSchema = z.object({
   allow_battlecup_rating: z.boolean(),
   signup_open_mode: z.enum(SIGNUP_OPEN_MODES),
   signups_open_hours_before: z.number(),
+  staff_signup_lead_minutes: z.number().nullable(),
+  contributor_signup_lead_minutes: z.number().nullable(),
+  contributor_min_points: z.number(),
+  signup_close_mode: z.enum(SIGNUP_CLOSE_MODES),
   ready_check_scope: z.enum(READY_CHECK_SCOPES),
   ready_check_open_minutes: z.number(),
   ready_check_escalation_minutes: z.number(),
@@ -1190,7 +1271,8 @@ export const createEventInputSchema = eventIdentitySchema
   .merge(discordConfigSchema)
   .merge(dotaLobbyConfigSchema)
   .merge(readyCheckConfigSchema)
-  .merge(signupOpenSchema);
+  .merge(signupOpenSchema)
+  .merge(signupWindowSchema);
 
 export type CreateEventInput = z.infer<typeof createEventInputSchema>;
 
@@ -1229,9 +1311,11 @@ export const editEventFormSchema = eventIdentitySchema
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
+  .merge(signupWindowSchema)
   .superRefine((values, ctx) => {
     refineLobbyPassword(values, ctx);
     refineEventEnd(values, ctx);
+    refineSignupWindow(values, ctx);
   });
 
 export type EditEventFormInput = z.infer<typeof editEventFormSchema>;
