@@ -1738,8 +1738,10 @@ def send_subscriber_notifications(event_id: int) -> str:
     failed -= counts[DMStatus.SKIPPED_NO_DISCORD]
     # An unreachable ledger or notifications API fails the batch so the lease
     # retry runs; dedupe and idempotency keys turn already-sent subscribers
-    # into duplicates. A batch where everyone left had opted out is done.
-    success = ledger_unavailable == 0 and (sent + duplicate + opted_out) > 0
+    # into duplicates. A batch with nobody left to DM is done, not failed.
+    success = ledger_unavailable == 0 and (
+        (sent + duplicate + opted_out) > 0 or failed == 0
+    )
     finalize_discord_message_log(
         log_pk,
         success=success,
