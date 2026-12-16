@@ -15,6 +15,7 @@ from events.constants import (
     SignupStatus,
 )
 from events.eligibility import clear_eligibility, evaluate_signup
+from events.eligibility.context import MembershipFacts
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import (
     DROPPED_SIGNUP_MESSAGE,
@@ -120,6 +121,7 @@ def process_rsvp(
     event_team: EventTeam | None = None,
     *,
     actor: SignupActor,
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
     """Public-path signup. Self-serve admission applies (events.signups.admission)."""
     logger.info(
@@ -130,7 +132,12 @@ def process_rsvp(
         user_id=user.pk,
     )
     signup = admit_signup(
-        event, user, intent=Commitment.MAIN, actor=actor, event_team=event_team
+        event,
+        user,
+        intent=Commitment.MAIN,
+        actor=actor,
+        event_team=event_team,
+        membership=membership,
     )
     # Defer signup_created log until the outermost atomic commits — otherwise
     # rollback paths produce a log claiming a signup that doesn't persist.
@@ -150,7 +157,11 @@ def process_rsvp(
 
 @transaction.atomic
 def create_tentative_signup(
-    event: Event, user: CustomUser, *, actor: SignupActor
+    event: Event,
+    user: CustomUser,
+    *,
+    actor: SignupActor,
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
     """Mark the user Maybe (TENTATIVE), in place on any existing row.
 
@@ -165,7 +176,13 @@ def create_tentative_signup(
       - If existing CANCELLED/REJECTED row -> bring it back as Maybe in place.
       - Records one ledger entry and dispatches notify_signup_changed once.
     """
-    return admit_signup(event, user, intent=Commitment.MAYBE, actor=actor)
+    return admit_signup(
+        event,
+        user,
+        intent=Commitment.MAYBE,
+        actor=actor,
+        membership=membership,
+    )
 
 
 @transaction.atomic

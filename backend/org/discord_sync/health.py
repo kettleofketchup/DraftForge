@@ -36,3 +36,16 @@ def derive(
     if sync.last_success_at is not None and sync.last_success_at >= stale_before:
         return "healthy", None
     return "degraded", "repair_incomplete"
+
+
+def roster_trusted(org_id: int, guild_id: str, now: datetime) -> bool:
+    """Whether the org's active members currently mirror ``guild_id``'s roster."""
+    sync = (
+        OrgDiscordMembershipSync.objects.nocache()
+        .filter(organization_id=org_id, enabled=True, guild_id=guild_id)
+        .first()
+    )
+    if sync is None:
+        return False
+    source = DiscordMembershipSource.objects.nocache().filter(guild_id=guild_id).first()
+    return derive(sync, source, now)[0] == "healthy"
