@@ -71,6 +71,7 @@ describe('MobileNav account row', () => {
       `/login/discord/launch/?next=${encodeURIComponent('/leagues/3?tab=info')}`,
     );
     expect(screen.queryByTestId('mobile-nav-account')).toBeNull();
+    expect(screen.queryByTestId('mobile-nav-surveys')).toBeNull();
   });
 
   it('shows the logged-in user with a profile link', () => {
@@ -82,6 +83,9 @@ describe('MobileNav account row', () => {
     expect(row.textContent).toContain('account.logged_in');
     expect(screen.getByTestId('drawer-avatar')).toBeTruthy();
     expect(screen.queryByTestId('mobile-nav-login')).toBeNull();
+    expect(screen.getByTestId('mobile-nav-surveys').getAttribute('href')).toBe(
+      '/surveys',
+    );
   });
 });
 

@@ -124,6 +124,11 @@ export const ProfileButton: React.FC = () => {
               </Button>
             </Link>
           </DropdownMenuLabel>
+          <DropdownMenuItem asChild>
+            <Link to="/surveys" data-testid="navbarSurveysButton">
+              {t('surveys')}
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem>
             <DestructiveButton
@@ -147,6 +152,21 @@ export const ProfileButton: React.FC = () => {
 export const buildDiscordLoginUrl = (returnTo?: string | null): string => {
   const base = '/login/discord/launch/';
   if (!returnTo || returnTo === '/' || returnTo === '/done') return base;
+  try {
+    const decoded = decodeURIComponent(returnTo);
+    if (
+      !decoded.startsWith('/') ||
+      decoded.startsWith('//') ||
+      decoded.includes('\\') ||
+      decoded.includes('%') ||
+      Array.from(decoded).some(
+        (char) => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127,
+      )
+    )
+      return base;
+  } catch {
+    return base;
+  }
   return `${base}?next=${encodeURIComponent(returnTo)}`;
 };
 

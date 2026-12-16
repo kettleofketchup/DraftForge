@@ -1,6 +1,7 @@
 import {
   expect,
   loginAdmin,
+  loginAsUser,
   test,
   visitAndWaitForHydration,
 } from '../../fixtures';
@@ -11,6 +12,7 @@ import {
   loadKnownFindings,
   prepareLayoutProbe,
 } from '../../fixtures/layout';
+import { resetSurveyScenario } from '../../fixtures/surveys';
 import {
   discoverAuditRoutes,
   discoverRoutePatterns,
@@ -78,9 +80,28 @@ test.describe('layout audit (@cicd)', () => {
   for (const route of ROUTES) {
     test(`${route} has no layout findings in any state`, async ({
       page,
+      context,
     }, testInfo) => {
       test.setTimeout(ROUTE_BUDGET_MS + 60_000);
-      await visitAndWaitForHydration(page, resolveRoutePath(route, seed));
+      let routeSeed = seed;
+      if (route === '/surveys/:invitationId') {
+        // Only this route resets the scenario; parallel audit workers keep their own seeds.
+        const survey = await resetSurveyScenario(context.request, 'layout');
+        await loginAsUser(context, survey.users.attendee);
+        routeSeed = { ...seed, invitationId: survey.invitations.attendee };
+        await visitAndWaitForHydration(
+          page,
+          resolveRoutePath(route, routeSeed),
+        );
+        await expect(
+          page.getByTestId(`survey-question-${survey.question_id}`),
+        ).toBeVisible();
+      } else {
+        await visitAndWaitForHydration(
+          page,
+          resolveRoutePath(route, routeSeed),
+        );
+      }
       await prepareLayoutProbe(page);
 
       const audit = await auditLayout(page, {
