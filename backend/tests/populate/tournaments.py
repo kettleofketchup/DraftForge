@@ -189,9 +189,7 @@ def create_dyn_tournaments(force: bool = False):
 
 def populate_tournaments(force=False):
     """
-    Creates 6 tournaments from DynamicTournamentConfig objects:
-    - 5 tournaments assigned to DTX League (steam_league_id=17929)
-    - 1 tournament assigned to Test League (steam_league_id=17930)
+    Creates tournaments for DynamicTournamentConfigs without their own populate step.
 
     Args:
         force (bool): If True, create tournaments even if some already exist.
