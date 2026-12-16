@@ -13,6 +13,7 @@ from org.api_connections.schemas import (
     ConnectionConfigError,
     validate_connection_config,
 )
+from org.api_connections.survey_capability import survey_export_available
 from org.api_connections.types import ConnectionConfig
 from org.models import OrgApiConnection
 
@@ -72,6 +73,8 @@ def apply_config_patch(
             {field: value for field, value in patch.items() if field in CONFIG_FIELDS}
         )
         config = validate_connection_config(raw)
+        if config.survey_push_enabled and not survey_export_available():
+            raise ConnectionConfigError("survey_writeback_unavailable")
         updates = config.model_dump(mode="json")
         updates.update(
             updated_by=actor,
@@ -126,6 +129,7 @@ def apply_config_patch(
                     config.mmr_push_enabled,
                     config.mmr_pull_enabled,
                     config.promotion_push_enabled,
+                    config.survey_push_enabled,
                 )
             ) and not (
                 replacement or (current.outbound_credential_ciphertext and not clear)
@@ -137,6 +141,7 @@ def apply_config_patch(
                 config.mmr_push_enabled,
                 config.mmr_pull_enabled,
                 config.promotion_push_enabled,
+                config.survey_push_enabled,
             )
         ) and (
             "outbound_auth" in patch
@@ -147,6 +152,7 @@ def apply_config_patch(
                     "mmr_push_enabled",
                     "mmr_pull_enabled",
                     "promotion_push_enabled",
+                    "survey_push_enabled",
                 )
             )
         ):

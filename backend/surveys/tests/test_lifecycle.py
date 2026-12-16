@@ -14,11 +14,13 @@ from events.reopen import reopen_event
 from org.conduct.finalize import finalize_event_outcomes
 from org.feature_keys import FeatureKey
 from org.features import set_org_feature
-from org.models import Organization
+from org.models import Organization, OrgApiConnection
 from org.standing.registry import override_tracks
+from surveys.delivery.queue import queue_response_export
 from surveys.models import (
     EventSurvey,
     EventSurveySelectionState,
+    SurveyExport,
     SurveyInvitation,
     SurveyResponse,
     SurveyRevision,
@@ -306,6 +308,18 @@ class LifecycleTests(TestCase):
         self.assertTrue(accepts_responses(survey, now=self.now))
 
     def test_terminal_close_cancel_and_delete_retain_history(self) -> None:
+        connection = OrgApiConnection.objects.create(
+            organization=self.org,
+            name="Survey receiver",
+            outbound_base_url="https://receiver.example",
+        )
+        self.template.export_connection = connection
+        self.template.export_destination = {
+            "origin": "https://receiver.example:443",
+            "path": "/api/organizations/42/surveys/",
+            "remote_organization_id": "42",
+        }
+        self.template.save()
         survey = self.reconcile()
         response = SurveyResponse.objects.create(
             survey=survey,
@@ -313,6 +327,9 @@ class LifecycleTests(TestCase):
             answers={
                 survey.current_revision.body["questions"][0]["id"]: "Useful event"
             },
+        )
+        delivery_id = queue_response_export(
+            response_id=response.pk, connection_id=connection.pk
         )
         close_survey(survey_id=survey.pk, actor=self.admin, now=self.now)
         self.reconcile(self.now + timedelta(days=1))
@@ -325,6 +342,9 @@ class LifecycleTests(TestCase):
         self.assertEqual(survey.historical_event_id, self.event.pk)
         self.assertEqual(SurveyInvitation.objects.filter(survey=survey).count(), 1)
         self.assertTrue(SurveyResponse.objects.filter(pk=response.pk).exists())
+        self.assertEqual(
+            SurveyExport.objects.get(delivery_id=delivery_id).state, "held"
+        )
 
     def test_reopen_and_cancel_service_hooks(self) -> None:
         survey = self.reconcile()

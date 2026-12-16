@@ -386,6 +386,8 @@ export type DeliveryPage = z.infer<typeof DeliveryPageSchema>;
 
 /** Fixed backend codes, as people read them. */
 export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
+  survey_writeback_unavailable:
+    'Survey export is unavailable: durable receiver storage is not enabled. Responses remain in DraftForge.',
   configuration_changed:
     'Someone else saved this connection. Reload it before saving again.',
   connection_archived: 'This connection is archived and cannot be changed.',
