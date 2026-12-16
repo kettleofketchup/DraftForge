@@ -442,6 +442,12 @@ describe('ApiAccessPanel', () => {
 });
 
 describe('API connections', () => {
+  it('allows survey-only admins to add connections while personal tokens stay locked', async () => {
+    renderPanel(makeOrgFeatureAccess({ viewerPk: 9, canUseApiTokens: true }));
+    expect(await screen.findByTestId('api-connection-create')).toBeEnabled();
+    expect(await screen.findByTestId('api-token-create')).toBeDisabled();
+  });
+
   it('lists connections under the API connections heading', async () => {
     vi.mocked(listConnections).mockResolvedValue([
       apiConnection(),

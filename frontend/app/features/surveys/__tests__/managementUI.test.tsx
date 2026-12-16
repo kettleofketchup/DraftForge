@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { UserType } from '~/components/user/types';
 import { useUserStore } from '~/store/userStore';
 import { EventSurveySelection } from '../components/EventSurveySelection';
+import { SurveyResults } from '../components/SurveyResults';
 import { SurveyTemplateEditor } from '../components/SurveyTemplateEditor';
 import { invitation, revisionId } from './fixtures';
 const { get, put, post } = vi.hoisted(() => ({
@@ -143,6 +144,49 @@ it('shows delivery-start lock and never claims a conflicting save succeeded', as
   mount(<EventSurveySelection eventId={3} access={access} />);
   await screen.findByText(/in-app publication or DM send-start/i);
   expect(screen.getByTestId('survey-selection-save')).toBeDisabled();
+});
+it('separates results by revision and never renders respondent identities', async () => {
+  const response = {
+    response_id: 'f57297c2-462a-4c55-9d6a-3dc015fd2b11',
+    revision_id: revisionId,
+    questionnaire: body.questionnaire,
+    answers: {},
+    event_name: 'Event',
+    template_title: 'Feedback',
+  };
+  get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path.includes('/summary/')
+        ? {
+            response_count: 1,
+            invitation_count: 2,
+            completion_count: 1,
+            invitation_states: {},
+            reminder_states: {},
+            export_states: {},
+            revisions: [
+              {
+                revision_id: revisionId,
+                questionnaire: body.questionnaire,
+                response_count: 1,
+                questions: [],
+              },
+            ],
+          }
+        : { responses: [response], next_cursor: null },
+    }),
+  );
+  const view = mount(
+    <SurveyResults
+      surveyId={revisionId}
+      access={{ ...access, canManage: false }}
+    />,
+  );
+  await screen.findByText(response.response_id);
+  expect(view.container.querySelector('[data-sentry-block]')).not.toBeNull();
+  expect(screen.queryByText(/close survey/i)).toBeNull();
+  expect(screen.getByTestId('survey-result-revisions')).toBeInTheDocument();
+  expect(screen.getByTestId('survey-responses-table')).toBeInTheDocument();
 });
 it('edits exact future-template timing without nesting a form', () => {
   const onChange = vi.fn();

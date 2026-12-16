@@ -4,6 +4,7 @@ import {
   ClipboardList,
   LockKeyhole,
   Megaphone,
+  MessageSquareText,
   Trophy,
   Users,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export interface OrgNavigationInput {
   canUsePromotion: boolean;
   canViewClaims: boolean;
   canReviewMmr: boolean;
+  canViewSurveys?: boolean;
   mmrPendingCount: number;
   pendingClaimsCount?: number;
   canManageFeatures?: boolean;
@@ -96,6 +98,13 @@ export function buildOrgSections(
       icon: ClipboardList,
       keywords: ['claims', 'signup', 'review'],
       pendingCount: input.pendingClaimsCount,
+    });
+  if (input.canViewSurveys)
+    sections.push({
+      value: 'surveys',
+      label: 'Survey results',
+      icon: MessageSquareText,
+      keywords: ['surveys', 'feedback', 'results', 'responses'],
     });
   if (input.canReviewMmr)
     sections.push({

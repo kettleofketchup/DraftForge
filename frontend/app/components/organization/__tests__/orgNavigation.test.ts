@@ -20,6 +20,7 @@ const input: OrgNavigationInput = {
   canUsePromotion: true,
   canViewClaims: true,
   canReviewMmr: true,
+  canViewSurveys: true,
   mmrPendingCount: 7,
   pendingClaimsCount: 4,
 };
@@ -50,6 +51,7 @@ describe('authorized organization sections', () => {
       'conduct',
       'promotion',
       'claims',
+      'surveys',
       'mmr-requests',
     ]);
     expect(sections.find((s) => s.value === 'users')?.count).toBe('…');
@@ -67,12 +69,14 @@ describe('authorized organization sections', () => {
     'canUsePromotion',
     'canViewClaims',
     'canReviewMmr',
+    'canViewSurveys',
   ] as const)('honors gate %s', (gate) => {
     const values = {
       canViewMembers: 'users',
       canUsePromotion: 'promotion',
       canViewClaims: 'claims',
       canReviewMmr: 'mmr-requests',
+      canViewSurveys: 'surveys',
     };
     expect(
       buildOrgSections({ ...input, [gate]: false }).map((s) => s.value),
@@ -90,6 +94,11 @@ describe('authorized organization sections', () => {
         (s) => s.value,
       ),
     ).toEqual(['contributions']);
+    expect(
+      filterOrgSections(sections, 'feedback', 'events').matches.map(
+        (s) => s.value,
+      ),
+    ).toEqual(['surveys']);
     expect(
       filterOrgSections(sections, 'leadership', 'events').matches.map(
         (s) => s.value,

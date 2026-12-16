@@ -74,7 +74,10 @@ test.describe('Organization section navigation @cicd', () => {
       name: 'Organization sections',
     });
     await expect(navigation).toHaveAttribute('aria-orientation', 'vertical');
-    await expect(navigation.getByRole('tab')).toHaveCount(9);
+    await expect(navigation.getByRole('tab')).toHaveCount(10);
+    await expect(page.getByTestId('org-tab-surveys')).toContainText(
+      'Survey results',
+    );
     await expect(page.getByTestId('org-tab-users')).toContainText(
       `(${data.counts.users})`,
     );
@@ -116,7 +119,7 @@ test.describe('Organization section navigation @cicd', () => {
       'No sections match',
     );
     await search.press('Escape');
-    await expect(navigation.getByRole('tab')).toHaveCount(9);
+    await expect(navigation.getByRole('tab')).toHaveCount(10);
     await search.fill('members');
     await search.press('Enter');
     await expect(page).toHaveURL(/tab=users&sentinel=keep/);
@@ -253,6 +256,7 @@ test.describe('Organization section navigation @cicd', () => {
     await page.getByTestId('navbarLogoutButton').click();
     await expect(page.getByTestId('org-tab-claims')).toHaveCount(0);
     await expect(page.getByTestId('org-tab-mmr-requests')).toHaveCount(0);
+    await expect(page.getByTestId('org-tab-surveys')).toHaveCount(0);
     await expect(page.getByRole('tabpanel', { name: 'Claims' })).toHaveCount(0);
     await expect(page.getByTestId('org-section-search-empty')).toContainText(
       'No sections match',
@@ -282,6 +286,9 @@ test.describe('Organization section navigation @cicd', () => {
       await expect(
         page.getByTestId('org-section-mobile-promotion'),
       ).toHaveCount(0);
+      await expect(page.getByTestId('org-section-mobile-surveys')).toHaveCount(
+        0,
+      );
       await page.getByTestId('org-section-search-mobile').fill('members');
       await expect(page.getByTestId('org-section-mobile-users')).toHaveCount(0);
       await expect(page.getByTestId('org-section-search-empty')).toContainText(
