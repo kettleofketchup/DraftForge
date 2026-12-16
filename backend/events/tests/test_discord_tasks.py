@@ -699,6 +699,8 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
             for sub in RepeaterSubscription.objects.filter(
                 event_repeater_id=repeater_id
             ).select_related("user"):
+                if not sub.user.discordId:
+                    continue
                 org_user = OrgUser.objects.filter(
                     user=sub.user, organization=self.org
                 ).first()
@@ -926,6 +928,42 @@ class SubscriberReminderLedgerTest(_DiscordTaskTestCase):
         self.assertEqual(lease.response_data["duplicate"], 1)
         self.assertEqual(lease.response_data["sent"], 1)
         self.assertEqual(DiscordEventDM.objects.count(), 1)
+
+    def test_reminder_everyone_signed_up_completes_lease(self) -> None:
+        for user in (self.member, self.outsider):
+            EventSignup.objects.create(
+                event=self.event, user=user, status=SignupStatus.RSVP
+            )
+
+        self._run()
+
+        self.assertEqual(self.discord.posts, 0)
+        lease = self._lease()
+        self.assertTrue(lease.success)
+        self.assertEqual(lease.response_data["sent"], 0)
+        self.assertEqual(lease.response_data["skipped"], 2)
+        self.assertEqual(lease.response_data["failed"], 0)
+
+        self.assertIn("lease held", self._run())
+        self.assertEqual(
+            DiscordMessageLog.objects.filter(
+                source="signup_reminder", source_id=self.event.pk
+            ).count(),
+            1,
+        )
+
+    def test_reminder_no_reachable_subscribers_completes_lease(self) -> None:
+        CustomUser.objects.filter(pk__in=[self.member.pk, self.outsider.pk]).update(
+            discordId=None
+        )
+
+        self._run()
+
+        self.assertEqual(self.discord.posts, 0)
+        self.assertFalse(DiscordDM.objects.exists())
+        lease = self._lease()
+        self.assertTrue(lease.success)
+        self.assertEqual(lease.response_data["failed"], 0)
 
     @override_settings(TEST=True, TEST_DISCORD_USER_ID="999999999")
     def test_reminder_test_mode_marks_delivered_fake_id(self) -> None:

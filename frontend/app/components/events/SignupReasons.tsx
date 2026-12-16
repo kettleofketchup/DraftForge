@@ -11,6 +11,9 @@ const DEFAULT_LABELS: Record<string, string> = {
   open_ticket: 'Open help channel',
   contact_host: 'Ask an event host',
   view_event: 'Manage your RSVP',
+  join_org: 'Join the organization',
+  sign_up_in_discord: 'Sign up from Discord',
+  log_in: 'Log in with Discord',
 };
 
 const IN_APP_KINDS = new Set([
@@ -18,10 +21,21 @@ const IN_APP_KINDS = new Set([
   'link_steam',
   'contact_host',
   'view_event',
+  'join_org',
+  'log_in',
 ]);
 
 const DISCORD_CHANNEL =
   /^https:\/\/discord\.com\/channels\/\d{17,20}\/\d{17,20}$/;
+
+/** Discord destinations a fix may open in a new tab. */
+const DISCORD_LINKS: Record<string, RegExp> = {
+  open_ticket: DISCORD_CHANNEL,
+  join_org:
+    /^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]{2,32}\/?$/,
+  sign_up_in_discord:
+    /^https:\/\/discord\.com\/channels\/\d{17,20}(\/\d{17,20}){0,2}$/,
+};
 
 /** Site fixes always open as an in-app path, whatever host the backend used. */
 function inAppPath(url: string): string | null {
@@ -52,7 +66,7 @@ function FixAction({ code, fix }: { code: string; fix: FixAction }) {
     );
   }
   if (!(fix.kind in DEFAULT_LABELS)) return null;
-  if (fix.kind === 'open_ticket' && fix.url && DISCORD_CHANNEL.test(fix.url)) {
+  if (fix.url && DISCORD_LINKS[fix.kind]?.test(fix.url)) {
     return (
       <SecondaryButton asChild size="sm" data-testid={testId}>
         <a href={fix.url} target="_blank" rel="noopener noreferrer">
