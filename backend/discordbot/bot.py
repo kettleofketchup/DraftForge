@@ -22,6 +22,7 @@ from discordbot.internal_client.bot_actions import (
     set_legacy_rsvp,
 )
 from discordbot.internal_client.membership_sync import MembershipSyncClient
+from discordbot.member_hint import member_hint
 from discordbot.membership_feed import MembershipFeed
 from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.schemas import ReactionResponse
@@ -230,6 +231,7 @@ class KettleBot(discord.Client):
                 discord_message_id=str(payload.message_id),
                 discord_user_id=str(payload.user_id),
                 attempt_id=attempt_id,
+                **member_hint(payload.member, payload.guild_id),
             )
             if result.success or result.detail != "not_event_message":
                 log.info(
