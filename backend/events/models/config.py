@@ -10,6 +10,7 @@ from common.game import GameType
 from draft.models import TimeoutAction
 from events.constants import (
     MembershipRequirement,
+    RestrictedMemberPolicy,
     SignupOpenMode,
     StaffReasonPolicy,
 )
@@ -119,6 +120,12 @@ class EventConfigMixin(models.Model):
         max_length=20,
         choices=[("pending_approval", "Pending approval"), ("refuse", "Refuse")],
         default="pending_approval",
+    )
+    restricted_member_policy = models.CharField(
+        max_length=20,
+        choices=RestrictedMemberPolicy.choices,
+        default=RestrictedMemberPolicy.IGNORE,
+        help_text="How a member's active RSVP restriction affects self sign-up",
     )
     membership_requirement = models.CharField(
         max_length=20,

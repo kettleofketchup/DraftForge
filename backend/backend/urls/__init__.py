@@ -309,6 +309,10 @@ urlpatterns = [
         include("org.conduct.urls"),
     ),
     path(
+        "api/organizations/<int:org_id>/",
+        include("org.restrictions.urls"),
+    ),
+    path(
         "api/organizations/<int:org_id>/leadership/",
         include("org.leadership.urls"),
     ),
