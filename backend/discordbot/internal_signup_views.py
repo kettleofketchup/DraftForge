@@ -437,6 +437,8 @@ def reaction_signup_view(request: Request) -> Response:
         body.discord_message_id,
         body.discord_user_id,
         attempt_id=str(body.attempt_id),
+        member_role_ids=body.member_role_ids,
+        guild_id=body.guild_id,
     )
     log.info(
         "internal_reaction_signup_processed",

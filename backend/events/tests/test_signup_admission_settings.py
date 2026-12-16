@@ -26,17 +26,24 @@ DEFAULTS: dict[str, Any] = {
     "refusal_fix_channel_id": "",
     "refusal_fix_label": "Ask an event host",
     "refusal_fix_host_fallback": True,
+    "membership_requirement": "none",
+    "membership_discord_role_ids": [],
 }
 CONFIGURED: dict[str, Any] = {
     "ineligible_signup_handling": "refuse",
     "refusal_fix_channel_id": "123456789012345678",
     "refusal_fix_label": "Ask for help",
     "refusal_fix_host_fallback": False,
+    "membership_requirement": "discord_role",
+    "membership_discord_role_ids": ["111111111111111111"],
 }
 
 
 class SignupAdmissionSettingsTests(EventTestCase):
     def setUp(self) -> None:
+        # Discord membership modes need the organization's server.
+        self.org.discord_server_id = "876543210987654321"
+        self.org.save()
         self.repeater = EventRepeater.objects.create(
             organization=self.org,
             name="Admission series",

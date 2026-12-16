@@ -297,3 +297,39 @@ class SignUpMaybeTests(_SiteCase):
         embed = build_refusal_embed([restricted()], EVENT)
         self.assertIn("Sign up as Maybe", text(embed))
         self.assertIn("RSVP restricted", text(embed))
+
+
+class MembershipFixTests(_SiteCase):
+    async def test_join_and_discord_signup_links(self) -> None:
+        invite = "https://discord.gg/abcDEF"
+        server = f"https://discord.com/channels/{GUILD}"
+        post = f"https://discord.com/channels/{GUILD}/{CHANNEL}/{HOST_ID}"
+        view = build_fix_view(
+            [
+                reason("not_a_member", fixes=[{"kind": "join_org", "url": invite}]),
+                reason(
+                    "membership_unverified",
+                    fixes=[{"kind": "sign_up_in_discord", "url": post}],
+                ),
+                reason(
+                    "membership_unverified",
+                    fixes=[{"kind": "sign_up_in_discord", "url": server}],
+                ),
+                reason(fixes=[{"kind": "join_org", "url": "https://discord.gg/x?y=1"}]),
+                reason(fixes=[{"kind": "join_org", "url": "https://evil.gg/abc"}]),
+            ],
+            EVENT,
+        )
+        self.assertEqual(urls(view), [invite, post, server, EVENT.url])
+
+    def test_default_labels(self) -> None:
+        embed = build_refusal_embed(
+            [
+                reason("not_a_member", fixes=[{"kind": "join_org"}]),
+                reason("membership_unverified", fixes=[{"kind": "sign_up_in_discord"}]),
+            ],
+            EVENT,
+        )
+        self.assertIn("Join the organization", text(embed))
+        self.assertIn("Sign up from Discord", text(embed))
+        self.assertIn("Members only", text(embed))

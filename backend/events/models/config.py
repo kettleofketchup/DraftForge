@@ -9,6 +9,7 @@ from django.db import models
 from common.game import GameType
 from draft.models import TimeoutAction
 from events.constants import (
+    MembershipRequirement,
     RestrictedMemberPolicy,
     SignupOpenMode,
     StaffReasonPolicy,
@@ -125,6 +126,12 @@ class EventConfigMixin(models.Model):
         choices=RestrictedMemberPolicy.choices,
         default=RestrictedMemberPolicy.IGNORE,
         help_text="How a member's active RSVP restriction affects self sign-up",
+    )
+    membership_requirement = models.CharField(
+        max_length=20,
+        choices=MembershipRequirement.choices,
+        default=MembershipRequirement.NONE,
+        help_text="Who may sign themselves up; staff can still add anyone",
     )
     auto_approve = models.BooleanField(default=False)
     auto_confirm = models.BooleanField(default=False)

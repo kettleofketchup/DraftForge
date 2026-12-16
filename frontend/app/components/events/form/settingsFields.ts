@@ -223,6 +223,18 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
         'What members with an RSVP restriction can do. Organizers can still add anyone, and existing sign-ups stay as they are.',
       keywords: ['rsvp restriction', 'maybe only', 'restricted'],
     },
+    membership_requirement: {
+      label: 'Who can sign up',
+      description:
+        'Limit self sign-up to members of the organization. Organizers can still add anyone.',
+      keywords: ['members only', 'membership', 'club', 'discord server'],
+    },
+    membership_discord_role_ids: {
+      label: 'Membership roles',
+      description:
+        'Holding any one of these Discord roles counts as membership.',
+      keywords: ['discord role', 'members only'],
+    },
     line_withdraw_forfeits: {
       label: 'Withdrawing gives up your place',
       description:

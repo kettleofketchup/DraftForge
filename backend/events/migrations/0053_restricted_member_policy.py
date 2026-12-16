@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0051_signup_admission_settings'),
+        ('events', '0052_membership_requirement'),
     ]
 
     operations = [

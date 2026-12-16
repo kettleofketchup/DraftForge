@@ -34,7 +34,10 @@ MAX_BUTTONS = 25
 MAX_BUTTON_LABEL = 80
 
 _SNOWFLAKE = re.compile(r"[0-9]{17,20}")
-_DISCORD_CHANNEL_PATH = re.compile(r"/channels/[0-9]{17,20}/[0-9]{17,20}")
+_DISCORD_CHANNEL_PATH = re.compile(
+    r"/channels/[0-9]{17,20}(/[0-9]{17,20}(/[0-9]{17,20})?)?"
+)
+_DISCORD_INVITE = re.compile(r"(discord\.gg|discord\.com/invite)/[A-Za-z0-9-]{2,32}/?")
 _DEFAULT_LABELS: dict[str, str] = {
     "update_profile": "Update your profile",
     "link_steam": "Add your Steam ID",
@@ -42,6 +45,9 @@ _DEFAULT_LABELS: dict[str, str] = {
     "contact_host": "Ask an event host",
     "view_event": "Manage your RSVP",
     "sign_up_maybe": "Sign up as Maybe",
+    "join_org": "Join the organization",
+    "sign_up_in_discord": "Sign up from Discord",
+    "log_in": "Log in with Discord",
 }
 
 
@@ -59,7 +65,7 @@ def _snowflake(value: str | None) -> str | None:
 
 
 def safe_url(url: str | None) -> str | None:
-    """Only the configured site's HTTPS origin and Discord channel deep links."""
+    """Only the configured site's HTTPS origin, Discord deep links and invites."""
     if not url:
         return None
     parts = urlsplit(url)
@@ -69,6 +75,8 @@ def safe_url(url: str | None) -> str | None:
     if site.scheme == "https" and parts.netloc == site.netloc:
         return url
     if parts.netloc == "discord.com" and _DISCORD_CHANNEL_PATH.fullmatch(parts.path):
+        return url
+    if not parts.query and _DISCORD_INVITE.fullmatch(parts.netloc + parts.path):
         return url
     return None
 

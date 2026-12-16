@@ -11,6 +11,7 @@ from app.models import CustomUser
 from events.constants import Commitment, RestrictedMemberPolicy, SignupStatus
 from events.discord.handlers import handle_signup_button, handle_tentative_button
 from events.eligibility import evaluate_signup
+from events.eligibility.context import MembershipFacts
 from events.eligibility.store import refresh_unmet_requirements
 from events.eligibility_contract.reasons import ReasonCode, Severity
 from events.models import Event, EventSignup
@@ -117,6 +118,36 @@ class RestrictionAdmissionTests(EventTestCase):
         self.assertNotIn("sign_up_maybe", kinds)
         for reason in result.reasons:
             self.assertEqual(reason.fix, reason.fixes[0] if reason.fixes else None)
+
+    def test_membership_refusal_precedes_and_suppresses_maybe_fix(self) -> None:
+        event = self.make_event(
+            restricted_member_policy=RestrictedMemberPolicy.MAYBE_ONLY,
+            membership_requirement="discord_guild",
+        )
+        user = self.restricted()
+        decision = admission.decide_signup(
+            event,
+            user,
+            intent=Commitment.MAIN,
+            existing=None,
+            membership=MembershipFacts(in_guild=False),
+        )
+        result = decision.result
+        self.assertFalse(decision.admissible)
+        self.assertEqual(result.codes, ["not_a_member", "rsvp_restricted"])
+        self.assertEqual(result.blocking[0].code, ReasonCode.NOT_A_MEMBER)
+        kinds = [f.kind for r in result.reasons for f in r.fixes]
+        self.assertNotIn("sign_up_maybe", kinds)
+
+        maybe = admission.decide_signup(
+            event,
+            user,
+            intent=Commitment.MAYBE,
+            existing=None,
+            membership=MembershipFacts(in_guild=False),
+        )
+        self.assertFalse(maybe.admissible)
+        self.assertEqual(maybe.result.codes, ["not_a_member"])
 
     def test_message_names_the_expiry(self) -> None:
         event = self.make_event(
