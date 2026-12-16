@@ -15,10 +15,12 @@ from multiprocessing.reduction import ForkingPickler
 from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 import django
 import django.test.runner as django_runner
 import redis
+import requests
 from cacheops.conf import settings as cacheops_settings
 from django.conf import settings
 from django.core.signals import setting_changed
@@ -32,7 +34,9 @@ from django.test.runner import (
     RemoteTestRunner,
 )
 from django.test.utils import override_settings, setup_test_environment
+from requests.adapters import HTTPAdapter
 
+from app.internal_client import transport
 from backend.settings import test_process_namespace
 from config.dota_lobby import DotaLobbyConfig
 from tests.cache import flush_run_cache
@@ -215,6 +219,39 @@ def install_hang_diagnostics() -> None:
         watchdog.start()
 
 
+class UnpatchedInternalAPICall(AssertionError):
+    """A test sent a real request to the internal API; patch the internal_client call."""
+
+
+def block_internal_api_calls() -> None:
+    """Fail any request to the configured internal API host.
+
+    Unit tests run beside a test stack whose backend answers at that host, so an
+    unpatched internal_client call writes to the stack's DB, or fails on DNS
+    elsewhere, and transport swallows either. Not a RequestException, so it reaches
+    the test. Live-server tests point transport at their own host and pass.
+    """
+    send = HTTPAdapter.send
+    if getattr(send, "blocks_internal_api", False):
+        return
+    hosts = frozenset(
+        urlsplit(url).netloc
+        for url in (transport.INTERNAL_API_URL, transport.API_BASE_URL)
+    )
+
+    def guarded_send(
+        self: HTTPAdapter, request: requests.PreparedRequest, *args: Any, **kwargs: Any
+    ) -> requests.Response:
+        if urlsplit(request.url).netloc in hosts:
+            raise UnpatchedInternalAPICall(
+                f"unpatched internal API call: {request.method} {request.url}"
+            )
+        return send(self, request, *args, **kwargs)
+
+    guarded_send.blocks_internal_api = True  # type: ignore[attr-defined]
+    HTTPAdapter.send = guarded_send  # type: ignore[method-assign]
+
+
 def flush_run_cache_after_transaction_tests() -> None:
     """Drop this run's cache keys whenever a TransactionTestCase flushes the DB.
 
@@ -266,6 +303,7 @@ def init_worker(
         django.setup()
         setup_test_environment(debug=debug_mode)
         flush_run_cache_after_transaction_tests()
+        block_internal_api_calls()
     isolate_worker_redis_namespace()
 
     aliases = list(used_aliases if used_aliases is not None else connections)
@@ -365,6 +403,7 @@ class BackendDiscoverRunner(DiscoverRunner):
         super().setup_test_environment(**kwargs)
         install_hang_diagnostics()
         flush_run_cache_after_transaction_tests()
+        block_internal_api_calls()
         self._dota_lobby_env = {
             key: os.environ.pop(key)
             for key in list(os.environ)

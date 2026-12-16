@@ -15,6 +15,7 @@ interface DiscordRolePickerProps {
   value: string[];
   onChange: (roleIds: string[]) => void;
   disabled?: boolean;
+  placeholder?: string;
 }
 
 export function DiscordRolePicker({
@@ -22,6 +23,7 @@ export function DiscordRolePicker({
   value,
   onChange,
   disabled,
+  placeholder = 'Select roles to mention',
 }: DiscordRolePickerProps) {
   const [roles, setRoles] = useState<DiscordRole[]>([]);
   const [loading, setLoading] = useState(false);
@@ -83,7 +85,7 @@ export function DiscordRolePicker({
               </div>
             ) : (
               <span className="truncate text-muted-foreground">
-                Select roles to mention
+                {placeholder}
               </span>
             )}
           </Button>

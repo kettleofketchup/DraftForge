@@ -64,6 +64,8 @@ def reaction_signup(
     discord_message_id: str,
     discord_user_id: str,
     attempt_id: str,
+    member_role_ids: list[str] | None = None,
+    guild_id: str | None = None,
 ) -> ReactionResponse:
     """Run the new-style event reaction-signup flow over HTTP.
 
@@ -78,6 +80,11 @@ def reaction_signup(
             "discord_message_id": str(discord_message_id),
             "discord_user_id": str(discord_user_id),
             "attempt_id": attempt_id,
+            **(
+                {"member_role_ids": member_role_ids, "guild_id": guild_id}
+                if member_role_ids is not None and guild_id is not None
+                else {}
+            ),
         },
     )
     if resp is None or not resp.ok:
