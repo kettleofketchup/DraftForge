@@ -82,8 +82,12 @@ the DB and its `-wal`/`-shm` sidecars (mask `rw`) and `rwx` on `backend/` itself
 also gets default entries for both uids, so sidecars SQLite creates later (with the DB's
 `0664` mode) are writable by both sides: an in-place `db::populate::*` while the stack has
 the DB open, or a backend that connects while a host populate holds it, keeps working
-without a restart. Recipes that replace the file stop the backend and celery worker first
-and start them again afterwards; frontend and nginx never need a restart for this:
+without a restart. The default entries are `rwx`: a file's mask (from its create mode)
+still caps it at `rw`, and directories created under `backend/` later (a new app arriving
+in a merge) stay traversable for the backend. Directories created while the defaults were
+still `rw-` are repaired the next time one of these recipes runs. Recipes that replace
+the file stop the backend and celery worker first and start them again afterwards;
+frontend and nginx never need a restart for this:
 
 - test DB: `test::up`/`upd` (even when the file already exists), `db::reset-test`,
   `db::populate::fresh`

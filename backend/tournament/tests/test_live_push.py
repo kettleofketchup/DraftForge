@@ -288,9 +288,13 @@ class LivePushTest(TestCase):
         self.assert_bracket_update(unlinked, self.game.pk)
 
     def test_herodraft_create(self) -> None:
-        messages = self.sent(
-            lambda: self.client.post(f"/api/games/{self.game.pk}/create-herodraft/")
-        )
+        with mock.patch(
+            "events.discord.tournament_dispatch.send_tournament_herodraft_links"
+        ) as links:
+            messages = self.sent(
+                lambda: self.client.post(f"/api/games/{self.game.pk}/create-herodraft/")
+            )
+        links.delay.assert_called_once()
         self.assertTrue(HeroDraft.objects.filter(game=self.game).exists())
         self.assert_bracket_update(messages, self.game.pk)
 
