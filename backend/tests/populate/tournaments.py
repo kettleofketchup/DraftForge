@@ -69,7 +69,9 @@ def create_dynamic_tournament(
         return None
 
     all_users = list(
-        CustomUser.objects.all() if candidate_users is None else candidate_users
+        CustomUser.objects.order_by("pk")
+        if candidate_users is None
+        else candidate_users
     )
     users_with_steam = [user for user in all_users if user.steam_account_id]
 
