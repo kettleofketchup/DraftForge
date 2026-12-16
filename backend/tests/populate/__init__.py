@@ -74,6 +74,7 @@ from tests.populate.signup_delivery import populate_signup_delivery
 from tests.populate.signup_history import populate_signup_history_data
 from tests.populate.signup_refusals import populate_signup_refusals_data
 from tests.populate.steam import populate_steam_matches
+from tests.populate.surveys import populate_surveys_data
 from tests.populate.team_history import populate_team_history_data
 from tests.populate.tournament_discovery import populate_tournament_discovery
 from tests.populate.tournaments import populate_real_tournament_38, populate_tournaments
@@ -152,6 +153,8 @@ def populate_all(force: bool = False) -> None:
         ("Organization Navigation Data", populate_org_navigation_data),
         # Explicit pks (org 91, users 9600-9605), after every auto-pk step.
         ("Signup Refusals Data", populate_signup_refusals_data),
+        # Explicit user pks 12000+; its auto-pk orgs follow the explicit org 91.
+        ("Survey Data", populate_surveys_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),
         # Auto-pk org and user, after every pk-sensitive step.
@@ -215,6 +218,7 @@ __all__ = [
     "populate_signup_refusals_data",
     "populate_team_history_data",
     "populate_signup_delivery",
+    "populate_surveys_data",
     "populate_discord_permissions_data",
     "populate_discord_server_management_data",
     "populate_auth_matrix_data",
