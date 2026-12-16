@@ -13,7 +13,12 @@ from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
 from surveys.delivery.dm import authorize_survey_dm, finalize_survey_dm, plan_survey_dms
-from surveys.internal_schemas import SurveyBatchBody, SurveyClaimBinding
+from surveys.delivery.export import dispatch_exports
+from surveys.internal_schemas import (
+    SurveyBatchBody,
+    SurveyClaimBinding,
+    SurveyExportBatchBody,
+)
 from surveys.services.scheduler import reconcile_due_surveys
 from surveys.types import SurveyConflict
 
@@ -88,4 +93,17 @@ def dm_finalize(request: Request) -> Response:
         lambda body: finalize_survey_dm(
             **body.model_dump(), now=timezone.now()
         ).model_dump(mode="json"),
+    )
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def export_dispatch(request: Request) -> Response:
+    return _run(
+        request,
+        SurveyExportBatchBody,
+        lambda body: {
+            "dispatched": dispatch_exports(now=timezone.now(), limit=body.limit)
+        },
     )
