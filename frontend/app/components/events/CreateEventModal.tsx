@@ -54,6 +54,7 @@ import {
   currentDefaultSelection,
   presetDefaultFrom,
 } from './form/heroDraftPresetDefaults';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createEventInputSchema,
@@ -64,6 +65,7 @@ import {
   READY_CHECK_CONFIG_DEFAULTS,
   READY_CHECK_PREFILL_KEYS,
   refineEventEnd,
+  refineMembership,
   refineReadyCheck,
   refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
@@ -89,6 +91,7 @@ const createEventFormSchema = createEventInputSchema
     if (!values.is_recurring) refineEventEnd(values, ctx);
     refineReadyCheck(values, ctx);
     refineSignupWindow(values, ctx);
+    refineMembership(values, ctx);
   });
 type CreateEventFormOutput = z.output<typeof createEventFormSchema>;
 
@@ -442,6 +445,10 @@ export function CreateEventModal({
             <div className="space-y-6">
               <ApprovalConfigSection control={form.control} />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={organizationId}
+              />
             </div>
           ),
         },

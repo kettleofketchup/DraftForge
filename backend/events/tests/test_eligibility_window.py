@@ -8,15 +8,18 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.test import override_settings
+from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from events.constants import (
     Commitment,
     EventState,
+    MembershipRequirement,
     SignupCloseMode,
     SignupRank,
     SignupStatus,
 )
+from events.eligibility.context import MembershipFacts
 from events.eligibility.fixes import resolve_result
 from events.eligibility_contract.reasons import (
     EligibilityResult,
@@ -36,7 +39,7 @@ from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.contributions.kinds import ContributionKind
 from org.feature_keys import FeatureKey
-from org.models import OrgFeature
+from org.models import OrgFeature, OrgUser
 from org.standing import ledger
 
 NOW = datetime(2026, 12, 15, 18, 0, tzinfo=UTC)
@@ -468,3 +471,86 @@ class WaitUntilFixTests(SignupWindowTestCase):
             resolved = resolve_result(EligibilityResult((reason,)), event)
         self.assertEqual(resolved.reasons[0].fix.kind, FixKind.WAIT_UNTIL)
         self.assertEqual(resolved.reasons[0].fix.available_at, OPEN)
+
+
+class MembershipBeforeWindowTests(SignupWindowTestCase):
+    def members_only_window(self, **overrides: Any) -> Event:
+        return self.window_event(
+            membership_requirement=MembershipRequirement.ORG_MEMBER, **overrides
+        )
+
+    def test_non_member_is_refused_as_non_member_before_the_window(self) -> None:
+        event = self.members_only_window()
+        result = decide_signup(
+            event,
+            self.member,
+            intent=Commitment.MAIN,
+            existing=None,
+            membership=MembershipFacts(org_member=False),
+            now=OPEN - timedelta(seconds=1),
+        ).result
+        self.assertEqual(
+            result.codes,
+            [ReasonCode.NOT_A_MEMBER, ReasonCode.SIGNUP_WINDOW_NOT_OPEN],
+        )
+        self.assertEqual(result.blocking[0].code, ReasonCode.NOT_A_MEMBER)
+        self.assertNotEqual(result.reasons[0].fix.kind, FixKind.WAIT_UNTIL)
+
+    def test_non_member_is_refused_as_non_member_after_the_close(self) -> None:
+        event = self.members_only_window(
+            signups_open_at=NOW - timedelta(days=1),
+            staff_signup_lead_minutes=None,
+            contributor_signup_lead_minutes=None,
+            signup_deadline_hours=48,
+        )
+        result = decide_signup(
+            event,
+            self.member,
+            intent=Commitment.MAIN,
+            existing=None,
+            membership=MembershipFacts(org_member=False),
+            now=NOW,
+        ).result
+        self.assertEqual(
+            result.codes, [ReasonCode.NOT_A_MEMBER, ReasonCode.SIGNUP_WINDOW_CLOSED]
+        )
+
+    def test_process_rsvp_refuses_with_the_membership_message(self) -> None:
+        event = self.members_only_window()
+        user = CustomUser.objects.create_user(username="win_outsider", password="x")
+        with (
+            frozen(OPEN - timedelta(seconds=1)),
+            self.assertRaises(SignupRefused) as refused,
+        ):
+            process_rsvp(event, user, actor=SYSTEM)
+        self.assertEqual(
+            refused.exception.result.blocking[0].code, ReasonCode.NOT_A_MEMBER
+        )
+        self.assertFalse(EventSignup.objects.filter(event=event, user=user).exists())
+
+    def test_member_outside_their_window_is_told_to_wait(self) -> None:
+        event = self.members_only_window()
+        OrgUser.objects.create(organization=self.org, user=self.member)
+        with frozen(OPEN - timedelta(seconds=1)):
+            result = decide_signup(
+                event,
+                self.member,
+                intent=Commitment.MAIN,
+                existing=None,
+                membership=MembershipFacts(org_member=True),
+            ).result
+        self.assertEqual(result.codes, [ReasonCode.SIGNUP_WINDOW_NOT_OPEN])
+        self.assertEqual(result.reasons[0].fix.kind, FixKind.WAIT_UNTIL)
+
+    def test_eligibility_preview_reports_membership_then_window(self) -> None:
+        event = self.members_only_window()
+        api = APIClient()
+        api.force_authenticate(self.member)
+        with frozen(OPEN - timedelta(seconds=1)):
+            response = api.get(f"/api/events/{event.pk}/eligibility/")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["admissible"])
+        self.assertEqual(
+            [r["code"] for r in response.data["reasons"]],
+            [ReasonCode.NOT_A_MEMBER, ReasonCode.SIGNUP_WINDOW_NOT_OPEN],
+        )

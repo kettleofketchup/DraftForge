@@ -28,10 +28,12 @@ import {
   TimezoneField,
   type EventFormDialogHandle,
 } from './form';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createSeriesEventInputSchema,
   localToUTC,
+  refineMembership,
   refineReadyCheck,
   refineSignupWindow,
   type CreateSeriesEventInput,
@@ -75,11 +77,13 @@ export function CreateSeriesEventModal({
   const tabs = useRef<EventFormDialogHandle>(null);
   const schema = useMemo(
     () =>
-      createSeriesEventFormSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(repeater),
-        }),
-      ),
+      createSeriesEventFormSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(repeater),
+          }),
+        ),
     [repeater],
   );
 
@@ -247,6 +251,10 @@ export function CreateSeriesEventModal({
             <div className="space-y-6">
               <ApprovalConfigSection control={form.control} />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={repeater.organization}
+              />
             </div>
           ),
         },

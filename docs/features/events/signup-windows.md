@@ -32,6 +32,10 @@ out then and early ranks can use its buttons. Members whose window has not opene
 refused with `signup_window_not_open` and a `wait_until` fix naming their own opening
 time, on the web and in Discord.
 
+On a [members-only](signup-admission.md#members-only-signups) event, a non-member is
+refused for membership first: the window reason comes after it, so they are never
+told to wait for a window they could not use.
+
 ## Closing
 
 | Setting | Values | Default |

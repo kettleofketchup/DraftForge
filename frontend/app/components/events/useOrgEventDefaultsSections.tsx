@@ -61,12 +61,14 @@ import {
   HERO_DRAFT_CONFIG_ERROR_PATHS,
 } from './form/applyServerFieldErrors';
 import { EVENT_SECTION_FIELDS } from './form/settingsFields';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
   discordConfigSchema,
   READY_CHECK_CONFIG_DEFAULTS,
   readyCheckConfigSchema,
+  refineMembership,
   refineReadyCheck,
   refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
@@ -190,13 +192,15 @@ export function useOrgEventDefaultsSections(
   });
   const schema = useMemo(
     () =>
-      orgDefaultsSchema.superRefine((values, ctx) => {
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(defaults),
-          autoConfirmVisible: true,
-        });
-        refineSignupWindow(values, ctx);
-      }),
+      orgDefaultsSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) => {
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(defaults),
+            autoConfirmVisible: true,
+          });
+          refineSignupWindow(values, ctx);
+        }),
     [defaults],
   );
 
@@ -417,6 +421,10 @@ function defaultsContent({
         <SignupOpenSection control={form.control} />
         <SignupWindowSection control={form.control} preview="series" />
         <SignupRulesSection control={form.control} />
+        <MembershipRequirementSection
+          control={form.control}
+          organizationId={organizationId}
+        />
         <SignupLineConfigSection control={form.control} />
       </>,
     ),

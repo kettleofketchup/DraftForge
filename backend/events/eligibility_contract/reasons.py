@@ -38,6 +38,9 @@ class ReasonCode(models.TextChoices):
         "conduct_below_threshold",
         "Attendance record below org threshold",
     )
+    NOT_A_MEMBER = "not_a_member", "Members only"
+    ACCOUNT_UNKNOWN = "account_unknown", "No DraftForge account"
+    MEMBERSHIP_UNVERIFIED = "membership_unverified", "Membership not verified"
 
 
 class Severity(models.TextChoices):
@@ -52,6 +55,9 @@ class FixKind(models.TextChoices):
     WAIT_UNTIL = "wait_until", "Wait until signups open"
     CONTACT_HOST = "contact_host", "Contact host"
     VIEW_EVENT = "view_event", "Manage your RSVP"
+    JOIN_ORG = "join_org", "Join the organization"
+    SIGN_UP_IN_DISCORD = "sign_up_in_discord", "Sign up from Discord"
+    LOG_IN = "log_in", "Log in with Discord"
 
 
 class Rule:
@@ -72,6 +78,7 @@ class Rule:
     CONTRIBUTOR_WINDOW: Final = "contributor-window"
     STAFF_WINDOW: Final = "staff-window"
     SIGNUP_CLOSES: Final = "signup-closes"
+    MEMBERSHIP_ONLY: Final = "membership-only"
 
 
 @dataclass(frozen=True, slots=True)

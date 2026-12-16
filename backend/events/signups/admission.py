@@ -10,9 +10,12 @@ from django.utils import timezone
 
 from app.models import CustomUser
 from events.constants import Commitment, EventState, SignupStatus
+from events.eligibility.checks.membership import membership_reasons
 from events.eligibility.checks.window import member_opens_at, window_reasons
+from events.eligibility.context import MembershipFacts
 from events.eligibility.evaluate import evaluate_signup
 from events.eligibility.fixes import resolve_result
+from events.eligibility.membership import membership_facts, requires_membership
 from events.eligibility.steam import (
     FriendIdCheck,
     check_signup_friend_id,
@@ -25,6 +28,7 @@ from events.eligibility_contract.reasons import (
     EligibilityResult,
     Reason,
     ReasonCode,
+    Rule,
     Severity,
 )
 from events.models import Event, EventSignup, EventTeam
@@ -125,6 +129,7 @@ def decide_signup(
     existing: EventSignup | None,
     discord_role_ids: Collection[str] | None = None,
     standing_cache: StandingCache | None = None,
+    membership: MembershipFacts | None = None,
     now: datetime | None = None,
 ) -> AdmissionDecision:
     """Preview public admission against the caller's supplied snapshot; never write."""
@@ -137,6 +142,7 @@ def decide_signup(
         now=now,
         discord_role_ids=discord_role_ids,
         standing_cache=standing_cache,
+        membership=membership,
     )
     duplicate = _duplicate_reason(existing, intent)
     opens = (
@@ -144,21 +150,33 @@ def decide_signup(
         if event.state == EventState.UPCOMING and has_rank_windows(event)
         else None
     )
+    members_only = tuple(r for r in evaluated.reasons if r.rule == Rule.MEMBERSHIP_ONLY)
     return _decision(
         event,
         (
             *event_gate_reasons(event, opens_at=opens),
+            *members_only,
             *window_reasons(event, user, now=now),
-            *evaluated.reasons,
+            *(r for r in evaluated.reasons if r.rule != Rule.MEMBERSHIP_ONLY),
             *((duplicate,) if duplicate else ()),
         ),
+    )
+
+
+def decide_before_account(
+    event: Event, membership: MembershipFacts | None
+) -> AdmissionDecision:
+    """Event gates and membership: what is decidable before resolving or
+    creating an account or org membership."""
+    return _decision(
+        event, (*event_gate_reasons(event), *membership_reasons(event, membership))
     )
 
 
 def _refuse(
     decision: AdmissionDecision,
     event: Event,
-    user: CustomUser,
+    user_id: int | None,
     *,
     intent: Commitment,
     actor: SignupActor | None = None,
@@ -169,7 +187,7 @@ def _refuse(
     log_signup_refused(
         event,
         result,
-        user_id=user.pk,
+        user_id=user_id,
         intent=intent,
         means=actor.means if actor else "",
         correlation_id=actor.correlation_id if actor else "",
@@ -207,8 +225,11 @@ def admit_signup(
     actor: SignupActor,
     discord_role_ids: Collection[str] | None = None,
     event_team: EventTeam | None = None,
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
     intent = Commitment(intent)
+    if membership is None and requires_membership(event):
+        membership = membership_facts(event, user, network=False)
     locked = lock_event(event)
     fresh_user = (
         CustomUser.objects.nocache().select_related("base_profile").get(pk=user.pk)
@@ -220,6 +241,7 @@ def admit_signup(
         intent=intent,
         existing=existing,
         discord_role_ids=discord_role_ids,
+        membership=membership,
     )
     flagged_id = fresh_user.steam_account_id
     if (
@@ -230,7 +252,7 @@ def admit_signup(
         decision = _decision(
             locked, (*decision.result.reasons, stored_not_found_reason(flagged_id))
         )
-    _refuse(decision, locked, fresh_user, intent=intent, actor=actor)
+    _refuse(decision, locked, fresh_user.pk, intent=intent, actor=actor)
     try:
         with transaction.atomic():
             if intent == Commitment.MAYBE:
@@ -252,7 +274,7 @@ def admit_signup(
         if duplicate is None:
             raise
         conflict = _decision(locked, (*decision.result.reasons, duplicate))
-        _refuse(conflict, locked, fresh_user, intent=intent, actor=actor)
+        _refuse(conflict, locked, fresh_user.pk, intent=intent, actor=actor)
         raise
 
 
@@ -263,24 +285,40 @@ def ensure_self_serve(
     intent: Commitment = Commitment.MAIN,
     standing_cache: StandingCache | None = None,
     actor: SignupActor | None = None,
+    membership: MembershipFacts | None = None,
 ) -> EligibilityResult:
     """Compatibility gate for restores/rechecks, without public duplicate policy."""
     decision = decide_signup(
-        event, user, intent=intent, existing=None, standing_cache=standing_cache
+        event,
+        user,
+        intent=intent,
+        existing=None,
+        standing_cache=standing_cache,
+        membership=membership,
     )
-    _refuse(decision, event, user, intent=intent, actor=actor)
+    _refuse(decision, event, user.pk, intent=intent, actor=actor)
     return decision.result
 
 
 def friend_id_check_applies(
-    event: Event, user: CustomUser, intent: Commitment = Commitment.MAIN
+    event: Event,
+    user: CustomUser,
+    intent: Commitment = Commitment.MAIN,
+    membership: MembershipFacts | None = None,
 ) -> bool:
     """Whether a self-serve signup would get past everything but the Friend ID.
 
-    Read-only; NEEDS_APPROVAL reasons never make it False.
+    Read-only; NEEDS_APPROVAL reasons never make it False. Without
+    membership a members-only event reads cached membership only.
     """
+    if membership is None and requires_membership(event):
+        membership = membership_facts(event, user, network=False)
     decision = decide_signup(
-        event, user, intent=intent, existing=_existing(event, user)
+        event,
+        user,
+        intent=intent,
+        existing=_existing(event, user),
+        membership=membership,
     )
     return not decision.result.blocking
 
@@ -295,6 +333,7 @@ def check_friend_id(
     network: bool = True,
     gated: bool = True,
     not_found_message: str | None = None,
+    membership: MembershipFacts | None = None,
 ) -> FriendIdCheck:
     """The Friend ID step of a self-serve signup, run before ``admit_signup``.
 
@@ -306,7 +345,7 @@ def check_friend_id(
     """
     if not friend_id_check_needed(fid, user, event):
         return FriendIdCheck.SKIPPED
-    if gated and not friend_id_check_applies(event, user, intent):
+    if gated and not friend_id_check_applies(event, user, intent, membership):
         return FriendIdCheck.SKIPPED
     try:
         return check_signup_friend_id(fid, user, event, network=network)
@@ -320,5 +359,5 @@ def check_friend_id(
             else exc.messages[0]
         )
         decision = _decision(event, (friend_id_not_found_reason(account_id, message),))
-        _refuse(decision, event, user, intent=intent, actor=actor)
+        _refuse(decision, event, user.pk, intent=intent, actor=actor)
         raise
