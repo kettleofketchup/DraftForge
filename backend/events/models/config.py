@@ -9,6 +9,7 @@ from django.db import models
 from common.game import GameType
 from draft.models import TimeoutAction
 from events.constants import (
+    MembershipRequirement,
     SignupOpenMode,
     StaffReasonPolicy,
 )
@@ -118,6 +119,12 @@ class EventConfigMixin(models.Model):
         max_length=20,
         choices=[("pending_approval", "Pending approval"), ("refuse", "Refuse")],
         default="pending_approval",
+    )
+    membership_requirement = models.CharField(
+        max_length=20,
+        choices=MembershipRequirement.choices,
+        default=MembershipRequirement.NONE,
+        help_text="Who may sign themselves up; staff can still add anyone",
     )
     auto_approve = models.BooleanField(default=False)
     auto_confirm = models.BooleanField(default=False)

@@ -44,6 +44,23 @@ SENT = DMOutcome(
 )
 
 
+class LinkTaskTestCase(TestCase):
+    """Patches the link tasks' invite and log-update calls; a test's own @patch wins.
+
+    The test stack sets DISCORD_ACTIVITY_ENABLED, so every task run asks for an invite.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(
+            patch(
+                "events.tournament_tasks.create_activity_notification_invite",
+                return_value=None,
+            )
+        )
+        self.enterContext(patch("events.tournament_tasks.update_tournament_log"))
+
+
 class DiscordTournamentLogTest(TestCase):
     def setUp(self):
         self.tournament = Tournament.objects.create(
@@ -134,7 +151,7 @@ class TournamentDiscordLogAPITest(TestCase):
         self.assertFalse(response.data["auto_create_hero_drafts"])
 
 
-class SendDraftLinksTaskTest(TestCase):
+class SendDraftLinksTaskTest(LinkTaskTestCase):
     @patch("events.tournament_tasks.create_tournament_log")
     @patch("events.tournament_tasks.send_dm")
     @patch("events.tournament_tasks.get_tournament_participants")
@@ -307,7 +324,7 @@ class SendDraftLinksTaskTest(TestCase):
         self.assertEqual(call_kwargs["tournament_id"], 1)
 
 
-class SendHeroDraftLinksTaskTest(TestCase):
+class SendHeroDraftLinksTaskTest(LinkTaskTestCase):
     @patch("events.tournament_tasks.create_tournament_log")
     @patch("events.tournament_tasks.send_dm")
     @patch("events.tournament_tasks.get_match_participants")
@@ -478,7 +495,7 @@ class DiscordTournamentLogSuccessNullableTest(TestCase):
         self.assertIsNone(entry.success)
 
 
-class SendDraftLinksRaceTest(TestCase):
+class SendDraftLinksRaceTest(LinkTaskTestCase):
     """send_tournament_draft_links must NOT claim success=True at create.
     The create-time row should be in-flight (success=None); the post-loop
     update is what flips success to True/False with the final count."""
@@ -548,7 +565,7 @@ class SendDraftLinksRaceTest(TestCase):
         self.assertEqual(update_kwargs.get("recipient_count"), 2)
 
 
-class SendHerodraftLinksRaceTest(TestCase):
+class SendHerodraftLinksRaceTest(LinkTaskTestCase):
     """Same contract as SendDraftLinksRaceTest, for herodraft variant."""
 
     @patch("events.tournament_tasks.update_tournament_log")

@@ -679,11 +679,17 @@ class InitDraftEndpointTests(TestCase):
         draft = Draft.objects.get(tournament=self.tournament)
         DraftEvent.objects.filter(draft=draft).delete()
 
-        with patch("draft.services.team_broadcast.broadcast_event") as broadcast:
-            with self.captureOnCommitCallbacks(execute=True):
-                resp = self.post()
+        with (
+            patch("draft.services.team_broadcast.broadcast_event") as broadcast,
+            patch(
+                "events.discord.tournament_dispatch.send_tournament_draft_links"
+            ) as links,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resp = self.post()
 
         self.assertEqual(resp.status_code, 201)
+        links.delay.assert_called_once_with(self.tournament.pk, draft.pk)
         self.assertEqual(
             list(
                 DraftEvent.objects.filter(draft=draft).values_list(

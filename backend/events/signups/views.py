@@ -22,6 +22,7 @@ from events.eligibility import (
     recheck_signup,
     unconfirmed_notice,
 )
+from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import ReasonCode
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventSignup
@@ -252,13 +253,16 @@ class EventSignupActionsMixin:
             msg = first.get("msg") or str(exc)
             return _signup_error(msg)
 
+        actor = SignupActor.from_request(request)
+        membership = membership_facts(event, request.user)
         try:
             check = check_friend_id(
                 event,
                 request.user,
                 patch.steam_account_id,
                 intent=_SIGNUP_INTENT_COMMITMENT[intent],
-                actor=SignupActor.from_request(request),
+                actor=actor,
+                membership=membership,
             )
         except SignupRefused as exc:
             return _signup_refusal(exc)
@@ -277,11 +281,11 @@ class EventSignupActionsMixin:
                 apply_signup_input(org_user=org_user, event=event, patch=patch)
                 if intent == "rsvp":
                     signup = process_rsvp(
-                        event, request.user, actor=SignupActor.from_request(request)
+                        event, request.user, actor=actor, membership=membership
                     )
                 else:
                     signup = create_tentative_signup(
-                        event, request.user, actor=SignupActor.from_request(request)
+                        event, request.user, actor=actor, membership=membership
                     )
         except SignupRefused as exc:
             return _signup_refusal(exc)
@@ -328,6 +332,7 @@ class EventSignupActionsMixin:
             existing=EventSignup.objects.nocache()
             .filter(event=event, user=request.user)
             .first(),
+            membership=membership_facts(event, request.user, network=False),
         )
         return Response(
             {
@@ -552,6 +557,7 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
         if signup.user != request.user and not is_staff:
             return Response(status=status.HTTP_403_FORBIDDEN)
         reason = parse_staff_reason(request.data)
+        membership = None if is_staff else membership_facts(signup.event, signup.user)
         try:
             return Response(
                 EventSignupSerializer(
@@ -562,6 +568,7 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                         ),
                         for_staff_placement=is_staff,
                         reason=reason,
+                        membership=membership,
                     ),
                     context={"request": request},
                 ).data
@@ -654,6 +661,7 @@ class EventSignupViewSet(viewsets.ReadOnlyModelViewSet):
                 ),
                 reason=reason,
                 acknowledged=acknowledged,
+                recipient_membership=membership_facts(signup.event, recipient),
             )
         except SpotTransferRefused as e:
             return _transfer_refusal_response(e)

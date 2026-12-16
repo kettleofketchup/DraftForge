@@ -9,6 +9,7 @@ from django.test.utils import override_settings
 from backend.test_runner import (
     DOTA_LOBBY_ENV_PREFIX,
     assign_isolated_db_names,
+    block_internal_api_calls,
     default_dota_lobby_settings,
     flush_run_cache_after_transaction_tests,
     remove_isolated_db_files,
@@ -17,8 +18,10 @@ from backend.test_runner import (
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Same TransactionTestCase teardown as BackendDiscoverRunner.setup_test_environment."""
+    """Same TransactionTestCase teardown and internal API guard as
+    BackendDiscoverRunner.setup_test_environment."""
     flush_run_cache_after_transaction_tests()
+    block_internal_api_calls()
 
 
 @pytest.fixture(scope="session")
