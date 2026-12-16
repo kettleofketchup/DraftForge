@@ -324,6 +324,38 @@ class CelerySettingsBootTest(SimpleTestCase):
             },
         )
 
+    def test_member_message_senders_load_without_policy_modules(self) -> None:
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
+        code = (
+            "import json, sys\n"
+            "from config.celery_light import app\n"
+            "app.loader.import_default_modules()\n"
+            "import events.tasks, events.tournament_tasks, lobby.tasks\n"
+            "names = ['notifications.dispatch', 'notifications.internal_client',"
+            " 'notifications.policy', 'notifications.policy.planning',"
+            " 'notifications.internal_views']\n"
+            "print(json.dumps({n: n in sys.modules for n in names}))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertEqual(
+            json.loads(result.stdout.strip().splitlines()[-1]),
+            {
+                "notifications.dispatch": True,
+                "notifications.internal_client": True,
+                "notifications.policy": False,
+                "notifications.policy.planning": False,
+                "notifications.internal_views": False,
+            },
+        )
+
     def test_settings_modules_agree_on_discord_api(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
         code = (
