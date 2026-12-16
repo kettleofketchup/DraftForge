@@ -13,7 +13,7 @@ import requests
 from celery import Task, current_task
 from django.conf import settings
 
-from discordbot.dm_ledger import PERMANENT_DM_ERROR_CODES, ErrorClass
+from discordbot.dm_types import PERMANENT_DM_ERROR_CODES, ErrorClass
 from discordbot.internal_client.dm_ledger import claim_dm, finalize_dm, mark_dm_sending
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.payloads import V2_FLAG, build_dm_payload
@@ -26,6 +26,7 @@ from discordbot.utils import (
     _get_headers,
     _rate_limited_request,
 )
+from surveys.internal_schemas import SurveyClaimBinding
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -50,6 +51,7 @@ class DMRequest:
     flags: int | None = None
     skip_status: DMStatus | None = None
     allowed_mentions: JSONDict | None = None
+    survey_claim: SurveyClaimBinding | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +179,7 @@ def _claim_body(
         context=dict(req.context),
         has_components=bool(req.components),
         initial_status=initial_status.value if initial_status else None,
+        survey_claim=req.survey_claim,
     )
 
 
