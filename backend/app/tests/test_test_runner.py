@@ -23,6 +23,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
+import requests
 from cacheops.conf import settings as cacheops_settings
 from django.conf import settings
 from django.core.cache import caches
@@ -31,7 +32,9 @@ from django.db.utils import ConnectionHandler
 from django.test import SimpleTestCase
 from django.test.runner import DiscoverRunner, RemoteTestResult, RemoteTestRunner
 from django.test.utils import get_runner
+from requests.adapters import HTTPAdapter
 
+from app.internal_client import transport
 from app.tests import runner_cases
 from backend.test_runner import (
     HANG_DUMP_ENV,
@@ -39,6 +42,8 @@ from backend.test_runner import (
     STALE_TEST_DB_SECONDS,
     BackendDiscoverRunner,
     BackendParallelTestSuite,
+    UnpatchedInternalAPICall,
+    block_internal_api_calls,
     checkpoint_before_clone,
     init_worker,
     isolated_db_name,
@@ -574,3 +579,27 @@ class HangDiagnosticsTests(SimpleTestCase):
         with mock.patch.dict(os.environ, env, clear=True):
             out = _forked_stderr(_worker_init, lambda: time.sleep(0.5))
         self.assertNotIn("hang watchdog", out)
+
+
+class InternalApiGuardTests(SimpleTestCase):
+    def test_unpatched_internal_client_call_fails_the_test(self) -> None:
+        with self.assertRaises(UnpatchedInternalAPICall):
+            transport.get("/anything/")
+
+    def test_only_the_internal_api_host_is_blocked(self) -> None:
+        sent: list[str] = []
+
+        def fake_send(
+            _adapter: HTTPAdapter, request: requests.PreparedRequest, **_: Any
+        ) -> requests.Response:
+            sent.append(request.url or "")
+            return requests.Response()
+
+        with mock.patch.object(HTTPAdapter, "send", fake_send):
+            block_internal_api_calls()
+            adapter = HTTPAdapter()
+            adapter.send(requests.Request("GET", "http://example.test/x").prepare())
+            internal = requests.Request("GET", f"{transport.API_BASE_URL}/x").prepare()
+            with self.assertRaises(UnpatchedInternalAPICall):
+                adapter.send(internal)
+        self.assertEqual(sent, ["http://example.test/x"])

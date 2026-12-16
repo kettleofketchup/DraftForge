@@ -93,6 +93,8 @@ describe('CreateEventModal submit payloads', () => {
         refusal_fix_channel_id: '123456789012345678',
         refusal_fix_label: 'Ask for help',
         refusal_fix_host_fallback: false,
+        membership_requirement: 'discord_role',
+        membership_discord_role_ids: ['111111111111111111'],
       };
       api.getOrgEventDefaults.mockResolvedValue({
         ...orgDefaults,
@@ -160,6 +162,8 @@ const REPEATER_PAYLOAD = {
   refusal_fix_channel_id: '',
   refusal_fix_label: 'Ask an event host',
   refusal_fix_host_fallback: true,
+  membership_requirement: 'none',
+  membership_discord_role_ids: [],
   allow_active_mmr: true,
   allow_battlecup_rating: true,
   allow_previous_rank: true,
