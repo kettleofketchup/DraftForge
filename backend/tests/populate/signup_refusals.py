@@ -20,6 +20,7 @@ from org.models import Organization, OrgUser, PlayerDotaProfile
 from tests.data.models import TestUser
 from tests.data.signup_refusals import (
     EVENT_MANUAL,
+    EVENT_MEMBERS_ONLY,
     EVENT_PENDING,
     EVENT_REFUSE_FIXABLE,
     EVENT_REFUSE_MODAL,
@@ -35,7 +36,9 @@ from tests.data.signup_refusals import (
     SIGNUP_REFUSALS_MODAL,
     SIGNUP_REFUSALS_MULTI,
     SIGNUP_REFUSALS_MULTI_MMR,
+    SIGNUP_REFUSALS_NON_MEMBERS,
     SIGNUP_REFUSALS_ORG,
+    SIGNUP_REFUSALS_OUTSIDER,
     SIGNUP_REFUSALS_PENDING,
     SIGNUP_REFUSALS_USERS,
 )
@@ -97,6 +100,7 @@ def _event(
     fields: dict[str, Any] = {
         "organization": org,
         "name": name,
+        "tournament_name": name,
         "description": "Actionable signup refusal E2E scenario.",
         "scheduled_at": start,
         "ends_at": start + timedelta(hours=3),
@@ -126,7 +130,14 @@ def populate_signup_refusals_data(force: bool = False) -> None:
     users = {data.pk: _ensure_user(data) for data in SIGNUP_REFUSALS_USERS}
     host = users[SIGNUP_REFUSALS_HOST.pk]
     org = _ensure_org(host)
-    org_users = {pk: ensure_org_user(user, org) for pk, user in users.items()}
+    OrgUser.objects.filter(
+        organization=org, user_id__in=SIGNUP_REFUSALS_NON_MEMBERS
+    ).delete()
+    org_users = {
+        pk: ensure_org_user(user, org)
+        for pk, user in users.items()
+        if pk not in SIGNUP_REFUSALS_NON_MEMBERS
+    }
     _declare_low_rank(org_users[SIGNUP_REFUSALS_MULTI.pk])
 
     events = Event.objects.nocache().filter(
@@ -173,6 +184,7 @@ def populate_signup_refusals_data(force: bool = False) -> None:
         refusal_fix_label=SIGNUP_REFUSALS_CHANNEL_LABEL,
         refusal_fix_host_fallback=False,
     )
+    _event(org, host, EVENT_MEMBERS_ONLY)
     for model in (Event, EventSignup, OrgUser, PlayerDotaProfile):
         invalidate_model(model)
     print(f"    Created {len(SIGNUP_REFUSALS_EVENTS)} refusal scenario events")
@@ -211,6 +223,10 @@ def signup_refusals_test_data() -> dict[str, Any]:
             "modal": {
                 "event_pk": events[EVENT_REFUSE_MODAL],
                 "user_pk": SIGNUP_REFUSALS_MODAL.pk,
+            },
+            "members_only": {
+                "event_pk": events[EVENT_MEMBERS_ONLY],
+                "user_pk": SIGNUP_REFUSALS_OUTSIDER.pk,
             },
         },
     }
