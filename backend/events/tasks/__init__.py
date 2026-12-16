@@ -1736,8 +1736,9 @@ def send_subscriber_notifications(event_id: int) -> str:
         raise
 
     # An unreachable ledger fails the batch so the lease retry runs; the
-    # idempotency keys turn already-sent subscribers into duplicates.
-    success = ledger_unavailable == 0 and (sent + duplicate) > 0
+    # idempotency keys turn already-sent subscribers into duplicates. A batch
+    # with nobody left to DM is done, not failed.
+    success = ledger_unavailable == 0 and ((sent + duplicate) > 0 or failed == 0)
     finalize_discord_message_log(
         log_pk,
         success=success,
