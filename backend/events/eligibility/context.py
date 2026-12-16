@@ -13,6 +13,17 @@ from org.standing.cache import StandingCache
 
 
 @dataclass(frozen=True, slots=True)
+class MembershipFacts:
+    """Membership as known before this request wrote anything. ``None``
+    fields could not be verified."""
+
+    account_known: bool = True
+    org_member: bool = False
+    in_guild: bool | None = None
+    role_ids: frozenset[str] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class EvalContext:
     """Everything a check reads, loaded once per evaluation. Never creates
     an OrgUser."""
@@ -26,6 +37,7 @@ class EvalContext:
     discord_role_ids: frozenset[str] = frozenset()
     for_staff_placement: bool = False
     standing_cache: StandingCache | None = None
+    membership: MembershipFacts | None = None
 
     @classmethod
     def load(
@@ -39,6 +51,7 @@ class EvalContext:
         discord_role_ids: Collection[str] | None = None,
         for_staff_placement: bool = False,
         standing_cache: StandingCache | None = None,
+        membership: MembershipFacts | None = None,
     ) -> EvalContext:
         return cls(
             event=event,
@@ -50,6 +63,7 @@ class EvalContext:
             discord_role_ids=frozenset(discord_role_ids or ()),
             for_staff_placement=for_staff_placement,
             standing_cache=standing_cache,
+            membership=membership,
         )
 
     @property

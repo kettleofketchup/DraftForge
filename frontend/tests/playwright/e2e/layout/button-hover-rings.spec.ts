@@ -88,6 +88,26 @@ async function markDialog(page: Page): Promise<Locator> {
   return dialog;
 }
 
+/** Resolves once the box has held still for several consecutive frames. */
+async function waitForStillBox(button: Locator): Promise<void> {
+  await button.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        let last = '';
+        let still = 0;
+        const tick = (): void => {
+          const r = el.getBoundingClientRect();
+          const box = `${r.x},${r.y},${r.width},${r.height}`;
+          still = box === last ? still + 1 : 0;
+          last = box;
+          if (still >= 3) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+}
+
 async function expectNoHoverGrowth(
   page: Page,
   vp: Vp,
@@ -105,6 +125,7 @@ async function expectNoHoverGrowth(
     `${name}\n${formatReports([ringOnlyReport(SIZES[vp], rings)])}`,
   ).toEqual([]);
 
+  await waitForStillBox(button);
   const rest = await button.boundingBox();
   await button.hover();
   const hovered = await button.boundingBox();
@@ -162,8 +183,12 @@ async function expectNoHoverGrowth(
           cuts.push(`bottom:${(painted.bottom - B).toFixed(1)}`);
       }
     }
-    return { opacity: ps.opacity, grow, cuts };
+    return { opacity: ps.opacity, grow, cuts, top: r.top, left: r.left };
   });
+  expect(
+    [surface.left, surface.top],
+    `${name}: the button moved out from under the pointer after hover`,
+  ).toEqual([hovered!.x, hovered!.y]);
   expect(surface.opacity, `${name}: hover surface not shown`).toBe('1');
   expect(
     Math.max(surface.grow.t, surface.grow.r, surface.grow.b, surface.grow.l),
@@ -192,9 +217,21 @@ test.describe('button hover ring audit (@cicd)', () => {
       await expect(trigger, 'no player trigger on the page').toBeVisible({
         timeout: 15_000,
       });
+      // The modal grows as these land (full user swaps out "Loading...", the steam
+      // detail adds the Steam/Verify row), moving the Dotabuff button under a held hover.
+      const fullUser = /\/api\/users\/\d+\/$/;
+      const steamDetail = /\/api\/users\/\d+\/steam-verification\/$/;
+      const settled = Promise.all([
+        page.waitForResponse((r) => fullUser.test(new URL(r.url()).pathname)),
+        page.waitForResponse((r) =>
+          steamDetail.test(new URL(r.url()).pathname),
+        ),
+      ]);
       await trigger.click();
+      await settled;
       const dialog = await markDialog(page);
       await expect(dialog).toContainText('Player Profile');
+      await expect(dialog.getByText('Loading...')).toHaveCount(0);
       await expectNoHoverGrowth(
         page,
         vp,
