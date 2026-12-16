@@ -42,6 +42,7 @@ from discordbot.internal_client.signup_actions import (
     tentative_button,
 )
 from discordbot.log_context import InteractionContext, discord_log_context
+from discordbot.member_hint import member_hint
 from discordbot.screenshot_tips import SCREENSHOT_TIPS
 from discordbot.signup_responses import (
     refusal_reply,
@@ -238,6 +239,7 @@ async def reply_to_signup_button(
             discord_user_id=str(interaction.user.id),
             discord_username=interaction.user.name,
             deferred=True,
+            **member_hint(interaction.user, interaction.guild_id),
         )
         ctx.set_outcome(result.get("action") or "unknown")
         ctx.add(deferred=True)
@@ -341,6 +343,7 @@ class SignupButton(ui.Button):
                 event_id=self.event_id,
                 discord_user_id=str(interaction.user.id),
                 discord_username=interaction.user.name,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result["action"])
             await reply_to_signup_button(interaction, self.event_id, result, ctx)
@@ -385,6 +388,7 @@ class FriendIdReentryButton(ui.Button):
                 event_id=self.event_id,
                 discord_user_id=str(interaction.user.id),
                 discord_username=interaction.user.name,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result.get("action") or "unknown")
             if not friend_id_not_found(result):
@@ -455,6 +459,7 @@ class TentativeButton(ui.Button):
                 event_id=self.event_id,
                 discord_user_id=str(interaction.user.id),
                 discord_username=interaction.user.name,
+                **member_hint(interaction.user, interaction.guild_id),
             )
             ctx.set_outcome(result["action"])
 
