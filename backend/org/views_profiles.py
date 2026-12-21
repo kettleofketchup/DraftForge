@@ -11,7 +11,6 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser
-from app.permissions_steam import can_verify_steam_account
 from events.eligibility import (
     claim_friend_id,
     precheck_friend_id,
@@ -22,6 +21,7 @@ from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from org.permissions import has_org_staff_access
 from user.querysets import with_user_profiles
+from user.steam_verification.permissions import can_verify_steam_account
 
 DOTA_PROFILE_FIELDS = {
     "rank_status",

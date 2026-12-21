@@ -1,0 +1,1 @@
+- Reorganized Steam verification internals without changing external behavior.
