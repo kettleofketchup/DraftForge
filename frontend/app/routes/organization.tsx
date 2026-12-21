@@ -5,7 +5,6 @@ import {
   ExternalLink,
   Plus,
   Repeat,
-  Settings,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -34,6 +33,7 @@ import { OrganizationHeaderTitle } from '~/components/organization/OrganizationH
 import { buildOrgSections } from '~/components/organization/orgNavigation';
 import { OrgSectionNavigation } from '~/components/organization/OrgSectionNavigation';
 import { OrgSettingsDialog } from '~/components/organization/OrgSettingsDialog';
+import { buildOrgSettingsCatalog } from '~/components/organization/tabs/orgSettings/catalog';
 import { useOrgSettingsAccess } from '~/components/organization/tabs/orgSettings/useOrgSettingsAccess';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import {
@@ -394,6 +394,18 @@ export default function OrganizationDetailPage() {
     ],
   );
 
+  const settingsCatalog = buildOrgSettingsCatalog(
+    settingsAccess.visibleSectionIds,
+    settingsAccess.isAdmin,
+  );
+  const openSettings = (section?: string) =>
+    settingsParam.openSettings(
+      section ??
+        (settingsAccess.isAdmin
+          ? undefined
+          : settingsAccess.visibleSectionIds[0]),
+    );
+
   const breadcrumbSegments = useMemo((): BreadcrumbSegment[] => {
     if (!organization) return [];
     return [{ type: 'organization' as const, label: organization.name }];
@@ -453,29 +465,8 @@ export default function OrganizationDetailPage() {
                   <OrganizationHeaderTitle
                     name={organization.name}
                     action={
-                      (settingsAccess.canOpen || canExportRecords) && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          {canExportRecords && pk && (
-                            <ExportSignupRecordsButton orgId={pk} />
-                          )}
-                          {settingsAccess.canOpen && (
-                            <SecondaryButton
-                              size="sm"
-                              data-testid="org-settings-button"
-                              onClick={() =>
-                                settingsParam.openSettings(
-                                  settingsAccess.isAdmin
-                                    ? undefined
-                                    : settingsAccess.visibleSectionIds[0],
-                                )
-                              }
-                            >
-                              <Settings className="h-4 w-4" />
-                              Org Settings
-                            </SecondaryButton>
-                          )}
-                        </div>
-                      )
+                      canExportRecords &&
+                      pk && <ExportSignupRecordsButton orgId={pk} />
                     }
                   />
 
@@ -527,6 +518,14 @@ export default function OrganizationDetailPage() {
           sections={sections}
           activeValue={activeTab}
           onValueChange={setActiveTab}
+          settings={
+            settingsAccess.canOpen
+              ? {
+                  entries: settingsCatalog,
+                  onOpen: openSettings,
+                }
+              : undefined
+          }
         />
         <div
           className="@container min-w-0 px-4 pb-4 md:col-start-2 md:row-start-2 md:px-6"

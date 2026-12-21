@@ -33,6 +33,26 @@ test.describe('Organization section navigation @cicd', () => {
     await loginAsUser(context, data.users.admin.pk);
   });
 
+  test('desktop sidebar search opens a matching settings section', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await visitAndWaitForHydration(page, `/organizations/${data.org.pk}`);
+    const sidebar = page.getByTestId('org-page-sidebar');
+    await expect(sidebar.getByTestId('org-settings-button')).toBeVisible();
+    await expect(page.getByTestId('org-page-header')).not.toContainText(
+      'Org settings',
+    );
+    await page.getByTestId('org-section-search-desktop').fill('guild');
+    await sidebar.getByTestId('org-settings-nav-discord').click();
+    await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+    await expect(page).toHaveURL(/settings=discord/);
+    await expect(page.getByTestId('org-settings-tab-discord')).toHaveAttribute(
+      'data-state',
+      'active',
+    );
+  });
+
   test('desktop sidebar is full-height at the left page edge', async ({
     page,
   }) => {
