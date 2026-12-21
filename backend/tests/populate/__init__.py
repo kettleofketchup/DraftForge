@@ -156,8 +156,7 @@ def populate_all(force: bool = False) -> None:
         ("Signup Refusals Data", populate_signup_refusals_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
-        # Explicit user pks 12000+; its auto-pk orgs (looked up by name) follow
-        # the explicit orgs 91 and 93, so they must not run before org 93 exists.
+        # Explicit pks (orgs 1200-1221, users 12000+), after every auto-pk step.
         ("Survey Data", populate_surveys_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),

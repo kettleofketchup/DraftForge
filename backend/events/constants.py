@@ -91,6 +91,21 @@ class SignupOpenMode(models.TextChoices):
     SCHEDULED = "scheduled", "Hours before start"
 
 
+class SignupCloseMode(models.TextChoices):
+    ROLL_CALL = "roll_call", "When roll call starts"
+    START = "start", "At the scheduled start"
+    END = "end", "When the event ends"
+
+
+class SignupRank(models.TextChoices):
+    STAFF = "staff", "Staff"
+    CONTRIBUTOR = "contributor", "Contributor"
+    NORMAL = "normal", "Everyone"
+
+
+MAX_SIGNUP_LEAD_MINUTES: Final = 30 * 24 * 60
+
+
 class StaffReasonPolicy(models.TextChoices):
     OPTIONAL = "optional", "Optional"
     PLACEMENTS = "placements", "Required for placements"

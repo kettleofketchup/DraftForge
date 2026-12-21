@@ -51,6 +51,14 @@ const h = vi.hoisted(() => ({
   addError: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: h.toastError, success: vi.fn() } }));
+vi.mock('~/components/api/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/api/api')>()),
+  getEventEligibility: vi.fn().mockResolvedValue({
+    admissible: true,
+    reasons: [],
+    has_registered_steam_id: true,
+  }),
+}));
 vi.mock('~/hooks/useEvent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/hooks/useEvent')>()),
   useEvent: () => ({

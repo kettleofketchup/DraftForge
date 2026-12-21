@@ -29,7 +29,7 @@ from surveys.models import (
 from surveys.schemas import QuestionnaireBody, SurveyTiming
 from surveys.services.lifecycle import reconcile_event
 from surveys.services.templates import publish_template
-from tests.data.surveys import ROLES, SCENARIOS, questionnaire
+from tests.data.surveys import ORG_PK_BASE, ROLES, SCENARIOS, questionnaire
 from tests.populate.utils import ensure_org_user
 
 
@@ -57,6 +57,15 @@ def _clear(org: Organization) -> None:
     templates.delete()
 
 
+def _fixture_org(pk: int, name: str, owner: CustomUser) -> Organization:
+    if Organization.objects.filter(pk=pk).exclude(name=name).exists():
+        raise ValueError("survey_fixture_org_collision")
+    org, _ = Organization.objects.update_or_create(
+        pk=pk, defaults={"name": name, "owner": owner}
+    )
+    return org
+
+
 @transaction.atomic
 def reset_survey_scenario(scenario: str, *, force: bool = True) -> dict[str, Any]:
     index = _guard(scenario)
@@ -81,14 +90,14 @@ def reset_survey_scenario(scenario: str, *, force: bool = True) -> dict[str, Any
         user.set_unusable_password()
         user.save(update_fields=["password"])
         users[role] = user
-    org, _ = Organization.objects.get_or_create(
-        name=f"Survey Fixture {scenario}", defaults={"owner": users["admin"]}
+    org = _fixture_org(
+        ORG_PK_BASE + index * 2, f"Survey Fixture {scenario}", users["admin"]
     )
-    other, _ = Organization.objects.get_or_create(
-        name=f"Survey Fixture Away {scenario}", defaults={"owner": users["outsider"]}
+    _fixture_org(
+        ORG_PK_BASE + index * 2 + 1,
+        f"Survey Fixture Away {scenario}",
+        users["outsider"],
     )
-    if org.owner_id != users["admin"].pk or other.owner_id != users["outsider"].pk:
-        raise ValueError("survey_fixture_org_collision")
     org.discord_server_id = ""
     org.save(update_fields=["discord_server_id"])
     org.admins.set([users["admin"]])
@@ -186,10 +195,14 @@ def survey_scenario_data(scenario: str) -> dict[str, Any]:
         for offset, role in enumerate(ROLES)
     }
     org = Organization.objects.get(
-        name=f"Survey Fixture {scenario}", owner=users["admin"]
+        pk=ORG_PK_BASE + index * 2,
+        name=f"Survey Fixture {scenario}",
+        owner=users["admin"],
     )
     other = Organization.objects.get(
-        name=f"Survey Fixture Away {scenario}", owner=users["outsider"]
+        pk=ORG_PK_BASE + index * 2 + 1,
+        name=f"Survey Fixture Away {scenario}",
+        owner=users["outsider"],
     )
     event = Event.objects.nocache().get(organization=org)
     survey = (

@@ -22,6 +22,8 @@ ROLES: Final[tuple[str, ...]] = (
     "no_show",
     "outsider",
 )
+# Two orgs per scenario, clear of the on-demand explicit org pks (94).
+ORG_PK_BASE: Final[int] = 1200
 QUESTION_ID: Final[str] = "bca71127-bd0e-42ce-8f31-134dcfd08650"
 
 

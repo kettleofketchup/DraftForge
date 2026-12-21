@@ -23,6 +23,7 @@ from events.models.config import (
     normalize_event_fields,
 )
 from events.models.discord import DiscordEventConfigMixin
+from events.signup_windows import FIRST_OPEN_INPUTS, first_open_at
 from lobby import passwords as lobby_passwords
 
 
@@ -103,6 +104,8 @@ class Event(
         null=True, default=None, editable=False
     )
     signups_open_at = models.DateTimeField(null=True, blank=True)
+    # Earliest rank window; derived in save() from signups_open_at and the leads.
+    signups_first_open_at = models.DateTimeField(null=True, blank=True, editable=False)
     state = models.CharField(
         max_length=20, choices=EventState.choices, default=EventState.UPCOMING
     )
@@ -157,7 +160,10 @@ class Event(
                 condition=models.Q(event_repeater__isnull=False),
             ),
         ]
-        indexes = [models.Index(fields=["state", "scheduled_at"])]
+        indexes = [
+            models.Index(fields=["state", "scheduled_at"]),
+            models.Index(fields=["state", "signups_first_open_at"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} ({self.scheduled_at:%Y-%m-%d})"
@@ -181,6 +187,10 @@ class Event(
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:
                 kwargs["update_fields"] = {*update_fields, "dota_lobby_password"}
+        self.signups_first_open_at = first_open_at(self)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and FIRST_OPEN_INPUTS & set(update_fields):
+            kwargs["update_fields"] = {*update_fields, "signups_first_open_at"}
         # Keep the model write and signal-driven invalidation in one commit.
         with transaction.atomic(savepoint=False):
             super().save(*args, **kwargs)

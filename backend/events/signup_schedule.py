@@ -2,7 +2,9 @@
 
 from datetime import datetime, timedelta
 
-from events.constants import SignupOpenMode
+from django.db import transaction
+
+from events.constants import EventState, SignupOpenMode
 from events.models import Event, EventConfigMixin
 
 MAX_SIGNUPS_OPEN_HOURS_BEFORE = 24 * 60
@@ -56,3 +58,13 @@ def policy_from_explicit_open_at(
         "signup_open_mode": SignupOpenMode.SCHEDULED,
         "signups_open_hours_before": min(max(hours, 0), MAX_SIGNUPS_OPEN_HOURS_BEFORE),
     }
+
+
+@transaction.atomic
+def open_signups_now(event: Event, now: datetime) -> None:
+    """Staff open: the normal window opens now. Raises ValueError like
+    ``transition_state`` when the event cannot open, writing nothing."""
+    if event.signups_open_at is None or event.signups_open_at > now:
+        event.signups_open_at = now
+        event.save(update_fields=["signups_open_at", "updated_at"])
+    event.transition_state(EventState.SIGNUPS_OPEN)
