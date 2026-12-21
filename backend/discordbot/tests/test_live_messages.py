@@ -299,6 +299,93 @@ class LiveMessageTests(TestCase):
         self.assertTrue(finish_live_edit(row.pk, retry["token"], "edited"))
         self.assertIsNone(claim_live_edit())
 
+    def test_invalidation_skips_expired_active_and_blocked_rows(self) -> None:
+        active, blocked = self.track(), self.track("102")
+        past = timezone.now() - timedelta(minutes=1)
+        LiveDiscordMessage.objects.filter(pk=active.pk).update(
+            next_attempt_at=None, expires_at=past
+        )
+        LiveDiscordMessage.objects.filter(pk=blocked.pk).update(
+            state="blocked", next_attempt_at=None, expires_at=past
+        )
+        self.assertEqual(invalidate_live_messages(active.renderer, 1), 0)
+        rows = LiveDiscordMessage.objects.order_by("pk").values_list(
+            "revision", "state", "next_attempt_at"
+        )
+        self.assertEqual(list(rows), [(1, "active", None), (1, "blocked", None)])
+
+    def test_claim_skips_expired_due_row_and_returns_next(self) -> None:
+        expired, ready = self.track(), self.track("102")
+        now = timezone.now()
+        LiveDiscordMessage.objects.filter(pk=expired.pk).update(
+            next_attempt_at=now - timedelta(minutes=5),
+            expires_at=now - timedelta(minutes=1),
+        )
+        LiveDiscordMessage.objects.filter(pk=ready.pk).update(
+            next_attempt_at=now - timedelta(minutes=1)
+        )
+        self.assertEqual(claim_live_edit()["id"], ready.pk)
+        expired.refresh_from_db()
+        self.assertIsNone(expired.lease_token)
+
+    def test_row_expiring_between_scan_iterations_is_not_claimed(self) -> None:
+        digest = live_component_digest(self.render.return_value["components"])
+        noop = track_message(
+            renderer="event_signup_reminder",
+            subject_id=1,
+            channel_id="123",
+            message_id="101",
+            initial_digest=digest,
+        )
+        expiring = self.track("102")
+        t1 = timezone.now()
+        t2 = t1 + timedelta(seconds=10)
+        LiveDiscordMessage.objects.filter(pk=noop.pk).update(
+            next_attempt_at=t1 - timedelta(minutes=2)
+        )
+        LiveDiscordMessage.objects.filter(pk=expiring.pk).update(
+            next_attempt_at=t1 - timedelta(minutes=1),
+            expires_at=t1 + timedelta(seconds=5),
+        )
+        # Iteration 1 and the no-op _finish_success see t1; iteration 2 sees t2.
+        clock = iter([t1, t1])
+        with patch(
+            "discordbot.live_messages.timezone.now",
+            side_effect=lambda: next(clock, t2),
+        ):
+            self.assertIsNone(claim_live_edit())
+        noop.refresh_from_db()
+        expiring.refresh_from_db()
+        self.assertIsNone(noop.next_attempt_at)
+        self.assertIsNone(expiring.lease_token)
+        self.assertEqual(expiring.next_attempt_at, t1 - timedelta(minutes=1))
+
+    def test_in_flight_lease_crossing_expiry_is_acknowledged(self) -> None:
+        row = self.track()
+        claim = claim_live_edit()
+        LiveDiscordMessage.objects.filter(pk=row.pk).update(
+            expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        self.assertTrue(finish_live_edit(row.pk, claim["token"], "edited"))
+        self.assertIsNone(claim_live_edit())
+
+    def test_late_ack_from_lost_lease_does_not_rearm_expired_row(self) -> None:
+        row = self.track()
+        old_token = claim_live_edit()["token"]
+        LiveDiscordMessage.objects.filter(pk=row.pk).update(
+            lease_token=None,
+            next_attempt_at=None,
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        before = LiveDiscordMessage.objects.values_list(
+            "revision", "applied_hash", "next_attempt_at"
+        ).get(pk=row.pk)
+        self.assertFalse(finish_live_edit(row.pk, old_token, "edited"))
+        after = LiveDiscordMessage.objects.values_list(
+            "revision", "applied_hash", "next_attempt_at"
+        ).get(pk=row.pk)
+        self.assertEqual(after, before)
+
 
 class DeliveredDMEnrollmentTests(TestCase):
     def setUp(self) -> None:
@@ -462,3 +549,17 @@ class LiveMessageRetentionTests(EventTestCase):
         self.assertEqual(
             event_reminder_expiry(ceiling - timedelta(hours=1), None), ceiling
         )
+
+    def test_org_rename_does_not_bump_expired_rows(self) -> None:
+        fresh, stale = self.make_event(), self.make_event()
+        self.track(fresh.pk, message_id="601")
+        self.track(stale.pk, message_id="602")
+        LiveDiscordMessage.objects.filter(message_id="602").update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        self.org.name = "Renamed Event Org"
+        self.org.save(update_fields=["name"])
+        revisions = dict(
+            LiveDiscordMessage.objects.values_list("message_id", "revision")
+        )
+        self.assertEqual(revisions, {"601": 2, "602": 1})

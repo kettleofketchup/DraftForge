@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -30,6 +30,10 @@ EDIT_LEASE = timedelta(minutes=3)
 CLAIM_SCAN_LIMIT = 32
 
 EditOutcome = Literal["edited", "missing", "blocked", "retry"]
+
+
+def _unexpired(now: datetime) -> Q:
+    return Q(expires_at__isnull=True) | Q(expires_at__gt=now)
 
 
 def _snowflake(value: str | None) -> bool:
@@ -113,15 +117,20 @@ def invalidate_live_messages(renderer: str, subject_id: int) -> int:
 
 def invalidate_live_subjects(renderer: str, subject_ids: Iterable[int]) -> int:
     """Mark multiple subjects dirty in one UPDATE, including queryset subqueries."""
-    return LiveDiscordMessage.objects.filter(
-        renderer=renderer,
-        subject_id__in=subject_ids,
-        state__in=(LiveMessageState.ACTIVE, LiveMessageState.BLOCKED),
-    ).update(
-        state=LiveMessageState.ACTIVE,
-        revision=F("revision") + 1,
-        # Preserve an active lease or a retry deadline during bursts.
-        next_attempt_at=Coalesce("next_attempt_at", timezone.now()),
+    now = timezone.now()
+    return (
+        LiveDiscordMessage.objects.filter(
+            renderer=renderer,
+            subject_id__in=subject_ids,
+            state__in=(LiveMessageState.ACTIVE, LiveMessageState.BLOCKED),
+        )
+        .filter(_unexpired(now))
+        .update(
+            state=LiveMessageState.ACTIVE,
+            revision=F("revision") + 1,
+            # Preserve an active lease or a retry deadline during bursts.
+            next_attempt_at=Coalesce("next_attempt_at", now),
+        )
     )
 
 
@@ -143,7 +152,7 @@ def claim_live_edit(
     # Each request scans a bounded number of rows, including unchanged renders.
     for _ in range(CLAIM_SCAN_LIMIT):
         now = timezone.now()
-        due = rows.filter(next_attempt_at__lte=now)
+        due = rows.filter(next_attempt_at__lte=now).filter(_unexpired(now))
         row = due.order_by("next_attempt_at", "pk").first()
         if row is None:
             return None
@@ -217,7 +226,7 @@ def _finish_success(pk: int, token: str, *, patched: bool) -> bool:
                 # worker did. It cannot acknowledge the new lease; mark the
                 # address dirty to repair the visible layout on a later pass.
                 LiveDiscordMessage.objects.filter(
-                    pk=pk, state=LiveMessageState.ACTIVE
+                    _unexpired(now), pk=pk, state=LiveMessageState.ACTIVE
                 ).update(
                     revision=F("revision") + 1,
                     applied_hash="",
