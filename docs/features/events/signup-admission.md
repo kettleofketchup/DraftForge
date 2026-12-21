@@ -83,8 +83,8 @@ ticket.
 The four settings live on events, series (repeaters) and the organization's new
 event defaults. A series copies them to the events it creates and cascades changes to
 future events like its other settings; organization defaults prefill new events.
-There is no editor for them in this release, so set them through the existing
-authorized APIs:
+Organizers edit them on the **Eligibility** and Discord tabs (see
+[Event Eligibility and Refusals](eligibility.md)); the APIs accept them too:
 
 | Field | Default | Validation |
 |---|---|---|
@@ -191,9 +191,16 @@ membership.
 }
 ```
 
-The signup form stays open with the member's input, and a focused alert lists every
-reason with its actions. The one-click signup on the event page opens the same list
-in a dialog. A pending success shows a dialog naming the reasons staff will review.
+Before the form opens, the event page asks `GET /api/events/{id}/eligibility/` and
+shows the reasons instead when the form could not fix them. The signup form stays open
+with the member's input, and a focused alert lists every reason with its actions. The
+one-click signup on the event page opens the same list in a dialog. A pending success
+shows a dialog naming the reasons staff will review.
+
+`profile_incomplete` carries `params.missing`, a list of `nickname`, `steam_id` and
+`discord`, so the client knows whether the form (which collects the Friend ID) can fix
+it. Staff re-check a held signup with `POST /api/events/signups/{id}/recheck/`; the
+signup's `eligibility_checked_at` says when its reasons were stored.
 
 `reasons` keeps the existing shape: `fix` is still the first fix, and `fixes` is
 additive. Older reasons without `fixes` are read as a one-item list.
@@ -249,5 +256,6 @@ To roll back, deploy the previous release and leave the columns in place.
   `just py::gen-signup-eligibility`.
 - `discordbot/refusals.py`: the private embed and link buttons;
   `discordbot/signup_responses.py`: interaction and reaction delivery.
-- Frontend: `SignupReasons`, `SignupFeedbackDialog` and `SignupAdmissionError` under
+- Frontend: `SignupReasons`, `SignupFeedbackDialog`, `PendingReasonsBadge`,
+  `signupPrecheck.ts` / `useSignupPrecheck.ts` and `SignupAdmissionError` under
   `app/components/events/` and `app/components/api/eventsAPI.ts`.
