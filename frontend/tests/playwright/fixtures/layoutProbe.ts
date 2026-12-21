@@ -102,6 +102,8 @@ interface ProbeConfig {
   maxScrollContainers: number;
   budgetMs: number;
   settleCapMs: number;
+  /** How long a state may stay busy (skeleton, aria-busy, loading image) before it is recorded unsettled. */
+  busyCapMs: number;
   stabilityMs: number;
   /** Minimum quiet time before the base measure; set after a viewport change. */
   baseQuietMs: number;
@@ -332,13 +334,16 @@ export async function layoutProbeMain(
   // Three identical geometry samples, not two: one lull between renders is a single equal pair.
   // `quietMs` additionally holds out for that long since the last change, which is what lets a
   // debounced resize handler land after a viewport change.
+  // Busy extends the cap: a loading page is waited for, a page that keeps moving is not.
   const settle = (
     capMs: number,
     quietMs: number,
+    busyCapMs: number,
   ): Promise<'stable' | 'capped' | 'busy'> =>
     new Promise((resolve) => {
       const start = performance.now();
       const cap = Math.max(capMs, quietMs + capMs);
+      const busyCap = Math.max(cap, busyCapMs);
       let prev = geometryHash();
       let changedAt = start;
       let held = 0;
@@ -356,7 +361,7 @@ export async function layoutProbeMain(
           resolve('stable');
           return;
         }
-        if (now - start >= cap) {
+        if (now - start >= (busy ? busyCap : cap)) {
           resolve(busy ? 'busy' : 'capped');
           return;
         }
@@ -829,6 +834,7 @@ export async function layoutProbeMain(
     const settled = await settle(
       config.settleCapMs,
       state === baseName ? config.baseQuietMs : 0,
+      config.busyCapMs,
     );
     timerGate.__layoutFreeze?.();
     let candidates = 0;
