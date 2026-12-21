@@ -58,6 +58,13 @@ function label(fix: FixAction): string {
   return fix.label || DEFAULT_LABELS[fix.kind] || 'Get help';
 }
 
+/** The host fallback shares the default label, so a channel never reuses it. */
+function channelLabel(fix: FixAction): string {
+  return fix.label && fix.label !== DEFAULT_LABELS.contact_host
+    ? fix.label
+    : 'Help channel';
+}
+
 function OpeningTime({
   code,
   at,
@@ -99,7 +106,7 @@ function HelpChannel({
         className="inline-flex items-center gap-1.5 text-sm text-foreground"
       >
         <MessageSquare className="size-4 text-primary" aria-hidden />
-        {label(fix)}
+        {channelLabel(fix)}
       </span>
       <SecondaryButton asChild size="sm" data-testid={testId}>
         <a

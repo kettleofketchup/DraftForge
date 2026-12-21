@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { SignupFeedbackDialog } from '../SignupFeedbackDialog';
 import { SignupReasons } from '../SignupReasons';
-import { eligibilityReasonSchema } from '../schemas';
+import { eligibilityReasonSchema, eventEligibilitySchema } from '../schemas';
 import { Wrapper } from './eventModalFixtures';
 
 function show(ui: ReactElement) {
@@ -160,6 +160,46 @@ describe('SignupReasons fix kinds', () => {
     const link = screen.getByRole('link', { name: /Open in Discord/ });
     expect(link).toHaveAttribute('href', channel);
     expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('never shows the host fallback label as the channel name', () => {
+    show(
+      <SignupReasons
+        reasons={[
+          reason([
+            {
+              kind: 'open_ticket',
+              label: 'Ask an event host',
+              url: channel,
+              channel_id: '123456789012345678',
+            },
+          ]),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByTestId('signup-reason-channel-mmr_unverified'),
+    ).toHaveTextContent('Help channel');
+  });
+
+  it('parses the eligibility answer with the missing profile fields', () => {
+    const parsed = eventEligibilitySchema.parse({
+      admissible: false,
+      has_registered_steam_id: false,
+      reasons: [
+        {
+          code: 'profile_incomplete',
+          severity: 'needs_approval',
+          rule: 'require-profile-complete',
+          message: 'Complete your profile.',
+          params: { missing: ['nickname', 'steam_id'] },
+          fixes: [],
+        },
+      ],
+    });
+    expect(parsed.reasons[0].params).toEqual({
+      missing: ['nickname', 'steam_id'],
+    });
   });
 
   it('shows the event host with their avatar', () => {

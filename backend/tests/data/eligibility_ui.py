@@ -6,6 +6,7 @@ Created by tests.populate.eligibility_ui.populate_eligibility_ui_data.
 - Org 95 "Eligibility UI Org" with a synthetic Discord server.
 - User 9900 hosts every event and administers the org; 9901-9903 each own one
   scenario so tests never share a signup row.
+- One series with no occurrences.
 """
 
 from typing import Final
@@ -58,6 +59,9 @@ ELIGIBILITY_UI_USERS: Final[tuple[TestUser, ...]] = (
 EVENT_REFUSE_HELP: Final[str] = "Eligibility: refuse with help"
 EVENT_REFUSE_FRIEND_ID: Final[str] = "Eligibility: refuse, Friend ID only"
 EVENT_PENDING_APPROVAL: Final[str] = "Eligibility: pending approval"
+
+# Edited through the series form's Eligibility tab.
+ELIGIBILITY_UI_SERIES: Final[str] = "Eligibility: weekly series"
 
 ELIGIBILITY_UI_EVENTS: Final[tuple[str, ...]] = (
     EVENT_REFUSE_HELP,

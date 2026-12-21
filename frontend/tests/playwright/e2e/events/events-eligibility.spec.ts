@@ -157,7 +157,7 @@ test.describe('Event eligibility (@cicd)', () => {
     await expect(
       popover.getByTestId(`pending-reason-${row.id}-profile_incomplete`),
     ).toBeVisible();
-    await expect(popover).toContainText('Checked');
+    await expect(popover).toContainText('Updated');
 
     await popover.getByTestId(`signup-recheck-${row.id}`).click();
     await expect(
@@ -240,5 +240,31 @@ test.describe('Event eligibility (@cicd)', () => {
     await expect(
       page.getByTestId('discord-refusal-fix-label-input'),
     ).toHaveValue('Open a rank ticket');
+  });
+
+  test('the series form sets the refusal handling on its Eligibility tab', async ({
+    page,
+    context,
+  }) => {
+    await loginAsUser(context, data.host_pk);
+    await visitAndWaitForHydration(page, `/event-series/${data.series_pk}`);
+    await page.getByTestId('edit-series-btn').click();
+    const modal = page.getByTestId('edit-series-modal');
+    await expect(modal).toBeVisible();
+    await openTab(page, 'edit-series', 'approval');
+    const refuse = modal.getByTestId('ineligible-signup-handling-refuse');
+    await expect(
+      modal.getByTestId('ineligible-signup-handling-pending_approval'),
+    ).toBeChecked();
+    await refuse.click();
+    await expect(refuse).toBeChecked();
+    await modal.getByTestId('form-dialog-submit').click();
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
+
+    const resp = await context.request.get(
+      `${API_URL}/events/repeaters/${data.series_pk}/`,
+    );
+    expect(resp.ok()).toBe(true);
+    expect((await resp.json()).ineligible_signup_handling).toBe('refuse');
   });
 });

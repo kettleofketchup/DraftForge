@@ -78,7 +78,11 @@ export function hasFriendId(opts: SteamGateOptions = {}): boolean {
 
 /** A Friend ID the member can't edit in the form: stored and found on Steam. */
 export function hasStoredFriendId(opts: SteamGateOptions = {}): boolean {
-  return opts.steamAccountId != null && !opts.steamAccountNotFound;
+  return (
+    opts.hasRegisteredSteamId !== false &&
+    opts.steamAccountId != null &&
+    !opts.steamAccountNotFound
+  );
 }
 
 /** Events whose signup needs a Friend ID: "Require Friend ID" or a complete profile. */

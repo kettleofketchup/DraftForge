@@ -488,4 +488,26 @@ describe('useOrgEventDefaultsSections eligibility', () => {
       screen.queryByTestId('discord-refusal_fix_host_fallback'),
     ).toBeNull();
   });
+
+  it('clearing the channel after blanking the label still saves', async () => {
+    vi.mocked(api.getOrgEventDefaults).mockResolvedValueOnce({
+      ...defaults,
+      refusal_fix_channel_id: '123456789012345678',
+      refusal_fix_label: 'Rank help',
+    } as never);
+    renderHarness();
+    await ready();
+    fireEvent.change(screen.getByTestId('discord-refusal-fix-label-input'), {
+      target: { value: '' },
+    });
+    fireEvent.click(
+      screen.getByTestId('discord-refusal-fix-channel-select-clear'),
+    );
+    expect(await save()).toBe(true);
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(mutateAsync.mock.calls[0][0].data).toMatchObject({
+      refusal_fix_channel_id: '',
+      refusal_fix_label: 'Ask an event host',
+    });
+  });
 });

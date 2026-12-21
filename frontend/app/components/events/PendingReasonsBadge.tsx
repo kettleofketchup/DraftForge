@@ -33,7 +33,7 @@ function checkedText(checkedAt: string | null | undefined): string | null {
   if (!checkedAt) return null;
   const at = new Date(checkedAt);
   if (Number.isNaN(at.getTime())) return null;
-  return `Checked ${formatRelative(at, new Date(), 'en')}`;
+  return `Updated ${formatRelative(at, new Date(), 'en')}`;
 }
 
 /** Staff view of why a signup is held, with a re-check of the stored reasons. */

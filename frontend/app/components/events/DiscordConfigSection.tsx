@@ -1,6 +1,11 @@
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useWatch, type Control, type FieldValues } from 'react-hook-form';
+import {
+  useController,
+  useWatch,
+  type Control,
+  type FieldValues,
+} from 'react-hook-form';
 import type { z } from 'zod';
 import { IntegerInput } from '~/components/patterns/IntegerInput';
 import { Alert, AlertDescription } from '~/components/ui/alert';
@@ -59,7 +64,7 @@ import {
   SIGNUP_NO_CHANNEL_WARNING,
   type ChannelPost,
 } from './postChannelState';
-import type { discordConfigSchema } from './schemas';
+import { DISCORD_CONFIG_DEFAULTS, type discordConfigSchema } from './schemas';
 import {
   START_MENTION_PREREQUISITE_NOTE,
   startMentionPrerequisite,
@@ -273,6 +278,17 @@ function RefusalHelpFields({
   organizationId: number;
 }) {
   const channelId = useWatch({ control, name: 'refusal_fix_channel_id' });
+  // The label input unmounts with the channel; a blank one would block saving.
+  const { field: labelField } = useController({
+    control,
+    name: 'refusal_fix_label',
+  });
+  const changeChannel = (onChange: (value: string) => void) => (id: string) => {
+    onChange(id);
+    if (!id && !labelField.value?.trim()) {
+      labelField.onChange(DISCORD_CONFIG_DEFAULTS.refusal_fix_label);
+    }
+  };
   return (
     <div className="rounded-md border border-border p-3 space-y-3">
       <FormField
@@ -285,7 +301,7 @@ function RefusalHelpFields({
               <DiscordChannelPicker
                 organizationId={organizationId}
                 value={field.value ?? ''}
-                onChange={field.onChange}
+                onChange={changeChannel(field.onChange)}
                 clearable={{ label: 'No help channel' }}
                 data-testid="discord-refusal-fix-channel-select"
               />

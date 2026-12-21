@@ -2,7 +2,7 @@
  * Event eligibility UI E2E fixtures (backend tests.data.eligibility_ui).
  *
  * Eligibility UI Org (pk 95), host 9900 and one player and event per
- * scenario, so tests never share a signup row.
+ * scenario, so tests never share a signup row, and one series.
  */
 
 import type { BrowserContext } from '@playwright/test';
@@ -19,6 +19,7 @@ export interface EligibilityUiData {
   guild_id: string;
   channel_id: string;
   channel_label: string;
+  series_pk: number;
   scenarios: Record<'refused' | 'friend_id' | 'pending', EligibilityScenario>;
 }
 

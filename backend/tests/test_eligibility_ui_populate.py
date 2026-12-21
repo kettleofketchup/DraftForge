@@ -6,7 +6,7 @@ from rest_framework.test import APIRequestFactory
 
 from app.models import CustomUser
 from events.constants import Commitment
-from events.models import Event, EventSignup, OrgEventDefaults
+from events.models import Event, EventRepeater, EventSignup, OrgEventDefaults
 from events.signups.admission import decide_signup
 from org.models import Organization
 from tests.data.eligibility_ui import (
@@ -50,6 +50,14 @@ class EligibilityUiPopulateTest(TestCase):
             len(ELIGIBILITY_UI_USERS),
         )
         self.assertFalse(EventSignup.objects.filter(event__in=events).exists())
+        series = EventRepeater.objects.nocache().filter(
+            organization_id=ELIGIBILITY_UI_ORG.pk
+        )
+        self.assertEqual(
+            list(series.values_list("pk", flat=True)),
+            [eligibility_ui_test_data()["series_pk"]],
+        )
+        self.assertFalse(Event.objects.filter(event_repeater__in=series).exists())
 
     def test_scenarios_produce_the_intended_reasons(self) -> None:
         self.assertEqual(

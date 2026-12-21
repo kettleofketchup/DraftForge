@@ -5,7 +5,7 @@ event per scenario, and resets the org's event defaults. It only touches this
 feature's rows. eligibility_ui_test_data is the lookup the spec reads.
 """
 
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import Any
 
 from django.db import transaction
@@ -14,7 +14,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser, GameType
 from events.constants import EventState
-from events.models import Event, EventSignup, OrgEventDefaults
+from events.models import Event, EventRepeater, EventSignup, OrgEventDefaults
 from org.models import Organization, OrgUser
 from tests.data.eligibility_ui import (
     ELIGIBILITY_UI_CHANNEL_ID,
@@ -26,6 +26,7 @@ from tests.data.eligibility_ui import (
     ELIGIBILITY_UI_ORG,
     ELIGIBILITY_UI_PENDING,
     ELIGIBILITY_UI_REFUSED,
+    ELIGIBILITY_UI_SERIES,
     ELIGIBILITY_UI_USERS,
     EVENT_PENDING_APPROVAL,
     EVENT_REFUSE_FRIEND_ID,
@@ -67,6 +68,22 @@ def _ensure_org(host: CustomUser) -> Organization:
     return org
 
 
+def _reset_series(org: Organization, host: CustomUser) -> None:
+    EventRepeater.objects.nocache().filter(organization=org).delete()
+    EventRepeater.objects.create(
+        organization=org,
+        name=ELIGIBILITY_UI_SERIES,
+        tournament_name=ELIGIBILITY_UI_SERIES,
+        frequency="weekly",
+        starts_at=(timezone.now() + timedelta(days=7)).date(),
+        time_of_day=time(20, 0),
+        day_of_week=1,
+        timezone="UTC",
+        is_active=False,
+        created_by=host,
+    )
+
+
 def _event(
     org: Organization,
     host: CustomUser,
@@ -99,9 +116,9 @@ def _event(
 
 @transaction.atomic
 def populate_eligibility_ui_data(force: bool = False) -> None:
-    """Create the eligibility org, users, events and default event settings.
+    """Create the eligibility org, users, series, events and event defaults.
 
-    Users and org defaults are reset in place. `force` rebuilds the events and
+    Users, the series and org defaults are reset in place. `force` rebuilds the events and
     their signups.
     """
     print("  Populating event eligibility UI E2E data...")
@@ -111,6 +128,7 @@ def populate_eligibility_ui_data(force: bool = False) -> None:
     for user in users.values():
         ensure_org_user(user, org)
     OrgEventDefaults.objects.filter(organization=org).delete()
+    _reset_series(org, host)
 
     events = Event.objects.nocache().filter(
         organization=org, name__in=ELIGIBILITY_UI_EVENTS
@@ -139,7 +157,7 @@ def populate_eligibility_ui_data(force: bool = False) -> None:
         require_profile_complete=True,
     )
     _event(org, host, EVENT_PENDING_APPROVAL, require_profile_complete=True)
-    for model in (Event, EventSignup, OrgUser, OrgEventDefaults):
+    for model in (Event, EventRepeater, EventSignup, OrgUser, OrgEventDefaults):
         invalidate_model(model)
     print(f"    Created {len(ELIGIBILITY_UI_EVENTS)} eligibility scenario events")
 
@@ -157,6 +175,9 @@ def eligibility_ui_test_data() -> dict[str, Any]:
         "guild_id": ELIGIBILITY_UI_GUILD_ID,
         "channel_id": ELIGIBILITY_UI_CHANNEL_ID,
         "channel_label": ELIGIBILITY_UI_CHANNEL_LABEL,
+        "series_pk": EventRepeater.objects.nocache()
+        .get(organization_id=ELIGIBILITY_UI_ORG.pk)
+        .pk,
         "scenarios": {
             "refused": {
                 "event_pk": events[EVENT_REFUSE_HELP],

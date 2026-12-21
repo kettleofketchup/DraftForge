@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_TYPE } from '~/components/game/constants';
-import { evaluateSignupGap } from '../EventSignupModal/evaluateSignupGap';
+import {
+  evaluateSignupGap,
+  hasStoredFriendId,
+} from '../EventSignupModal/evaluateSignupGap';
 
 const baseEvent = {
   id: 1,
@@ -181,5 +184,17 @@ describe('evaluateSignupGap', () => {
         hasRegisteredSteamId: true,
       }),
     ).toEqual(['friend_id']);
+  });
+});
+
+describe('hasStoredFriendId', () => {
+  it('lets the member edit a cached ID the backend no longer has', () => {
+    expect(hasStoredFriendId({ steamAccountId: 5 })).toBe(true);
+    expect(
+      hasStoredFriendId({ steamAccountId: 5, hasRegisteredSteamId: false }),
+    ).toBe(false);
+    expect(
+      hasStoredFriendId({ steamAccountId: 5, steamAccountNotFound: true }),
+    ).toBe(false);
   });
 });

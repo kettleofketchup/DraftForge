@@ -40,7 +40,9 @@ With a help channel, every refusal points the member to it, under the label you 
 with an **Open in Discord** link. The event host (or the organization owner when the
 event has none) is listed after it unless **Also offer the event host** is off. With no
 help channel, members are pointed to the host, and the label and host toggle are
-hidden because they do not apply.
+hidden because they do not apply. A label left at the default is shown as
+"Help channel", so it is never mistaken for the host. Clearing the channel with a blank
+label restores the default.
 
 ## What members see
 
@@ -63,8 +65,9 @@ form opens as before and the server's answer is shown when it is submitted.
 ## What staff see
 
 On the **Signups** tab, a signup held for approval shows **At last check:** and the
-unmet rules. Clicking it opens the stored reasons, when they were checked, and a
-**Re-check** button. Re-check evaluates the member again and stores the new reasons; it
+unmet rules, or **No unmet rules** when it waits only for approval. Clicking it opens
+the stored reasons, when they last changed, and a **Re-check** button. Profile and rank
+changes refresh the stored reasons on their own. Re-check evaluates the member again and stores the new reasons; it
 does not approve or reject anyone. Members never see other members' reasons.
 
 ## Reference preset

@@ -41,7 +41,7 @@ describe('PendingReasonsBadge', () => {
     expect(panel).toHaveTextContent(
       'This event requires a Steam friend ID on your profile.',
     );
-    expect(panel).toHaveTextContent('Checked 5 minutes ago');
+    expect(panel).toHaveTextContent('Updated 5 minutes ago');
     fireEvent.click(screen.getByTestId('signup-recheck-7'));
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
