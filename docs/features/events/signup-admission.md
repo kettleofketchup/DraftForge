@@ -18,7 +18,8 @@ Admission locks the event, re-reads it and the member, and collects reasons:
 - **Membership:** whether the event is open to members only (see
   [Members-only signups](#members-only-signups)).
 - **Eligibility rules:** the event's requirements (MMR, verified MMR, Steam ID,
-  complete profile, conduct and the rest).
+  complete profile, conduct, [RSVP restrictions](../member-rsvp-restrictions.md)
+  and the rest).
 - **Steam Friend ID:** for events that need a Friend ID, Steam has no account with
   the member's ID (`steam_account_not_found`, `block`). Steam lookups cannot run
   under the event lock, so this one step runs just before it, and only when nothing
@@ -58,6 +59,7 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
 | `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |
+| `rsvp_restricted` (Maybe only) | `sign_up_maybe`: retries the signup as a Maybe (no URL). Offered only when the restriction is the sole obstacle. |
 | `account_unknown` | `log_in`: the event page, to log in with Discord; then `join_org` as for `not_a_member` |
 | `not_a_member` | `join_org`: the Discord invite (server mode, when the organization's Discord link is an invite) or the organization page; none in role mode |
 | `membership_unverified` | `sign_up_in_discord`: the event's signup post, else the organization's Discord server |

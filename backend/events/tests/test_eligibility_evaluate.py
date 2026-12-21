@@ -489,5 +489,6 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.STEAM_ACCOUNT_NOT_FOUND,
                 ReasonCode.SIGNUP_WINDOW_NOT_OPEN,
                 ReasonCode.SIGNUP_WINDOW_CLOSED,
+                ReasonCode.RSVP_RESTRICTED,
             },
         )

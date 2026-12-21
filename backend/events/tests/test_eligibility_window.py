@@ -15,6 +15,7 @@ from events.constants import (
     Commitment,
     EventState,
     MembershipRequirement,
+    RestrictedMemberPolicy,
     SignupCloseMode,
     SignupRank,
     SignupStatus,
@@ -39,7 +40,7 @@ from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.contributions.kinds import ContributionKind
 from org.feature_keys import FeatureKey
-from org.models import OrgFeature, OrgUser
+from org.models import MemberRsvpRestriction, OrgFeature, OrgUser
 from org.standing import ledger
 
 NOW = datetime(2026, 12, 15, 18, 0, tzinfo=UTC)
@@ -553,4 +554,77 @@ class MembershipBeforeWindowTests(SignupWindowTestCase):
         self.assertEqual(
             [r["code"] for r in response.data["reasons"]],
             [ReasonCode.NOT_A_MEMBER, ReasonCode.SIGNUP_WINDOW_NOT_OPEN],
+        )
+
+
+class WindowRestrictionTests(SignupWindowTestCase):
+    def restricted_event(self, policy: str, **overrides: Any) -> Event:
+        event = self.window_event(restricted_member_policy=policy, **overrides)
+        org_user, _ = OrgUser.objects.get_or_create(
+            organization=self.org, user=self.member
+        )
+        MemberRsvpRestriction.objects.get_or_create(
+            org_user=org_user,
+            defaults={"reason": "Late cancels", "created_by": self.staff},
+        )
+        return event
+
+    def result_at(
+        self, event: Event, at: datetime, intent: Commitment = Commitment.MAIN
+    ) -> EligibilityResult:
+        with frozen(at):
+            return decide_signup(
+                event, self.member, intent=intent, existing=None, now=at
+            ).result
+
+    @staticmethod
+    def fix_kinds(result: EligibilityResult) -> set[str]:
+        return {f.kind for r in result.reasons for f in r.fixes}
+
+    def test_maybe_is_not_a_way_around_a_closed_window(self) -> None:
+        event = self.restricted_event(RestrictedMemberPolicy.MAYBE_ONLY)
+        result = self.result_at(event, NOW)
+        self.assertEqual(
+            result.codes,
+            [ReasonCode.SIGNUP_WINDOW_NOT_OPEN, ReasonCode.RSVP_RESTRICTED],
+        )
+        self.assertNotIn(FixKind.SIGN_UP_MAYBE, self.fix_kinds(result))
+        self.assertEqual(
+            self.result_at(event, NOW, Commitment.MAYBE).codes,
+            [ReasonCode.SIGNUP_WINDOW_NOT_OPEN],
+        )
+
+    def test_maybe_is_offered_once_the_window_opens(self) -> None:
+        event = self.restricted_event(RestrictedMemberPolicy.MAYBE_ONLY)
+        result = self.result_at(event, OPEN)
+        self.assertEqual(result.codes, [ReasonCode.RSVP_RESTRICTED])
+        self.assertIn(FixKind.SIGN_UP_MAYBE, self.fix_kinds(result))
+        self.assertEqual(self.result_at(event, OPEN, Commitment.MAYBE).codes, [])
+
+    def test_block_restriction_outranks_the_window(self) -> None:
+        event = self.restricted_event(RestrictedMemberPolicy.BLOCK)
+        for intent in Commitment:
+            with self.subTest(intent=intent):
+                result = self.result_at(event, NOW, intent)
+                self.assertEqual(
+                    result.codes,
+                    [ReasonCode.RSVP_RESTRICTED, ReasonCode.SIGNUP_WINDOW_NOT_OPEN],
+                )
+                self.assertNotIn(FixKind.SIGN_UP_MAYBE, self.fix_kinds(result))
+
+    def test_closed_sign_ups_refuse_maybe_too(self) -> None:
+        event = self.restricted_event(
+            RestrictedMemberPolicy.MAYBE_ONLY,
+            signups_open_at=NOW - timedelta(days=1),
+            staff_signup_lead_minutes=None,
+            contributor_signup_lead_minutes=None,
+            signup_close_mode=SignupCloseMode.START,
+        )
+        after_start = START + timedelta(minutes=1)
+        result = self.result_at(event, after_start)
+        self.assertIn(ReasonCode.SIGNUP_WINDOW_CLOSED, result.codes)
+        self.assertNotIn(FixKind.SIGN_UP_MAYBE, self.fix_kinds(result))
+        self.assertEqual(
+            self.result_at(event, after_start, Commitment.MAYBE).codes,
+            [ReasonCode.SIGNUP_WINDOW_CLOSED],
         )

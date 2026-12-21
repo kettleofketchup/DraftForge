@@ -21,11 +21,13 @@ export function SignupFeedbackDialog({
   mode,
   reasons,
   onOpenChange,
+  onSignUpMaybe,
 }: {
   open: boolean;
   mode: 'refused' | 'pending';
   reasons: readonly EligibilityReason[];
   onOpenChange: (open: boolean) => void;
+  onSignUpMaybe?: () => void;
 }) {
   const title = mode === 'refused' ? REFUSED_TITLE : PENDING_TITLE;
   return (
@@ -49,7 +51,7 @@ export function SignupFeedbackDialog({
           className="-m-1 max-h-[60vh]"
           viewportProps={{ className: 'p-1 pr-5 scroll-gutter' }}
         >
-          <SignupReasons reasons={reasons} />
+          <SignupReasons reasons={reasons} onSignUpMaybe={onSignUpMaybe} />
         </ScrollArea>
         <DialogFooter>
           <SecondaryButton

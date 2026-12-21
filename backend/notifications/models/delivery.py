@@ -27,6 +27,7 @@ class DeliveryStatus(models.TextChoices):
     SKIPPED_TEST = "skipped_test", "Skipped (test mode)"
     EPHEMERAL_FALLBACK = "ephemeral_fallback", "Ephemeral fallback"
     EPHEMERAL_OPTED_OUT = "ephemeral_opted_out", "Ephemeral (opted out)"
+    UNKNOWN = "unknown", "Unknown (send interrupted)"
 
 
 def _ref_check(fk: str, ref: str) -> models.CheckConstraint:

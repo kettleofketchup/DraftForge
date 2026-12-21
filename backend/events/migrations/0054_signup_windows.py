@@ -24,7 +24,7 @@ def backfill_signup_windows(apps: StateApps, schema_editor: BaseDatabaseSchemaEd
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("events", "0052_membership_requirement"),
+        ("events", "0053_restricted_member_policy"),
     ]
 
     operations = [
