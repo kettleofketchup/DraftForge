@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ValidationError
 
-from app.internal_client import transport
+from common.internal_client import transport
 from surveys.internal_schemas import (
     ReconciliationState,
     SurveyAuthorization,

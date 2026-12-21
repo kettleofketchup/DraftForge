@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from app.internal_client import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from events.constants import SignupStatus
 from events.discord.embeds import (
     _signup_counts,

@@ -9,7 +9,7 @@ from django.conf import settings
 from django.test import override_settings
 from structlog.testing import capture_logs
 
-from app.internal_client import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from common.redis_client import set_client_for_tests
 from config.signup_post import SignupPostConfig
 from discordbot.models import (

@@ -6,7 +6,7 @@ to the backend). Every callback that used to call ``events.discord.handle_*``
 in-process now POSTs here so the backend is the sole writer.
 
 The lower-level transport helpers (``post``, ``X-Internal-Token`` auth,
-URL/timeout config) live in ``app.internal_client.transport`` — this module just
+URL/timeout config) live in ``common.internal_client.transport`` — this module just
 contains the bot-side wrappers for the 12 signup-flow endpoints.
 
 Each function mirrors the handler's keyword signature and returns the
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.internal_client import transport
+from common.internal_client import transport
 from events.schemas import RankFlowStateResponse, SignupActionResponse
 
 

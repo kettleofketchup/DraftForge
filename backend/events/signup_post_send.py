@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Literal
 
 from app import internal_client
-from app.internal_client import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.delivery_types import (
     DeliveryFailure,
     DeliveryReceipt,

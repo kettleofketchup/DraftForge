@@ -34,7 +34,6 @@ from django.test.runner import DiscoverRunner, RemoteTestResult, RemoteTestRunne
 from django.test.utils import get_runner
 from requests.adapters import HTTPAdapter
 
-from app.internal_client import transport
 from app.tests import runner_cases
 from backend.test_runner import (
     HANG_DUMP_ENV,
@@ -51,6 +50,7 @@ from backend.test_runner import (
     remove_stale_isolated_dbs,
     setup_worker_connection,
 )
+from common.internal_client import transport
 from config.dota_lobby import DotaLobbyConfig
 from tests import immutable_history
 

@@ -30,6 +30,8 @@ def status_payload(org: Organization) -> dict[str, object]:
         DiscordMembershipSource.objects.nocache().filter(guild_id=sync.guild_id).first()
     )
     state, reason = health.derive(sync, source, timezone.now())
+    if state == "healthy" and health.manual_repair_queued(sync):
+        state = "queued"
     return MembershipSyncStatus(
         enabled=sync.enabled,
         generation=sync.generation,

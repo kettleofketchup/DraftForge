@@ -31,7 +31,7 @@ class LobbyInfoContext(_Context):
 
 class SignupConfirmationContext(_Context):
     result: Literal["signed_up", "tentative", "declined", "screenshot_saved", "refused"]
-    source: Literal["interaction", "reaction"] = "interaction"
+    source: Literal["interaction", "reaction", "web"] = "interaction"
     interaction_id: int | str | None = None
     source_message_id: str | None = Field(default=None, pattern=r"^[0-9]{17,20}$")
     attempt_id: str | None = None
@@ -45,8 +45,11 @@ class SignupConfirmationContext(_Context):
                 raise ValueError("interaction source takes no reaction identifiers")
             return self
         if self.interaction_id is not None:
-            raise ValueError("reaction source takes no interaction_id")
-        if self.source_message_id is None or self.attempt_id is None:
+            raise ValueError(f"{self.source} source takes no interaction_id")
+        if self.source == "web":
+            if self.source_message_id is not None or self.attempt_id is None:
+                raise ValueError("web source requires attempt_id and no message id")
+        elif self.source_message_id is None or self.attempt_id is None:
             raise ValueError("reaction source requires message and attempt ids")
         if str(UUID(self.attempt_id)) != self.attempt_id:
             raise ValueError("attempt_id must be a canonical UUID")

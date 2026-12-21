@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.internal_client import transport
+from common.internal_client import transport
 from discordbot.schemas import (
     LegacyEventCreateResponse,
     LegacyRsvpResponse,
