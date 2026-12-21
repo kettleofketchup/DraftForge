@@ -139,7 +139,7 @@ from events.serializers.ready_check import (
     ReadyCheckSerializer,
     VoicePresenceOverrideInputSerializer,
 )
-from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
+from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS, open_signups_now
 from events.signups.capacity import with_signup_counts
 from events.signups.ledger import SignupActor
 from events.signups.overrides import parse_staff_reason
@@ -627,7 +627,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
             == EventState.SIGNUPS_OPEN
         ):
             try:
-                event.transition_state(EventState.SIGNUPS_OPEN)
+                open_signups_now(event, timezone.now())
             except ValueError:
                 pass
 
@@ -804,11 +804,12 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         if scheduled_after:
             qs = qs.filter(scheduled_at__gte=scheduled_after)
 
-        # Filter by signups_open_at (for open_scheduled_signups task)
+        # Earliest rank window due (for open_scheduled_signups task)
         signups_due_before = _parse_datetime_param(params, "signups_due_before")
         if signups_due_before:
             qs = qs.filter(
-                signups_open_at__isnull=False, signups_open_at__lte=signups_due_before
+                signups_first_open_at__isnull=False,
+                signups_first_open_at__lte=signups_due_before,
             )
 
         has_repeater = params.get("has_repeater")
@@ -889,7 +890,7 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         open_signups = self.request.query_params.get("open_signups") == "true"
         if initial_state_for_new_event(open_signups) == EventState.SIGNUPS_OPEN:
             try:
-                event.transition_state(EventState.SIGNUPS_OPEN)
+                open_signups_now(event, timezone.now())
             except ValueError:
                 pass  # Event already in a non-upcoming state
         invalidate_after_commit(event)
@@ -1077,7 +1078,7 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         if not has_event_staff_access(request.user, event):
             return Response(status=status.HTTP_403_FORBIDDEN)
         try:
-            event.transition_state(EventState.SIGNUPS_OPEN)
+            open_signups_now(event, timezone.now())
             qs = with_event_staff(with_signup_counts(Event.objects.filter(pk=event.pk)))
             data = EventSerializer(qs.first()).data
             _attach_user_can_manage(data, request.user)

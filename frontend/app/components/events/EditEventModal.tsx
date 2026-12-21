@@ -48,6 +48,7 @@ import {
   refineMembership,
   refineReadyCheck,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   utcToLocalInput,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
@@ -60,6 +61,8 @@ import {
 } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('edit-event', {
   scheduled: 'event-scheduled-input',
@@ -127,6 +130,7 @@ export function EditEventModal({
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...draftSettingsToFormInput(null),
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
     },
   });
 
@@ -163,6 +167,7 @@ export function EditEventModal({
             ? event.discord_signup_reminder_hours
             : 24,
         ...signupOpenFrom(event),
+        ...signupWindowFrom(event),
         ...dotaLobbyResetValues(event, { savedFromMode: true }),
         ...readyCheckResetValues(event),
       });
@@ -312,6 +317,7 @@ export function EditEventModal({
                   )}
                 </span>
               </p>
+              <SignupWindowSection control={form.control} preview="event" />
             </>
           ),
         },

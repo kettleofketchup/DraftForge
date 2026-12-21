@@ -104,6 +104,7 @@ from .test_signup_records_export import (
     signup_records_export_data,
 )
 from .test_signup_refusals import reset_signup_refusals, signup_refusals_data
+from .test_signup_windows import reset_signup_windows
 from .test_steam import create_test_match
 from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
@@ -512,6 +513,11 @@ urlpatterns = [
         "signup-refusals/reset/",
         reset_signup_refusals,
         name="test-signup-refusals-reset",
+    ),
+    path(
+        "signup-windows/reset/",
+        reset_signup_windows,
+        name="test-signup-windows-reset",
     ),
     path(
         "team-history/<str:key>/",

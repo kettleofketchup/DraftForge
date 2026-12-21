@@ -53,7 +53,7 @@ function safeLocale(locale: string): string {
   }
 }
 
-function formatRelative(date: Date, now: Date, locale: string): string {
+export function formatRelative(date: Date, now: Date, locale: string): string {
   const diffSeconds = (date.getTime() - now.getTime()) / 1000;
   const abs = Math.abs(diffSeconds);
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
