@@ -217,6 +217,12 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       description: 'When off, only organizers can add players.',
       keywords: ['self signup'],
     },
+    restricted_member_policy: {
+      label: 'Restricted members',
+      description:
+        'What members with an RSVP restriction can do. Organizers can still add anyone, and existing sign-ups stay as they are.',
+      keywords: ['rsvp restriction', 'maybe only', 'restricted'],
+    },
     membership_requirement: {
       label: 'Who can sign up',
       description:

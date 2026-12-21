@@ -28,13 +28,15 @@ from celery import Task, shared_task
 from django.conf import settings
 
 from app.internal_client import create_tournament_log, update_tournament_log
-from discordbot.dm import DELIVERED_OUTCOMES, DMRequest, send_dm, task_run_id
+from discordbot.dm import task_run_id
 from discordbot.dm_keys import lobby_info_key
-from discordbot.models import DMKind, DMSubject
+from discordbot.models import DMSubject
 from events.discord.tournament_embeds import build_lobby_info_embed
 from lobby import internal_api
 from lobby.client import DotaLobbyClient, DotaLobbyError
 from lobby.schemas import LobbyView
+from notifications.dispatch import MemberDM, Recipient, Target, send_member_message
+from notifications.registry import MessageKey
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -544,9 +546,11 @@ def send_lobby_info(self: Task, game_lobby_id: int) -> str:
     tournament_log_id = log_resp.json().get("id") if log_resp and log_resp.ok else None
 
     task_id = task_run_id(self)
-    sent = 0
-    failed_users = []
-    for person in recipients:
+    people = {person["user_pk"]: person for person in recipients}
+
+    def render(recipient: Recipient, target: Target) -> MemberDM:
+        person = people[target.user_id]
+        # The password is only in the embed; the ledger keeps the side alone.
         embed = build_lobby_info_embed(
             info.get("tournament_name") or "",
             lobby_name=view.name or info.get("name") or "",
@@ -556,49 +560,54 @@ def send_lobby_info(self: Task, game_lobby_id: int) -> str:
             matchup=matchup,
             region=info.get("region") or "",
         )
-        outcome = send_dm(
-            DMRequest(
-                kind=DMKind.LOBBY_INFO,
-                idempotency_key=lobby_info_key(
-                    game_lobby_id=game_lobby_id,
-                    task_id=task_id,
-                    discord_id=person["discord_id"],
-                ),
-                discord_user_id=person["discord_id"] or None,
-                recipient_user_id=person.get("user_pk"),
-                organization_id=info.get("organization_id"),
-                subject=(DMSubject.GAME_LOBBY, game_lobby_id),
-                tournament_log_id=tournament_log_id,
-                context={"side": person["side"]},
-                embed=embed,
-            )
+        return MemberDM(
+            idempotency_key=lobby_info_key(
+                game_lobby_id=game_lobby_id,
+                task_id=task_id,
+                discord_id=target.discord_user_id,
+            ),
+            subject=(DMSubject.GAME_LOBBY, game_lobby_id),
+            tournament_log_id=tournament_log_id,
+            context={"side": person["side"]},
+            embed=embed,
         )
-        if outcome.auth_rejected:
-            if tournament_log_id:
-                update_tournament_log(
-                    tournament_log_id,
-                    recipient_count=sent,
-                    message=(
-                        f"Stopped sending lobby info after {sent}/{len(recipients)}: "
-                        "Discord rejected the bot token"
-                    ),
-                    success=False,
-                )
-            return "Stopped: Discord rejected the bot token"
-        if outcome.status in DELIVERED_OUTCOMES:
-            sent += 1
-        else:
-            failed_users.append(person.get("username") or person["discord_id"])
+
+    summary = send_member_message(
+        MessageKey.LOBBY_INFO,
+        [
+            Recipient(
+                person["user_pk"],
+                label=person.get("username") or person["discord_id"],
+            )
+            for person in recipients
+        ],
+        organization_id=info.get("organization_id"),
+        tournament_id=info["tournament_id"],
+        dedupe_scope=f"lobby.info:{game_lobby_id}:{task_id}",
+        render=render,
+    )
+    sent = summary.delivered
+    if summary.auth_rejected:
+        if tournament_log_id:
+            update_tournament_log(
+                tournament_log_id,
+                recipient_count=sent,
+                message=(
+                    f"Stopped sending lobby info after {sent}/{len(recipients)}: "
+                    "Discord rejected the bot token"
+                ),
+                success=False,
+            )
+        return "Stopped: Discord rejected the bot token"
 
     message = f"Sent lobby info to {sent}/{len(recipients)} players ({matchup})"
-    if failed_users:
-        message += f". Failed: {', '.join(failed_users[:10])}"
+    message += summary.failure_note()
     if tournament_log_id:
         update_tournament_log(
             tournament_log_id,
             recipient_count=sent,
             message=message,
-            success=sent > 0,
+            success=summary.succeeded,
         )
     log.info(
         "lobby_info_sent",

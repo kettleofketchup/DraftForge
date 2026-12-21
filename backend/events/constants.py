@@ -121,6 +121,12 @@ class Commitment(models.TextChoices):
     MAYBE = "maybe", "Maybe"
 
 
+class RestrictedMemberPolicy(models.TextChoices):
+    IGNORE = "ignore", "Ignore restrictions"
+    MAYBE_ONLY = "maybe_only", "Maybe only"
+    BLOCK = "block", "Block signups"
+
+
 class StartMentionScope(models.TextChoices):
     MAIN = "main", "Main list"
     ALL_ACTIVE = "all_active", "All active signups"
