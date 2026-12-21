@@ -13,10 +13,11 @@ from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
-DIRECTION_FEATURES: dict[str, FeatureKey] = {
+DIRECTION_FEATURES: dict[str, FeatureKey | None] = {
     "mmr_push": FeatureKey.MMR_SYNC,
     "mmr_pull": FeatureKey.MMR_SYNC,
     "promotion_push": FeatureKey.PROMOTION,
+    "survey_push": None,
 }
 
 
@@ -92,4 +93,6 @@ def assert_connection_authority(
         )
     if current.outbound_auth != "none" and not current.outbound_credential_ciphertext:
         raise not_permitted()
-    require_feature(org, DIRECTION_FEATURES[direction])
+    feature = DIRECTION_FEATURES[direction]
+    if feature is not None:
+        require_feature(org, feature)

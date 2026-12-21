@@ -62,6 +62,12 @@
       "overwrite_policy": "missing_only",
       "promotion_push_enabled": false,
       "promotion_stream": false,
+      "survey_export_available": false,
+      "survey_push_config": {
+        "path": "/api/v1/organizations/{org_id}/survey-responses",
+        "remote_organization_id": null
+      },
+      "survey_push_enabled": false,
       "updated_at": "2026-01-01T00:00:00Z",
       "updated_by": 2
     },
@@ -140,6 +146,12 @@
       "overwrite_policy": "missing_only",
       "promotion_push_enabled": false,
       "promotion_stream": false,
+      "survey_export_available": false,
+      "survey_push_config": {
+        "path": "/api/v1/organizations/{org_id}/survey-responses",
+        "remote_organization_id": null
+      },
+      "survey_push_enabled": false,
       "updated_at": "2026-01-01T00:00:00Z",
       "updated_by": 2
     }
@@ -279,6 +291,12 @@
       "overwrite_policy": "missing_only",
       "promotion_push_enabled": false,
       "promotion_stream": false,
+      "survey_export_available": false,
+      "survey_push_config": {
+        "path": "/api/v1/organizations/{org_id}/survey-responses",
+        "remote_organization_id": null
+      },
+      "survey_push_enabled": false,
       "updated_at": "2026-01-01T00:00:00Z",
       "updated_by": 2
     },

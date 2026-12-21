@@ -244,6 +244,24 @@ class MmrPullConfig(ConfigRecord):
         return self
 
 
+class SurveyPushConfig(ConfigRecord):
+    path: RequestPath = "/api/v1/organizations/{org_id}/survey-responses"
+    remote_organization_id: (
+        Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,19}$")] | None
+    ) = None
+
+    @field_validator("path")
+    @classmethod
+    def _normalized_survey_path(cls, value: str) -> str:
+        if not re.fullmatch(
+            r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+/?", value.replace("{org_id}", "1")
+        ):
+            reject()
+        if "{org_id}" not in value:
+            reject()
+        return value
+
+
 class ConnectionConfig(ConfigRecord):
     name: Annotated[str, Field(min_length=1, max_length=64)] = "Connection"
     enabled: bool = False
@@ -251,6 +269,8 @@ class ConnectionConfig(ConfigRecord):
     mmr_push_enabled: bool = False
     mmr_pull_enabled: bool = False
     promotion_push_enabled: bool = False
+    survey_push_enabled: bool = False
+    survey_push_config: SurveyPushConfig = Field(default_factory=SurveyPushConfig)
     operations: list[
         Literal[
             "mmr:read",
@@ -307,7 +327,10 @@ class ConnectionConfig(ConfigRecord):
             or self.mmr_push_enabled
             or self.mmr_pull_enabled
             or self.promotion_push_enabled
+            or self.survey_push_enabled
         ):
+            reject()
+        if self.survey_push_enabled and self.outbound_auth == "api_key_field":
             reject()
         field_auth = self.outbound_auth == "api_key_field"
         if not field_auth and (push.credential_field or pull.credential_field):
