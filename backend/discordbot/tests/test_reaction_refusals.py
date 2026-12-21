@@ -10,8 +10,8 @@ from asgiref.sync import async_to_sync
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
-from app.internal_client import transport
 from app.models import CustomUser
+from common.internal_client import transport
 from discordbot.bot import KettleBot
 from discordbot.dm import DMOutcome
 from discordbot.dm_context import validate_context

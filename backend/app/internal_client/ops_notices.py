@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 OPS_NOTICES_PATH = "/ops-notices/"
 
