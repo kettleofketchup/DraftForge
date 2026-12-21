@@ -13,7 +13,6 @@ from rest_framework.response import Response
 
 from app.cache_utils import invalidate_after_commit, invalidate_obj
 from app.models import CustomUser
-from app.permissions_steam import VerifyGrant
 from common.game import GameType
 from discordbot.server_management.hooks import roster_guard_active
 from events.eligibility import (
@@ -57,6 +56,7 @@ from user.steam_accounts import (
     steam_account_id_conflict_payload,
     steam_account_id_holder,
 )
+from user.steam_verification.permissions import VerifyGrant
 
 ROSTER_GUARD_TEXT = "Server management is on for this org: an org admin must add you"
 
@@ -108,7 +108,6 @@ def add_org_admin(request: Request, org_id: int) -> Response:
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Don't add owner as admin
         if org.owner_id == user.pk:
             return Response(
                 {"error": "Owner cannot be added as admin"},
@@ -135,7 +134,7 @@ def add_org_admin(request: Request, org_id: int) -> Response:
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
-    """Remove an admin from an organization. Requires owner access."""
+    """Remove an admin from an organization. Requires owner or superuser access."""
     try:
         org = Organization.objects.get(pk=org_id)
     except Organization.DoesNotExist:
@@ -146,7 +145,6 @@ def remove_org_admin(request: Request, org_id: int, user_id: int) -> Response:
 
     with membership_fence(org.pk):
         org = Organization.objects.nocache().get(pk=org.pk)
-        # Only owner or superuser can remove admins
         if not (is_org_owner(request.user, org) or request.user.is_superuser):
             return Response(
                 {"error": "Only owner can remove admins"},
@@ -290,7 +288,6 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
 
     with membership_fence(org.pk):
         org = Organization.objects.nocache().get(pk=org.pk)
-        # Only owner or superuser can transfer ownership
         if not (is_org_owner(request.user, org) or request.user.is_superuser):
             return Response(
                 {"error": "Only owner or site admin can transfer ownership"},
@@ -315,7 +312,7 @@ def transfer_org_ownership(request: Request, org_id: int) -> Response:
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # New owner must be an admin (or current owner can transfer to anyone)
+        # New owner must be an admin (superusers may transfer to anyone)
         if (
             not org.admins.filter(pk=new_owner.pk).exists()
             and not request.user.is_superuser
