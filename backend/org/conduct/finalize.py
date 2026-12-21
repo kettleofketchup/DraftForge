@@ -18,6 +18,7 @@ from org.conduct.sources import automatic_outcomes, qualifying_ready_check
 from org.membership import resolve_or_create_org_user
 from org.models import OrgLog, OrgUser
 from org.models_conduct import AttendanceOutcome
+from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -207,6 +208,7 @@ def finalize_event_outcomes(
     )
     _stamp(locked, signups, final_rows, now=now)
 
+    survey_hooks.attendance_finalized(locked.pk, now)
     counts = Counter(row.outcome for row in final_rows)
     result = FinalizeResult(
         attended=counts[Outcome.ATTENDED],

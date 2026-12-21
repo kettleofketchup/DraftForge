@@ -207,6 +207,40 @@ class SettleTests(_LedgerBase):
         self.assertEqual(self.point(body), "credited")
         self.assertEqual(len(self.credits(self.receipt(8021))), 1)
 
+    def test_only_mapped_invitations_have_invitation_key(self) -> None:
+        self.imported(
+            [
+                self.entry(8021, GUILD_ONLY_ID),
+                self.entry(8022, GUILD_ONLY_ID, contact_reason="FOLLOW_UP"),
+                self.entry(8023, GUILD_ONLY_ID, occasion_id="4242"),
+            ]
+        )
+        self.assertEqual(
+            points.invitation_key(self.receipt(8021)),
+            (self.org.pk, self.event.pk, GUILD_ONLY_ID),
+        )
+        self.assertIsNone(points.invitation_key(self.receipt(8022)))
+        self.assertIsNone(points.invitation_key(self.receipt(8023)))
+
+    def test_event_mode_followup_for_event_stays_not_applicable(self) -> None:
+        send = self.send()
+        body = self.imported(
+            [self.entry(8021, self.recipient, contact_reason="FOLLOW_UP")]
+        )
+        self.assertEqual(self.point(body), "not_applicable")
+        self.assertFalse(self.receipt(8021).holds_point)
+        self.assertFalse(self.entry_for(send).voided)
+
+    def test_reset_settlement_recognizes_surviving_live_entry(self) -> None:
+        self.imported([self.entry(8021, GUILD_ONLY_ID, promoter=self.member)])
+        receipt = self.receipt(8021)
+        [original] = self.credits(receipt)
+        receipt.point_status = PointStatus.NOT_APPLICABLE
+        receipt.holds_point = False
+        receipt.save(update_fields=["point_status", "holds_point"])
+        self.assertEqual(points.settle(receipt).point, PointStatus.CREDITED)
+        self.assertEqual([credit.pk for credit in self.credits(receipt)], [original.pk])
+
     def test_duplicate_second_receipt(self) -> None:
         body = self.imported(
             [

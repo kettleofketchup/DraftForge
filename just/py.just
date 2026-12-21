@@ -66,10 +66,10 @@ gen-mmr-summary-types *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/mmr-requests/summary.generated.ts")}} "$@"
 
-# Regenerate frontend/app/features/steam-verification/api.generated.ts from backend/app/steam_verification_schemas.py; --check fails instead of writing when stale
+# Regenerate frontend/app/features/steam-verification/api.generated.ts from backend/user/steam_verification/schemas.py; --check fails instead of writing when stale
 [group('py')]
 gen-steam-verification *args:
-    {{quote(python)}} -I {{quote(backend / "app/export_steam_verification_schema.py")}} \
+    {{quote(python)}} -I {{quote(backend / "user/steam_verification/export_schema.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/steam-verification/api.generated.ts")}} "$@"
 
@@ -87,12 +87,26 @@ gen-discord-preview *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/event-discord-preview/schemas.generated.ts")}} "$@"
 
+# Regenerate signup eligibility bindings; --check fails when stale
+[group('py')]
+gen-signup-eligibility *args:
+    {{quote(python)}} -I {{quote(backend / "events/eligibility/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/components/events/eligibility.generated.ts")}} "$@"
+
 # Regenerate frontend/app/features/bot-access/schemas.generated.ts from backend/lobby/bot_access/schemas.py; --check fails instead of writing when stale
 [group('py')]
 gen-bot-access-api *args:
     {{quote(python)}} -I {{quote(backend / "lobby/export_bot_access_schema.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/bot-access/schemas.generated.ts")}} "$@"
+
+# Regenerate survey API schemas; --check fails when stale
+[group('py')]
+gen-surveys-api *args:
+    {{quote(python)}} -I {{quote(backend / "surveys/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/surveys/api.generated.ts")}} "$@"
 
 # Regenerate Discord permission API schemas; --check fails when stale
 [group('py')]
@@ -108,12 +122,18 @@ gen-herodraft-config *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/schemas.generated.ts")}} "$@"
 
-# Regenerate the complete shipped Dota archive; --check fails when stale
+# Regenerate the complete per-game shipped archive; --check fails when stale
 [group('py')]
 gen-herodraft-archive *args:
     {{quote(python)}} -I {{quote(backend / "draft/catalogs/export_archive.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/herodraft/configuration/archive.generated.ts")}} "$@"
+
+# Import the Deadlock catalog from pinned local game files; --check diffs instead of writing
+[group('py')]
+[no-cd]
+import-deadlock-catalog *args:
+    {{quote(python)}} -I {{quote(backend / "draft/catalogs/import_deadlock.py")}} "$@"
 
 # Regenerate Discord server-management settings API schemas; --check fails when stale
 [group('py')]
@@ -121,3 +141,10 @@ gen-discord-server-management-api *args:
     {{quote(python)}} -I {{quote(backend / "discordbot/server_management/export_schema.py")}} \
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/features/discord-server-management/api.generated.ts")}} "$@"
+
+# Regenerate Discord membership sync API schemas; --check fails when stale
+[group('py')]
+gen-discord-membership-sync-api *args:
+    {{quote(python)}} -I {{quote(backend / "org/discord_sync/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/features/discord-membership-sync/api.generated.ts")}} "$@"

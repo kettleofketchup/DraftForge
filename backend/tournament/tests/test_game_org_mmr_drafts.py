@@ -275,7 +275,7 @@ class GameOrgMmrEdgeTests(GameOrgMmrFixtures, TestCase):
 
         self.assertEqual(get_team_total_mmr(team), 0)
 
-    def test_event_tournament_without_league_keeps_today(self) -> None:
+    def test_event_tournament_without_league_uses_event_org(self) -> None:
         event = Event.objects.create(
             name="Leagueless DL",
             organization=self.org,
@@ -290,7 +290,7 @@ class GameOrgMmrEdgeTests(GameOrgMmrFixtures, TestCase):
         high = self.member("gm_high", 9000, 9000)
         captain = _make_user("gm_ll_cap")
         team = self.team(tournament, "Leagueless", captain, [low, high])
-        self.assertEqual(get_team_total_mmr(team), 0)
+        self.assertEqual(get_team_total_mmr(team), 100 + 9000)
 
         legacy_remove_member(team, captain)
         self.assertEqual(

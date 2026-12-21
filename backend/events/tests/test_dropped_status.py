@@ -180,7 +180,9 @@ class DroppedStatusTests(EventTestCase):
 
         result = handle_signup_button(self.dropped_event.pk, "100000000000000777")
 
-        self.assertEqual(result, {"action": "error", "message": DROPPED_SIGNUP_MESSAGE})
+        self.assertEqual(result["action"], "refused")
+        self.assertEqual(result["message"], DROPPED_SIGNUP_MESSAGE)
+        self.assertEqual([r["code"] for r in result["reasons"]], ["signup_dropped"])
 
 
 def _row(name: str, status: str) -> SimpleNamespace:

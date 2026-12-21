@@ -39,6 +39,7 @@ populate_imports=(
     backend/events/lobby_password.py
     backend/events/ready_check_constants.py
     backend/events/repeater.py
+    backend/events/signup_windows.py
     backend/events/roster.py
     backend/events/signups/capacity.py
     backend/events/signups/input.py
@@ -57,10 +58,12 @@ populate_imports=(
     backend/lobby/passwords.py
     backend/lobby/services.py
     backend/lobby/states.py
+    backend/notifications/policy/store.py
     backend/org/api_connections/runs.py
     backend/org/conduct/constants.py
     backend/org/contributions/kinds.py
     backend/org/contributions/services.py
+    backend/org/discord_sync/config.py
     backend/org/feature_keys.py
     backend/org/features.py
     backend/org/integration/contacts.py
@@ -70,6 +73,7 @@ populate_imports=(
     backend/org/leadership/traits.py
     backend/org/mmr.py
     backend/org/standing/api.py
+    backend/org/standing/ledger.py
     backend/org/standing/registry.py
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
@@ -92,6 +96,7 @@ files=$({
         while IFS= read -r f; do
             [[ -f "$f" ]] || continue
             case "$f" in
+                backend/draft/catalogs/data/*/*) ;;
                 backend/tests/populate.py | \
                 backend/tests/populate/*.py | \
                 backend/tests/data/*.py | \

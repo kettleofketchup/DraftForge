@@ -11,12 +11,14 @@ from draft.catalogs.validation import ConfigurationError
 from draft.services.configuration.registry import RegistrySubject, registry_for_subject
 from draft.services.configuration.resolution import (
     OWNER_CONFIGURATION_FIELDS,
+    current_owner_selection,
     normalize_selection,
     owner_configuration_status,
     owner_configuration_values,
     validate_owner_configuration,
 )
-from events.constants import EventState
+from events.constants import MAX_SIGNUP_LEAD_MINUTES, EventState, SignupOpenMode
+from events.membership_settings import validate_membership_settings
 from events.models import (
     Event,
     EventRepeater,
@@ -88,6 +90,36 @@ TIMER_FIELD_KWARGS = {
     "hero_reserve_time_ms": RESERVE_TIME_MS_KWARGS,
 }
 SIGNUPS_OPEN_HOURS_KWARGS = {"max_value": MAX_SIGNUPS_OPEN_HOURS_BEFORE}
+SIGNUP_WINDOW_FIELD_KWARGS: dict[str, dict[str, Any]] = {
+    "staff_signup_lead_minutes": {"max_value": MAX_SIGNUP_LEAD_MINUTES},
+    "contributor_signup_lead_minutes": {"max_value": MAX_SIGNUP_LEAD_MINUTES},
+    "contributor_min_points": {"min_value": 1},
+    "signup_deadline_hours": {
+        "min_value": 0,
+        "max_value": MAX_SIGNUPS_OPEN_HOURS_BEFORE,
+    },
+}
+
+
+def validate_signup_window(data: dict[str, Any], current: object | None) -> None:
+    """A scheduled open must come before the deadline close."""
+
+    def value(name: str) -> Any:
+        return data[name] if name in data else getattr(current, name, None)
+
+    deadline = value("signup_deadline_hours")
+    if value("signup_open_mode") != SignupOpenMode.SCHEDULED or deadline is None:
+        return
+    open_hours = value("signups_open_hours_before")
+    if open_hours is not None and deadline >= open_hours:
+        raise serializers.ValidationError(
+            {
+                "signup_deadline_hours": (
+                    "Sign-ups would close before they open: they open "
+                    f"{open_hours} hours before the start, so use fewer hours."
+                )
+            }
+        )
 
 
 def _configuration_error(exc: ConfigurationError) -> serializers.ValidationError:
@@ -184,8 +216,13 @@ class HeroDraftOwnerMixin(serializers.Serializer):
             or int(defaults.game_type) != int(game_type)
         ):
             return None
-        data["hero_draft_config"] = defaults.hero_draft_config
-        return _subject(defaults)
+        subject = _subject(defaults)
+        data["hero_draft_config"] = current_owner_selection(
+            game_type=game_type,
+            selection=defaults.hero_draft_config,
+            subject=subject,
+        )
+        return subject
 
     def validate_hero_draft_config(self, value: object | None) -> object | None:
         try:
@@ -351,6 +388,10 @@ class EventRepeaterSerializer(
             "allow_battlecup_rating",
             "signup_open_mode",
             "signups_open_hours_before",
+            "staff_signup_lead_minutes",
+            "contributor_signup_lead_minutes",
+            "contributor_min_points",
+            "signup_close_mode",
             "ready_check_scope",
             "ready_check_open_minutes",
             "ready_check_escalation_minutes",
@@ -366,6 +407,13 @@ class EventRepeaterSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "ineligible_signup_handling",
+            "restricted_member_policy",
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
+            "membership_requirement",
+            "membership_discord_role_ids",
             "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
@@ -430,6 +478,7 @@ class EventRepeaterSerializer(
             "captains_draft_time": DRAFT_TIME_KWARGS,
             **TIMER_FIELD_KWARGS,
             "signups_open_hours_before": SIGNUPS_OPEN_HOURS_KWARGS,
+            **SIGNUP_WINDOW_FIELD_KWARGS,
             **READY_CHECK_FIELD_KWARGS,
         }
 
@@ -452,6 +501,8 @@ class EventRepeaterSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_signup_window(data, self.instance)
+        validate_membership_settings(data, self.instance)
         # Fixed: the series stores the password. Random: it stores none,
         # each event generates its own.
         mode = data.get(
@@ -624,6 +675,10 @@ class EventSerializer(
             "allow_battlecup_rating",
             "signup_open_mode",
             "signups_open_hours_before",
+            "staff_signup_lead_minutes",
+            "contributor_signup_lead_minutes",
+            "contributor_min_points",
+            "signup_close_mode",
             "ready_check_scope",
             "ready_check_open_minutes",
             "ready_check_escalation_minutes",
@@ -639,6 +694,13 @@ class EventSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "ineligible_signup_handling",
+            "restricted_member_policy",
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
+            "membership_requirement",
+            "membership_discord_role_ids",
             "allow_spot_transfer",
             # DiscordConfig
             "discord_create_event",
@@ -707,6 +769,7 @@ class EventSerializer(
             "captains_draft_time": DRAFT_TIME_KWARGS,
             **TIMER_FIELD_KWARGS,
             "signups_open_hours_before": SIGNUPS_OPEN_HOURS_KWARGS,
+            **SIGNUP_WINDOW_FIELD_KWARGS,
             **READY_CHECK_FIELD_KWARGS,
         }
 
@@ -793,6 +856,8 @@ class EventSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_signup_window(data, self.instance)
+        validate_membership_settings(data, self.instance)
 
         # Single events have no subscriber list — discord_signup_reminder DMs
         # subscribed users, which is a series-level concept on EventRepeater.
@@ -986,6 +1051,10 @@ class OrgEventDefaultsSerializer(
             "allow_battlecup_rating",
             "signup_open_mode",
             "signups_open_hours_before",
+            "staff_signup_lead_minutes",
+            "contributor_signup_lead_minutes",
+            "contributor_min_points",
+            "signup_close_mode",
             "ready_check_scope",
             "ready_check_open_minutes",
             "ready_check_escalation_minutes",
@@ -1001,6 +1070,13 @@ class OrgEventDefaultsSerializer(
             "line_withdraw_forfeits",
             "line_switch_restamps",
             "staff_reason_policy",
+            "ineligible_signup_handling",
+            "restricted_member_policy",
+            "refusal_fix_channel_id",
+            "refusal_fix_label",
+            "refusal_fix_host_fallback",
+            "membership_requirement",
+            "membership_discord_role_ids",
             "allow_spot_transfer",
             # DiscordEventConfigMixin
             "discord_create_event",
@@ -1045,6 +1121,7 @@ class OrgEventDefaultsSerializer(
             "captains_draft_time": DRAFT_TIME_KWARGS,
             **TIMER_FIELD_KWARGS,
             "signups_open_hours_before": SIGNUPS_OPEN_HOURS_KWARGS,
+            **SIGNUP_WINDOW_FIELD_KWARGS,
             **READY_CHECK_FIELD_KWARGS,
         }
 
@@ -1054,6 +1131,8 @@ class OrgEventDefaultsSerializer(
         validate_ready_check_settings(
             data, self.instance, is_create=self.instance is None
         )
+        validate_signup_window(data, self.instance)
+        validate_membership_settings(data, self.instance)
         return data
 
 
@@ -1131,6 +1210,10 @@ class OneOffEventCreateSerializer(
             },
             **{
                 name: {"required": False, **kwargs}
+                for name, kwargs in SIGNUP_WINDOW_FIELD_KWARGS.items()
+            },
+            **{
+                name: {"required": False, **kwargs}
                 for name, kwargs in READY_CHECK_FIELD_KWARGS.items()
             },
         }
@@ -1156,6 +1239,7 @@ class OneOffEventCreateSerializer(
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         data = super().validate(data)
         repeater = self.context["repeater"]
+        validate_signup_window(data, repeater)
         # Same cross-field rule EventSerializer.validate and
         # EventRepeaterSerializer.validate carry; "effective" = override else series.
         game_type = data.get("game_type", repeater.game_type)
@@ -1171,6 +1255,7 @@ class OneOffEventCreateSerializer(
             )
         self.check_lobby_steam_league(data, repeater)
         validate_ready_check_settings(data, repeater, is_create=False)
+        validate_membership_settings(data, repeater)
         # The effective mode decides: fixed needs a password (typed here or
         # the series' fixed one); random generates one, so any typed
         # password is dropped.

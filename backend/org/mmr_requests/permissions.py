@@ -86,6 +86,18 @@ class _AccessSets:
         self._org_staff: dict[int, frozenset[int]] = {}
         self._league_admin: dict[int, frozenset[int]] = {}
         self._league_staff: dict[int, frozenset[int]] = {}
+        self._departed: dict[int, frozenset[int]] = {}
+
+    def departed(self, org_id: int | None) -> frozenset[int]:
+        if org_id is None:
+            return frozenset()
+        if org_id not in self._departed:
+            self._departed[org_id] = frozenset(
+                OrgUser.objects.nocache()
+                .filter(organization_id=org_id, is_active=False)
+                .values_list("user_id", flat=True)
+            )
+        return self._departed[org_id]
 
     def org_admin(self, org: Organization) -> frozenset[int]:
         if org.pk not in self._org_admin:
@@ -97,13 +109,14 @@ class _AccessSets:
 
     def org_staff(self, org: Organization) -> frozenset[int]:
         if org.pk not in self._org_staff:
-            ids = set(org.staff.values_list("pk", flat=True))
+            ids = set(org.staff.values_list("pk", flat=True)) - self.departed(org.pk)
             self._org_staff[org.pk] = self.org_admin(org) | ids
         return self._org_staff[org.pk]
 
     def league_admin(self, league: League) -> frozenset[int]:
         if league.pk not in self._league_admin:
             ids = set(league.admins.values_list("pk", flat=True))
+            ids -= self.departed(league.organization_id)
             if league.organization is not None:
                 ids |= self.org_admin(league.organization)
             self._league_admin[league.pk] = frozenset(ids)
@@ -112,6 +125,7 @@ class _AccessSets:
     def league_staff(self, league: League) -> frozenset[int]:
         if league.pk not in self._league_staff:
             ids = set(league.staff.values_list("pk", flat=True))
+            ids -= self.departed(league.organization_id)
             ids |= self.league_admin(league)
             if league.organization is not None:
                 ids |= self.org_staff(league.organization)

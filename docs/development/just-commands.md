@@ -49,7 +49,9 @@ just dev::release            # Deploy: pull the :VERSION images (fail early), st
 
 Builds use `docker buildx` with a registry cache. Every image is tagged `:latest` and
 `:<content-hash>` (`scripts/hash-docker-image.sh`); `--release` adds `:<version>` from
-`pyproject.toml`. Without `--push` the image is loaded locally.
+`pyproject.toml`. Without `--push` the image is loaded locally. Test and dev stacks run
+the `:<content-hash>` tag of their own checkout, not `:latest`
+(see [Test stack slots: Images](test-stack-slots.md#images)).
 
 ### Build
 ```bash
@@ -73,6 +75,8 @@ just docker::release::push
 ### Pull
 ```bash
 just docker::all-pull         # By content hash, else :latest; fails if any image is missing (DF_PW_CONTAINER=1 adds playwright-runner)
+just docker::test-pull        # The test/dev stack images (backend-dev, frontend-dev, nginx) by content hash
+just docker::stack-tags       # The DF_*_TAG values this checkout's stacks run (hash when local, else latest)
 just docker::release::pull    # Production images only; a missing image only warns
 ```
 
@@ -158,16 +162,17 @@ just test::slots-unit              # Slot helper and just recipe tests (no conta
 
 ```bash
 just test::run '<command>'    # One-off command in a test container, image entrypoint bypassed
-just test::backend::all [args]     # Whole suite as CI runs it, in this slot's test stack (below)
+just test::backend::all [args]     # Whole suite as CI runs it, in throwaway test::run containers (below)
 just test::backend::pytest <args>  # Focused pytest on the host, test env loaded (also ::steam, ::draft)
 ```
 
-`test::backend::all` starts this worktree's test stack (`test::upd`), checks
-`makemigrations --check --dry-run`, then runs `python manage.py test -v 2 --parallel auto`
-in the backend container once per `just ci::backend-test-labels` group (`app`, `rest`),
-one after another. Extra args go to every group's `manage.py test` (for example `--failfast`). It ends with a pass/fail line and
-wall time per group and exits non-zero if any failed. The stack stays up; `just test::down`
-stops it. `test::backend::pytest` runs pytest on the host and needs Redis on
+`test::backend::all` checks `makemigrations --check --dry-run`, then runs
+`python manage.py test -v 2 --parallel auto` once per `just ci::backend-test-labels` group
+(`app`, `rest`), one after another. Each step runs in a throwaway `test::run` container with
+its own Redis, not in the slot's running stack: `test::pw::run` FLUSHALLs the slot's Redis,
+which would wipe a running suite's keys. Extra args go to every group's `manage.py test`
+(for example `--failfast`). It ends with a pass/fail line and wall time per group and exits
+non-zero if any failed. `test::backend::pytest` runs pytest on the host and needs Redis on
 `localhost:6379`, so keep it for single modules or tests.
 
 ## Update Commands (`just update::*`)

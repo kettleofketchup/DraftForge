@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import {
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
   toDraftStyle,
 } from '~/components/teamdraft/schemas';
 import { useUpdateEventMutation } from '~/hooks/useEvent';
@@ -22,6 +23,7 @@ import {
   EVENT_TEMPLATE_DEFAULTS,
   eventFieldTestIds,
   EventFormDialog,
+  type EventFormDialogHandle,
   EventIdentityFields,
   EventLobbyFields,
   EventTournamentFields,
@@ -29,6 +31,11 @@ import {
   readyCheckResetValues,
   TimezoneField,
 } from './form';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import type { EditEventFormInput, EventType } from './schemas';
 import {
@@ -38,8 +45,10 @@ import {
   EventState,
   localToUTC,
   READY_CHECK_CONFIG_DEFAULTS,
+  refineMembership,
   refineReadyCheck,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   utcToLocalInput,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
@@ -52,6 +61,8 @@ import {
 } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('edit-event', {
   scheduled: 'event-scheduled-input',
@@ -86,13 +97,16 @@ export function EditEventModal({
   const mutation = useUpdateEventMutation(event?.id ?? 0);
   const { data: savedPassword } = useEventLobbyPassword(event?.id, open);
   const regenerate = useRegenerateEventLobbyPassword(event?.id);
+  const tabs = useRef<EventFormDialogHandle>(null);
   const schema = useMemo(
     () =>
-      editEventFormSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(event),
-        }),
-      ),
+      editEventFormSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(event),
+          }),
+        ),
     [event],
   );
 
@@ -116,6 +130,7 @@ export function EditEventModal({
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...draftSettingsToFormInput(null),
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
     },
   });
 
@@ -152,6 +167,7 @@ export function EditEventModal({
             ? event.discord_signup_reminder_hours
             : 24,
         ...signupOpenFrom(event),
+        ...signupWindowFrom(event),
         ...dotaLobbyResetValues(event, { savedFromMode: true }),
         ...readyCheckResetValues(event),
       });
@@ -202,21 +218,32 @@ export function EditEventModal({
         hero_timer_enabled,
         hero_grace_time_s,
         hero_reserve_time_s,
+        hero_draft_config,
         signup_open_mode,
         signups_open_hours_before,
         ...rest
       } = data;
       const payload = {
         ...rest,
-        ...draftSettingsFormToEventFields({
-          draft_timer_enabled,
-          draft_grace_time_s,
-          draft_reserve_time_s,
-          draft_timeout_action,
-          hero_timer_enabled,
-          hero_grace_time_s,
-          hero_reserve_time_s,
-        }),
+        ...draftSettingsFormToEventFields(
+          {
+            draft_timer_enabled,
+            draft_grace_time_s,
+            draft_reserve_time_s,
+            draft_timeout_action,
+            hero_timer_enabled,
+            hero_grace_time_s,
+            hero_reserve_time_s,
+            hero_draft_config,
+          },
+          {
+            includeHeroDraftConfig: shouldSendHeroDraftConfig(
+              'edit',
+              form,
+              false,
+            ),
+          },
+        ),
         ...(policyEditable && { signup_open_mode, signups_open_hours_before }),
         ...lobbyPasswordPayload({
           game_type: data.game_type,
@@ -238,7 +265,10 @@ export function EditEventModal({
         toast.success('Event updated');
       }
       onOpenChange(false);
-    } catch {
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        tabs.current?.selectTab('tournament');
+      }
       toast.error('Failed to update event');
     } finally {
       setIsSubmitting(false);
@@ -255,6 +285,7 @@ export function EditEventModal({
       onValid={onSubmit}
       isSubmitting={isSubmitting}
       tabTestIdPrefix="edit-event"
+      tabRef={tabs}
       data-testid="edit-event-modal"
       tabs={[
         {
@@ -286,6 +317,7 @@ export function EditEventModal({
                   )}
                 </span>
               </p>
+              <SignupWindowSection control={form.control} preview="event" />
             </>
           ),
         },
@@ -296,6 +328,7 @@ export function EditEventModal({
               control={form.control}
               testIds={ids}
               league={{ organizationId: event?.organization }}
+              heroDraft={{ status: event?.hero_draft_config_status }}
             />
           ),
         },
@@ -318,6 +351,10 @@ export function EditEventModal({
             <div className="space-y-6">
               <ApprovalConfigSection control={form.control} />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={event?.organization ?? 0}
+              />
               <SignupLineConfigSection control={form.control} />
             </div>
           ),

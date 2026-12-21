@@ -28,7 +28,7 @@ The cluster side (ARC runners, BuildKit, Zot) lives in the home GitOps repo:
 | `unit-tests/typecheck`, `frontend-format/prettier`, `frontend-shadcn-lint/shadcn-lint` | GitHub | Each runs `npm ci`, which makes it 3-5x slower on the 1-CPU home runner ([below](#npm-jobs-stay-hosted)) |
 | 15 stack jobs (chromium ×4, mobile ×2, herodraft ×2, layout, events ×2, org-features, backend ×3) and `unit-tests/unit` | GitHub | Execution-bound; the home cluster is far too small to run them |
 | `preview-images/build` | GitHub | A 2-runner pool would saturate on every push and `npm run build` is uncached; it reads `main`'s GHCR `:buildcache` read-only instead |
-| `preview-images/report` (`pull_request`), `preview-queue` (`pull_request_target`, `workflow_run`) | GitHub | Write permissions |
+| `preview-images/report` (`pull_request`), `preview-queue` (`schedule`, `workflow_run`) | GitHub | Write permissions |
 | `build-docker-images` | GitHub | Pushes prod `:latest` and GHCR `:buildcache`; trusted builds never touch the shared BuildKit |
 | `build-test-db` | GitHub | No BuildKit benefit; daemon-only commands |
 | `release-docker-images` | GitHub, `--no-cache` | Release artifacts |
@@ -119,6 +119,11 @@ on PR mode. Without it, `ci::prepare-images` refuses to build on any runner whos
 
 With `HOME_PREPARE` `false` (every hosted `prepare` run) `DF_CI_PR` is unset and the
 pulls are #787's.
+
+After the pulls and rebuilds, `setup-playwright-stack` appends `just docker::stack-tags`
+to `$GITHUB_ENV` (`DF_BACKEND_DEV_TAG`, `DF_FRONTEND_DEV_TAG`, `DF_NGINX_TAG`, and
+`DF_PW_IMAGE` for Playwright jobs), so every later compose call runs the `:<hash>` images
+the rebuild checks confirmed rather than `:latest`.
 
 ## The kill switch and the allowlist
 
@@ -346,9 +351,8 @@ busybox test-DB image through buildx and pushes only
 - a workflow with an allowlisted job triggers on `pull_request_target`, `workflow_run`
   or `issues`.
 
-So no job can resolve to a self-hosted label without the guard, and the one
-`pull_request_target` workflow (`preview-queue.yml`) and `issue-labeler.yml` stay on
-`ubuntu-latest`. `shellcheck.yml`'s path filter includes `.github/workflows/**` and the
+So no job can resolve to a self-hosted label without the guard, and `preview-queue.yml`
+(`workflow_run`) and `issue-labeler.yml` stay on `ubuntu-latest`. `shellcheck.yml`'s path filter includes `.github/workflows/**` and the
 guard's own scripts, so the guard runs on every workflow change.
 
 It catches mistakes by trusted authors. On `pull_request` GitHub runs the PR head's copy

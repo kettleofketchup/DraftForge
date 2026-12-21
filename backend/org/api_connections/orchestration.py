@@ -110,7 +110,8 @@ class _Stop(Exception):
 
 def _member_count(connection: OrgApiConnection) -> int:
     return (
-        OrgUser.objects.nocache()
+        OrgUser.objects.active()
+        .nocache()
         .filter(organization_id=connection.organization_id)
         .count()
     )
@@ -504,7 +505,8 @@ def _members(organization_id: int) -> list[SnapshotMember]:
             steam_account_id=member.user.steam_account_id,
             discord_id=member.user.discordId or None,
         )
-        for member in OrgUser.objects.nocache()
+        for member in OrgUser.objects.active()
+        .nocache()
         .filter(organization_id=organization_id)
         .select_related("user")
         .order_by("pk")

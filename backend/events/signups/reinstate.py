@@ -3,22 +3,23 @@
 from enum import Enum
 
 from django.db import transaction
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
+from app.models import CustomUser
 from events import discord as events_discord
 from events.constants import Commitment, SignupAction, SignupStatus
-from events.eligibility import (
-    EligibilityResult,
-    clear_eligibility,
-    evaluate_signup,
-    stamp_eligibility,
-)
+from events.eligibility import clear_eligibility, evaluate_signup, stamp_eligibility
+from events.eligibility.context import MembershipFacts
+from events.eligibility.membership import membership_facts
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventSignup, ReadyCheck, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE, ReadyCheckEntryState
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
 from events.schemas import SignupSnapshot
-from events.signups.admission import NOT_ACCEPTING_MESSAGE
+from events.signup_windows import is_late
+from events.signups.admission import NOT_ACCEPTING_MESSAGE, ensure_self_serve
 from events.signups.capacity import has_free_seat, lock_event, seat_holding_statuses
 from events.signups.ledger import SignupActor, latest_restorable_withdrawal
 from events.signups.line import (
@@ -37,6 +38,8 @@ from events.signups.void import (
 )
 from events.signups.waitlist import _next_waitlist_position, _promote_from_waitlist
 
+LATE_REINSTATE_MESSAGE = "Sign up again to join the waitlist."
+
 
 @transaction.atomic
 def reinstate_signup(
@@ -45,6 +48,7 @@ def reinstate_signup(
     actor: SignupActor,
     for_staff_placement: bool = True,
     reason: str = "",
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
     """Bring a removed signup back into the active list.
 
@@ -67,6 +71,17 @@ def reinstate_signup(
     event = signup.event
     if signup.status == SignupStatus.DROPPED and not for_staff_placement:
         raise ValueError(DROPPED_SIGNUP_MESSAGE)
+    member_result: EligibilityResult | None = None
+    if not for_staff_placement:
+        fresh_user = CustomUser.objects.nocache().get(pk=signup.user_id)
+        if membership is None:
+            membership = membership_facts(event, fresh_user, network=False)
+        event = lock_event(event)
+        member_result = ensure_self_serve(
+            event, fresh_user, actor=actor, membership=membership
+        )
+        if is_late(event, timezone.now()):
+            raise ValueError(LATE_REINSTATE_MESSAGE)
     if event.state == "roll_call":
         if signup.status not in (
             SignupStatus.CANCELLED,
@@ -128,11 +143,14 @@ def reinstate_signup(
         signup, actor=actor, action=SignupAction.REINSTATED, reason=reason
     )
     before = _ranked_snapshot(signup)
-    locked = lock_event(event)
+    locked = lock_event(event) if for_staff_placement else event
     delegate, voided = _restorable(signup, for_staff_placement=for_staff_placement)
-    result = evaluate_signup(
-        locked, signup.user, for_staff_placement=for_staff_placement
+    result = (
+        evaluate_signup(locked, signup.user, for_staff_placement=True)
+        if for_staff_placement
+        else member_result
     )
+    assert result is not None
     if delegate == _VoidDelegation.VOID and voided is not None:
         return _reinstate_in_place(
             signup, voided, before, locked, result=result, actor=actor, reason=reason

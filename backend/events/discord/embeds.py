@@ -15,9 +15,21 @@ from app.constants import LOGO_URL
 from app.internal_client import get_event_signups
 from app.models import GameType
 from discordbot.payloads import V2_FLAG
-from events.constants import SEAT_HOLDING_STATUSES, EventState
+from events.constants import (
+    SEAT_HOLDING_STATUSES,
+    EventState,
+    SignupCloseMode,
+    SignupRank,
+)
 from events.discord.components import build_announcement_components
-from events.signups.admission import self_serve_offered
+from events.signup_windows import (
+    accepting_states,
+    closes_at,
+    rank_lead_minutes,
+    rank_opens_at,
+    shows_window,
+)
+from events.signups.gates import self_serve_offered
 from telemetry.logging import get_logger
 
 if TYPE_CHECKING:
@@ -69,6 +81,48 @@ STATE_NOTICES: dict[str, str] = {
     EventState.COMPLETED: "This event has finished.",
     EventState.CANCELLED: "This event was cancelled.",
 }
+
+LATE_SIGNUP_NOTICES: dict[str, str] = {
+    EventState.ROLL_CALL: "Roll call is under way. Late sign-ups join the waitlist.",
+    EventState.IN_PROGRESS: "The tournament is under way. Late sign-ups join the waitlist.",
+}
+
+_RANK_LABELS: dict[SignupRank, str] = {
+    SignupRank.STAFF: "Staff",
+    SignupRank.CONTRIBUTOR: "Contributors",
+    SignupRank.NORMAL: "Everyone",
+}
+
+
+def state_notice(event: "EmbedEvent") -> str | None:
+    """The signup post status line, naming late sign-ups the close mode accepts."""
+    if event.state in LATE_SIGNUP_NOTICES and event.state in accepting_states(event):
+        return LATE_SIGNUP_NOTICES[event.state]
+    return STATE_NOTICES.get(event.state)
+
+
+def signup_window_lines(event: "EmbedEvent") -> list[str]:
+    """Opening times per rank and the close; empty under default settings."""
+    if not shows_window(event) or not (
+        event.state == EventState.UPCOMING or event.state in accepting_states(event)
+    ):
+        return []
+    lines: list[str] = []
+    opens = rank_opens_at(event)
+    shown = [
+        f"{_RANK_LABELS[rank]} {_discord_timestamp(at, 'f')}"
+        for rank, at in opens.items()
+        if rank == SignupRank.NORMAL or rank_lead_minutes(event, rank)
+    ]
+    if len(shown) > 1:
+        lines.append(f"**Sign-ups open:** {' · '.join(shown)}")
+    closed = closes_at(event)
+    if closed is not None:
+        lines.append(f"**Sign-ups close:** {_discord_timestamp(closed, 'f')}")
+    elif event.signup_close_mode == SignupCloseMode.END:
+        lines.append("**Sign-ups close:** when the event ends")
+    return lines
+
 
 DECLINED_STATUSES = {"cancelled", "rejected", "dropped"}
 CONFIRMED_STATUSES = {"confirmed", "approved"}
@@ -316,7 +370,10 @@ def build_announcement_v2(
     if event.discord_event_info:
         desc += f"\n\n{event.discord_event_info}"
 
-    notice = STATE_NOTICES.get(event.state)
+    window = signup_window_lines(event)
+    if window:
+        desc = "\n".join(window) + f"\n\n{desc}"
+    notice = state_notice(event)
     if notice:
         desc = f"**{notice}**\n\n{desc}"
 
@@ -740,7 +797,7 @@ def build_subscriber_dm_v2(event: "EmbedEvent", *, signup_count: int) -> dict[st
     """Render a subscriber reminder from the same seat count shown on the event."""
     section_text = f"## 🔔 Event Reminder: {event.name}\n{event.organization.name}"
     description = event.description[:200]
-    notice = STATE_NOTICES.get(event.state)
+    notice = state_notice(event)
     if notice:
         description = f"{description}\n\n{notice}".strip()
     tz = ZoneInfo(event.timezone) if event.timezone else None

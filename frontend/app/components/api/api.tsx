@@ -44,7 +44,6 @@ export {
 
 // User
 export {
-  UpdateProfile,
   claimUserProfile,
   createUser,
   deleteUser,
@@ -54,7 +53,6 @@ export {
   fetchUsersBulk,
   get_dtx_members,
   logout,
-  profileFriendIdError,
   refreshAvatars,
   searchUsers,
   updateUser,
@@ -155,6 +153,7 @@ export {
   getDiscordRoles,
   getEvent,
   getEventDiscordState,
+  getEventEligibility,
   getEventRepeater,
   getEventRepeaters,
   getEventSignupHistory,

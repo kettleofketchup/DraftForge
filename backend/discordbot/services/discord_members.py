@@ -8,16 +8,26 @@ worker hits `settings_celery.DATABASES = {}` and raises
 `ImproperlyConfigured`. The `refresh_avatars_batched` task needs this
 helper but must NOT pull in the ORM-heavy DRF module.
 
-Keep this module's imports limited to `requests`, `time`,
-`django.core.cache`, `django.conf.settings` and `telemetry.logging`.
+Keep this module's imports limited to `requests`, `time`, stdlib typing,
+`django.core.cache`, `django.conf.settings`, `telemetry.logging` and the
+Django-free `discordbot.member_transport`.
 """
 
 import time
+from collections.abc import Iterable
+from dataclasses import dataclass
 
 import requests
 from django.conf import settings
 from django.core.cache import cache
 
+from discordbot.member_transport import (
+    DISCORD_HTTP_TIMEOUT_S,  # noqa: F401
+    DISCORD_MAX_RETRY_AFTER_S,
+    _retry_after_s,
+    get_response,
+    member_page_params,
+)
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -40,34 +50,131 @@ log = get_logger(__name__)
 #      writes the cache.
 DISCORD_MEMBER_CACHE_TTL_S = 60 * 60  # 1 hour
 
-# Per-request bound for Discord REST calls. Without one, a request whose TCP
-# handshake is dropped (filtered egress) blocks its caller indefinitely.
-DISCORD_HTTP_TIMEOUT_S = 10
 
-DISCORD_MAX_RETRY_AFTER_S = 10.0
+# Single-member role lookups for members-only signups.
+MEMBER_ROLES_CACHE_TTL_S = 5 * 60
+# Short, so someone who joins after a refusal can retry soon.
+NOT_IN_GUILD_CACHE_TTL_S = 30
+# Below Discord's 3 s interaction window: button callbacks can't defer.
+MEMBER_LOOKUP_TIMEOUT_S = 1.5
+UNKNOWN_MEMBER_CODE = 10007
 
 
 class DiscordMembersFetchError(Exception):
     pass
 
 
-def _retry_after_s(response: requests.Response) -> float | None:
+@dataclass(frozen=True, slots=True)
+class GuildMemberRoles:
+    in_guild: bool
+    role_ids: frozenset[str]
+
+
+def _member_roles_key(guild_id: str, discord_id: str) -> str:
+    return f"discord_member_roles_{guild_id}_{discord_id}"
+
+
+def remember_member_roles(
+    guild_id: str, discord_id: str, role_ids: Iterable[str]
+) -> GuildMemberRoles:
+    """Cache roles the gateway just reported for this member."""
+    roles = GuildMemberRoles(True, frozenset(str(r) for r in role_ids))
+    _store_member_roles(guild_id, discord_id, roles)
+    return roles
+
+
+def _store_member_roles(
+    guild_id: str, discord_id: str, roles: GuildMemberRoles
+) -> None:
+    cache.set(
+        _member_roles_key(guild_id, discord_id),
+        {"in_guild": roles.in_guild, "role_ids": sorted(roles.role_ids)},
+        timeout=(
+            MEMBER_ROLES_CACHE_TTL_S if roles.in_guild else NOT_IN_GUILD_CACHE_TTL_S
+        ),
+    )
+
+
+def _cached_member_roles(guild_id: str, discord_id: str) -> GuildMemberRoles | None:
+    cached = cache.get(_member_roles_key(guild_id, discord_id))
+    if not isinstance(cached, dict):
+        return None
+    return GuildMemberRoles(
+        bool(cached.get("in_guild")), frozenset(cached.get("role_ids") or ())
+    )
+
+
+def _listed_member_roles(guild_id: str, discord_id: str) -> GuildMemberRoles | None:
+    for member in cache.get(f"discord_members_{guild_id}") or ():
+        user = member.get("user") or {}
+        if str(user.get("id")) == discord_id:
+            return GuildMemberRoles(
+                True, frozenset(str(r) for r in member.get("roles") or ())
+            )
+    return None
+
+
+def _error_code(response: requests.Response) -> int | None:
     try:
         body = response.json()
     except ValueError:
-        body = None
-    if isinstance(body, dict) and body.get("retry_after") is not None:
-        try:
-            return float(body["retry_after"])
-        except (TypeError, ValueError):
-            pass
-    header = response.headers.get("Retry-After")
-    if header is None:
         return None
+    return body.get("code") if isinstance(body, dict) else None
+
+
+def _fetch_member_roles(guild_id: str, discord_id: str) -> GuildMemberRoles:
+    bot_token = settings.DISCORD_BOT_TOKEN
+    if not bot_token:
+        raise DiscordMembersFetchError("Discord bot token not configured")
     try:
-        return float(header)
-    except ValueError:
-        return None
+        response = requests.get(
+            f"{settings.DISCORD_API_BASE_URL}/guilds/{guild_id}/members/{discord_id}",
+            headers={"Authorization": f"Bot {bot_token}"},
+            timeout=MEMBER_LOOKUP_TIMEOUT_S,
+        )
+    except requests.exceptions.RequestException as e:
+        raise DiscordMembersFetchError(f"Discord API error: {e}") from e
+    if response.status_code == 404 and _error_code(response) == UNKNOWN_MEMBER_CODE:
+        return GuildMemberRoles(False, frozenset())
+    if response.status_code != 200:
+        raise DiscordMembersFetchError(f"Discord API status {response.status_code}")
+    try:
+        body = response.json()
+        roles = body.get("roles") or []
+    except (ValueError, AttributeError) as e:
+        raise DiscordMembersFetchError(f"Discord API error: {e}") from e
+    return GuildMemberRoles(True, frozenset(str(r) for r in roles))
+
+
+def get_member_role_ids(
+    guild_id: str, discord_id: str, *, network: bool = True
+) -> GuildMemberRoles | None:
+    """One member's guild presence and roles, or None when Discord can't say.
+
+    Cached for MEMBER_ROLES_CACHE_TTL_S; on a failed lookup (or with
+    ``network=False``) falls back to the cached guild member list. Never
+    sleeps on a rate limit.
+    """
+    guild_id, discord_id = str(guild_id), str(discord_id)
+    cached = _cached_member_roles(guild_id, discord_id)
+    if cached is not None:
+        return cached
+    if not network:
+        return _listed_member_roles(guild_id, discord_id)
+    try:
+        roles = _fetch_member_roles(guild_id, discord_id)
+    except DiscordMembersFetchError as e:
+        log.warning(
+            "discord_member_lookup_failed",
+            system="discord",
+            subsystem="members",
+            guild_id=guild_id,
+            discord_user_id=discord_id,
+            error=str(e),
+        )
+        return _listed_member_roles(guild_id, discord_id)
+    _store_member_roles(guild_id, discord_id, roles)
+    return roles
 
 
 def _get_page(
@@ -76,9 +183,7 @@ def _get_page(
     retried = False
     while True:
         try:
-            response = requests.get(
-                url, headers=headers, params=params, timeout=DISCORD_HTTP_TIMEOUT_S
-            )
+            response = get_response(url, headers, params)
         except requests.exceptions.RequestException as e:
             raise DiscordMembersFetchError(f"Discord API error: {e}") from e
 
@@ -143,10 +248,7 @@ def get_discord_members_data(
     members: list[dict] = []
 
     while True:
-        params: dict[str, int | str] = {"limit": limit}
-        if after:
-            params["after"] = after
-
+        params = member_page_params(after, limit)
         page = _get_page(url, headers, params, str(guild_id))
         if not page:
             break

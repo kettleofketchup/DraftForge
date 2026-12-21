@@ -4,6 +4,7 @@ import asyncio
 import sys
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 import discord
 from asgiref.sync import sync_to_async
@@ -19,6 +20,16 @@ from discordbot.internal_client.bot_actions import (
     reaction_signup,
     remove_legacy_rsvp,
     set_legacy_rsvp,
+)
+from discordbot.internal_client.membership_sync import MembershipSyncClient
+from discordbot.member_hint import member_hint
+from discordbot.membership_feed import MembershipFeed
+from discordbot.reaction_friend_id import dm_reaction_friend_id_result
+from discordbot.schemas import ReactionResponse
+from discordbot.signup_responses import (
+    ReactionRecipient,
+    reaction_reply,
+    respond_to_reaction_signup_user,
 )
 from discordbot.voice_feed import VoiceFeed
 from telemetry.logging import get_logger
@@ -74,6 +85,9 @@ class KettleBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.guild_id = settings.DISCORD_GUILD_ID
         self.voice_feed = VoiceFeed(self)
+        self.membership_feed: MembershipFeed = MembershipFeed(
+            self, MembershipSyncClient()
+        )
         self._voice_worker_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
@@ -86,6 +100,8 @@ class KettleBot(discord.Client):
         )
         self._voice_worker_task = asyncio.create_task(self.voice_feed.worker())
         self.voice_snapshot_loop.start()
+        if not settings.TEST:
+            self.membership_feed.start()
 
     @tasks.loop(seconds=60)
     async def voice_snapshot_loop(self) -> None:
@@ -116,12 +132,53 @@ class KettleBot(discord.Client):
             "bot_guild_count", system="discord", subsystem="bot", count=len(self.guilds)
         )
         await self._resync_voice()
+        if not settings.TEST:
+            await self.membership_feed.on_ready()
 
     async def on_resumed(self) -> None:
         await self._resync_voice()
+        if not settings.TEST:
+            await self.membership_feed.on_resumed()
 
     async def on_disconnect(self) -> None:
         self.voice_feed.mark_disconnected()
+        await self.membership_feed.on_disconnect()
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        if not settings.TEST:
+            await self.membership_feed.on_guild_available(guild)
+
+    async def on_guild_available(self, guild: discord.Guild) -> None:
+        if not settings.TEST:
+            await self.membership_feed.on_guild_available(guild)
+
+    async def on_guild_unavailable(self, guild: discord.Guild) -> None:
+        await self.membership_feed.on_guild_unavailable(guild)
+
+    async def on_guild_remove(self, guild: discord.Guild) -> None:
+        await self.membership_feed.on_guild_remove(guild)
+
+    async def on_member_join(self, member: discord.Member) -> None:
+        if not settings.TEST:
+            self.membership_feed.on_member_join(member)
+
+    async def on_raw_member_remove(self, payload: discord.RawMemberRemoveEvent) -> None:
+        if not settings.TEST:
+            self.membership_feed.on_raw_member_remove(payload)
+
+    async def on_member_ban(self, guild: discord.Guild, user: discord.User) -> None:
+        if not settings.TEST:
+            self.membership_feed.on_member_ban(guild, user)
+
+    async def close(self) -> None:
+        try:
+            await self.membership_feed.close()
+        finally:
+            self.voice_snapshot_loop.cancel()
+            if self._voice_worker_task is not None:
+                self._voice_worker_task.cancel()
+                await asyncio.gather(self._voice_worker_task, return_exceptions=True)
+            await super().close()
 
     async def on_voice_state_update(
         self,
@@ -130,6 +187,33 @@ class KettleBot(discord.Client):
         after: discord.VoiceState,
     ) -> None:
         self.voice_feed.on_voice_state_update(member, before, after)
+
+    async def _send_reaction_feedback(
+        self, recipient: ReactionRecipient, result: ReactionResponse
+    ) -> None:
+        """Best-effort private reasons for a refused or pending reaction RSVP."""
+        try:
+            feedback = reaction_reply(result)
+            if feedback is None:
+                return
+            outcome, reply = feedback
+            if result.event_id is None or reply.embed is None:
+                return
+            await respond_to_reaction_signup_user(
+                recipient,
+                event_id=result.event_id,
+                result=outcome,
+                embed=reply.embed,
+                view=reply.view,
+            )
+        except Exception:
+            log.exception(
+                "reaction_signup_feedback_failed",
+                system="discord",
+                subsystem="bot",
+                discord_user_id=recipient.discord_user_id,
+                attempt_id=recipient.attempt_id,
+            )
 
     async def on_raw_reaction_add(
         self, payload: discord.RawReactionActionEvent
@@ -142,29 +226,32 @@ class KettleBot(discord.Client):
 
         # New events system: ✅ = signup, ❌ = cancel
         if emoji == "✅":
+            attempt_id = str(uuid4())
             result = await sync_to_async(reaction_signup, thread_sensitive=False)(
                 discord_message_id=str(payload.message_id),
                 discord_user_id=str(payload.user_id),
+                attempt_id=attempt_id,
+                **member_hint(payload.member, payload.guild_id),
             )
-            detail = result.get("detail") or ""
-            if result.get("success"):
+            if result.success or result.detail != "not_event_message":
                 log.info(
                     "reaction_signup",
                     system="discord",
                     subsystem="bot",
                     discord_user_id=str(payload.user_id),
-                    reason=detail,
+                    attempt_id=attempt_id,
+                    success=result.success,
+                    reason=result.detail,
                 )
-                return
-            elif detail != "not_event_message":
-                # Was an event message but signup failed (already signed up, event closed, etc.)
-                log.info(
-                    "reaction_signup_skipped",
-                    system="discord",
-                    subsystem="bot",
-                    discord_user_id=str(payload.user_id),
-                    reason=detail,
-                )
+                if not await dm_reaction_friend_id_result(payload.member, result):
+                    await self._send_reaction_feedback(
+                        ReactionRecipient(
+                            discord_user_id=str(payload.user_id),
+                            source_message_id=str(payload.message_id),
+                            attempt_id=attempt_id,
+                        ),
+                        result,
+                    )
                 return
             # Fall through to old ScheduledEvent RSVP system
 

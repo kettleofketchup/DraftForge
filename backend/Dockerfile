@@ -3,7 +3,7 @@ FROM python:3.12-bookworm AS poetry
 LABEL org.opencontainers.image.source="https://github.com/kettleofketchup/draftforge"
 WORKDIR /app
 
-RUN pip install poetry==2.1.2
+RUN pip install poetry==2.5.2
 
 # Create non-root user early so it's cached for all downstream stages
 RUN groupadd --gid 1000 appuser && \

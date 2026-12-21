@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import {
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
 } from '~/components/teamdraft/schemas';
 import {
   FormControl,
@@ -43,7 +44,17 @@ import {
   readyCheckResetValues,
   SeriesScheduleFields,
   TimezoneField,
+  type EventFormDialogHandle,
 } from './form';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
+import {
+  currentDefaultSelection,
+  presetDefaultFrom,
+} from './form/heroDraftPresetDefaults';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createEventInputSchema,
@@ -54,8 +65,11 @@ import {
   READY_CHECK_CONFIG_DEFAULTS,
   READY_CHECK_PREFILL_KEYS,
   refineEventEnd,
+  refineMembership,
   refineReadyCheck,
+  refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   type ReadyCheckFields,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
@@ -64,6 +78,8 @@ import { signupOpenFrom } from './signupOpen';
 import { SERIES_IMMEDIATE_HELP, SignupOpenSection } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('event');
 
@@ -74,6 +90,8 @@ const createEventFormSchema = createEventInputSchema
     refineLobbyPassword(values, ctx);
     if (!values.is_recurring) refineEventEnd(values, ctx);
     refineReadyCheck(values, ctx);
+    refineSignupWindow(values, ctx);
+    refineMembership(values, ctx);
   });
 type CreateEventFormOutput = z.output<typeof createEventFormSchema>;
 
@@ -92,6 +110,9 @@ export function CreateEventModal({
   const createRepeater = useCreateEventRepeaterMutation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [defaultsApplied, setDefaultsApplied] = useState(false);
+  // Set only by user input, so the server still inherits the org default otherwise.
+  const heroDraftPicked = useRef(false);
+  const tabs = useRef<EventFormDialogHandle>(null);
 
   const { data: orgDefaults, isLoading: orgDefaultsLoading } = useQuery({
     queryKey: ['org-event-defaults', organizationId],
@@ -130,6 +151,7 @@ export function CreateEventModal({
       ...DOTA_LOBBY_CONFIG_DEFAULTS,
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
       is_recurring: false,
       frequency: Frequency.WEEKLY,
       generate_days_ahead: 7,
@@ -159,6 +181,7 @@ export function CreateEventModal({
         timezone: orgDefaults.timezone,
         discord_notify_new_events: true,
         ...signupOpenFrom(orgDefaults),
+        ...signupWindowFrom(orgDefaults),
         ...discordResetValues(orgDefaults),
         ...signupRulesFrom(orgDefaults),
         ...signupLineFrom(orgDefaults),
@@ -169,6 +192,7 @@ export function CreateEventModal({
         // off and a random password.
         ...DOTA_LOBBY_CONFIG_DEFAULTS,
         ...eventFieldsToDraftSettingsFormInput(orgDefaults),
+        hero_draft_config: currentDefaultSelection(orgDefaults),
         ...readyCheckResetValues(
           Object.fromEntries(
             READY_CHECK_PREFILL_KEYS.map((key) => [key, orgDefaults[key]]),
@@ -180,7 +204,10 @@ export function CreateEventModal({
   }, [orgDefaults, open, defaultsApplied]);
 
   useEffect(() => {
-    if (!open) setDefaultsApplied(false);
+    if (!open) {
+      setDefaultsApplied(false);
+      heroDraftPicked.current = false;
+    }
   }, [open]);
 
   const isRecurring = form.watch('is_recurring');
@@ -210,19 +237,30 @@ export function CreateEventModal({
         hero_timer_enabled,
         hero_grace_time_s,
         hero_reserve_time_s,
+        hero_draft_config,
         ...rest
       } = data;
       const shared = {
         ...rest,
-        ...draftSettingsFormToEventFields({
-          draft_timer_enabled,
-          draft_grace_time_s,
-          draft_reserve_time_s,
-          draft_timeout_action,
-          hero_timer_enabled,
-          hero_grace_time_s,
-          hero_reserve_time_s,
-        }),
+        ...draftSettingsFormToEventFields(
+          {
+            draft_timer_enabled,
+            draft_grace_time_s,
+            draft_reserve_time_s,
+            draft_timeout_action,
+            hero_timer_enabled,
+            hero_grace_time_s,
+            hero_reserve_time_s,
+            hero_draft_config,
+          },
+          {
+            includeHeroDraftConfig: shouldSendHeroDraftConfig(
+              'create',
+              form,
+              heroDraftPicked.current,
+            ),
+          },
+        ),
         ...lobbyPasswordPayload({
           game_type: data.game_type,
           dota_lobby_password_mode,
@@ -269,7 +307,11 @@ export function CreateEventModal({
       onOpenChange(false);
       form.reset();
       setDefaultsApplied(false);
-    } catch {
+      heroDraftPicked.current = false;
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        tabs.current?.selectTab('tournament');
+      }
       toast.error('Failed to create event');
     } finally {
       setIsSubmitting(false);
@@ -286,6 +328,7 @@ export function CreateEventModal({
       onValid={onSubmit}
       isSubmitting={isSubmitting || !formReady}
       tabTestIdPrefix="event-modal"
+      tabRef={tabs}
       data-testid="create-event-modal"
       loading={
         !formReady ? (
@@ -312,6 +355,10 @@ export function CreateEventModal({
               <SignupOpenSection
                 control={form.control}
                 helpText={isRecurring ? SERIES_IMMEDIATE_HELP : undefined}
+              />
+              <SignupWindowSection
+                control={form.control}
+                preview={isRecurring ? 'series' : 'event'}
               />
 
               <FormField
@@ -371,6 +418,15 @@ export function CreateEventModal({
               league={{ organizationId }}
               tournamentName={{ placeholder: 'Inhouse #1' }}
               draftTypeTestId={ids.draftType}
+              heroDraft={{
+                presetDefault: presetDefaultFrom(orgDefaults),
+                onUserPick: () => {
+                  heroDraftPicked.current = true;
+                },
+                onPresetReset: (picked) => {
+                  heroDraftPicked.current = picked;
+                },
+              }}
             />
           ),
         },
@@ -389,6 +445,10 @@ export function CreateEventModal({
             <div className="space-y-6">
               <ApprovalConfigSection control={form.control} />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={organizationId}
+              />
             </div>
           ),
         },

@@ -16,6 +16,7 @@ import {
 } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 import {
+  expectBoxInside,
   formatReports,
   loadKnownFindings,
   partitionFindings,
@@ -113,6 +114,27 @@ async function startTimerDraft(browser: Browser): Promise<TimerTournament> {
 test.describe('team draft ring audit (@cicd)', () => {
   test.beforeEach(async ({ context }) => {
     await loginAdmin(context);
+  });
+
+  test('staff mobile footer fits inside the draft dialog at 375x667', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(SIZES['375x667']);
+    await openDraftModal(
+      page,
+      await resetTournamentPk(page, 'draft_completed'),
+    );
+    const dialog = page.locator('[role=dialog]:visible').last();
+    const more = dialog.locator('button:has-text("More"):visible');
+    await expect(more).toBeVisible();
+    await expect(
+      dialog.locator('button:has(svg.lucide-shield-alert):visible'),
+    ).toBeVisible();
+    await expect(
+      dialog.locator('[data-testid="undoPickButton"]:visible'),
+    ).toBeVisible();
+    await expectBoxInside(more, dialog, 'More');
   });
 
   for (const vp of VIEWPORTS) {

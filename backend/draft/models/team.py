@@ -28,6 +28,7 @@ from tournament.models import (
     Tournament,
     with_captain_acquired_at,
 )
+from tournament.services.ownership import tournament_organization
 
 User = settings.AUTH_USER_MODEL
 
@@ -236,10 +237,7 @@ class Draft(models.Model):
             if not teams:
                 return {}
 
-            # Get organization for MMR lookups
-            org = None
-            if self.tournament.league:
-                org = self.tournament.league.organization
+            org = tournament_organization(self.tournament)
 
             mmr_map: dict[int, int] = {}
             if org:
@@ -774,10 +772,7 @@ class Draft(models.Model):
         # local: cycle: draft.services.shuffle -> draft.models
         from draft.services.shuffle import get_team_total_mmr
 
-        # Get organization for MMR lookups
-        org = None
-        if self.tournament.league:
-            org = self.tournament.league.organization
+        org = tournament_organization(self.tournament)
 
         # Calculate current total MMR for each team
         team_mmrs = []

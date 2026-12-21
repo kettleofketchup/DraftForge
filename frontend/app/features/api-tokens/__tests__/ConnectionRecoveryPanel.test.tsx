@@ -304,6 +304,9 @@ function stream(overrides: Partial<PromotionStream>): PromotionStream {
     guild_id: null,
     events: [],
     transport: 'none',
+    credit_mode: 'event',
+    credit_policy_revision: null,
+    credit_mode_locked: false,
     ...overrides,
   };
 }
@@ -407,9 +410,12 @@ describe('ConnectionPromotionTab', () => {
     });
     fireEvent.click(screen.getByTestId('api-connection-binding-save'));
     await waitFor(() =>
-      expect(setPromotionBinding).toHaveBeenCalledWith(ORG, 12, [
-        { event_id: '5', occasion_id: '70' },
-      ]),
+      expect(setPromotionBinding).toHaveBeenCalledWith(
+        ORG,
+        12,
+        [{ event_id: '5', occasion_id: '70' }],
+        'event',
+      ),
     );
   });
 });

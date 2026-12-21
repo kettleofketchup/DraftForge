@@ -10,6 +10,7 @@ from events.signups.ledger import SignupActor
 from events.signups.lifecycle import (
     approve_signup,
     cancel_signup,
+    create_tentative_signup,
     process_rsvp,
     reject_signup,
     staff_add_signup,
@@ -89,6 +90,29 @@ class PromotionActorTests(EventTestCase):
         self.assertEqual(len(promoted), 1)
         self.assertEqual(promoted[0].actor_role, ActorRole.SYSTEM)
         self.assertEqual(promoted[0].caused_by_id, withdrew.pk)
+
+    def test_maybe_switch_promotion_keeps_actor_and_cause(self) -> None:
+        event = self.make_event(max_players=1)
+        seated, waiting = self.make_user(), self.make_user()
+        main = process_rsvp(event, seated, actor=SYSTEM)
+        queued = process_rsvp(event, waiting, actor=SYSTEM)
+        actor = SignupActor(
+            user=seated, role=ActorRole.MEMBER, means=SignupMeans.DISCORD_BUTTON
+        )
+
+        maybe = create_tentative_signup(event, seated, actor=actor)
+
+        self.assertEqual(maybe.pk, main.pk)
+        switched = SignupLedgerEntry.objects.get(
+            signup=maybe, action=SignupAction.SWITCHED_COMMITMENT
+        )
+        self.assertEqual(switched.actor_user_id, seated.pk)
+        self.assertEqual(switched.means, SignupMeans.DISCORD_BUTTON)
+        promoted = self._promoted(queued.pk)
+        self.assertEqual(len(promoted), 1)
+        self.assertEqual(promoted[0].caused_by_id, switched.pk)
+        queued.refresh_from_db()
+        self.assertEqual(queued.status, SignupStatus.APPROVED)
 
     def test_actor_overrides_the_system_promoter(self) -> None:
         event = self.make_event(max_players=1)

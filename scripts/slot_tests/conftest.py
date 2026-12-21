@@ -8,10 +8,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from scripts import stack_images  # noqa: E402
 from scripts.slot_tests._helpers import (  # noqa: E402
     FakeHost,
     unexpected_backend_entries,
 )
+
+FAKE_HASH = "f" * 64
+REAL_CONTENT_HASH = stack_images.content_hash
+REAL_IMAGE_PRESENT = stack_images.image_present
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +29,13 @@ def _scrub_env(monkeypatch: pytest.MonkeyPatch) -> None:
             "GITHUB_WORKSPACE",
         ):
             monkeypatch.delenv(k)
+
+
+@pytest.fixture(autouse=True)
+def _local_stack_images(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep compose_env off the real engine: every stack image is local at FAKE_HASH."""
+    monkeypatch.setattr(stack_images, "content_hash", lambda service, root: FAKE_HASH)
+    monkeypatch.setattr(stack_images, "image_present", lambda ref: True)
 
 
 @pytest.fixture(autouse=True)

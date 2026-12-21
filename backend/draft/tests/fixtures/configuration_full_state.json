@@ -18,9 +18,9 @@
     "schema_version": 1,
     "game_type": 1,
     "catalog_key": "dota",
-    "catalog_version": "1",
-    "catalog_digest": "7259f028daaa3aaefa7c12eda2a6b2ab759188d7c9c89eb4939266c191c68f99",
-    "pool_digest": "e2d795c4c6da2893b4b2f94f8d789ddf7279d7e1a533934e6ea2b0fbfb5569e5",
+    "catalog_version": "2",
+    "catalog_digest": "4975aed31bf59108275c69cc6db23ce911d1bf98271772284592e92970f9f64f",
+    "pool_digest": "1c5cc7e8805d73ae7c48f8a35bc48708a47f18c07346919ab7cceefa287d76c7",
     "eligible_hero_ids": [
       1,
       2,
@@ -148,12 +148,13 @@
       137,
       138,
       145,
+      150,
       155
     ],
     "sequence_source": {
       "kind": "preset",
       "key": "dota-captains",
-      "version": "1"
+      "version": "2"
     },
     "sequence_digest": "24b2096d12eeea8a06b8e11feeedc09a77295311fdaa95df80d4793f82406891",
     "team_size": 5,

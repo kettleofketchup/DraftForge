@@ -119,6 +119,7 @@ const HERO_ALIASES: Record<number, string[]> = {
 
   // Intelligence
   68: ['AA', 'Apparition', 'Kaldr', 'Ancient'],
+  150: ['Bex'],
   66: ['Chen', 'Holy'],
   5: ['CM', 'Crystal', 'Rylai', 'Maiden'],
   55: ['DS', "Ish'kafel", 'Dark Seer'],

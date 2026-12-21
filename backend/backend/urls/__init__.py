@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic.base import RedirectView
 from rest_framework import routers
+from social_django import views as social_views
 
 from app import views_main as app_views
 from app.views.ssr import EventSSRView
@@ -26,6 +27,7 @@ from org.api_tokens.views import (
     org_mmr_sync,
     revoke_org_api_token,
 )
+from org.discord_sync.views import MembershipSyncReconcileView, MembershipSyncView
 from org.mmr_requests.urls import league_urlpatterns as mmr_league_urlpatterns
 from org.mmr_requests.urls import org_urlpatterns as mmr_org_urlpatterns
 from org.mmr_requests.views import UserMmrSummaryView
@@ -127,6 +129,12 @@ urlpatterns = [
     path("email/", app_views.require_email, name="require_email"),
     path("country/", app_views.require_country, name="require_country"),
     path("city/", app_views.require_city, name="require_city"),
+    # Under /login/ so every proxy that already forwards it reaches the bridge.
+    path(
+        "login/<str:backend>/launch/",
+        social_views.app_launch,
+        name="social_app_launch",
+    ),
     path("", include("social_django.urls")),
     # User search (must be before router to avoid conflict with UserView)
     path("api/users/search/", search_users, name="search_users"),
@@ -188,6 +196,7 @@ urlpatterns = [
     path("api/bracket/", include("bracket.urls")),
     path("api/discord/", include("discordbot.urls")),
     path("api/events/", include("events.urls")),
+    path("api/surveys/", include("surveys.urls")),
     path("api/mmr-requests/", include("org.mmr_requests.urls")),
     # Hero and team draft endpoints
     path("", include("draft.urls")),
@@ -218,6 +227,16 @@ urlpatterns = [
         "api/organizations/<int:org_id>/transfer-ownership/",
         transfer_org_ownership,
         name="transfer_org_ownership",
+    ),
+    path(
+        "api/organizations/<int:org_id>/discord-membership-sync/",
+        MembershipSyncView.as_view(),
+        name="org-discord-membership-sync",
+    ),
+    path(
+        "api/organizations/<int:org_id>/discord-membership-sync/reconcile/",
+        MembershipSyncReconcileView.as_view(),
+        name="org-discord-membership-sync-reconcile",
     ),
     path(
         "api/organizations/<int:org_id>/features/",
@@ -289,6 +308,10 @@ urlpatterns = [
     path(
         "api/organizations/<int:org_id>/conduct/",
         include("org.conduct.urls"),
+    ),
+    path(
+        "api/organizations/<int:org_id>/",
+        include("org.restrictions.urls"),
     ),
     path(
         "api/organizations/<int:org_id>/leadership/",
@@ -475,6 +498,7 @@ if isTestEnvironment():
 
 urlpatterns += [
     path("api/internal/ops-notices/", include("opsnotices.internal_urls")),
+    path("api/internal/notifications/", include("notifications.internal_urls")),
 ]
 
 urlpatterns += [

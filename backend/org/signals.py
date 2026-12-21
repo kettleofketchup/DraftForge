@@ -5,16 +5,15 @@
   deleted, however the delete happens (instance, queryset, admin, API), so
   a receipt never stays linked to a vanished user and ticks a later owner
   of the same Discord ID.
-- Release the promotion points an event's imported receipts hold before the
-  event is deleted. The receipts outlive the event (``event`` becomes
-  null), and a point holder must have an event, so they become
-  ``not_applicable``; ledger entries keep their points with no event.
+- Detach an event's imported receipts before the event is deleted, inside
+  the deletion transaction (``org.integration.event_deletion``).
 """
 
 from typing import Any
 
 from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
+from django.utils.module_loading import import_string
 
 from org.discord_names import reset_org_guild_nicknames
 from org.models import Organization
@@ -61,6 +60,7 @@ def reset_guild_nicknames_on_server_change(
     current = instance.discord_server_id or None
     if (prior or None) == current:
         return
+    import_string("org.discord_sync.config.on_guild_changed")(instance.pk, current)
     reset_org_guild_nicknames(instance, enqueue=current is not None)
 
 
@@ -81,16 +81,25 @@ def release_promotion_points_on_event_delete(
     sender: type, instance: Any, **kwargs: object
 ) -> None:
     # local: keep integration models out of signal-module import time
+    from org.integration.event_deletion import (
+        prepare_event_deletion,
+        release_event_promotion_points,
+    )
     from org.models_promotion_sync import (
         ExternalPromotionReceipt,
         PointReason,
         PointStatus,
     )
 
-    ExternalPromotionReceipt.objects.filter(event_id=instance.pk).exclude(
-        point_status=PointStatus.RETRACTED
-    ).update(
-        holds_point=False,
-        point_status=PointStatus.NOT_APPLICABLE,
-        point_reason=PointReason.NONE,
-    )
+    deleting_org = prepare_event_deletion(instance, kwargs.get("origin"))
+    if deleting_org:
+        # The collector already owns these receipts and their entire ledger.
+        ExternalPromotionReceipt.objects.filter(event_id=instance.pk).exclude(
+            point_status=PointStatus.RETRACTED
+        ).update(
+            holds_point=False,
+            point_status=PointStatus.NOT_APPLICABLE,
+            point_reason=PointReason.NONE,
+        )
+        return
+    release_event_promotion_points(instance)

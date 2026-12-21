@@ -38,6 +38,7 @@ from org.models import (
     OrgApiToken,
     OrgLog,
 )
+from org.models_promotion_policy import PromotionCreditPolicy
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     OutboxState,
@@ -724,6 +725,207 @@ class PromotionBindingApiTests(_AdoptionBase):
         self.assertIsNone(self.connection.archived_at)
         other = OrgApiConnection.objects.create(organization=self.other_org, name="O")
         self.assertEqual(self.session.delete(f"{base}{other.pk}/").status_code, 200)
+
+
+@override_settings(ORG_API_CREDENTIAL_KEYS=json.dumps([OLD_KEY]))
+class PromotionBindingCreditModeTests(_AdoptionBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.session = APIClient()
+        self.session.force_authenticate(self.admin)
+        self.other_org.admins.add(self.admin)
+        self.other_org.discord_server_id = "880000000000000001"
+        self.other_org.save()
+        self.connection = OrgApiConnection.objects.create(
+            organization=self.other_org, name="Stream"
+        )
+        self.first = Event.objects.create(
+            organization=self.other_org,
+            name="First",
+            scheduled_at=self.event.scheduled_at,
+            created_by=self.admin,
+        )
+        self.second = Event.objects.create(
+            organization=self.other_org,
+            name="Second",
+            scheduled_at=self.event.scheduled_at,
+            created_by=self.admin,
+        )
+
+    def put(self, events: list[tuple[Event, int]], **extra: object) -> Response:
+        return self.session.put(
+            f"/api/organizations/{self.other_org.pk}/api-connections/"
+            f"{self.connection.pk}/promotion-binding/",
+            {
+                "events": [
+                    {"event_id": str(event.pk), "occasion_id": str(occasion)}
+                    for event, occasion in events
+                ],
+                **extra,
+            },
+            format="json",
+        )
+
+    def status(self) -> Response:
+        return self.session.get(
+            f"/api/organizations/{self.other_org.pk}/api-connections/promotion/"
+        )
+
+    def receipt(self, mode: str) -> ExternalPromotionReceipt:
+        return ExternalPromotionReceipt.objects.create(
+            organization=self.other_org,
+            source="contact_log",
+            source_contact_id=1,
+            credit_mode=mode,
+            recorded_at=self.event.scheduled_at,
+            contact_date_ny=self.event.scheduled_at.date(),
+            contact_method="DISCORD_DM",
+            contact_reason="FOLLOW_UP",
+            source_hash="x" * 64,
+            discord_id="1",
+        )
+
+    def policy(self) -> tuple[str, int]:
+        policy = PromotionCreditPolicy.objects.get(organization=self.other_org)
+        return policy.credit_mode, policy.revision
+
+    def described(self, resp: Response) -> tuple[object, object, object]:
+        return (
+            resp.data["credit_mode"],
+            resp.data["credit_policy_revision"],
+            resp.data["credit_mode_locked"],
+        )
+
+    def test_new_binding_defaults_to_event_mode(self) -> None:
+        resp = self.put([])
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.described(resp), ("event", 1, False))
+        self.assertEqual(self.policy(), ("event", 1))
+        self.assertEqual(self.described(self.status()), ("event", 1, False))
+
+    def test_empty_history_can_change_mode_and_policy_together(self) -> None:
+        resp = self.put([(self.first, 5)], credit_mode="organization")
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.described(resp), ("organization", 1, False))
+        resp = self.put([(self.first, 5)], credit_mode="event")
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.described(resp), ("event", 2, False))
+        self.assertEqual(self.policy(), ("event", 2))
+        self.assertEqual(
+            OrgApiPromotionBinding.objects.get(connection=self.connection).credit_mode,
+            "event",
+        )
+
+    def test_omitted_mode_preserves_existing_binding(self) -> None:
+        self.assertEqual(self.put([], credit_mode="organization").status_code, 200)
+        resp = self.put([(self.first, 5)])
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.described(resp), ("organization", 1, False))
+        self.assertEqual(self.policy(), ("organization", 1))
+
+    def test_history_locks_mode_and_rolls_back_event_map_edit(self) -> None:
+        self.assertEqual(
+            self.put([(self.first, 5)], credit_mode="organization").status_code, 200
+        )
+        self.receipt("organization")
+        resp = self.put([(self.first, 5), (self.second, 6)], credit_mode="event")
+        self.assertEqual(
+            (resp.status_code, resp.data["code"]), (409, "credit_mode_locked")
+        )
+        binding = OrgApiPromotionBinding.objects.get(connection=self.connection)
+        self.assertEqual(binding.credit_mode, "organization")
+        self.assertEqual(
+            {row.event_id: row.occasion_id for row in binding.events.all()},
+            {self.first.pk: 5},
+        )
+        self.assertEqual(self.policy(), ("organization", 1))
+        self.assertEqual(self.described(self.status()), ("organization", 1, True))
+        same = self.put([(self.first, 5), (self.second, 6)], credit_mode="organization")
+        self.assertEqual(same.status_code, 200, same.data)
+        self.assertEqual(self.described(same), ("organization", 1, True))
+        omitted = self.put([(self.first, 5)])
+        self.assertEqual(omitted.status_code, 200, omitted.data)
+
+    def test_history_lock_precedes_first_adoption(self) -> None:
+        self.receipt("event")
+        resp = self.put([], credit_mode="organization")
+        self.assertEqual(
+            (resp.status_code, resp.data["code"]), (409, "credit_mode_locked")
+        )
+        self.assertFalse(
+            OrgApiPromotionAdoption.objects.filter(organization=self.other_org).exists()
+        )
+        self.assertFalse(OrgApiPromotionBinding.objects.exists())
+        self.assertFalse(
+            PromotionCreditPolicy.objects.filter(organization=self.other_org).exists()
+        )
+        resp = self.put([])
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.described(resp), ("event", 1, True))
+
+    def test_invalid_mode_rejected_without_writes(self) -> None:
+        for value in ("unknown", None, 1):
+            with self.subTest(value=value):
+                resp = self.put([], credit_mode=value)
+                self.assertEqual(
+                    (resp.status_code, resp.data["code"]), (400, "invalid_credit_mode")
+                )
+        resp = self.put([], credit_mode="event", extra=True)
+        self.assertEqual(
+            (resp.status_code, resp.data["code"]), (400, "invalid_request")
+        )
+        self.assertFalse(OrgApiPromotionAdoption.objects.exists())
+        self.assertFalse(PromotionCreditPolicy.objects.exists())
+
+    def test_deployment_mode_is_described_read_only(self) -> None:
+        self.bind_mode("organization")
+        resp = self.session.get(
+            f"/api/organizations/{self.org.pk}/api-connections/promotion/"
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.described(resp), ("organization", None, False))
+        connection = OrgApiConnection.objects.create(organization=self.org, name="X")
+        blocked = self.session.put(
+            f"/api/organizations/{self.org.pk}/api-connections/{connection.pk}/"
+            "promotion-binding/",
+            {"events": [], "credit_mode": "event"},
+            format="json",
+        )
+        self.assertEqual(blocked.data["code"], "managed_by_deployment")
+
+    def test_failed_event_edit_does_not_change_empty_policy(self) -> None:
+        self.assertEqual(self.put([], credit_mode="organization").status_code, 200)
+        resp = self.put([(self.event, 5)], credit_mode="event")
+        self.assertEqual((resp.status_code, resp.data["code"]), (400, "foreign_event"))
+        self.assertEqual(self.policy(), ("organization", 1))
+        self.assertEqual(self.described(self.status()), ("organization", 1, False))
+
+    def test_operator_adoption_checks_history_mode_before_mutating(self) -> None:
+        self.imported([self.entry(1, self.recipient)])
+        self.bind_mode("organization")
+        connection = self.issued.token.connection
+        version = connection.config_version
+        with self.assertRaises(PromotionStreamError) as caught:
+            self.adopt()
+        self.assertEqual(caught.exception.code, "credit_mode_mismatch")
+        self.assertFalse(OrgApiPromotionAdoption.objects.exists())
+        self.assertFalse(OrgApiPromotionBinding.objects.exists())
+        connection.refresh_from_db()
+        self.assertEqual(connection.config_version, version)
+        self.assertEqual(
+            PromotionCreditPolicy.objects.get(organization=self.org).credit_mode,
+            "event",
+        )
+
+    def bind_mode(self, mode: str) -> None:
+        binding = replace(
+            settings.PROMOTION_SYNC.for_org(self.org.pk), credit_mode=mode
+        )
+        override = override_settings(
+            PROMOTION_SYNC=PromotionSyncConfig(bindings=(binding,))
+        )
+        override.enable()
+        self.addCleanup(override.disable)
 
 
 class ObservationProvenanceTests(_ImportBase):

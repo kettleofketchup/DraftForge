@@ -279,14 +279,16 @@ class ExternalPromotionReceiptModelTest(_SendFixture):
         self.assertIn("uniq_external_promo_point", names)
 
     def test_occasion_xor_date_constraint(self) -> None:
-        self._assert_check(
-            "ck_ext_promo_rcpt_occasion_xor_date", occasion_id=None, event_date=None
-        )
+        self._receipt(occasion_id=None, event_date=None)
         self._assert_check(
             "ck_ext_promo_rcpt_occasion_xor_date",
             event_date=datetime(2026, 11, 30, tzinfo=UTC),
         )
-        self._receipt(occasion_id=None, event_date=datetime(2026, 11, 30, tzinfo=UTC))
+        self._receipt(
+            source_contact_id=8022,
+            occasion_id=None,
+            event_date=datetime(2026, 11, 30, tzinfo=UTC),
+        )
 
     def test_forced_needs_occasion_constraint(self) -> None:
         self._assert_check(
@@ -305,6 +307,53 @@ class ExternalPromotionReceiptModelTest(_SendFixture):
             point_status=PointStatus.UNCREDITED,
             point_reason=PointReason.SELF_CONTACT,
         )
+
+    def test_constraints_allow_org_eventless_holder_but_not_event_holder(self) -> None:
+        self._receipt(
+            event=None,
+            occasion_id=None,
+            credit_mode="organization",
+            holds_point=True,
+            point_status=PointStatus.UNCREDITED,
+        )
+        self._assert_check(
+            "ck_ext_promo_rcpt_point_has_event",
+            source_contact_id=8022,
+            event=None,
+            occasion_id=None,
+            credit_mode="event",
+            holds_point=True,
+            point_status=PointStatus.UNCREDITED,
+        )
+        self._assert_check(
+            "ck_ext_promo_rcpt_forced_occasion",
+            source_contact_id=8023,
+            occasion_id=None,
+            event_date=None,
+            forced=True,
+            credit_mode="organization",
+        )
+
+    def test_only_mapped_invites_reserve_event_target(self) -> None:
+        held = {"holds_point": True, "point_status": PointStatus.UNCREDITED}
+        for number in (8021, 8022):
+            self._receipt(
+                source_contact_id=number,
+                credit_mode="organization",
+                contact_reason=ContactReason.FOLLOW_UP,
+                **held,
+            )
+        self._receipt(source_contact_id=8023, credit_mode="event", **held)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self._receipt(source_contact_id=8024, credit_mode="organization", **held)
+        for number in (8025, 8026):
+            self._receipt(
+                source_contact_id=number,
+                event=None,
+                occasion_id=None,
+                credit_mode="organization",
+                **held,
+            )
 
     def test_point_status_constraint(self) -> None:
         self._assert_check(

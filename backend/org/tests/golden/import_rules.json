@@ -1,5 +1,5 @@
 {
-  "description": "Per-entry rules R1-R7 for contact log import entries, evaluated at now. accept is the server parser's verdict. adaptor_skip marks entries the server accepts but the adaptor skips under its stricter four-minute future bound.",
+  "description": "Per-entry rules R1-R7 for contact log import entries, evaluated at now. accept is the structural parser's verdict; event credit mode additionally requires one linkage. adaptor_skip marks entries the server accepts but the adaptor skips under its stricter four-minute future bound.",
   "now": "2026-11-25T10:00:00.000000Z",
   "cases": [
     {
@@ -112,7 +112,7 @@
         "event_date": null,
         "forced": false
       },
-      "accept": false
+      "accept": true
     },
     {
       "name": "contact_date_not_a_real_date",

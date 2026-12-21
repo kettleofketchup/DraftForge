@@ -7,6 +7,7 @@ export const BlockerSchema = z.object({
   game_type: z.number().int(),
   code: z.string().regex(new RegExp('^[a-z][a-z0-9_]*$')),
   detail: z.string().min(1).max(2048),
+  kind: z.enum(['release', 'coverage']),
 });
 export type Blocker = z.infer<typeof BlockerSchema>;
 
@@ -156,6 +157,9 @@ export const SupportedPresetSchema = z.object({
   team_size: z.number().int().gte(1).lte(64),
   action_count: z.number().int().gte(1).lte(128),
   provenance: z.array(ProvenanceRecordSchema),
+  side_labels: z.array(z.string().min(1).max(2048)).min(2).max(2),
+  eligible_count: z.number().int().gte(1).lte(1024),
+  eligibility_mode: z.literal('current_pool'),
 });
 export type SupportedPreset = z.infer<typeof SupportedPresetSchema>;
 

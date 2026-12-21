@@ -85,6 +85,37 @@ async function renderReady() {
 }
 
 describe('CreateEventModal submit payloads', () => {
+  it.each([false, true])(
+    'preserves organization admission defaults in create payload (recurring=%s)',
+    async (recurring) => {
+      const admission = {
+        ineligible_signup_handling: 'refuse',
+        refusal_fix_channel_id: '123456789012345678',
+        refusal_fix_label: 'Ask for help',
+        refusal_fix_host_fallback: false,
+        membership_requirement: 'discord_role',
+        membership_discord_role_ids: ['111111111111111111'],
+      };
+      api.getOrgEventDefaults.mockResolvedValue({
+        ...orgDefaults,
+        ...admission,
+      });
+      await renderReady();
+      if (recurring) {
+        fireEvent.click(screen.getByTestId('event-recurring-checkbox'));
+      } else {
+        fireEvent.change(screen.getByTestId('event-scheduled-input'), {
+          target: { value: '2026-12-04T18:00' },
+        });
+      }
+      submit();
+      const mutation = recurring ? api.createRepeater : api.createEvent;
+      await waitFor(() => expect(mutation).toHaveBeenCalled());
+      const request = mutation.mock.calls[0][0];
+      expect(recurring ? request : request.payload).toMatchObject(admission);
+    },
+  );
+
   it('fills repeater defaults and merges lobby and draft settings', async () => {
     await renderReady();
     fireEvent.click(screen.getByTestId('event-recurring-checkbox'));
@@ -127,6 +158,13 @@ describe('CreateEventModal submit payloads', () => {
 });
 
 const REPEATER_PAYLOAD = {
+  ineligible_signup_handling: 'pending_approval',
+  restricted_member_policy: 'ignore',
+  refusal_fix_channel_id: '',
+  refusal_fix_label: 'Ask an event host',
+  refusal_fix_host_fallback: true,
+  membership_requirement: 'none',
+  membership_discord_role_ids: [],
   allow_active_mmr: true,
   allow_battlecup_rating: true,
   allow_previous_rank: true,
@@ -210,6 +248,11 @@ const REPEATER_PAYLOAD = {
   roll_call_mode: 'manual',
   signup_open_mode: 'manual',
   signups_open_hours_before: 72,
+  staff_signup_lead_minutes: null,
+  contributor_signup_lead_minutes: null,
+  contributor_min_points: 1,
+  signup_close_mode: 'roll_call',
+  signup_deadline_hours: null,
   staff_reason_policy: 'optional',
   start_cull_enabled: false,
   start_cull_minutes_after: 1,

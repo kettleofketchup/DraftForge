@@ -35,6 +35,7 @@ from discordbot.delivery_types import (
     FailureCategory,
     FailurePhase,
 )
+from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
 
 DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
 
@@ -111,6 +112,11 @@ class SignupButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    # The member's roles in the interaction's guild (minus @everyone); None
+    # outside a guild or from an older bot. Read by members-only events.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
+    deferred: bool = False
     model_config = {"extra": "ignore"}
 
 
@@ -122,6 +128,9 @@ class SignupModalSubmitRequest(BaseModel):
     # is rejected once the event belongs to a game with its own handler.
     game_type: int | None = None
     values: dict
+    # See SignupButtonRequest.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -171,6 +180,10 @@ class TentativeButtonRequest(BaseModel):
     event_id: int
     discord_user_id: str
     discord_username: str | None = None
+    # The member's roles in the interaction's guild (minus @everyone); None
+    # outside a guild or from an older bot. Read by members-only events.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -209,6 +222,11 @@ class CheckSiteAdminRequest(BaseModel):
 class ReactionSignupRequest(BaseModel):
     discord_message_id: str
     discord_user_id: str
+    attempt_id: UUID
+    # The member's roles in the interaction's guild (minus @everyone); None
+    # outside a guild or from an older bot. Read by members-only events.
+    member_role_ids: list[str] | None = None
+    guild_id: str | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -255,6 +273,15 @@ class SiteAdminCheckResponse(BaseModel):
 class ReactionResponse(BaseModel):
     success: bool = False
     detail: str = ""
+    action: str | None = None
+    event_id: int | None = None
+    event: EventPresentation | None = None
+    reasons: list[ReasonPayload] | None = None
+    message: str | None = None
+    notice: str | None = None
+    game_type: int | None = None
+    prefill: dict[str, Any] | None = None
+    modal_config: dict[str, Any] | None = None
     model_config = {"extra": "ignore"}
 
 
@@ -348,6 +375,8 @@ DMKindValue = Literal[
     "signup_confirmation",
     "leadership_review",
     "test_notification",
+    "profile_reminder",
+    "friend_id_check",
 ]
 DMStatusValue = Literal[
     "pending",

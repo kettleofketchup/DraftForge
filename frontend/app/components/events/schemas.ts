@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  type FixActionPayload,
+  ReasonPayloadSchema,
+  SignupRefusalPayloadSchema,
+} from '~/components/events/eligibility.generated';
 import { refineLobbyPassword } from '~/components/lobby/password';
 import {
   DraftSettingsFormSchema,
@@ -140,6 +145,141 @@ export const SIGNUP_OPEN_DEFAULTS: z.input<typeof signupOpenSchema> = {
   signups_open_hours_before: 72,
 };
 
+/** When self sign-ups close; mirrors SignupCloseMode in backend/events/constants.py. */
+export const SIGNUP_CLOSE_MODES = ['roll_call', 'start', 'end'] as const;
+export type SignupCloseMode = (typeof SIGNUP_CLOSE_MODES)[number];
+
+/** Mirrors MAX_SIGNUP_LEAD_MINUTES in backend/events/constants.py. */
+export const MAX_SIGNUP_LEAD_MINUTES = 30 * 24 * 60;
+export const MAX_SIGNUP_DEADLINE_HOURS = MAX_SIGNUPS_OPEN_HOURS_BEFORE;
+
+const leadMinutesSchema = z
+  .number()
+  .int({ error: 'Enter a whole number' })
+  .min(0, { error: "Lead time can't be negative" })
+  .max(MAX_SIGNUP_LEAD_MINUTES, {
+    error: `Must be ${MAX_SIGNUP_LEAD_MINUTES / 60} hours (30 days) or fewer`,
+  })
+  .nullable();
+
+export const signupWindowSchema = z.object({
+  staff_signup_lead_minutes: leadMinutesSchema,
+  contributor_signup_lead_minutes: leadMinutesSchema,
+  contributor_min_points: z
+    .number()
+    .int({ error: 'Enter a whole number' })
+    .min(1, { error: 'Must be at least 1 point' }),
+  signup_close_mode: z.enum(SIGNUP_CLOSE_MODES),
+  signup_deadline_hours: z
+    .number()
+    .int({ error: 'Enter a whole number of hours' })
+    .min(0, { error: "Hours can't be negative" })
+    .max(MAX_SIGNUP_DEADLINE_HOURS, {
+      error: `Must be ${MAX_SIGNUP_DEADLINE_HOURS} hours or fewer`,
+    })
+    .nullable(),
+});
+
+export type SignupWindowFields = z.infer<typeof signupWindowSchema>;
+
+export const SIGNUP_WINDOW_DEFAULTS: SignupWindowFields = {
+  staff_signup_lead_minutes: null,
+  contributor_signup_lead_minutes: null,
+  contributor_min_points: 1,
+  signup_close_mode: 'roll_call',
+  signup_deadline_hours: null,
+};
+
+interface SignupWindowRefineValues {
+  signup_open_mode: SignupOpenMode;
+  signups_open_hours_before: number;
+  signup_deadline_hours: number | null;
+}
+
+/** zod superRefine: sign-ups must close after they open. */
+export function refineSignupWindow(
+  values: SignupWindowRefineValues,
+  ctx: {
+    addIssue: (issue: {
+      code: 'custom';
+      path: string[];
+      message: string;
+    }) => void;
+  },
+): void {
+  const deadline = values.signup_deadline_hours;
+  if (values.signup_open_mode !== 'scheduled' || deadline == null) return;
+  if (deadline >= values.signups_open_hours_before) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['signup_deadline_hours'],
+      message: `Sign-ups would close before they open: they open ${values.signups_open_hours_before} hours before the start, so use fewer hours`,
+    });
+  }
+}
+
+export const RESTRICTED_MEMBER_POLICIES = [
+  'ignore',
+  'maybe_only',
+  'block',
+] as const;
+export type RestrictedMemberPolicy =
+  (typeof RESTRICTED_MEMBER_POLICIES)[number];
+export const RESTRICTED_MEMBER_POLICY_LABELS: Record<
+  RestrictedMemberPolicy,
+  string
+> = {
+  ignore: 'Sign up as usual',
+  maybe_only: 'Maybe only',
+  block: 'Cannot sign up',
+};
+
+export const MEMBERSHIP_REQUIREMENTS = [
+  'none',
+  'org_member',
+  'discord_guild',
+  'discord_role',
+] as const;
+export type MembershipRequirement = (typeof MEMBERSHIP_REQUIREMENTS)[number];
+export const MAX_MEMBERSHIP_ROLES = 25;
+
+export const signupAdmissionConfigSchema = z.object({
+  ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
+  restricted_member_policy: z.enum(RESTRICTED_MEMBER_POLICIES).optional(),
+  refusal_fix_channel_id: z
+    .string()
+    .max(20)
+    .regex(/^(\d{17,20})?$/)
+    .optional(),
+  refusal_fix_label: z.string().trim().min(1).max(100).optional(),
+  refusal_fix_host_fallback: z.boolean().optional(),
+  membership_requirement: z.enum(MEMBERSHIP_REQUIREMENTS).optional(),
+  membership_discord_role_ids: z
+    .array(z.string().regex(/^\d{17,20}$/))
+    .max(MAX_MEMBERSHIP_ROLES)
+    .optional(),
+});
+
+/** Mirrors validate_membership_settings: role mode needs at least one role. */
+export function refineMembership(
+  values: Pick<
+    z.input<typeof signupAdmissionConfigSchema>,
+    'membership_requirement' | 'membership_discord_role_ids'
+  >,
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    values.membership_requirement === 'discord_role' &&
+    !values.membership_discord_role_ids?.length
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['membership_discord_role_ids'],
+      message: 'Pick at least one Discord role.',
+    });
+  }
+}
+
 export const eventSchema = z
   .object({
     id: z.number(),
@@ -185,6 +325,10 @@ export const eventSchema = z
     roll_call_mode: z.enum(ROLL_CALL_MODES),
     signup_open_mode: z.enum(SIGNUP_OPEN_MODES).default('manual'),
     signups_open_hours_before: z.number().default(72),
+    staff_signup_lead_minutes: z.number().nullable().default(null),
+    contributor_signup_lead_minutes: z.number().nullable().default(null),
+    contributor_min_points: z.number().default(1),
+    signup_close_mode: z.enum(SIGNUP_CLOSE_MODES).default('roll_call'),
     allow_active_mmr: z.boolean(),
     allow_previous_rank: z.boolean(),
     allow_battlecup_rating: z.boolean(),
@@ -237,6 +381,7 @@ export const eventSchema = z
     line_withdraw_forfeits: z.boolean().optional(),
     line_switch_restamps: z.boolean().optional(),
     staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+    ...signupAdmissionConfigSchema.shape,
     allow_spot_transfer: z.boolean().optional(),
     event_voice_channel_id: z.string().optional(),
     voice_presence_confirms: z.boolean().optional(),
@@ -347,6 +492,10 @@ export const eventResponseSchema = z.object({
   allow_battlecup_rating: z.boolean(),
   signup_open_mode: z.enum(SIGNUP_OPEN_MODES),
   signups_open_hours_before: z.number(),
+  staff_signup_lead_minutes: z.number().nullable(),
+  contributor_signup_lead_minutes: z.number().nullable(),
+  contributor_min_points: z.number(),
+  signup_close_mode: z.enum(SIGNUP_CLOSE_MODES),
   ready_check_scope: z.enum(READY_CHECK_SCOPES),
   ready_check_open_minutes: z.number(),
   ready_check_escalation_minutes: z.number(),
@@ -362,6 +511,7 @@ export const eventResponseSchema = z.object({
   line_withdraw_forfeits: z.boolean().optional(),
   line_switch_restamps: z.boolean().optional(),
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
+  ...signupAdmissionConfigSchema.shape,
   allow_spot_transfer: z.boolean().optional(),
   discord_create_event: z.boolean(),
   discord_sync_signups: z.boolean(),
@@ -470,23 +620,53 @@ export const eventListItemSchema = eventResponseSchema
 
 export type EventListItem = z.infer<typeof eventListItemSchema>;
 
-export const ELIGIBILITY_SEVERITIES = ['block', 'needs_approval'] as const;
+export const ELIGIBILITY_SEVERITIES =
+  ReasonPayloadSchema.shape.severity.options;
 
-// Mirrors backend events.eligibility.Reason.as_dict().
-export const eligibilityReasonSchema = z.object({
-  code: z.string(),
-  severity: z.enum(ELIGIBILITY_SEVERITIES),
-  rule: z.string(),
-  message: z.string(),
-  fix: z
-    .object({
-      kind: z.string(),
-      url: z.string().nullable(),
-    })
-    .nullable(),
-  params: z.record(z.string(), z.unknown()).default({}),
+const FIX_DEFAULTS = {
+  url: null,
+  label: null,
+  channel_id: null,
+  user_id: null,
+  discord_user_id: null,
+  available_at: null,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeFix(value: unknown): unknown {
+  return isRecord(value) ? { ...FIX_DEFAULTS, ...value } : value;
+}
+
+/** Mirror ReasonPayload.normalize_fixes: legacy rows carry one bare `fix`. */
+function normalizeReason(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  if ('fixes' in value && !Array.isArray(value.fixes)) return value;
+  const fixes = Array.isArray(value.fixes)
+    ? value.fixes.map(normalizeFix)
+    : value.fix != null
+      ? [normalizeFix(value.fix)]
+      : [];
+  return { params: {}, ...value, fixes, fix: fixes[0] ?? null };
+}
+
+// ReasonPayloadSchema is generated from backend events/eligibility_contract/schemas.py.
+export const eligibilityReasonSchema = z.preprocess(
+  normalizeReason,
+  ReasonPayloadSchema,
+);
+
+export const signupRefusalSchema = z.object({
+  error: SignupRefusalPayloadSchema.shape.error,
+  reasons: z.array(eligibilityReasonSchema),
+  code: z.string().optional(),
+  field: z.string().optional(),
 });
 
+export type FixAction = FixActionPayload;
+export type SignupRefusal = z.infer<typeof signupRefusalSchema>;
 export type EligibilityReason = z.infer<typeof eligibilityReasonSchema>;
 
 export const eventEligibilitySchema = z.object({
@@ -581,9 +761,28 @@ export const eventSignupSchema = z.object({
   rsvp_class: z.string().default('standard'),
   first_signed_up_at: z.string().nullable().default(null),
   line_rank: z.number().int().nullable().default(null),
+  friend_id_status: z.enum(['not_found', 'unconfirmed']).nullable().optional(),
 });
 
 export type EventSignupType = z.infer<typeof eventSignupSchema>;
+
+// backend/events/signups/views.py signup(): 201 body.
+export const signupUserSteamSchema = z.object({
+  steam_account_id: z.number().nullable(),
+  steam_account_exists_checked: z.boolean(),
+  steam_account_not_found: z.boolean(),
+});
+
+export type SignupUserSteam = z.infer<typeof signupUserSteamSchema>;
+
+export const signupResponseSchema = eventSignupSchema.extend({
+  friend_id_notice: z.string().nullable().default(null),
+  user_steam: signupUserSteamSchema.nullable().default(null),
+});
+
+export type SignupResponse = z.infer<typeof signupResponseSchema>;
+
+export const FRIEND_ID_NOT_FOUND_CODE = 'steam_account_not_found';
 
 export const eventTeamSchema = z.object({
   id: z.number(),
@@ -816,9 +1015,17 @@ export const discordConfigSchema = z
     require_profile_complete: z.boolean(),
   })
   .merge(signupRulesSchema)
-  .merge(signupLineSchema);
+  .merge(signupLineSchema)
+  .merge(signupAdmissionConfigSchema);
 
 export const DISCORD_CONFIG_DEFAULTS = {
+  ineligible_signup_handling: 'pending_approval',
+  restricted_member_policy: 'ignore' as RestrictedMemberPolicy,
+  refusal_fix_channel_id: '',
+  refusal_fix_label: 'Ask an event host',
+  refusal_fix_host_fallback: true,
+  membership_requirement: 'none' as MembershipRequirement,
+  membership_discord_role_ids: [] as string[],
   discord_create_event: false,
   discord_sync_signups: false,
   discord_event_title: '',
@@ -1082,7 +1289,8 @@ export const createEventInputSchema = eventIdentitySchema
   .merge(discordConfigSchema)
   .merge(dotaLobbyConfigSchema)
   .merge(readyCheckConfigSchema)
-  .merge(signupOpenSchema);
+  .merge(signupOpenSchema)
+  .merge(signupWindowSchema);
 
 export type CreateEventInput = z.infer<typeof createEventInputSchema>;
 
@@ -1121,9 +1329,11 @@ export const editEventFormSchema = eventIdentitySchema
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
+  .merge(signupWindowSchema)
   .superRefine((values, ctx) => {
     refineLobbyPassword(values, ctx);
     refineEventEnd(values, ctx);
+    refineSignupWindow(values, ctx);
   });
 
 export type EditEventFormInput = z.infer<typeof editEventFormSchema>;

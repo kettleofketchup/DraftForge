@@ -28,11 +28,14 @@ import {
   TimezoneField,
   type EventFormDialogHandle,
 } from './form';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   createSeriesEventInputSchema,
   localToUTC,
+  refineMembership,
   refineReadyCheck,
+  refineSignupWindow,
   type CreateSeriesEventInput,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
@@ -41,11 +44,17 @@ import { signupOpenFrom } from './signupOpen';
 import { SignupOpenSection } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('one-off');
 
-const createSeriesEventFormSchema =
-  createSeriesEventInputSchema.superRefine(refineLobbyPassword);
+const createSeriesEventFormSchema = createSeriesEventInputSchema.superRefine(
+  (values, ctx) => {
+    refineLobbyPassword(values, ctx);
+    refineSignupWindow(values, ctx);
+  },
+);
 
 interface CreateSeriesEventModalProps {
   repeater: EventRepeaterType;
@@ -68,11 +77,13 @@ export function CreateSeriesEventModal({
   const tabs = useRef<EventFormDialogHandle>(null);
   const schema = useMemo(
     () =>
-      createSeriesEventFormSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(repeater),
-        }),
-      ),
+      createSeriesEventFormSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(repeater),
+          }),
+        ),
     [repeater],
   );
 
@@ -113,6 +124,7 @@ export function CreateSeriesEventModal({
       ...signupRulesFrom(repeater),
       ...signupLineFrom(repeater),
       ...signupOpenFrom(repeater),
+      ...signupWindowFrom(repeater),
       ...dotaLobbyResetValues(repeater, { savedFromMode: false }),
       ...readyCheckResetValues(repeater),
     });
@@ -213,6 +225,7 @@ export function CreateSeriesEventModal({
                 triggerTestId="one-off-timezone-input"
               />
               <SignupOpenSection control={form.control} />
+              <SignupWindowSection control={form.control} preview="event" />
             </>
           ),
         },
@@ -238,6 +251,10 @@ export function CreateSeriesEventModal({
             <div className="space-y-6">
               <ApprovalConfigSection control={form.control} />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={repeater.organization}
+              />
             </div>
           ),
         },

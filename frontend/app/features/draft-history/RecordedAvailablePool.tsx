@@ -10,10 +10,10 @@ import {
   type RecordedPoolRow,
 } from './selection';
 
-export const LEAGUE_RATING_SOURCE =
-  "Ratings from the draft league's ranking at this pick.";
-export const NO_LEAGUE_RATING_SOURCE =
-  'This draft has no league, so no league ranking was recorded (N/A).';
+export const ORG_MMR_SOURCE =
+  "Ratings are the organization's MMR for this game, as recorded.";
+export const NO_ORG_MMR_SOURCE =
+  'No organization MMR was recorded for this draft (N/A).';
 
 function poolHeading(context: PinnedContext, recorded: boolean): string {
   const { kind, pick_number: pick } = context.checkpoint;
@@ -115,9 +115,7 @@ export function RecordedAvailablePool({ context }: { context: PinnedContext }) {
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            {view.organizationId == null
-              ? NO_LEAGUE_RATING_SOURCE
-              : LEAGUE_RATING_SOURCE}
+            {view.organizationId == null ? NO_ORG_MMR_SOURCE : ORG_MMR_SOURCE}
           </p>
           <DataTable
             key={context.checkpoint.id}

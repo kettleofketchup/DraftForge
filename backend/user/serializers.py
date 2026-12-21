@@ -1,6 +1,7 @@
 from typing import Any, Final
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
@@ -10,6 +11,7 @@ from events.eligibility.steam import (
     STEAM_ACCOUNT_ID_RANGE,
     apply_admin_steam_account_id,
 )
+from org.discord_sync.access import not_departed_q
 from org.models import Organization
 from telemetry.logging import get_logger
 from user.models import (
@@ -124,6 +126,7 @@ class UserSerializer(serializers.ModelSerializer):
     steam_account_verified = serializers.BooleanField(read_only=True)
     steam_account_verified_at = serializers.DateTimeField(read_only=True)
     steam_account_exists_checked = serializers.BooleanField(read_only=True)
+    steam_account_not_found = serializers.BooleanField(read_only=True)
     admin_organization_ids = serializers.SerializerMethodField()
     staff_organization_ids = serializers.SerializerMethodField()
     admin_league_ids = serializers.SerializerMethodField()
@@ -154,6 +157,7 @@ class UserSerializer(serializers.ModelSerializer):
             "discordId",
             "steam_account_id",
             *STEAM_VERIFICATION_READ_FIELDS,
+            "steam_account_not_found",
             "avatarUrl",
             "email",
             "date_joined",
@@ -177,10 +181,24 @@ class UserSerializer(serializers.ModelSerializer):
         return list(obj.staff_organizations.values_list("pk", flat=True))
 
     def get_admin_league_ids(self, obj: CustomUser) -> list[int]:
-        return list(obj.admin_leagues.values_list("pk", flat=True))
+        leagues = obj.admin_leagues.nocache()
+        if not (obj.is_staff or obj.is_superuser):
+            leagues = leagues.filter(
+                Q(organization__owner_id=obj.pk)
+                | Q(organization__admins__pk=obj.pk)
+                | not_departed_q(obj.pk, "organization_id")
+            )
+        return list(leagues.values_list("pk", flat=True).distinct())
 
     def get_staff_league_ids(self, obj: CustomUser) -> list[int]:
-        return list(obj.staff_leagues.values_list("pk", flat=True))
+        leagues = obj.staff_leagues.nocache()
+        if not (obj.is_staff or obj.is_superuser):
+            leagues = leagues.filter(
+                Q(organization__owner_id=obj.pk)
+                | Q(organization__admins__pk=obj.pk)
+                | not_departed_q(obj.pk, "organization_id")
+            )
+        return list(leagues.values_list("pk", flat=True).distinct())
 
     PRIVILEGE_FIELDS: Final[frozenset[str]] = frozenset(
         {"is_staff", "is_superuser", "is_active"}

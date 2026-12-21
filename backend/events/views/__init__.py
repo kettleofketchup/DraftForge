@@ -139,7 +139,7 @@ from events.serializers.ready_check import (
     ReadyCheckSerializer,
     VoicePresenceOverrideInputSerializer,
 )
-from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS
+from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS, open_signups_now
 from events.signups.capacity import with_signup_counts
 from events.signups.ledger import SignupActor
 from events.signups.overrides import parse_staff_reason
@@ -158,6 +158,7 @@ from events.tournament_sync import (
 from events.utils import _pk_or_none, starts_in_future
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode
+from org.discord_sync.gates import check_scoped_grant, grant_fence
 from org.feature_errors import not_permitted
 from org.membership import resolve_or_create_org_user
 from org.models import Organization, OrgLog, OrgUser, OrgUserGameMmr
@@ -221,7 +222,14 @@ def _attach_user_can_manage(
                 Event.helpers.through.objects.filter(
                     event_id=OuterRef("pk"), customuser_id=user.pk
                 )
-            )
+            ),
+            user_departed=Exists(
+                OrgUser.objects.nocache().filter(
+                    organization_id=OuterRef("organization_id"),
+                    user_id=user.pk,
+                    is_active=False,
+                )
+            ),
         )
     }
     admin_by_org: dict[int, bool] = {}
@@ -229,8 +237,8 @@ def _attach_user_can_manage(
         ev = events_by_pk.get(p["id"])
         if ev is not None:
             p["user_can_manage"] = has_event_staff_access(user, ev)
-            p["user_is_event_operator"] = (
-                p["user_can_manage"] or ev.host_id == user.pk or ev.user_is_helper
+            p["user_is_event_operator"] = p["user_can_manage"] or (
+                not ev.user_departed and (ev.host_id == user.pk or ev.user_is_helper)
             )
             if ev.organization_id not in admin_by_org:
                 admin_by_org[ev.organization_id] = has_org_admin_access(
@@ -619,7 +627,7 @@ class EventRepeaterViewSet(viewsets.ModelViewSet):
             == EventState.SIGNUPS_OPEN
         ):
             try:
-                event.transition_state(EventState.SIGNUPS_OPEN)
+                open_signups_now(event, timezone.now())
             except ValueError:
                 pass
 
@@ -796,11 +804,12 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         if scheduled_after:
             qs = qs.filter(scheduled_at__gte=scheduled_after)
 
-        # Filter by signups_open_at (for open_scheduled_signups task)
+        # Earliest rank window due (for open_scheduled_signups task)
         signups_due_before = _parse_datetime_param(params, "signups_due_before")
         if signups_due_before:
             qs = qs.filter(
-                signups_open_at__isnull=False, signups_open_at__lte=signups_due_before
+                signups_first_open_at__isnull=False,
+                signups_first_open_at__lte=signups_due_before,
             )
 
         has_repeater = params.get("has_repeater")
@@ -881,7 +890,7 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         open_signups = self.request.query_params.get("open_signups") == "true"
         if initial_state_for_new_event(open_signups) == EventState.SIGNUPS_OPEN:
             try:
-                event.transition_state(EventState.SIGNUPS_OPEN)
+                open_signups_now(event, timezone.now())
             except ValueError:
                 pass  # Event already in a non-upcoming state
         invalidate_after_commit(event)
@@ -1069,7 +1078,7 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         if not has_event_staff_access(request.user, event):
             return Response(status=status.HTTP_403_FORBIDDEN)
         try:
-            event.transition_state(EventState.SIGNUPS_OPEN)
+            open_signups_now(event, timezone.now())
             qs = with_event_staff(with_signup_counts(Event.objects.filter(pk=event.pk)))
             data = EventSerializer(qs.first()).data
             _attach_user_can_manage(data, request.user)
@@ -1414,17 +1423,22 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         host_id: int | None = body.validated_data["host_id"]
         helper_ids: list[int] = body.validated_data["helper_ids"]
         org = event.organization
-        with transaction.atomic():
+        with grant_fence(org):
             event = Event.objects.nocache().select_for_update().get(pk=event.pk)
             users = CustomUser.objects.nocache().in_bulk(
                 [*helper_ids, *([host_id] if host_id is not None else [])]
             )
-            for user in users.values():
-                resolve_or_create_org_user(user, org)
             previous_host_id = event.host_id
             previous_helper_ids = sorted(
                 event.helpers.nocache().values_list("pk", flat=True)
             )
+            new_staff = set(helper_ids) - set(previous_helper_ids)
+            if host_id != previous_host_id and host_id is not None:
+                new_staff.add(host_id)
+            for user_id in sorted(new_staff):
+                check_scoped_grant(org, users[user_id])
+            for user in users.values():
+                resolve_or_create_org_user(user, org)
             event.host_id = host_id
             event.save(update_fields=["host", "updated_at"])
             event.helpers.set(helper_ids)

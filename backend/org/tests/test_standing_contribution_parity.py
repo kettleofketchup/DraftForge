@@ -65,16 +65,18 @@ from user.models import ProfileClaimRequest
 # Team voice channels add one query to each close, reopen and event write:
 # close caps live channel deadlines (one UPDATE), reopen checks for live
 # channels (one EXISTS), and event responses read enabled management (one SELECT).
-CLOSE_ADMIN_COMPLETE_QUERIES = 47
-CLOSE_AUTO_CANCEL_QUERIES = 43
-CLOSE_ADMIN_CANCEL_QUERIES = 13
-CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 13
-REOPEN_QUERIES = 15
+# Empty-survey hooks add one EXISTS per close/reopen, and two on completion
+# (enrolled-only finalization plus configured-template/enrolled-instance check).
+CLOSE_ADMIN_COMPLETE_QUERIES = 49
+CLOSE_AUTO_CANCEL_QUERIES = 44
+CLOSE_ADMIN_CANCEL_QUERIES = 14
+CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 14
+REOPEN_QUERIES = 16
 PATCH_NAME_QUERIES = 22
 PATCH_UNRELATED_QUERIES = 16
-STAFF_PUT_QUERIES = 42
-STAFF_PUT_NOOP_QUERIES = 27
-STAFF_PUT_OPEN_QUERIES = 23
+STAFF_PUT_QUERIES = 49
+STAFF_PUT_NOOP_QUERIES = 32
+STAFF_PUT_OPEN_QUERIES = 30
 # Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
 # seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
 # run requester, adoption actor, token issuer), and three membership cascades
@@ -87,18 +89,29 @@ STAFF_PUT_OPEN_QUERIES = 23
 # Team-state recording and the owned deletion collector add their owner checks and
 # team lookups: 12 to the Discord merge, 12 to the claim merge, 6 to each user
 # delete and to the promotion release.
+# Invitation -> draft cascades require one collector SELECT, even when empty.
+# Discord merge also reads invitations to repoint; admin deletion collects twice
+# (confirmation and deletion), while confirmation alone collects once.
+# Identity merge/cleanup adds one invitation EXISTS to avoid empty-survey writes.
 # DSM role-sync cleanup adds five queries to Discord merges and three to claim merges, deletes and promotion release.
-MERGE_DISCORD_QUERIES = 275
 # Persisted identity comparison adds one query to claim merges.
-MERGE_CLAIM_QUERIES = 256
-DELETE_API_QUERIES = 150
-DELETE_ADMIN_QUERIES = 206
-DELETE_ADMIN_CONFIRM_QUERIES = 58
+# Membership-check retention adds one SET_NULL/collector query; admin delete includes confirmation.
+# Notification preferences, deliveries and policy editors (three user relations) add
+# five queries to Discord merges, three to claim merges, user deletes and promotion
+# release, four to admin deletion and one to the admin confirmation.
+# RSVP restrictions add seven queries to each merge (two attribution repoints, the
+# move and superseded lookups, the cascade collect and two SET_NULL updates), three
+# to each user delete and promotion release, and one to the admin delete paths.
+MERGE_DISCORD_QUERIES = 291
+MERGE_CLAIM_QUERIES = 269
+DELETE_API_QUERIES = 159
+DELETE_ADMIN_QUERIES = 219
+DELETE_ADMIN_CONFIRM_QUERIES = 62
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 167
+PROMO_RELEASE_QUERIES = 176
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
@@ -173,13 +186,27 @@ class _ParityBase(TestCase):
         with CaptureQueriesContext(connection) as ctx:
             result = fn()
         self.queries = ctx.captured_queries
+        self.assertEqual(
+            [
+                query["sql"]
+                for query in self.queries
+                if query["sql"].startswith(("INSERT", "UPDATE", "DELETE"))
+                and '"surveys_' in query["sql"]
+            ],
+            [],
+            "Events without configured surveys must not write survey state",
+        )
         # The displayed event fields and event state transitions each mark the
         # live reminders dirty once. Keep the original budget for all other SQL.
         live_update = f'UPDATE "{LiveDiscordMessage._meta.db_table}"'
         self.assertEqual(
             sum(q["sql"].startswith(live_update) for q in self.queries), live_updates
         )
-        self.assertEqual(len(self.queries), expected + live_updates)
+        self.assertEqual(
+            len(self.queries),
+            expected + live_updates,
+            "\n".join(query["sql"] for query in self.queries),
+        )
         self.channel_queries = [
             q["sql"].split()[0]
             for q in self.queries

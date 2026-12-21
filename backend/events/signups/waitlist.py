@@ -1,6 +1,7 @@
 """The waitlist: line positions, promotion into free seats, and demotion."""
 
 from django.db import models, transaction
+from django.db.models import Q
 
 from app.cache_utils import invalidate_after_commit
 from events import discord as events_discord
@@ -10,6 +11,7 @@ from events.models import Event, EventSignup, SignupLedgerEntry
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.ready_check_core import enrol_signup_if_live, ready_check_promotion_status
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.signup_windows import LATE_STATES
 from events.signups.capacity import has_free_seat, lock_event
 from events.signups.ledger import SignupActor, record_signup_change, snapshot
 from events.signups.line import restamp_to_back
@@ -61,9 +63,12 @@ def _promote_from_waitlist(
     locked = lock_event(event)
     promoted: list[EventSignup] = []
     if has_free_seat(locked):
+        # Late sign-ups wait for staff while roll call or the event runs.
+        late = Q(joined_late=True) if locked.state in LATE_STATES else Q()
         candidates = list(
             EventSignup.objects.nocache()
             .filter(event=locked, status=SignupStatus.WAITLISTED)
+            .exclude(late)
             .select_related("user__base_profile")
             .in_line_order()
         )

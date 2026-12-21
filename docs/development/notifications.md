@@ -7,8 +7,9 @@ generated from the registry, so a new message type appears as an opt-out option
 without a frontend change.
 
 !!! note
-    The registry is the catalogue only. Delivery, opt-out preferences and org policy
-    are built on top of it in later work (epic #486).
+    The registry is the catalogue. Org policy, member preferences and the delivery
+    record sit on top of it; see [Policy, preferences and deliveries](#policy-preferences-and-deliveries).
+    Sending through them is later work (epic #486).
 
 ## Concepts
 
@@ -78,3 +79,213 @@ This writes nothing and exits 1, naming the first differing line, when the commi
 file differs from what the registry produces. The `unit` job in
 `.github/workflows/unit-tests.yml` runs it, so a registry change without a regenerated
 file fails CI.
+
+## Policy, preferences and deliveries
+
+The models live in `backend/notifications/models/`; the logic in
+`backend/notifications/policy/` (`from notifications.policy import ...`).
+
+| Model | Cached | What it holds |
+|---|---|---|
+| `OrgNotificationPolicy` | yes | One per org: `opt_out_groups`, `essential_keys`, `group_overrides`, `granularity` (`group` or `type`), `dm_fallback_ephemeral`, `updated_by`. |
+| `NotificationPreference` | yes | A member's opt-out for one scope, `group:<group key>` or `type:<message key>`, either global (no org) or for one org. One row per user, org and scope. |
+| `MessageDelivery` | no | One row per planned member message: the decision and its outcome. |
+
+### Org policy
+
+With no policy row the registry defaults apply: members may opt out of
+`roster_changes`, `pre_game_reminders` and `series_updates`, and the essential messages
+are the types with `essential_default`.
+
+A policy row replaces those defaults. `opt_out_groups` is the complete set of groups
+members may opt out of, and `essential_keys` the complete set of essential types. A new
+row starts with the registry defaults. The row also snapshots the registry keys it was
+saved against, so a group or type added to the registry later gets its registry default
+until the org sets that list again; keys removed from the registry are dropped. A list
+passed to `update_policy` (or changed in the admin) is taken as complete for the current
+registry.
+
+- Types with `essential_locked` (every `conduct` type) are essential whatever the policy
+  says, and the `conduct` group can never be opt-outable. `clean()` rejects it.
+- `granularity=group` offers members one switch per group; type-scope preferences are
+  ignored. `granularity=type` applies both.
+- `group_overrides` changes only how a group is shown: `{"<group>": {"label": ..., "description": ...}}`.
+- `clean()` validates every group and key against the registry.
+
+Write through `update_policy(org, actor=..., **fields)` and
+`set_preference(user, scope, opted_out=..., organization=None)`. Both run `full_clean()`
+and invalidate the cached row after commit. They do no permission checks; the API views
+do.
+
+### Resolution
+
+`effective_catalog(org)` returns the registry with the org's policy applied: per group
+whether it is opt-outable, per type whether it is essential and opt-outable. A type is
+opt-outable when its group is, it is not essential, and it is delivered to the member
+(`dm` or `ephemeral`; a `channel_post`-only type is never suppressed).
+
+For an opt-outable type the first matching preference wins:
+
+1. org, `type:<key>` (only with `granularity=type`)
+2. org, `group:<group>`
+3. global, `type:<key>` (only with `granularity=type`)
+4. global, `group:<group>`
+5. none: opted in
+
+Preferences on scopes that are not opt-outable stay in the database and are ignored.
+
+### Planning
+
+```python
+plan = plan_deliveries(
+    "rsvp.promotion", user_ids,
+    organization_id=org.pk, event_id=event.pk,
+    dedupe_scope=f"rsvp.promotion:{event.pk}",
+)
+for item in plan.to_send:
+    ...
+record_results([DeliveryResult(item.delivery_id, "sent", dm_id=ledger_row.pk)])
+```
+
+`plan_deliveries` decides every recipient in one batch and writes their
+`MessageDelivery` rows in one transaction. Its queries do not depend on the number of
+recipients (users, policy, preferences, existing dedupe keys, then the insert; SQLite
+splits a large insert into batches). Policy and preference reads skip the cache, so a
+policy change applies to the next send. Each recipient gets one outcome:
+
+| Outcome | Row written | When |
+|---|---|---|
+| `duplicate` | none | a send for `<dedupe_scope>:<user id>` was already planned; the item carries that row's id and status, and `decision`: the outcome this plan would give the member now |
+| `suppressed_opt_out` | `suppressed_opt_out` | the member opted out of a non-essential, opt-outable type |
+| `skipped_no_discord` | `skipped_no_discord` | a `dm` and the member has no linked Discord account |
+| `send` | `pending` | otherwise |
+
+Only a `send` row holds its dedupe key. A member who was opted out or had no Discord
+account when a message was planned still gets it from a later plan with the same
+`dedupe_scope` once that has changed.
+
+The plan also carries the type's effective `essential` flag and the org's
+`dm_fallback_ephemeral` setting.
+
+`record_results` applies send outcomes in one batch. It moves `pending` and `failed`
+rows to `sent`, `failed`, `skipped_test`, `unknown`, `ephemeral_fallback`,
+`suppressed_opt_out` or `skipped_no_discord` (a `failed` row moves again when a
+retryable failure is resent, or when the member opted out before the retry), and
+`suppressed_opt_out` rows to `ephemeral_opted_out`. Any other change is skipped and
+logged as `delivery_result_ignored`. A result's `dm_id` is linked only when that
+ledger row exists and no other delivery links it (`delivery_dm_link_skipped`
+otherwise). A `failed` result without an error code takes the linked ledger row's
+`error_code` and `http_status`.
+
+`undeliverable_members(event_id)` returns the members whose latest attempted DM for the
+event (`sent`, `failed`, `ephemeral_fallback` or `skipped_no_discord`) did not arrive.
+
+Logs use `system="notifications"`, `subsystem="policy"`: `deliveries_planned` (counts per
+outcome), `plan_unknown_recipients`, `delivery_result_ignored`, `policy_updated`.
+
+## Sending member messages
+
+Celery has no database, so member DMs go through
+`notifications.dispatch.send_member_message`. It plans each recipient over the
+internal API, sends through the DM ledger (`discordbot.dm.send_dm`) and records the
+outcome over the internal API. It never opens a DM channel itself.
+
+```python
+summary = send_member_message(
+    MessageKey.SERIES_SIGNUP_REMINDER,
+    [Recipient(sub.user_pk) for sub in subscribers],
+    organization_id=event.organization_id,
+    event_id=event.pk,
+    dedupe_scope=f"series.signup_reminder:{event.pk}",
+    render=render,          # (recipient, discord_user_id) -> MemberDM
+    on_outcome=on_outcome,  # optional, after each send
+)
+summary.delivered, summary.failed_labels(), summary.opted_out, summary.auth_rejected
+```
+
+- Recipients are planned in chunks of 100. `render` runs only for recipients that
+  are sent, and returns the ledger idempotency key, subject, context and message.
+  The Discord id comes from the plan.
+- `Recipient` takes a user pk or, when the caller has none, a Discord id; an
+  unknown one is reported as `unknown_recipient` and not sent.
+- A `duplicate` whose earlier row is `pending` or `failed` is sent again with the same
+  idempotency key, and the ledger refuses anything it already delivered. When the
+  member opted out or unlinked Discord since, that row is recorded as
+  `suppressed_opt_out` or `skipped_no_discord` instead.
+- A rejected bot token stops the batch after recording what was sent; unattempted
+  rows stay `pending`.
+- If the plan call fails, the chunk is not sent (`plan_unavailable`). If the record call
+  fails, the rows stay `pending` and `summary.unavailable` counts them, so a lease
+  retry resolves them.
+
+| Message key | DM kind | Dedupe scope |
+|---|---|---|
+| `series.signup_reminder` | `signup_reminder` | `series.signup_reminder:<event>` |
+| `event.profile_reminder` | `profile_reminder` | `event.profile_reminder:<event>` |
+| `tournament.draft_link` | `tournament_draft_link` | `tournament.draft_link:<tournament>:<task run>` |
+| `tournament.herodraft_link` | `tournament_herodraft_link` | `tournament.herodraft_link:<hero draft>:<task run>` |
+| `lobby.info` | `lobby_info` | `lobby.info:<game lobby>:<task run>` |
+
+Each scope matches its ledger key, so delivery rows and ledger rows pair one to one.
+
+### Outcome mapping
+
+`notifications.delivery_map.delivery_status_for` turns a ledger outcome into the
+delivery status to record:
+
+| `DMOutcome.status` | Recorded |
+|---|---|
+| `sent` | `sent` |
+| `failed` | `failed`, with `error_code` and `http_status` (50007 when DMs are closed) |
+| `unknown` (the send started and was interrupted) | `unknown` |
+| `skipped_test_mode` | `skipped_test` |
+| `skipped_no_discord` | `skipped_no_discord` |
+| `skipped_disabled` | `failed` (the dispatcher never asks for it) |
+| `ledger_unavailable` | nothing: the row stays `pending` and a later plan of the same scope resends it |
+| `duplicate` | the ledger row's status, mapped as above, while the delivery is `pending`; nothing for a refused resend of a `failed` delivery |
+
+Signup reminders still write `DiscordEventDM` from the ledger claim hook, so the
+"already sent" checks on the event pages are unchanged. Opted-out members get no
+claim and no `DiscordEventDM`. Lobby passwords are only in the rendered embed: the
+ledger context holds the side, and the dispatcher never writes `payload`.
+
+Tournament and lobby logs keep "Sent X/Y" and the failed usernames, and append
+`. Opted out: N` when members opted out. A batch where everyone left opted out
+counts as a success.
+
+### Internal API
+
+Both endpoints need the internal service token (`X-Internal-Token`).
+
+- `POST /api/internal/notifications/plan/`: `message_key`, `channel` (default `dm`),
+  1 to 100 `recipients` (`user_id` or `discord_id`), `organization_id`, `event_id`,
+  `tournament_id`, `dedupe_scope`. It returns one item per recipient, in order:
+  `index`, `user_id`, `outcome`, `delivery_id`, `discord_user_id`,
+  `existing_status`, `decision`, plus `essential` and `dm_fallback_ephemeral`.
+- `PATCH /api/internal/notifications/deliveries/`: 1 to 500 `results`
+  (`delivery_id`, `status`, `error_code`, `http_status`, `dm_id`). It returns
+  `{updated, ignored}`.
+
+The client (`notifications/internal_client.py`) retries a missing or 5xx answer
+twice. It retries a plan only when the plan has a dedupe scope, because a retried
+plan then sees its first attempt's rows as duplicates.
+
+Logs: `member_message_dispatched` (`system="notifications"`, `subsystem="dispatch"`,
+counts per status), `notification_plan_unavailable` and `delivery_record_unavailable`
+(`subsystem="internal_client"`), and `notification_plan_rejected`
+(`subsystem="internal_api"`).
+
+### The delivery record
+
+`MessageDelivery` snapshots the message key, group, whether it was essential, the
+channel and the recipient's Discord id. Its recipient, organization, event and
+tournament foreign keys are `SET_NULL`, and each has a `*_ref` integer copy, so the
+record survives when the event or org is deleted. A check constraint keeps each
+`*_ref` equal to its foreign key while the key is set. `dedupe_key` is unique (nullable).
+The optional `dm` link points at the `discordbot.DiscordDM` ledger row that carried the
+send. The admin lists all three models.
+
+The populated test database has a "Notification Preset Org" whose policy lets members
+opt out of `roster_changes` and `pre_game_reminders`, with the confirm request,
+reachability check, escalation nudge and promotion essential, at group granularity
+(`tests/populate/notifications.py`).

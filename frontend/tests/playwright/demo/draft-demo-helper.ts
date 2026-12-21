@@ -8,7 +8,7 @@
 import { chromium, expect } from '@playwright/test';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { loginAdminFromPage, waitForHydration } from '../fixtures/auth';
+import { loginAdmin, waitForHydration } from '../fixtures/auth';
 import { API_URL, BASE_URL } from '../fixtures/base-url';
 import { isCsrfCookie, isSessionCookie } from '../fixtures/cookies';
 import {
@@ -73,7 +73,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
 
   const browser = await chromium.launch(browserOptions);
 
-  // Create video output directory
   await fs.mkdir(VIDEO_OUTPUT_DIR, { recursive: true });
 
   // =========================================================================
@@ -89,7 +88,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
     (window as Window & { playwright?: boolean }).playwright = true;
   });
 
-  // Get tournament by key
   const response = await setupContext.request.get(
     `${API_URL}/tests/tournament-by-key/${tournamentKey}/`,
     { failOnStatusCode: false, timeout: 10000 },
@@ -111,19 +109,15 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   );
   console.log(`Demo: Reset response: ${resetResp.status()}`);
 
-  // Create page FIRST, then login from within page context
+  // Log in before the first navigation so the page's current_user fetch is authenticated
+  await loginAdmin(setupContext);
+  console.log('Setup: Logged in as admin (kettleofketchup)');
+
   const setupPage = await setupContext.newPage();
-
-  // Navigate to tournament first to establish origin
   await setupPage.goto(`${BASE_URL}/tournament/${tournament.pk}`);
-
-  // Login from within the page so browser handles cookies natively
-  await loginAdminFromPage(setupPage);
-  console.log('Setup: Logged in as admin (kettleofketchup) from page context');
   await waitForHydration(setupPage);
   await waitForDemoReady(setupPage, { timeout: 30000 });
 
-  // Click Teams tab
   const teamsTab = setupPage.locator('[data-testid="teamsTab"]');
   await teamsTab.click();
   await setupPage.waitForTimeout(500);
@@ -138,13 +132,11 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   await expect(dialog).toBeVisible();
   await setupPage.waitForTimeout(500);
 
-  // Get CSRF token from cookies
   const cookies = await setupContext.cookies();
   const csrfCookie = cookies.find((c) => isCsrfCookie(c.name));
   const csrfToken = csrfCookie?.value || '';
   console.log(`Setup: CSRF token available: ${!!csrfToken}`);
 
-  // Initialize the draft via API
   console.log('Setup: Initializing draft via API...');
   const initResponse = await setupContext.request.post(
     `${API_URL}/tournaments/init-draft`,
@@ -215,7 +207,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   const draftPk = updatedTournament.draft?.pk;
 
   if (draftPk) {
-    // Set draft style via API
     const styleResponse = await setupContext.request.patch(
       `${API_URL}/drafts/${draftPk}/`,
       {
@@ -388,12 +379,10 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
     (window as Window & { playwright?: boolean }).playwright = true;
   });
 
+  await loginAdmin(videoContext);
   const page = await videoContext.newPage();
   console.log('Video: Recording started');
 
-  // Navigate first to establish origin, then login from page
-  await page.goto(`${BASE_URL}/`);
-  await loginAdminFromPage(page);
   const videoCookies = await videoContext.cookies();
   const hasSession = videoCookies.some((c) => isSessionCookie(c.name));
   const hasCSRF = videoCookies.some((c) => isCsrfCookie(c.name));
@@ -438,7 +427,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   // Pause for title shot
   await page.waitForTimeout(1500);
 
-  // Click Teams tab
   await page.locator('[data-testid="teamsTab"]').click();
   await page.waitForTimeout(1500);
 
@@ -453,14 +441,13 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
   await waitForDraftReady(page, { timeout: 15000 });
   await waitForLoadingComplete(page, { timeout: 5000 });
 
-  // THIS is the actual trim point - when draft modal is ready with Pick buttons
+  // Trim point: draft modal ready with Pick buttons
   const contentVisibleTime = Date.now();
   const trimStartSeconds = (contentVisibleTime - recordingStartTime) / 1000;
   console.log(
     `Video: Draft modal ready (trim first ${trimStartSeconds.toFixed(2)}s)`,
   );
 
-  // Save trim metadata
   await fs.mkdir(VIDEO_OUTPUT_DIR, { recursive: true });
   await fs.writeFile(
     DEMO_METADATA_FILE,
@@ -524,10 +511,9 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
     const avatar = firstPlayerRow.locator('img').first();
     if (await avatar.isVisible().catch(() => false)) {
       await avatar.hover();
-      await page.waitForTimeout(1000); // Show player popover
+      await page.waitForTimeout(1000);
     }
 
-    // Click the pick button
     const firstPickBtn = firstPlayerRow.locator('button:has-text("Pick")');
     await firstPickBtn.click();
     await page.waitForTimeout(300);
@@ -545,7 +531,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
 
     await page.waitForTimeout(1000);
 
-    // Fail fast on 403 errors
     if (networkError) {
       throw new Error(`Network error during pick: ${networkError}`);
     }
@@ -560,7 +545,6 @@ export async function runDraftDemo(config: DraftDemoConfig): Promise<void> {
       break;
     }
 
-    // Check if there are more picks available
     const remainingPicks = await dialogEl
       .locator(
         '[data-testid="available-player"]:visible button:has-text("Pick")',

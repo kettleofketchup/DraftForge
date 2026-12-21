@@ -11,6 +11,7 @@ export const UNMET_CODES = [
   'battlecup_screenshot_missing',
   'below_min_mmr',
   'conduct_below_threshold',
+  'rsvp_restricted',
 ] as const;
 
 export type UnmetCode = (typeof UNMET_CODES)[number];
@@ -25,6 +26,13 @@ export const UNMET_REQUIREMENT_LABELS: Record<UnmetCode, string> = {
   battlecup_screenshot_missing: 'Battle Cup screenshot missing',
   below_min_mmr: 'Below minimum MMR',
   conduct_below_threshold: 'Attendance record below org threshold',
+  rsvp_restricted: 'RSVP restricted',
+};
+
+// Admission-only reasons (never stored as unmet); mirrors backend ReasonCode labels.
+export const WINDOW_REASON_LABELS: Record<string, string> = {
+  signup_window_not_open: 'Sign-ups not open for you yet',
+  signup_window_closed: 'Sign-ups closed',
 };
 
 function isUnmetCode(code: string): code is UnmetCode {
@@ -58,5 +66,6 @@ export function signupSuccessMessage(
 }
 
 export function unmetLabel(code: string, fallback: string): string {
-  return isUnmetCode(code) ? UNMET_REQUIREMENT_LABELS[code] : fallback;
+  if (isUnmetCode(code)) return UNMET_REQUIREMENT_LABELS[code];
+  return WINDOW_REASON_LABELS[code] ?? fallback;
 }

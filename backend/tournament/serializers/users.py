@@ -11,22 +11,10 @@ from org.mmr import game_for_tournament, game_mmrs_prefetch
 from org.models import Organization, OrgUser
 from org.serializers import OrgUserSerializer
 from tournament.models import Team, Tournament
+from tournament.services.ownership import tournament_organization
 from user.cache import serialize_users_core
 from user.querysets import with_user_profiles
 from user.serializers import TournamentUserSerializer
-
-
-def tournament_organization(
-    tournament: Tournament | None, *, fresh: bool = False
-) -> Organization | None:
-    """League's org, else the org of the event that spawned the tournament."""
-    if tournament is None:
-        return None
-    if tournament.league and tournament.league.organization:
-        return tournament.league.organization
-    events = tournament.source_event.select_related("organization")
-    event = (events.nocache() if fresh else events).first()
-    return event.organization if event else None
 
 
 def _serialize_users_with_mmr(

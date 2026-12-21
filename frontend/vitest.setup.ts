@@ -16,6 +16,20 @@ vi.mock('~/components/api/userAPI', async (importOriginal) => ({
   fetchCurrentUser: vi.fn(async () => ({}) as UserType),
 }));
 
+// Every event and tournament form renders the hero-draft preset picker; answer with no presets.
+vi.mock('~/components/herodraft/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/components/herodraft/api')>()),
+  getHeroDraftOptions: vi.fn(async (gameType: number) => ({
+    schema_version: 1,
+    game_type: gameType,
+    availability: 'unavailable',
+    blockers: [],
+    catalogs: [],
+    presets: [],
+    current_default: null,
+  })),
+}));
+
 // jsdom lacks these; cmdk (UserPicker, Command) and Radix call them.
 if (typeof Element !== 'undefined') {
   Element.prototype.scrollIntoView ??= () => undefined;

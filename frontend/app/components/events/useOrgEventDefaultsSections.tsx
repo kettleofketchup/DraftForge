@@ -20,11 +20,13 @@ import {
   submitForm,
   type SettingsFormUnit,
 } from '~/components/patterns/settingsSaveBar';
+import type { HeroDraftConfigStatus } from '~/components/teamdraft/schemas';
 import {
   DraftSettingsFormSchema,
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
 } from '~/components/teamdraft/schemas';
 import {
   Form,
@@ -54,16 +56,25 @@ import {
   TimezoneField,
   type EventFormTabValue,
 } from './form';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
 import { EVENT_SECTION_FIELDS } from './form/settingsFields';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
   discordConfigSchema,
   READY_CHECK_CONFIG_DEFAULTS,
   readyCheckConfigSchema,
+  refineMembership,
   refineReadyCheck,
+  refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   signupOpenSchema,
+  signupWindowSchema,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
 import { signupLineFrom } from './signupLine';
@@ -72,6 +83,8 @@ import { signupOpenFrom } from './signupOpen';
 import { SignupOpenSection } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('org-defaults');
 
@@ -110,7 +123,8 @@ const orgDefaultsSchema = z
   .merge(discordConfigSchema)
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
-  .merge(signupOpenSchema);
+  .merge(signupOpenSchema)
+  .merge(signupWindowSchema);
 
 type OrgDefaultsInput = z.infer<typeof orgDefaultsSchema>;
 type OrgDefaultsFormInput = z.input<typeof orgDefaultsSchema>;
@@ -131,6 +145,7 @@ const FORM_DEFAULTS: OrgDefaultsFormInput = {
   ...draftSettingsToFormInput(null),
   ...READY_CHECK_CONFIG_DEFAULTS,
   ...SIGNUP_OPEN_DEFAULTS,
+  ...SIGNUP_WINDOW_DEFAULTS,
 };
 
 function valuesFrom(defaults: OrgDefaults): OrgDefaultsFormInput {
@@ -151,6 +166,7 @@ function valuesFrom(defaults: OrgDefaults): OrgDefaultsFormInput {
     ...eventFieldsToDraftSettingsFormInput(defaults),
     ...readyCheckResetValues(defaults),
     ...signupOpenFrom(defaults),
+    ...signupWindowFrom(defaults),
   };
 }
 
@@ -176,12 +192,15 @@ export function useOrgEventDefaultsSections(
   });
   const schema = useMemo(
     () =>
-      orgDefaultsSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(defaults),
-          autoConfirmVisible: true,
+      orgDefaultsSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) => {
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(defaults),
+            autoConfirmVisible: true,
+          });
+          refineSignupWindow(values, ctx);
         }),
-      ),
     [defaults],
   );
 
@@ -224,25 +243,39 @@ export function useOrgEventDefaultsSections(
       hero_timer_enabled,
       hero_grace_time_s,
       hero_reserve_time_s,
+      hero_draft_config,
       ...rest
     } = data;
     const payload = {
       ...rest,
-      ...draftSettingsFormToEventFields({
-        draft_timer_enabled,
-        draft_grace_time_s,
-        draft_reserve_time_s,
-        draft_timeout_action,
-        hero_timer_enabled,
-        hero_grace_time_s,
-        hero_reserve_time_s,
-      }),
+      ...draftSettingsFormToEventFields(
+        {
+          draft_timer_enabled,
+          draft_grace_time_s,
+          draft_reserve_time_s,
+          draft_timeout_action,
+          hero_timer_enabled,
+          hero_grace_time_s,
+          hero_reserve_time_s,
+          hero_draft_config,
+        },
+        {
+          includeHeroDraftConfig: shouldSendHeroDraftConfig(
+            'edit',
+            form,
+            false,
+          ),
+        },
+      ),
     };
     try {
       await mutation.mutateAsync({ id: defaults.id, data: payload });
       form.reset(data);
       return true;
-    } catch {
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        sectionsRef.current?.selectSection(sectionFor('hero_draft_config'));
+      }
       toast.error('Failed to update defaults');
       return false;
     }
@@ -269,9 +302,11 @@ export function useOrgEventDefaultsSections(
 
   // Memoized: dirty and error changes re-render the dialog, not these fields.
   const ready = !!defaults && hydrated;
+  const status = defaults?.hero_draft_config_status;
   const content = useMemo(
-    () => defaultsContent({ form, organizationId, ready, isError, error }),
-    [form, organizationId, ready, isError, error],
+    () =>
+      defaultsContent({ form, organizationId, ready, isError, error, status }),
+    [form, organizationId, ready, isError, error, status],
   );
 
   const errorKeys = Object.keys(form.formState.errors).filter(
@@ -299,12 +334,14 @@ function defaultsContent({
   ready,
   isError,
   error,
+  status,
 }: {
   form: UseFormReturn<OrgDefaultsFormInput, unknown, OrgDefaultsInput>;
   organizationId: number;
   ready: boolean;
   isError: boolean;
   error: unknown;
+  status: HeroDraftConfigStatus | undefined;
 }): Record<DefaultsTab, ReactNode> {
   const wrap = (children: ReactNode) => {
     if (isError) {
@@ -382,7 +419,12 @@ function defaultsContent({
           </div>
         </div>
         <SignupOpenSection control={form.control} />
+        <SignupWindowSection control={form.control} preview="series" />
         <SignupRulesSection control={form.control} />
+        <MembershipRequirementSection
+          control={form.control}
+          organizationId={organizationId}
+        />
         <SignupLineConfigSection control={form.control} />
       </>,
     ),
@@ -398,6 +440,7 @@ function defaultsContent({
         }}
         draftTypeTestId={ids.draftType}
         resetLobbyLeague={false}
+        heroDraft={{ status }}
       />,
     ),
     lobby: wrap(

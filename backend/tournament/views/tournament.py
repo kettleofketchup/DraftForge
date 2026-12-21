@@ -297,6 +297,12 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
     _cutoff: datetime
     _today_start: datetime
     _params: TournamentListParams
+    _open_ids: list[int] | None = None
+
+    def _signups_open_ids(self) -> list[int]:
+        if self._open_ids is None:
+            self._open_ids = sorted(user_signups_open_tournament_ids(self._now))
+        return self._open_ids
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)
@@ -314,7 +320,7 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
             "league", "league__organization"
         ).annotate(user_count=Count("users", distinct=True))
 
-        open_ids = user_signups_open_tournament_ids()
+        open_ids = self._signups_open_ids()
         qs = qs.annotate(
             signups_open=Case(
                 When(pk__in=open_ids, then=Value(True)),
@@ -398,7 +404,11 @@ class TournamentListView(viewsets.ReadOnlyModelViewSet):
                 League.objects.all(),
                 Organization.objects.all(),
                 Event.objects.all(),
-                extra=tournaments_list_cache_key(params, self._cutoff),
+                # Sign-up windows open and close by time, with no row change.
+                extra=(
+                    tournaments_list_cache_key(params, self._cutoff),
+                    tuple(self._signups_open_ids()),
+                ),
                 timeout=60 * 10,
             )(compute)()
 

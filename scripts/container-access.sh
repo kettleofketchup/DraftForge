@@ -10,8 +10,9 @@
 # subuid on the host, so a file the host user creates or copies in is read-only
 # to the backend. This grants that subuid rwx on directories and rw (mask rw) on
 # files, only on entries the host user owns. A DB's directory also gets default
-# entries so WAL/SHM sidecars either side creates stay writable by both.
-# Idempotent. A no-op when the engine is not rootless (container uid 1000 is
+# entries so WAL/SHM sidecars either side creates stay writable by both, and
+# directories created under it later stay traversable. Idempotent, and a re-run
+# repairs directories that inherited the older rw- defaults. A no-op when the engine is not rootless (container uid 1000 is
 # then host uid 1000), when that uid is the host user's, or, with a warning,
 # without setfacl.
 #
@@ -65,8 +66,9 @@ files=()
 dir_acl="u:$uid:rwx"
 if [[ $mode == db ]]; then
     # SQLite creates sidecars with the DB's mode (0664 once the mask is rw), so
-    # these defaults let each side write the sidecars the other one creates.
-    dir_acl+=",d:u:$uid:rw-,d:u:$me:rw-"
+    # these defaults let each side write the sidecars the other one creates. The
+    # create mode's mask keeps files at rw or less; directories need the x.
+    dir_acl+=",d:u:$uid:rwx,d:u:$me:rwx"
 fi
 if [[ $mode == dir ]]; then
     while IFS= read -r -d '' p; do dirs+=("$p"); done < <(find "$1" -user "$me" -type d -print0 2>/dev/null)
@@ -80,6 +82,34 @@ for db in "$@"; do
         [[ -f $f && -O $f ]] && files+=("$f")
     done
 done
+
+# Directories created under a DB's directory while its defaults were rw- (a new
+# app arriving in a merge) carry u:$uid:rw-, which the container cannot traverse.
+if [[ $mode == db ]] && (( ${#dirs[@]} )) && command -v getfacl >/dev/null; then
+    while IFS= read -r p; do dirs+=("$p"); done < <(
+        find "${dirs[@]}" -mindepth 1 -user "$me" -type d -print0 2>/dev/null |
+            xargs -0r getfacl -pn --skip-base -- 2>/dev/null |
+            LC_ALL=C awk -v e="default:user:$uid:rw-" '
+                function unescape(s,   out, i) {
+                    out = ""
+                    for (i = 1; i <= length(s); i++) {
+                        if (substr(s, i, 1) == "\\" && substr(s, i + 1, 3) ~ /^[0-7][0-7][0-7]$/) {
+                            out = out sprintf("%c", (substr(s, i + 1, 1) * 64) + (substr(s, i + 2, 1) * 8) + substr(s, i + 3, 1))
+                            i += 3
+                        } else if (substr(s, i, 2) == "\\\\") {
+                            out = out "\\"
+                            i++
+                        } else {
+                            out = out substr(s, i, 1)
+                        }
+                    }
+                    return out
+                }
+                /^# file: / { file = unescape(substr($0, 9)); next }
+                { sub(/\t.*/, "") }
+                $0 == e { print file }'
+    )
+fi
 
 ok=1
 if (( ${#dirs[@]} )); then

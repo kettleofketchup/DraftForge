@@ -9,9 +9,11 @@ from django.utils import timezone
 from app.models import CustomUser
 from events.constants import Commitment
 from events.eligibility.checks.conduct import check_conduct, prime_conduct
+from events.eligibility.checks.membership import check_membership
 from events.eligibility.checks.requirements import check_event_requirements
-from events.eligibility.context import EvalContext
-from events.eligibility.reasons import EligibilityResult, Reason, ReasonCode
+from events.eligibility.checks.restriction import check_restriction
+from events.eligibility.context import EvalContext, MembershipFacts
+from events.eligibility_contract.reasons import EligibilityResult, Reason, ReasonCode
 from events.models import Event
 from org.standing.cache import StandingCache
 from telemetry.logging import get_logger
@@ -21,7 +23,12 @@ log = get_logger(__name__)
 Check = Callable[[EvalContext], list[Reason]]
 
 # Run in order; a later check never repeats a code an earlier one reported.
-CHECKS: tuple[Check, ...] = (check_event_requirements, check_conduct)
+CHECKS: tuple[Check, ...] = (
+    check_membership,
+    check_event_requirements,
+    check_conduct,
+    check_restriction,
+)
 
 
 class Primer(Protocol):
@@ -60,6 +67,7 @@ def evaluate_signup(
     discord_role_ids: Collection[str] | None = None,
     for_staff_placement: bool = False,
     standing_cache: StandingCache | None = None,
+    membership: MembershipFacts | None = None,
 ) -> EligibilityResult:
     ctx = EvalContext.load(
         event,
@@ -70,6 +78,7 @@ def evaluate_signup(
         discord_role_ids=discord_role_ids,
         for_staff_placement=for_staff_placement,
         standing_cache=standing_cache,
+        membership=membership,
     )
     seen: set[ReasonCode] = set()
     reasons: list[Reason] = []
@@ -93,10 +102,13 @@ def evaluate_signup(
 
 
 def unmet_requirements(event: Event, user: CustomUser) -> list[ReasonCode]:
-    """Codes for every requirement ``user`` misses; empty means eligible."""
-    return [r.code for r in evaluate_signup(event, user).reasons]
+    """Codes for every requirement ``user`` misses, as staff placing them see
+    it; empty means eligible."""
+    return [
+        r.code for r in evaluate_signup(event, user, for_staff_placement=True).reasons
+    ]
 
 
 def unmet_codes(event: Event, user: CustomUser) -> list[str]:
     """``unmet_requirements`` as the string codes stored on a signup."""
-    return evaluate_signup(event, user).codes
+    return evaluate_signup(event, user, for_staff_placement=True).codes

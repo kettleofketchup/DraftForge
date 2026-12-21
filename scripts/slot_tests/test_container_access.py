@@ -68,7 +68,7 @@ def test_rootless_podman_grants_the_mapped_uid(
     result = _run(env, db)
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [
-        f"-m u:100999:rwx,d:u:100999:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
+        f"-m u:100999:rwx,d:u:100999:rwx,d:u:{os.getuid()}:rwx -- {db_dir}",
         f"-m u:100999:rw-,m::rw- -- {db} {db}-wal",
     ]
 
@@ -123,7 +123,7 @@ def test_override_sets_the_uid(
     result = _run({**env, "DF_CONTAINER_HOST_UID": "4242"}, db)
     assert result.returncode == 0, result.stderr
     assert log.read_text().splitlines() == [
-        f"-m u:4242:rwx,d:u:4242:rw-,d:u:{os.getuid()}:rw- -- {db_dir}",
+        f"-m u:4242:rwx,d:u:4242:rwx,d:u:{os.getuid()}:rwx -- {db_dir}",
         f"-m u:4242:rw-,m::rw- -- {db}",
     ]
 
@@ -296,9 +296,60 @@ def test_real_sidecars_created_later_inherit_write_for_both(tmp_path: Path) -> N
         other = created("notes.txt", 0o644)
     finally:
         os.umask(old_umask)
-    assert "user:4242:rw-" in wal and "mask::rw-" in wal
-    assert f"user:{os.getuid()}:rw-" in wal
+    assert "user:4242:rwx\t#effective:rw-" in wal and "mask::rw-" in wal
+    assert f"user:{os.getuid()}:rwx\t#effective:rw-" in wal
     # A plain 0644 file gets no write for the subuid: the mask caps it.
-    assert any(
-        line.startswith("user:4242:rw-") and "effective:r--" in line for line in other
-    )
+    assert "user:4242:rwx\t#effective:r--" in other
+
+
+def _getfacl(path: Path) -> list[str]:
+    getfacl = shutil.which("getfacl")
+    assert getfacl
+    return subprocess.run(
+        [getfacl, "-cpn", str(path)], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+
+
+@pytest.mark.skipif(shutil.which("setfacl") is None, reason="setfacl not installed")
+def test_real_dirs_created_later_stay_traversable(tmp_path: Path) -> None:
+    # A new app arriving under backend/ in a merge must stay importable.
+    db_dir = tmp_path / "backend"
+    db_dir.mkdir()
+    db = db_dir / "test.db.sqlite3"
+    db.write_bytes(b"db")
+    result = _run({**os.environ, "DF_CONTAINER_HOST_UID": "4242"}, db)
+    assert result.returncode == 0, result.stderr
+    (db_dir / "newapp" / "migrations").mkdir(parents=True)
+    for d in (db_dir / "newapp", db_dir / "newapp" / "migrations"):
+        acl = _getfacl(d)
+        assert "user:4242:rwx" in acl, acl
+        assert f"user:{os.getuid()}:rwx" in acl, acl
+
+
+@pytest.mark.skipif(shutil.which("setfacl") is None, reason="setfacl not installed")
+def test_real_rerun_repairs_dirs_that_inherited_rw_defaults(tmp_path: Path) -> None:
+    db_dir = tmp_path / "backend"
+    db_dir.mkdir()
+    db = db_dir / "test.db.sqlite3"
+    db.write_bytes(b"db")
+    (db_dir / "untouched").mkdir()
+    uid = "4242"
+    if subprocess.run(
+        [
+            "setfacl",
+            "-m",
+            f"u:{uid}:rwx,d:u:{uid}:rw-,d:u:{os.getuid()}:rw-",
+            str(db_dir),
+        ]
+    ).returncode:
+        pytest.skip("filesystem without ACL support")
+    broken = [db_dir / "newapp", db_dir / "newapp" / "sub dir", db_dir / "a\\b"]
+    for d in broken:
+        d.mkdir(parents=True)
+    assert "user:4242:rw-" in _getfacl(broken[0])
+    result = _run({**os.environ, "DF_CONTAINER_HOST_UID": uid}, db)
+    assert result.returncode == 0, result.stderr
+    for d in broken:
+        acl = _getfacl(d)
+        assert "user:4242:rwx" in acl and "default:user:4242:rwx" in acl, (d, acl)
+    assert not any("4242" in line for line in _getfacl(db_dir / "untouched"))

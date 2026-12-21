@@ -53,6 +53,67 @@ class BeatScheduleParityTest(SimpleTestCase):
 
 
 class CelerySettingsBootTest(SimpleTestCase):
+    def test_surveys_models_register_without_services_or_database(self) -> None:
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
+        code = (
+            "import django, sys; django.setup()\n"
+            "from django.apps import apps\n"
+            "from django.conf import settings\n"
+            "assert all(db['ENGINE'] == 'django.db.backends.dummy' for db in settings.DATABASES.values())\n"
+            "assert apps.get_model('surveys', 'SurveyResponse') is not None\n"
+            "assert not any(n.startswith(('surveys.services.', 'surveys.delivery.')) for n in sys.modules)\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+
+    def test_membership_dispatch_registered_and_scheduled(self) -> None:
+        for module in ("config.celery", "config.celery_light"):
+            env = {
+                **os.environ,
+                "DJANGO_SETTINGS_MODULE": "config.settings_celery"
+                if module.endswith("_light")
+                else "backend.settings",
+            }
+            code = (
+                f"from {module} import app\n"
+                "import json\n"
+                "app.loader.import_default_modules()\n"
+                "entry = app.conf.beat_schedule['dispatch-discord-membership-sync']\n"
+                "task = app.tasks[entry['task']]\n"
+                "print('MEMBERSHIP_RESULT=' + json.dumps([entry, task.soft_time_limit, task.time_limit]))\n"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=BACKEND_DIR,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+            payload = next(
+                line.removeprefix("MEMBERSHIP_RESULT=")
+                for line in result.stdout.splitlines()
+                if line.startswith("MEMBERSHIP_RESULT=")
+            )
+            entry, soft, hard = json.loads(payload)
+            self.assertEqual(
+                entry,
+                {
+                    "task": "discordbot.membership_tasks.dispatch_membership_sync",
+                    "schedule": 60.0,
+                    "options": {"expires": 60},
+                },
+            )
+            self.assertEqual((soft, hard), (300, 360))
+
     def test_celery_light_imports_under_settings_celery(self) -> None:
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
         result = subprocess.run(
@@ -236,7 +297,8 @@ class CelerySettingsBootTest(SimpleTestCase):
             "app.loader.import_default_modules()\n"
             "names = ['user.models', 'bracket.models', 'events.tournament_tasks',"
             " 'tournament.signals', 'social_django.models', 'user.discord_accounts',"
-            " 'user.pipelines']\n"
+            " 'user.pipelines', 'user.steam_verification.permissions',"
+            " 'user.steam_verification.schemas']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -260,6 +322,40 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "social_django.models": False,
                 "user.discord_accounts": False,
                 "user.pipelines": False,
+                "user.steam_verification.permissions": True,
+                "user.steam_verification.schemas": False,
+            },
+        )
+
+    def test_member_message_senders_load_without_policy_modules(self) -> None:
+        env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings_celery"}
+        code = (
+            "import json, sys\n"
+            "from config.celery_light import app\n"
+            "app.loader.import_default_modules()\n"
+            "import events.tasks, events.tournament_tasks, lobby.tasks\n"
+            "names = ['notifications.dispatch', 'notifications.internal_client',"
+            " 'notifications.policy', 'notifications.policy.planning',"
+            " 'notifications.internal_views']\n"
+            "print(json.dumps({n: n in sys.modules for n in names}))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertEqual(
+            json.loads(result.stdout.strip().splitlines()[-1]),
+            {
+                "notifications.dispatch": True,
+                "notifications.internal_client": True,
+                "notifications.policy": False,
+                "notifications.policy.planning": False,
+                "notifications.internal_views": False,
             },
         )
 

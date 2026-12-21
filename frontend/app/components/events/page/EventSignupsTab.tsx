@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   ArrowLeftRight,
   CheckCircle2,
+  KeyRound,
   RotateCcw,
   Undo2,
   UserCheck,
@@ -17,6 +18,7 @@ import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { EventStateBadge } from '~/components/events';
 import { MmrApprovalModal } from '~/components/events/MmrApprovalModal';
 import { OverrideWarningDialog } from '~/components/events/OverrideWarningDialog';
+import { SignupFriendIdBadge } from '~/components/events/SignupFriendIdBadge';
 import {
   historySubjectFor,
   SignupHistoryButton,
@@ -59,6 +61,15 @@ import { AddUserModal } from '~/components/user/AddUserModal';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
 import { ConductBadge, type ConductMemberLookup } from '~/features/conduct';
+import {
+  RsvpRestrictionBadge,
+  type ActiveRestriction,
+} from '~/features/rsvp-restrictions';
+import {
+  FriendIdDialog,
+  needsFriendId,
+  useSetSignupFriendId,
+} from '~/features/signup-friend-id';
 import { useSignupActionMutations } from '~/hooks/useEvent';
 import { useContextGameType } from '~/hooks/useGameType';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
@@ -79,6 +90,7 @@ export function EventSignupsTab({
   state,
   autoApprove = true,
   conductMemberFor,
+  restrictionFor,
   onShowHistory,
   eventTimezone,
   currentUserId,
@@ -91,6 +103,8 @@ export function EventSignupsTab({
   currentUserId: number | undefined;
   staffReasonPolicy: StaffReasonPolicy | undefined;
   conductMemberFor?: ConductMemberLookup;
+  /** Org staff only: a member's active RSVP restriction. */
+  restrictionFor?: (userId: number) => ActiveRestriction | undefined;
   onShowHistory?: (user: HistorySubject) => void;
   eventTimezone?: string;
   signups: EventSignupType[];
@@ -113,6 +127,10 @@ export function EventSignupsTab({
     name: string;
   } | null>(null);
   const [addUserOpen, setAddUserOpen] = useState(false);
+  const [friendIdSignup, setFriendIdSignup] = useState<EventSignupType | null>(
+    null,
+  );
+  const setFriendId = useSetSignupFriendId(eventId ?? 0, orgId);
   const staffAction = useStaffAction({
     policy: staffReasonPolicy,
     currentUserId,
@@ -506,6 +524,10 @@ export function EventSignupsTab({
                 eventTimezone={eventTimezone}
               />
               <ConductBadge member={conductMemberFor?.(signup.user)} />
+              <RsvpRestrictionBadge
+                restriction={restrictionFor?.(signup.user)}
+              />
+              {isAdmin && <SignupFriendIdBadge signup={signup} />}
               {holdReason && (
                 <span
                   className="text-xs text-muted-foreground"
@@ -514,6 +536,19 @@ export function EventSignupsTab({
                   At last check: {holdReason}
                 </span>
               )}
+              {isAdmin &&
+                eventId != null &&
+                signup.user !== currentUserId &&
+                needsFriendId(signup, autoApprove) && (
+                  <SecondaryButton
+                    size="sm"
+                    data-testid={`signup-set-friend-id-${signup.id}`}
+                    onClick={() => setFriendIdSignup(signup)}
+                  >
+                    <KeyRound className="size-3.5" aria-hidden />
+                    Set Friend ID
+                  </SecondaryButton>
+                )}
             </div>
           );
 
@@ -682,6 +717,31 @@ export function EventSignupsTab({
           signupOverride={signupOverride}
         />
       )}
+      <FriendIdDialog
+        open={!!friendIdSignup}
+        onOpenChange={(open) => {
+          if (!open) setFriendIdSignup(null);
+        }}
+        title="Set Friend ID"
+        description={
+          friendIdSignup
+            ? `Fill in ${DisplayName(userMap.get(friendIdSignup.user) ?? friendIdSignup)}'s Steam Friend ID. It can only be set while they have none.`
+            : undefined
+        }
+        gameType={gameType}
+        isSaving={setFriendId.isPending}
+        testId="staff-friend-id-dialog"
+        onSave={async (steamAccountId) => {
+          if (!friendIdSignup) return;
+          await setFriendId.mutateAsync({
+            signupId: friendIdSignup.id,
+            steamAccountId,
+          });
+          toast.success(
+            `Friend ID saved for ${DisplayName(userMap.get(friendIdSignup.user) ?? friendIdSignup)}`,
+          );
+        }}
+      />
       <StaffReasonDialog {...dialogProps} />
       <OverrideWarningDialog
         {...signupOverride.dialogProps}

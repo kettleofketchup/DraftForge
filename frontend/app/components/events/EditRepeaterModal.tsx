@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import {
   draftSettingsFormToEventFields,
   draftSettingsToFormInput,
   eventFieldsToDraftSettingsFormInput,
+  shouldSendHeroDraftConfig,
   toDraftStyle,
 } from '~/components/teamdraft/schemas';
 import { useUpdateEventRepeaterMutation } from '~/hooks/useEvent';
@@ -23,6 +24,7 @@ import {
   EVENT_TEMPLATE_DEFAULTS,
   eventFieldTestIds,
   EventFormDialog,
+  type EventFormDialogHandle,
   EventIdentityFields,
   EventLobbyFields,
   EventTournamentFields,
@@ -30,6 +32,11 @@ import {
   SeriesScheduleFields,
   TimezoneField,
 } from './form';
+import {
+  applyServerFieldErrors,
+  HERO_DRAFT_CONFIG_ERROR_PATHS,
+} from './form/applyServerFieldErrors';
+import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
@@ -41,9 +48,13 @@ import {
   Frequency,
   READY_CHECK_CONFIG_DEFAULTS,
   readyCheckConfigSchema,
+  refineMembership,
   refineReadyCheck,
+  refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   signupOpenSchema,
+  signupWindowSchema,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
 import { signupLineFrom } from './signupLine';
@@ -56,6 +67,8 @@ import {
 } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const editRepeaterSchema = eventIdentitySchema
   .merge(eventTemplateSchema)
@@ -72,7 +85,11 @@ const editRepeaterSchema = eventIdentitySchema
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
-  .superRefine(refineLobbyPassword);
+  .merge(signupWindowSchema)
+  .superRefine((values, ctx) => {
+    refineLobbyPassword(values, ctx);
+    refineSignupWindow(values, ctx);
+  });
 
 const ids = eventFieldTestIds('edit-series');
 
@@ -92,13 +109,16 @@ export function EditRepeaterModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const mutation = useUpdateEventRepeaterMutation(repeater?.id ?? 0);
   const { data: savedPassword } = useRepeaterLobbyPassword(repeater?.id, open);
+  const tabs = useRef<EventFormDialogHandle>(null);
   const schema = useMemo(
     () =>
-      editRepeaterSchema.superRefine((values, ctx) =>
-        refineReadyCheck(values, ctx, {
-          baseline: readyCheckResetValues(repeater),
-        }),
-      ),
+      editRepeaterSchema
+        .superRefine(refineMembership)
+        .superRefine((values, ctx) =>
+          refineReadyCheck(values, ctx, {
+            baseline: readyCheckResetValues(repeater),
+          }),
+        ),
     [repeater],
   );
 
@@ -125,6 +145,7 @@ export function EditRepeaterModal({
       ...READY_CHECK_CONFIG_DEFAULTS,
       ...draftSettingsToFormInput(null),
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
     },
   });
 
@@ -155,6 +176,7 @@ export function EditRepeaterModal({
         ...signupRulesFrom(repeater),
         ...signupLineFrom(repeater),
         ...signupOpenFrom(repeater),
+        ...signupWindowFrom(repeater),
         ...dotaLobbyResetValues(repeater, { savedFromMode: true }),
         ...readyCheckResetValues(repeater),
       });
@@ -190,19 +212,30 @@ export function EditRepeaterModal({
         hero_timer_enabled,
         hero_grace_time_s,
         hero_reserve_time_s,
+        hero_draft_config,
         ...rest
       } = data;
       await mutation.mutateAsync({
         ...rest,
-        ...draftSettingsFormToEventFields({
-          draft_timer_enabled,
-          draft_grace_time_s,
-          draft_reserve_time_s,
-          draft_timeout_action,
-          hero_timer_enabled,
-          hero_grace_time_s,
-          hero_reserve_time_s,
-        }),
+        ...draftSettingsFormToEventFields(
+          {
+            draft_timer_enabled,
+            draft_grace_time_s,
+            draft_reserve_time_s,
+            draft_timeout_action,
+            hero_timer_enabled,
+            hero_grace_time_s,
+            hero_reserve_time_s,
+            hero_draft_config,
+          },
+          {
+            includeHeroDraftConfig: shouldSendHeroDraftConfig(
+              'edit',
+              form,
+              false,
+            ),
+          },
+        ),
         ...lobbyPasswordPayload({
           game_type: data.game_type,
           dota_lobby_password_mode,
@@ -214,7 +247,10 @@ export function EditRepeaterModal({
       });
       toast.success('Series updated — upcoming events have been synced');
       onOpenChange(false);
-    } catch {
+    } catch (error) {
+      if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
+        tabs.current?.selectTab('tournament');
+      }
       toast.error('Failed to update repeating event');
     } finally {
       setIsSubmitting(false);
@@ -232,6 +268,7 @@ export function EditRepeaterModal({
       onValid={onSubmit}
       isSubmitting={isSubmitting}
       tabTestIdPrefix="edit-series"
+      tabRef={tabs}
       data-testid="edit-series-modal"
       tabs={[
         {
@@ -252,7 +289,12 @@ export function EditRepeaterModal({
                 control={form.control}
                 helpText={`${SERIES_POLICY_CHANGE_HELP} ${SERIES_IMMEDIATE_HELP}`}
               />
+              <SignupWindowSection control={form.control} preview="series" />
               <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={repeater?.organization ?? 0}
+              />
               <SignupLineConfigSection control={form.control} />
             </>
           ),
@@ -260,7 +302,11 @@ export function EditRepeaterModal({
         {
           value: 'tournament',
           content: (
-            <EventTournamentFields control={form.control} testIds={ids} />
+            <EventTournamentFields
+              control={form.control}
+              testIds={ids}
+              heroDraft={{ status: repeater?.hero_draft_config_status }}
+            />
           ),
         },
         {

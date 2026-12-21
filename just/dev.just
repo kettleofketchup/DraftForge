@@ -21,6 +21,7 @@ backend_env := env("DF_BACKEND_ENV_FILE", root / "backend/.env")
 debug:
     {{just}} db::migrate::dev
     {{container_access}} dir {{quote(media_dir)}}
+    {{just}} docker::ensure-stack-images
     {{in_env}} dev . {{slots}} compose --stack dev --ansi always up --no-attach nginx --remove-orphans
 
 # Same as debug with the Apple Silicon compose file
@@ -28,6 +29,7 @@ debug:
 mac:
     {{just}} db::migrate::dev
     {{container_access}} dir {{quote(media_dir)}}
+    {{just}} docker::ensure-stack-images
     {{in_env}} dev . {{slots}} compose --stack dev-m1 --ansi always up --no-attach nginx --remove-orphans
 
 # Start the dev stack, sync users, tournaments and Steam stats from production, then follow logs (--no-sync: just start it)
@@ -45,6 +47,7 @@ up *args:
     done
     {{container_access}} db {{quote(db_dir / "dev.db.sqlite3")}}
     {{container_access}} dir {{quote(media_dir)}}
+    {{just}} docker::ensure-stack-images
     if [[ "$sync" != true ]]; then
         exec {{compose}} up --remove-orphans
     fi
@@ -96,6 +99,7 @@ up *args:
 # Start the dev stack detached
 [group('dev')]
 upd:
+    {{just}} docker::ensure-stack-images
     {{compose}} up -d --remove-orphans
 
 [group('dev')]
@@ -122,9 +126,11 @@ stop:
 build:
     {{compose}} build
 
+# Pull this checkout's stack images by content hash, then whatever else compose pulls (redis)
 [group('dev')]
 pull:
-    {{compose}} pull
+    {{just}} docker::test-pull
+    {{compose}} pull --ignore-pull-failures
 
 [group('dev')]
 top:

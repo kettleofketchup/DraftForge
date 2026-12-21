@@ -51,14 +51,19 @@ import { EventAdminActions } from '~/components/events/EventAdminActions';
 import { EventDiscordTab } from '~/components/events/EventDiscordTab';
 import { EventOpsNoticesSlot } from '~/components/events/EventOpsNoticesSlot';
 import { EventSignupModal } from '~/components/events/EventSignupModal';
-import { evaluateSignupGap } from '~/components/events/EventSignupModal/evaluateSignupGap';
+import { fastPathSignup } from '~/components/events/EventSignupModal/fastPathSignup';
 import { EventStaffSection } from '~/components/events/EventStaffCard';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
 import { SignupHistorySection } from '~/components/events/SignupHistorySection';
 import {
   historySubjectFor,
   SignupHistorySheet,
 } from '~/components/events/SignupHistorySheet';
+import {
+  SignupWindowNotice,
+  useOwnSignupOpening,
+} from '~/components/events/SignupWindowNotice';
 import { SubscriberList } from '~/components/events/SubscriberList';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import { canCompleteEvent } from '~/components/events/eventCompletion';
@@ -69,12 +74,16 @@ import {
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
+  EligibilityReason,
   EventSignupType,
   HistorySubject,
 } from '~/components/events/schemas';
 import { EventState } from '~/components/events/schemas';
 import { partitionSignups } from '~/components/events/signupPartitions';
-import { signupSuccessMessage } from '~/components/events/unmetRequirements';
+import {
+  signupsAccepting,
+  signupsManageable,
+} from '~/components/events/signupWindow';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
@@ -104,6 +113,8 @@ import {
   useOrgFeatureAccess,
 } from '~/features/org-features';
 import { canPromoteEvent, PromoteEventButton } from '~/features/promotion';
+import { useRsvpRestrictionLookup } from '~/features/rsvp-restrictions';
+import { FriendIdDialog, useSetMyFriendId } from '~/features/signup-friend-id';
 import {
   removeSignupHistoryQueries,
   useEvent,
@@ -139,12 +150,14 @@ export default function EventPage() {
   const { data: signups } = useEventSignups(id);
   useEventSignupUsers(signups, undefined, toGameType(event?.game_type));
   const currentUser = useUserStore((state) => state.currentUser);
+  const ownSignupOpening = useOwnSignupOpening(event);
 
   const [activeTab, setActiveTab] = useState(tab || 'details');
   const [showRollCallConfirm, setShowRollCallConfirm] = useState(false);
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [showCancelRsvpConfirm, setShowCancelRsvpConfirm] = useState(false);
   const [showTransferDialog, setShowTransferDialog] = useState(false);
+  const [showMyFriendIdDialog, setShowMyFriendIdDialog] = useState(false);
   const [transferGiver, setTransferGiver] = useState<EventSignupType | null>(
     null,
   );
@@ -172,6 +185,10 @@ export default function EventPage() {
     event,
     eventOrg,
     eventOrgAccess,
+  );
+  const restrictionFor = useRsvpRestrictionLookup(
+    event?.organization,
+    isEventOrgStaff,
   );
   const showCompletePointsNote =
     eventOrgAccess.canViewContributions ||
@@ -203,8 +220,14 @@ export default function EventPage() {
     enabled: orgMemberAccessSettled && !!canViewOrgMembers,
   });
   const signupMutation = useSignupMutation(id ?? 0);
+  const [signupFeedback, setSignupFeedback] = useState<{
+    eventId: number;
+    mode: 'refused' | 'pending';
+    reasons: EligibilityReason[];
+  } | null>(null);
   const actions = useEventActionMutation(id ?? 0);
   const signupActions = useSignupActionMutations(id ?? 0);
+  const setMyFriendId = useSetMyFriendId(id ?? 0, event?.organization);
 
   // Fresh dota profile for the skip-the-form fast path. Profiles are org-scoped
   // (PlayerDotaProfile hangs off OrgUser), so the hook needs the event's org.
@@ -217,45 +240,33 @@ export default function EventPage() {
   const profileLoaded =
     profileQuery.status === 'success' || profileQuery.status === 'error';
 
-  // Signup trigger: fast-path mutate when the cached profile satisfies the
-  // event's requirements; otherwise open the modal. On fast-path failure,
-  // refetch the profile and re-evaluate — if the server now sees a gap, open
-  // the modal; otherwise surface the error as a toast.
   const trySignup = useCallback(
     async (intent: 'rsvp' | 'tentative') => {
       if (!event) return;
-      const steamGate = { steamAccountId: currentUser?.steam_account_id };
-      const gap = evaluateSignupGap(event, profile, steamGate);
-      const errorMsg =
-        intent === 'rsvp' ? 'Failed to sign up' : 'Failed to mark tentative';
-      if (gap === 'complete') {
-        try {
-          const created = await signupMutation.mutateAsync({
-            intent,
-            profile: {},
-          });
-          toast.success(signupSuccessMessage(intent, created?.status));
-        } catch (err) {
-          const refreshed = await profileQuery.refetch();
-          const newGap = event
-            ? evaluateSignupGap(event, refreshed.data, steamGate)
-            : 'complete';
-          if (newGap !== 'complete') {
-            setSignupModal({ open: true, intent });
-          } else {
-            toast.error(extractApiError(err) || errorMsg);
-          }
-        }
-      } else {
-        setSignupModal({ open: true, intent });
-      }
+      await fastPathSignup({
+        event,
+        intent,
+        profile,
+        steamGate: {
+          steamAccountId: currentUser?.steam_account_id,
+          steamAccountNotFound: currentUser?.steam_account_not_found,
+        },
+        signup: signupMutation.mutateAsync,
+        refetchProfile: profileQuery.refetch,
+        openModal: (i) => setSignupModal({ open: true, intent: i }),
+        showFeedback: (mode, reasons) =>
+          setSignupFeedback({ eventId: event.id, mode, reasons }),
+        toastSuccess: toast.success,
+        toastError: toast.error,
+      });
     },
     [
       event,
       profile,
-      profileQuery,
-      signupMutation,
+      profileQuery.refetch,
+      signupMutation.mutateAsync,
       currentUser?.steam_account_id,
+      currentUser?.steam_account_not_found,
     ],
   );
 
@@ -378,6 +389,7 @@ export default function EventPage() {
     !!event.allow_spot_transfer &&
     (event.state === EventState.SIGNUPS_OPEN ||
       event.state === EventState.ROLL_CALL);
+  const acceptingSignups = signupsAccepting(event);
   const spotTransfer = transferOpen
     ? { event, signups: signups ?? [] }
     : undefined;
@@ -499,8 +511,9 @@ export default function EventPage() {
         {(isAdmin ||
           canPromoteEvent(event, eventOrgAccess) ||
           (currentUser &&
-            (event.state === EventState.SIGNUPS_OPEN || transferOpen) &&
+            (acceptingSignups || transferOpen || signupsManageable(event)) &&
             signups) ||
+          (currentUser && ownSignupOpening) ||
           (currentUser && event.event_repeater)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             {/* Admin actions — left side */}
@@ -586,10 +599,15 @@ export default function EventPage() {
                     Subscribe
                   </PrimaryButton>
                 ))}
+              {currentUser && !mySignup && (
+                <SignupWindowNotice opensAt={ownSignupOpening} />
+              )}
               {currentUser && signups && (
                 <MySignupActions
                   mySignup={mySignup}
-                  signupsOpen={event.state === EventState.SIGNUPS_OPEN}
+                  signupsOpen={
+                    mySignup ? signupsManageable(event) : acceptingSignups
+                  }
                   allowUserSignups={event.allow_user_signups}
                   signupDisabled={!profileLoaded || signupMutation.isPending}
                   cancelPending={signupActions.cancel.isPending}
@@ -601,8 +619,26 @@ export default function EventPage() {
                     setTransferGiver(mySignup);
                     setShowTransferDialog(true);
                   }}
+                  onAddFriendId={
+                    event.organization
+                      ? () => setShowMyFriendIdDialog(true)
+                      : undefined
+                  }
                 />
               )}
+              <FriendIdDialog
+                open={showMyFriendIdDialog}
+                onOpenChange={setShowMyFriendIdDialog}
+                title="Add Steam ID"
+                description="Your signup is waiting for your Friend ID. Once it is saved, staff can approve you."
+                gameType={event.game_type}
+                isSaving={setMyFriendId.isPending}
+                testId="my-friend-id-dialog"
+                onSave={async (steamAccountId) => {
+                  await setMyFriendId.mutateAsync(steamAccountId);
+                  toast.success('Friend ID saved');
+                }}
+              />
             </div>
           </div>
         )}
@@ -682,6 +718,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               eventId={event.id}
               orgId={event.organization}
               hasDiscordServer={!!eventOrg?.discord_server_id}
@@ -701,6 +738,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               state={event.state}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
@@ -717,6 +755,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               state={event.state}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
@@ -847,14 +886,31 @@ export default function EventPage() {
         }}
       />
 
+      <SignupFeedbackDialog
+        open={signupFeedback !== null && signupFeedback.eventId === event?.id}
+        mode={signupFeedback?.mode ?? 'refused'}
+        reasons={signupFeedback?.reasons ?? []}
+        onOpenChange={(next) => {
+          if (!next) setSignupFeedback(null);
+        }}
+        onSignUpMaybe={() => {
+          setSignupFeedback(null);
+          void trySignup('tentative');
+        }}
+      />
       {event && (
         <EventSignupModal
           event={event}
           intent={signupModal.intent}
           profile={profile}
           steamAccountId={currentUser?.steam_account_id}
+          steamAccountNotFound={currentUser?.steam_account_not_found}
           open={signupModal.open}
           onOpenChange={(open) => setSignupModal((s) => ({ ...s, open }))}
+          onSignUpMaybe={() => {
+            setSignupModal((s) => ({ ...s, open: false }));
+            void trySignup('tentative');
+          }}
         />
       )}
     </div>

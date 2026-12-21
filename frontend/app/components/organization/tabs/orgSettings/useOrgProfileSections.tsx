@@ -5,6 +5,7 @@ import { useEffect, useMemo, type ReactNode, type RefObject } from 'react';
 import {
   useForm,
   useFormState,
+  useWatch,
   type FieldErrors,
   type UseFormReturn,
 } from 'react-hook-form';
@@ -52,8 +53,13 @@ import {
   DiscordConnectionCard,
   discordConnectKeys,
 } from '~/features/discord-connect';
+import {
+  DiscordMembershipSyncPanel,
+  membershipSyncKeys,
+} from '~/features/discord-membership-sync';
 import { invalidatePermissionChecks } from '~/features/discord-permissions/lifecycle';
 import { invalidatePromotionQueries } from '~/features/org-features/queryKeys';
+import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 
 export type OrgProfileSection = 'general' | 'discord' | 'members' | 'rules';
 
@@ -111,6 +117,7 @@ export function useOrgProfileSections(
   visible = true,
 ): { sections: SettingsSection<OrgProfileSection>[]; unit: SettingsFormUnit } {
   const queryClient = useQueryClient();
+  const canManageSync = useIsOrganizationAdmin(organization);
 
   // 3-generic useForm to align TFieldValues=z.input and TTransformedValues=z.output
   // — zodResolver returns Resolver<z.input<S>, _, z.output<S>> under zod 4.
@@ -140,6 +147,9 @@ export function useOrgProfileSections(
         (organization.discord_server_id || null)
       ) {
         await invalidatePermissionChecks(queryClient, {}, 'remove');
+        void queryClient.invalidateQueries({
+          queryKey: [...membershipSyncKeys.all, organization.pk],
+        });
       }
       form.reset(data);
       queryClient.invalidateQueries({
@@ -184,8 +194,15 @@ export function useOrgProfileSections(
     discord_management_state: managementState,
   } = organization;
   const content = useMemo(
-    () => profileContent(form, pk ?? null, serverId, managementState),
-    [form, pk, serverId, managementState],
+    () =>
+      profileContent(
+        form,
+        pk ?? null,
+        serverId,
+        managementState,
+        canManageSync,
+      ),
+    [form, pk, serverId, managementState, canManageSync],
   );
 
   const errorKeys = Object.keys(form.formState.errors).filter(
@@ -214,20 +231,32 @@ function DiscordConnection({
   orgId,
   serverId,
   managementState,
+  canManageSync,
 }: {
   form: ProfileForm;
   orgId: number;
   serverId: string | null | undefined;
   managementState: OrganizationType['discord_management_state'];
+  canManageSync: boolean;
 }) {
   const { isDirty } = useFormState({ control: form.control });
+  const guild = useWatch({ control: form.control, name: 'discord_server_id' });
   return (
-    <DiscordConnectionCard
-      orgId={orgId}
-      serverId={serverId}
-      managementState={managementState}
-      hasUnsavedChanges={isDirty}
-    />
+    <>
+      <DiscordConnectionCard
+        orgId={orgId}
+        serverId={serverId}
+        managementState={managementState}
+        hasUnsavedChanges={isDirty}
+      />
+      {canManageSync && (
+        <DiscordMembershipSyncPanel
+          orgId={orgId}
+          savedGuildId={serverId}
+          guildDirty={(guild || null) !== (serverId || null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -236,6 +265,7 @@ function profileContent(
   orgId: number | null,
   serverId: string | null | undefined,
   managementState: OrganizationType['discord_management_state'],
+  canManageSync: boolean,
 ): Record<OrgProfileSection, ReactNode> {
   const wrap = (children: ReactNode) => (
     <Form {...form}>
@@ -344,6 +374,7 @@ function profileContent(
             orgId={orgId}
             serverId={serverId}
             managementState={managementState}
+            canManageSync={canManageSync}
           />
         )}
         <FormField
@@ -383,7 +414,10 @@ function profileContent(
               </FormControl>
               <FormDescription>
                 Filled in when you connect above; edit only to link a server by
-                hand
+                hand. If live membership sync is enabled, switching servers
+                reconciles membership against the new server and may remove
+                existing Discord-linked members. Owners and admins are
+                protected.
               </FormDescription>
               <FormMessage />
             </FormItem>

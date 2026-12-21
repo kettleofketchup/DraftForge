@@ -1,9 +1,10 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMediaQuery } from '@uidotdev/usehooks';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
+import { SignupAdmissionError } from '~/components/api/eventsAPI';
 import { Badge } from '~/components/ui/badge';
 import { CancelButton, SubmitButton } from '~/components/ui/buttons';
 import {
@@ -20,7 +21,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '~/components/ui/sheet';
-import { extractApiError } from '~/lib/apiError';
+import { extractApiError, extractApiErrorCode } from '~/lib/apiError';
+import { getLogger } from '~/lib/logger';
 import { cn } from '~/lib/utils';
 
 import {
@@ -32,7 +34,11 @@ import { PositionFormFields } from '~/pages/profile/forms/position';
 import { selectPositions } from '~/store/selectPositions';
 import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
-import { isRankSectionComplete } from './EventSignupModal/evaluateSignupGap';
+import {
+  eventRequiresFriendId,
+  hasFriendId,
+  isRankSectionComplete,
+} from './EventSignupModal/evaluateSignupGap';
 import {
   FriendIdField,
   FriendIdReadOnly,
@@ -46,10 +52,18 @@ import {
 } from './EventSignupModal/schema';
 import { ScreenshotUrlField } from './EventSignupModal/ScreenshotUrlField';
 import { toPatch } from './EventSignupModal/toPatch';
+import { REFUSED_TITLE, SignupFeedbackDialog } from './SignupFeedbackDialog';
+import { SignupReasons } from './SignupReasons';
 
 import { GAME_TYPE } from '~/components/game/constants';
 import type { DotaProfileData } from '~/components/user';
-import { type EventType } from './schemas';
+import {
+  FRIEND_ID_NOT_FOUND_CODE,
+  type EligibilityReason,
+  type EventType,
+} from './schemas';
+
+const log = getLogger('EventSignupModal');
 
 type PositionPriorities = {
   carry: number;
@@ -94,8 +108,11 @@ export type EventSignupModalProps = {
   intent: 'rsvp' | 'tentative';
   profile: DotaProfileData | null | undefined;
   steamAccountId?: number | null;
+  steamAccountNotFound?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Offered on a refusal that allows only a Maybe signup. */
+  onSignUpMaybe?: () => void;
 };
 
 export function EventSignupModal({
@@ -103,10 +120,30 @@ export function EventSignupModal({
   intent,
   profile,
   steamAccountId,
+  steamAccountNotFound,
   open,
   onOpenChange,
+  onSignUpMaybe,
 }: EventSignupModalProps) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  const [refusedFriendId, setRefusedFriendId] = useState(false);
+  const [pendingFriendIdError, setPendingFriendIdError] = useState<
+    string | null
+  >(null);
+  useEffect(() => {
+    if (!open) setRefusedFriendId(false);
+  }, [open]);
+  const friendIdNotFound = !!steamAccountNotFound || refusedFriendId;
+  const friendIdEditable = !hasFriendId({
+    steamAccountId,
+    steamAccountNotFound: friendIdNotFound,
+  });
+  const steamVerified = useUserStore(
+    (s) => !!s.currentUser?.steam_account_verified,
+  );
+  const steamVerifiedBy = useUserStore(
+    (s) => s.currentUser?.steam_account_verified_org_name ?? null,
+  );
 
   // Read the current user's positions BEFORE useMemo so the schema can consult
   // it. Route through the gameType-aware selector over the list-populated entity
@@ -134,17 +171,20 @@ export function EventSignupModal({
       buildSignupPatchSchema(event, profile, {
         userPositions: currentUserPositions,
         steamAccountId,
+        steamAccountNotFound: friendIdNotFound,
       }),
     // Specific deps that drive section visibility:
     [
       event.id,
       event.require_steam_id,
+      event.require_profile_complete,
       event.allow_active_mmr,
       event.allow_previous_rank,
       event.allow_battlecup_rating,
       event.discord_require_rank_screenshot,
       event.discord_require_battlecup_screenshot,
       steamAccountId != null,
+      friendIdNotFound,
       profile?.rank_status,
       profile?.rank_medal != null,
       profile?.battle_cup_tier != null,
@@ -185,6 +225,7 @@ export function EventSignupModal({
     mode: 'onChange',
     shouldUnregister: true,
     defaultValues: {
+      steam_account_id: knownFriendId,
       positions: defaultPositions,
       rank_status: profile?.rank_status as
         | 'active'
@@ -200,11 +241,43 @@ export function EventSignupModal({
     } as never,
   });
 
+  useEffect(() => {
+    if (!pendingFriendIdError || !friendIdEditable) return;
+    form.setError('steam_account_id' as never, {
+      type: 'server',
+      message: pendingFriendIdError,
+    });
+    setPendingFriendIdError(null);
+  }, [pendingFriendIdError, friendIdEditable, form]);
+
   const watchedRankStatus = useWatch({
     control: form.control,
     name: 'rank_status',
   });
   const mutation = useSignupMutation(event.id);
+
+  // A late answer for an earlier event/intent or a superseded attempt is dropped.
+  const attemptKey = `${event.id}:${intent}`;
+  const attempt = useRef(0);
+  const [refusal, setRefusal] = useState<{
+    key: string;
+    reasons: EligibilityReason[];
+  } | null>(null);
+  const [pendingReasons, setPendingReasons] = useState<
+    EligibilityReason[] | null
+  >(null);
+  const refusalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    attempt.current += 1;
+    setRefusal(null);
+  }, [attemptKey]);
+
+  const currentRefusal = refusal?.key === attemptKey ? refusal : null;
+
+  useEffect(() => {
+    if (currentRefusal) refusalRef.current?.focus();
+  }, [currentRefusal]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     const merged: SignupInputPatch = { ...(values as SignupInputPatch) };
@@ -219,19 +292,36 @@ export function EventSignupModal({
     delete (merged as Record<string, unknown>).rank_medal_star;
 
     const patch = toPatch(merged, profile, currentUserPositions);
+    const mine = ++attempt.current;
+    setRefusal(null);
     try {
-      await mutation.mutateAsync({ intent, profile: patch });
+      const created = await mutation.mutateAsync({ intent, profile: patch });
+      if (mine !== attempt.current) return;
+      const held = created.eligibility_reasons ?? [];
+      if (created.status === 'pending_approval' && held.length > 0) {
+        setPendingReasons(held);
+      }
       onOpenChange(false);
     } catch (err) {
+      if (mine !== attempt.current) return;
+      if (extractApiErrorCode(err).code === FRIEND_ID_NOT_FOUND_CODE) {
+        setRefusedFriendId(true);
+        setPendingFriendIdError(
+          extractApiError(err) ?? 'Steam has no account with that Friend ID.',
+        );
+        return;
+      }
+      if (err instanceof SignupAdmissionError) {
+        setRefusal({ key: attemptKey, reasons: err.reasons });
+        return;
+      }
       // Error surfaces via mutation.error inline; modal stays open for retry.
-      // Log non-mutation failures (e.g. network throw before request) so they're findable.
-      console.error('[EventSignupModal] submit failed', err);
+      log.error('submit failed', err);
     }
   });
 
   const isDota = event.game_type === GAME_TYPE.DOTA2;
-  const showFriendId = event.require_steam_id;
-  const friendIdPrefilled = !!knownFriendId;
+  const showFriendId = eventRequiresFriendId(event);
   const showRankStatus = isDota;
   // Same check evaluateSignupGap uses — default `rank_status="never"` from
   // get_or_create doesn't count as a real user pick.
@@ -287,9 +377,12 @@ export function EventSignupModal({
   const title = buildSignupModalTitle(intent, event.name);
   const banner = buildSignupModalBanner(intent);
 
-  const errorMessage = mutation.error
-    ? extractApiError(mutation.error) || 'Something went wrong'
-    : null;
+  const errorMessage =
+    mutation.error &&
+    !(mutation.error instanceof SignupAdmissionError) &&
+    extractApiErrorCode(mutation.error).code !== FRIEND_ID_NOT_FOUND_CODE
+      ? extractApiError(mutation.error) || 'Something went wrong'
+      : null;
 
   const scrollableBody = (
     <ScrollArea
@@ -317,15 +410,21 @@ export function EventSignupModal({
         {showFriendId && (
           <section className="flex flex-col gap-2">
             {heading('Steam Friend ID')}
-            {friendIdPrefilled ? (
-              <FriendIdReadOnly
-                friendId={knownFriendId}
-                gameType={event.game_type}
-              />
-            ) : (
+            {friendIdEditable ? (
               <FriendIdField
                 control={form.control as never}
                 gameType={event.game_type}
+                notFoundId={
+                  friendIdNotFound && knownFriendId ? knownFriendId : undefined
+                }
+              />
+            ) : (
+              <FriendIdReadOnly
+                friendId={knownFriendId}
+                gameType={event.game_type}
+                userPk={currentUserPk}
+                verified={steamVerified}
+                verifiedBy={steamVerifiedBy}
               />
             )}
           </section>
@@ -401,6 +500,23 @@ export function EventSignupModal({
             )}
           </section>
         )}
+        {currentRefusal && (
+          <div
+            ref={refusalRef}
+            tabIndex={-1}
+            role="alert"
+            data-testid="signup-refusal-summary"
+            className="flex flex-col gap-3 rounded-md border border-destructive/50 bg-destructive/10 p-3 outline-none"
+          >
+            <p className="text-sm font-semibold text-destructive">
+              {REFUSED_TITLE}
+            </p>
+            <SignupReasons
+              reasons={currentRefusal.reasons}
+              onSignUpMaybe={onSignUpMaybe}
+            />
+          </div>
+        )}
         {errorMessage && (
           <div
             data-testid="event-signup-error"
@@ -452,29 +568,46 @@ export function EventSignupModal({
     </Form>
   );
 
+  const pendingDialog = (
+    <SignupFeedbackDialog
+      open={pendingReasons !== null}
+      mode="pending"
+      reasons={pendingReasons ?? []}
+      onOpenChange={(next) => {
+        if (!next) setPendingReasons(null);
+      }}
+    />
+  );
+
   if (isDesktop) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
-          {body}
-        </DialogContent>
-      </Dialog>
+      <>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+          <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+            </DialogHeader>
+            {body}
+          </DialogContent>
+        </Dialog>
+        {pendingDialog}
+      </>
     );
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className={cn('flex flex-col', '[height:100svh]', 'max-h-[100dvh]')}
-      >
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-        </SheetHeader>
-        {body}
-      </SheetContent>
-    </Sheet>
+    <>
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="bottom"
+          className={cn('flex flex-col', '[height:100svh]', 'max-h-[100dvh]')}
+        >
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+          </SheetHeader>
+          {body}
+        </SheetContent>
+      </Sheet>
+      {pendingDialog}
+    </>
   );
 }

@@ -52,6 +52,7 @@ the frontend gates on: `admin_organization_ids`, `staff_organization_ids`,
 | Field | Type | Description |
 |-------|------|-------------|
 | `member_organization_ids` | int[] | Sorted, deduplicated union of the organizations the user is a member of (`OrgUser`), admins or staffs, and the organizations of leagues the user admins or staffs. The `/tournaments` page uses it to fill the "Your organizations" tier |
+| `steam_account_not_found` | bool | Steam reported the user's Friend ID as not found and staff have not verified it. Drives the Friend ID banner |
 
 ### User search
 
@@ -111,7 +112,7 @@ displayed:
 | 404 | DRF default | Unknown user |
 | 409 | `{"error": "The Friend ID changed since you loaded it", "code": "id_changed", "steam_account_id": 987654321}` | The stored ID differs from `steam_account_id` in the body |
 
-The Zod binding is generated from `backend/app/steam_verification_schemas.py` with
+The Zod binding is generated from `backend/user/steam_verification/schemas.py` with
 `just py::gen-steam-verification` (CI runs it with `--check`).
 
 ## Tournaments
@@ -500,6 +501,10 @@ tournament is site-staff only. Responses are never cached.
 - `payload` is frozen. `people` is read when the request is made, so names and avatars
   are current; a deleted account is `{"pk": N, "available": false}`.
 - `league_user_ids` are LeagueUser ids and are not in `people`.
+- `rating_context.organization_id` is the organization whose MMR was recorded: the
+  league's organization, else the organization of the event that created the tournament.
+  It is `null` when there is neither, and in leagueless states recorded before event
+  organizations were used.
 - There is no endpoint that creates or changes a state.
 
 #### Team fields
@@ -949,6 +954,24 @@ Guide and error codes: [MMR update requests](../features/mmr-update-requests.md#
 | GET | `/api/leagues/{id}/mmr-requests/pending-count/` | `{"count": n}` | League staff |
 | POST | `/api/leagues/{id}/mmr-requests/staff-set/` | Set an official league MMR | League staff |
 
+## Member RSVP restrictions
+
+Guide: [Member RSVP Restrictions](../features/member-rsvp-restrictions.md). All under
+`/api/organizations/{id}/`. Every endpoint needs org staff (owner, admin or staff) or a
+site admin: league staff and members get `403` `{"code": "not_permitted"}`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `rsvp-restrictions/` | Active restrictions: `[{id, user_id, expires_at, created_at}]`. No reasons. |
+| GET | `members/{user_id}/rsvp-restrictions/` | `{active, history}`. Each row: `{id, user_id, reason, created_at, created_by, expires_at, lifted_at, lifted_by, active}`, newest first. `404` when the user is not a member. |
+| POST | `members/{user_id}/rsvp-restrictions/` | Body `{"reason": str, "expires_at"?: datetime \| null}`. `reason` is 1-500 characters; `expires_at` must be in the future. Logs OrgLog `add_rsvp_restriction`. `201` with the row; `409` `{"code": "restriction_active"}` when one is already active. |
+| POST | `members/{user_id}/rsvp-restrictions/{restriction_id}/lift/` | Lifts it. Logs OrgLog `lift_rsvp_restriction`. `200` with the row; `409` `{"code": "restriction_inactive"}` when it is already lifted or expired. |
+
+`restricted_member_policy` (`ignore`, `maybe_only` or `block`, default `ignore`) is on
+the event, series and organization defaults payloads. A refused signup carries the
+`rsvp_restricted` reason with `rule` `rsvp-restricted-maybe-only` or
+`rsvp-restricted-block` and `params: {"policy", "expires_at"}`.
+
 ## Organization Settings
 
 Guide: [Organization Settings](../features/organization-settings.md). Sign-up records: [Signup Ledger: Records API](../features/events/signup-ledger.md#records-api).
@@ -1320,6 +1343,30 @@ approve the signup.
 New games add codes through the backend eligibility registry
 (`events/eligibility/`, one module per check under `checks/`); the frontend labels live in
 `frontend/app/components/events/unmetRequirements.ts` and show unknown codes as-is.
+
+#### Friend ID at signup
+
+The signup checks the Friend ID before admission (see
+[Checking stored IDs at signup](../features/steam-friend-id.md#checking-stored-ids-at-signup)).
+A Friend ID error adds `code` and `"field": "steam_account_id"` to the error body:
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | `steam_account_not_found` | Steam has no account with the typed or stored ID. The body also carries `reasons` with one `steam_account_not_found` reason, as for any refusal |
+| 400 | `invalid_friend_id`, `friend_id_already_set`, `duplicate_friend_id` | The typed ID is not a valid number, a different ID is already set, or another account holds it |
+| 429 | `steam_lookup_rate_limited` | The member typed too many IDs this hour |
+| 503 | `steam_unreachable_recheck` | The member re-entered a flagged ID and Steam couldn't be reached |
+
+The 201 body is the signup plus:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `friend_id_notice` | string \| null | Set when the member was admitted but Steam couldn't be reached to confirm their Friend ID |
+| `user_steam` | object | The member's Friend ID state after the signup: `steam_account_id`, `steam_account_exists_checked`, `steam_account_not_found` |
+
+Signup rows (`EventSignupSerializer`) carry `friend_id_status`: `"not_found"`,
+`"unconfirmed"` or `null`. It is set only for viewers who see eligibility (the member and
+event staff) and only on events that need a Friend ID.
 
 ## Leagues
 

@@ -12,6 +12,23 @@ discord_id_validator = RegexValidator(
 class DiscordEventConfigMixin(models.Model):
     """Abstract mixin for Discord integration configuration."""
 
+    refusal_fix_channel_id = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        validators=[discord_id_validator],
+    )
+    refusal_fix_label = models.CharField(
+        max_length=100,
+        default="Ask an event host",
+        validators=[RegexValidator(r"\S", "Must not be blank")],
+    )
+    refusal_fix_host_fallback = models.BooleanField(default=True)
+    membership_discord_role_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Discord role IDs that count as membership (any one is enough)",
+    )
     discord_create_event = models.BooleanField(
         default=False, help_text="Create a Discord scheduled event"
     )

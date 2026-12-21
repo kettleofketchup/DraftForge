@@ -88,6 +88,45 @@ def test_redis_definition_is_worktree_independent(
     assert here["volumes"]["redis_data"]["name"] == f"{project}_redis_data"
 
 
+def _nginx_ports(cfg: dict) -> list[tuple[str | None, str, int]]:
+    return sorted(
+        (p.get("host_ip"), str(p["published"]), p["target"])
+        for p in cfg["services"]["nginx"]["ports"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("files", "env", "want"),
+    [
+        (["docker-compose.test.yaml"], {}, [(None, "443", 443), (None, "80", 80)]),
+        (
+            ["docker-compose.test.yaml"],
+            {"DF_PUBLISH_ADDR": "127.0.0.1"},
+            [("127.0.0.1", "443", 443), ("127.0.0.1", "80", 80)],
+        ),
+        (
+            ["docker-compose.test.yaml", "docker-compose.slot.yaml"],
+            SLOT3 | {"DF_PUBLISH_ADDR": "127.0.0.1"},
+            [("127.0.0.1", "13443", 443)],
+        ),
+        (
+            ["docker-compose.test.yaml", "docker-compose.ci.override.yaml"],
+            {},
+            [("127.0.0.1", "443", 443), ("127.0.0.1", "80", 80)],
+        ),
+        (
+            ["docker-compose.test.yaml", "docker-compose.ci.override.yaml"],
+            {"DF_PUBLISH_ADDR": "0.0.0.0"},
+            [("127.0.0.1", "443", 443), ("127.0.0.1", "80", 80)],
+        ),
+    ],
+)
+def test_nginx_publish_addr(
+    files: list[str], env: dict[str, str], want: list[tuple[str | None, str, int]]
+) -> None:
+    assert _nginx_ports(render(files, env, project=None)) == want
+
+
 def test_slot_file_requires_helper_env() -> None:
     r = render_raw(["docker-compose.test.yaml", "docker-compose.slot.yaml"], {})
     assert r.returncode != 0 and "run via scripts.slots" in r.stderr

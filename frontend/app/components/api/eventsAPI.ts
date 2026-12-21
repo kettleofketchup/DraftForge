@@ -10,17 +10,23 @@ import type {
   EventSignupType,
   EventType,
   RollCallMode,
+  SignupCloseMode,
   SignupOpenMode,
+  SignupRefusal,
   StaffReasonPolicy,
   StartMentionScope,
 } from '~/components/events/schemas';
 import {
   discordEventStateSchema,
   eligibilityReasonSchema,
+  eventEligibilitySchema,
   eventListItemSchema,
   eventResponseSchema,
   eventSignupSchema,
+  signupRefusalSchema,
+  signupResponseSchema,
   type DiscordEventState,
+  type SignupResponse,
 } from '~/components/events/schemas';
 import {
   signupHistoryPageSchema,
@@ -32,8 +38,12 @@ import {
   type SignupRecordsResponse,
 } from '~/components/events/signupRecordsSchemas';
 
+import { getLogger } from '~/lib/logger';
+
 import axios from './axios';
 import type { ReadyCheckSettings } from './eventRepeatersAPI';
+
+const log = getLogger('eventsAPI');
 
 export {
   createEventRepeater,
@@ -144,30 +154,86 @@ export async function deleteEvent(
   }
 }
 
+export type { SignupResponse };
+
 export type SignupBody = {
   intent: 'rsvp' | 'tentative';
   profile?: Record<string, unknown>;
 };
 
 /** 400 body from POST /events/<id>/signup/. */
-export type SignupErrorBody = {
-  error: string;
-  reasons: EligibilityReason[];
-};
+export type SignupErrorBody = SignupRefusal;
+
+/** A signup the backend refused for eligibility reasons, with how to fix each. */
+export class SignupAdmissionError extends Error {
+  readonly reasons: EligibilityReason[];
+  /** Kept so extractApiError still reads the refusal message. */
+  readonly response: { status: number; data: SignupRefusal };
+
+  constructor(refusal: SignupRefusal, status: number) {
+    super(refusal.error);
+    this.name = 'SignupAdmissionError';
+    this.reasons = refusal.reasons;
+    this.response = { status, data: refusal };
+  }
+}
+
+function hasReasons(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'reasons' in data &&
+    (!Array.isArray(data.reasons) || data.reasons.length > 0)
+  );
+}
+
+function parseContract<T>(
+  schema: z.ZodType<T>,
+  data: unknown,
+  what: string,
+): T {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    log.error(`Signup ${what} broke the API contract`, parsed.error);
+    throw parsed.error;
+  }
+  return parsed.data;
+}
 
 /** GET /events/<id>/eligibility/?intent=… */
 export type EligibilityIntent = 'main' | 'maybe';
 export type EventEligibilityResponse = EventEligibility;
 
+export async function getEventEligibility(
+  eventId: number,
+  intent: EligibilityIntent = 'main',
+): Promise<EventEligibilityResponse> {
+  const { data } = await axios.get(`/events/${eventId}/eligibility/`, {
+    params: { intent },
+  });
+  return parseContract(eventEligibilitySchema, data, 'eligibility');
+}
+
 export async function signupForEvent(
   eventId: number,
   body: SignupBody,
-): Promise<EventSignupType> {
-  const { data } = await axios.post<EventSignupType>(
-    `/events/${eventId}/signup/`,
-    body,
-  );
-  return data;
+): Promise<SignupResponse> {
+  let data: unknown;
+  try {
+    ({ data } = await axios.post(`/events/${eventId}/signup/`, body));
+  } catch (err) {
+    const response = isAxiosError(err) ? err.response : undefined;
+    if (response?.status === 400 && hasReasons(response.data)) {
+      const refusal = parseContract(
+        signupRefusalSchema,
+        response.data,
+        'refusal',
+      );
+      throw new SignupAdmissionError(refusal, response.status);
+    }
+    throw err;
+  }
+  return parseContract(signupResponseSchema, data, 'response');
 }
 
 export async function openSignups(eventId: number): Promise<EventType> {
@@ -445,6 +511,10 @@ export interface OrgEventDefaultsType extends ReadyCheckSettings {
   roll_call_mode: RollCallMode;
   signup_open_mode: SignupOpenMode;
   signups_open_hours_before: number;
+  staff_signup_lead_minutes: number | null;
+  contributor_signup_lead_minutes: number | null;
+  contributor_min_points: number;
+  signup_close_mode: SignupCloseMode;
   allow_active_mmr: boolean;
   allow_previous_rank: boolean;
   allow_battlecup_rating: boolean;

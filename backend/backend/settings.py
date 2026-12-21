@@ -19,6 +19,7 @@ import tomllib
 from pathlib import Path
 
 from dotenv import load_dotenv
+from social_django.constants import LaunchBridge
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -225,7 +226,7 @@ TEMPLATES = [
         ],
         "OPTIONS": {
             "match_extension": ".html",
-            "match_regex": r"^(?!admin/).*",
+            "match_regex": r"^(?!admin/|social_django/).*",
             "filters": {
                 "backend_name": "common.filters.backend_name",
                 "backend_class": "common.filters.backend_class",
@@ -292,9 +293,12 @@ SOCIAL_AUTH_EMAIL_FORM_HTML = "email_signup.html"
 SOCIAL_AUTH_EMAIL_VALIDATION_FUNCTION = "app.mail.send_validation"
 SOCIAL_AUTH_EMAIL_VALIDATION_URL = "/email-sent/"
 SOCIAL_AUTH_USERNAME_FORM_HTML = "username_signup.html"
+# The frontend starts OAuth with a GET; social:begin only accepts POST.
+SOCIAL_AUTH_ENABLE_LAUNCH_BRIDGES = [LaunchBridge.APP]
 
 SOCIAL_AUTH_PIPELINE = (
     "social_core.pipeline.social_auth.social_details",
+    "social_core.pipeline.social_auth.social_names",
     "social_core.pipeline.social_auth.social_uid",
     "social_core.pipeline.social_auth.auth_allowed",
     "social_core.pipeline.social_auth.social_user",
@@ -422,6 +426,7 @@ CACHEOPS = {
     "org.orgsettings": {"ops": "all", "timeout": 60 * 60},
     "org.orgconductsettings": {"ops": "all", "timeout": 60 * 60},
     "org.orgleadershipsettings": {"ops": "all", "timeout": 60 * 60},
+    "org.memberrsvprestriction": {"ops": "all", "timeout": 60 * 60},
     "league.leagueuser": {"ops": "all", "timeout": 60 * 60},
     # Steam match data - cached with shorter timeout for freshness
     "steam.match": {"ops": "all", "timeout": 30 * 60},
@@ -443,6 +448,9 @@ CACHEOPS = {
     "discordbot.discordeventlog": {"ops": "all", "timeout": 60 * 60},
     "discordbot.discordeventdm": {"ops": "all", "timeout": 60 * 60},
     "discordbot.discordmessagelog": {"ops": "all", "timeout": 60 * 60},
+    # Member notification policy and preferences; MessageDelivery is not cached.
+    "notifications.orgnotificationpolicy": {"ops": "all", "timeout": 60 * 60},
+    "notifications.notificationpreference": {"ops": "all", "timeout": 60 * 60},
 }
 
 # DISABLE_CACHE turns off all cacheops Redis I/O (no connection attempts). We

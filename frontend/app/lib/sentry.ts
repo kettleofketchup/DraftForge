@@ -30,8 +30,6 @@ export async function initSentry() {
 
     Sentry.init({
       dsn,
-      sendDefaultPii: true,
-      enableLogs: true,
       integrations: [
         Sentry.reactRouterTracingIntegration(),
         Sentry.replayIntegration({

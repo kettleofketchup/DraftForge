@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiTokenKeys } from '~/features/org-features';
+import { apiTokenKeys, standingKeys } from '~/features/org-features';
 import { makeOrgFeatureAccess } from '~/features/org-features/__tests__/makeOrgFeatureAccess';
 import {
   archiveConnection,
@@ -12,6 +12,7 @@ import {
   issueConnectionKey,
   listConnections,
   revokeConnectionKey,
+  setPromotionBinding,
   updateConnection,
 } from '../connectionApi';
 import {
@@ -24,6 +25,7 @@ import {
   useCreateConnection,
   useIssueConnectionKey,
   useRevokeConnectionKey,
+  useSetPromotionBinding,
   useUpdateConnection,
 } from '../connectionQueries';
 import { connectionKeys } from '../connectionQueryKeys';
@@ -32,6 +34,7 @@ import {
   apiConnection,
   browserStorageText,
   clearBrowserStorage,
+  promotionStream,
 } from './connectionFixtures';
 
 vi.mock('../connectionApi', () => ({
@@ -44,6 +47,7 @@ vi.mock('../connectionApi', () => ({
   listConnectionRuns: vi.fn(),
   listConnections: vi.fn(),
   revokeConnectionKey: vi.fn(),
+  setPromotionBinding: vi.fn(),
   updateConnection: vi.fn(),
 }));
 
@@ -300,5 +304,50 @@ describe('useConnectionQueryHygiene', () => {
     );
     rerender({ org: ORG + 1 });
     expect(client.getQueryData(connectionKeys.list(ORG, 9))).toBeUndefined();
+  });
+});
+
+describe('promotion credit binding mutation', () => {
+  it('saves the selected mode, replaces stream cache and invalidates related data only', async () => {
+    const stream = promotionStream({
+      credit_mode: 'organization',
+      credit_policy_revision: 2,
+    });
+    vi.mocked(setPromotionBinding).mockResolvedValue(stream);
+    const { client, wrapper, invalid } = setup();
+    client.setQueryData(
+      connectionKeys.promotionStream(ORG, 9),
+      promotionStream(),
+    );
+    client.setQueryData(connectionKeys.detail(ORG, 9, 12), apiConnection());
+    client.setQueryData(connectionKeys.list(ORG, 9), [apiConnection()]);
+    client.setQueryData(standingKeys.all(ORG, 9), { points: 10 });
+    client.setQueryData(standingKeys.all(ORG + 1, 9), { points: 20 });
+    const { result } = renderHook(() => useSetPromotionBinding(ORG, access), {
+      wrapper,
+    });
+    await act(() =>
+      result.current.mutateAsync({
+        connectionId: 12,
+        events: [],
+        credit_mode: 'organization',
+      }),
+    );
+    expect(setPromotionBinding).toHaveBeenCalledWith(
+      ORG,
+      12,
+      [],
+      'organization',
+    );
+    expect(client.getQueryData(connectionKeys.promotionStream(ORG, 9))).toEqual(
+      stream,
+    );
+    expect(invalid(connectionKeys.detail(ORG, 9, 12))).toBe(true);
+    expect(invalid(connectionKeys.list(ORG, 9))).toBe(true);
+    expect(invalid(standingKeys.all(ORG, 9))).toBe(true);
+    expect(client.getQueryData(standingKeys.all(ORG, 9))).toEqual({
+      points: 10,
+    });
+    expect(invalid(standingKeys.all(ORG + 1, 9))).toBe(false);
   });
 });

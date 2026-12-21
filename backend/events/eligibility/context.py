@@ -13,6 +13,17 @@ from org.standing.cache import StandingCache
 
 
 @dataclass(frozen=True, slots=True)
+class MembershipFacts:
+    """Membership as known before this request wrote anything. ``None``
+    fields could not be verified."""
+
+    account_known: bool = True
+    org_member: bool = False
+    in_guild: bool | None = None
+    role_ids: frozenset[str] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class EvalContext:
     """Everything a check reads, loaded once per evaluation. Never creates
     an OrgUser."""
@@ -26,6 +37,7 @@ class EvalContext:
     discord_role_ids: frozenset[str] = frozenset()
     for_staff_placement: bool = False
     standing_cache: StandingCache | None = None
+    membership: MembershipFacts | None = None
 
     @classmethod
     def load(
@@ -39,17 +51,19 @@ class EvalContext:
         discord_role_ids: Collection[str] | None = None,
         for_staff_placement: bool = False,
         standing_cache: StandingCache | None = None,
+        membership: MembershipFacts | None = None,
     ) -> EvalContext:
         return cls(
             event=event,
             user=user,
-            org_user=_load_org_user(event, user),
+            org_user=load_org_user(event, user),
             intent=intent,
             now=now,
             actor=actor,
             discord_role_ids=frozenset(discord_role_ids or ()),
             for_staff_placement=for_staff_placement,
             standing_cache=standing_cache,
+            membership=membership,
         )
 
     @property
@@ -61,11 +75,13 @@ class EvalContext:
         return getattr(self.org_user, "deadlock_profile", None)
 
 
-def _load_org_user(event: Event, user: CustomUser) -> OrgUser | None:
+def load_org_user(event: Event, user: CustomUser) -> OrgUser | None:
     if event.organization_id is None or user.pk is None:
         return None
     return (
-        OrgUser.objects.select_related("dota_profile", "deadlock_profile")
+        OrgUser.objects.nocache()
+        .active()
+        .select_related("dota_profile", "deadlock_profile")
         .filter(user=user, organization_id=event.organization_id)
         .first()
     )

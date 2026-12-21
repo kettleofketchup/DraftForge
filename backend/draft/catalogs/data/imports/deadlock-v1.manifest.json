@@ -1,0 +1,204 @@
+{
+  "source_repo": "https://github.com/SteamDatabase/GameTracking-Deadlock",
+  "source_commit": "741383d8ab9953c63d42ebff59b51ea180805e1f",
+  "files": [
+    {
+      "path": "game/citadel/pak01_dir/scripts/heroes.vdata",
+      "git_blob_id": "675097ac84f8ab0e29476953fe10f478ec2a7c71",
+      "size": 1567428,
+      "sha256": "08f2549529135386935ab358b572c5abc0eca578e8d64e39bd8b6ec5317d6108"
+    },
+    {
+      "path": "game/citadel/resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt",
+      "git_blob_id": "f91f52880efcb923d783a1af5e0f5605970b32b7",
+      "size": 10203,
+      "sha256": "d270ce41b8b4bcc1b92f5657301d0634701cb28dbd85d303f4e0bc65292c6e9b"
+    },
+    {
+      "path": "game/citadel/steam.inf",
+      "git_blob_id": "b6ca69e769c71109742e73a11fd53943062e551f",
+      "size": 176,
+      "sha256": "cd188d51c5e0870f4e1aded246f0b67d9fd0d194c436d75fb2185b3900e533b0"
+    }
+  ],
+  "steam_inf": {
+    "ClientVersion": "6899",
+    "ServerVersion": "6899",
+    "ProductName": "citadel",
+    "appID": "1422450",
+    "ServerAppID": "1422460",
+    "ToolsAppID": "211",
+    "SourceRevision": "11312395",
+    "VersionDate": "Dec 06 2026",
+    "VersionTime": "16:11:27"
+  },
+  "normalized_digest": "e068be88c995ae03dc1d812401c091705b8aa8e661971efbf770a97aa11a6fee",
+  "importer_version": "1",
+  "excluded": [
+    {
+      "id": 21,
+      "class_name": "hero_kali",
+      "reason": "disabled"
+    },
+    {
+      "id": 38,
+      "class_name": "hero_gunslinger",
+      "reason": "disabled"
+    },
+    {
+      "id": 39,
+      "class_name": "hero_yakuza",
+      "reason": "disabled"
+    },
+    {
+      "id": 46,
+      "class_name": "hero_genericperson",
+      "reason": "not_released"
+    },
+    {
+      "id": 48,
+      "class_name": "hero_wrecker",
+      "reason": "disabled"
+    },
+    {
+      "id": 49,
+      "class_name": "hero_rutger",
+      "reason": "disabled"
+    },
+    {
+      "id": 51,
+      "class_name": "hero_thumper",
+      "reason": "disabled"
+    },
+    {
+      "id": 53,
+      "class_name": "hero_slork",
+      "reason": "disabled"
+    },
+    {
+      "id": 54,
+      "class_name": "hero_cadence",
+      "reason": "disabled"
+    },
+    {
+      "id": 55,
+      "class_name": "hero_targetdummy",
+      "reason": "debug_only"
+    },
+    {
+      "id": 56,
+      "class_name": "hero_bomber",
+      "reason": "disabled"
+    },
+    {
+      "id": 57,
+      "class_name": "hero_shieldguy",
+      "reason": "disabled"
+    },
+    {
+      "id": 59,
+      "class_name": "hero_vandal",
+      "reason": "disabled"
+    },
+    {
+      "id": 61,
+      "class_name": "hero_trapper",
+      "reason": "disabled"
+    },
+    {
+      "id": 62,
+      "class_name": "hero_operative",
+      "reason": "disabled"
+    },
+    {
+      "id": 68,
+      "class_name": "hero_boho",
+      "reason": "disabled"
+    },
+    {
+      "id": 70,
+      "class_name": "hero_skyrunner",
+      "reason": "disabled"
+    },
+    {
+      "id": 71,
+      "class_name": "hero_swan",
+      "reason": "disabled"
+    },
+    {
+      "id": 73,
+      "class_name": "hero_druid",
+      "reason": "disabled"
+    },
+    {
+      "id": 74,
+      "class_name": "hero_graf",
+      "reason": "disabled"
+    },
+    {
+      "id": 75,
+      "class_name": "hero_fortuna",
+      "reason": "disabled"
+    },
+    {
+      "id": 82,
+      "class_name": "hero_opera",
+      "reason": "disabled"
+    },
+    {
+      "id": 83,
+      "class_name": "hero_testhero",
+      "reason": "disabled"
+    },
+    {
+      "id": 86,
+      "class_name": "hero_artist",
+      "reason": "in_development"
+    },
+    {
+      "id": 88,
+      "class_name": "hero_baba",
+      "reason": "in_development"
+    }
+  ],
+  "templates": [
+    "hero_base"
+  ],
+  "include_in_development": [],
+  "notes": [
+    "Blob ids, sizes and SHA-256 of the three files were checked against the GitHub contents API for the pinned commit on 2026-12-10.",
+    "Localization spot-check: hero_deadpack:n is Deadman Danny (id 78), hero_ratking:n is Rat King (id 84) and hero_nurse:n is Nurse Harrow (id 87).",
+    "Parser assumptions confirmed against the pinned files: _not_pickable is the int 2 on the hero_base template block, localization tokens use the hero_<x>:n form, and generic_data_type is a top-level string.",
+    "In-development heroes 86 (hero_artist) and 88 (hero_baba) are excluded; no primary source showing them in DCS or APL competitive play was found.",
+    "Terms: Steam Subscriber Agreement https://store.steampowered.com/subscriber_agreement/ sections 2.D, 2.F and 2.G (revision dated September 10, 2026) and Valve video policy https://store.steampowered.com/video_policy, both retrieved 2026-12-10."
+  ],
+  "verification": {
+    "command": "just py::import-deadlock-catalog --vdata heroes.vdata --names citadel_gc_hero_names_english.txt --steam-inf steam.inf --commit 741383d8ab9953c63d42ebff59b51ea180805e1f --retrieved-at 2026-12-10 --check",
+    "inputs": "The three files were downloaded from raw.githubusercontent.com at the pinned commit; their blob ids match the commit tree.",
+    "date": "2026-12-10",
+    "importer_version": "1",
+    "source_commit": "741383d8ab9953c63d42ebff59b51ea180805e1f",
+    "normalized_digest": "e068be88c995ae03dc1d812401c091705b8aa8e661971efbf770a97aa11a6fee",
+    "files": [
+      {
+        "path": "game/citadel/pak01_dir/scripts/heroes.vdata",
+        "git_blob_id": "675097ac84f8ab0e29476953fe10f478ec2a7c71",
+        "size": 1567428,
+        "sha256": "08f2549529135386935ab358b572c5abc0eca578e8d64e39bd8b6ec5317d6108"
+      },
+      {
+        "path": "game/citadel/resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt",
+        "git_blob_id": "f91f52880efcb923d783a1af5e0f5605970b32b7",
+        "size": 10203,
+        "sha256": "d270ce41b8b4bcc1b92f5657301d0634701cb28dbd85d303f4e0bc65292c6e9b"
+      },
+      {
+        "path": "game/citadel/steam.inf",
+        "git_blob_id": "b6ca69e769c71109742e73a11fd53943062e551f",
+        "size": 176,
+        "sha256": "cd188d51c5e0870f4e1aded246f0b67d9fd0d194c436d75fb2185b3900e533b0"
+      }
+    ],
+    "result": "match"
+  }
+}

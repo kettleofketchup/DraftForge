@@ -37,7 +37,7 @@ export const LeagueMatchCard: React.FC<Props> = ({ match }) => {
   return (
     <>
       <Card
-        className="min-w-0 hover:shadow-md transition-shadow"
+        className="min-w-0 py-0 hover:shadow-md transition-shadow"
         data-testid={`league-match-card-${match.pk}`}
       >
         <CardContent className="p-4">

@@ -343,10 +343,10 @@ export const useUserStore = create<UserState>()(
       getTeams: async () => {
         try {
           const response = await getTeams();
-          set({ games: response as TeamType[] });
-          log.debug('Games fetched successfully:', response);
+          set({ teams: response as TeamType[] });
+          log.debug('Teams fetched successfully:', response);
         } catch (error) {
-          log.error('Error fetching games:', error);
+          log.error('Error fetching teams:', error);
         }
       },
       setTournamentPK: (pk: number) => set({ tournamentPK: pk }),
