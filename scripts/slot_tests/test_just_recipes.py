@@ -36,11 +36,13 @@ APPS = [
 
 pytestmark = pytest.mark.skipif(JUST is None, reason="just is not on PATH")
 
+# Recipes run docker in parallel: the lock keeps each record and its separator together.
 RECORDER = """#!/usr/bin/env bash
 {{
-    printf '%s\\0' "$PWD" "${{DISABLE_CACHE-}}" "${{TEST-}}" "${{DF_BASE_URL-}}" "${{DOTA_LOBBY_SIMULATOR_REQUIRED-}}" "${{DF_PW_RUN_DIR-}}" "$(basename "$0")" "$@"
-    printf '\\036'
-}} >> {log}
+    flock 9
+    printf '%s\\0' "$PWD" "${{DISABLE_CACHE-}}" "${{TEST-}}" "${{DF_BASE_URL-}}" "${{DOTA_LOBBY_SIMULATOR_REQUIRED-}}" "${{DF_PW_RUN_DIR-}}" "$(basename "$0")" "$@" >&9
+    printf '\\036' >&9
+}} 9>> {log}
 if [[ "${{1-}} ${{2-}} ${{3-}}" == "-m scripts.compose env" ]]; then
     echo "export DF_BASE_URL='https://localhost:13443'"
     echo "export DF_BASE_URL_SOURCE=runner"
