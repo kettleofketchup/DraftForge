@@ -62,11 +62,13 @@ export function DiscordMembershipSyncPanel({
     ? 'Loading membership sync…'
     : data.state === 'pending' || data.state === 'syncing'
       ? 'Syncing members…'
-      : data.state === 'degraded' || data.state === 'blocked'
-        ? paused
-        : data.state === 'healthy'
-          ? `Healthy${data.last_success_at ? ` — checked ${new Date(data.last_success_at).toLocaleString()}` : ''}`
-          : 'Live membership sync is off.';
+      : data.state === 'queued'
+        ? 'Repair queued. It starts when the bot picks it up.'
+        : data.state === 'degraded' || data.state === 'blocked'
+          ? paused
+          : data.state === 'healthy'
+            ? `Healthy${data.last_success_at ? ` — checked ${new Date(data.last_success_at).toLocaleString()}` : ''}`
+            : 'Live membership sync is off.';
   const incomplete =
     data?.reason === 'repair_incomplete' || (data?.summary.failed ?? 0) > 0;
 
@@ -114,7 +116,7 @@ export function DiscordMembershipSyncPanel({
             'Could not load membership sync. Please try again.'}
         </p>
       )}
-      {data && (
+      {data?.enabled && data.last_attempt_at && (
         <p
           data-testid="membership-sync-summary"
           className="text-sm text-muted-foreground"
@@ -134,6 +136,7 @@ export function DiscordMembershipSyncPanel({
             blocked ||
             !data?.enabled ||
             data.state === 'pending' ||
+            data.state === 'queued' ||
             data.state === 'syncing' ||
             manualAvailableAt > now
           }
