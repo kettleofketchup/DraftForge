@@ -126,7 +126,9 @@ test.describe('team draft ring audit (@cicd)', () => {
       await resetTournamentPk(page, 'draft_completed'),
     );
     const dialog = page.locator('[role=dialog]:visible').last();
-    const more = dialog.locator('button:has-text("More"):visible');
+    const more = dialog
+      .getByRole('button', { name: 'More', exact: true })
+      .and(dialog.locator(':visible'));
     await expect(more).toBeVisible();
     await expect(
       dialog.locator('button:has(svg.lucide-shield-alert):visible'),
@@ -135,6 +137,24 @@ test.describe('team draft ring audit (@cicd)', () => {
       dialog.locator('[data-testid="undoPickButton"]:visible'),
     ).toBeVisible();
     await expectBoxInside(more, dialog, 'More');
+
+    const controls = [
+      dialog.locator('button:has(svg.lucide-shield-alert):visible'),
+      dialog.locator('[data-testid="undoPickButton"]:visible'),
+      dialog.locator('[data-testid="prevRoundButton"]:visible'),
+      dialog.locator('[data-testid="nextRoundButton"]:visible'),
+      more,
+    ];
+    const boxes = await Promise.all(controls.map((c) => c.boundingBox()));
+    for (const [i, box] of boxes.entries()) {
+      expect(box, `footer control ${i}`).not.toBeNull();
+      expect(box!.height, `footer control ${i} height`).toBeCloseTo(44, 0);
+      expect(box!.width, `footer control ${i} width`).toBeCloseTo(44, 0);
+      expect(box!.y, `footer control ${i} on the first row`).toBeCloseTo(
+        boxes[0]!.y,
+        0,
+      );
+    }
   });
 
   for (const vp of VIEWPORTS) {

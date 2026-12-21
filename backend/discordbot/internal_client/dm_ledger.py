@@ -9,7 +9,7 @@ import time
 import requests
 from pydantic import ValidationError
 
-from app.internal_client import transport
+from common.internal_client import transport
 from discordbot.dm_types import ClaimResult
 from discordbot.models import DMStatus
 from discordbot.schemas import (

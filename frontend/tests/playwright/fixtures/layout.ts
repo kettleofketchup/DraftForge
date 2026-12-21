@@ -138,6 +138,8 @@ export interface ProbeConfig {
   maxScrollContainers: number;
   budgetMs: number;
   settleCapMs: number;
+  /** How long a state may stay busy (skeleton, aria-busy, loading image) before it is recorded unsettled. */
+  busyCapMs: number;
   stabilityMs: number;
   /** Minimum quiet time before the base measure; set after a viewport change. */
   baseQuietMs: number;
@@ -206,6 +208,7 @@ const DEFAULTS: ProbeConfig = {
   maxScrollContainers: 3,
   budgetMs: 6000,
   settleCapMs: 800,
+  busyCapMs: 5000,
   stabilityMs: 300,
   baseQuietMs: 0,
   states: [],
@@ -893,6 +896,70 @@ interface WalkContext {
   startUrl: string;
   allowPath: (path: string) => boolean;
   hasNav: boolean;
+  loads: InFlightLoads;
+}
+
+/** Resource types whose arrival changes what a state renders. */
+const LOAD_TYPES = new Set(['fetch', 'xhr', 'image']);
+
+/**
+ * The page's in-flight data and image requests. A state is measured once these drain: busy
+ * markers only cover loading UI that declares itself, and a page measured before its data
+ * arrives reports the loading screen as clean, or shows no content at all.
+ */
+class InFlightLoads {
+  private readonly pending = new Set<Request>();
+  private changedAt = Date.now();
+
+  constructor(private readonly page: Page) {}
+
+  private readonly onStart = (req: Request): void => {
+    if (!LOAD_TYPES.has(req.resourceType())) return;
+    this.pending.add(req);
+    this.changedAt = Date.now();
+  };
+
+  private readonly onEnd = (req: Request): void => {
+    if (this.pending.delete(req)) this.changedAt = Date.now();
+  };
+
+  attach(): void {
+    this.page.on('request', this.onStart);
+    this.page.on('requestfinished', this.onEnd);
+    this.page.on('requestfailed', this.onEnd);
+  }
+
+  /**
+   * Resolves once nothing is in flight and nothing has started or finished for `quietMs`, so
+   * requests a response triggers (avatars in a just-rendered list) are waited for too. Past
+   * `capMs` it gives up and the probe's own busy check decides whether the state is measurable.
+   */
+  async drained(quietMs = 150, capMs = 20_000): Promise<boolean> {
+    // Quiet counts from the call too: a resize or an opened overlay starts its loads a frame later.
+    const calledAt = Date.now();
+    return poll(
+      async () =>
+        this.pending.size === 0 &&
+        Date.now() - Math.max(this.changedAt, calledAt) >= quietMs,
+      capMs,
+    );
+  }
+}
+
+const loadTrackers = new WeakMap<Page, InFlightLoads>();
+
+/**
+ * Starts counting the page's in-flight loads; idempotent. Call before the first navigation so
+ * the audit also waits for requests the page started before auditLayout ran.
+ */
+export function trackPageLoads(page: Page): InFlightLoads {
+  let loads = loadTrackers.get(page);
+  if (!loads) {
+    loads = new InFlightLoads(page);
+    loads.attach();
+    loadTrackers.set(page, loads);
+  }
+  return loads;
 }
 
 const walkEval = (page: Page, cfg: WalkConfig): Promise<WalkResult> =>
@@ -906,6 +973,7 @@ async function measureState(
 ): Promise<MeasureResult> {
   const { page, report, seen } = ctx;
   const isBase = prefix === '';
+  await ctx.loads.drained();
   await ensurePaint(page);
   const probe: LayoutReport = await page.evaluate(layoutProbeMain, {
     ...DEFAULTS,
@@ -1360,6 +1428,7 @@ export async function auditLayout(
     writes.push(`${m} ${u.pathname}`);
   };
   page.on('request', onRequest);
+  const loads = trackPageLoads(page);
 
   const reports: LayoutReport[] = [];
   const walk: WalkRecord[] = [];
@@ -1393,6 +1462,7 @@ export async function auditLayout(
         startUrl,
         allowPath,
         hasNav,
+        loads,
       };
       const base = await measureState(ctx, '', root, resized ? 400 : 0);
       walk.push({

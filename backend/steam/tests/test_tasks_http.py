@@ -12,9 +12,9 @@ from steam.tasks import (
 
 class SyncLeagueMatchesTaskTest(TestCase):
     @patch("steam.tasks.SteamAPI")
-    @patch("app.internal_client.transport.requests.post")
-    @patch("app.internal_client.transport.requests.patch")
-    @patch("app.internal_client.transport.requests.get")
+    @patch("common.internal_client.transport.requests.post")
+    @patch("common.internal_client.transport.requests.patch")
+    @patch("common.internal_client.transport.requests.get")
     def test_sync_skips_when_already_syncing(
         self, mock_get, mock_patch, mock_post, mock_api
     ):
@@ -34,9 +34,9 @@ class SyncLeagueMatchesTaskTest(TestCase):
 
     @patch("steam.tasks.update_league_stats_task")
     @patch("steam.tasks.SteamAPI")
-    @patch("app.internal_client.transport.requests.post")
-    @patch("app.internal_client.transport.requests.patch")
-    @patch("app.internal_client.transport.requests.get")
+    @patch("common.internal_client.transport.requests.post")
+    @patch("common.internal_client.transport.requests.patch")
+    @patch("common.internal_client.transport.requests.get")
     def test_sync_stores_matches_via_api(
         self, mock_get, mock_patch, mock_post, mock_api, mock_stats_task
     ):
@@ -95,7 +95,7 @@ class SyncLeagueMatchesTaskTest(TestCase):
 
 
 class UpdateLeagueStatsTaskTest(TestCase):
-    @patch("app.internal_client.transport.requests.post")
+    @patch("common.internal_client.transport.requests.post")
     def test_calls_internal_api(self, mock_post):
         mock_resp = MagicMock()
         mock_resp.ok = True
@@ -107,7 +107,7 @@ class UpdateLeagueStatsTaskTest(TestCase):
 
 
 class RecalculateMmrTaskTest(TestCase):
-    @patch("app.internal_client.transport.requests.post")
+    @patch("common.internal_client.transport.requests.post")
     def test_calls_internal_api(self, mock_post):
         mock_resp = MagicMock()
         mock_resp.ok = True
@@ -117,7 +117,7 @@ class RecalculateMmrTaskTest(TestCase):
         result = recalculate_user_league_mmr_task(1)
         self.assertEqual(result["user_id"], 1)
 
-    @patch("app.internal_client.transport.requests.post")
+    @patch("common.internal_client.transport.requests.post")
     def test_returns_none_on_failure(self, mock_post):
         mock_resp = MagicMock()
         mock_resp.ok = False
@@ -131,7 +131,7 @@ class RecalculateMmrTaskTest(TestCase):
 
 class SyncAllSteamLeaguesTaskTest(TestCase):
     @patch("steam.tasks.sync_league_matches_task")
-    @patch("app.internal_client.transport.requests.get")
+    @patch("common.internal_client.transport.requests.get")
     def test_dispatches_one_subtask_per_tracked_league(self, mock_get, mock_subtask):
         mock_resp = MagicMock()
         mock_resp.ok = True
@@ -152,7 +152,7 @@ class SyncAllSteamLeaguesTaskTest(TestCase):
         mock_subtask.delay.assert_any_call(12345)
 
     @patch("steam.tasks.sync_league_matches_task")
-    @patch("app.internal_client.transport.requests.get")
+    @patch("common.internal_client.transport.requests.get")
     def test_no_dispatch_when_no_leagues_configured(self, mock_get, mock_subtask):
         mock_resp = MagicMock()
         mock_resp.ok = True
@@ -165,7 +165,7 @@ class SyncAllSteamLeaguesTaskTest(TestCase):
         mock_subtask.delay.assert_not_called()
 
     @patch("steam.tasks.sync_league_matches_task")
-    @patch("app.internal_client.transport.requests.get")
+    @patch("common.internal_client.transport.requests.get")
     def test_retries_on_internal_api_failure(self, mock_get, mock_subtask):
         mock_resp = MagicMock()
         mock_resp.ok = False

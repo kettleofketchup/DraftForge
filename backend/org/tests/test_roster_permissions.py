@@ -1,6 +1,7 @@
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
 
+from app.auth import InternalServiceUser
 from app.models import CustomUser
 from org.models import Organization
 from org.permissions import (
@@ -62,3 +63,10 @@ class RosterPermissionTests(TestCase):
             self.assertEqual(roster_staff_org_ids(user, ids), set())
         with self.assertNumQueries(0):
             self.assertEqual(roster_staff_org_ids(self.staff, []), set())
+
+    def test_internal_service_user_is_never_roster(self) -> None:
+        internal = InternalServiceUser()
+        self.assertFalse(is_org_roster_admin(internal, self.org))
+        self.assertFalse(is_org_roster_staff(internal, self.org))
+        with self.assertNumQueries(0):
+            self.assertEqual(roster_staff_org_ids(internal, [self.org.pk]), set())

@@ -75,6 +75,15 @@ class EventPresentation(_Payload):
     url: str
 
 
+class SignupEventPresentation(EventPresentation):
+    """The event as the gateway bot sees it in a signup result."""
+
+    # The ready check DMs a Ready button, so a signup reply is the reachability check.
+    reachability_check: bool = False
+    # The mandatory-confirmation line for a signup reply.
+    confirmation_note: str | None = None
+
+
 class EligibilityApi(_Payload):
     reason: ReasonPayload
     refusal: SignupRefusalPayload

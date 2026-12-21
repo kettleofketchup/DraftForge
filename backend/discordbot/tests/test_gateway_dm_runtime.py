@@ -34,6 +34,8 @@ from discordbot.custom_ids import (
 )
 from discordbot.dm_ledger import ClaimResult
 from discordbot.models import DMStatus
+from notifications import interaction as member_replies
+from notifications.schemas import PlanItem, PlanResponse
 
 USER_ID = 4242
 DM_CHANNEL_ID = 9100
@@ -57,6 +59,12 @@ ROUTER_IDS: tuple[str, ...] = (
 )
 GRANTED = ClaimResult(
     id=7, granted=True, status=DMStatus.PENDING, attempts=1, created=True
+)
+PLAN = PlanResponse(
+    message_key="rsvp.signup_receipt",
+    items=[PlanItem(index=0, user_id=1, outcome="send", delivery_id=1)],
+    essential=False,
+    dm_fallback_ephemeral=True,
 )
 
 
@@ -254,6 +262,10 @@ class GatewayDMRuntimeTests(IsolatedAsyncioTestCase):
             patch.object(gateway_dm, "mark_dm_sending", return_value=True)
         )
         stack.enter_context(patch.object(gateway_dm, "finalize_dm", return_value=True))
+        stack.enter_context(
+            patch.object(member_replies, "plan_deliveries_remote", return_value=PLAN)
+        )
+        stack.enter_context(patch.object(member_replies, "record_results_remote"))
         stack.enter_context(
             patch.object(interaction_router, "handle_draft_launch", AsyncMock())
         )

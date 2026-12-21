@@ -14,7 +14,7 @@ from django.http import HttpResponse
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 BRIDGE_TOKEN = "ledger-bridge-token"
 BRIDGED_PREFIXES: tuple[str, ...] = (

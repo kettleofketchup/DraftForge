@@ -36,8 +36,8 @@ from django.test.runner import (
 from django.test.utils import override_settings, setup_test_environment
 from requests.adapters import HTTPAdapter
 
-from app.internal_client import transport
 from backend.settings import test_process_namespace
+from common.internal_client import transport
 from config.dota_lobby import DotaLobbyConfig
 from tests.cache import flush_run_cache
 from tests.immutable_history import register_runner_database, suspend_immutable_triggers

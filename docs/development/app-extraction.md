@@ -2,7 +2,7 @@
 
 `backend/app` started as the only Django app and now holds the user model and shared infrastructure. We are splitting it into domain apps one slice per PR, models included. Each PR moves one slice, and `app/` only ever gets smaller.
 
-The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. The eighth moved the raw Redis client registry and key-prefix helper into the `common` utility package, with no models or migrations (see [Utility-only extractions](#utility-only-extractions)). This page is the recipe they followed, written so later slices can repeat it step by step.
+The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. The eighth moved the raw Redis client registry and key-prefix helper into the `common` utility package, with no models or migrations (see [Utility-only extractions](#utility-only-extractions)). A later utility move took the internal API client's shared HTTP transport into `common` as PR 1 of the internal client breakup. This page is the recipe they followed, written so later slices can repeat it step by step.
 
 !!! note "Migrations squashed in 0.24.0"
     Every migration up to release 0.24.0 was squashed into one or two initial migrations per app. The move, retarget and relabel migrations and the move-migration tests named below are gone from the tree; read them at tag 0.24.0. The rollback steps that name those migrations only apply to a 0.24.0 checkout.
@@ -23,6 +23,7 @@ Planned slices, in order:
 | Raw Redis primitives, slice 8 (complete: `redis_client`, `redis_keys`) | `app` | `common` (utility package) |
 | Shared WebSocket infrastructure, slice 8 follow-up (`channel_layers`, `consumer_db`, dedicated isolation regressions) | `app` | `common` (utility package) |
 | Steam verification permissions, schemas and Zod exporter (slice of #63) | `app` | `user` (`user/steam_verification/`) |
+| Internal client transport (slice of #63, PR 1 of the internal client breakup) | `app` | `common` (`common/internal_client/`) |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
@@ -502,6 +503,34 @@ Verify the configured channel-layer backend through effective settings, not just
 
 Run the existing connection-cleanup, cancellation, per-loop lock and consumer-ordering regressions after the move. Check old dotted import paths, including settings strings and patch targets, after integrating main. This utility-only move adds no migrations; a populated-database backup should have an empty migration plan and retain its data when migrated.
 
+### Internal client transport
+
+PR 1 of the internal client breakup moves `app/internal_client/transport.py`, the shared HTTP layer that the Discord bot, Celery workers and the test runner use to call the backend's internal API, to `common/internal_client/transport.py` unchanged. `common/internal_client/__init__.py` stays empty. The domain clients (`discord`, `events`, `org_api_sync`, `mmr_requests`, `ops_notices`, `steam`) stay in `app/internal_client/` until PR 2. The guard entry is `INTERNAL_TRANSPORT`.
+
+The preserved contract:
+
+- URLs and env vars: `INTERNAL_API_URL` (default `http://backend:8000/api/internal`), `API_BASE_URL` (default `http://backend:8000/api`) and `INTERNAL_SERVICE_TOKEN`.
+- Headers `X-Internal-Token`, `Content-Type` and `X-Discord-Interaction-ID`, `TIMEOUT = 30`, no retries, and `None` returned on `RequestException`.
+- Logging: logger name `app.internal_client`, `system="internal_client"`, `subsystem="http"`, the `internal_http_error` and `internal_http_network_error` events, 4xx logged as warnings and everything else as errors.
+
+`common/tests/test_internal_client_ownership.py` pins these values, the transport's import roots (`os`, `requests`, `structlog`, `telemetry`), and that every consumer binds the same module object.
+
+- **Drop package re-exports of a moved module.** `app/internal_client/__init__.py` no longer exports `transport` or `InternalAPIUnavailable`. On Python 3.12+, `mock.patch` falls back to `getattr` on the parent package, so with a kept re-export a stale `"app.internal_client.transport.post"` patch string (or `from app.internal_client import InternalAPIUnavailable`) would keep quietly working and hide the old path. Without the re-export it raises, so every stale caller has to move to `common.internal_client.transport`.
+- **Patch the transport module, never a bare imported name.** Use `patch("common.internal_client.transport.post", ...)` or `patch.object(transport, "post", ...)`. Production code imports the module (`from common.internal_client import transport`) and calls `transport.post(...)`, so one patch reaches every caller. A `from common.internal_client.transport import post` in production code would bind a copy that the patch misses.
+- **Grep non-Python callers too.** `.github/actions/setup-playwright-stack/action.yml` imports the transport by dotted path inside the Celery worker to check internal API auth. Python tests do not see it, so it moved in the same commit as the module.
+
+#### PR 2: domain clients
+
+PR 2 moves each domain client to the app that owns it: `discord` into the existing `discordbot.internal_client` package, `events` to `events.internal_client`, `org_api_sync` and `mmr_requests` to `org.internal_client`, `ops_notices` to `opsnotices.internal_client`, and `steam` to `steam.internal_client`. It then removes the `app.internal_client` package and its re-exports, and the six `ALLOWED_BACK_EDGES["common"]` entries go with it.
+
+Retiring `app.internal_client` makes the guard's string back-door flag any string equal to or starting with `app.internal_client`, so PR 2 must also:
+
+1. rename the transport logger from `app.internal_client` on purpose (for example to `common.internal_client`), after checking dashboards, alerts and `docs/dev/telemetry/dashboards/` for anything keyed on the old name;
+2. change the `f"app.internal_client.{client}"` message in `opsnotices/services.py` to name the client's new home;
+3. update the logger-name pin in `common/tests/test_internal_client_ownership.py` in the same commit.
+
+Open PRs that touch this area when PR 1 lands: #1160 and #1147 edit `app/internal_client/org_api_sync.py`, so PR 2's move of that file should wait for them or merge over them. The surveys PRs #1182 and #1183 add patches and imports on the old transport path; whichever merges after PR 1 must repoint them to `common.internal_client`.
+
 ### Guard fields for utility targets
 
 The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cached_labels` and `move_migration=None`. Two guard features exist for this kind of slice:
@@ -510,6 +539,8 @@ The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cach
 - **`back_edge_modules`** scopes back-edge accounting to the moved modules. The default, `None`, keeps the package-wide rule used by every domain slice: any import from the target app in the source app is a back-edge. `RAW_REDIS` sets it to `{"common.redis_client", "common.redis_keys"}`, because `app` already imports unrelated `common` modules such as `common.game`, and a package-wide rule would demand back-edge entries for all of them. Scoped matching resolves `from common import redis_client` and relative imports too. Set it only for `PACKAGE_ONLY_TARGETS` (today `common`); domain slices such as `STEAM_VERIFICATION` leave it `None`.
 
 `WEBSOCKET_INFRA` uses the same package-only registration rule, with empty model/cache labels and `move_migration=None`. Its `back_edge_modules` is exactly `{"common.channel_layers", "common.consumer_db"}`; it does not broaden `RAW_REDIS` or unrelated `common` accounting. The guard records the exact retired homes of both helpers and the whole isolation regression module, including every moved top-level class and function.
+
+`INTERNAL_TRANSPORT` scopes `back_edge_modules` to `{"common.internal_client.transport"}`. Its domain callers are still in `app`, so `ALLOWED_BACK_EDGES["common"]` lists exactly the six PR 1 domain modules (`app/internal_client/{discord,events,mmr_requests,ops_notices,org_api_sync,steam}.py`), each with names `{"transport"}`, until PR 2 moves them. New internal API clients go in their owning app, as `user/internal_client.py` and `tournament/internal_client.py` already do, and import `common.internal_client.transport` from there. A guard error naming a new `app/` file is never fixed by adding another allowlist entry. The same rule applies to any later utility move whose domain callers are still in `app`: the allowlist holds the callers that exist at the move, and only shrinks.
 
 ### Deploy and rollback
 

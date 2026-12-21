@@ -6,7 +6,7 @@ import redis
 import requests
 from django.conf import settings
 
-from app.internal_client.transport import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from common.redis_client import get_redis_client
 from common.redis_keys import namespaced_key
 from discordbot.http_evidence import discord_error_code, response_json
