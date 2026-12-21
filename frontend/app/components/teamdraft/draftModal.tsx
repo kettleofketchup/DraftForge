@@ -822,9 +822,10 @@ export const DraftModal: React.FC<DraftModalParams> = ({
                     <CollapsibleTrigger asChild>
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="icon-mobile"
                         touch
                         className="shrink-0"
+                        aria-label="More"
                       >
                         <ChevronUp
                           className={cn(
@@ -832,7 +833,7 @@ export const DraftModal: React.FC<DraftModalParams> = ({
                             footerDrawerOpen && 'rotate-180',
                           )}
                         />
-                        <span className="ml-1">More</span>
+                        <span className="hidden sm:inline">More</span>
                       </Button>
                     </CollapsibleTrigger>
                   </div>
