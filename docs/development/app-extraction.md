@@ -22,6 +22,7 @@ Planned slices, in order:
 | Jokes (done: removed, not moved; the tangoes counter had no reachable UI) | `app` | — |
 | Raw Redis primitives, slice 8 (complete: `redis_client`, `redis_keys`) | `app` | `common` (utility package) |
 | Shared WebSocket infrastructure, slice 8 follow-up (`channel_layers`, `consumer_db`, dedicated isolation regressions) | `app` | `common` (utility package) |
+| Steam verification permissions, schemas and Zod exporter (slice of #63) | `app` | `user` (`user/steam_verification/`) |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
@@ -433,6 +434,17 @@ To roll back the joke removal, run `python manage.py migrate app 0117` before de
 
     The split cut the slowest backend group from 782s to 343s. After 6b, `migrations-user` grew 10% with six new move-migration tests, and `rest` grew 12% with 488 more tests (moved `app` tests and merged `main`). `migrations-draft` grew 19% with the same 18 tests, because its rollbacks now step through the app move migration and `user/0005`. An earlier run of that group on the same branch took 368s, so host load also plays a part. No group grew more than 20%, so the groups stay as they are.
 
+## What the Steam verification slice learned
+
+`app/permissions_steam.py`, `app/steam_verification_schemas.py` and `app/export_steam_verification_schema.py` moved to `user/steam_verification/` (`permissions.py`, `schemas.py`, `export_schema.py`), with their two dedicated tests. No models or migrations; the guard entry is `STEAM_VERIFICATION`.
+
+- **Use a feature subpackage with an empty `__init__` when the slice includes a `python -I` exporter.** The exporter runs without Django settings, so nothing on its package path may import Django. Moving it one level deeper means bumping its `parents[]` index for the `backend/` root.
+- **Never route a cross-app permission module through an existing permissions `__init__`.** Steam permissions import `events.permissions`, which imports `org.permissions`, which imports `user.permissions`. Loading them from a `user/permissions/__init__.py` would let an `org.permissions`-first import hit a half-initialised `user.permissions`.
+- **The generated TypeScript header names the source path.** Regenerate it with `just py::gen-steam-verification` and confirm `--check` passes; never hand-edit `api.generated.ts`.
+- **`moved` lists top-level defs and classes only.** Module-level assignments are covered by `retired_modules`.
+- **A moved module can already be on the Celery worker path through an unrelated chain.** Steam permissions load in the worker through the serializer chain. Probe `sys.modules` after `import_default_modules()` and pin the new dotted names in `test_worker_boot_modules`, never the retired ones.
+- **Domain slices leave `back_edge_modules` as `None`.** See [Guard fields for utility targets](#guard-fields-for-utility-targets).
+
 
 ## Removing instead of moving
 
@@ -495,7 +507,7 @@ Run the existing connection-cleanup, cancellation, per-loop lock and consumer-or
 The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cached_labels` and `move_migration=None`. Two guard features exist for this kind of slice:
 
 - **`PACKAGE_ONLY_TARGETS`** (currently `{"common"}`) lists targets that are plain packages. `find_registration_violations` lets them stay out of `MODEL_APPS` and `INSTALLED_APPS`, but rejects one that is registered, is not importable, or has model labels, cache labels or a move migration. Any other target, model-less or not, must still be registered in `MODEL_APPS` (or be in `WEB_ONLY_APPS`). Add a package here only when it really has no models.
-- **`back_edge_modules`** scopes back-edge accounting to the moved modules. The default, `None`, keeps the package-wide rule used by every domain slice: any import from the target app in the source app is a back-edge. `RAW_REDIS` sets it to `{"common.redis_client", "common.redis_keys"}`, because `app` already imports unrelated `common` modules such as `common.game`, and a package-wide rule would demand back-edge entries for all of them. Scoped matching resolves `from common import redis_client` and relative imports too.
+- **`back_edge_modules`** scopes back-edge accounting to the moved modules. The default, `None`, keeps the package-wide rule used by every domain slice: any import from the target app in the source app is a back-edge. `RAW_REDIS` sets it to `{"common.redis_client", "common.redis_keys"}`, because `app` already imports unrelated `common` modules such as `common.game`, and a package-wide rule would demand back-edge entries for all of them. Scoped matching resolves `from common import redis_client` and relative imports too. Set it only for `PACKAGE_ONLY_TARGETS` (today `common`); domain slices such as `STEAM_VERIFICATION` leave it `None`.
 
 `WEBSOCKET_INFRA` uses the same package-only registration rule, with empty model/cache labels and `move_migration=None`. Its `back_edge_modules` is exactly `{"common.channel_layers", "common.consumer_db"}`; it does not broaden `RAW_REDIS` or unrelated `common` accounting. The guard records the exact retired homes of both helpers and the whole isolation regression module, including every moved top-level class and function.
 
