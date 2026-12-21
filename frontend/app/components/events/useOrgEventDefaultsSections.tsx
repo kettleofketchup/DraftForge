@@ -88,14 +88,14 @@ import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('org-defaults');
 
-const GROUP = 'New Event Defaults';
+export const ORG_DEFAULTS_GROUP = 'New Event Defaults';
 
 type DefaultsTab = Extract<
   EventFormTabValue,
   'event' | 'tournament' | 'lobby' | 'discord' | 'ready'
 >;
 
-const TABS: readonly DefaultsTab[] = [
+export const ORG_DEFAULTS_TABS: readonly DefaultsTab[] = [
   'event',
   'tournament',
   'lobby',
@@ -103,7 +103,7 @@ const TABS: readonly DefaultsTab[] = [
   'ready',
 ];
 
-const DEFAULTS_SECTIONS = TABS.map((t) => `defaults-${t}`);
+const DEFAULTS_SECTIONS = ORG_DEFAULTS_TABS.map((t) => `defaults-${t}`);
 
 const orgDefaultsSchema = z
   .object({
@@ -228,7 +228,7 @@ export function useOrgEventDefaultsSections(
     );
     if (mapped) return mapped;
     const tab = eventTabForField(field);
-    return (TABS as readonly string[]).includes(tab)
+    return (ORG_DEFAULTS_TABS as readonly string[]).includes(tab)
       ? `defaults-${tab}`
       : 'defaults-event';
   };
@@ -312,12 +312,12 @@ export function useOrgEventDefaultsSections(
   const errorKeys = Object.keys(form.formState.errors).filter(
     (k) => k !== 'root',
   );
-  const sections: SettingsSection[] = TABS.map((tab) => {
+  const sections: SettingsSection[] = ORG_DEFAULTS_TABS.map((tab) => {
     const value = `defaults-${tab}`;
     return {
       value,
       ...EVENT_TAB_META[tab],
-      group: GROUP,
+      group: ORG_DEFAULTS_GROUP,
       lazy: tab === 'discord',
       fields: EVENT_SECTION_FIELDS[tab],
       content: content[tab],
