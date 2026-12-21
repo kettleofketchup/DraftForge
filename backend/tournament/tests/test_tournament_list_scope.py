@@ -190,17 +190,23 @@ class TournamentListScopeTests(TestCase):
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertIn(field, response.json())
 
-    def test_open_signups_ignores_deadline_and_open_time(self) -> None:
+    def _open_signup_pks_at(self, now: datetime) -> set[int]:
+        with mock.patch("tournament.buckets._now", return_value=now):
+            response = self.client.get(f"{LIST_URL}?bucket=upcoming&open_signups=1")
+        return {row["pk"] for row in response.json()}
+
+    def test_open_signups_ignores_open_time_without_rank_windows(self) -> None:
         event = Event.objects.get(tournament=self.rows["away_open"])
-        event.signup_deadline_hours = 1
         event.signups_open_at = NOW + timedelta(hours=1)
         event.save()
+        self.assertEqual(self._open_signup_pks_at(NOW), self.pk_set("away_open"))
+
+    def test_open_signups_drops_events_past_the_deadline(self) -> None:
+        event = Event.objects.get(tournament=self.rows["away_open"])
+        event.signup_deadline_hours = 1
+        event.save()
         later = event.scheduled_at - timedelta(minutes=30)
-        with mock.patch("tournament.buckets._now", return_value=later):
-            response = self.client.get(f"{LIST_URL}?bucket=upcoming&open_signups=1")
-        self.assertEqual(
-            {row["pk"] for row in response.json()}, self.pk_set("away_open")
-        )
+        self.assertEqual(self._open_signup_pks_at(later), set())
 
     def test_open_signups_excludes_events_without_self_serve(self) -> None:
         event = Event.objects.get(tournament=self.rows["away_open"])
