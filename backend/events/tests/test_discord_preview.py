@@ -980,10 +980,12 @@ class PreviewModuleBoundaryTest(_PreviewTestCase):
                 imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
+                imported.update(f"{node.module}.{alias.name}" for alias in node.names)
         for banned in (
             "discordbot.utils",
             "requests",
-            "app.internal_client",
+            "discordbot.internal_client",
+            "events.internal_client",
             "common.internal_client",
         ):
             self.assertFalse(

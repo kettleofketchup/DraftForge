@@ -1,4 +1,4 @@
-"""ORM-direct replacements for app.internal_client functions used in tests.
+"""ORM-direct replacements for internal client functions used in tests.
 
 The production internal_client makes real HTTP calls to the public/internal API.
 In Django unit tests data lives inside an unrolled transaction the HTTP server
@@ -6,7 +6,8 @@ can't see, so calls return 404/empty.
 
 This module provides drop-in replacements that read/write directly from the
 ORM, plus a DiscordTestMixin TestCase mixin that monkey-patches
-``app.internal_client`` (and call sites that imported the symbol) for the
+the owning client module (``discordbot.internal_client.discord_state`` /
+``events.internal_client``) and call sites that imported the symbol for the
 duration of each test.
 
 Usage::
@@ -24,8 +25,9 @@ import importlib
 from collections.abc import Callable
 from datetime import datetime
 from functools import wraps
+from types import ModuleType
 from typing import Any, ParamSpec, TypeVar
-from unittest.mock import patch
+from unittest.mock import _patch, patch
 
 import requests
 from django.db import IntegrityError, transaction
@@ -34,17 +36,18 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from app.auth import InternalServiceUser
-from app.internal_client.discord import (
+from app.views import internal as internal_views
+from common.internal_client import transport
+from discordbot import internal_signup_delivery_views as delivery_views
+from discordbot.delivery_types import ClaimResult
+from discordbot.internal_client import discord_state
+from discordbot.internal_client.discord_state import (
     begin_signup_delivery,
     clear_event_signup_state,
     complete_signup_delivery,
     get_signup_blocked_event_ids,
     mark_signup_delivery_sending,
 )
-from app.views import internal as internal_views
-from common.internal_client import transport
-from discordbot import internal_signup_delivery_views as delivery_views
-from discordbot.delivery_types import ClaimResult
 from discordbot.models import (
     ChannelType,
     DiscordEvent,
@@ -55,6 +58,7 @@ from discordbot.models import (
     DiscordMessageLog,
 )
 from discordbot.schemas import DiscordEventStateSchema, MessageLogSchema
+from events import internal_client as events_internal_client
 from events.models import Event, EventSignup, RepeaterSubscription
 from events.ready_check import (
     READY_CHECK_HELD_MESSAGE,
@@ -493,8 +497,8 @@ class _ResponseLike:
 
 
 # Map of attribute → ORM-backed callable.
-# ``patch.multiple`` uses these on app.internal_client AND on every other module
-# that imported the symbol directly (hence the second pass on call sites).
+# Patched on the owning client module (``discordbot.internal_client.discord_state``
+# / ``events.internal_client``) and on every call site that imported the symbol.
 _PATCH_MAP = {
     "get_event_signups": _get_event_signups_orm,
     "get_event_for_task": _get_event_for_task_orm,
@@ -521,12 +525,11 @@ _PATCH_MAP = {
     "transition_event_state": _transition_event_state_orm,
 }
 
-# Modules that ``from app.internal_client import X`` at module level — the
-# imported name lives on the importer's namespace, so patching only
-# ``app.internal_client.X`` is not enough.
-_CALLSITE_MODULES = (
-    "app.internal_client.discord",
-    "app.internal_client.events",
+_CLIENT_MODULES: tuple[ModuleType, ...] = (discord_state, events_internal_client)
+
+# Modules that ``from <client module> import X`` at module level hold their own
+# reference, so patching only the owning client module is not enough.
+_CALLSITE_MODULES: tuple[str, ...] = (
     "events.discord.embeds",
     "events.scheduling.fire",
     "events.tasks",
@@ -534,32 +537,50 @@ _CALLSITE_MODULES = (
 )
 
 
-class DiscordTestMixin:
-    """TestCase mixin that swaps app.internal_client HTTP calls for ORM ones."""
+def _owner(name: str) -> ModuleType:
+    owners = [
+        m
+        for m in _CLIENT_MODULES
+        if getattr(getattr(m, name, None), "__module__", None) == m.__name__
+    ]
+    if len(owners) != 1:
+        raise LookupError(
+            f"{name} must be defined by exactly one client module, got {owners}"
+        )
+    return owners[0]
 
-    def setUp(self):
-        super().setUp()
+
+class DiscordTestMixin:
+    """TestCase mixin that patches the owning client modules with ORM-backed calls."""
+
+    _patches: list[_patch[Any]]
+
+    def setUp(self) -> None:
+        super().setUp()  # type: ignore[misc]
         self._patches = []
-        for name, fn in _PATCH_MAP.items():
-            p = patch(f"app.internal_client.{name}", fn)
+        patched: set[tuple[str, str]] = set()
+
+        def start(module: ModuleType, name: str, fn: Callable[..., Any]) -> None:
+            key = (module.__name__, name)
+            assert key not in patched, f"{key} patched twice"
+            patched.add(key)
+            p = patch.object(module, name, fn)
             p.start()
             self._patches.append(p)
 
+        for name, fn in _PATCH_MAP.items():
+            start(_owner(name), name, fn)
+
         for module_path in _CALLSITE_MODULES:
-            try:
-                module = importlib.import_module(module_path)
-            except ImportError:
-                continue
+            module = importlib.import_module(module_path)
             for name, fn in _PATCH_MAP.items():
                 if hasattr(module, name):
-                    p = patch.object(module, name, fn)
-                    p.start()
-                    self._patches.append(p)
+                    start(module, name, fn)
 
-        self.addCleanup(self._stop_patches)
+        self.addCleanup(self._stop_patches)  # type: ignore[attr-defined]
 
-    def _stop_patches(self):
-        for p in self._patches:
+    def _stop_patches(self) -> None:
+        for p in reversed(self._patches):
             try:
                 p.stop()
             except RuntimeError:

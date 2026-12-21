@@ -4,16 +4,15 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.test import TestCase, override_settings
 
-from app import internal_client
-from app.internal_client import (
-    create_event_log,
-    create_message_log,
-    get_event_signups,
-    transition_event_state,
-    update_discord_event,
-)
 from common.internal_client import transport
 from common.internal_client.transport import InternalAPIUnavailable
+from discordbot.internal_client import discord_state
+from discordbot.internal_client.discord_state import (
+    create_event_log,
+    create_message_log,
+    update_discord_event,
+)
+from events.internal_client import get_event_signups, transition_event_state
 
 
 class ClaimResultTest(TestCase):
@@ -42,11 +41,11 @@ class ClaimResultTest(TestCase):
                     resp.status_code = status
                     resp._content = body
                 with patch("common.internal_client.transport.post", return_value=resp):
-                    result = internal_client.claim_discord_message_log_result(**kwargs)
+                    result = discord_state.claim_discord_message_log_result(**kwargs)
                     self.assertEqual(result.kind, kind)
                     self.assertEqual(result.log_id, log_id)
                     self.assertEqual(
-                        internal_client.claim_discord_message_log(**kwargs), log_id
+                        discord_state.claim_discord_message_log(**kwargs), log_id
                     )
 
 

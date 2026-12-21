@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import requests
 from django.conf import settings
 
-from app import internal_client
+from discordbot.internal_client import discord_state as internal_client
 from telemetry.logging import get_logger
 
 from . import channel_routing, rate_limit

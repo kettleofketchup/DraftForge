@@ -7,9 +7,9 @@ from django.test import LiveServerTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from app.internal_client import create_message_log
 from app.models import CustomUser
 from common.internal_client import transport
+from discordbot.internal_client.discord_state import create_message_log
 from discordbot.models import (
     DiscordDM,
     DiscordEvent,

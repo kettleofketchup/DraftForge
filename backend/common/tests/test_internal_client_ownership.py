@@ -8,18 +8,14 @@ from types import ModuleType
 
 from django.test import SimpleTestCase
 
-import app.internal_client
 import common.internal_client
 import org.internal_client
-from app.internal_client import (
-    discord,
-    events,
-)
 from backend import test_runner
 from common.internal_client import transport
 from discordbot import activity_launch_gateway, live_worker
 from discordbot.internal_client import (
     bot_actions,
+    discord_state,
     dm_ledger,
     leadership_actions,
     live_messages,
@@ -29,6 +25,7 @@ from discordbot.internal_client import (
     team_channels,
     voice_actions,
 )
+from events import internal_client as events_internal_client
 from events import signup_post_send
 from events import tasks as event_tasks
 from events.tasks import logging as event_task_logging
@@ -46,8 +43,8 @@ TRANSPORT_ROOTS: frozenset[str] = frozenset(
 BACKEND_DIR: Path = Path(__file__).resolve().parents[2]
 
 TRANSPORT_CONSUMERS: tuple[ModuleType, ...] = (
-    discord,
-    events,
+    discord_state,
+    events_internal_client,
     mmr_requests,
     opsnotices_internal_client,
     org_api_sync,
@@ -210,10 +207,3 @@ class InternalClientOwnershipTests(SimpleTestCase):
             result.stdout.splitlines(),
             ["http://backend:8000/api/internal", "http://backend:8000/api"],
         )
-
-    def test_app_package_drops_transport_reexports(self) -> None:
-        pkg = app.internal_client
-        self.assertFalse(hasattr(pkg, "transport"))
-        self.assertFalse(hasattr(pkg, "InternalAPIUnavailable"))
-        self.assertNotIn("transport", pkg.__all__)
-        self.assertNotIn("InternalAPIUnavailable", pkg.__all__)

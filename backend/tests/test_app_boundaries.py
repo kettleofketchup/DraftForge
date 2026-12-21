@@ -1460,17 +1460,6 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             "home_stats cross-domain aggregate",
         ),
     },
-    "common": {
-        f"app/internal_client/{domain}.py": BackEdge(
-            frozenset({"transport"}),
-            "temporary: domain client moves to its owning app in PR 2 of the "
-            "internal-client breakup; new clients go in their own app, not here",
-        )
-        for domain in (
-            "discord",
-            "events",
-        )
-    },
 }
 
 # (file relative to backend/, name) -> why a source-app module may define a moved name
