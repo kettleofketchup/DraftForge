@@ -187,12 +187,18 @@ test.describe('Events - Steam Friend ID check at signup (@cicd)', () => {
       const freshBanner = freshPage.getByTestId('friend-id-banner');
       await expect(freshBanner).toBeVisible();
 
-      await freshPage.getByTestId('friend-id-banner-update').click();
-      await expect(freshPage).toHaveURL(
-        new RegExp(`/user/${STEAM_FRIEND_ID_CHECK_NO_ID_PK}(?:[?#]|$)`),
+      const update = freshPage.getByTestId('friend-id-banner-update');
+      await expect(update).toHaveAttribute(
+        'href',
+        `/user/${STEAM_FRIEND_ID_CHECK_NO_ID_PK}?edit=true`,
       );
+      await update.click();
+      // The profile page strips ?edit=true as soon as it opens the editor.
       const input = freshPage.getByTestId('edit-user-friend-id');
       await expect(input).toBeVisible({ timeout: 10000 });
+      await expect(freshPage).toHaveURL(
+        new RegExp(`/user/${STEAM_FRIEND_ID_CHECK_NO_ID_PK}$`),
+      );
       await input.fill(
         String(STEAM_FRIEND_ID_CHECK_NO_ID_REPLACEMENT_FRIEND_ID),
       );
