@@ -18,6 +18,7 @@ from discordbot.live_messages import (
     finish_live_edit,
     invalidate_live_messages,
     invalidate_live_subjects,
+    reschedule_live_subject,
     track_message,
 )
 from discordbot.live_renderers import (
@@ -576,7 +577,7 @@ class LiveMessageRetentionTests(EventTestCase):
 
 
 @override_settings(TEST=False)
-class LiveMessageSweepTests(TestCase):
+class LiveExpiryFixture(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(
@@ -606,6 +607,8 @@ class LiveMessageSweepTests(TestCase):
             row.refresh_from_db()
         return row
 
+
+class LiveMessageSweepTests(LiveExpiryFixture):
     def test_sweep_flips_past_window_active_and_blocked_rows(self) -> None:
         active = self.make("101", expires_at=self.past)
         blocked = self.make(
@@ -765,3 +768,175 @@ class LiveMessageSweepTests(TestCase):
         self.assertEqual(row.state, LiveMessageState.EXPIRED)
         self.assertIsNone(row.next_attempt_at)
         self.assertEqual(row.revision, revision)
+
+
+class LiveMessageRescheduleTests(LiveExpiryFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        self.later = self.now + timedelta(days=3)
+        self.floor = self.now + timedelta(hours=48)
+
+    def reschedule(self, expires_at: datetime) -> int:
+        return reschedule_live_subject(
+            "event_signup_reminder",
+            1,
+            expires_at,
+            now=self.now,
+            floor=self.floor,
+        )
+
+    def test_extends_open_rows_without_revision_bump(self) -> None:
+        inside = self.now + timedelta(hours=1)
+        active = self.make("101", expires_at=inside)
+        blocked = self.make(
+            "102",
+            expires_at=inside,
+            state=LiveMessageState.BLOCKED,
+            next_attempt_at=None,
+        )
+        self.assertEqual(self.reschedule(self.later), 2)
+        for before in (active, blocked):
+            after = LiveDiscordMessage.objects.get(pk=before.pk)
+            self.assertEqual(after.expires_at, self.later)
+            self.assertEqual(
+                (after.revision, after.state, after.next_attempt_at),
+                (before.revision, before.state, before.next_attempt_at),
+            )
+
+    def test_revives_expired_rows_when_window_open(self) -> None:
+        row = self.make(
+            "101",
+            expires_at=self.past,
+            state=LiveMessageState.EXPIRED,
+            next_attempt_at=None,
+        )
+        self.assertEqual(self.reschedule(self.later), 1)
+        after = LiveDiscordMessage.objects.get(pk=row.pk)
+        self.assertEqual(after.state, LiveMessageState.ACTIVE)
+        self.assertEqual(after.revision, row.revision + 1)
+        self.assertEqual(after.next_attempt_at, self.now)
+        self.assertEqual(after.expires_at, self.later)
+
+    def test_unswept_past_window_rows_are_caught_up_like_expired(self) -> None:
+        active = self.make("101", expires_at=self.past, next_attempt_at=None)
+        blocked = self.make(
+            "102",
+            expires_at=self.past,
+            state=LiveMessageState.BLOCKED,
+            next_attempt_at=None,
+        )
+        self.assertEqual(self.reschedule(self.later), 2)
+        for before in (active, blocked):
+            after = LiveDiscordMessage.objects.get(pk=before.pk)
+            self.assertEqual(after.state, LiveMessageState.ACTIVE)
+            self.assertEqual(after.revision, before.revision + 1)
+            self.assertEqual(after.next_attempt_at, self.now)
+            self.assertEqual(after.expires_at, self.later)
+
+    def test_frozen_rows_stay_frozen_when_new_window_already_past(self) -> None:
+        expired = self.make(
+            "101",
+            expires_at=self.past,
+            state=LiveMessageState.EXPIRED,
+            next_attempt_at=None,
+        )
+        unswept = self.make("102", expires_at=self.past)
+        self.assertEqual(self.reschedule(self.now - timedelta(days=1)), 0)
+        for before in (expired, unswept):
+            after = LiveDiscordMessage.objects.get(pk=before.pk)
+            self.assertEqual(
+                (after.state, after.revision, after.expires_at, after.next_attempt_at),
+                (
+                    before.state,
+                    before.revision,
+                    before.expires_at,
+                    before.next_attempt_at,
+                ),
+            )
+
+    def test_open_rows_clamped_to_floor_when_new_window_already_past(self) -> None:
+        active = self.make("101", expires_at=self.later)
+        blocked = self.make(
+            "102",
+            expires_at=None,
+            state=LiveMessageState.BLOCKED,
+            next_attempt_at=None,
+        )
+        self.assertEqual(self.reschedule(self.now - timedelta(days=10)), 2)
+        for before in (active, blocked):
+            after = LiveDiscordMessage.objects.get(pk=before.pk)
+            self.assertEqual(after.expires_at, self.floor)
+            self.assertEqual(
+                (after.revision, after.state, after.next_attempt_at),
+                (before.revision, before.state, before.next_attempt_at),
+            )
+
+    def test_missing_and_source_gone_never_touched(self) -> None:
+        rows = [
+            self.make("101", expires_at=self.past, state=LiveMessageState.MISSING),
+            self.make("102", expires_at=self.later, state=LiveMessageState.SOURCE_GONE),
+            self.make("103", expires_at=self.past, subject_id=2),
+        ]
+        self.assertEqual(self.reschedule(self.later), 0)
+        self.assertEqual(self.reschedule(self.now - timedelta(days=10)), 0)
+        for before in rows:
+            after = LiveDiscordMessage.objects.get(pk=before.pk)
+            self.assertEqual(
+                (after.state, after.revision, after.expires_at, after.next_attempt_at),
+                (
+                    before.state,
+                    before.revision,
+                    before.expires_at,
+                    before.next_attempt_at,
+                ),
+            )
+
+    def test_lease_token_and_deadline_preserved_on_extend_and_catch_up(self) -> None:
+        deadline = self.now + timedelta(minutes=2)
+        open_token, frozen_token = uuid4(), uuid4()
+        extended = self.make(
+            "101",
+            expires_at=self.now + timedelta(hours=1),
+            lease_token=open_token,
+            next_attempt_at=deadline,
+        )
+        caught_up = self.make(
+            "102",
+            expires_at=self.past,
+            lease_token=frozen_token,
+            next_attempt_at=deadline,
+        )
+        LiveDiscordMessage.objects.filter(pk=caught_up.pk).update(
+            lease_revision=caught_up.revision
+        )
+        self.assertEqual(self.reschedule(self.later), 2)
+        extended.refresh_from_db()
+        caught_up.refresh_from_db()
+        self.assertEqual(
+            (extended.lease_token, extended.next_attempt_at), (open_token, deadline)
+        )
+        self.assertEqual(
+            (caught_up.lease_token, caught_up.next_attempt_at),
+            (frozen_token, deadline),
+        )
+        self.assertEqual(caught_up.state, LiveMessageState.ACTIVE)
+        self.assertTrue(finish_live_edit(caught_up.pk, str(frozen_token), "edited"))
+        caught_up.refresh_from_db()
+        self.assertIsNone(caught_up.lease_token)
+        self.assertIsNotNone(caught_up.next_attempt_at)
+
+    def test_lapsed_lease_swept_then_revived_claim_patches(self) -> None:
+        digest = live_component_digest(self.render.return_value["components"])
+        row = self.make(
+            "101",
+            expires_at=self.past,
+            applied_hash=digest,
+            lease_token=uuid4(),
+            next_attempt_at=self.past,
+        )
+        self.assertEqual(expire_live_messages(now=self.now), 1)
+        self.assertEqual(self.reschedule(self.later), 1)
+        claim = claim_live_edit()
+        self.assertIsInstance(claim, dict)
+        self.assertEqual(claim["id"], row.pk)
+        self.assertEqual(claim["payload"], self.render.return_value)

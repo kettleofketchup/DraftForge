@@ -85,6 +85,34 @@ def expire_live_messages(
     return total
 
 
+def reschedule_live_subject(
+    renderer: str,
+    subject_id: int,
+    expires_at: datetime,
+    *,
+    now: datetime,
+    floor: datetime,
+) -> int:
+    """Move a subject's retention window. Never writes lease columns."""
+    rows = LiveDiscordMessage.objects.nocache().filter(
+        renderer=renderer, subject_id=subject_id
+    )
+    live = (LiveMessageState.ACTIVE, LiveMessageState.BLOCKED)
+    open_rows = rows.filter(state__in=live).filter(_unexpired(now))
+    frozen = rows.filter(
+        Q(state=LiveMessageState.EXPIRED) | Q(state__in=live, expires_at__lte=now)
+    )
+    if expires_at <= now:
+        return open_rows.update(expires_at=floor)
+    updated = open_rows.update(expires_at=expires_at)
+    return updated + frozen.update(
+        state=LiveMessageState.ACTIVE,
+        expires_at=expires_at,
+        revision=F("revision") + 1,
+        next_attempt_at=Coalesce("next_attempt_at", now),
+    )
+
+
 def _snowflake(value: str | None) -> bool:
     return bool(
         value
