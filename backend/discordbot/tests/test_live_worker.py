@@ -36,7 +36,7 @@ CLAIM = {
     "message_id": "100",
     "payload": {"flags": 32768, "components": COMPONENTS},
 }
-TRANSPORT = "app.internal_client.transport.post"
+TRANSPORT = "common.internal_client.transport.post"
 HTTP = "discordbot.utils.requests.request"
 ACQUIRE = "discordbot.utils._acquire_rate_limit_token"
 

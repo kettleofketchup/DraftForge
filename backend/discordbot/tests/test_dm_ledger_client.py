@@ -8,8 +8,8 @@ from discordbot.internal_client import dm_ledger as client
 from discordbot.models import DMStatus
 from discordbot.schemas import DMClaimBody, DMFinalizeBody
 
-TRANSPORT_POST = "app.internal_client.transport.post"
-REQUESTS_POST = "app.internal_client.transport.requests.post"
+TRANSPORT_POST = "common.internal_client.transport.post"
+REQUESTS_POST = "common.internal_client.transport.requests.post"
 SLEEP = "discordbot.internal_client.dm_ledger.time.sleep"
 
 

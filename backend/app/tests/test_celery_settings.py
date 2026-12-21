@@ -298,7 +298,8 @@ class CelerySettingsBootTest(SimpleTestCase):
             "names = ['user.models', 'bracket.models', 'events.tournament_tasks',"
             " 'tournament.signals', 'social_django.models', 'user.discord_accounts',"
             " 'user.pipelines', 'user.steam_verification.permissions',"
-            " 'user.steam_verification.schemas']\n"
+            " 'user.steam_verification.schemas',"
+            " 'common.internal_client.transport']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -324,6 +325,7 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "user.pipelines": False,
                 "user.steam_verification.permissions": True,
                 "user.steam_verification.schemas": False,
+                "common.internal_client.transport": True,
             },
         )
 

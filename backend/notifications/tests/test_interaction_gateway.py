@@ -1,4 +1,4 @@
-"""Tests for backend.discordbot.signup_responses (#191, #192)."""
+"""reply_to_member against the real gateway sender (ported from discordbot signup_responses, #191, #192)."""
 
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8,10 +8,10 @@ from django.test import SimpleTestCase
 
 from discordbot.dm_ledger import ClaimResult
 from discordbot.models import DMStatus
-from discordbot.signup_responses import (
-    ResponseChannel,
-    respond_to_signup_user,
-)
+from events.eligibility_contract.schemas import SignupEventPresentation
+from notifications.interaction import ResponseChannel, reply_to_member
+from notifications.registry import MessageKey
+from notifications.schemas import PlanItem, PlanResponse, RecordResponse
 
 INTERACTION_ID = 4242
 EVENT_ID = 31
@@ -43,18 +43,45 @@ class _LedgerMixin(SimpleTestCase):
         self.claim = self._patch("claim_dm", return_value=self.claim_result)
         self.mark = self._patch("mark_dm_sending", return_value=True)
         self.finalize = self._patch("finalize_dm", return_value=True)
+        self.plan = self._patch(
+            "plan_deliveries_remote", "notifications.interaction", return_value=PLAN
+        )
+        self.record = self._patch(
+            "record_results_remote",
+            "notifications.interaction",
+            return_value=RecordResponse(updated=1, ignored=0),
+        )
 
-    def _patch(self, name: str, **kwargs: Any) -> MagicMock:
-        patcher = patch(f"discordbot.gateway_dm.{name}", **kwargs)
+    def _patch(
+        self, name: str, module: str = "discordbot.gateway_dm", **kwargs: Any
+    ) -> MagicMock:
+        patcher = patch(f"{module}.{name}", **kwargs)
         mock = patcher.start()
         self.addCleanup(patcher.stop)
         return mock
 
 
+PLAN = PlanResponse(
+    message_key=MessageKey.RSVP_SIGNUP_RECEIPT,
+    items=[
+        PlanItem(
+            index=0, user_id=5, outcome="send", delivery_id=70, discord_user_id="12345"
+        )
+    ],
+    essential=False,
+    dm_fallback_ephemeral=True,
+)
+
+
 async def _respond(interaction: MagicMock, **kwargs: Any) -> ResponseChannel:
-    kwargs.setdefault("event_id", EVENT_ID)
+    event_id = kwargs.pop("event_id", EVENT_ID)
     kwargs.setdefault("result", "signed_up")
-    return await respond_to_signup_user(interaction, **kwargs)
+    return await reply_to_member(
+        interaction,
+        MessageKey.RSVP_SIGNUP_RECEIPT,
+        event=SignupEventPresentation(event_id=event_id, title="t", url="u"),
+        **kwargs,
+    )
 
 
 def _dm_channel() -> AsyncMock:
@@ -266,7 +293,7 @@ class RespondToSignupUserLoggingTest(_LedgerMixin):
         dm_channel = _dm_channel()
         interaction.user.create_dm.return_value = dm_channel
 
-        with patch("discordbot.signup_responses.log") as mock_log:
+        with patch("notifications.interaction.log") as mock_log:
             await _respond(interaction, content="hi")
 
         events = [call.args[0] for call in mock_log.info.call_args_list]
@@ -294,7 +321,7 @@ class RespondToSignupUserLoggingTest(_LedgerMixin):
         dm_channel.send = AsyncMock(side_effect=_make_forbidden(50001))
         interaction.user.create_dm.return_value = dm_channel
 
-        with patch("discordbot.signup_responses.log") as mock_log:
+        with patch("notifications.interaction.log") as mock_log:
             await _respond(interaction, content="x")
 
         mock_log.error.assert_called_once()

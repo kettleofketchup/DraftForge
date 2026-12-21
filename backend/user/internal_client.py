@@ -4,7 +4,7 @@ from typing import Any
 
 import requests
 
-from app.internal_client import transport
+from common.internal_client import transport
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)

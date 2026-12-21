@@ -11,6 +11,7 @@ import {
   expectLayoutClean,
   loadKnownFindings,
   prepareLayoutProbe,
+  trackPageLoads,
 } from '../../fixtures/layout';
 import { resetSurveyScenario } from '../../fixtures/surveys';
 import {
@@ -83,6 +84,7 @@ test.describe('layout audit (@cicd)', () => {
       context,
     }, testInfo) => {
       test.setTimeout(ROUTE_BUDGET_MS + 60_000);
+      trackPageLoads(page);
       let routeSeed = seed;
       if (route === '/surveys/:invitationId') {
         // Only this route resets the scenario; parallel audit workers keep their own seeds.

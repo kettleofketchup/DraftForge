@@ -32,6 +32,7 @@ from events.discord._shared import (
     _log_interaction,
     _log_signup,
     _preflight_refusal,
+    event_presentation,
     friend_id_notice,
     refusal_response,
 )
@@ -359,9 +360,13 @@ def handle_screenshot_upload(
     refusal = _early_refusal(event, discord_user_id, intent=Commitment.MAIN)
     if refusal is not None:
         return {"success": False, **refusal}
-    return handler.screenshot_upload(
+    result = handler.screenshot_upload(
         event, discord_user_id, screenshot_type, attachment_url
     )
+    if result.get("success"):
+        result.setdefault("event_id", event.pk)
+        result.setdefault("event", event_presentation(event).model_dump(mode="json"))
+    return result
 
 
 def handle_notify_button(event_id: int, discord_user_id: str) -> dict[str, Any]:
@@ -402,7 +407,7 @@ def handle_notify_button(event_id: int, discord_user_id: str) -> dict[str, Any]:
 
 def handle_decline_button(
     event_id: int, discord_user_id: str, discord_username: str | None = None
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Handle Decline button click. Records a decline even with no prior signup.
 
     Game-agnostic.
@@ -446,7 +451,12 @@ def handle_decline_button(
     _log_signup(event_id, "declined", discord_user_id, discord_username)
     # notify_signup_changed is dispatched by decline_signup's on_commit hook
     # — do NOT call directly.
-    return {"action": "declined", "message": "You've declined the event."}
+    return {
+        "action": "declined",
+        "message": "You've declined the event.",
+        "event_id": event.pk,
+        "event": event_presentation(event).model_dump(mode="json"),
+    }
 
 
 def handle_tentative_button(
@@ -525,7 +535,12 @@ def handle_tentative_button(
     )
     # notify_signup_changed is dispatched by create_tentative_signup's on_commit
     # hook — do NOT call directly.
-    result: dict[str, Any] = {"action": "tentative", "message": "Marked as tentative."}
+    result: dict[str, Any] = {
+        "action": "tentative",
+        "message": "Marked as tentative.",
+        "event_id": event.pk,
+        "event": event_presentation(event).model_dump(mode="json"),
+    }
     notice = friend_id_notice(event, user)
     if notice is not None:
         result["notice"] = notice

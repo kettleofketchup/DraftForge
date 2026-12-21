@@ -7,7 +7,6 @@ from celery import Task, shared_task
 from django.conf import settings
 
 from app.internal_client import (
-    InternalAPIUnavailable,
     auto_close_event,
     check_message_log_exists,
     claim_discord_message_log_result,
@@ -29,10 +28,11 @@ from app.internal_client import (
     purge_signup_records,
     search_message_logs,
     transition_event_state,
-    transport,
     update_discord_event,
     update_event_dm,
 )
+from common.internal_client import transport
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.delivery_types import SendOutcome, SendResult
 from discordbot.dm import DMOutcome
 from discordbot.dm_keys import profile_reminder_key, signup_reminder_key

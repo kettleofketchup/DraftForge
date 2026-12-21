@@ -39,6 +39,18 @@ class SignupConfirmationContextTests(SimpleTestCase):
                     validate_context(KIND, reaction(result)), reaction(result)
                 )
 
+    def test_web_source(self) -> None:
+        data = {"result": "signed_up", "source": "web", "attempt_id": ATTEMPT}
+        self.assertEqual(validate_context(KIND, data), data)
+        for bad in (
+            {**data, "attempt_id": None},
+            {**data, "source_message_id": MESSAGE},
+            {**data, "interaction_id": 1},
+            {**data, "attempt_id": "nope"},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_context(KIND, bad)
+
     def test_invalid_contexts_rejected(self) -> None:
         bad: list[dict[str, object]] = [
             {"result": "refused"},

@@ -40,6 +40,7 @@ from events.signups.recording import (
 )
 from events.signups.reread import _reread_event, _reread_signup
 from events.signups.waitlist import _promote_from_waitlist
+from notifications.signup_receipts import enqueue_web_signup_receipt
 from org.membership import resolve_or_create_org_user
 from org.mmr import game_for_event
 from org.mmr_official import apply_official_org_mmr
@@ -152,6 +153,7 @@ def process_rsvp(
             user_id=user.pk,
         )
     )
+    enqueue_web_signup_receipt(signup, actor=actor)
     return signup
 
 
@@ -176,13 +178,15 @@ def create_tentative_signup(
       - If existing CANCELLED/REJECTED row -> bring it back as Maybe in place.
       - Records one ledger entry and dispatches notify_signup_changed once.
     """
-    return admit_signup(
+    signup = admit_signup(
         event,
         user,
         intent=Commitment.MAYBE,
         actor=actor,
         membership=membership,
     )
+    enqueue_web_signup_receipt(signup, actor=actor)
+    return signup
 
 
 @transaction.atomic

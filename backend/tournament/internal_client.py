@@ -2,7 +2,7 @@
 
 import requests
 
-from app.internal_client import transport
+from common.internal_client import transport
 from tournament.schemas import (
     AutoHeroDraftGameSchema,
     TournamentParticipantSchema,
