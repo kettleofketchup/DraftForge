@@ -883,13 +883,14 @@ function SupportedContent({
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <PrimaryButton
-                        size="sm"
+                        size="icon-mobile-sm"
+                        aria-label="Pause"
                         onClick={handlePause}
                         disabled={isSubmitting}
                         data-testid="herodraft-pause-btn"
                         className="flex items-center text-xs sm:text-sm"
                       >
-                        <Pause className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
+                        <Pause className="h-3 w-3 sm:h-4 sm:w-4" />
                         <span className="hidden sm:inline">Pause</span>
                       </PrimaryButton>
                     </TooltipTrigger>
@@ -899,12 +900,13 @@ function SupportedContent({
               {/* View Teams button - shown when viewing full draft on completed state */}
               {draft.state === 'completed' && showFullDraft && (
                 <PrimaryButton
-                  size="sm"
+                  size="icon-mobile-sm"
+                  aria-label="View Teams"
                   onClick={() => setShowFullDraft(false)}
                   data-testid="herodraft-view-teams-btn"
                   className="flex items-center text-xs sm:text-sm"
                 >
-                  <Users className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
+                  <Users className="h-3 w-3 sm:h-4 sm:w-4" />
                   <span className="hidden sm:inline">View Teams</span>
                 </PrimaryButton>
               )}
@@ -920,12 +922,13 @@ function SupportedContent({
               />
               {!embedded && (
                 <PrimaryButton
-                  size="sm"
+                  size="icon-mobile-sm"
+                  aria-label="Back to Bracket"
                   onClick={handleClose}
                   data-testid="herodraft-close-btn"
                   className="flex items-center justify-start text-xs sm:text-sm"
                 >
-                  <ArrowLeft className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-2" />
+                  <ArrowLeft className="h-3 w-3 sm:h-4 sm:w-4" />
                   <span className="hidden sm:inline">Back to Bracket</span>
                 </PrimaryButton>
               )}

@@ -313,6 +313,7 @@ export function TaskScheduleSection({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      touch={false}
                       {...fireOpener(confirmTask?.task === task.task)}
                       onClick={() => setConfirmTask(task)}
                       disabled={fireMutation.isPending}

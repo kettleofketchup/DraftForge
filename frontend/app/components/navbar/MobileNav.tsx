@@ -298,6 +298,7 @@ export function MobileNav() {
         <Button
           variant="ghost"
           size="icon"
+          touch
           className="md:hidden mr-1"
           aria-label={t('aria.open_menu')}
           data-testid="mobileNavToggle"

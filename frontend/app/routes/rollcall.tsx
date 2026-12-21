@@ -438,6 +438,7 @@ export default function RollCallPage() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                touch
                 onClick={() => navigate(`/events/${eventId}`)}
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -862,37 +863,40 @@ const SignupStrip = memo(function SignupStrip({
         <>
           <SecondaryButton
             color="green"
-            size="sm"
+            size="icon-mobile-sm"
+            aria-label="Confirm"
             data-testid="rollcall-confirm-btn"
             hotkey={primaryKey}
             onClick={() => onRequestConfirm(signup)}
             disabled={pending}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline ml-1">Confirm</span>
+            <span className="hidden sm:inline">Confirm</span>
           </SecondaryButton>
           <DestructiveButton
-            size="sm"
+            size="icon-mobile-sm"
+            aria-label="Remove"
             data-testid="rollcall-reject-btn"
             hotkey={removeKey}
             onClick={() => onRequestReject(signup)}
             disabled={pending}
           >
             <XCircle className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline ml-1">Remove</span>
+            <span className="hidden sm:inline">Remove</span>
           </DestructiveButton>
         </>
       )}
       {signup.status === SignupStatus.CONFIRMED && (
         <DestructiveButton
-          size="sm"
+          size="icon-mobile-sm"
+          aria-label="Remove"
           data-testid={`rollcall-cancel-btn-${signup.id}`}
           hotkey={removeKey}
           onClick={() => onRequestCancel(signup)}
           disabled={pending}
         >
           <XCircle className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline ml-1">Remove</span>
+          <span className="hidden sm:inline">Remove</span>
         </DestructiveButton>
       )}
       {isApprovable && (
@@ -900,51 +904,54 @@ const SignupStrip = memo(function SignupStrip({
           {/* Always open the MMR modal so the admin can confirm/edit the prior approved MMR. */}
           <SecondaryButton
             color="green"
-            size="sm"
+            size="icon-mobile-sm"
+            aria-label="Approve"
             data-testid="rollcall-approve-btn"
             hotkey={primaryKey}
             onClick={() => onRequestApproval(signup)}
             disabled={pending}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline ml-1">Approve</span>
+            <span className="hidden sm:inline">Approve</span>
           </SecondaryButton>
           <DestructiveButton
-            size="sm"
+            size="icon-mobile-sm"
+            aria-label="Remove"
             data-testid="rollcall-reject-btn"
             hotkey={removeKey}
             onClick={() => onRequestReject(signup)}
             disabled={pending}
           >
             <XCircle className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline ml-1">Remove</span>
+            <span className="hidden sm:inline">Remove</span>
           </DestructiveButton>
         </>
       )}
       {canRestore && (
         <SecondaryButton
-          size="sm"
+          size="icon-mobile-sm"
+          aria-label="Restore"
           data-testid="rollcall-restore-btn"
           hotkey={primaryKey}
           onClick={() => onRequestRestore(signup)}
           disabled={pending}
         >
           <Undo2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline ml-1">Restore</span>
+          <span className="hidden sm:inline">Restore</span>
         </SecondaryButton>
       )}
       {canVoidWithdrawal(signup) && (
         <Tooltip>
           <TooltipTrigger asChild>
             <SecondaryButton
-              size="sm"
+              size="icon-mobile-sm"
               aria-label="Void withdrawal"
               data-testid="rollcall-void-withdrawal-btn"
               onClick={() => onRequestVoid(signup)}
               disabled={pending}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline ml-1">Void</span>
+              <span className="hidden sm:inline">Void</span>
             </SecondaryButton>
           </TooltipTrigger>
           <TooltipContent>
