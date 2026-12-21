@@ -16,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.auth import InternalServiceAuth, IsInternalService
+from events.models import Event
 from notifications.policy import DeliveryResult, plan_deliveries, record_results
 from notifications.schemas import (
     PlanBody,
@@ -55,6 +56,26 @@ def _user_ids(body: PlanBody) -> list[int | None]:
     ]
 
 
+def _event_scope(body: PlanBody) -> tuple[int | None, int | None]:
+    """(organization_id, event_id): the event's org when the caller sent none.
+
+    The gateway bot knows only the event. An event that no longer exists is
+    dropped, so the delivery row is still written.
+    """
+    if body.event_id is None:
+        return body.organization_id, None
+    row = (
+        Event.objects.nocache()
+        .filter(pk=body.event_id)
+        .values_list("organization_id", flat=True)
+    )
+    found = list(row[:1])
+    if not found:
+        return body.organization_id, None
+    org = body.organization_id if body.organization_id is not None else found[0]
+    return org, body.event_id
+
+
 @api_view(["POST"])
 @authentication_classes([InternalServiceAuth])
 @permission_classes([IsInternalService])
@@ -64,12 +85,13 @@ def plan(request: Request) -> Response:
     except ValidationError:
         return _invalid()
     user_ids = _user_ids(body)
+    organization_id, event_id = _event_scope(body)
     try:
         result = plan_deliveries(
             body.message_key,
             [pk for pk in user_ids if pk is not None],
-            organization_id=body.organization_id,
-            event_id=body.event_id,
+            organization_id=organization_id,
+            event_id=event_id,
             tournament_id=body.tournament_id,
             channel=body.channel,
             dedupe_scope=body.dedupe_scope,

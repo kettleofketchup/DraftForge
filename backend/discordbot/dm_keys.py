@@ -31,6 +31,10 @@ def reaction_signup_confirmation_key(*, attempt_id: str) -> str:
     return f"signup_confirmation:reaction:{attempt_id}"
 
 
+def web_signup_confirmation_key(*, attempt_id: str) -> str:
+    return f"signup_confirmation:web:{attempt_id}"
+
+
 def leadership_review_key(
     *, snapshot_id: int, rater_org_user_id: int, part: int
 ) -> str:

@@ -399,7 +399,7 @@ class DeclineButtonCallbackTest(IsolatedAsyncioTestCase):
                 return_value={"action": "declined"},
             ) as mock_decline,
             mock_patch(
-                "discordbot.components.base.respond_to_signup_user",
+                "notifications.interaction.reply_to_member",
                 new_callable=AsyncMock,
             ),
             mock_patch(
@@ -771,8 +771,8 @@ def _patch_respond() -> tuple[AsyncMock, object, object]:
     respond = AsyncMock()
     return (
         respond,
-        mock_patch("discordbot.components.base.respond_to_signup_user", respond),
-        mock_patch("discordbot.signup_responses.respond_to_signup_user", respond),
+        mock_patch("notifications.interaction.reply_to_member", respond),
+        mock_patch("notifications.interaction.reply_to_member", respond),
     )
 
 
@@ -1052,7 +1052,7 @@ class RankFlowNoticeTest(IsolatedAsyncioTestCase):
                 },
             ),
             mock_patch(
-                "discordbot.signup_responses.respond_to_signup_user",
+                "notifications.interaction.reply_to_member",
                 new_callable=AsyncMock,
             ) as respond,
             mock_patch(

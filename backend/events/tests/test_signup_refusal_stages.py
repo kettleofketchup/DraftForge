@@ -74,6 +74,8 @@ class SignupRefusalStageTests(EventTestCase):
                 "event_id": event.pk,
                 "title": event.name,
                 "url": f"{settings.SITE_URL.rstrip('/')}/events/{event.pk}",
+                "reachability_check": False,
+                "confirmation_note": None,
             },
         )
         SignupActionResponse.model_validate(result)
