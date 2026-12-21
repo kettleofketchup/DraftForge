@@ -13,6 +13,7 @@ from events.constants import EVENT_REOPEN_TRANSITIONS, EventState
 from events.models import Event
 from org.models import OrgLog
 from org.standing import api as standing
+from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -76,6 +77,7 @@ def reopen_event(event: Event, *, actor: CustomUser | None) -> ReopenResult:
 
         stale = copy.copy(event)
         event.refresh_from_db(from_queryset=Event.objects.nocache().all())
+        survey_hooks.reopened(event.pk, now)
         result = standing.on_event_reopened(event, actor=actor, now=now)
         details = result.orglog_details()
         OrgLog.objects.create(
