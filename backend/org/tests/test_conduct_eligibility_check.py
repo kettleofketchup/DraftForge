@@ -15,6 +15,7 @@ from events.eligibility import evaluate_signup
 from events.eligibility.checks.conduct import check_conduct, prime_conduct
 from events.eligibility.checks.membership import check_membership
 from events.eligibility.checks.requirements import check_event_requirements
+from events.eligibility.checks.restriction import check_restriction
 from events.eligibility.evaluate import CHECKS, PRIMERS, prime_checks
 from events.eligibility.store import (
     refresh_members_eligibility,
@@ -64,7 +65,13 @@ class ConductCheckTest(ConductTestCase):
 
     def test_checks_order(self) -> None:
         self.assertEqual(
-            CHECKS, (check_membership, check_event_requirements, check_conduct)
+            CHECKS,
+            (
+                check_membership,
+                check_event_requirements,
+                check_conduct,
+                check_restriction,
+            ),
         )
 
     def test_block_is_blocking_for_self_serve(self) -> None:

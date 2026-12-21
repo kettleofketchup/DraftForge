@@ -105,6 +105,7 @@ import {
   useOrgFeatureAccess,
 } from '~/features/org-features';
 import { canPromoteEvent, PromoteEventButton } from '~/features/promotion';
+import { useRsvpRestrictionLookup } from '~/features/rsvp-restrictions';
 import { FriendIdDialog, useSetMyFriendId } from '~/features/signup-friend-id';
 import {
   removeSignupHistoryQueries,
@@ -175,6 +176,10 @@ export default function EventPage() {
     event,
     eventOrg,
     eventOrgAccess,
+  );
+  const restrictionFor = useRsvpRestrictionLookup(
+    event?.organization,
+    isEventOrgStaff,
   );
   const showCompletePointsNote =
     eventOrgAccess.canViewContributions ||
@@ -697,6 +702,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               eventId={event.id}
               orgId={event.organization}
               hasDiscordServer={!!eventOrg?.discord_server_id}
@@ -716,6 +722,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               state={event.state}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
@@ -732,6 +739,7 @@ export default function EventPage() {
               currentUserId={currentUser?.pk}
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
+              restrictionFor={restrictionFor}
               state={event.state}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
@@ -869,6 +877,10 @@ export default function EventPage() {
         onOpenChange={(next) => {
           if (!next) setSignupFeedback(null);
         }}
+        onSignUpMaybe={() => {
+          setSignupFeedback(null);
+          void trySignup('tentative');
+        }}
       />
       {event && (
         <EventSignupModal
@@ -879,6 +891,10 @@ export default function EventPage() {
           steamAccountNotFound={currentUser?.steam_account_not_found}
           open={signupModal.open}
           onOpenChange={(open) => setSignupModal((s) => ({ ...s, open }))}
+          onSignUpMaybe={() => {
+            setSignupModal((s) => ({ ...s, open: false }));
+            void trySignup('tentative');
+          }}
         />
       )}
     </div>
