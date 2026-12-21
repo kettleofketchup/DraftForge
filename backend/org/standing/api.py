@@ -6,7 +6,7 @@ from typing import Any
 
 from django.contrib.auth.models import AnonymousUser
 from django.db import transaction
-from django.db.models import Exists, QuerySet
+from django.db.models import Exists, Q, QuerySet
 from django.utils import timezone
 
 from app.models import CustomUser
@@ -19,7 +19,7 @@ from org.permissions import (
     has_org_admin_access,
     has_org_staff_access,
 )
-from org.standing import registry
+from org.standing import ledger, registry
 from org.standing.base import TrackBase
 from org.standing.cache import StandingCache
 from org.standing.errors import (
@@ -28,7 +28,7 @@ from org.standing.errors import (
     UnknownMetric,
     UnknownTrack,
 )
-from org.standing.periods import Period, local_day_start_utc
+from org.standing.periods import ALL_TIME, Period, local_day_start_utc
 from org.standing.serializers import track_info_data
 from org.standing.types import (
     CloseSource,
@@ -69,6 +69,7 @@ __all__ = [
     "promotion_order",
     "reopen_reset_fields",
     "event_viewer_flags",
+    "is_contributor",
     "track_metrics",
     "tracks_for",
     "tracks_payload",
@@ -371,3 +372,19 @@ def member_standing(
 def track_metrics(track: str, org_id: int | None = None) -> tuple[Metric, ...]:
     adapter = registry.track(track)
     return adapter.metrics if org_id is None else adapter.metrics_for(org_id)
+
+
+_ALL_TIME = Period(start=None, end=None, label=ALL_TIME)
+
+
+def is_contributor(org_user: OrgUser, *, min_points: int) -> bool:
+    """Net all-time contribution points reach ``min_points``; needs the feature."""
+    if not org_has_feature(org_user.organization_id, FeatureKey.CONTRIBUTIONS):
+        return False
+    points = ledger.total(
+        org_user.organization_id,
+        track="contribution",
+        period=_ALL_TIME,
+        where=Q(org_user=org_user),
+    )
+    return points >= max(min_points, 1)

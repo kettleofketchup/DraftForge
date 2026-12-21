@@ -70,8 +70,11 @@ import {
   readyCheckConfigSchema,
   refineMembership,
   refineReadyCheck,
+  refineSignupWindow,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   signupOpenSchema,
+  signupWindowSchema,
 } from './schemas';
 import { ScopedDiscordConfigSection as DiscordConfigSection } from './ScopedDiscordConfigSection';
 import { signupLineFrom } from './signupLine';
@@ -80,6 +83,8 @@ import { signupOpenFrom } from './signupOpen';
 import { SignupOpenSection } from './SignupOpenSection';
 import { signupRulesFrom } from './signupRules';
 import { SignupRulesSection } from './SignupRulesSection';
+import { signupWindowFrom } from './signupWindow';
+import { SignupWindowSection } from './SignupWindowSection';
 
 const ids = eventFieldTestIds('org-defaults');
 
@@ -118,7 +123,8 @@ const orgDefaultsSchema = z
   .merge(discordConfigSchema)
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
-  .merge(signupOpenSchema);
+  .merge(signupOpenSchema)
+  .merge(signupWindowSchema);
 
 type OrgDefaultsInput = z.infer<typeof orgDefaultsSchema>;
 type OrgDefaultsFormInput = z.input<typeof orgDefaultsSchema>;
@@ -139,6 +145,7 @@ const FORM_DEFAULTS: OrgDefaultsFormInput = {
   ...draftSettingsToFormInput(null),
   ...READY_CHECK_CONFIG_DEFAULTS,
   ...SIGNUP_OPEN_DEFAULTS,
+  ...SIGNUP_WINDOW_DEFAULTS,
 };
 
 function valuesFrom(defaults: OrgDefaults): OrgDefaultsFormInput {
@@ -159,6 +166,7 @@ function valuesFrom(defaults: OrgDefaults): OrgDefaultsFormInput {
     ...eventFieldsToDraftSettingsFormInput(defaults),
     ...readyCheckResetValues(defaults),
     ...signupOpenFrom(defaults),
+    ...signupWindowFrom(defaults),
   };
 }
 
@@ -186,12 +194,13 @@ export function useOrgEventDefaultsSections(
     () =>
       orgDefaultsSchema
         .superRefine(refineMembership)
-        .superRefine((values, ctx) =>
+        .superRefine((values, ctx) => {
           refineReadyCheck(values, ctx, {
             baseline: readyCheckResetValues(defaults),
             autoConfirmVisible: true,
-          }),
-        ),
+          });
+          refineSignupWindow(values, ctx);
+        }),
     [defaults],
   );
 
@@ -410,6 +419,7 @@ function defaultsContent({
           </div>
         </div>
         <SignupOpenSection control={form.control} />
+        <SignupWindowSection control={form.control} preview="series" />
         <SignupRulesSection control={form.control} />
         <MembershipRequirementSection
           control={form.control}

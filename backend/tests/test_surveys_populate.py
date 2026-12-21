@@ -20,7 +20,8 @@ from surveys.schemas import QuestionnaireBody, SurveyTiming
 from surveys.services.lifecycle import set_event_selection
 from surveys.services.submissions import save_draft, submit_response
 from surveys.services.templates import publish_template
-from tests.data.surveys import SCENARIOS
+from tests.data.signup_windows import SIGNUP_WINDOWS_ORG
+from tests.data.surveys import ORG_PK_BASE, SCENARIOS
 from tests.populate.surveys import (
     advance_survey_scenario,
     populate_surveys_data,
@@ -30,6 +31,22 @@ from tests.populate.surveys import (
 
 @override_settings(TEST=True, DEBUG=True, RELEASE=False, NODE_ENV="test")
 class SurveyPopulateTests(TestCase):
+    def test_fixture_orgs_use_their_reserved_pks(self) -> None:
+        with (
+            patch("celery.app.task.Task.apply_async"),
+            patch("surveys.delivery.export.request_bytes"),
+            patch("discordbot.dm.send_dm"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            populate_surveys_data()
+        pks = set(
+            Organization.objects.filter(name__startswith="Survey Fixture").values_list(
+                "pk", flat=True
+            )
+        )
+        self.assertEqual(pks, set(range(ORG_PK_BASE, ORG_PK_BASE + 2 * len(SCENARIOS))))
+        self.assertNotIn(SIGNUP_WINDOWS_ORG.pk, pks)
+
     def test_populate_is_idempotent_and_offline(self) -> None:
         with (
             patch("celery.app.task.Task.apply_async") as publish,
