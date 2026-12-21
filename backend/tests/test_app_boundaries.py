@@ -23,7 +23,7 @@ class MovedSlice:
     moved: frozenset[tuple[str, str]]
     retired_modules: frozenset[str]
     model_labels: frozenset[str]
-    # None once the 0.24.0 squash removed the move migration.
+    # None when no models moved or the 0.24.0 squash removed the move migration.
     move_migration: tuple[str, str] | None
     cached_labels: frozenset[str]
     # None: every import of new_app is a back-edge; otherwise only these modules.
@@ -1228,6 +1228,53 @@ WEBSOCKET_INFRA = MovedSlice(
     back_edge_modules=frozenset({"common.channel_layers", "common.consumer_db"}),
 )
 
+STEAM_VERIFICATION = MovedSlice(
+    name="steam-verification",
+    source_app="app",
+    new_app="user",
+    moved=frozenset(
+        {
+            ("app.permissions_steam", "VerifyGrant"),
+            ("app.permissions_steam", "_self_signups"),
+            ("app.permissions_steam", "self_signup_events"),
+            ("app.permissions_steam", "_is_site_staff"),
+            ("app.permissions_steam", "can_verify_steam_account"),
+            ("app.permissions_steam", "can_view_steam_verification"),
+            ("app.steam_verification_schemas", "SteamVerificationOut"),
+            ("app.steam_verification_schemas", "SteamVerificationIn"),
+            ("app.steam_verification_schemas", "SteamVerificationApi"),
+            ("app.export_steam_verification_schema", "bundle"),
+            (
+                "app.tests.test_steam_verification_permissions",
+                "SteamVerifyPermissionTests",
+            ),
+            ("app.tests.test_steam_verification_endpoint", "_url"),
+            (
+                "app.tests.test_steam_verification_endpoint",
+                "SteamVerificationEndpointTests",
+            ),
+            (
+                "app.tests.test_steam_verification_endpoint",
+                "SteamVerificationCacheTests",
+            ),
+            ("app.tests.test_steam_verification_endpoint", "_clean_env"),
+            ("app.tests.test_steam_verification_endpoint", "ExporterTest"),
+        }
+    ),
+    retired_modules=frozenset(
+        {
+            "app.permissions_steam",
+            "app.steam_verification_schemas",
+            "app.export_steam_verification_schema",
+            "app.tests.test_steam_verification_permissions",
+            "app.tests.test_steam_verification_endpoint",
+        }
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+)
+
 MOVED_SLICES: tuple[MovedSlice, ...] = (
     HERO_DRAFT,
     TEAM_DRAFT,
@@ -1237,6 +1284,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     USER,
     RAW_REDIS,
     WEBSOCKET_INFRA,
+    STEAM_VERIFICATION,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
@@ -1287,6 +1335,11 @@ RETIRED_MODULE_HOMES: dict[str, str | None] = {
     "app.tests.test_discord_name_sync_task": "user.tests.test_discord_name_sync_task",
     "app.tests.test_discord_name_sync_beat": "user.tests.test_discord_name_sync_beat",
     "app.tests.test_prod_import_commands": "user.tests.test_prod_import_commands",
+    "app.permissions_steam": "user.steam_verification.permissions",
+    "app.steam_verification_schemas": "user.steam_verification.schemas",
+    "app.export_steam_verification_schema": "user.steam_verification.export_schema",
+    "app.tests.test_steam_verification_permissions": "user.tests.test_steam_verification_permissions",
+    "app.tests.test_steam_verification_endpoint": "user.tests.test_steam_verification_endpoint",
     "app.utils": None,
     "app.tests.test_league_rating": None,
     "app.permissions_tournament": "tournament.permissions",

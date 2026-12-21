@@ -18,9 +18,9 @@ from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
-from app.permissions_steam import can_verify_steam_account
 from telemetry.logging import get_logger
 from user.display_names import user_display_name
+from user.steam_verification.permissions import can_verify_steam_account
 
 log = get_logger(__name__)
 
