@@ -111,6 +111,8 @@ export type EventSignupModalProps = {
   steamAccountNotFound?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Offered on a refusal that allows only a Maybe signup. */
+  onSignUpMaybe?: () => void;
 };
 
 export function EventSignupModal({
@@ -121,6 +123,7 @@ export function EventSignupModal({
   steamAccountNotFound,
   open,
   onOpenChange,
+  onSignUpMaybe,
 }: EventSignupModalProps) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [refusedFriendId, setRefusedFriendId] = useState(false);
@@ -508,7 +511,10 @@ export function EventSignupModal({
             <p className="text-sm font-semibold text-destructive">
               {REFUSED_TITLE}
             </p>
-            <SignupReasons reasons={currentRefusal.reasons} />
+            <SignupReasons
+              reasons={currentRefusal.reasons}
+              onSignUpMaybe={onSignUpMaybe}
+            />
           </div>
         )}
         {errorMessage && (

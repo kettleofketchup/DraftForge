@@ -311,6 +311,10 @@ urlpatterns = [
         include("org.conduct.urls"),
     ),
     path(
+        "api/organizations/<int:org_id>/",
+        include("org.restrictions.urls"),
+    ),
+    path(
         "api/organizations/<int:org_id>/leadership/",
         include("org.leadership.urls"),
     ),
@@ -495,6 +499,7 @@ if isTestEnvironment():
 
 urlpatterns += [
     path("api/internal/ops-notices/", include("opsnotices.internal_urls")),
+    path("api/internal/notifications/", include("notifications.internal_urls")),
 ]
 
 urlpatterns += [

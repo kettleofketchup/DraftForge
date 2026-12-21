@@ -1,4 +1,4 @@
-"""Route DM ledger and event-DM internal calls into the in-process test client.
+"""Route DM ledger, event-DM and notification internal calls into the in-process test client.
 
 Celery-side DM code reaches the ledger over HTTP; in unit tests the rows live
 in the test transaction, so this sends those calls to the real internal views.
@@ -21,6 +21,7 @@ BRIDGED_PREFIXES: tuple[str, ...] = (
     "/discord/dms/",
     "/discord/event-dm/",
     "/discord/live-messages/",
+    "/notifications/",
 )
 
 

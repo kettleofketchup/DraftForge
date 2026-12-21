@@ -351,6 +351,42 @@ class SendDMTests(SimpleTestCase):
             "dm_duplicate_suppressed", [c.args[0] for c in log.info.call_args_list]
         )
 
+    def test_duplicate_carries_existing_ledger_status(
+        self,
+        claim: MagicMock,
+        mark: MagicMock,
+        finalize: MagicMock,
+        request: MagicMock,
+        log: MagicMock,
+    ) -> None:
+        claim.return_value = ClaimResult(
+            id=LEDGER_ID, granted=False, status=DMStatus.SENT, attempts=1, created=False
+        )
+        outcome = send_dm(_req())
+        self.assertEqual(
+            (outcome.status, outcome.ledger_status), ("duplicate", DMStatus.SENT)
+        )
+
+    def test_outcome_carries_http_status(
+        self,
+        claim: MagicMock,
+        mark: MagicMock,
+        finalize: MagicMock,
+        request: MagicMock,
+        log: MagicMock,
+    ) -> None:
+        outcome = send_dm(_req())
+        self.assertEqual((outcome.status, outcome.http_status), (DMStatus.SENT, 200))
+        self.assertIsNone(outcome.ledger_status)
+        request.side_effect = _discord(
+            post=_raises(_http_error(403, {"code": 50007, "message": "Cannot send"}))
+        )
+        failed = send_dm(_req())
+        self.assertEqual(
+            (failed.status, failed.error_code, failed.http_status),
+            (DMStatus.FAILED, 50007, 403),
+        )
+
     def test_hook_runs_after_claim_before_post(
         self,
         claim: MagicMock,

@@ -487,5 +487,6 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.ACCOUNT_UNKNOWN,
                 ReasonCode.MEMBERSHIP_UNVERIFIED,
                 ReasonCode.STEAM_ACCOUNT_NOT_FOUND,
+                ReasonCode.RSVP_RESTRICTED,
             },
         )
