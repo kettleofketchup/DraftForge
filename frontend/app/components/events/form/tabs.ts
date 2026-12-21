@@ -42,9 +42,18 @@ export const EVENT_TAB_META: Record<
     keywords: ['game mode', 'password', 'region', 'steam league', 'dota'],
   },
   approval: {
-    label: 'Approval',
+    label: 'Eligibility',
     icon: ShieldCheck,
-    keywords: ['mmr', 'rank', 'screenshot', 'roll call', 'signup', 'steam'],
+    keywords: [
+      'approval',
+      'mmr',
+      'rank',
+      'screenshot',
+      'roll call',
+      'signup',
+      'steam',
+      'refuse',
+    ],
   },
   ready: {
     label: 'Ready check',

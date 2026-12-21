@@ -261,6 +261,77 @@ function AnnouncementChannelField({
 const discordLabel = (field: string): string =>
   EVENT_SECTION_FIELDS.discord[field].label;
 
+const discordDescription = (field: string): string =>
+  EVENT_SECTION_FIELDS.discord[field].description ?? '';
+
+/** Where a refused member is sent for help (`refusal_fix_*`). */
+function RefusalHelpFields({
+  control,
+  organizationId,
+}: {
+  control: Control<DiscordFields>;
+  organizationId: number;
+}) {
+  const channelId = useWatch({ control, name: 'refusal_fix_channel_id' });
+  return (
+    <div className="rounded-md border border-border p-3 space-y-3">
+      <FormField
+        control={control}
+        name="refusal_fix_channel_id"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>{discordLabel('refusal_fix_channel_id')}</FormLabel>
+            <FormControl>
+              <DiscordChannelPicker
+                organizationId={organizationId}
+                value={field.value ?? ''}
+                onChange={field.onChange}
+                clearable={{ label: 'No help channel' }}
+                data-testid="discord-refusal-fix-channel-select"
+              />
+            </FormControl>
+            <FormDescription>
+              {discordDescription('refusal_fix_channel_id')}
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+      {channelId ? (
+        <>
+          <FormField
+            control={control}
+            name="refusal_fix_label"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{discordLabel('refusal_fix_label')}</FormLabel>
+                <FormControl>
+                  <Input
+                    {...field}
+                    value={field.value ?? ''}
+                    maxLength={100}
+                    data-testid="discord-refusal-fix-label-input"
+                  />
+                </FormControl>
+                <FormDescription>
+                  {discordDescription('refusal_fix_label')}
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <CheckboxField
+            control={control}
+            name="refusal_fix_host_fallback"
+            label={discordLabel('refusal_fix_host_fallback')}
+            description={discordDescription('refusal_fix_host_fallback')}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 const signupReminderMeta = EVENT_SECTION_FIELDS.discord.discord_signup_reminder;
 
 const SUBSCRIBE_NOTE =
@@ -884,6 +955,13 @@ function DiscordConfigFields<T extends FieldValues & DiscordFields>({
             />
           </div>
         )}
+      </Subsection>
+
+      <Subsection
+        testId="discord-subsection-signup-refusals"
+        title="Sign-up refusals"
+      >
+        <RefusalHelpFields control={control} organizationId={organizationId} />
       </Subsection>
 
       <Subsection

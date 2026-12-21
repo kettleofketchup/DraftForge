@@ -23,7 +23,14 @@ import {
   FormLabel,
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
-import type { discordConfigSchema } from './schemas';
+import { Label } from '~/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group';
+import { EVENT_SECTION_FIELDS } from './form/settingsFields';
+import {
+  INELIGIBLE_SIGNUP_HANDLINGS,
+  type discordConfigSchema,
+  type IneligibleSignupHandling,
+} from './schemas';
 
 type ApprovalFields = z.input<typeof discordConfigSchema> & {
   game_type: number;
@@ -71,6 +78,62 @@ function CheckboxField({
   );
 }
 
+export const INELIGIBLE_HANDLING_LABELS: Record<
+  IneligibleSignupHandling,
+  string
+> = {
+  pending_approval: 'Hold the signup for staff approval',
+  refuse: 'Refuse the signup and show how to fix it',
+};
+
+const HANDLING_META = EVENT_SECTION_FIELDS.approval.ineligible_signup_handling;
+
+function IneligibleHandlingField({
+  control,
+}: {
+  control: Control<ApprovalFields>;
+}) {
+  return (
+    <FormField
+      control={control}
+      name="ineligible_signup_handling"
+      render={({ field }) => (
+        <FormItem
+          className="space-y-2"
+          data-testid="ineligible-signup-handling"
+        >
+          <FormLabel>{HANDLING_META.label}</FormLabel>
+          <FormControl>
+            <RadioGroup
+              value={field.value ?? 'pending_approval'}
+              onValueChange={field.onChange}
+            >
+              {INELIGIBLE_SIGNUP_HANDLINGS.map((value) => (
+                <div key={value} className="flex items-center gap-2">
+                  <RadioGroupItem
+                    value={value}
+                    id={`ineligible-signup-handling-${value}`}
+                    data-testid={`ineligible-signup-handling-${value}`}
+                  />
+                  <Label
+                    htmlFor={`ineligible-signup-handling-${value}`}
+                    className="text-sm font-normal cursor-pointer"
+                  >
+                    {INELIGIBLE_HANDLING_LABELS[value]}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </FormControl>
+          <FormDescription className="text-xs">
+            {HANDLING_META.description}
+          </FormDescription>
+        </FormItem>
+      )}
+    />
+  );
+}
+
 export function ApprovalConfigSection<T extends FieldValues & ApprovalFields>({
   control: parentControl,
 }: ApprovalConfigSectionProps<T>) {
@@ -88,6 +151,8 @@ export function ApprovalConfigSection<T extends FieldValues & ApprovalFields>({
 
   return (
     <div className="space-y-6">
+      <IneligibleHandlingField control={control} />
+
       {/* Rank Type Restrictions */}
       {isDota && (
         <div className="space-y-4">

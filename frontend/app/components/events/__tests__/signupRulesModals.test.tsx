@@ -83,7 +83,7 @@ import { OrgEventDefaultsHarness } from './orgEventDefaultsHarness';
 const ROSTER_SWITCH = READY_CHECK_TEST_IDS.toggle;
 const SELF_SERVE_BOX = 'signup-rules-allow_user_signups';
 
-async function toggleRules(selfServeTab: RegExp = /approval/i) {
+async function toggleRules(selfServeTab: RegExp = /eligibility/i) {
   openTab(/ready check/i);
   fireEvent.click(await screen.findByTestId(ROSTER_SWITCH));
   openTab(selfServeTab);
@@ -94,7 +94,7 @@ async function expectRules(roster: boolean, selfServe: boolean) {
   openTab(/ready check/i);
   const rosterSwitch = await screen.findByTestId(ROSTER_SWITCH);
   expect(rosterSwitch.getAttribute('aria-checked')).toBe(String(roster));
-  openTab(/approval/i);
+  openTab(/eligibility/i);
   const selfServeBox = await screen.findByTestId(SELF_SERVE_BOX);
   if (selfServe) expect(selfServeBox).toBeChecked();
   else expect(selfServeBox).not.toBeChecked();
@@ -202,7 +202,7 @@ describe('EditRepeaterModal signup rules', () => {
       <EditRepeaterModal repeater={repeater} open onOpenChange={() => {}} />,
       { wrapper: Wrapper },
     );
-    await toggleRules(/^event$/i);
+    await toggleRules();
     submit();
     await waitFor(() => expect(api.mutateAsync).toHaveBeenCalled());
     expect(api.mutateAsync.mock.calls[0][0]).toMatchObject(TOGGLED);
@@ -218,7 +218,7 @@ describe('org event defaults signup rules', () => {
     expect(
       await screen.findByTestId('org-defaults-max-players-input'),
     ).toHaveValue(orgDefaults.max_players);
-    await toggleRules(/^event$/i);
+    await toggleRules();
     submit();
     await waitFor(() => expect(api.mutateAsync).toHaveBeenCalled());
     expect(api.mutateAsync.mock.calls[0][0]).toMatchObject({

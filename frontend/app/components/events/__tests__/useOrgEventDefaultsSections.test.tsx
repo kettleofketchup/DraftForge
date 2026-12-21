@@ -71,6 +71,7 @@ vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
   getOrgEventDefaults: vi.fn().mockResolvedValue(defaults),
   fetchOrganization: vi.fn().mockResolvedValue(null),
+  getDiscordChannels: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('sonner', () => ({
@@ -170,6 +171,7 @@ describe('useOrgEventDefaultsSections sections', () => {
       'defaults-event',
       'defaults-tournament',
       'defaults-lobby',
+      'defaults-approval',
       'defaults-discord',
       'defaults-ready',
     ]);
@@ -298,7 +300,7 @@ describe('useOrgEventDefaultsSections scoping and load errors', () => {
     vi.mocked(api.getOrgEventDefaults).mockRejectedValueOnce(new Error('nope'));
     renderHarness();
     const errors = await screen.findAllByTestId('org-defaults-error');
-    expect(errors).toHaveLength(5);
+    expect(errors).toHaveLength(6);
     expect(errors[0]).toHaveTextContent(/nope|Failed to load event defaults/);
   });
 });
@@ -438,5 +440,52 @@ describe('useOrgEventDefaultsSections game mode Select inside a form', () => {
     refetched({ game_mode: 'captains_mode' });
     await waitFor(() => expect(trigger()).toHaveTextContent("Captain's Mode"));
     expect(unit.isDirty).toBe(false);
+  });
+});
+
+describe('useOrgEventDefaultsSections eligibility', () => {
+  it('edits who may sign up and how refusals are handled, then saves them', async () => {
+    vi.mocked(api.getOrgEventDefaults).mockResolvedValueOnce({
+      ...defaults,
+      ineligible_signup_handling: 'pending_approval',
+      refusal_fix_channel_id: '123456789012345678',
+      refusal_fix_label: 'Rank help',
+      refusal_fix_host_fallback: true,
+    } as never);
+    renderHarness();
+    await ready();
+    const section = document.querySelector(
+      '[data-section="defaults-approval"]',
+    ) as HTMLElement;
+    expect(
+      within(section).getByTestId('signup-rules-section'),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(section).getByTestId('ineligible-signup-handling-refuse'),
+    );
+    const label = screen.getByTestId('discord-refusal-fix-label-input');
+    expect(label).toHaveValue('Rank help');
+    fireEvent.change(label, { target: { value: 'Open a ticket' } });
+    fireEvent.click(screen.getByTestId('discord-refusal_fix_host_fallback'));
+    expect(await save()).toBe(true);
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(mutateAsync.mock.calls[0][0].data).toMatchObject({
+      ineligible_signup_handling: 'refuse',
+      refusal_fix_channel_id: '123456789012345678',
+      refusal_fix_label: 'Open a ticket',
+      refusal_fix_host_fallback: false,
+    });
+  });
+
+  it('hides the label and host toggle until a help channel is picked', async () => {
+    renderHarness();
+    await ready();
+    expect(
+      screen.getByTestId('discord-refusal-fix-channel-select'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('discord-refusal-fix-label-input')).toBeNull();
+    expect(
+      screen.queryByTestId('discord-refusal_fix_host_fallback'),
+    ).toBeNull();
   });
 });

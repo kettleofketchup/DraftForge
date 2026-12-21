@@ -154,13 +154,13 @@ describe('CreateEventModal renders', () => {
 
     const edited = await submittedBody(async () => {
       fireEvent.change(await renderReady(), { target: { value: 'Night 5' } });
-      openTab(/approval/i);
+      openTab(/eligibility/i);
       fireEvent.click(screen.getByTestId('signup-rules-allow_user_signups'));
       fireEvent.click(field('require_steam_id'));
       openTab(/ready check/i);
       fireEvent.click(screen.getByTestId(READY_CHECK_TEST_IDS.toggle));
       openTab(/^event$/i);
-      openTab(/approval/i);
+      openTab(/eligibility/i);
       openTab(/ready check/i);
 
       expect(screen.getByTestId('event-name-input')).toHaveValue('Night 5');

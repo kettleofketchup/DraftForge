@@ -25,8 +25,8 @@ export const NEW_EVENTS_DESCRIPTION: string =
 
 /**
  * Every event-form field, under the section that renders it by default, with the
- * text the settings search matches. A modal that renders a field elsewhere (signup
- * rules sit on the Event section of the series and defaults forms) is resolved from
+ * text the settings search matches. A modal that renders a field elsewhere (line
+ * order sits on the Event section of the series and defaults forms) is resolved from
  * the DOM at runtime; this map is the fallback and the source for unmounted panels.
  */
 export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
@@ -210,6 +210,12 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
     dota_lobby_password_saved: { label: 'Saved lobby password' },
   },
   approval: {
+    ineligible_signup_handling: {
+      label: 'When a member fails a rule',
+      description:
+        'Rules that would hold a signup for staff either hold it as pending approval or refuse it, listing each rule and how to fix it. Blocking rules always refuse.',
+      keywords: ['refuse', 'refusal', 'pending approval', 'ineligible'],
+    },
     allow_active_mmr: {
       label: 'Active MMR Players',
       description: 'Players with a current ranked medal',
@@ -400,6 +406,23 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
     },
   },
   discord: {
+    refusal_fix_channel_id: {
+      label: 'Help channel',
+      description:
+        'Refused members are pointed to this channel to get help. Leave blank to offer the event host instead.',
+      keywords: ['refusal', 'ticket', 'support', 'help'],
+    },
+    refusal_fix_label: {
+      label: 'Help channel label',
+      description: 'What the help channel link says to a refused member.',
+      keywords: ['refusal', 'ticket'],
+    },
+    refusal_fix_host_fallback: {
+      label: 'Also offer the event host',
+      description:
+        'List the event host (the organization owner when there is none) after the help channel.',
+      keywords: ['refusal', 'host', 'contact'],
+    },
     discord_create_event: {
       label: 'Create Discord scheduled event',
       description:
