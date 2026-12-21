@@ -30,8 +30,11 @@ section names and keywords: **members** finds **Users**, and **points** finds
 records. Filtering keeps the current section open; Enter chooses the first match,
 and Escape clears the search before dismissing the phone drawer.
 
-**Org Settings** remains a separate header action. Its search finds settings and
-fields inside the modal, not organization page sections. Events' **Upcoming** and
+Org admins also see a **Settings → Org settings** entry in the sidebar and phone
+drawer. The same search box finds settings sections: **discord** lists **Discord**
+and **New Event Defaults → Discord**, and **promoter** lists **Admin Team**. Choosing
+one opens the settings modal on that section, where the modal's own search finds
+individual fields. Events' **Upcoming** and
 **Repeating** controls and each standing section's metric and period controls remain
 inside their sections.
 
@@ -43,8 +46,8 @@ section link falls back to Leagues for them. See [Locked features](organization-
 
 ## The settings modal
 
-An **Org Settings** button (cog icon) in the organization header opens the modal. The sidebar groups its sections
-(a tab strip on phones, and a search box on both phones and desktop).
+**Org settings** (cog icon) in the organization sidebar opens the modal. The sidebar groups its sections
+(a drawer on phones, and a search box on both phones and desktop).
 Desktop fields start beside the sidebar with a fixed gutter rather than centering
 across the window; their width is capped for readability:
 
@@ -78,12 +81,13 @@ ids are `general`, `discord`, `discord-server-management`, `members`, `rules`, `
 
 ## Who can see and edit settings
 
-Org admins, the org owner and site admins can open the full settings modal. Once
-Discord server management is **enabled or revoking**, org staff can also open it, but
-see only **Server management**, read-only. They cannot edit event defaults in the UI.
-Members without staff access do not see the button. A viewer without access who opens
-a `?settings=` link has the parameter removed once permissions load, and the modal
-does not open.
+Org admins, the org owner and site admins can open the full settings modal from the
+sidebar's **Org settings** entry. Once Discord server management is **enabled or
+revoking**, org staff also get the entry, but it opens on **Server management**,
+read-only, and the sidebar search finds only that section for them. They cannot edit
+event defaults in the UI. Members without staff access do not see the entry. A viewer
+without access who opens a `?settings=` link has the parameter removed once
+permissions load, and the modal does not open.
 
 [Discord Server Management](discord-server-management.md) has its own access rule:
 only the owner and roster org admins can edit it. Site admins who are not on the org's
@@ -264,7 +268,7 @@ decides for itself who can see it. Register it in `ORG_SETTINGS_SECTIONS` in
   list is static and every hook runs in list order on each render, so never add or
   remove entries at runtime.
 
-The Org Settings button and the `?settings=` handling use `useOrgSettingsAccess`, which allows the modal
+The sidebar settings entry and the `?settings=` handling use `useOrgSettingsAccess`, which allows the modal
 once access has settled and the viewer is an organization admin, or is staff with a visible registered section. The section must still gate its own edit controls,
 and its endpoints must enforce the same permission.
 

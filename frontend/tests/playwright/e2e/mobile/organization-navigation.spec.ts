@@ -22,7 +22,12 @@ test('phone organization drawer and searchable settings save persist @cicd', asy
   await expect(page).toHaveURL(/tab=users/);
   await expect(page.getByTestId('org-section-drawer')).toHaveCount(0);
 
+  await page.getByTestId('org-section-launcher').click();
+  await page.getByTestId('org-section-search-mobile').fill('discord');
+  await expect(page.getByTestId('org-settings-nav-discord')).toBeVisible();
+  await page.getByTestId('org-section-search-mobile').fill('');
   await page.getByTestId('org-settings-button').click();
+  await expect(page.getByTestId('org-section-drawer')).toHaveCount(0);
   await page.getByTestId('org-settings-nav-toggle').click();
   const search = page.getByTestId('org-settings-search');
   await search.fill('description');
