@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from django.db.models import Model, Q
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -17,6 +18,7 @@ from org.models import (
     PlayerDotaProfile,
     PromoTemplate,
 )
+from org.models_restrictions import MemberRsvpRestriction
 
 Discard = Callable[[Model], None]
 
@@ -61,9 +63,15 @@ def clear_mmr_verifier(user: CustomUser) -> None:
 
 
 def repoint_org_attribution(drop: CustomUser, keep: CustomUser) -> int:
-    return OrgFeature.objects.nocache().filter(enabled_by=drop).update(
-        enabled_by=keep
-    ) + PromoTemplate.objects.nocache().filter(created_by=drop).update(created_by=keep)
+    restrictions = MemberRsvpRestriction.objects.nocache()
+    return (
+        OrgFeature.objects.nocache().filter(enabled_by=drop).update(enabled_by=keep)
+        + PromoTemplate.objects.nocache()
+        .filter(created_by=drop)
+        .update(created_by=keep)
+        + restrictions.filter(created_by=drop).update(created_by=keep)
+        + restrictions.filter(lifted_by=drop).update(lifted_by=keep)
+    )
 
 
 def delete_counts(obj: Model) -> dict[str, int]:
@@ -101,6 +109,24 @@ def merge_member_dependents(
             invalidate_after_commit(team)
         invalidate_after_commit(existing)
         discard(lu)
+
+    restrictions = list(
+        MemberRsvpRestriction.objects.nocache().filter(org_user=drop_ou)
+    )
+    for restriction in restrictions:
+        restriction.org_user = keep_ou
+        restriction.save(update_fields=["org_user"])
+    now = timezone.now()
+    superseded = list(
+        MemberRsvpRestriction.objects.nocache()
+        .filter(org_user=keep_ou)
+        .active(now)
+        .order_by("-created_at", "-pk")[1:]
+    )
+    for restriction in superseded:
+        restriction.lifted_at = now
+        restriction.save(update_fields=["lifted_at"])
+    invalidate_after_commit(*restrictions, *superseded)
 
     for dm in DiscordEventDM.objects.nocache().filter(org_user=drop_ou):
         dm.org_user = keep_ou
