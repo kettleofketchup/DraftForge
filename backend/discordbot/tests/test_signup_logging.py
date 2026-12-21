@@ -106,9 +106,7 @@ class SignupButtonHappyPathTests(TransactionTestCase):
         with (
             _patch_signup_button_inproc(),
             capture_logs() as logs,
-            patch(
-                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
-            ),
+            patch("notifications.interaction.reply_to_member", new=AsyncMock()),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -183,9 +181,7 @@ class FullSignupPipelineTests(TransactionTestCase):
             _patch_signup_button_inproc(),
             capture_logs() as logs,
             patch("events.tasks.send_signup_update.apply_async") as mock_apply_async,
-            patch(
-                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
-            ),
+            patch("notifications.interaction.reply_to_member", new=AsyncMock()),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -380,9 +376,7 @@ class SignupsClosedFailurePathTests(TransactionTestCase):
         with (
             _patch_signup_button_inproc(),
             capture_logs() as logs,
-            patch(
-                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
-            ),
+            patch("notifications.interaction.reply_to_member", new=AsyncMock()),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -418,9 +412,7 @@ class GetOrgUserNullPathTests(TransactionTestCase):
             _patch_signup_button_inproc(),
             capture_logs() as logs,
             patch("events.discord.handlers._get_org_user", return_value=(None, None)),
-            patch(
-                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
-            ),
+            patch("notifications.interaction.reply_to_member", new=AsyncMock()),
         ):
             asyncio.run(button.callback(interaction))
 
@@ -571,9 +563,7 @@ class DMContextEdgeCaseTests(TransactionTestCase):
         with (
             _patch_signup_button_inproc(),
             capture_logs() as logs,
-            patch(
-                "discordbot.signup_responses.respond_to_signup_user", new=AsyncMock()
-            ),
+            patch("notifications.interaction.reply_to_member", new=AsyncMock()),
         ):
             asyncio.run(button.callback(interaction))
 

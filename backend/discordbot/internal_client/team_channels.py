@@ -1,4 +1,4 @@
-from app.internal_client import transport
+from common.internal_client import transport
 from discordbot.internal_client.server_management import _BASE, _json, _parse
 from discordbot.server_management.internal_schemas import LeaseResponse
 from discordbot.server_management.internal_schemas_channels import (

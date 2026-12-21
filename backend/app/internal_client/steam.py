@@ -4,7 +4,7 @@ from typing import Any
 
 import requests
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 
 def get_steam_sync_state(league_id: int) -> dict[str, Any] | None:

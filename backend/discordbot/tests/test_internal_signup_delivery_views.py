@@ -219,8 +219,8 @@ class SignupDeliveryClientTest(TestCase):
             response._content = body
             with (
                 self.subTest(status=status, body=body),
-                patch("app.internal_client.transport.post", return_value=response),
-                patch("app.internal_client.transport.get", return_value=response),
+                patch("common.internal_client.transport.post", return_value=response),
+                patch("common.internal_client.transport.get", return_value=response),
             ):
                 self.assertIsNone(internal_client.begin_signup_delivery(1, None))
                 self.assertFalse(
@@ -237,11 +237,13 @@ class SignupDeliveryClientTest(TestCase):
         response = requests.Response()
         response.status_code = 200
         response._content = b'{"event_ids": [1, 2]}'
-        with patch("app.internal_client.transport.get", return_value=response):
+        with patch("common.internal_client.transport.get", return_value=response):
             self.assertEqual(
                 internal_client.get_signup_blocked_event_ids([1, 2]), {1, 2}
             )
-        with patch("app.internal_client.transport.post", return_value=response) as post:
+        with patch(
+            "common.internal_client.transport.post", return_value=response
+        ) as post:
             internal_client.clear_event_signup_state(1, expected_message_id=MESSAGE)
             self.assertEqual(
                 post.call_args.args[1], {"event_id": 1, "expected_message_id": MESSAGE}
@@ -346,7 +348,7 @@ class SignupDeliveryValidationTest(TestCase):
             response._content = body
             with (
                 self.subTest(body=body),
-                patch("app.internal_client.transport.post", return_value=response),
+                patch("common.internal_client.transport.post", return_value=response),
             ):
                 self.assertIsNone(
                     internal_client.begin_signup_delivery(self.event.pk, None)

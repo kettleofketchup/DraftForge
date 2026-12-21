@@ -5,7 +5,7 @@ from typing import Any
 import discord
 from asgiref.sync import sync_to_async
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 
 def prepare_launch_payload(

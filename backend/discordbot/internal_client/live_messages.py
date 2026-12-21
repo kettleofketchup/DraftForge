@@ -1,7 +1,7 @@
 """Worker client for claiming and acknowledging one live Discord edit at a time."""
 
-from app.internal_client import transport
-from app.internal_client.transport import InternalAPIUnavailable
+from common.internal_client import transport
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.schemas import (
     LIVE_EDIT_SCAN_HEADER,
     LiveEditClaim,

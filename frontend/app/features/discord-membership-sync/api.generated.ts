@@ -38,6 +38,7 @@ export const MembershipSyncStatusSchema = z
     state: z.enum([
       'disabled',
       'pending',
+      'queued',
       'syncing',
       'healthy',
       'degraded',

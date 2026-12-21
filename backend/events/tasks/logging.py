@@ -5,7 +5,7 @@ from typing import Any, TypeVar
 from celery.exceptions import Retry
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
-from app.internal_client import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from telemetry.logging import get_logger
 
 log = get_logger("events.tasks")
