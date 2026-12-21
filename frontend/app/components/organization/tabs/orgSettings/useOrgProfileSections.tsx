@@ -63,7 +63,7 @@ import { useIsOrganizationAdmin } from '~/hooks/usePermissions';
 
 export type OrgProfileSection = 'general' | 'discord' | 'members' | 'rules';
 
-const META: Record<
+export const ORG_PROFILE_SECTION_META: Record<
   OrgProfileSection,
   { label: string; icon: LucideIcon; keywords: string[]; group: string }
 > = {
@@ -93,7 +93,7 @@ const META: Record<
   },
 };
 
-const PROFILE_SECTIONS = Object.keys(META);
+const PROFILE_SECTIONS = Object.keys(ORG_PROFILE_SECTION_META);
 
 function valuesFrom(
   organization: OrganizationType,
@@ -211,7 +211,7 @@ export function useOrgProfileSections(
   const sections = visible
     ? (Object.keys(content) as OrgProfileSection[]).map((value) => ({
         value,
-        ...META[value],
+        ...ORG_PROFILE_SECTION_META[value],
         content: content[value],
         invalid: errorKeys.some((k) => sectionFor(k) === value),
       }))
