@@ -208,6 +208,7 @@ class LiveDiscordMessageAdmin(admin.ModelAdmin):
         "subject_id",
         "message_id",
         "state",
+        "expires_at",
         "revision",
         "applied_revision",
         "next_attempt_at",
@@ -215,6 +216,7 @@ class LiveDiscordMessageAdmin(admin.ModelAdmin):
         "error_code",
     ]
     list_filter = ["renderer", "state"]
+    date_hierarchy = "expires_at"
     search_fields = ["=subject_id", "=message_id", "=channel_id"]
     exclude = ["lease_token"]
 
