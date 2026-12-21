@@ -45,7 +45,7 @@ SIGNUP_REFUSALS_MULTI: TestUser = _user(9601, "rf_multi", None)
 SIGNUP_REFUSALS_FIXER: TestUser = _user(9602, "rf_fixer", None)
 SIGNUP_REFUSALS_PENDING: TestUser = _user(9603, "rf_pending", None)
 SIGNUP_REFUSALS_MANUAL: TestUser = _user(9604, "rf_manual", "Refusal Manual")
-# No Friend ID, so the web opens the signup form first.
+# No Friend ID or nickname: the pre-check refuses before the signup form.
 SIGNUP_REFUSALS_MODAL: TestUser = _user(9605, "rf_modal", None, steam=False)
 # Never joins the org; the members-only scenario refuses them.
 SIGNUP_REFUSALS_OUTSIDER: TestUser = _user(9606, "rf_outsider", "Refusal Outsider")

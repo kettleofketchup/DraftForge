@@ -51,6 +51,7 @@ from tests.populate.discord_server_management import (
     populate_discord_server_management_data,
 )
 from tests.populate.dota_lobby import populate_dota_lobby_data
+from tests.populate.eligibility_ui import populate_eligibility_ui_data
 from tests.populate.events import populate_events_data
 from tests.populate.game_org_mmr import populate_game_org_mmr_data
 from tests.populate.league_stats import (
@@ -153,6 +154,8 @@ def populate_all(force: bool = False) -> None:
         ("Organization Navigation Data", populate_org_navigation_data),
         # Explicit pks (org 91, users 9600-9605), after every auto-pk step.
         ("Signup Refusals Data", populate_signup_refusals_data),
+        # Explicit pks (org 95, users 9900-9903), after every auto-pk step.
+        ("Eligibility UI Data", populate_eligibility_ui_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
@@ -216,6 +219,7 @@ __all__ = [
     "populate_org_promotion_credit_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
+    "populate_eligibility_ui_data",
     "populate_rsvp_restrictions_data",
     "populate_team_history_data",
     "populate_signup_delivery",
