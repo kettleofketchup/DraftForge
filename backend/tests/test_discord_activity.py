@@ -23,7 +23,6 @@ from discordbot.utils import redis_client
 from draft.models import DraftTeam, HeroDraft
 from telemetry.logging import get_logger
 from tests.data.tournaments import ACTIVITY_BRACKET_CONFIG
-from tests.data.users import ADMIN_USER
 from tests.test_herodraft import _setup_draft_state
 from tournament.models import Game, Tournament
 
@@ -65,15 +64,11 @@ def _hero_draft(game: Game) -> HeroDraft:
 
 
 def _activity_user(game: Game) -> CustomUser | None:
+    """The Radiant captain, who must be Discord-linked to launch the Activity."""
     captain = game.radiant_team.captain if game.radiant_team else None
-    if captain is not None and captain.discordId:
-        return captain
-    return (
-        CustomUser.objects.nocache()
-        .filter(pk=ADMIN_USER.pk, discordId__isnull=False)
-        .exclude(discordId="")
-        .first()
-    )
+    if captain is None or not captain.discordId:
+        return None
+    return captain
 
 
 @csrf_exempt
@@ -101,7 +96,12 @@ def discord_activity_setup(request: Request) -> Response:
     user = _activity_user(game)
     if user is None:
         return Response(
-            {"error": "No Discord-linked user for the Activity."},
+            {
+                "error": (
+                    f"Radiant captain of game {game.pk} has no Discord account; "
+                    "the Activity user must captain the draft. Run populate."
+                )
+            },
             status=status.HTTP_404_NOT_FOUND,
         )
     channel_id = _activity_channel_id()
