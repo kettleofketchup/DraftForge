@@ -20,6 +20,8 @@ class DMKindMapTests(SimpleTestCase):
                 "tournament.draft_link": DMKind.TOURNAMENT_DRAFT_LINK,
                 "tournament.herodraft_link": DMKind.TOURNAMENT_HERODRAFT_LINK,
                 "lobby.info": DMKind.LOBBY_INFO,
+                "rsvp.signup_receipt": DMKind.SIGNUP_CONFIRMATION,
+                "rsvp.reachability_check": DMKind.SIGNUP_CONFIRMATION,
             },
         )
 
