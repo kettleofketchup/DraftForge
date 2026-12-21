@@ -91,6 +91,7 @@ class UserAppRegistrationTests(SimpleTestCase):
                 "discordbot_discordrolerevocation",
                 "org_orguser",
                 "org_orgusergamemmr",
+                "org_memberrsvprestriction",
                 "org_mmrchangerequest",
                 "org_orgfeature",
                 "org_orgsettings",

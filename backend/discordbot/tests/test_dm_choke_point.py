@@ -2,7 +2,10 @@
 
 ``discordbot/dm.py`` (Celery/REST) and ``discordbot/gateway_dm.py`` (gateway
 bot) are the only modules allowed to open a DM channel or send into one. The
-rules below fail with ``path:line`` for any other path.
+rules below fail with ``path:line`` for any other path. R7 keeps member
+messages on the notification choke points (``notifications/dispatch.py``, and
+``notifications/interaction.py`` for interaction replies), which plan against
+member preferences before they call the ledger.
 
 Limit: the guard catches new code paths, not a module that builds Discord URLs
 dynamically through raw ``aiohttp``. R1, R3 and review cover that.
@@ -94,6 +97,27 @@ R6_NAMES: frozenset[str] = frozenset({"DiscordDM", "discordbot.DiscordDM"})
 KIND_DEFINITION_FILES: frozenset[str] = frozenset(
     {"discordbot/models.py", "discordbot/dm_keys.py", "discordbot/dm_context.py"}
 )
+# Member-message kinds: sent only through the notification choke points.
+R7_MEMBER_KINDS: frozenset[str] = frozenset(
+    {
+        "SIGNUP_REMINDER",
+        "PROFILE_REMINDER",
+        "TOURNAMENT_DRAFT_LINK",
+        "TOURNAMENT_HERODRAFT_LINK",
+        "LOBBY_INFO",
+    }
+)
+R7_SENDERS: frozenset[str] = frozenset(
+    {"notifications/dispatch.py", "notifications/interaction.py"}
+)
+# Files that may name a member kind without sending it.
+R7_KIND_READERS: frozenset[str] = KIND_DEFINITION_FILES | {
+    "discordbot/live_messages.py",
+    "notifications/delivery_map.py",
+}
+R7_SEND_CALLS: frozenset[str] = frozenset(
+    {"DMRequest", "send_user_dm", "send_interaction_dm"}
+)
 SKIP_DIRS: frozenset[str] = frozenset(
     {".venv", "venv", "node_modules", "migrations", "__pycache__"}
 )
@@ -165,6 +189,44 @@ def _check_r6(path: str, tree: ast.Module) -> list[Violation]:
     return found
 
 
+def _literal_kind(node: ast.AST) -> str | None:
+    if (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "DMKind"
+    ):
+        return node.attr
+    return None
+
+
+def _check_r7(path: str, tree: ast.Module) -> list[Violation]:
+    if path in R7_SENDERS:
+        return []
+    found: list[Violation] = []
+    for node in ast.walk(tree):
+        kind = _literal_kind(node)
+        if kind in R7_MEMBER_KINDS and path not in R7_KIND_READERS:
+            found.append(
+                Violation(path, node.lineno, "R7", f"member kind DMKind.{kind}")
+            )
+        if not (isinstance(node, ast.Call) and _name_of(node.func) in R7_SEND_CALLS):
+            continue
+        kinds = [kw.value for kw in node.keywords if kw.arg == "kind"]
+        if _name_of(node.func) == "DMRequest" and node.args:
+            kinds.append(node.args[0])
+        for kind_node in kinds:
+            literal = _literal_kind(kind_node)
+            if literal in R7_MEMBER_KINDS:
+                found.append(
+                    Violation(path, node.lineno, "R7", f"sends DMKind.{literal}")
+                )
+            elif literal is None and path != GATEWAY_DM_MODULE:
+                found.append(
+                    Violation(path, node.lineno, "R7", "DM kind is not a literal")
+                )
+    return found
+
+
 def check_source(path: str, source: str) -> list[Violation]:
     tree = ast.parse(source, filename=path)
     lines = source.splitlines()
@@ -225,6 +287,7 @@ def check_source(path: str, source: str) -> list[Violation]:
             found.append(Violation(path, line, "R5", f"reads .{node.attr}"))
 
     found.extend(_check_r6(path, tree))
+    found.extend(_check_r7(path, tree))
     return sorted(set(found), key=lambda v: (v.path, v.line, v.rule, v.detail))
 
 
@@ -484,6 +547,37 @@ class RuleSelfTests(SimpleTestCase):
             ),
         )
 
+    def test_rule_R7_member_kinds_only_from_notifications(self) -> None:
+        for source in (
+            "req = DMRequest(kind=DMKind.LOBBY_INFO, idempotency_key='k', discord_user_id='1')\n",
+            "KIND = DMKind.SIGNUP_REMINDER\n",
+            "def f(k):\n    return DMRequest(kind=k, idempotency_key='k', discord_user_id='1')\n",
+            "async def f(k, r):\n    await send_interaction_dm(r, kind=k)\n",
+            "async def f(r):\n    await send_user_dm(r, kind=DMKind.PROFILE_REMINDER)\n",
+            "def f(k):\n    return DMRequest(k, 'k', '1')\n",
+        ):
+            with self.subTest(source=source):
+                self.assertIn("R7", _flags(source, "events/tasks/__init__.py"))
+        sends_member = "def f():\n    return DMRequest(DMKind.LOBBY_INFO, 'k', '1')\n"
+        for path in ("discordbot/live_messages.py", GATEWAY_DM_MODULE):
+            with self.subTest(path=path):
+                self.assertIn("R7", _flags(sends_member, path))
+        member = "req = DMRequest(kind=DMKind.LOBBY_INFO, idempotency_key='k', discord_user_id='1')\n"
+        for path in ("notifications/dispatch.py", "notifications/interaction.py"):
+            with self.subTest(path=path):
+                self.assertNotIn("R7", _flags(member, path))
+        self.assertNotIn(
+            "R7",
+            _flags("K = {DMKind.LOBBY_INFO: 1}\n", "notifications/delivery_map.py"),
+        )
+        self.assertNotIn(
+            "R7",
+            _flags(
+                "req = DMRequest(kind=DMKind.LEADERSHIP_REVIEW, idempotency_key='k', discord_user_id='1')\n",
+                "org/leadership/tasks.py",
+            ),
+        )
+
     def test_clean_source_has_no_violations(self) -> None:
         source = (
             "from discordbot.dm import DMRequest, send_dm\n"
@@ -501,6 +595,7 @@ class RepoGuardTests(SimpleTestCase):
         self.assertIn(DM_MODULE, files)
         self.assertIn("events/tasks/__init__.py", files)
         self.assertIn("events/tasks/logging.py", files)
+        self.assertIn("notifications/dispatch.py", files)
         self.assertNotIn("discordbot/tests/test_dm_choke_point.py", files)
         self.assertNotIn("opsnotices/tests/test_discord_guard.py", files)
         self.assertFalse(any("/migrations/" in f for f in files))

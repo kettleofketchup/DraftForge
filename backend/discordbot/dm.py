@@ -60,6 +60,9 @@ class DMOutcome:
     channel_id: str | None
     error_code: int | None
     auth_rejected: bool = False
+    http_status: int | None = None
+    # For "duplicate": the status of the ledger row that holds the key.
+    ledger_status: DMStatus | None = None
 
 
 OnClaimed = Callable[[int, DMStatus], None]
@@ -187,6 +190,8 @@ def _outcome(
     message_id: str | None = None,
     channel_id: str | None = None,
     error_code: int | None = None,
+    http_status: int | None = None,
+    ledger_status: DMStatus | None = None,
 ) -> DMOutcome:
     return DMOutcome(
         status=status,
@@ -194,6 +199,8 @@ def _outcome(
         message_id=message_id,
         channel_id=channel_id,
         error_code=error_code,
+        http_status=http_status,
+        ledger_status=ledger_status,
     )
 
 
@@ -227,7 +234,7 @@ def _record_skip(
             discord_user_id=req.discord_user_id,
             status=claim.status.value,
         )
-        return _outcome("duplicate", claim.id)
+        return _outcome("duplicate", claim.id, ledger_status=claim.status)
     if status == DMStatus.SKIPPED_TEST_MODE:
         log.info(
             "dm_skipped_test_mode",
@@ -301,6 +308,7 @@ def _finalize(
         message_id=message_id,
         channel_id=channel_id or None,
         error_code=error_code,
+        http_status=http_status,
     )
 
 
@@ -490,6 +498,6 @@ def send_dm(req: DMRequest, *, on_claimed: OnClaimed | None = None) -> DMOutcome
             discord_user_id=req.discord_user_id,
             status=claim.status.value,
         )
-        return _outcome("duplicate", claim.id)
+        return _outcome("duplicate", claim.id, ledger_status=claim.status)
 
     return _deliver(req, _SendState(ledger_id=claim.id, claim_token=token), on_claimed)

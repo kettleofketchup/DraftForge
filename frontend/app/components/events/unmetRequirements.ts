@@ -11,6 +11,7 @@ export const UNMET_CODES = [
   'battlecup_screenshot_missing',
   'below_min_mmr',
   'conduct_below_threshold',
+  'rsvp_restricted',
 ] as const;
 
 export type UnmetCode = (typeof UNMET_CODES)[number];
@@ -25,6 +26,7 @@ export const UNMET_REQUIREMENT_LABELS: Record<UnmetCode, string> = {
   battlecup_screenshot_missing: 'Battle Cup screenshot missing',
   below_min_mmr: 'Below minimum MMR',
   conduct_below_threshold: 'Attendance record below org threshold',
+  rsvp_restricted: 'RSVP restricted',
 };
 
 function isUnmetCode(code: string): code is UnmetCode {
