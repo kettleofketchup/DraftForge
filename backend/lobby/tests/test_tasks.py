@@ -30,6 +30,7 @@ from lobby.tests.helpers import (
     make_tournament,
     make_user,
 )
+from notifications.models import MessageDelivery
 from org.models import Organization
 from tournament.choices import GameMode
 
@@ -674,7 +675,22 @@ class LobbyInfoTests(TaskTestBase):
                 self.assertNotIn("pw-from-lobby", str(value))
         self.assertNotIn("pw-from-lobby", str(logs))
 
-    @mock.patch("lobby.tasks.send_dm")
+    @override_settings(TEST=False)
+    def test_lobby_info_deliveries_recorded_without_password(self) -> None:
+        self._discord()
+        self.run_task(tasks.send_lobby_info, self.row.pk)
+        rows = list(MessageDelivery.objects.values())
+        self.assertEqual(len(rows), 10)
+        dm_ids = set(DiscordDM.objects.values_list("pk", flat=True))
+        for row in rows:
+            self.assertEqual(row["message_key"], "lobby.info")
+            self.assertEqual(row["status"], "sent")
+            self.assertIn(row["dm_id"], dm_ids)
+            self.assertEqual(row["payload"], {})
+            for value in row.values():
+                self.assertNotIn("pw-from-lobby", str(value))
+
+    @mock.patch("notifications.dispatch.send_dm")
     def test_disabled_by_tournament(self, send_dm):
         tournament = self.game.tournament
         tournament.discord_send_lobby_info = False

@@ -36,6 +36,7 @@ class ReasonCode(models.TextChoices):
         "conduct_below_threshold",
         "Attendance record below org threshold",
     )
+    RSVP_RESTRICTED = "rsvp_restricted", "RSVP restricted"
     NOT_A_MEMBER = "not_a_member", "Members only"
     ACCOUNT_UNKNOWN = "account_unknown", "No DraftForge account"
     MEMBERSHIP_UNVERIFIED = "membership_unverified", "Membership not verified"
@@ -53,6 +54,7 @@ class FixKind(models.TextChoices):
     WAIT_UNTIL = "wait_until", "Wait until signups open"
     CONTACT_HOST = "contact_host", "Contact host"
     VIEW_EVENT = "view_event", "Manage your RSVP"
+    SIGN_UP_MAYBE = "sign_up_maybe", "Sign up as Maybe"
     JOIN_ORG = "join_org", "Join the organization"
     SIGN_UP_IN_DISCORD = "sign_up_in_discord", "Sign up from Discord"
     LOG_IN = "log_in", "Log in with Discord"
@@ -72,6 +74,8 @@ class Rule:
     DOTA_MIN_MMR: Final = "dota-min-mmr"
     CONDUCT_REQUIRE_APPROVAL: Final = "conduct-require-approval"
     CONDUCT_BLOCK: Final = "conduct-block"
+    RSVP_RESTRICTED_MAYBE_ONLY: Final = "rsvp-restricted-maybe-only"
+    RSVP_RESTRICTED_BLOCK: Final = "rsvp-restricted-block"
     MEMBERSHIP_ONLY: Final = "membership-only"
 
 
