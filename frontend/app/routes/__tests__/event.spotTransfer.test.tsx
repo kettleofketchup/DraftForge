@@ -34,6 +34,11 @@ vi.mock('sonner', () => ({
 }));
 vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
+  getEventEligibility: vi.fn().mockResolvedValue({
+    admissible: true,
+    reasons: [],
+    has_registered_steam_id: true,
+  }),
   transferSpot: h.transferSpot,
 }));
 vi.mock('~/hooks/useEvent', async (importOriginal) => ({

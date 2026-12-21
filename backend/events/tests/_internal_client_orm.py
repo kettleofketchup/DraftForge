@@ -170,8 +170,8 @@ def _get_events_list_orm(**params):
     signups_due_before = params.get("signups_due_before")
     if signups_due_before:
         qs = qs.filter(
-            signups_open_at__isnull=False,
-            signups_open_at__lte=datetime.fromisoformat(signups_due_before),
+            signups_first_open_at__isnull=False,
+            signups_first_open_at__lte=datetime.fromisoformat(signups_due_before),
         )
 
     return [EventSerializer(e).data for e in qs]

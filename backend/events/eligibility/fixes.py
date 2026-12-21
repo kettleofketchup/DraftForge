@@ -134,7 +134,8 @@ def _opening(reason: Reason, event: Event) -> datetime | None:
             value = parse_datetime(value)
         except ValueError:
             return None
-    if event.state != "upcoming" or not isinstance(value, datetime):
+    own_window = reason.code == ReasonCode.SIGNUP_WINDOW_NOT_OPEN
+    if not (own_window or event.state == "upcoming") or not isinstance(value, datetime):
         return None
     if timezone.is_naive(value) or value <= timezone.now():
         return None
@@ -180,7 +181,10 @@ def resolve_reason(reason: Reason, event: Event) -> Reason:
         primary = login
     elif reason.code == ReasonCode.MEMBERSHIP_UNVERIFIED:
         primary = _discord_signup(event)
-    elif reason.code == ReasonCode.EVENT_NOT_ACCEPTING_SIGNUPS:
+    elif reason.code in (
+        ReasonCode.EVENT_NOT_ACCEPTING_SIGNUPS,
+        ReasonCode.SIGNUP_WINDOW_NOT_OPEN,
+    ):
         available = _opening(reason, event)
         if available:
             primary = FixAction(
