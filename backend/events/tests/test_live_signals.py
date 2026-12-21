@@ -1,11 +1,16 @@
 """Verify which stored Discord messages an event write wakes up."""
 
+from datetime import datetime, timedelta
+from unittest.mock import patch
+
 from django.db import transaction
+from django.db.models.signals import post_save
 from django.test import override_settings
+from django.utils import timezone
 
 from discordbot.live_messages import track_message
 from discordbot.live_signals import connect_live_signals
-from discordbot.models import LiveDiscordMessage
+from discordbot.models import LiveDiscordMessage, LiveMessageState
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
 from events.tests.base import EventTestCase
@@ -31,6 +36,113 @@ class LiveSignalTests(EventTestCase):
         return list(
             LiveDiscordMessage.objects.order_by("pk").values_list("revision", flat=True)
         )
+
+    def row(self) -> LiveDiscordMessage:
+        return LiveDiscordMessage.objects.get(subject_id=self.event.pk)
+
+    def freeze_row(self, state: str) -> LiveDiscordMessage:
+        LiveDiscordMessage.objects.filter(subject_id=self.event.pk).update(
+            state=state,
+            expires_at=timezone.now() - timedelta(hours=1),
+            next_attempt_at=None,
+        )
+        return self.row()
+
+    def reschedule(self, scheduled_at: datetime) -> None:
+        self.event.scheduled_at = scheduled_at
+        self.event.save(update_fields=["scheduled_at", "updated_at"])
+
+    def test_reschedule_recomputes_expiry_and_invalidates_in_one_save(self):
+        before = self.freeze_row(LiveMessageState.EXPIRED)
+        later = timezone.now() + timedelta(days=10)
+        self.reschedule(later)
+        row = self.row()
+        self.assertEqual(row.state, LiveMessageState.ACTIVE)
+        self.assertEqual(row.expires_at, later + timedelta(hours=48))
+        self.assertEqual(row.revision, before.revision + 2)
+        self.assertIsNotNone(row.next_attempt_at)
+
+    def test_ends_at_only_save_extends_without_revision_bump(self):
+        before = self.row()
+        self.event.ends_at = self.event.scheduled_at + timedelta(hours=3)
+        self.event.save(update_fields=["ends_at", "updated_at"])
+        row = self.row()
+        self.assertEqual(row.expires_at, self.event.ends_at + timedelta(hours=48))
+        self.assertEqual(row.revision, before.revision)
+        self.assertEqual(row.state, before.state)
+        self.assertEqual(row.next_attempt_at, before.next_attempt_at)
+
+    def test_ends_at_only_extension_catches_up_unswept_row(self):
+        before = self.freeze_row(LiveMessageState.ACTIVE)
+        self.event.ends_at = self.event.scheduled_at + timedelta(hours=3)
+        self.event.save(update_fields=["ends_at", "updated_at"])
+        row = self.row()
+        self.assertEqual(row.state, LiveMessageState.ACTIVE)
+        self.assertEqual(row.expires_at, self.event.ends_at + timedelta(hours=48))
+        self.assertEqual(row.revision, before.revision + 1)
+        self.assertIsNotNone(row.next_attempt_at)
+
+    def test_recompute_reads_committed_schedule_not_stale_instance(self):
+        stale = Event.objects.nocache().get(pk=self.event.pk)
+        fresh = Event.objects.nocache().get(pk=self.event.pk)
+        fresh.ends_at = fresh.scheduled_at + timedelta(hours=5)
+        fresh.save(update_fields=["ends_at", "updated_at"])
+        stale.scheduled_at = stale.scheduled_at + timedelta(hours=1)
+        stale.save(update_fields=["scheduled_at", "updated_at"])
+        self.assertEqual(self.row().expires_at, fresh.ends_at + timedelta(hours=48))
+
+    def test_moving_far_into_the_past_keeps_rows_open_one_grace(self):
+        LiveDiscordMessage.objects.filter(subject_id=self.event.pk).update(
+            next_attempt_at=None
+        )
+        before = self.row()
+        start = timezone.now()
+        self.reschedule(start - timedelta(days=10))
+        end = timezone.now()
+        row = self.row()
+        assert row.expires_at is not None
+        self.assertGreaterEqual(row.expires_at, start + timedelta(hours=48))
+        self.assertLessEqual(row.expires_at, end + timedelta(hours=48))
+        self.assertEqual(row.state, LiveMessageState.ACTIVE)
+        self.assertEqual(row.revision, before.revision + 1)
+        self.assertIsNotNone(row.next_attempt_at)
+
+    def test_full_save_recomputes(self):
+        later = timezone.now() + timedelta(days=12)
+        self.event.scheduled_at = later
+        self.event.save()
+        self.assertEqual(self.row().expires_at, later + timedelta(hours=48))
+
+    def test_unrelated_raw_and_create_saves_skip_recompute(self):
+        with patch(
+            "discordbot.live_signals.reschedule_live_subject", create=True
+        ) as recompute:
+            self.event.name = "Renamed"
+            self.event.save(update_fields=["name"])
+            post_save.send(
+                Event,
+                instance=self.event,
+                raw=True,
+                created=False,
+                update_fields=None,
+                using="default",
+            )
+            self.make_event()
+        recompute.assert_not_called()
+
+    def test_recompute_rolls_back_with_source_write(self):
+        before = self.freeze_row(LiveMessageState.EXPIRED)
+        later = timezone.now() + timedelta(days=10)
+        with transaction.atomic():
+            self.reschedule(later)
+            inside = self.row()
+            self.assertEqual(inside.state, LiveMessageState.ACTIVE)
+            self.assertEqual(inside.expires_at, later + timedelta(hours=48))
+            transaction.set_rollback(True)
+        after = self.row()
+        self.assertEqual(after.state, before.state)
+        self.assertEqual(after.expires_at, before.expires_at)
+        self.assertEqual(after.revision, before.revision)
 
     def test_model_and_organization_updates_follow_field_subscriptions(self):
         connect_live_signals()  # repeated Django app setup must not multiply receivers
