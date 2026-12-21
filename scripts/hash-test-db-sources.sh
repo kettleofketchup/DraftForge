@@ -39,6 +39,7 @@ populate_imports=(
     backend/events/lobby_password.py
     backend/events/ready_check_constants.py
     backend/events/repeater.py
+    backend/events/signup_windows.py
     backend/events/roster.py
     backend/events/signups/capacity.py
     backend/events/signups/input.py
@@ -72,6 +73,7 @@ populate_imports=(
     backend/org/leadership/traits.py
     backend/org/mmr.py
     backend/org/standing/api.py
+    backend/org/standing/ledger.py
     backend/org/standing/registry.py
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py

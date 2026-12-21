@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from events.constants import EventState, RepeatFrequency, SignupOpenMode
 from events.models import Event, EventRepeater, OrgEventDefaults
+from events.repeater import generate_events_for_repeater
 from events.signup_schedule import (
     MAX_SIGNUPS_OPEN_HOURS_BEFORE,
     compute_signups_open_at,
@@ -352,8 +353,6 @@ class RepeaterPolicyCascadeTests(_ApiCase):
 @patch("events.repeater.ensure_discord_event", MagicMock())
 class OpenScheduledSignupsTests(DiscordTestMixin, EventTestCase):
     def test_open_scheduled_signups_opens_generated_event(self) -> None:
-        from events.repeater import generate_events_for_repeater
-
         now = tz.now()
         soon = now + timedelta(hours=1)
         later = now + timedelta(hours=72)
@@ -384,3 +383,34 @@ class OpenScheduledSignupsTests(DiscordTestMixin, EventTestCase):
         )
         self.assertEqual(due.state, EventState.SIGNUPS_OPEN)
         self.assertEqual(not_due.state, EventState.UPCOMING)
+
+    def test_series_rank_lead_opens_at_the_earliest_window(self) -> None:
+        now = tz.now()
+        at = now + timedelta(hours=72)
+        repeater = _make_repeater(
+            self,
+            frequency=RepeatFrequency.DAILY,
+            day_of_week=None,
+            time_of_day=time(0, 0),
+            timezone="UTC",
+            is_active=True,
+            generate_days_ahead=1,
+            signup_open_mode=SignupOpenMode.SCHEDULED,
+            signups_open_hours_before=48,
+            staff_signup_lead_minutes=25 * 60,
+            contributor_signup_lead_minutes=60,
+        )
+        with (
+            patch("events.repeater._get_next_occurrences", return_value=[at]),
+            patch("events.repeater._today", return_value=date.today()),
+        ):
+            (created,) = generate_events_for_repeater(repeater)
+        self.assertEqual(created.staff_signup_lead_minutes, 25 * 60)
+        self.assertEqual(created.signups_open_at, at - timedelta(hours=48))
+        self.assertEqual(created.signups_first_open_at, at - timedelta(hours=73))
+
+        open_scheduled_signups()
+
+        opened = Event.objects.nocache().get(pk=created.pk)
+        self.assertEqual(opened.state, EventState.SIGNUPS_OPEN)
+        self.assertEqual(opened.signups_open_at, at - timedelta(hours=48))

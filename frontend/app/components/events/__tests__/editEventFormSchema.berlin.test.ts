@@ -6,6 +6,7 @@ import {
   DOTA_LOBBY_CONFIG_DEFAULTS,
   editEventFormSchema,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   utcToLocalInput,
 } from '../schemas';
 
@@ -44,6 +45,7 @@ describe('edit form prefill in a Berlin browser', () => {
       ...DISCORD_CONFIG_DEFAULTS,
       ...DOTA_LOBBY_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
     });
     expect(result.error?.issues ?? []).toEqual([]);
     expect(result.success).toBe(true);
