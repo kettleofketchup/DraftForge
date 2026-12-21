@@ -118,6 +118,9 @@ test.describe('Live Discord membership sync @cicd', () => {
     await page.getByTestId('membership-sync-reconcile').click();
     expect((await queued).status()).toBe(202);
     await expect(page.getByTestId('membership-sync-reconcile')).toBeDisabled();
+    await expect(page.getByTestId('membership-sync-status')).toContainText(
+      'Repair queued',
+    );
     await repairMembership(page);
     await page.reload();
     await expect(page.getByTestId('membership-sync-status')).toContainText(

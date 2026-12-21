@@ -76,6 +76,8 @@ export const DraftModerationDropdown: React.FC<
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
+            size="icon-mobile"
+            touch
             className={cn('gap-2 text-white', brandErrorBg)}
           >
             <ShieldAlert className="h-4 w-4" />

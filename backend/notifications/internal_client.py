@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 import requests
 from pydantic import ValidationError
 
-from app.internal_client import transport
+from common.internal_client import transport
 from notifications.registry import Channel
 from notifications.schemas import (
     PlanBody,

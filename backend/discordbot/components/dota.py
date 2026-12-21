@@ -49,12 +49,9 @@ from discordbot.internal_client.signup_actions import (
 )
 from discordbot.log_context import discord_log_context
 from discordbot.member_hint import member_hint
-from discordbot.signup_responses import (
-    refusal_reply,
-    respond_to_signed_up,
-    signed_up_reply,
-)
 from events.schemas import DotaModalConfig, dota_require_screenshot
+from notifications.interaction import reply_signed_up
+from notifications.signup_replies import refusal_reply, signed_up_reply
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -645,7 +642,7 @@ class DotaSignupModal(ui.Modal):
                     ephemeral=True,
                 )
             elif result["action"] == "signed_up":
-                await respond_to_signed_up(interaction, result, event_id=self.event_id)
+                await reply_signed_up(interaction, result, event_id=self.event_id)
             elif result["action"] == "refused":
                 await respond_to_signup_refusal(
                     interaction, result, event_id=self.event_id

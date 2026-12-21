@@ -4,7 +4,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-State = Literal["disabled", "pending", "syncing", "healthy", "degraded", "blocked"]
+State = Literal[
+    "disabled", "pending", "queued", "syncing", "healthy", "degraded", "blocked"
+]
 Reason = Literal[
     "bot_unavailable",
     "members_intent_required",

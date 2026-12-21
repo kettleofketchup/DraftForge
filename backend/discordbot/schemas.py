@@ -35,7 +35,10 @@ from discordbot.delivery_types import (
     FailureCategory,
     FailurePhase,
 )
-from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
+from events.eligibility_contract.schemas import (
+    ReasonPayload,
+    SignupEventPresentation,
+)
 from surveys.internal_schemas import SurveyClaimBinding
 
 DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
@@ -276,7 +279,7 @@ class ReactionResponse(BaseModel):
     detail: str = ""
     action: str | None = None
     event_id: int | None = None
-    event: EventPresentation | None = None
+    event: SignupEventPresentation | None = None
     reasons: list[ReasonPayload] | None = None
     message: str | None = None
     notice: str | None = None

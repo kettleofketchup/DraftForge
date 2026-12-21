@@ -820,14 +820,20 @@ export const DraftModal: React.FC<DraftModalParams> = ({
                     </div>
                     {/* Actions dropdown toggle on right */}
                     <CollapsibleTrigger asChild>
-                      <Button variant="outline" size="sm" className="shrink-0">
+                      <Button
+                        variant="outline"
+                        size="icon-mobile"
+                        touch
+                        className="shrink-0"
+                        aria-label="More"
+                      >
                         <ChevronUp
                           className={cn(
                             'h-4 w-4 transition-transform',
                             footerDrawerOpen && 'rotate-180',
                           )}
                         />
-                        <span className="ml-1">More</span>
+                        <span className="hidden sm:inline">More</span>
                       </Button>
                     </CollapsibleTrigger>
                   </div>

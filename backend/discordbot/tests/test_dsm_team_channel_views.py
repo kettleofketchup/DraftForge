@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from social_django.models import UserSocialAuth
 
+from app.auth import InternalServiceUser
 from app.models import CustomUser
 from discordbot.models import DiscordManagedChannel, DiscordServerManagement
 from discordbot.server_management import channel_tasks, channels_service, jobs
@@ -458,6 +459,17 @@ class PayloadFlagTests(TeamChannelViewTestCase):
         self.assertTrue(rows)
         for row in rows:
             self.assertEqual(self.flags(row), (False, False))
+
+    def test_payload_flags_internal_service_detail_and_list(self) -> None:
+        self.enable()
+        event = self.event()
+        self.client.force_authenticate(InternalServiceUser())
+        detail = self.client.get(f"/api/events/{event.pk}/")
+        self.assertEqual(detail.status_code, 200, detail.content)
+        self.assertEqual(self.flags(detail.json()), (True, False))
+        listed = self.client.get(f"/api/events/?organization={self.org.pk}")
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual(self.listed_flags()[event.pk], (True, False))
 
     @override_settings(CACHEOPS_ENABLED=True)
     def test_flags_per_viewer_after_cache(self) -> None:

@@ -113,10 +113,15 @@ def is_org_role_holder(
     )
 
 
+def _is_active_member(user: object) -> bool:
+    """A real, active account; service principals never sit on a roster."""
+    return isinstance(user, CustomUser) and user.is_active
+
+
 def _on_org_roster(
     user: CustomUser | AnonymousUser, org: Organization, roster_q: Callable[[int], Q]
 ) -> bool:
-    if not user.is_authenticated or not user.is_active:
+    if not _is_active_member(user):
         return False
     return (
         Organization.objects.nocache()
@@ -140,7 +145,7 @@ def roster_staff_org_ids(
     user: CustomUser | AnonymousUser, org_ids: Collection[int]
 ) -> set[int]:
     """The orgs among `org_ids` where is_org_roster_staff holds, in one query."""
-    if not org_ids or not user.is_authenticated or not user.is_active:
+    if not org_ids or not _is_active_member(user):
         return set()
     return set(
         Organization.objects.nocache()
