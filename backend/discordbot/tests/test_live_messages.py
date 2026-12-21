@@ -1,6 +1,6 @@
 """Persistence and fencing for refreshes of delivered Discord messages."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -17,13 +17,27 @@ from discordbot.live_messages import (
     invalidate_live_subjects,
     track_message,
 )
+from discordbot.live_renderers import (
+    RENDERERS,
+    RETENTION,
+    event_reminder_expiry,
+    live_message_expiry,
+)
 from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject, LiveDiscordMessage
 from discordbot.payloads import live_component_digest
+from events.models import Event
+from events.tests.base import EventTestCase
 
 
 @override_settings(TEST=False)
 class LiveMessageTests(TestCase):
     def setUp(self):
+        self.enterContext(
+            patch.dict(
+                "discordbot.live_renderers.RETENTION",
+                {"event_signup_reminder": lambda _id, now: now + timedelta(days=30)},
+            )
+        )
         self.render = self.enterContext(
             patch("discordbot.live_renderers.render_live_message")
         )
@@ -287,6 +301,15 @@ class LiveMessageTests(TestCase):
 
 
 class DeliveredDMEnrollmentTests(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(
+            patch.dict(
+                "discordbot.live_renderers.RETENTION",
+                {"event_signup_reminder": lambda _id, now: now + timedelta(days=30)},
+            )
+        )
+
     def deliver(
         self,
         key,
@@ -358,3 +381,84 @@ class DeliveredDMEnrollmentTests(TestCase):
             claim = claim_live_edit(discord_user_id="321")
             self.assertEqual(claim["message_id"], allowed.discord_message_id)
             self.assertIsNone(claim_live_edit())
+
+
+class LiveMessageRetentionTests(EventTestCase):
+    def track(
+        self,
+        subject_id: int,
+        *,
+        message_id: str = "501",
+        renderer: str = "event_signup_reminder",
+        expires_at: datetime | None = None,
+    ) -> LiveDiscordMessage:
+        return track_message(
+            renderer=renderer,
+            subject_id=subject_id,
+            channel_id="123",
+            message_id=message_id,
+            expires_at=expires_at,
+        )
+
+    @override_settings(LIVE_MESSAGE_EVENT_GRACE_HOURS=5)
+    def test_enrollment_expiry_uses_scheduled_at_plus_grace(self) -> None:
+        event = self.make_event()
+        row = self.track(event.pk)
+        self.assertEqual(row.expires_at, event.scheduled_at + timedelta(hours=5))
+
+    def test_enrollment_expiry_prefers_ends_at(self) -> None:
+        start = timezone.now() + timedelta(days=2)
+        event = self.make_event(scheduled_at=start, ends_at=start + timedelta(days=3))
+        row = self.track(event.pk)
+        self.assertEqual(row.expires_at, event.ends_at + timedelta(hours=48))
+
+    def test_missing_event_expires_at_enrollment(self) -> None:
+        frozen = timezone.now()
+        missing = 987654
+        with patch("django.utils.timezone.now", return_value=frozen):
+            row = self.track(missing)
+        self.assertEqual(row.expires_at, frozen)
+        self.assertEqual(
+            live_message_expiry("event_signup_reminder", missing, now=frozen), frozen
+        )
+
+    @override_settings(LIVE_MESSAGE_DEFAULT_TTL_HOURS=3)
+    def test_rule_returning_none_falls_back_to_default_ttl(self) -> None:
+        now = timezone.now()
+        with patch.dict(RETENTION, {"event_signup_reminder": lambda _id, _now: None}):
+            expiry = live_message_expiry(
+                "event_signup_reminder", self.event.pk, now=now
+            )
+        self.assertEqual(expiry, now + timedelta(hours=3))
+
+    @override_settings(LIVE_MESSAGE_DEFAULT_TTL_HOURS=3)
+    def test_renderer_without_rule_gets_default_ttl(self) -> None:
+        frozen = timezone.now()
+        with (
+            patch.dict(RENDERERS, {"test_renderer": lambda _: None}),
+            patch("django.utils.timezone.now", return_value=frozen),
+        ):
+            row = self.track(1, renderer="test_renderer")
+        self.assertEqual(row.expires_at, frozen + timedelta(hours=3))
+
+    def test_reenrollment_keeps_original_expiry(self) -> None:
+        event = self.make_event()
+        original = self.track(event.pk).expires_at
+        Event.objects.filter(pk=event.pk).update(
+            scheduled_at=event.scheduled_at + timedelta(days=10)
+        )
+        self.assertEqual(self.track(event.pk).expires_at, original)
+        self.assertEqual(
+            LiveDiscordMessage.objects.get(message_id="501").expires_at, original
+        )
+
+    def test_explicit_expires_at_wins(self) -> None:
+        explicit = timezone.now() + timedelta(minutes=7)
+        row = self.track(self.event.pk, expires_at=explicit)
+        self.assertEqual(row.expires_at, explicit)
+
+    def test_expiry_clamps_instead_of_overflowing(self) -> None:
+        ceiling = datetime.max.replace(tzinfo=UTC)
+        self.assertEqual(
+            event_reminder_expiry(ceiling - timedelta(hours=1), None), ceiling
+        )

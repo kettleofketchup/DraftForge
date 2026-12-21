@@ -1,7 +1,7 @@
 """Web-side delivery tracking for opt-in Discord Components V2 renderers."""
 
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -50,9 +50,10 @@ def track_message(
     message_id: str,
     dm: DiscordDM | None = None,
     initial_digest: str = "",
+    expires_at: datetime | None = None,
 ) -> LiveDiscordMessage:
     """Enroll a confirmed delivery. Repeating enrollment preserves pending edits."""
-    from discordbot.live_renderers import RENDERERS
+    from discordbot.live_renderers import RENDERERS, live_message_expiry
 
     if renderer not in RENDERERS:
         raise ValueError(f"unknown live message renderer: {renderer}")
@@ -60,6 +61,8 @@ def track_message(
         raise ValueError("live message enrollment requires Discord snowflakes")
     if dm is not None and dm.delivered_address != (channel_id, message_id):
         raise ValueError("live message must match its delivered DM")
+    if expires_at is None:
+        expires_at = live_message_expiry(renderer, subject_id, now=timezone.now())
     row, _ = LiveDiscordMessage.objects.get_or_create(
         message_id=message_id,
         defaults={
@@ -68,6 +71,7 @@ def track_message(
             "subject_id": subject_id,
             "dm": dm,
             "applied_hash": initial_digest,
+            "expires_at": expires_at,
         },
     )
     if (row.renderer, row.subject_id, row.channel_id, row.dm_id) != (
