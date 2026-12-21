@@ -269,7 +269,7 @@ npm run dev
 
 **Backend (via Docker - Recommended)**:
 ```bash
-# Run every backend test as CI does (in this worktree's test stack, with Redis)
+# Run every backend test as CI does (throwaway test::run containers, private Redis)
 just test::backend::all
 
 # Run one package
