@@ -11,13 +11,16 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
-from app.permissions_steam import can_verify_steam_account, can_view_steam_verification
-from app.steam_verification_schemas import SteamVerificationIn, SteamVerificationOut
 from user.steam_accounts import (
     clear_steam_account_verification,
     mark_steam_account_verified,
     steam_verification_payload,
 )
+from user.steam_verification.permissions import (
+    can_verify_steam_account,
+    can_view_steam_verification,
+)
+from user.steam_verification.schemas import SteamVerificationIn, SteamVerificationOut
 
 NO_ID_BODY: dict[str, str] = {
     "error": "User has no Friend ID",
