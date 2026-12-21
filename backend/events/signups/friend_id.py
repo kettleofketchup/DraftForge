@@ -3,7 +3,6 @@
 from django.db import transaction
 
 from app.models import CustomUser
-from app.permissions_steam import can_verify_steam_account
 from events.eligibility import (
     claim_friend_id,
     precheck_friend_id,
@@ -13,6 +12,7 @@ from events.eligibility import (
 from events.models import EventSignup
 from org.models import OrgUser
 from telemetry.logging import get_logger
+from user.steam_verification.permissions import can_verify_steam_account
 
 log = get_logger(__name__)
 

@@ -69,7 +69,9 @@ def create_dynamic_tournament(
         return None
 
     all_users = list(
-        CustomUser.objects.all() if candidate_users is None else candidate_users
+        CustomUser.objects.order_by("pk")
+        if candidate_users is None
+        else candidate_users
     )
     users_with_steam = [user for user in all_users if user.steam_account_id]
 
@@ -187,9 +189,7 @@ def create_dyn_tournaments(force: bool = False):
 
 def populate_tournaments(force=False):
     """
-    Creates 6 tournaments from DynamicTournamentConfig objects:
-    - 5 tournaments assigned to DTX League (steam_league_id=17929)
-    - 1 tournament assigned to Test League (steam_league_id=17930)
+    Creates tournaments for DynamicTournamentConfigs without their own populate step.
 
     Args:
         force (bool): If True, create tournaments even if some already exist.
