@@ -152,9 +152,9 @@ class DiscordStateLoaderTest(DiscordStateFixture):
                 "requests.get",
                 "requests.post",
                 "requests.Session.request",
-                "app.internal_client.transport.get",
-                "app.internal_client.transport.api_get",
-                "app.internal_client.transport.post",
+                "common.internal_client.transport.get",
+                "common.internal_client.transport.api_get",
+                "common.internal_client.transport.post",
             ):
                 stack.enter_context(patch(target, side_effect=_boom))
             load_signups_for_embed(signup_event.pk)

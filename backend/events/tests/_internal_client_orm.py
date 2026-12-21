@@ -34,7 +34,6 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from app.auth import InternalServiceUser
-from app.internal_client import transport
 from app.internal_client.discord import (
     begin_signup_delivery,
     clear_event_signup_state,
@@ -43,6 +42,7 @@ from app.internal_client.discord import (
     mark_signup_delivery_sending,
 )
 from app.views import internal as internal_views
+from common.internal_client import transport
 from discordbot import internal_signup_delivery_views as delivery_views
 from discordbot.delivery_types import ClaimResult
 from discordbot.models import (

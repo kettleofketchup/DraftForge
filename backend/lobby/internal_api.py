@@ -1,7 +1,7 @@
 """Celery-side calls to the internal lobby API (lobby.views_internal).
 
 Workers never read the database: they go through these helpers, which use
-app.internal_client's transport (X-Internal-Token, logging of failures).
+common.internal_client.transport (X-Internal-Token, logging of failures).
 Each returns the decoded JSON, or None when the backend could not be reached
 or answered an error; `claim` also passes 422 answers through.
 """
@@ -12,7 +12,7 @@ from typing import Any
 
 import requests
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 BASE = "/lobbies"
 
