@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router';
 import { AdminTeamSection } from '~/components/admin-team';
 import { useOrgEventDefaultsSections } from '~/components/events/useOrgEventDefaultsSections';
 import { organizationQueryKey } from '~/components/organization/hooks/useOrganization';
 import type { OrganizationType } from '~/components/organization/schemas';
+import { ADMIN_TEAM_SECTION } from '~/components/organization/tabs/orgSettings/catalog';
 import { ORG_SETTINGS_SECTIONS } from '~/components/organization/tabs/orgSettings/sections';
 import { useOrgProfileSections } from '~/components/organization/tabs/orgSettings/useOrgProfileSections';
 import { useOrgSettingsAccess } from '~/components/organization/tabs/orgSettings/useOrgSettingsAccess';
@@ -133,17 +133,7 @@ export function OrgSettingsDialog({
   const sections: SettingsSection[] = [
     ...profile.sections,
     ...(isAdmin
-      ? [
-          {
-            value: 'admins',
-            label: 'Admin Team',
-            icon: ShieldCheck,
-            keywords: ['owner', 'admin', 'staff', 'promoter', 'roles'],
-            group: 'Organization',
-            lazy: true,
-            content: adminTeam,
-          },
-        ]
+      ? [{ ...ADMIN_TEAM_SECTION, lazy: true, content: adminTeam }]
       : []),
     ...registry
       .filter((r) => visibleSectionIds.includes(r.section.id))

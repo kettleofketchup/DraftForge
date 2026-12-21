@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
+import type { OrgSettingsEntry } from '~/components/organization/tabs/orgSettings/catalog';
 import {
   matchesSearch,
   searchTerms,
@@ -139,5 +140,26 @@ export function filterOrgSections(
     desktopItems: sections.filter(
       (section) => section.value === activeValue || matches.includes(section),
     ),
+  };
+}
+
+const SETTINGS_KEYWORDS = 'org organization settings configure preferences';
+
+/** The settings entry shows while browsing or when it or any section matches. */
+export function filterOrgSettings(
+  entries: readonly OrgSettingsEntry[],
+  query: string,
+): { showEntry: boolean; matches: OrgSettingsEntry[] } {
+  const terms = searchTerms(query);
+  if (terms.length === 0) return { showEntry: true, matches: [] };
+  const matches = entries.filter((entry) =>
+    matchesSearch(
+      [entry.label, entry.group, ...entry.keywords].join(' '),
+      terms,
+    ),
+  );
+  return {
+    showEntry: matches.length > 0 || matchesSearch(SETTINGS_KEYWORDS, terms),
+    matches,
   };
 }

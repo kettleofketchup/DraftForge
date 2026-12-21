@@ -30,8 +30,8 @@ test('synthetic organization and settings navigation after captures', async ({
   ] as const) {
     await page.setViewportSize(viewport);
     await visitAndWaitForHydration(page, `/organizations/${data.org.pk}`);
-    await expect(page.getByTestId('org-settings-button')).toBeVisible();
     if (name === 'desktop') {
+      await expect(page.getByTestId('org-settings-button')).toBeVisible();
       await expect(page.getByTestId('org-tab-mmr-requests')).toHaveCount(1);
     } else {
       await expect(page.getByTestId('org-section-launcher')).toBeVisible();
@@ -62,8 +62,12 @@ test('synthetic organization and settings navigation after captures', async ({
       contentType: 'application/json',
     });
 
+    if (name === 'phone')
+      await page.getByTestId('org-section-launcher').click();
     await page.getByTestId('org-settings-button').click();
     await expect(page.getByTestId('org-settings-modal')).toBeVisible();
+    if (name === 'phone')
+      await page.getByTestId('org-settings-nav-toggle').click();
     await expect(page.getByTestId('org-settings-tab-general')).toHaveAttribute(
       'data-state',
       'active',
