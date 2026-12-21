@@ -9,6 +9,7 @@ from events.tournament_tasks import (
     send_tournament_draft_links,
     send_tournament_herodraft_links,
 )
+from notifications.tests.fakes import plan_everyone
 from tournament.schemas import TournamentParticipantSchema, TournamentTaskSchema
 
 RATE_LIMIT_TIMEOUT = DiscordRateLimitTimeout(
@@ -54,6 +55,9 @@ PARTICIPANTS = [
 class TournamentDmLoopRateLimitTimeoutTest(SimpleTestCase):
     # Recipient 1: channel token ok, send token times out. Recipient 2: both ok.
     TOKENS = [True, RATE_LIMIT_TIMEOUT, True, True]
+
+    def setUp(self) -> None:
+        self.enterContext(plan_everyone({1: "111", 2: "222"}))
 
     def _assert_finalized(self, update_log: MagicMock, request: MagicMock) -> None:
         sent_messages = [

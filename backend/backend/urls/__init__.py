@@ -493,6 +493,7 @@ if isTestEnvironment():
 
 urlpatterns += [
     path("api/internal/ops-notices/", include("opsnotices.internal_urls")),
+    path("api/internal/notifications/", include("notifications.internal_urls")),
 ]
 
 urlpatterns += [

@@ -139,6 +139,18 @@ the gateway, reads DM channel or message ids, or saves, updates or deletes a
 every gateway view, modal and component callback and fails if a DM is sent outside
 `send_interaction_dm`.
 
+Member messages (signup and profile reminders, draft and hero-draft links, lobby
+info) go one level higher, through `notifications.dispatch.send_member_message`, which
+plans them against member preferences before it calls `send_dm`. Guard rule R7 fails
+when any module other than `notifications/dispatch.py` and `notifications/interaction.py`
+names one of those kinds (`notifications/delivery_map.py`, `live_messages.py` and the
+kind definition files may read them), or passes a non-literal `kind` to `DMRequest`,
+`send_user_dm` or `send_interaction_dm`. See
+[Notification message types](notifications.md#sending-member-messages).
+
+`DMOutcome` carries `http_status` and, for `duplicate`, the existing row's status in
+`ledger_status`.
+
 To add a DM: add a `DMKind`, a key helper in `dm_keys.py`, a context model in
 `dm_context.py` and send through `send_dm`, `send_interaction_dm` or, outside an interaction, `send_user_dm`. The coverage test
 fails until all three exist.
