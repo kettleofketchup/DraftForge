@@ -982,6 +982,7 @@ const SignupStrip = memo(function SignupStrip({
           organizationId={signup.organization ?? undefined}
           statsLeagueId={leaguePk}
           statsBreakpoint="wide"
+          wrapOnMobile
           contextSlot={statusBadge}
           actionSlot={actionSlot}
         />

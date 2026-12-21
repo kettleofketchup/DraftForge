@@ -82,6 +82,9 @@ export interface UserStripProps {
    */
   nameMaxLength?: number;
 
+  /** Below sm, move the context and action slots to their own full-width row. */
+  wrapOnMobile?: boolean;
+
   /** Additional CSS classes */
   className?: string;
 
@@ -119,6 +122,7 @@ export const userStripPropsAreEqual = (
   if (prev.showPositions !== next.showPositions) return false;
   if (prev.showMmr !== next.showMmr) return false;
   if (prev.nameMaxLength !== next.nameMaxLength) return false;
+  if (prev.wrapOnMobile !== next.wrapOnMobile) return false;
 
   // Styling
   if (prev.className !== next.className) return false;
@@ -142,6 +146,7 @@ export const UserStrip = memo(
     showPositions = true,
     showMmr = true,
     nameMaxLength,
+    wrapOnMobile = false,
     className,
     'data-testid': testId,
   }: UserStripProps) => {
@@ -254,6 +259,7 @@ export const UserStrip = memo(
       <div
         className={cn(
           'flex items-center gap-2 rounded-lg transition-colors',
+          wrapOnMobile && 'flex-wrap sm:flex-nowrap',
           compact ? 'p-1' : 'p-2',
           showBorder && 'border border-border/50',
           'bg-muted/25 hover:bg-muted/45',
@@ -318,16 +324,23 @@ export const UserStrip = memo(
           />
         ) : null}
 
-        {/* Column 4: Context Slot (flex-1 to push action to end) */}
-        {contextSlot && (
-          <div className="flex-1 text-right text-xs">{contextSlot}</div>
-        )}
+        <div
+          className={cn(
+            'contents',
+            wrapOnMobile && 'flex basis-full items-center gap-2 sm:contents',
+          )}
+        >
+          {/* Column 4: Context Slot (flex-1 to push action to end) */}
+          {contextSlot && (
+            <div className="flex-1 text-right text-xs">{contextSlot}</div>
+          )}
 
-        {/* Spacer when no context slot */}
-        {!contextSlot && <div className="flex-1" />}
+          {/* Spacer when no context slot */}
+          {!contextSlot && <div className="flex-1" />}
 
-        {/* Column 5: Action Slot */}
-        {actionSlot && <div className="shrink-0">{actionSlot}</div>}
+          {/* Column 5: Action Slot */}
+          {actionSlot && <div className="shrink-0">{actionSlot}</div>}
+        </div>
       </div>
     );
   },
