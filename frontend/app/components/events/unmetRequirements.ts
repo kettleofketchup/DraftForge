@@ -29,6 +29,12 @@ export const UNMET_REQUIREMENT_LABELS: Record<UnmetCode, string> = {
   rsvp_restricted: 'RSVP restricted',
 };
 
+// Admission-only reasons (never stored as unmet); mirrors backend ReasonCode labels.
+export const WINDOW_REASON_LABELS: Record<string, string> = {
+  signup_window_not_open: 'Sign-ups not open for you yet',
+  signup_window_closed: 'Sign-ups closed',
+};
+
 function isUnmetCode(code: string): code is UnmetCode {
   return (UNMET_CODES as readonly string[]).includes(code);
 }
@@ -60,5 +66,6 @@ export function signupSuccessMessage(
 }
 
 export function unmetLabel(code: string, fallback: string): string {
-  return isUnmetCode(code) ? UNMET_REQUIREMENT_LABELS[code] : fallback;
+  if (isUnmetCode(code)) return UNMET_REQUIREMENT_LABELS[code];
+  return WINDOW_REASON_LABELS[code] ?? fallback;
 }
