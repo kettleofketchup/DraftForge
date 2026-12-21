@@ -43,6 +43,7 @@ const ChevronNavButton = React.forwardRef<
     <Button
       ref={ref}
       size="icon"
+      touch
       className={cn(
         'rounded-full',
         brandGradient,
