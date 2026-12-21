@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, QuerySet
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -28,12 +28,61 @@ log = get_logger(__name__)
 # this interval. Never retain a DB transaction or row lock while doing HTTP.
 EDIT_LEASE = timedelta(minutes=3)
 CLAIM_SCAN_LIMIT = 32
+EXPIRE_BATCH = 500
+EXPIRE_MAX_BATCHES = 10
 
 EditOutcome = Literal["edited", "missing", "blocked", "retry"]
 
 
 def _unexpired(now: datetime) -> Q:
     return Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+
+
+def _expirable(now: datetime) -> QuerySet[LiveDiscordMessage]:
+    return (
+        LiveDiscordMessage.objects.nocache()
+        .filter(
+            expires_at__lte=now,
+            state__in=(LiveMessageState.ACTIVE, LiveMessageState.BLOCKED),
+        )
+        .filter(Q(lease_token__isnull=True) | Q(next_attempt_at__lte=now))
+    )
+
+
+def expire_live_messages(
+    *, now: datetime | None = None, batch: int = EXPIRE_BATCH
+) -> int:
+    """Flip past-window rows to EXPIRED, leaving in-flight leases alone."""
+    now = now or timezone.now()
+    total = 0
+    for _ in range(EXPIRE_MAX_BATCHES):
+        ids = list(
+            _expirable(now)
+            .order_by("expires_at", "pk")
+            .values_list("pk", flat=True)[:batch]
+        )
+        if not ids:
+            break
+        rows = _expirable(now).filter(pk__in=ids)
+        flipped = rows.filter(lease_token__isnull=False).update(
+            state=LiveMessageState.EXPIRED,
+            next_attempt_at=None,
+            lease_token=None,
+            lease_hash="",
+            applied_hash="",
+        )
+        flipped += rows.update(state=LiveMessageState.EXPIRED, next_attempt_at=None)
+        total += flipped
+        if flipped < batch:
+            break
+    if total:
+        log.info(
+            "live_messages_expired",
+            system="discord",
+            subsystem="live_messages",
+            count=total,
+        )
+    return total
 
 
 def _snowflake(value: str | None) -> bool:

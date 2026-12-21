@@ -1,17 +1,20 @@
 """Persistence and fencing for refreshes of delivered Discord messages."""
 
 from datetime import UTC, datetime, timedelta
+from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from discordbot import dm_ledger
 from discordbot.live_messages import (
     EDIT_LEASE,
+    _expirable,
     claim_live_edit,
+    expire_live_messages,
     finish_live_edit,
     invalidate_live_messages,
     invalidate_live_subjects,
@@ -23,7 +26,14 @@ from discordbot.live_renderers import (
     event_reminder_expiry,
     live_message_expiry,
 )
-from discordbot.models import DiscordDM, DMKind, DMStatus, DMSubject, LiveDiscordMessage
+from discordbot.models import (
+    DiscordDM,
+    DMKind,
+    DMStatus,
+    DMSubject,
+    LiveDiscordMessage,
+    LiveMessageState,
+)
 from discordbot.payloads import live_component_digest
 from events.models import Event
 from events.tests.base import EventTestCase
@@ -563,3 +573,195 @@ class LiveMessageRetentionTests(EventTestCase):
             LiveDiscordMessage.objects.values_list("message_id", "revision")
         )
         self.assertEqual(revisions, {"601": 2, "602": 1})
+
+
+@override_settings(TEST=False)
+class LiveMessageSweepTests(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(
+            patch.dict(
+                "discordbot.live_renderers.RETENTION",
+                {"event_signup_reminder": lambda _id, now: now + timedelta(days=30)},
+            )
+        )
+        self.render = self.enterContext(
+            patch("discordbot.live_renderers.render_live_message")
+        )
+        self.render.return_value = {
+            "components": [{"type": 10, "content": "1 signed up"}]
+        }
+        self.now = timezone.now()
+        self.past = self.now - timedelta(minutes=5)
+
+    def make(self, message_id: str, **fields: object) -> LiveDiscordMessage:
+        row = track_message(
+            renderer="event_signup_reminder",
+            subject_id=1,
+            channel_id="123",
+            message_id=message_id,
+        )
+        if fields:
+            LiveDiscordMessage.objects.filter(pk=row.pk).update(**fields)
+            row.refresh_from_db()
+        return row
+
+    def test_sweep_flips_past_window_active_and_blocked_rows(self) -> None:
+        active = self.make("101", expires_at=self.past)
+        blocked = self.make(
+            "102",
+            expires_at=self.past,
+            state=LiveMessageState.BLOCKED,
+            next_attempt_at=None,
+        )
+        self.assertEqual(expire_live_messages(now=self.now), 2)
+        for row in (active, blocked):
+            row.refresh_from_db()
+            self.assertEqual(row.state, LiveMessageState.EXPIRED)
+            self.assertIsNone(row.next_attempt_at)
+
+    def test_sweep_leaves_in_flight_lease_alone(self) -> None:
+        deadline = self.now + timedelta(minutes=2)
+        token = uuid4()
+        row = self.make(
+            "101", expires_at=self.past, lease_token=token, next_attempt_at=deadline
+        )
+        self.assertEqual(expire_live_messages(now=self.now), 0)
+        row.refresh_from_db()
+        self.assertEqual(row.state, LiveMessageState.ACTIVE)
+        self.assertEqual(row.lease_token, token)
+        self.assertEqual(row.next_attempt_at, deadline)
+
+    def test_sweep_clears_lapsed_lease_and_its_applied_hash(self) -> None:
+        forensics = {
+            "failures": 3,
+            "error_code": 50013,
+            "revision": 7,
+            "applied_revision": 5,
+        }
+        leased = self.make(
+            "101",
+            expires_at=self.past,
+            lease_token=uuid4(),
+            lease_hash="pending",
+            applied_hash="old",
+            next_attempt_at=self.past,
+            **forensics,
+        )
+        unleased = self.make(
+            "102", expires_at=self.past, applied_hash="kept", **forensics
+        )
+        self.assertEqual(expire_live_messages(now=self.now), 2)
+        leased.refresh_from_db()
+        unleased.refresh_from_db()
+        self.assertEqual(leased.state, LiveMessageState.EXPIRED)
+        self.assertIsNone(leased.lease_token)
+        self.assertEqual(leased.lease_hash, "")
+        self.assertEqual(leased.applied_hash, "")
+        self.assertEqual(unleased.state, LiveMessageState.EXPIRED)
+        self.assertEqual(unleased.applied_hash, "kept")
+        for row in (leased, unleased):
+            for field, value in forensics.items():
+                self.assertEqual(getattr(row, field), value, field)
+
+    def test_sweep_ignores_terminal_null_and_future_rows(self) -> None:
+        future = self.now + timedelta(days=1)
+        expected = {
+            "101": self.make(
+                "101", expires_at=self.past, state=LiveMessageState.MISSING
+            ),
+            "102": self.make(
+                "102", expires_at=self.past, state=LiveMessageState.SOURCE_GONE
+            ),
+            "103": self.make("103", expires_at=None),
+            "104": self.make("104", expires_at=future),
+        }
+        self.assertEqual(expire_live_messages(now=self.now), 0)
+        for message_id, before in expected.items():
+            after = LiveDiscordMessage.objects.get(message_id=message_id)
+            self.assertEqual(
+                (after.state, after.next_attempt_at, after.expires_at),
+                (before.state, before.next_attempt_at, before.expires_at),
+            )
+
+    def test_sweep_batches_until_drained(self) -> None:
+        for index in range(5):
+            self.make(str(101 + index), expires_at=self.past)
+        self.assertEqual(expire_live_messages(now=self.now, batch=2), 5)
+        self.assertFalse(
+            LiveDiscordMessage.objects.exclude(state=LiveMessageState.EXPIRED).exists()
+        )
+
+    def test_sweep_caps_batches_per_call(self) -> None:
+        for index in range(5):
+            self.make(str(101 + index), expires_at=self.past)
+        with patch("discordbot.live_messages.EXPIRE_MAX_BATCHES", 2):
+            self.assertEqual(expire_live_messages(now=self.now, batch=2), 4)
+        self.assertEqual(
+            LiveDiscordMessage.objects.filter(state=LiveMessageState.ACTIVE).count(), 1
+        )
+
+    @skipUnless(connection.vendor == "sqlite", "SQLite query plan")
+    def test_sweep_select_uses_expiry_index(self) -> None:
+        sql, params = (
+            _expirable(self.now)
+            .order_by("expires_at", "pk")
+            .values_list("pk", flat=True)[:500]
+            .query.sql_with_params()
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(f"EXPLAIN QUERY PLAN {sql}", params)
+            plan = " ".join(str(part) for row in cursor.fetchall() for part in row)
+        self.assertIn("discord_live_expiry_idx", plan)
+
+    def test_sweep_logs_only_when_rows_expired(self) -> None:
+        log = self.enterContext(patch("discordbot.live_messages.log"))
+        self.assertEqual(expire_live_messages(now=self.now), 0)
+        log.info.assert_not_called()
+        self.make("101", expires_at=self.past)
+        self.make("102", expires_at=self.past)
+        self.assertEqual(expire_live_messages(now=self.now), 2)
+        log.info.assert_called_once_with(
+            "live_messages_expired",
+            system="discord",
+            subsystem="live_messages",
+            count=2,
+        )
+
+    def test_sweep_update_refences_rows_leased_after_select(self) -> None:
+        row = self.make("101", expires_at=self.past, next_attempt_at=self.past)
+        deadline = self.now + timedelta(minutes=1)
+        token = uuid4()
+        calls = 0
+
+        def racing_expirable(now: datetime):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                LiveDiscordMessage.objects.filter(pk=row.pk).update(
+                    lease_token=token, next_attempt_at=deadline
+                )
+            return _expirable(now)
+
+        with patch("discordbot.live_messages._expirable", racing_expirable):
+            self.assertEqual(expire_live_messages(now=self.now), 0)
+        self.assertGreaterEqual(calls, 2)
+        row.refresh_from_db()
+        self.assertEqual(row.state, LiveMessageState.ACTIVE)
+        self.assertEqual(row.lease_token, token)
+        self.assertEqual(row.next_attempt_at, deadline)
+
+    def test_late_ack_after_sweep_is_rejected(self) -> None:
+        row = self.make("101")
+        old_token = claim_live_edit()["token"]
+        LiveDiscordMessage.objects.filter(pk=row.pk).update(
+            next_attempt_at=self.past, expires_at=self.past
+        )
+        revision = LiveDiscordMessage.objects.get(pk=row.pk).revision
+        self.assertEqual(expire_live_messages(now=self.now), 1)
+        self.assertFalse(finish_live_edit(row.pk, old_token, "edited"))
+        self.assertFalse(finish_live_edit(row.pk, old_token, "retry"))
+        row.refresh_from_db()
+        self.assertEqual(row.state, LiveMessageState.EXPIRED)
+        self.assertIsNone(row.next_attempt_at)
+        self.assertEqual(row.revision, revision)
