@@ -182,16 +182,15 @@ class TournamentListCacheTests(TransactionTestCase):
         self.assertEqual(response.status_code, 200)
         return {row["pk"] for row in response.json()}
 
-    def test_passing_the_signup_deadline_keeps_the_tournament_listed(self) -> None:
-        # The signup endpoint ignores signup_deadline_hours, so the list does too.
+    def test_passing_the_signup_deadline_drops_a_cached_listing(self) -> None:
+        # The deadline closes sign-ups with no row change; the cache must follow.
         tournament = self._open_signup_tournament(
             starts_in=timedelta(hours=1, minutes=57), deadline_hours=1
         )
-        for minutes in (56, 58, 60, 90):
+        expected = {56: {tournament.pk}, 58: set(), 60: set(), 90: set()}
+        for minutes, pks in expected.items():
             with self.subTest(minutes=minutes):
-                self.assertEqual(
-                    self._open_pks(NOW + timedelta(minutes=minutes)), {tournament.pk}
-                )
+                self.assertEqual(self._open_pks(NOW + timedelta(minutes=minutes)), pks)
 
     def test_event_state_change_invalidates(self) -> None:
         tournament = self._open_signup_tournament()

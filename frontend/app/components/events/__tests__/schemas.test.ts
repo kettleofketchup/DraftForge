@@ -18,6 +18,7 @@ import {
   refineMembership,
   SIGNUP_LINE_DEFAULTS,
   SIGNUP_OPEN_DEFAULTS,
+  SIGNUP_WINDOW_DEFAULTS,
   signupLineSchema,
   STAFF_REASON_POLICIES,
   STAFF_REASON_POLICY_LABELS,
@@ -273,6 +274,7 @@ describe('createSeriesEventInputSchema', () => {
       ...DISCORD_CONFIG_DEFAULTS,
       ...DOTA_LOBBY_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
+      ...SIGNUP_WINDOW_DEFAULTS,
     });
     expect(result.success).toBe(true);
   });
@@ -445,7 +447,11 @@ const DISCORD_KEYS = [
   'membership_discord_role_ids',
   'allow_spot_transfer',
 ];
-const SIGNUP_OPEN_KEYS = ['signup_open_mode', 'signups_open_hours_before'];
+const SIGNUP_OPEN_KEYS = [
+  'signup_open_mode',
+  'signups_open_hours_before',
+  ...Object.keys(SIGNUP_WINDOW_DEFAULTS),
+];
 const LOBBY_KEYS = [
   'dota_lobby_mode',
   'dota_lobby_launch',

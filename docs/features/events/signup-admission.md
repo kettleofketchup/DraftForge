@@ -10,6 +10,9 @@ Admission locks the event, re-reads it and the member, and collects reasons:
 
 - **Event gates:** the event is not accepting signups (`event_not_accepting_signups`)
   or self-serve signups are off (`user_signups_disabled`).
+- **Sign-up windows:** the member's own window has not opened
+  (`signup_window_not_open`) or sign-ups have closed (`signup_window_closed`). See
+  [Sign-up Windows](signup-windows.md).
 - **Existing signup:** the member already holds this kind of signup
   (`already_signed_up`), or staff dropped them (`signup_dropped`).
 - **Membership:** whether the event is open to members only (see
@@ -60,6 +63,7 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 | `account_unknown` | `log_in`: the event page, to log in with Discord; then `join_org` as for `not_a_member` |
 | `not_a_member` | `join_org`: the Discord invite (server mode, when the organization's Discord link is an invite) or the organization page; none in role mode |
 | `membership_unverified` | `sign_up_in_discord`: the event's signup post, else the organization's Discord server |
+| `signup_window_not_open` | `wait_until`: when the member's own window opens |
 
 After that come the event's contact options:
 

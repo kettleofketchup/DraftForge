@@ -84,6 +84,9 @@ class EventSignup(models.Model):
         db_default=RsvpClass.STANDARD,
     )
     self_made = models.BooleanField(default=False, db_default=False)
+    # Self sign-up made after roll call or start; never auto-promoted while
+    # the roll call or event runs.
+    joined_late = models.BooleanField(default=False, db_default=False)
 
     objects = line.EventSignupQuerySet.as_manager()
 
