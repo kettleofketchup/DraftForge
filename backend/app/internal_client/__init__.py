@@ -14,7 +14,6 @@ Modules:
     discord       message-log leases, audit logs, Discord events/messages, sync state
     events        event state, event reads, repeaters, due scheduled events,
                   nightly sign-up records purge
-    steam         league sync state, matches, league stats, MMR
     ops_notices   emit/resolve operations notices, nightly retention purge
     mmr_requests  nightly MMR screenshot retention purge
 
@@ -79,21 +78,10 @@ from app.internal_client.ops_notices import (
     purge_ops_notices,
     resolve_ops_notice,
 )
-from app.internal_client.steam import (
-    batch_upsert_matches,
-    get_steam_sync_state,
-    get_tracked_steam_league_ids,
-    recalculate_user_mmr,
-    store_steam_match,
-    update_league_stats,
-    update_steam_sync_state,
-    update_sync_state,
-)
 
 __all__ = [
     "OpsNoticeTransientError",
     "auto_close_event",
-    "batch_upsert_matches",
     "begin_signup_delivery",
     "check_message_log_exists",
     "claim_discord_message_log",
@@ -123,24 +111,17 @@ __all__ = [
     "get_or_create_discord_event",
     "get_repeater_subscribers",
     "get_signup_blocked_event_ids",
-    "get_steam_sync_state",
     "get_sync_discord_state",
-    "get_tracked_steam_league_ids",
     "mark_signup_delivery_sending",
     "purge_mmr_screenshots",
     "purge_ops_notices",
     "purge_signup_records",
-    "recalculate_user_mmr",
     "resolve_ops_notice",
     "search_message_logs",
-    "store_steam_match",
     "sweep_discord_leases",
     "transition_event_state",
     "update_discord_event",
     "update_event_dm",
-    "update_league_stats",
     "update_scheduled_event",
-    "update_steam_sync_state",
-    "update_sync_state",
     "update_tournament_log",
 ]
