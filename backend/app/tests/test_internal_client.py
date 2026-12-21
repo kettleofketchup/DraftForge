@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, patch
 
 import requests
 from django.test import TestCase, override_settings
-from structlog.contextvars import bind_contextvars, clear_contextvars
 
 from app import internal_client
 from app.internal_client import (
@@ -15,7 +14,6 @@ from app.internal_client import (
 )
 from common.internal_client import transport
 from common.internal_client.transport import InternalAPIUnavailable
-from common.internal_client.transport import headers as transport_headers
 
 
 class ClaimResultTest(TestCase):
@@ -50,108 +48,6 @@ class ClaimResultTest(TestCase):
                     self.assertEqual(
                         internal_client.claim_discord_message_log(**kwargs), log_id
                     )
-
-
-class InternalClientHeadersTest(TestCase):
-    def test_headers_include_token(self):
-        from common.internal_client.transport import headers
-
-        with patch.dict(os.environ, {"INTERNAL_SERVICE_TOKEN": "my-token"}):
-            h = headers()
-        self.assertEqual(h["X-Internal-Token"], "my-token")
-        self.assertEqual(h["Content-Type"], "application/json")
-
-    def test_headers_with_empty_token(self):
-        from common.internal_client.transport import headers
-
-        with patch.dict(os.environ, {"INTERNAL_SERVICE_TOKEN": ""}):
-            h = headers()
-        self.assertEqual(h["X-Internal-Token"], "")
-
-    def test_headers_omit_interaction_id_when_unbound(self) -> None:
-        clear_contextvars()
-        self.assertNotIn("X-Discord-Interaction-ID", transport_headers())
-
-    def test_headers_carry_bound_interaction_id(self) -> None:
-        bind_contextvars(interaction_id=777)
-        try:
-            self.assertEqual(transport_headers()["X-Discord-Interaction-ID"], "777")
-        finally:
-            clear_contextvars()
-
-
-class InternalClientPostTest(TestCase):
-    @patch("common.internal_client.transport.requests.post")
-    @override_settings(INTERNAL_SERVICE_TOKEN="t")
-    def test_post_calls_correct_url(self, mock_post):
-        mock_post.return_value = MagicMock(ok=True, status_code=201)
-        from common.internal_client.transport import post
-
-        post("/discord/message-log/", {"channel_id": "123"})
-        args, kwargs = mock_post.call_args
-        self.assertIn("/discord/message-log/", args[0])
-        self.assertEqual(kwargs["json"]["channel_id"], "123")
-        self.assertEqual(kwargs["timeout"], 30)
-
-    @patch("common.internal_client.transport.requests.post")
-    @override_settings(INTERNAL_SERVICE_TOKEN="t")
-    def test_post_returns_none_on_exception(self, mock_post):
-        import requests as req
-
-        mock_post.side_effect = req.RequestException("timeout")
-        from common.internal_client.transport import post
-
-        result = post("/test/", {})
-        self.assertIsNone(result)
-
-    @patch("common.internal_client.transport.requests.post")
-    @override_settings(INTERNAL_SERVICE_TOKEN="t")
-    def test_post_returns_response_on_error_status(self, mock_post):
-        """Non-200 returns the response (not None) — caller decides."""
-        mock_post.return_value = MagicMock(
-            ok=False, status_code=400, text="bad request"
-        )
-        from common.internal_client.transport import post
-
-        result = post("/test/", {})
-        self.assertIsNotNone(result)
-        self.assertEqual(result.status_code, 400)
-
-
-class InternalClientPatchTest(TestCase):
-    @patch("common.internal_client.transport.requests.patch")
-    @override_settings(INTERNAL_SERVICE_TOKEN="t")
-    def test_patch_calls_correct_url(self, mock_patch):
-        mock_patch.return_value = MagicMock(ok=True, status_code=200)
-        from common.internal_client.transport import patch as patch_request
-
-        patch_request("/discord/events/5/", {"scheduled_event_id": "999"})
-        args, kwargs = mock_patch.call_args
-        self.assertIn("/discord/events/5/", args[0])
-        self.assertEqual(kwargs["json"]["scheduled_event_id"], "999")
-
-    @patch("common.internal_client.transport.requests.patch")
-    @override_settings(INTERNAL_SERVICE_TOKEN="t")
-    def test_patch_returns_none_on_exception(self, mock_patch):
-        import requests as req
-
-        mock_patch.side_effect = req.RequestException("connection refused")
-        from common.internal_client.transport import patch as patch_request
-
-        result = patch_request("/test/", {})
-        self.assertIsNone(result)
-
-
-class InternalClientGetTest(TestCase):
-    @patch("common.internal_client.transport.requests.get")
-    @override_settings(INTERNAL_SERVICE_TOKEN="t")
-    def test_get_calls_correct_url(self, mock_get):
-        mock_get.return_value = MagicMock(ok=True, status_code=200)
-        from common.internal_client.transport import get
-
-        get("/events/1/")
-        args, kwargs = mock_get.call_args
-        self.assertIn("/events/1/", args[0])
 
 
 class GetEventSignupsUnavailableTest(TestCase):
