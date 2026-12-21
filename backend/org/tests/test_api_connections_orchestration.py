@@ -14,8 +14,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.internal_client import org_api_sync as sync_client
-from app.internal_client import transport
 from app.models import CustomUser
+from common.internal_client import transport
 from common.safe_http.client import SafeHttpError
 from common.safe_http.types import SafeHttpRawResponse, SafeHttpRequest
 from config import tasks_org_api_sync
@@ -841,7 +841,7 @@ class InternalRouteTests(OrchestrationBase):
         self.assertEqual(busy.status_code, 429)
         self.assertEqual(busy.data, {"code": "busy"})
 
-        with patch("app.internal_client.transport.requests.post") as post:
+        with patch("common.internal_client.transport.requests.post") as post:
             post.return_value = MagicMock(ok=True, status_code=200)
             post.return_value.json.return_value = {"claims": [], "promotion_due": False}
             sync_client.claim(limit=3)

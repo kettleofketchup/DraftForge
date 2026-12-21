@@ -73,6 +73,7 @@ export const UndoPickButton: React.FC = () => {
         {...confirmOpener()}
         onClick={() => setOpen(true)}
         data-testid="undoPickButton"
+        size="icon-mobile"
         aria-label="Undo last pick"
       >
         <Undo2 className="h-4 w-4" />

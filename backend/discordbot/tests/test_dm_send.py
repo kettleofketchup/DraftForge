@@ -925,7 +925,7 @@ class SendDMLedgerTransportTests(SimpleTestCase):
         finalized.status_code = 200
         finalized.json.return_value = {"id": LEDGER_ID, "status": "sent"}
         with patch(
-            "app.internal_client.transport.post",
+            "common.internal_client.transport.post",
             side_effect=[None, created, no_content, finalized],
         ) as post:
             outcome = send_dm(_req())

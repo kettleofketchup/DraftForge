@@ -1228,6 +1228,47 @@ WEBSOCKET_INFRA = MovedSlice(
     back_edge_modules=frozenset({"common.channel_layers", "common.consumer_db"}),
 )
 
+INTERNAL_TRANSPORT = MovedSlice(
+    name="internal-transport",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.internal_client.transport", n)
+            for n in (
+                "InternalAPIUnavailable",
+                "headers",
+                "log_http_error",
+                "log_network_error",
+                "post",
+                "patch",
+                "get",
+                "delete",
+                "api_get",
+            )
+        }
+        | {
+            ("app.tests.test_internal_client_delete", "InternalDeleteTests"),
+            ("app.tests.test_internal_client", "InternalClientHeadersTest"),
+            ("app.tests.test_internal_client", "InternalClientPostTest"),
+            ("app.tests.test_internal_client", "InternalClientPatchTest"),
+            ("app.tests.test_internal_client", "InternalClientGetTest"),
+            ("app.internal_client", "InternalAPIUnavailable"),
+            ("app.internal_client", "transport"),
+        }
+    ),
+    retired_modules=frozenset(
+        {
+            "app.internal_client.transport",
+            "app.tests.test_internal_client_delete",
+        }
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset({"common.internal_client.transport"}),
+)
+
 STEAM_VERIFICATION = MovedSlice(
     name="steam-verification",
     source_app="app",
@@ -1285,6 +1326,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     RAW_REDIS,
     WEBSOCKET_INFRA,
     STEAM_VERIFICATION,
+    INTERNAL_TRANSPORT,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
@@ -1417,6 +1459,21 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             frozenset({"Game", "Tournament"}),
             "home_stats cross-domain aggregate",
         ),
+    },
+    "common": {
+        f"app/internal_client/{domain}.py": BackEdge(
+            frozenset({"transport"}),
+            "temporary: domain client moves to its owning app in PR 2 of the "
+            "internal-client breakup; new clients go in their own app, not here",
+        )
+        for domain in (
+            "discord",
+            "events",
+            "mmr_requests",
+            "ops_notices",
+            "org_api_sync",
+            "steam",
+        )
     },
 }
 

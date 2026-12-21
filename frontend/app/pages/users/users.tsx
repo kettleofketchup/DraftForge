@@ -6,7 +6,6 @@ import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { useFilteredUsers } from '~/hooks/useUserSearch';
 import { useUserStore } from '~/store/userStore';
 
-/** Skeleton loader for user cards */
 const UserCardSkeleton = () => (
   <div className="flex w-full sm:gap-2 md:gap-4 py-4 justify-center content-center">
     <div className="justify-between h-full bg-base-200 shadow-md w-full max-w-sm animate-pulse p-8">
@@ -40,9 +39,11 @@ const UserCardSkeleton = () => (
   </div>
 );
 
-/** Grid of skeleton cards for initial loading */
 const UserGridSkeleton = ({ count = 12 }: { count?: number }) => (
   <div
+    role="status"
+    aria-busy="true"
+    aria-label="Loading users"
     className="grid grid-flow-row-dense
     align-middle content-center justify-center
     grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5
@@ -54,7 +55,6 @@ const UserGridSkeleton = ({ count = 12 }: { count?: number }) => (
   </div>
 );
 
-/** Empty state when no users found */
 const EmptyUsers = () => (
   <div className="flex flex-col items-center justify-center py-16 text-base-content/60">
     <Users className="w-16 h-16 mb-4 opacity-50" />
@@ -75,7 +75,6 @@ export function UsersPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Ensure current user is loaded
   useEffect(() => {
     if (!currentUser?.pk) {
       getCurrentUser();
@@ -84,7 +83,6 @@ export function UsersPage() {
 
   const filteredUsers = useFilteredUsers(users, query);
 
-  // Fetch users after hydration
   useEffect(() => {
     if (!hasHydrated) return;
 
@@ -116,7 +114,6 @@ export function UsersPage() {
     );
   }
 
-  // Render the user grid content based on state
   const renderUserGrid = () => {
     // If we have users, show them immediately (no waiting)
     if (users.length > 0) {
@@ -172,7 +169,6 @@ export function UsersPage() {
         </div>
       </div>
 
-      {/* User grid - affected by transitions */}
       {renderUserGrid()}
     </div>
   );

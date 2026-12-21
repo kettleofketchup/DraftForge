@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
 import app.internal_client as internal_client
+from common.internal_client import transport
 from events.tests.base import EventTestCase
 from lobby.tests.test_beat_schedule import beat_schedule
 from opsnotices.models import OpsNotice
@@ -80,15 +81,13 @@ class PurgeTaskTests(SimpleTestCase):
     def test_client_posts_to_purge_endpoint(self) -> None:
         response = mock.Mock(ok=True)
         response.json.return_value = {"deleted": 0, "older_than_days": 365}
-        with mock.patch.object(
-            internal_client.transport, "post", return_value=response
-        ) as post:
+        with mock.patch.object(transport, "post", return_value=response) as post:
             result = internal_client.purge_ops_notices()
         post.assert_called_once_with("/ops-notices/purge/", {})
         self.assertEqual(result, {"deleted": 0, "older_than_days": 365})
 
     def test_client_returns_none_on_failure(self) -> None:
-        with mock.patch.object(internal_client.transport, "post", return_value=None):
+        with mock.patch.object(transport, "post", return_value=None):
             self.assertIsNone(internal_client.purge_ops_notices())
 
     def test_task_name(self) -> None:
