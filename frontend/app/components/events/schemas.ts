@@ -243,8 +243,15 @@ export const MEMBERSHIP_REQUIREMENTS = [
 export type MembershipRequirement = (typeof MEMBERSHIP_REQUIREMENTS)[number];
 export const MAX_MEMBERSHIP_ROLES = 25;
 
+export const INELIGIBLE_SIGNUP_HANDLINGS = [
+  'pending_approval',
+  'refuse',
+] as const;
+export type IneligibleSignupHandling =
+  (typeof INELIGIBLE_SIGNUP_HANDLINGS)[number];
+
 export const signupAdmissionConfigSchema = z.object({
-  ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
+  ineligible_signup_handling: z.enum(INELIGIBLE_SIGNUP_HANDLINGS).optional(),
   restricted_member_policy: z.enum(RESTRICTED_MEMBER_POLICIES).optional(),
   refusal_fix_channel_id: z
     .string()
@@ -750,6 +757,7 @@ export const eventSignupSchema = z.object({
   can_void_withdrawal: z.boolean().optional(),
   unmet_requirements: z.array(z.string()).optional(),
   eligibility_reasons: z.array(eligibilityReasonSchema).optional(),
+  eligibility_checked_at: z.string().nullable().optional(),
   can_verify_steam_account: z.boolean().optional(),
   waitlist_position: z.number().nullable(),
   created_at: z.string(),

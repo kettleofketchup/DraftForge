@@ -36,7 +36,7 @@ import { useUserCacheStore } from '~/store/userCacheStore';
 import { useUserStore } from '~/store/userStore';
 import {
   eventRequiresFriendId,
-  hasFriendId,
+  hasStoredFriendId,
   isRankSectionComplete,
 } from './EventSignupModal/evaluateSignupGap';
 import {
@@ -109,6 +109,8 @@ export type EventSignupModalProps = {
   profile: DotaProfileData | null | undefined;
   steamAccountId?: number | null;
   steamAccountNotFound?: boolean;
+  /** The signup pre-check's Steam ID answer, when it ran. */
+  hasRegisteredSteamId?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Offered on a refusal that allows only a Maybe signup. */
@@ -121,6 +123,7 @@ export function EventSignupModal({
   profile,
   steamAccountId,
   steamAccountNotFound,
+  hasRegisteredSteamId,
   open,
   onOpenChange,
   onSignUpMaybe,
@@ -134,7 +137,7 @@ export function EventSignupModal({
     if (!open) setRefusedFriendId(false);
   }, [open]);
   const friendIdNotFound = !!steamAccountNotFound || refusedFriendId;
-  const friendIdEditable = !hasFriendId({
+  const friendIdEditable = !hasStoredFriendId({
     steamAccountId,
     steamAccountNotFound: friendIdNotFound,
   });
@@ -172,6 +175,7 @@ export function EventSignupModal({
         userPositions: currentUserPositions,
         steamAccountId,
         steamAccountNotFound: friendIdNotFound,
+        hasRegisteredSteamId,
       }),
     // Specific deps that drive section visibility:
     [
@@ -185,6 +189,7 @@ export function EventSignupModal({
       event.discord_require_battlecup_screenshot,
       steamAccountId != null,
       friendIdNotFound,
+      hasRegisteredSteamId,
       profile?.rank_status,
       profile?.rank_medal != null,
       profile?.battle_cup_tier != null,
@@ -513,6 +518,7 @@ export function EventSignupModal({
             </p>
             <SignupReasons
               reasons={currentRefusal.reasons}
+              host={event.host}
               onSignUpMaybe={onSignUpMaybe}
             />
           </div>

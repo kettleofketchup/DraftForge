@@ -18,6 +18,7 @@ import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
 import { EventStateBadge } from '~/components/events';
 import { MmrApprovalModal } from '~/components/events/MmrApprovalModal';
 import { OverrideWarningDialog } from '~/components/events/OverrideWarningDialog';
+import { PendingReasonsBadge } from '~/components/events/PendingReasonsBadge';
 import { SignupFriendIdBadge } from '~/components/events/SignupFriendIdBadge';
 import {
   historySubjectFor,
@@ -40,7 +41,6 @@ import {
 } from '~/components/events/signupPartitions';
 import { signupRowMmr } from '~/components/events/signupRowMmr';
 import { staffReasonMode } from '~/components/events/staffReasonPolicy';
-import { signupHoldReason } from '~/components/events/unmetRequirements';
 import { useSignupOverride } from '~/components/events/useSignupOverride';
 import { useStaffAction } from '~/components/events/useStaffAction';
 import { orgUsersQueryKey } from '~/components/organization/hooks/useOrgUsersQuery';
@@ -73,6 +73,7 @@ import {
 import { useSignupActionMutations } from '~/hooks/useEvent';
 import { useContextGameType } from '~/hooks/useGameType';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
+import { extractApiError } from '~/lib/apiError';
 
 interface SpotTransferContext {
   event: EventType;
@@ -216,6 +217,23 @@ export function EventSignupsTab({
         : { pk: payload.user_id, username: null };
     },
     [adminAdd, collect, staffReasonPolicy, currentUserId],
+  );
+  const { mutateAsync: recheck } = signupActions.recheck;
+  const handleRecheck = useCallback(
+    async (signupId: number) => {
+      try {
+        const updated = await recheck({ id: signupId });
+        const count = updated.eligibility_reasons?.length ?? 0;
+        toast.success(
+          count
+            ? `Re-checked: ${count} unmet rule${count === 1 ? '' : 's'}. The status is unchanged.`
+            : 'Re-checked: no unmet rules. Approve when ready.',
+        );
+      } catch (error) {
+        toast.error(extractApiError(error) ?? 'Could not re-check this signup');
+      }
+    },
+    [recheck],
   );
   const checkIsAdded = useCallback(
     (user: UserType) => (user.pk != null ? signupUserPks.has(user.pk) : false),
@@ -505,9 +523,6 @@ export function EventSignupsTab({
             </div>
           ) : undefined;
 
-          const holdReason = isAdmin
-            ? signupHoldReason(signup, autoApprove)
-            : null;
           const statusSlot = (
             <div
               className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1"
@@ -528,13 +543,16 @@ export function EventSignupsTab({
                 restriction={restrictionFor?.(signup.user)}
               />
               {isAdmin && <SignupFriendIdBadge signup={signup} />}
-              {holdReason && (
-                <span
-                  className="text-xs text-muted-foreground"
-                  data-testid={`signup-hold-reason-${signup.id}`}
-                >
-                  At last check: {holdReason}
-                </span>
+              {isAdmin && (
+                <PendingReasonsBadge
+                  signup={signup}
+                  autoApprove={autoApprove}
+                  onRecheck={() => void handleRecheck(signup.id)}
+                  rechecking={
+                    signupActions.recheck.isPending &&
+                    signupActions.recheck.variables?.id === signup.id
+                  }
+                />
               )}
               {isAdmin &&
                 eventId != null &&

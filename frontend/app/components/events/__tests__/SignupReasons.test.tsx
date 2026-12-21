@@ -128,6 +128,104 @@ describe('SignupReasons', () => {
   });
 });
 
+describe('SignupReasons fix kinds', () => {
+  const channel =
+    'https://discord.com/channels/876543210987654321/123456789012345678';
+  const host = {
+    pk: 3,
+    username: 'host_user',
+    nickname: 'Host Person',
+    discordNickname: null,
+    avatarUrl: null,
+  };
+
+  it('names the help channel and opens it in Discord', () => {
+    show(
+      <SignupReasons
+        reasons={[
+          reason([
+            {
+              kind: 'open_ticket',
+              label: 'Rank help',
+              url: channel,
+              channel_id: '123456789012345678',
+            },
+          ]),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByTestId('signup-reason-channel-mmr_unverified'),
+    ).toHaveTextContent('Rank help');
+    const link = screen.getByRole('link', { name: /Open in Discord/ });
+    expect(link).toHaveAttribute('href', channel);
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('shows the event host with their avatar', () => {
+    show(
+      <SignupReasons
+        host={host}
+        reasons={[
+          reason([
+            {
+              kind: 'contact_host',
+              label: 'Ask an event host',
+              url: 'https://df.example/user/3',
+              user_id: 3,
+            },
+          ]),
+        ]}
+      />,
+    );
+    const link = screen.getByRole('link', { name: /Ask Host Person/ });
+    expect(link).toHaveAttribute('href', '/user/3');
+    expect(
+      screen.getByTestId('signup-reason-host-avatar-mmr_unverified'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the label when the fix names someone other than the host', () => {
+    show(
+      <SignupReasons
+        host={host}
+        reasons={[
+          reason([
+            {
+              kind: 'contact_host',
+              label: 'Ask an event host',
+              url: '/user/9',
+              user_id: 9,
+            },
+          ]),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole('link', { name: 'Ask an event host' }),
+    ).toHaveAttribute('href', '/user/9');
+  });
+
+  it('says when sign-ups open in relative time', () => {
+    const soon = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
+    show(
+      <SignupReasons
+        reasons={[
+          {
+            ...reason([{ kind: 'wait_until', available_at: soon }]),
+            code: 'signup_window_not_open',
+          },
+        ]}
+      />,
+    );
+    const when = screen.getByTestId(
+      'signup-reason-action-signup_window_not_open-wait_until',
+    );
+    expect(when).toHaveTextContent('Sign-ups open for you in 3 hours.');
+    expect(when).toHaveAttribute('title', new Date(soon).toLocaleString());
+  });
+});
+
 describe('SignupFeedbackDialog', () => {
   it('shows pending approval with a Done action', () => {
     const change = vi.fn();
