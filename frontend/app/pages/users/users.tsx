@@ -43,6 +43,9 @@ const UserCardSkeleton = () => (
 /** Grid of skeleton cards for initial loading */
 const UserGridSkeleton = ({ count = 12 }: { count?: number }) => (
   <div
+    role="status"
+    aria-busy="true"
+    aria-label="Loading users"
     className="grid grid-flow-row-dense
     align-middle content-center justify-center
     grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5
