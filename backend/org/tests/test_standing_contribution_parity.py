@@ -99,16 +99,19 @@ STAFF_PUT_OPEN_QUERIES = 30
 # Notification preferences, deliveries and policy editors (three user relations) add
 # five queries to Discord merges, three to claim merges, user deletes and promotion
 # release, four to admin deletion and one to the admin confirmation.
-MERGE_DISCORD_QUERIES = 284
-MERGE_CLAIM_QUERIES = 262
-DELETE_API_QUERIES = 156
-DELETE_ADMIN_QUERIES = 215
-DELETE_ADMIN_CONFIRM_QUERIES = 61
+# RSVP restrictions add seven queries to each merge (two attribution repoints, the
+# move and superseded lookups, the cascade collect and two SET_NULL updates), three
+# to each user delete and promotion release, and one to the admin delete paths.
+MERGE_DISCORD_QUERIES = 291
+MERGE_CLAIM_QUERIES = 269
+DELETE_API_QUERIES = 159
+DELETE_ADMIN_QUERIES = 219
+DELETE_ADMIN_CONFIRM_QUERIES = 62
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 173
+PROMO_RELEASE_QUERIES = 176
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

@@ -168,6 +168,8 @@ interface UserListProps {
   leagueId?: number;
   /** Admin view: badge Friend IDs with their verification state */
   showSteamVerification?: boolean;
+  /** Org staff view: RSVP restriction badge and dialog per member. */
+  showRsvpRestrictions?: boolean;
 }
 
 /**
@@ -190,6 +192,7 @@ export function UserList({
   organizationId,
   leagueId,
   showSteamVerification = false,
+  showRsvpRestrictions = false,
 }: UserListProps) {
   // Internal search state (used when showSearch is true)
   const [internalQuery, setInternalQuery] = useState('');
@@ -251,6 +254,7 @@ export function UserList({
         organizationId={organizationId}
         leagueId={leagueId}
         showSteamVerification={showSteamVerification}
+        showRsvpRestrictions={showRsvpRestrictions}
       />
     </>
   );

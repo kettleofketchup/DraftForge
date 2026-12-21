@@ -320,7 +320,7 @@ class SubscriberNotificationLeaseTest(_DiscordTaskTestCase):
     def run_with_claim(self, claim: ClaimResult) -> tuple[str, list[dict]]:
         with (
             patch("events.tasks.claim_discord_message_log_result", return_value=claim),
-            patch("events.tasks.send_dm") as send_dm,
+            patch("notifications.dispatch.send_dm") as send_dm,
             capture_logs() as logs,
         ):
             result = send_subscriber_notifications(self.event.pk)

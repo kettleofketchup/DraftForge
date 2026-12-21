@@ -162,6 +162,11 @@ def resolve_reason(reason: Reason, event: Event) -> Reason:
             _site_url(f"/events/{event.pk}"),
             label="Manage your RSVP",
         )
+    elif (
+        reason.code == ReasonCode.RSVP_RESTRICTED
+        and reason.params.get("policy") == "maybe_only"
+    ):
+        primary = FixAction(FixKind.SIGN_UP_MAYBE, label="Sign up as Maybe")
     elif reason.code == ReasonCode.NOT_A_MEMBER:
         primary = _join(event)
     elif reason.code == ReasonCode.ACCOUNT_UNKNOWN:
