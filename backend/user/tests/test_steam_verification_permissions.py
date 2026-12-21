@@ -1,18 +1,18 @@
 from django.contrib.auth.models import AnonymousUser
 
 from app.models import CustomUser
-from app.permissions_steam import (
-    VerifyGrant,
-    can_verify_steam_account,
-    can_view_steam_verification,
-    self_signup_events,
-)
 from events.models import Event, EventSignup
 from events.signups.lifecycle import cancel_signup, process_rsvp, staff_add_signup
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.membership import resolve_or_create_org_user
 from org.models import Organization
+from user.steam_verification.permissions import (
+    VerifyGrant,
+    can_verify_steam_account,
+    can_view_steam_verification,
+    self_signup_events,
+)
 
 
 class SteamVerifyPermissionTests(EventTestCase):

@@ -1,5 +1,5 @@
 // GENERATED FILE - DO NOT EDIT.
-// Source: backend/app/steam_verification_schemas.py
+// Source: backend/user/steam_verification/schemas.py
 // Regenerate with: just py::gen-steam-verification
 import { z } from 'zod';
 
