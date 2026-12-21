@@ -14,7 +14,6 @@ Modules:
     discord       message-log leases, audit logs, Discord events/messages, sync state
     events        event state, event reads, repeaters, due scheduled events,
                   nightly sign-up records purge
-    ops_notices   emit/resolve operations notices, nightly retention purge
     mmr_requests  nightly MMR screenshot retention purge
 
 The tournament client (tournament/game reads, hero-draft creation) lives in
@@ -72,15 +71,8 @@ from app.internal_client.events import (
     transition_event_state,
 )
 from app.internal_client.mmr_requests import purge_mmr_screenshots
-from app.internal_client.ops_notices import (
-    OpsNoticeTransientError,
-    emit_ops_notice,
-    purge_ops_notices,
-    resolve_ops_notice,
-)
 
 __all__ = [
-    "OpsNoticeTransientError",
     "auto_close_event",
     "begin_signup_delivery",
     "check_message_log_exists",
@@ -95,7 +87,6 @@ __all__ = [
     "create_or_update_announcement",
     "create_or_update_signup_message",
     "create_tournament_log",
-    "emit_ops_notice",
     "finalize_discord_message_log",
     "generate_repeater_events",
     "get_active_repeaters",
@@ -114,9 +105,7 @@ __all__ = [
     "get_sync_discord_state",
     "mark_signup_delivery_sending",
     "purge_mmr_screenshots",
-    "purge_ops_notices",
     "purge_signup_records",
-    "resolve_ops_notice",
     "search_message_logs",
     "sweep_discord_leases",
     "transition_event_state",

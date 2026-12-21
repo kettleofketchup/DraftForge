@@ -1470,7 +1470,6 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             "discord",
             "events",
             "mmr_requests",
-            "ops_notices",
             "org_api_sync",
         )
     },

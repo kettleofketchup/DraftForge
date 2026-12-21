@@ -14,7 +14,6 @@ from app.internal_client import (
     discord,
     events,
     mmr_requests,
-    ops_notices,
     org_api_sync,
 )
 from backend import test_runner
@@ -36,6 +35,7 @@ from events import tasks as event_tasks
 from events.tasks import logging as event_task_logging
 from lobby import internal_api as lobby_internal_api
 from notifications import internal_client as notifications_internal_client
+from opsnotices import internal_client as opsnotices_internal_client
 from steam import internal_client as steam_internal_client
 from tournament import internal_client as tournament_internal_client
 from user import internal_client as user_internal_client
@@ -49,7 +49,7 @@ TRANSPORT_CONSUMERS: tuple[ModuleType, ...] = (
     discord,
     events,
     mmr_requests,
-    ops_notices,
+    opsnotices_internal_client,
     org_api_sync,
     steam_internal_client,
     bot_actions,
