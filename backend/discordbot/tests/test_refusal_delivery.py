@@ -22,15 +22,12 @@ from discordbot.components.dota import (
     StarSelect,
 )
 from discordbot.refusals import PENDING_TITLE, REFUSAL_TITLE
-from discordbot.signup_responses import (
-    refusal_reply,
-    respond_to_refusal,
-    signed_up_reply,
-)
+from notifications.interaction import reply_refused
+from notifications.signup_replies import refusal_reply, signed_up_reply
 
 SITE = "https://site.example"
 EVENT_URL = f"{SITE}/events/42"
-SEAM = "discordbot.signup_responses.respond_to_signup_user"
+SEAM = "notifications.interaction.reply_to_member"
 
 
 def _reason(code: str = "steam_id_missing") -> dict[str, Any]:
@@ -130,17 +127,31 @@ class ReplyBuilderTests(_Site):
         self.assertIsNone(reply.view)
         self.assertIn("accepted", reply.content or "")
 
+    def test_signup_reply_carries_the_ready_check_note(self) -> None:
+        event = {"event_id": 42, "title": "t", "url": EVENT_URL}
+        note = "Watch for the ready-check DM."
+        reply = signed_up_reply(
+            {
+                "action": "signed_up",
+                "status": "accepted",
+                "event": {**event, "confirmation_note": note},
+            },
+            event_id=42,
+        )
+        self.assertTrue((reply.content or "").endswith(f"\n{note}"))
+
     async def test_missing_presentation_links_the_event_page(self) -> None:
         reply = refusal_reply(refused(event=None), event_id=42)
         self.assertEqual(_urls(reply.view)[-1], EVENT_URL)
 
-    async def test_respond_to_refusal_records_refused_result(self) -> None:
+    async def test_reply_refused_records_refused_result(self) -> None:
         interaction = _interaction()
         with mock_patch(SEAM, new_callable=AsyncMock) as respond:
-            await respond_to_refusal(interaction, refused(), event_id=42)
+            await reply_refused(interaction, refused(), event_id=42)
         kwargs = respond.await_args.kwargs
         self.assertEqual(kwargs["result"], "refused")
-        self.assertEqual(kwargs["event_id"], 42)
+        self.assertEqual(kwargs["event"].event_id, 42)
+        self.assertEqual(respond.await_args.args[1], "rsvp.signup_receipt")
         self.assertEqual(kwargs["embed"].title, REFUSAL_TITLE)
 
 

@@ -22,7 +22,6 @@ from discordbot.components.base import (
     SignupButton,
     TentativeButton,
     build_friend_id_input,
-    respond_to_signup_user,
     send_modal_v2,
     signup_button,
 )
@@ -92,7 +91,6 @@ __all__ = [
     "iter_component_providers",
     # patchable module-level bindings (defining modules: base, dota)
     "signup_button",
-    "respond_to_signup_user",
     "save_positions",
     "set_position",
 ]

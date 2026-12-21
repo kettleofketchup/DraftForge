@@ -79,6 +79,12 @@ def _ledger(
 async def _send(
     interaction: MagicMock, **kwargs: object
 ) -> gateway_dm.GatewayDMOutcome:
+    return (await _send_result(interaction, **kwargs)).outcome
+
+
+async def _send_result(
+    interaction: MagicMock, **kwargs: object
+) -> gateway_dm.GatewayDMResult:
     return await gateway_dm.send_interaction_dm(
         interaction,
         kind=DMKind.SIGNUP_CONFIRMATION,
@@ -111,6 +117,35 @@ class SendInteractionDMTests(IsolatedAsyncioTestCase):
         self.assertEqual(final.discord_channel_id, "555")
         self.assertEqual(final.discord_message_id, "777")
         self.assertEqual(final.claim_token, str(INTERACTION_ID))
+
+    async def test_result_carries_ledger_row(self) -> None:
+        with _ledger():
+            result = await _send_result(_interaction())
+        self.assertEqual((result.outcome, result.ledger_id), ("sent", 41))
+        self.assertIsNone(result.error_code)
+
+    async def test_forbidden_result_carries_code(self) -> None:
+        interaction = _interaction()
+        interaction.user.create_dm.return_value.send.side_effect = _http_error(
+            403, 50007
+        )
+        with _ledger():
+            result = await _send_result(interaction)
+        self.assertEqual(
+            (result.outcome, result.ledger_id, result.error_code, result.http_status),
+            ("forbidden", 41, 50007, 403),
+        )
+
+    async def test_duplicate_result_carries_ledger_status(self) -> None:
+        claim = ClaimResult(
+            id=41, granted=False, status=DMStatus.SENT, attempts=0, created=False
+        )
+        with _ledger(claim=claim):
+            result = await _send_result(_interaction())
+        self.assertEqual(
+            (result.outcome, result.ledger_id, result.ledger_status),
+            ("duplicate", 41, DMStatus.SENT),
+        )
 
     async def test_has_components_follows_view(self) -> None:
         with _ledger() as ledger:

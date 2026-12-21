@@ -248,6 +248,7 @@ To roll back, deploy the previous release and leave the columns in place.
   backend, the bot and Celery. The frontend's Zod comes from it:
   `just py::gen-signup-eligibility`.
 - `discordbot/refusals.py`: the private embed and link buttons;
-  `discordbot/signup_responses.py`: interaction and reaction delivery.
+  `notifications/interaction.py`: interaction and reaction delivery through the
+  member-message choke point.
 - Frontend: `SignupReasons`, `SignupFeedbackDialog` and `SignupAdmissionError` under
   `app/components/events/` and `app/components/api/eventsAPI.ts`.

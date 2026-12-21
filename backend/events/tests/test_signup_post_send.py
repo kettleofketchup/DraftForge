@@ -7,7 +7,7 @@ import requests
 from django.utils import timezone
 
 from app import internal_client
-from app.internal_client import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.delivery_types import ClaimResult
 from discordbot.models import (
     DiscordEvent,

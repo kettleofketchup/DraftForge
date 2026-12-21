@@ -13,11 +13,11 @@ from discordbot.components.base import (
     offers_friend_id_reentry,
     send_modal_followup,
 )
-from discordbot.signup_responses import with_notice
 from events.discord._shared import _direct_signup
 from events.eligibility import UNMET_LABELS, Unmet
 from events.schemas import SignupActionResponse, signed_up_text
 from events.tests.base import EventTestCase
+from notifications.signup_replies import with_notice
 
 
 @asynccontextmanager
@@ -68,7 +68,7 @@ class SignedUpTextTests(IsolatedAsyncioTestCase):
                 },
             ),
             mock_patch(
-                "discordbot.signup_responses.respond_to_signup_user",
+                "notifications.interaction.reply_to_member",
                 new_callable=AsyncMock,
             ) as respond,
             mock_patch(
@@ -149,8 +149,8 @@ class SignupButtonFriendIdTests(IsolatedAsyncioTestCase):
             mock_patch(
                 "discordbot.components.base.signup_button", side_effect=backend
             ) as client,
-            mock_patch("discordbot.components.base.respond_to_signup_user", respond),
-            mock_patch("discordbot.signup_responses.respond_to_signup_user", respond),
+            mock_patch("notifications.interaction.reply_to_member", respond),
+            mock_patch("notifications.interaction.reply_to_member", respond),
             mock_patch(
                 "discordbot.components.base.discord_log_context", _fake_log_context
             ),

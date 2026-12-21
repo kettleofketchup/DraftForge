@@ -23,7 +23,7 @@ from discordbot.custom_ids import CustomId
 from discordbot.internal_client.signup_actions import signup_modal_submit
 from discordbot.log_context import discord_log_context
 from discordbot.member_hint import member_hint
-from discordbot.signup_responses import respond_to_signed_up
+from notifications.interaction import reply_signed_up
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -91,7 +91,7 @@ class DefaultSignupModal(ui.Modal):
             ctx.set_outcome(result["action"])
 
             if result["action"] == "signed_up":
-                await respond_to_signed_up(interaction, result, event_id=self.event_id)
+                await reply_signed_up(interaction, result, event_id=self.event_id)
             elif result["action"] == "refused":
                 await respond_to_signup_refusal(
                     interaction, result, event_id=self.event_id

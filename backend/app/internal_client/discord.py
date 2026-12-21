@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 import requests
 from pydantic import BaseModel, ValidationError
 
-from app.internal_client import transport
+from common.internal_client import transport
 from discordbot.delivery_types import ClaimResult
 from discordbot.schemas import (
     DiscordEventStateSchema,

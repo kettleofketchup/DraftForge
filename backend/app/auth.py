@@ -89,6 +89,8 @@ class InternalServiceUser:
     """Sentinel user for authenticated internal service requests."""
 
     is_authenticated = True
+    is_anonymous = False
+    is_active = True
     is_staff = False
     is_superuser = False
     pk = -1

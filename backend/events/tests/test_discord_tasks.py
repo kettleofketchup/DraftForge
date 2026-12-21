@@ -17,8 +17,8 @@ from requests import Response
 from requests.exceptions import HTTPError
 from structlog.testing import capture_logs
 
-from app.internal_client import InternalAPIUnavailable
 from app.models import CustomUser
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot import dm as discord_dm
 from discordbot.dm_keys import signup_reminder_key
 from discordbot.dm_ledger import ClaimResult

@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from app.models import CustomUser
 from discordbot.models import DiscordMembershipSource
 from discordbot.services.install import STATE_SALT
-from org.discord_sync import config, health
+from org.discord_sync import config, health, runs
 from org.models import (
     Organization,
     OrgDiscordMembershipCheck,
@@ -284,6 +284,24 @@ class GenerationResultResetTests(TestCase):
         config.set_linked_guild(self.org, guild_id=OTHER)
         self.assert_reset()
         self.assertEqual(self.derive(), ("pending", None))
+
+    def status_state(self) -> str:
+        client = APIClient()
+        client.force_authenticate(self.owner)
+        response = client.get(
+            f"/api/organizations/{self.org.pk}/discord-membership-sync/"
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.json()["state"]
+
+    def test_manual_reconcile_reports_queued_until_claimed(self) -> None:
+        self.assertEqual(self.status_state(), "healthy")
+        config.request_reconcile(self.org, expected_generation=self.sync.generation)
+        self.assertEqual(self.status_state(), "queued")
+        self.assertEqual(self.derive(), ("healthy", None))
+        self.assertTrue(health.roster_trusted(self.org.pk, GUILD, timezone.now()))
+        runs.claim_due(now=timezone.now() + timedelta(seconds=1), guild_id=GUILD)
+        self.assertEqual(self.status_state(), "syncing")
 
     def test_get_after_switch_returns_zeroed_summary(self) -> None:
         config.set_linked_guild(self.org, guild_id=OTHER)

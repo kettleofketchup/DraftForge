@@ -26,12 +26,13 @@ from discordbot.member_hint import member_hint
 from discordbot.membership_feed import MembershipFeed
 from discordbot.reaction_friend_id import dm_reaction_friend_id_result
 from discordbot.schemas import ReactionResponse
-from discordbot.signup_responses import (
-    ReactionRecipient,
-    reaction_reply,
-    respond_to_reaction_signup_user,
-)
 from discordbot.voice_feed import VoiceFeed
+from notifications.interaction import ReactionRecipient, reply_to_reaction
+from notifications.signup_replies import (
+    event_fallback,
+    reaction_reachability_reply,
+    reaction_reply,
+)
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -191,20 +192,23 @@ class KettleBot(discord.Client):
     async def _send_reaction_feedback(
         self, recipient: ReactionRecipient, result: ReactionResponse
     ) -> None:
-        """Best-effort private reasons for a refused or pending reaction RSVP."""
+        """Best-effort private reasons for a refused or pending reaction RSVP.
+
+        A plain signup gets a DM only when it is the event's reachability check.
+        """
         try:
             feedback = reaction_reply(result)
             if feedback is None:
+                reachability = reaction_reachability_reply(result)
+                feedback = None if reachability is None else ("signed_up", reachability)
+            if feedback is None or result.event_id is None:
                 return
             outcome, reply = feedback
-            if result.event_id is None or reply.embed is None:
-                return
-            await respond_to_reaction_signup_user(
+            await reply_to_reaction(
                 recipient,
-                event_id=result.event_id,
+                event=result.event or event_fallback(result.event_id),
                 result=outcome,
-                embed=reply.embed,
-                view=reply.view,
+                reply=reply,
             )
         except Exception:
             log.exception(
