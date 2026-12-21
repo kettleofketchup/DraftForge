@@ -696,6 +696,7 @@ export default function OrganizationDetailPage() {
                 searchTestId="org-member-search"
                 emptyMessage="No members in this organization"
                 organizationId={pk}
+                showRsvpRestrictions={isOrgStaff}
               />
             </TabsContent>
           )}
