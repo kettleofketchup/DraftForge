@@ -105,7 +105,7 @@ const TABS: readonly DefaultsTab[] = [
   'ready',
 ];
 
-const DEFAULTS_SECTIONS = TABS.map((t) => `defaults-${t}`);
+export const DEFAULTS_SECTIONS = TABS.map((t) => `defaults-${t}`);
 
 const orgDefaultsSchema = z
   .object({

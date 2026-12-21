@@ -82,6 +82,7 @@ vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
   updateOrganization,
   getOrgEventDefaults: vi.fn(async () => defaults),
+  fetchOrganization: vi.fn(async () => ({ pk: 7, discord_server_id: null })),
 }));
 vi.mock('~/features/discord-connect/api', () => ({
   getDiscordBotStatus: vi.fn().mockResolvedValue({
@@ -410,6 +411,21 @@ describe('OrgSettingsDialog', () => {
     renderDialog('nope');
     expect(isActive('general')).toBe(true);
     await defaultsLoaded();
+  });
+
+  it('every event defaults section can be opened', async () => {
+    renderDialog();
+    await defaultsLoaded();
+    for (const value of [
+      'defaults-tournament',
+      'defaults-lobby',
+      'defaults-approval',
+      'defaults-discord',
+      'defaults-ready',
+    ]) {
+      fireEvent.mouseDown(tab(value), { button: 0 });
+      await waitFor(() => expect(isActive(value)).toBe(true));
+    }
   });
 
   it('save bar appears after an edit and Save calls each dirty endpoint', async () => {

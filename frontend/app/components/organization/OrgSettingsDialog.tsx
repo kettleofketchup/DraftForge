@@ -3,7 +3,10 @@ import { ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router';
 import { AdminTeamSection } from '~/components/admin-team';
-import { useOrgEventDefaultsSections } from '~/components/events/useOrgEventDefaultsSections';
+import {
+  DEFAULTS_SECTIONS,
+  useOrgEventDefaultsSections,
+} from '~/components/events/useOrgEventDefaultsSections';
 import { organizationQueryKey } from '~/components/organization/hooks/useOrganization';
 import type { OrganizationType } from '~/components/organization/schemas';
 import { ORG_SETTINGS_SECTIONS } from '~/components/organization/tabs/orgSettings/sections';
@@ -56,15 +59,7 @@ export function OrgSettingsDialog({
     ...ORG_SETTINGS_SECTIONS.filter((s) =>
       visibleSectionIds.includes(s.id),
     ).map((s) => s.id),
-    ...(isAdmin
-      ? [
-          'defaults-event',
-          'defaults-tournament',
-          'defaults-lobby',
-          'defaults-discord',
-          'defaults-ready',
-        ]
-      : []),
+    ...(isAdmin ? DEFAULTS_SECTIONS : []),
   ];
   const activeId =
     section && visibleIds.includes(section)
