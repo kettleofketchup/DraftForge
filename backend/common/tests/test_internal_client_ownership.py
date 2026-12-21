@@ -154,7 +154,6 @@ class InternalClientOwnershipTests(SimpleTestCase):
         )
 
     def test_logger_name_is_unchanged(self) -> None:
-        # PR 2 renames the logger and updates this pin.
         tree = ast.parse(Path(transport.__file__).read_text())
         calls: list[ast.Call] = [
             node.value
