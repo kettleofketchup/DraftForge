@@ -32,6 +32,11 @@ const h = vi.hoisted(() => ({
 
 vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
+  getEventEligibility: vi.fn().mockResolvedValue({
+    admissible: true,
+    reasons: [],
+    has_registered_steam_id: true,
+  }),
   getEventSignupHistory: h.getEventSignupHistory,
   adminAddSignup: h.adminAddSignup,
 }));
