@@ -14,7 +14,6 @@ Modules:
     discord       message-log leases, audit logs, Discord events/messages, sync state
     events        event state, event reads, repeaters, due scheduled events,
                   nightly sign-up records purge
-    mmr_requests  nightly MMR screenshot retention purge
 
 The tournament client (tournament/game reads, hero-draft creation) lives in
 ``tournament.internal_client`` on the same transport
@@ -70,7 +69,6 @@ from app.internal_client.events import (
     purge_signup_records,
     transition_event_state,
 )
-from app.internal_client.mmr_requests import purge_mmr_screenshots
 
 __all__ = [
     "auto_close_event",
@@ -104,7 +102,6 @@ __all__ = [
     "get_signup_blocked_event_ids",
     "get_sync_discord_state",
     "mark_signup_delivery_sending",
-    "purge_mmr_screenshots",
     "purge_signup_records",
     "search_message_logs",
     "sweep_discord_leases",

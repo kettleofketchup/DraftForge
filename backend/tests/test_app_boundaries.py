@@ -1469,8 +1469,6 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
         for domain in (
             "discord",
             "events",
-            "mmr_requests",
-            "org_api_sync",
         )
     },
 }

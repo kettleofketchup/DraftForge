@@ -8,7 +8,7 @@ from typing import Any
 
 from celery import shared_task
 
-from app.internal_client import org_api_sync
+from org.internal_client import org_api_sync
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

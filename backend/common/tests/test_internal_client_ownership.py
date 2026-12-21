@@ -10,11 +10,10 @@ from django.test import SimpleTestCase
 
 import app.internal_client
 import common.internal_client
+import org.internal_client
 from app.internal_client import (
     discord,
     events,
-    mmr_requests,
-    org_api_sync,
 )
 from backend import test_runner
 from common.internal_client import transport
@@ -36,6 +35,7 @@ from events.tasks import logging as event_task_logging
 from lobby import internal_api as lobby_internal_api
 from notifications import internal_client as notifications_internal_client
 from opsnotices import internal_client as opsnotices_internal_client
+from org.internal_client import mmr_requests, org_api_sync
 from steam import internal_client as steam_internal_client
 from tournament import internal_client as tournament_internal_client
 from user import internal_client as user_internal_client
@@ -127,6 +127,25 @@ class InternalClientOwnershipTests(SimpleTestCase):
 
     def test_package_initializer_is_empty(self) -> None:
         self.assertEqual(Path(common.internal_client.__file__).read_text(), "")
+
+    def test_org_package_initializer_is_empty(self) -> None:
+        self.assertEqual(Path(org.internal_client.__file__).read_text(), "")
+
+    def test_mmr_client_loads_without_org_api_sync(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys, org.internal_client.mmr_requests; "
+                "print('org.internal_client.org_api_sync' in sys.modules, "
+                "'org.api_connections' in sys.modules)",
+            ],
+            cwd=BACKEND_DIR,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.split(), ["False", "False"])
 
     def test_consumers_bind_the_canonical_module(self) -> None:
         for module in TRANSPORT_CONSUMERS:
