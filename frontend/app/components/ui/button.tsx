@@ -42,6 +42,8 @@ const buttonVariants = cva(
         'icon-xs': 'size-6',
         'icon-sm': 'size-8',
         icon: 'size-9',
+        // Square below sm, text button from sm; callers hide the label below sm.
+        'icon-mobile': 'size-9 px-0 sm:w-auto sm:px-3',
       },
       // 44px touch target below sm; brand wrappers turn it on.
       touch: { true: '', false: '' },
@@ -56,6 +58,7 @@ const buttonVariants = cva(
       { size: 'content-sm', touch: true, className: 'min-h-11 sm:min-h-8' },
       { size: 'icon-sm', touch: true, className: 'size-11 sm:size-8' },
       { size: 'icon', touch: true, className: 'size-11 sm:size-9' },
+      { size: 'icon-mobile', touch: true, className: 'size-11 sm:h-9' },
     ],
     defaultVariants: {
       variant: 'default',

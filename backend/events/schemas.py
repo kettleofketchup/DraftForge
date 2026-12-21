@@ -29,7 +29,7 @@ from typing import Annotated, Any, Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from events.eligibility_contract.schemas import EventPresentation, ReasonPayload
+from events.eligibility_contract.schemas import ReasonPayload, SignupEventPresentation
 from user.schemas import TournamentUserSchema
 
 # Error ``message`` returned by ``handle_signup_modal_submit`` when the modal
@@ -419,7 +419,7 @@ class SignupActionResponse(BaseModel):
     """
 
     event_id: int | None = None
-    event: EventPresentation | None = None
+    event: SignupEventPresentation | None = None
     reasons: list[ReasonPayload] | None = None
 
     # Common fields

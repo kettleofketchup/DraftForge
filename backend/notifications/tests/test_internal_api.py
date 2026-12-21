@@ -129,6 +129,21 @@ class InternalNotificationsAPITests(NotificationTestCase):
         self.assertTrue(data["essential"])
         self.assertEqual(data["items"][0]["outcome"], "send")
 
+    def test_event_supplies_the_org_when_none_is_sent(self) -> None:
+        event = make_event(self.org, self.user)
+        resp = self._plan(
+            message_key="rsvp.signup_receipt", organization_id=None, event_id=event.pk
+        )
+        self.assertEqual(resp.status_code, 200)
+        row = MessageDelivery.objects.get()
+        self.assertEqual((row.organization_id, row.event_id), (self.org.pk, event.pk))
+
+    def test_missing_event_is_dropped(self) -> None:
+        resp = self._plan(message_key="rsvp.signup_receipt", event_id=9_999_999)
+        self.assertEqual(resp.status_code, 200)
+        row = MessageDelivery.objects.get()
+        self.assertEqual((row.organization_id, row.event_id), (self.org.pk, None))
+
     def test_dedupe_duplicate_carries_existing_status_and_decision(self) -> None:
         self._plan(dedupe_scope="s:1")
         [item] = self._plan(dedupe_scope="s:1").json()["items"]

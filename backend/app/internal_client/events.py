@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import requests
 
-from app.internal_client import transport
+from common.internal_client import transport
 from events.schemas import (
     EventSignupSchema,
     EventTaskSchema,

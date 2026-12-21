@@ -10,6 +10,7 @@ import {
   expectLayoutClean,
   loadKnownFindings,
   prepareLayoutProbe,
+  trackPageLoads,
 } from '../../fixtures/layout';
 import {
   discoverAuditRoutes,
@@ -80,6 +81,7 @@ test.describe('layout audit (@cicd)', () => {
       page,
     }, testInfo) => {
       test.setTimeout(ROUTE_BUDGET_MS + 60_000);
+      trackPageLoads(page);
       await visitAndWaitForHydration(page, resolveRoutePath(route, seed));
       await prepareLayoutProbe(page);
 

@@ -10,7 +10,7 @@ from typing import Any
 import requests
 from pydantic import BaseModel, ValidationError
 
-from app.internal_client import transport
+from common.internal_client import transport
 from discordbot.server_management.internal_schemas import (
     GenerationResponse,
     LeaseResponse,

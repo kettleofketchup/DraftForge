@@ -3,11 +3,11 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.test import SimpleTestCase
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 
 class InternalDeleteTests(SimpleTestCase):
-    @patch("app.internal_client.transport.requests.delete")
+    @patch("common.internal_client.transport.requests.delete")
     def test_delete_uses_internal_auth_and_timeout(self, delete: MagicMock) -> None:
         response = requests.Response()
         response.status_code = 204
@@ -23,8 +23,8 @@ class InternalDeleteTests(SimpleTestCase):
             timeout=transport.TIMEOUT,
         )
 
-    @patch("app.internal_client.transport.log_http_error")
-    @patch("app.internal_client.transport.requests.delete")
+    @patch("common.internal_client.transport.log_http_error")
+    @patch("common.internal_client.transport.requests.delete")
     def test_delete_returns_http_error_response(
         self, delete: MagicMock, log_error: MagicMock
     ) -> None:
@@ -35,8 +35,8 @@ class InternalDeleteTests(SimpleTestCase):
         self.assertIs(transport.delete("/resource/1/"), response)
         log_error.assert_called_once_with("DELETE", "/resource/1/", 409, "x" * 200)
 
-    @patch("app.internal_client.transport.log_network_error")
-    @patch("app.internal_client.transport.requests.delete")
+    @patch("common.internal_client.transport.log_network_error")
+    @patch("common.internal_client.transport.requests.delete")
     def test_delete_returns_none_on_network_error(
         self, delete: MagicMock, log_error: MagicMock
     ) -> None:

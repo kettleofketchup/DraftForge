@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from app.internal_client import transport
+from common.internal_client import transport
 
 PURGE_PATH = "/mmr-requests/purge-screenshots/"
 

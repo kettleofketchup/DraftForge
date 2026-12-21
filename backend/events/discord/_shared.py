@@ -16,7 +16,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, Any
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from app.models import CustomUser
@@ -29,10 +28,15 @@ from events.eligibility import (
 )
 from events.eligibility.membership import membership_facts, requires_membership
 from events.eligibility_contract.reasons import EligibilityResult
-from events.eligibility_contract.schemas import EventPresentation
+from events.eligibility_contract.schemas import SignupEventPresentation
 from events.models import Event, EventSignup
 from events.signups.gates import log_signup_refused
 from events.signups.ledger import SignupActor, current_interaction_id
+from notifications.renderers.rsvp import (
+    event_url,
+    reachability_check,
+    uses_reachability_check,
+)
 from org.membership import resolve_or_create_org_user
 from org.models import OrgUser
 from telemetry.logging import get_logger
@@ -101,11 +105,13 @@ def _log_signup(
         )
 
 
-def event_presentation(event: Event) -> EventPresentation:
-    return EventPresentation(
+def event_presentation(event: Event) -> SignupEventPresentation:
+    return SignupEventPresentation(
         event_id=event.pk,
         title=event.name,
-        url=f"{settings.SITE_URL.rstrip('/')}/events/{event.pk}",
+        url=event_url(event),
+        reachability_check=uses_reachability_check(event),
+        confirmation_note=reachability_check(event),
     )
 
 

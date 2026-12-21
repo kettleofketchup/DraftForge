@@ -19,6 +19,7 @@ class InternalServiceAuthTest(TestCase):
             self.assertIsNotNone(result)
             self.assertIsInstance(result[0], InternalServiceUser)
             self.assertTrue(result[0].is_authenticated)
+            self.assertTrue(result[0].is_active)
             self.assertFalse(result[0].is_staff)
             self.assertEqual(result[0].pk, -1)
 

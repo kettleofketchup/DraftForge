@@ -55,7 +55,9 @@ class SurveyDMTransportTests(RespondentFixture):
     @contextmanager
     def bridge(self) -> Iterator[MagicMock]:
         with (
-            patch("app.internal_client.transport.post", side_effect=self.internal_post),
+            patch(
+                "common.internal_client.transport.post", side_effect=self.internal_post
+            ),
             patch("django.utils.timezone.now", side_effect=lambda: self.now),
             patch(
                 "discordbot.dm._rate_limited_request", side_effect=self.discord_post
@@ -258,7 +260,7 @@ class SurveyDMTransportTests(RespondentFixture):
 
         with (
             self.bridge() as transport,
-            patch("app.internal_client.transport.post", side_effect=unavailable),
+            patch("common.internal_client.transport.post", side_effect=unavailable),
             patch("discordbot.internal_client.dm_ledger._RETRY_DELAYS", ()),
         ):
             self.assertEqual(dispatch_due_surveys(), {"planned": 1, "retry": 1})

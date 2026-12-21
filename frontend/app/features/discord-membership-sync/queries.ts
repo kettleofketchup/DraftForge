@@ -62,7 +62,7 @@ export function useMembershipSyncStatus(
       enabled &&
       visible &&
       (q.state.data?.enabled ||
-        ['pending', 'syncing'].includes(q.state.data?.state ?? ''))
+        ['pending', 'queued', 'syncing'].includes(q.state.data?.state ?? ''))
         ? 5000
         : false,
   });
