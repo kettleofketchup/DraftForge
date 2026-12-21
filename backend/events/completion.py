@@ -21,6 +21,7 @@ from events.ready_check_core import end_ready_check_on_completion
 from events.signups.ledger import SignupActor
 from org.models import OrgLog
 from org.standing import api as standing
+from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -103,6 +104,11 @@ def close_event(
             actor=actor,
             now=now,
         )
+
+        if new_state == EventState.COMPLETED:
+            survey_hooks.completed(event, now)
+        else:
+            survey_hooks.closed(event.pk, "cancelled", now)
 
         if source == "admin" and new_state == EventState.COMPLETED:
             OrgLog.objects.create(
