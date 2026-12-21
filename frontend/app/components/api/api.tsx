@@ -153,6 +153,7 @@ export {
   getDiscordRoles,
   getEvent,
   getEventDiscordState,
+  getEventEligibility,
   getEventRepeater,
   getEventRepeaters,
   getEventSignupHistory,

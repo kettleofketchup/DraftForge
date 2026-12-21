@@ -6,6 +6,7 @@ import type {
   EventType,
   ReadyCheckFields,
   RollCallMode,
+  SignupCloseMode,
   SignupOpenMode,
   StaffReasonPolicy,
   StartMentionScope,
@@ -67,6 +68,10 @@ export interface EventRepeaterType extends ReadyCheckSettings {
   roll_call_mode: RollCallMode;
   signup_open_mode: SignupOpenMode;
   signups_open_hours_before: number;
+  staff_signup_lead_minutes: number | null;
+  contributor_signup_lead_minutes: number | null;
+  contributor_min_points: number;
+  signup_close_mode: SignupCloseMode;
   allow_active_mmr: boolean;
   allow_previous_rank: boolean;
   allow_battlecup_rating: boolean;

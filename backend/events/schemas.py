@@ -75,6 +75,10 @@ class EventTaskSchema(BaseModel):
     scheduled_at: datetime
     ends_at: datetime | None = None
     signups_open_at: Optional[datetime] = None
+    signup_close_mode: str = "roll_call"
+    signup_deadline_hours: int | None = None
+    staff_signup_lead_minutes: int | None = None
+    contributor_signup_lead_minutes: int | None = None
     organization_id: int = 0  # the raw PK
     organization_name: str = ""
     organization_discord_server_id: str = ""
