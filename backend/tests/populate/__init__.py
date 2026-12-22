@@ -151,7 +151,7 @@ def populate_all(force: bool = False) -> None:
         ("Org Promotion Credit Data", populate_org_promotion_credit_data),
         ("Signup Delivery Data", populate_signup_delivery),
         ("Organization Navigation Data", populate_org_navigation_data),
-        # Explicit pks (org 91, users 9600-9605), after every auto-pk step.
+        # Explicit pks (org 91, users 9900-9905), after every auto-pk step.
         ("Signup Refusals Data", populate_signup_refusals_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
