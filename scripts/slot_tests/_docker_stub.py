@@ -51,7 +51,8 @@ def docker_stub(
     `pull`, `buildx imagetools inspect` and `image inspect` succeed only for a ref
     (the last non-flag argument) in `existing`; `pull` always fails with
     `fail_pull`. A pulled ref is recorded as present locally. Every other
-    command exits 0.
+    command exits 0. Recipes run their python helpers with this interpreter
+    (DF_JUST_PYTHON), not the checkout's .venv, which a worktree may not have.
     """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -70,7 +71,11 @@ def docker_stub(
         )
     )
     stub.chmod(0o755)
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "DF_JUST_PYTHON": sys.executable,
+    }
     return env, log
 
 
