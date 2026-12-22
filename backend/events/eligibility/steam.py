@@ -13,6 +13,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from events.eligibility_contract.reasons import Reason, ReasonCode, Rule, Severity
+from events.eligibility_contract.requirements import steam_id_rule
 from events.models import Event
 from org.permissions import has_org_staff_access
 from steam.services.account_lookup import (
@@ -218,7 +219,7 @@ def precheck_friend_id(
 
 
 def event_requires_friend_id(event: Event) -> bool:
-    return bool(event.require_steam_id or event.require_profile_complete)
+    return steam_id_rule(event) is not None or bool(event.require_profile_complete)
 
 
 def friend_id_check_needed(fid: str | None, user: CustomUser, event: Event) -> bool:

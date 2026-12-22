@@ -748,7 +748,7 @@ def build_attendance_reminder_embed(
 def _profile_requirements(event: "EmbedEvent") -> list[str]:
     is_dota = event.game_type == GameType.DOTA2
     requirements: list[str] = []
-    if event.require_steam_id:
+    if event.steam_id_required:
         requirements.append("Dota 2 Friend ID" if is_dota else "Steam Friend ID")
     if event.require_mmr_verified and is_dota:
         requirements.append("Verified MMR")
