@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOrgSections,
   filterOrgSections,
+  filterOrgSettings,
   type OrgNavigationInput,
 } from '../orgNavigation';
+import { buildOrgSettingsCatalog } from '../tabs/orgSettings/catalog';
 
 const input: OrgNavigationInput = {
   leaguesCount: 2,
@@ -113,5 +115,52 @@ describe('authorized organization sections', () => {
       matches: [],
       desktopItems: [],
     });
+  });
+});
+
+describe('organization settings search', () => {
+  const entries = buildOrgSettingsCatalog([], true);
+
+  it('shows only the entry while browsing', () => {
+    expect(filterOrgSettings(entries, '  ')).toEqual({
+      showEntry: true,
+      matches: [],
+    });
+  });
+
+  it('matches section labels, groups and keywords', () => {
+    expect(
+      filterOrgSettings(entries, 'discord').matches.map((e) => e.value),
+    ).toEqual(['discord', 'defaults-discord']);
+    expect(
+      filterOrgSettings(entries, 'event defaults ready').matches.map(
+        (e) => e.value,
+      ),
+    ).toEqual(['defaults-ready']);
+    expect(filterOrgSettings(entries, 'promoter').matches[0].value).toBe(
+      'admins',
+    );
+  });
+
+  it('keeps the entry for a settings query with no section match', () => {
+    expect(filterOrgSettings(entries, 'settings')).toEqual({
+      showEntry: true,
+      matches: [],
+    });
+    expect(filterOrgSettings(entries, 'zzz').showEntry).toBe(false);
+  });
+
+  it('includes registered sections only when visible', () => {
+    const ids = (visible: string[]) =>
+      buildOrgSettingsCatalog(visible, true).map((e) => e.value);
+    expect(ids([])).not.toContain('conduct');
+    expect(ids(['conduct'])).toContain('conduct');
+  });
+
+  it('limits staff to their visible registered sections', () => {
+    expect(
+      buildOrgSettingsCatalog(['conduct'], false).map((e) => e.value),
+    ).toEqual(['conduct']);
+    expect(buildOrgSettingsCatalog([], false)).toEqual([]);
   });
 });

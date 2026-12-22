@@ -19,8 +19,10 @@ from cacheops.redis import redis_client as cacheops_redis
 from django.apps import apps
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
+from django_redis.cache import RedisCache
 
 import backend.settings
+from backend.test_runner import SharedRedisFlush, block_redis_flushes
 from common.redis_keys import namespaced_key
 from config.celery import app as celery_app
 from discordbot.activity_intent import intent_key
@@ -345,6 +347,23 @@ class FlushRunCacheTests(SimpleTestCase):
         with self.assertRaises(RuntimeError):
             flush_run_cache()
         self.assertEqual(cacheops_redis.exists(*self.foreign), len(self.foreign))
+
+
+class SharedRedisFlushGuardTests(SimpleTestCase):
+    """A sibling worker's FLUSHDB empties this worker's cache between two reads."""
+
+    def setUp(self) -> None:
+        block_redis_flushes()
+
+    def test_cacheops_flush_fails_the_test(self) -> None:
+        with self.assertRaises(SharedRedisFlush):
+            cacheops_redis.flushdb()
+        with self.assertRaises(SharedRedisFlush):
+            cacheops_redis.flushall()
+
+    def test_django_redis_clear_fails_the_test(self) -> None:
+        with self.assertRaises(SharedRedisFlush):
+            RedisCache("redis://127.0.0.1:6379/1", {}).clear()
 
 
 class NoGlobalCacheFlushTests(SimpleTestCase):
