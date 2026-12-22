@@ -16,6 +16,10 @@ import type { SettingsDialogHandle } from '~/components/patterns/SettingsDialog'
 import type { SettingsFormUnit } from '~/components/patterns/settingsSaveBar';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { createI18nInstance } from '~/i18n/config';
+import {
+  seedOrganizationQuery,
+  testOrganization,
+} from '~/test-utils/organizationQuery';
 import { READY_CHECK_TEST_IDS as IDS } from '../form/testIds';
 
 const mutateAsync = vi.fn().mockResolvedValue({});
@@ -70,7 +74,6 @@ const defaults = vi.hoisted(() => ({
 vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
   getOrgEventDefaults: vi.fn().mockResolvedValue(defaults),
-  fetchOrganization: vi.fn().mockResolvedValue(null),
   getDiscordChannels: vi.fn().mockResolvedValue([]),
 }));
 
@@ -157,6 +160,7 @@ async function save(): Promise<boolean> {
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seedOrganizationQuery(client, testOrganization({ pk: 1 }));
   mutateAsync.mockReset().mockResolvedValue({});
   selectSection.mockReset();
   vi.mocked(toast.error).mockReset();

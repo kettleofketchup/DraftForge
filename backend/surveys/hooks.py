@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Literal
 
 from events.models import Event
+from surveys.models import SurveyExport
 from surveys.services.identity import (
     forget_invitation_identity,
     merge_invitation_identity,
@@ -40,3 +41,12 @@ def identity_merged(drop_user_id: int, keep_user_id: int) -> None:
 
 def identity_forgotten(user_id: int) -> None:
     forget_invitation_identity(user_id=user_id)
+
+
+def in_flight_exports(organization_id: int, now: datetime) -> int:
+    """Leased survey exports counted against the organization's outbound limit."""
+    return SurveyExport.objects.filter(
+        destination_organization_id=organization_id,
+        state="in_flight",
+        lease_until__gt=now,
+    ).count()

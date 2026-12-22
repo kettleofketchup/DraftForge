@@ -58,6 +58,7 @@ from tests.populate.league_stats import (
     populate_league_stats_data,
     populate_league_stats_showcase,
 )
+from tests.populate.members_only_signups import populate_members_only_signups_data
 from tests.populate.mmr_requests import populate_mmr_requests_data
 from tests.populate.mmr_sync import populate_mmr_sync_data
 from tests.populate.notifications import populate_notifications_data
@@ -152,8 +153,10 @@ def populate_all(force: bool = False) -> None:
         ("Org Promotion Credit Data", populate_org_promotion_credit_data),
         ("Signup Delivery Data", populate_signup_delivery),
         ("Organization Navigation Data", populate_org_navigation_data),
-        # Explicit pks (org 91, users 9600-9605), after every auto-pk step.
+        # Explicit pks (org 91, users 9650-9655), after every auto-pk step.
         ("Signup Refusals Data", populate_signup_refusals_data),
+        # Explicit pks (org 96, users 9660-9661), after every auto-pk step.
+        ("Members-Only Signups Data", populate_members_only_signups_data),
         # Explicit pks (org 95, users 9900-9903), after every auto-pk step.
         ("Eligibility UI Data", populate_eligibility_ui_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
@@ -219,6 +222,7 @@ __all__ = [
     "populate_org_promotion_credit_data",
     "populate_signup_history_data",
     "populate_signup_refusals_data",
+    "populate_members_only_signups_data",
     "populate_eligibility_ui_data",
     "populate_rsvp_restrictions_data",
     "populate_team_history_data",

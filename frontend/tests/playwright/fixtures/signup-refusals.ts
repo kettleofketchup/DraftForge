@@ -1,9 +1,8 @@
 /**
  * Actionable signup refusal E2E fixtures (backend tests.data.signup_refusals).
  *
- * Signup Refusals Org (pk 91), host 9600 and one player and event per
- * admission scenario, so tests never share a signup row. The members-only
- * player (9606) is not an org member.
+ * Signup Refusals Org (pk 91), host 9650 and one player and event per
+ * admission scenario, so tests never share a signup row.
  */
 
 import type { BrowserContext } from '@playwright/test';
@@ -21,7 +20,7 @@ export interface SignupRefusalsData {
   guild_id: string;
   channel_label: string;
   scenarios: Record<
-    'multi' | 'fixable' | 'pending' | 'manual' | 'modal' | 'members_only',
+    'multi' | 'fixable' | 'pending' | 'manual' | 'modal',
     RefusalScenario
   >;
 }

@@ -17,6 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 JUST = shutil.which("just")
 SLOTS = ["-m", "scripts.slots", "--root", str(ROOT), "compose"]
 STACK_IMAGES = ["-m", "scripts.stack_images"]
+MIGRATE_TEST_DB = ["manage.py", "migrate", "--noinput"]
+UP_TAIL = {
+    "test::upd": ["up", "-d", "--remove-orphans"],
+    "test::up": ["up", "--remove-orphans"],
+}
 APPS = [
     "steam",
     "app",
@@ -381,8 +386,20 @@ def test_stack_verbs_go_through_the_slot_helper(
 ) -> None:
     args = ["--no-sync"] if recipe == "dev::up" else []
     assert run(recipe, *args).returncode == 0, recipe
-    [call] = run.calls()
+    [call] = [c for c in run.calls() if c.argv != MIGRATE_TEST_DB]
     assert call.argv == [*SLOTS, *tail]
+
+
+@pytest.mark.parametrize("recipe", ["test::upd", "test::up"])
+def test_stack_start_migrates_an_existing_test_db_first(
+    run: Runner, recipe: str
+) -> None:
+    assert run(recipe).returncode == 0
+    calls = run.calls()
+    argvs = [c.argv for c in calls]
+    migrate = argvs.index(MIGRATE_TEST_DB)
+    assert calls[migrate].test == "true"
+    assert migrate < argvs.index([*SLOTS, *UP_TAIL[recipe]])
 
 
 @pytest.mark.parametrize(

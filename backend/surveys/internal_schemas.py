@@ -49,5 +49,13 @@ class SurveyAuthorization(InternalBody):
     authorized: bool
 
 
+class SurveyExportBatchBody(InternalBody):
+    limit: Annotated[StrictInt, Field(ge=1, le=20)] = 20
+
+
+class SurveyExportsDispatched(InternalBody):
+    dispatched: int
+
+
 class SurveyReconciled(InternalBody):
     reconciled: int

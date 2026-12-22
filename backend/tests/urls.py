@@ -71,6 +71,7 @@ from .test_herodraft import (
     reset_herodraft,
     warp_herodraft_round,
 )
+from .test_members_only_signups import reset_members_only_signups
 from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
 from .test_org_api_connections import (
@@ -501,6 +502,11 @@ urlpatterns = [
         "rsvp-restrictions/reset/",
         reset_rsvp_restrictions,
         name="test-rsvp-restrictions-reset",
+    ),
+    path(
+        "members-only-signups/reset/",
+        reset_members_only_signups,
+        name="test-members-only-signups-reset",
     ),
     path(
         "eligibility-ui/data/",
