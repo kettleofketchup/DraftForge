@@ -108,6 +108,7 @@ from .test_signup_records_export import (
 )
 from .test_signup_refusals import reset_signup_refusals, signup_refusals_data
 from .test_signup_windows import reset_signup_windows
+from .test_staff_placement import reset_staff_placement
 from .test_steam import create_test_match
 from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
@@ -520,6 +521,11 @@ urlpatterns = [
         "members-only-signups/reset/",
         reset_members_only_signups,
         name="test-members-only-signups-reset",
+    ),
+    path(
+        "staff-placement/reset/",
+        reset_staff_placement,
+        name="test-staff-placement-reset",
     ),
     path(
         "signup-refusals/data/",

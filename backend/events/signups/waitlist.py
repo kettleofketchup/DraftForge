@@ -7,6 +7,7 @@ from app.cache_utils import invalidate_after_commit
 from events import discord as events_discord
 from events.constants import EventState, SignupAction, SignupStatus
 from events.eligibility import evaluate_signup, stamp_eligibility
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.ready_check_core import enrol_signup_if_live, ready_check_promotion_status
@@ -40,8 +41,9 @@ def _promote_one(
         locked, signup.user, for_staff_placement=True, standing_cache=cache
     )
     stamped = stamp_eligibility(signup, result)
+    decided = EligibilityResult() if signup.staff_placed else result
     signup.status = ready_check_promotion_status(
-        locked, _decide_signup_status(locked, result), signup
+        locked, _decide_signup_status(locked, decided), signup
     )
     _roster_add_if_joins(signup)
     signup.save(update_fields=["status", "waitlist_position", *stamped, "updated_at"])

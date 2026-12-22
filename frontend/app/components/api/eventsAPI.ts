@@ -606,10 +606,12 @@ export async function adminAddSignup(
   eventId: number,
   userId: number,
   reason?: string,
+  acknowledgedCodes?: string[],
 ): Promise<EventSignupType> {
   const { data } = await axios.post(`/events/${eventId}/admin-signup/`, {
     user_id: userId,
     ...reasonPayload(reason),
+    ...acknowledgedPayload(acknowledgedCodes),
   });
   return eventSignupSchema.parse(data);
 }

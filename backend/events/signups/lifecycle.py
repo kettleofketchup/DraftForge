@@ -1,9 +1,10 @@
 """Signup lifecycle actions, from sign-up through approval to withdrawal."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -32,6 +33,12 @@ from events.signups.capacity import lock_event, seat_holding_statuses
 from events.signups.creation import _create_action as _create_action
 from events.signups.creation import create_main_signup
 from events.signups.ledger import SignupActor, require_staff_reason, snapshot
+from events.signups.overrides import (
+    OverrideRequired,
+    check_overrides,
+    org_override_settings,
+)
+from events.signups.placement import placement_violations, staff_placement_states
 from events.signups.recording import (
     _by_member,
     _ranked_snapshot,
@@ -84,6 +91,7 @@ def _create_signup(
     actor: SignupActor,
     for_staff_placement: bool = False,
     reason: str = "",
+    rules_overridden: Sequence[str] = (),
 ) -> EventSignup:
     """Internal: create a signup, or bring the user's CANCELLED, REJECTED or
     TENTATIVE row back in place, with no state check.
@@ -107,6 +115,7 @@ def _create_signup(
         event_team=event_team,
         for_staff_placement=for_staff_placement,
         reason=reason,
+        rules_overridden=rules_overridden,
     )
 
 
@@ -235,6 +244,39 @@ def decline_signup(
     return existing
 
 
+def _placement_overrides(
+    event: Event,
+    user: CustomUser,
+    *,
+    actor: SignupActor,
+    reason: str,
+    acknowledged_codes: Collection[str],
+    membership: MembershipFacts | None,
+) -> list[str]:
+    violations = placement_violations(
+        event, user, actor=actor.user, now=timezone.now(), membership=membership
+    )
+    try:
+        return check_overrides(
+            violations,
+            org_settings=org_override_settings(event.organization_id)
+            if event.organization_id
+            else None,
+            acknowledged=acknowledged_codes,
+            reason=reason,
+        )
+    except OverrideRequired as exc:
+        logger.info(
+            "staff_placement_override_required",
+            system="events",
+            subsystem="services",
+            event_id=event.pk,
+            user_id=user.pk,
+            codes=[v.code for v in exc.violations],
+        )
+        raise
+
+
 @transaction.atomic
 def staff_add_signup(
     event: Event,
@@ -243,11 +285,23 @@ def staff_add_signup(
     *,
     actor: SignupActor,
     reason: str = "",
+    acknowledged_codes: Collection[str] = (),
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
-    """Staff-path signup. Allowed during SIGNUPS_OPEN or ROLL_CALL."""
-    if event.state not in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):
+    """Staff placement: overrides every eligibility rule once staff confirm
+    them with a reason (OverrideRequired / OverrideReasonRequired otherwise).
+    Allowed in the states the close mode accepts, and always in roll call."""
+    if event.state not in staff_placement_states(event):
         raise ValueError(NOT_ACCEPTING_MESSAGE)
     _existing_signup_or_refuse(event, user)
+    overridden = _placement_overrides(
+        event,
+        user,
+        actor=actor,
+        reason=reason,
+        acknowledged_codes=acknowledged_codes,
+        membership=membership,
+    )
     reason = require_staff_reason(
         event_id=event.pk,
         policy=event.staff_reason_policy,
@@ -268,6 +322,7 @@ def staff_add_signup(
         actor=actor,
         for_staff_placement=True,
         reason=reason,
+        rules_overridden=overridden,
     )
     if event.state == EventState.ROLL_CALL:
         lock_event(event)

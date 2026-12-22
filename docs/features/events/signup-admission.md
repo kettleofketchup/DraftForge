@@ -40,7 +40,7 @@ for staff, exactly as before. Maybe (tentative) signups follow the same refusal
 rules, but a Maybe that is admitted stays a Maybe, not pending approval.
 
 Staff adding a member is a separate path: it does not apply the `refuse` policy and
-keeps the existing staff override and reason rules.
+is never blocked by eligibility. See [Staff placement](#staff-placement).
 
 A refused attempt writes nothing: no signup, line place, roster change, ledger entry
 or signup notification. On the web, profile and membership changes sent with the
@@ -113,7 +113,7 @@ Each endpoint keeps its existing permissions.
 ## Members-only signups
 
 `membership_requirement` decides who may sign themselves up. Staff adding a member
-ignores it.
+overrides it (see [Staff placement](#staff-placement)).
 
 | Value | Who may sign up |
 |---|---|
@@ -253,3 +253,30 @@ To roll back, deploy the previous release and leave the columns in place.
   member-message choke point.
 - Frontend: `SignupReasons`, `SignupFeedbackDialog` and `SignupAdmissionError` under
   `app/components/events/` and `app/components/api/eventsAPI.ts`.
+
+## Staff placement
+
+Staff add a member from the event's Signups tab (**Add User**,
+`POST /api/events/<pk>/admin-signup/`). Placement overrides every eligibility rule:
+membership, sign-up windows and close, Steam ID, profile and MMR requirements,
+proof, conduct and RSVP restrictions. The backend decides which rules a placement
+overrides by evaluating the member as if they signed themselves up, without
+enforcing the result.
+
+- A member who meets every rule is added in one step, as before.
+- Otherwise the request returns the shared staff override `409`
+  (`code: override_required`) listing each rule as an `eligibility` violation.
+  These always need confirmation, whatever the organization's staff override policy,
+  and are never blocked by it. Staff confirm in the override dialog with a reason;
+  the client resends with `acknowledged_codes` and `reason`. Acknowledging without
+  a reason returns `400` `override_reason_required`.
+- The `staff_added` ledger entry records the reason and the overridden codes
+  (`rules_overridden`), shown in the event's History tab.
+- Event state and duplicates are not eligibility: placement is allowed in the states
+  the sign-up close mode accepts (`end` also allows a running event) and always
+  during roll call, and a member who already holds a signup is refused.
+
+A placed signup is never held or refused by eligibility later. Its status ignores
+eligibility (an auto-approve event approves or confirms it), waitlist promotion does
+not hold it for approval, and re-checks only refresh the stored reasons staff see.
+The member signing up again or switching to Maybe ends the placement.

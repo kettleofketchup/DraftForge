@@ -490,6 +490,7 @@ export interface TransferSpotVars extends SignupActionVars {
 export interface AdminAddVars {
   userId: number;
   reason?: string;
+  acknowledged_codes?: string[];
 }
 
 /**
@@ -593,8 +594,8 @@ export function useSignupActionMutations(eventId: number) {
     }),
     adminAdd: useMutation({
       mutationKey: [...signupActionKey(eventId), 'admin_add'],
-      mutationFn: ({ userId, reason }: AdminAddVars) =>
-        adminAddSignupAPI(eventId, userId, reason),
+      mutationFn: ({ userId, reason, acknowledged_codes }: AdminAddVars) =>
+        adminAddSignupAPI(eventId, userId, reason, acknowledged_codes),
       onSettled: () => {
         // The backend makes the added user an OrgUser.
         const orgId = eventOrg();
