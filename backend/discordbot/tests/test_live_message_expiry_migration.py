@@ -2,15 +2,18 @@ from datetime import UTC, datetime, timedelta
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
 MIGRATION = "0028_live_message_expiry"
 
-GRACE = timedelta(hours=48)
-DEFAULT_TTL = timedelta(hours=168)
+GRACE = timedelta(hours=30)
+DEFAULT_TTL = timedelta(hours=100)
 
 
+@override_settings(
+    LIVE_MESSAGE_EVENT_GRACE_HOURS=30, LIVE_MESSAGE_DEFAULT_TTL_HOURS=100
+)
 class LiveMessageExpiryMigrationTest(TransactionTestCase):
     def test_backfill_sets_expiry_for_active_and_blocked_rows(self) -> None:
         executor = MigrationExecutor(connection)

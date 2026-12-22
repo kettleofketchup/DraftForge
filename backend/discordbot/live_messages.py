@@ -103,7 +103,10 @@ def reschedule_live_subject(
         Q(state=LiveMessageState.EXPIRED) | Q(state__in=live, expires_at__lte=now)
     )
     if expires_at <= now:
-        return open_rows.update(expires_at=floor)
+        # Clamp only: a floor never extends a window, so repeat saves stay bounded.
+        return open_rows.filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=floor)
+        ).update(expires_at=floor)
     updated = open_rows.update(expires_at=expires_at)
     return updated + frozen.update(
         state=LiveMessageState.ACTIVE,

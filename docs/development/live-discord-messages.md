@@ -42,7 +42,7 @@ Invalidation and claims ignore a row once `expires_at` has passed, so a message 
 Changing an event's start or end time recomputes the expiry of its reminders from the saved values:
 
 - When the new window is still open, open reminders get the new expiry. Reminders that time had already frozen, whether flipped to `expired` or still waiting for the sweep, become active again and catch up on the next claim.
-- When the new window has already passed, for example after moving an event far into the past, open reminders stay editable for one more grace period from the time of the change. The move and the cancellation that follows both reach Discord. Frozen reminders stay frozen.
+- When the new window has already passed, for example after moving an event far into the past, open reminders stay editable for at most one more grace period from the time of the change. Later saves never extend that window, and a shorter remaining window is kept. The move and the cancellation that follows both reach Discord. Frozen reminders stay frozen.
 
 Reopening a completed or cancelled event does not move its start time. If the old window has passed, reminders sent before the reopen stay frozen. Reminders sent after the reopen enroll with a new expiry.
 

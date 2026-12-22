@@ -107,6 +107,22 @@ class LiveSignalTests(EventTestCase):
         self.assertEqual(row.revision, before.revision + 1)
         self.assertIsNotNone(row.next_attempt_at)
 
+    def test_later_saves_do_not_extend_past_window_floor(self):
+        self.reschedule(timezone.now() - timedelta(days=10))
+        floored = self.row().expires_at
+        self.event.name = "Renamed"
+        self.event.save()
+        self.reschedule(self.event.scheduled_at - timedelta(days=1))
+        self.assertEqual(self.row().expires_at, floored)
+
+    def test_moving_into_the_past_never_extends_a_shorter_window(self):
+        soon = timezone.now() + timedelta(hours=1)
+        LiveDiscordMessage.objects.filter(subject_id=self.event.pk).update(
+            expires_at=soon
+        )
+        self.reschedule(timezone.now() - timedelta(days=10))
+        self.assertEqual(self.row().expires_at, soon)
+
     def test_full_save_recomputes(self):
         later = timezone.now() + timedelta(days=12)
         self.event.scheduled_at = later

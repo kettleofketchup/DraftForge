@@ -1,15 +1,22 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
+from django.conf import settings
 from django.db import migrations, models
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.migrations.state import StateApps
 from django.utils import timezone
 
-GRACE = timedelta(hours=48)
-DEFAULT_TTL = timedelta(hours=168)
+MAX_EXPIRY = datetime.max.replace(tzinfo=UTC)
 CHUNK = 500
 EVENT_RENDERER = "event_signup_reminder"
 LIVE_STATES = ("active", "blocked")
+
+
+def _shift(start: datetime, window: timedelta) -> datetime:
+    try:
+        return start + window
+    except OverflowError:
+        return MAX_EXPIRY
 
 
 def backfill_live_message_expiry(
@@ -21,6 +28,8 @@ def backfill_live_message_expiry(
     """
     LiveDiscordMessage = apps.get_model("discordbot", "LiveDiscordMessage")
     Event = apps.get_model("events", "Event")
+    grace = timedelta(hours=settings.LIVE_MESSAGE_EVENT_GRACE_HOURS)
+    default_ttl = timedelta(hours=settings.LIVE_MESSAGE_DEFAULT_TTL_HOURS)
     now = timezone.now()
     live = LiveDiscordMessage.objects.filter(state__in=LIVE_STATES)
 
@@ -30,7 +39,7 @@ def backfill_live_message_expiry(
     for start in range(0, len(event_rows), CHUNK):
         chunk = event_rows[start : start + CHUNK]
         windows = {
-            row["pk"]: (row["ends_at"] or row["scheduled_at"]) + GRACE
+            row["pk"]: _shift(row["ends_at"] or row["scheduled_at"], grace)
             for row in Event.objects.filter(
                 pk__in={subject_id for _, subject_id in chunk}
             ).values("pk", "scheduled_at", "ends_at")
@@ -52,7 +61,7 @@ def backfill_live_message_expiry(
         LiveDiscordMessage.objects.bulk_update(
             [
                 LiveDiscordMessage(
-                    pk=pk, expires_at=(sent_at or finished_at or now) + DEFAULT_TTL
+                    pk=pk, expires_at=_shift(sent_at or finished_at or now, default_ttl)
                 )
                 for pk, sent_at, finished_at in other_rows[start : start + CHUNK]
             ],
