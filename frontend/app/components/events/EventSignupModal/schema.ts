@@ -5,6 +5,7 @@ import { type EventType } from '../schemas';
 import {
   eventRequiresFriendId,
   hasFriendId,
+  hasStoredFriendId,
   isRankSectionComplete,
   type SteamGateOptions,
 } from './evaluateSignupGap';
@@ -56,10 +57,11 @@ export function buildSignupPatchSchema(
 
   const friendId = FriendIdInputSchema;
   // A stored Friend ID is shown read-only and never sent.
-  if (!hasFriendId(opts)) {
-    fields.steam_account_id = eventRequiresFriendId(event)
-      ? friendId.min(1)
-      : friendId.optional();
+  if (!hasStoredFriendId(opts)) {
+    fields.steam_account_id =
+      eventRequiresFriendId(event) && !hasFriendId(opts)
+        ? friendId.min(1)
+        : friendId.optional();
   }
 
   if (event.game_type === GAME_TYPE.DOTA2) {

@@ -89,7 +89,7 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 }
 
 describe('org event defaults tabs', () => {
-  it('renders event, tournament, lobby and discord tabs without approval', async () => {
+  it('renders event, tournament, lobby, eligibility and discord tabs', async () => {
     render(<OrgEventDefaultsHarness organizationId={1} />, {
       wrapper: Wrapper,
     });
@@ -98,14 +98,11 @@ describe('org event defaults tabs', () => {
         screen.getByTestId('org-defaults-tab-defaults-event'),
       ).toBeInTheDocument(),
     );
-    for (const tab of ['tournament', 'lobby', 'discord']) {
+    for (const tab of ['tournament', 'lobby', 'approval', 'discord']) {
       expect(
         screen.getByTestId(`org-defaults-tab-defaults-${tab}`),
       ).toBeInTheDocument();
     }
-    expect(
-      screen.queryByTestId('org-defaults-tab-defaults-approval'),
-    ).toBeNull();
   });
 });
 

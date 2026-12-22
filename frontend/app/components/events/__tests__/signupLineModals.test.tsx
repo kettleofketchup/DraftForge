@@ -101,7 +101,7 @@ describe('EditEventModal signup line', () => {
       />,
       { wrapper: Wrapper },
     );
-    openTab(/approval/i);
+    openTab(/eligibility/i);
     expect(
       await screen.findByTestId('signup-line-staff_reason_policy'),
     ).toHaveTextContent('Required for every staff change');
@@ -116,7 +116,7 @@ describe('EditEventModal signup line', () => {
     render(<EditEventModal event={event} open onOpenChange={() => {}} />, {
       wrapper: Wrapper,
     });
-    await toggle(name, /approval/i);
+    await toggle(name, /eligibility/i);
     submit();
     await waitFor(() => expect(api.mutateAsync).toHaveBeenCalled());
     expect(api.mutateAsync.mock.calls[0][0]).toMatchObject({
@@ -129,7 +129,7 @@ describe('EditEventModal signup line', () => {
     render(<EditEventModal event={event} open onOpenChange={() => {}} />, {
       wrapper: Wrapper,
     });
-    await toggle('allow_spot_transfer', /approval/i);
+    await toggle('allow_spot_transfer', /eligibility/i);
     submit();
     await waitFor(() => expect(api.mutateAsync).toHaveBeenCalled());
     expect(api.mutateAsync.mock.calls[0][0]).toMatchObject({
@@ -148,7 +148,7 @@ describe('EditEventModal signup line', () => {
       />,
       { wrapper: Wrapper },
     );
-    openTab(/approval/i);
+    openTab(/eligibility/i);
     expect(
       await screen.findByTestId('signup-line-line_withdraw_forfeits'),
     ).not.toBeChecked();

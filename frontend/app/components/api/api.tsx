@@ -165,6 +165,7 @@ export {
   getSpotTransferRefusal,
   openSignups,
   reactivateRepeater,
+  recheckSignup,
   reinstateSignup,
   rejectSignup,
   reopenSignups,
