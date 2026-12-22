@@ -108,6 +108,37 @@ class RefusalEmbedTests(_SiteCase):
         self.assertIn("Add your Steam ID", body)
         self.assertNotIn("ticket was opened", body.lower())
 
+    def test_proof_reasons_lead_with_submit_proof(self) -> None:
+        reasons = [
+            reason(
+                code,
+                rule="proof-required",
+                message=message,
+                params={"metrics": ["mmr"], "max_age_days": 30},
+                fixes=[
+                    {"kind": "submit_proof", "url": f"{SITE}/profile"},
+                    ticket(),
+                    host(),
+                ],
+            )
+            for code, message in (
+                ("proof_missing", "Staff have not validated your MMR proof."),
+                ("proof_stale", "Your validated MMR proof is older than 30 days."),
+            )
+        ]
+        embed = build_refusal_embed(reasons, EVENT)
+        self.assertEqual(
+            [f.name for f in embed.fields],
+            ["Proof not validated", "Proof out of date"],
+        )
+        for field in embed.fields:
+            self.assertEqual(field.value.splitlines()[1], "Submit proof")
+        self.assertIn("older than 30 days", text(embed))
+        view = build_fix_view(reasons, EVENT)
+        labels = [item.label for item in view.children]
+        self.assertEqual(labels[0], "Submit proof")
+        self.assertEqual(urls(view)[0], f"{SITE}/profile")
+
     def test_host_without_discord_identity_and_missing_contact(self) -> None:
         body = text(
             build_refusal_embed(

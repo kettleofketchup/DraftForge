@@ -695,6 +695,7 @@ class LiveMessageState(models.TextChoices):
     MISSING = "missing"
     BLOCKED = "blocked"
     SOURCE_GONE = "source_gone"
+    EXPIRED = "expired"
 
 
 class LiveDiscordMessage(models.Model):
@@ -724,11 +725,17 @@ class LiveDiscordMessage(models.Model):
     failures = models.PositiveIntegerField(default=0)
     error_code = models.IntegerField(null=True, blank=True)
     last_edited_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
             models.Index(
                 fields=["renderer", "subject_id"], name="discord_live_subject_idx"
+            ),
+            models.Index(
+                fields=["expires_at", "id"],
+                condition=models.Q(expires_at__isnull=False),
+                name="discord_live_expiry_idx",
             ),
             models.Index(
                 fields=["next_attempt_at", "id"],

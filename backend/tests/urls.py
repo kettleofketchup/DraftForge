@@ -56,6 +56,7 @@ from .test_dota_lobby import (
     reset_dota_lobby,
     seed_dota_lobby_row,
 )
+from .test_eligibility_ui import eligibility_ui_data, reset_eligibility_ui
 from .test_events_data import events_data
 from .test_events_discord import (
     discord_status,
@@ -523,6 +524,16 @@ urlpatterns = [
         "members-only-signups/reset/",
         reset_members_only_signups,
         name="test-members-only-signups-reset",
+    ),
+    path(
+        "eligibility-ui/data/",
+        eligibility_ui_data,
+        name="test-eligibility-ui-data",
+    ),
+    path(
+        "eligibility-ui/reset/",
+        reset_eligibility_ui,
+        name="test-eligibility-ui-reset",
     ),
     path(
         "signup-refusals/data/",

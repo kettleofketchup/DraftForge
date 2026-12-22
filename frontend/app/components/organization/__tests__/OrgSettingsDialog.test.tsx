@@ -391,6 +391,7 @@ describe('OrgSettingsDialog', () => {
       'org-settings-tab-defaults-event',
       'org-settings-tab-defaults-tournament',
       'org-settings-tab-defaults-lobby',
+      'org-settings-tab-defaults-approval',
       'org-settings-tab-defaults-discord',
       'org-settings-tab-defaults-ready',
     ]);
@@ -421,6 +422,21 @@ describe('OrgSettingsDialog', () => {
     renderDialog('nope');
     expect(isActive('general')).toBe(true);
     await defaultsLoaded();
+  });
+
+  it('every event defaults section can be opened', async () => {
+    renderDialog();
+    await defaultsLoaded();
+    for (const value of [
+      'defaults-tournament',
+      'defaults-lobby',
+      'defaults-approval',
+      'defaults-discord',
+      'defaults-ready',
+    ]) {
+      fireEvent.mouseDown(tab(value), { button: 0 });
+      await waitFor(() => expect(isActive(value)).toBe(true));
+    }
   });
 
   it('save bar appears after an edit and Save calls each dirty endpoint', async () => {

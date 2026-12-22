@@ -33,6 +33,7 @@ import {
   getEventSignupHistory,
   getEventSignups,
   openSignups as openSignupsAPI,
+  recheckSignup as recheckSignupAPI,
   reinstateSignup as reinstateSignupAPI,
   rejectSignup as rejectSignupAPI,
   reopenSignups as reopenSignupsAPI,
@@ -590,6 +591,18 @@ export function useSignupActionMutations(eventId: number) {
         );
       },
       onSettled: invalidateAfterSignupActions,
+    }),
+    recheck: useMutation({
+      mutationKey: ['event-signup-recheck', eventId],
+      mutationFn: ({ id }: { id: number }) => recheckSignupAPI(id),
+      onSuccess: (updated: EventSignupType) => {
+        queryClient.setQueryData<EventSignupType[]>(signupsKey, (old) =>
+          old ? replaceSignup(old, updated) : old,
+        );
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({ queryKey: signupsKey });
+      },
     }),
     adminAdd: useMutation({
       mutationKey: [...signupActionKey(eventId), 'admin_add'],

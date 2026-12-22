@@ -48,29 +48,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import { EventStateBadge } from '~/components/events';
 import { EditEventModal } from '~/components/events/EditEventModal';
 import { EventAdminActions } from '~/components/events/EventAdminActions';
+import { canCompleteEvent } from '~/components/events/eventCompletion';
 import { EventDiscordTab } from '~/components/events/EventDiscordTab';
 import { EventOpsNoticesSlot } from '~/components/events/EventOpsNoticesSlot';
 import { EventSignupModal } from '~/components/events/EventSignupModal';
 import { fastPathSignup } from '~/components/events/EventSignupModal/fastPathSignup';
 import { EventStaffSection } from '~/components/events/EventStaffCard';
-import { MySignupActions } from '~/components/events/MySignupActions';
-import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
-import { SignupHistorySection } from '~/components/events/SignupHistorySection';
-import {
-  historySubjectFor,
-  SignupHistorySheet,
-} from '~/components/events/SignupHistorySheet';
-import {
-  SignupWindowNotice,
-  useOwnSignupOpening,
-} from '~/components/events/SignupWindowNotice';
-import { SubscriberList } from '~/components/events/SubscriberList';
-import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
-import { canCompleteEvent } from '~/components/events/eventCompletion';
 import {
   eventTabOptions,
   resolveEventTab,
 } from '~/components/events/eventTabs';
+import { MySignupActions } from '~/components/events/MySignupActions';
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
@@ -79,11 +67,24 @@ import type {
   HistorySubject,
 } from '~/components/events/schemas';
 import { EventState } from '~/components/events/schemas';
+import { SignupFeedbackDialog } from '~/components/events/SignupFeedbackDialog';
+import { SignupHistorySection } from '~/components/events/SignupHistorySection';
+import {
+  historySubjectFor,
+  SignupHistorySheet,
+} from '~/components/events/SignupHistorySheet';
 import { partitionSignups } from '~/components/events/signupPartitions';
 import {
   signupsAccepting,
   signupsManageable,
 } from '~/components/events/signupWindow';
+import {
+  SignupWindowNotice,
+  useOwnSignupOpening,
+} from '~/components/events/SignupWindowNotice';
+import { SubscriberList } from '~/components/events/SubscriberList';
+import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
+import { useSignupPrecheck } from '~/components/events/useSignupPrecheck';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
 import {
@@ -243,6 +244,8 @@ export default function EventPage() {
   const profileLoaded =
     profileQuery.status === 'success' || profileQuery.status === 'error';
 
+  const signupPrecheck = useSignupPrecheck(event);
+  const { precheck } = signupPrecheck;
   const trySignup = useCallback(
     async (intent: 'rsvp' | 'tentative') => {
       if (!event) return;
@@ -250,6 +253,7 @@ export default function EventPage() {
         event,
         intent,
         profile,
+        precheck: () => precheck(intent),
         steamGate: {
           steamAccountId: currentUser?.steam_account_id,
           steamAccountNotFound: currentUser?.steam_account_not_found,
@@ -266,6 +270,7 @@ export default function EventPage() {
     [
       event,
       profile,
+      precheck,
       profileQuery.refetch,
       signupMutation.mutateAsync,
       currentUser?.steam_account_id,
@@ -612,7 +617,11 @@ export default function EventPage() {
                     mySignup ? signupsManageable(event) : acceptingSignups
                   }
                   allowUserSignups={event.allow_user_signups}
-                  signupDisabled={!profileLoaded || signupMutation.isPending}
+                  signupDisabled={
+                    !profileLoaded ||
+                    signupMutation.isPending ||
+                    signupPrecheck.checking
+                  }
                   cancelPending={signupActions.cancel.isPending}
                   transferOpen={transferOpen && event.allow_user_signups}
                   onSignup={trySignup}
@@ -894,6 +903,7 @@ export default function EventPage() {
         open={signupFeedback !== null && signupFeedback.eventId === event?.id}
         mode={signupFeedback?.mode ?? 'refused'}
         reasons={signupFeedback?.reasons ?? []}
+        host={event?.host}
         onOpenChange={(next) => {
           if (!next) setSignupFeedback(null);
         }}
@@ -909,6 +919,9 @@ export default function EventPage() {
           profile={profile}
           steamAccountId={currentUser?.steam_account_id}
           steamAccountNotFound={currentUser?.steam_account_not_found}
+          hasRegisteredSteamId={
+            signupPrecheck.eligibility?.has_registered_steam_id
+          }
           open={signupModal.open}
           onOpenChange={(open) => setSignupModal((s) => ({ ...s, open }))}
           onSignUpMaybe={() => {

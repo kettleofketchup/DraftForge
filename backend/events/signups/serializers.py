@@ -132,6 +132,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
     holds_seat = serializers.SerializerMethodField()
     unmet_requirements = serializers.SerializerMethodField()
     eligibility_reasons = serializers.SerializerMethodField()
+    eligibility_checked_at = serializers.SerializerMethodField()
     line_rank = serializers.SerializerMethodField()
     waitlist_position = serializers.SerializerMethodField()
     can_verify_steam_account = serializers.SerializerMethodField()
@@ -164,6 +165,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "holds_seat",
             "unmet_requirements",
             "eligibility_reasons",
+            "eligibility_checked_at",
             "can_verify_steam_account",
             "can_void_withdrawal",
             "friend_id_status",
@@ -412,6 +414,12 @@ class EventSignupSerializer(serializers.ModelSerializer):
             _current_routes(stored, signup.event)
             for stored in signup.eligibility_reasons or []
         ]
+
+    def get_eligibility_checked_at(self, signup: EventSignup) -> str | None:
+        checked = signup.eligibility_checked_at
+        if checked is None or not self._viewer_sees_eligibility(signup):
+            return None
+        return serializers.DateTimeField().to_representation(checked)
 
     def get_dota_profile(self, obj: EventSignup) -> dict[str, Any] | None:
         """DotaProfile data for Dota 2 events only, if the user has one in the org."""

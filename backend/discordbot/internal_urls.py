@@ -66,6 +66,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
         )
     ],
     path("live-messages/claim/", _live_views.claim, name="internal_live_edit_claim"),
+    path("live-messages/expire/", _live_views.expire, name="internal_live_edit_expire"),
     path(
         "live-messages/<int:pk>/finish/",
         _live_views.finish,

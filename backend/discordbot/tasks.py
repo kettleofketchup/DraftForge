@@ -8,12 +8,14 @@ import requests
 from celery import shared_task
 from pydantic import ValidationError
 
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.activity_launch_gateway import prepare_launch_payload
 from discordbot.internal_client.discord_state import (
     sweep_discord_leases,
     update_scheduled_event,
 )
 from discordbot.internal_client.leadership_actions import SAVE_FAILED, review_click
+from discordbot.internal_client.live_messages import expire_edits
 from discordbot.live_worker import drain_live_edits
 from discordbot.schemas import ReviewClickBody
 from discordbot.server_management import (
@@ -251,3 +253,17 @@ def complete_review_click(payload: dict[str, Any]) -> None:
 @shared_task(ignore_result=True)
 def refresh_live_messages() -> int:
     return drain_live_edits()
+
+
+@shared_task(ignore_result=True)
+def expire_live_messages() -> int:
+    try:
+        return expire_edits()
+    except InternalAPIUnavailable as exc:
+        log.warning(
+            "live_message_expiry_internal_api_unavailable",
+            system="discord",
+            subsystem="live_messages",
+            error=str(exc),
+        )
+        return 0
