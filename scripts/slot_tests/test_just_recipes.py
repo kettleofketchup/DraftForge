@@ -73,6 +73,14 @@ if [[ "${{1-}} ${{2-}}" == "-m scripts.slots" && " $* " == *" ensure "* && -n "$
     echo "all 12 slots are held" >&2
     exit 1
 fi
+if [[ "$(basename "$0")" == npx && " $* " == *" --list "* ]]; then
+    # One test count per --list call, in order (default 1).
+    n=$(( $(cat "{log}.list" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "{log}.list"
+    read -ra counts <<< "${{DF_FAKE_NPX_LISTS-}}"
+    echo "Total: ${{counts[n-1]:-1}} tests in 1 file"
+    exit 0
+fi
 if [[ "$(basename "$0")" == npx && -n "${{DF_FAKE_NPX_EXITS-}}" ]]; then
     # One exit code per npx call, in order.
     n=$(( $(cat "{log}.npx" 2>/dev/null || echo 0) + 1 ))
@@ -108,6 +116,7 @@ class Runner:
         self.log.write_bytes(b"")
         Path(f"{self.log}.ps").unlink(missing_ok=True)
         Path(f"{self.log}.npx").unlink(missing_ok=True)
+        Path(f"{self.log}.list").unlink(missing_ok=True)
         env = {**self.env, "DF_FAKE_EXIT": str(exit_code), **extra_env}
         return subprocess.run(
             [JUST, "--justfile", str(ROOT / "justfile"), *args],
@@ -927,11 +936,26 @@ SEQUENTIAL_PROJECTS = [
 
 
 def _npx_argvs(run: Runner) -> list[list[str]]:
-    return [c.argv for c in run.calls() if c.tool == "npx"]
+    return [c.argv for c in run.calls() if c.tool == "npx" and "--list" not in c.argv]
+
+
+def _npx_lists(run: Runner) -> list[list[str]]:
+    return [c.argv for c in run.calls() if c.tool == "npx" and "--list" in c.argv]
 
 
 def test_headless_runs_chromium_then_the_sequential_projects(run: Runner) -> None:
     assert run("test::pw::headless", "--workers=2").returncode == 0
+    list_head = ["playwright", "test", "--list", "--pass-with-no-tests"]
+    assert _npx_lists(run) == [
+        [*list_head, "--project=chromium", "--workers=2", "--reporter=list"],
+        [
+            *list_head,
+            *SEQUENTIAL_PROJECTS,
+            "--no-deps",
+            "--workers=2",
+            "--reporter=list",
+        ],
+    ]
     assert _npx_argvs(run) == [
         ["playwright", "test", "--project=chromium", "--workers=2"],
         ["playwright", "test", *SEQUENTIAL_PROJECTS, "--no-deps", "--workers=2"],
@@ -955,6 +979,44 @@ def test_headless_stops_when_chromium_is_interrupted(run: Runner) -> None:
     result = run("test::pw::headless", DF_FAKE_NPX_EXITS="130")
     assert result.returncode == 130
     assert len(_npx_argvs(run)) == 1
+
+
+@pytest.mark.parametrize(
+    "lists,phase,skipped",
+    [
+        (
+            "0 9",
+            "--project=herodraft",
+            "chromium phase skipped, sequential phase exit 0",
+        ),
+        (
+            "9 0",
+            "--project=chromium",
+            "chromium phase exit 0, sequential phase skipped",
+        ),
+    ],
+)
+def test_headless_skips_a_phase_with_no_matching_tests(
+    run: Runner, lists: str, phase: str, skipped: str
+) -> None:
+    result = run("test::pw::headless", "roll-call", DF_FAKE_NPX_LISTS=lists)
+    assert result.returncode == 0, result.stderr
+    runs = _npx_argvs(run)
+    assert len(runs) == 1 and phase in runs[0]
+    assert skipped in result.stderr
+
+
+def test_headless_fails_when_no_phase_matches(run: Runner) -> None:
+    result = run("test::pw::headless", "no-such-spec", DF_FAKE_NPX_LISTS="0 0")
+    assert result.returncode == 1
+    assert _npx_argvs(run) == []
+    assert "no tests match: no-such-spec" in result.stderr
+
+
+def test_headless_fails_when_the_only_phase_run_fails(run: Runner) -> None:
+    result = run("test::pw::headless", DF_FAKE_NPX_LISTS="0 9", DF_FAKE_NPX_EXITS="1")
+    assert result.returncode == 1
+    assert "chromium phase skipped, sequential phase exit 1" in result.stderr
 
 
 SIM_PS = [*SLOTS, "ps", "--status", "running", "--quiet", "dota-lobby"]
