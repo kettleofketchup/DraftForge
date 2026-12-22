@@ -301,7 +301,10 @@ class CelerySettingsBootTest(SimpleTestCase):
             " 'user.steam_verification.schemas',"
             " 'common.internal_client.transport',"
             " 'org.internal_client.mmr_requests',"
-            " 'org.internal_client.org_api_sync']\n"
+            " 'org.internal_client.org_api_sync',"
+            " 'opsnotices.internal_client', 'steam.internal_client',"
+            " 'events.internal_client',"
+            " 'discordbot.internal_client.discord_state']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -330,6 +333,10 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "common.internal_client.transport": True,
                 "org.internal_client.mmr_requests": True,
                 "org.internal_client.org_api_sync": True,
+                "opsnotices.internal_client": True,
+                "steam.internal_client": True,
+                "events.internal_client": True,
+                "discordbot.internal_client.discord_state": True,
             },
         )
 

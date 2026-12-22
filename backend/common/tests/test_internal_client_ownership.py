@@ -169,7 +169,7 @@ class InternalClientOwnershipTests(SimpleTestCase):
             },
         )
 
-    def test_logger_name_is_unchanged(self) -> None:
+    def test_logger_name_is_pinned(self) -> None:
         tree = ast.parse(Path(transport.__file__).read_text())
         calls: list[ast.Call] = [
             node.value
@@ -183,7 +183,7 @@ class InternalClientOwnershipTests(SimpleTestCase):
         self.assertEqual(len(calls), 1)
         first = calls[0].args[0]
         assert isinstance(first, ast.Constant)
-        self.assertEqual(first.value, "app.internal_client")
+        self.assertEqual(first.value, "common.internal_client")
 
     def test_env_default_urls(self) -> None:
         result = subprocess.run(
