@@ -15,7 +15,7 @@ import {
 
 const log = getLogger('events.staffPlacement');
 
-// backend/events/signups/placement.py staff_placement_states
+// Mirrors staff_placement_states in backend/events/signups/placement.py.
 export function staffCanPlace(
   state: string,
   closeMode: SignupCloseMode = 'roll_call',
