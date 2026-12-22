@@ -94,6 +94,13 @@ gen-signup-eligibility *args:
         | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
             --out {{quote(root / "frontend/app/components/events/eligibility.generated.ts")}} "$@"
 
+# Regenerate event roster template bindings; --check fails when stale
+[group('py')]
+gen-event-rosters *args:
+    {{quote(python)}} -I {{quote(backend / "events/rosters/export_schema.py")}} \
+        | node {{quote(root / "frontend/scripts/zod-from-json-schema.mjs")}} \
+            --out {{quote(root / "frontend/app/components/events/rosters.generated.ts")}} "$@"
+
 # Regenerate frontend/app/features/bot-access/schemas.generated.ts from backend/lobby/bot_access/schemas.py; --check fails instead of writing when stale
 [group('py')]
 gen-bot-access-api *args:

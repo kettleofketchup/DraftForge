@@ -113,6 +113,18 @@ class SignupLedgerEntrySerializer(serializers.Serializer):
         return obj.caused_by_id
 
 
+# Stored by the roster model (#519); not kept current until the placement engine lands.
+PLACEMENT_FIELDS = [
+    "roster",
+    "placement",
+    "fill_tier",
+    "placement_locked",
+    "forced",
+    "priority_role_id",
+    "placed_at",
+]
+
+
 class EventSignupSerializer(serializers.ModelSerializer):
     username = serializers.SerializerMethodField()
     user_avatar = serializers.CharField(source="user.avatar", read_only=True)
@@ -176,6 +188,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "rsvp_class",
             "first_signed_up_at",
             "line_rank",
+            *PLACEMENT_FIELDS,
         ]
         read_only_fields = [
             "id",
@@ -189,6 +202,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "rsvp_class",
             "first_signed_up_at",
             "line_rank",
+            *PLACEMENT_FIELDS,
         ]
 
     def get_line_rank(self, obj: EventSignup) -> int | None:

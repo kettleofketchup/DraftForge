@@ -31,6 +31,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from events.eligibility_contract.requirements import SupportsGates, steam_id_rule
 from events.eligibility_contract.schemas import ReasonPayload, SignupEventPresentation
+from events.rosters.schemas import (
+    EventRosterOut,
+    MaybePlacementValue,
+    MultiRosterFitValue,
+    PlacementValue,
+    PreCullPromotionValue,
+    RosterTemplate,
+)
 from user.schemas import TournamentUserSchema
 
 # Error ``message`` returned by ``handle_signup_modal_submit`` when the modal
@@ -153,6 +161,14 @@ class EventTaskSchema(BaseModel):
     require_mmr_verified: bool = False
     require_profile_complete: bool = False
 
+    # Rosters (#519); inert until the placement engine reads them.
+    roster_template: Optional[RosterTemplate] = None
+    maybe_placement: MaybePlacementValue = "separate"
+    multi_roster_fit: MultiRosterFitValue = "awaiting_sort"
+    pre_cull_promotion: PreCullPromotionValue = "line_order"
+    allow_single_game_signups: bool = False
+    rosters: list[EventRosterOut] = Field(default_factory=list)
+
     model_config = {"extra": "ignore"}  # ignore extra fields from serializer
 
 
@@ -193,6 +209,13 @@ class EventSignupSchema(BaseModel):
     rsvp_class: Optional[str] = None
     first_signed_up_at: Optional[str] = None
     line_rank: Optional[int] = None
+    roster: Optional[int] = None
+    placement: PlacementValue = "none"
+    fill_tier: Optional[int] = None
+    placement_locked: bool = False
+    forced: bool = False
+    priority_role_id: str = ""
+    placed_at: Optional[str] = None
 
     @property
     def display_name(self) -> str:
