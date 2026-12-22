@@ -64,6 +64,11 @@ _beat_schedule = {
         "schedule": 15.0,
         "options": {"expires": 15},
     },
+    "expire-live-discord-messages": {
+        "task": "discordbot.tasks.expire_live_messages",
+        "schedule": 300.0,
+        "options": {"expires": 300},
+    },
     "sweep-stale-discord-leases": {
         "task": "discordbot.tasks.sweep_stale_discord_leases",
         "schedule": 60.0,  # Reap pending leases after the 5-minute threshold.
