@@ -189,8 +189,7 @@ class SyncEditMessageTest(TestCase):
 
 class SyncSendEmbedLoggingTest(TestCase):
     """sync_send_embed logs via the internal HTTP API (discordbot.internal_client.discord_state.create_message_log),
-    not direct DB writes — Django/Daphne is the sole DB writer to avoid SQLite lock contention.
-    These tests verify the logging call is made with the right payload."""
+    not direct DB writes — Django/Daphne is the sole DB writer to avoid SQLite lock contention."""
 
     @patch("discordbot.internal_client.discord_state.create_message_log")
     @patch("discordbot.utils._rate_limited_request")
