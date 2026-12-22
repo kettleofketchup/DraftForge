@@ -7,7 +7,7 @@ import {
 import {
   seedOrganizationQuery,
   testOrganization,
-} from '~/test/organizationQuery';
+} from '~/test-utils/organizationQuery';
 import { useOrgEventDefaultsSections } from '../useOrgEventDefaultsSections';
 
 /** The event-defaults sections inside a SettingsDialog whose submit saves the unit. */

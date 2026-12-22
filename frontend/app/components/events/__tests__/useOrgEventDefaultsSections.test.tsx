@@ -19,7 +19,7 @@ import { createI18nInstance } from '~/i18n/config';
 import {
   seedOrganizationQuery,
   testOrganization,
-} from '~/test/organizationQuery';
+} from '~/test-utils/organizationQuery';
 import { READY_CHECK_TEST_IDS as IDS } from '../form/testIds';
 
 const mutateAsync = vi.fn().mockResolvedValue({});
