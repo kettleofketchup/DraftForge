@@ -244,7 +244,7 @@ def _on_placed(signup: EventSignup, event: Event, decision: PlacementDecision) -
 
 
 def seat_on(signup: EventSignup, roster: EventRoster | None) -> list[str]:
-    """Mark a row that staff seated as main on its roster."""
+    """Seat the row as main on the roster, clearing its fill tier and lock."""
     signup.roster = roster
     signup.placement = RosterPlacement.MAIN
     signup.fill_tier = None
