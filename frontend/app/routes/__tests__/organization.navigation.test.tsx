@@ -216,6 +216,8 @@ it('integrates searchable vertical navigation with replace URL semantics and ind
   );
   expect(router.state.historyAction).toBe('REPLACE');
   expect(screen.getByRole('tabpanel').getAttribute('aria-label')).toBe('Users');
+  expect(screen.queryByTestId('org-settings-button')).toBeNull();
+  fireEvent.change(input, { target: { value: '' } });
   fireEvent.click(screen.getByTestId('org-settings-button'));
   await waitFor(() =>
     expect(
@@ -225,7 +227,6 @@ it('integrates searchable vertical navigation with replace URL semantics and ind
   expect(new URLSearchParams(router.state.location.search).get('tab')).toBe(
     'users',
   );
-  fireEvent.change(input, { target: { value: '' } });
   fireEvent.mouseDown(screen.getByTestId('org-tab-leagues'), {
     button: 0,
     ctrlKey: false,

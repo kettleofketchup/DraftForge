@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from discordbot.models import DiscordMembershipSource
@@ -17,8 +17,10 @@ from org.models import (
 )
 
 GUILD = "900000000000000070"
+LOCMEM_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 
+@override_settings(CACHES=LOCMEM_CACHE)
 class SourceTests(TestCase):
     def setUp(self) -> None:
         cache.clear()

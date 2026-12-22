@@ -565,6 +565,7 @@ class DMKind(models.TextChoices):
     TEST_NOTIFICATION = "test_notification"
     PROFILE_REMINDER = "profile_reminder"
     FRIEND_ID_CHECK = "friend_id_check"
+    POST_EVENT_SURVEY = "post_event_survey"
 
 
 class DMStatus(models.TextChoices):
@@ -638,6 +639,9 @@ class DiscordDM(models.Model):
     error = models.CharField(max_length=300, blank=True)
     retryable = models.BooleanField(default=False)
     claim_token = models.CharField(max_length=64, blank=True)
+    survey_invitation_id = models.UUIDField(null=True, blank=True)
+    survey_purpose = models.CharField(max_length=16, blank=True)
+    survey_fence = models.UUIDField(null=True, blank=True)
 
     created_at = models.DateTimeField(default=timezone.now)
     claimed_at = models.DateTimeField(default=timezone.now)

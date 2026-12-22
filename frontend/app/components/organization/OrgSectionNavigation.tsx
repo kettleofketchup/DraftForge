@@ -1,5 +1,5 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { Building2, ChevronDown } from 'lucide-react';
+import { Building2, ChevronDown, Settings } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -26,13 +26,26 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarSeparator,
 } from '~/components/ui/sidebar';
 import { PendingClaimsBadge } from '~/features/claims';
 import { useMediaQuery } from '~/hooks/useMediaQuery';
 import { cn } from '~/lib/utils';
-import { filterOrgSections, type OrgSectionDescriptor } from './orgNavigation';
+import {
+  filterOrgSections,
+  filterOrgSettings,
+  type OrgSectionDescriptor,
+} from './orgNavigation';
+import type { OrgSettingsEntry } from './tabs/orgSettings/catalog';
+
+export interface OrgSettingsNavigation {
+  entries: readonly OrgSettingsEntry[];
+  onOpen(section?: string): void;
+}
 
 function SectionLabel({
   section,
@@ -83,6 +96,7 @@ export function OrgSectionNavigation({
   sections,
   activeValue,
   onValueChange,
+  settings,
 }: {
   organizationId: number;
   organizationName: string;
@@ -90,6 +104,8 @@ export function OrgSectionNavigation({
   sections: readonly OrgSectionDescriptor[];
   activeValue: string;
   onValueChange(value: string): void;
+  /** Present when the viewer can open organization settings. */
+  settings?: OrgSettingsNavigation;
 }): ReactElement {
   const mobile = useMediaQuery('(max-width: 767px)');
   const [query, setQuery] = useState('');
@@ -105,14 +121,20 @@ export function OrgSectionNavigation({
     query,
     activeValue,
   );
+  const settingsView = settings
+    ? filterOrgSettings(settings.entries, query)
+    : { showEntry: false, matches: [] };
+  const resultCount =
+    matches.length +
+    (settingsView.matches.length || (settingsView.showEntry ? 1 : 0));
   const current = sections.find((section) => section.value === activeValue);
   const currentCount =
     current?.count ??
     ((current?.pendingCount ?? 0) > 0 ? current?.pendingCount : undefined);
   const status =
-    matches.length === 0
+    resultCount === 0
       ? `No sections match “${query.trim()}”`
-      : `${matches.length} matching ${matches.length === 1 ? 'section' : 'sections'}`;
+      : `${resultCount} matching ${resultCount === 1 ? 'section' : 'sections'}`;
   const select = (value: string) => {
     onValueChange(value);
     if (mobile) {
@@ -120,11 +142,19 @@ export function OrgSectionNavigation({
       setOpen(false);
     }
   };
+  const openSettings = (section?: string) => {
+    settings?.onOpen(section);
+    setQuery('');
+    if (mobile) setOpen(false);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       if (matches[0]) select(matches[0].value);
+      else if (settingsView.matches[0])
+        openSettings(settingsView.matches[0].value);
+      else if (settingsView.showEntry) openSettings();
     }
     if (!mobile && event.key === 'Escape' && query) {
       event.preventDefault();
@@ -144,7 +174,53 @@ export function OrgSectionNavigation({
       data-testid={`org-section-search-${mobile ? 'mobile' : 'desktop'}`}
     />
   );
-  const empty = matches.length === 0 && (
+  const settingsNav = settingsView.showEntry && (
+    <SidebarMenu data-testid="org-settings-nav">
+      <SidebarMenuItem>
+        <SidebarSeparator className="mx-0 mt-4 w-full" />
+        <SidebarGroupLabel>Settings</SidebarGroupLabel>
+        <SidebarMenuButton
+          type="button"
+          className="h-auto min-h-11"
+          data-testid="org-settings-button"
+          onClick={() => openSettings()}
+        >
+          <Settings className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 text-left">Org settings</span>
+        </SidebarMenuButton>
+        {settingsView.matches.length > 0 && (
+          <SidebarMenuSub>
+            {settingsView.matches.map((entry) => {
+              const Icon = entry.icon;
+              return (
+                <SidebarMenuSubItem key={entry.value}>
+                  <SidebarMenuSubButton asChild>
+                    <button
+                      type="button"
+                      className="h-auto min-h-11 w-full py-1 text-left"
+                      data-testid={`org-settings-nav-${entry.value}`}
+                      onClick={() => openSettings(entry.value)}
+                    >
+                      {Icon && <Icon className="size-4 shrink-0" />}
+                      <span className="flex min-w-0 flex-col">
+                        <span className="whitespace-normal break-words">
+                          {entry.label}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {entry.group}
+                        </span>
+                      </span>
+                    </button>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        )}
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+  const empty = resultCount === 0 && (
     <p
       className="px-2 py-3 text-sm text-muted-foreground"
       data-testid="org-section-search-empty"
@@ -234,6 +310,7 @@ export function OrgSectionNavigation({
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>
+              {settingsNav}
             </nav>
           </SheetContent>
         </Sheet>
@@ -302,6 +379,7 @@ export function OrgSectionNavigation({
               ))}
             </SidebarMenu>
           </TabsPrimitive.List>
+          {settingsNav}
         </SidebarContent>
       </Sidebar>
     </SidebarProvider>

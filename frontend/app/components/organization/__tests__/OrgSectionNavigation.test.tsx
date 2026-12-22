@@ -11,7 +11,10 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Tabs, TabsContent } from '~/components/ui/tabs';
-import { OrgSectionNavigation } from '../OrgSectionNavigation';
+import {
+  OrgSectionNavigation,
+  type OrgSettingsNavigation,
+} from '../OrgSectionNavigation';
 import type { OrgSectionDescriptor } from '../orgNavigation';
 
 const sections: OrgSectionDescriptor[] = [
@@ -47,12 +50,14 @@ function Harness({
   items = sections,
   onChange = vi.fn(),
   onMount = vi.fn(),
+  settings,
 }: {
   active?: string;
   id?: number;
   items?: OrgSectionDescriptor[];
   onChange?: (value: string) => void;
   onMount?: () => void;
+  settings?: OrgSettingsNavigation;
 }) {
   const [value, setValue] = useState(active);
   return (
@@ -66,6 +71,7 @@ function Harness({
           onChange(next);
           setValue(next);
         }}
+        settings={settings}
       />
       <TabsContent
         value="events"
@@ -275,5 +281,72 @@ describe('mobile drawer', () => {
     expect(mount).toHaveBeenCalledTimes(1);
     resize(true);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('settings navigation', () => {
+  const entries = [
+    {
+      value: 'discord',
+      label: 'Discord',
+      keywords: ['guild'],
+      group: 'Organization',
+    },
+    {
+      value: 'defaults-ready',
+      label: 'Ready check',
+      keywords: ['rsvp'],
+      group: 'New Event Defaults',
+    },
+  ];
+
+  it('hides the settings group without access', () => {
+    render(<Harness />);
+    expect(screen.queryByTestId('org-settings-button')).toBeNull();
+  });
+
+  it('opens settings from the sidebar entry', () => {
+    const onOpen = vi.fn();
+    render(<Harness settings={{ entries, onOpen }} />);
+    fireEvent.click(screen.getByTestId('org-settings-button'));
+    expect(onOpen).toHaveBeenCalledWith(undefined);
+  });
+
+  it('lists matching settings sections and opens the chosen one', () => {
+    const onOpen = vi.fn();
+    render(<Harness settings={{ entries, onOpen }} />);
+    fireEvent.change(search(), { target: { value: 'guild' } });
+    expect(screen.getByRole('status').textContent).toBe('1 matching section');
+    expect(screen.queryByTestId('org-section-search-empty')).toBeNull();
+    expect(screen.queryByTestId('org-settings-nav-defaults-ready')).toBeNull();
+    fireEvent.click(screen.getByTestId('org-settings-nav-discord'));
+    expect(onOpen).toHaveBeenCalledWith('discord');
+    expect((search() as HTMLInputElement).value).toBe('');
+  });
+
+  it('Enter opens the first settings match when no section matches', () => {
+    const onOpen = vi.fn();
+    render(<Harness settings={{ entries, onOpen }} />);
+    fireEvent.change(search(), { target: { value: 'rsvp' } });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+    expect(onOpen).toHaveBeenCalledWith('defaults-ready');
+  });
+
+  it('hides the settings group when nothing in it matches', () => {
+    render(<Harness settings={{ entries, onOpen: vi.fn() }} />);
+    fireEvent.change(search(), { target: { value: 'roster' } });
+    expect(screen.queryByTestId('org-settings-button')).toBeNull();
+  });
+
+  it('opens a settings section from the mobile drawer and closes it', async () => {
+    mobile = true;
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(<Harness settings={{ entries, onOpen }} />);
+    await user.click(screen.getByTestId('org-section-launcher'));
+    await user.type(search(), 'discord');
+    await user.click(screen.getByTestId('org-settings-nav-discord'));
+    expect(onOpen).toHaveBeenCalledWith('discord');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
