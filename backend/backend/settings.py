@@ -657,6 +657,14 @@ MMR_SCREENSHOT_RETENTION_DAYS = int(
     os.environ.get("MMR_SCREENSHOT_RETENTION_DAYS", "7")
 )
 
+# Tracked live Discord messages stop being edited after these windows.
+LIVE_MESSAGE_EVENT_GRACE_HOURS = int(
+    os.environ.get("LIVE_MESSAGE_EVENT_GRACE_HOURS", "48")
+)
+LIVE_MESSAGE_DEFAULT_TTL_HOURS = int(
+    os.environ.get("LIVE_MESSAGE_DEFAULT_TTL_HOURS", "168")
+)
+
 SIGNUP_RECORD_MIN_RETENTION_DAYS = int(
     os.environ.get("SIGNUP_RECORD_MIN_RETENTION_DAYS", "30")
 )

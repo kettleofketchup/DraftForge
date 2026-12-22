@@ -74,7 +74,7 @@ test.describe('Events - fill a missing Friend ID on a held signup (@cicd)', () =
     await dialog.getByTestId('staff-friend-id-dialog-save').click();
 
     await expect(dialog).toBeHidden({ timeout: 10_000 });
-    await expect(reason).toHaveCount(0, { timeout: 10_000 });
+    await expect(reason).toContainText('No unmet rules', { timeout: 10_000 });
     await expect(
       page.getByTestId(`signup-set-friend-id-${signupId}`),
     ).toHaveCount(0);

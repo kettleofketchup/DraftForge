@@ -41,6 +41,7 @@ const h = vi.hoisted(() => ({
       'cancel',
       'adminAdd',
       'transfer',
+      'recheck',
     ].map((name) => [
       name,
       { mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false },
