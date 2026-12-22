@@ -1,34 +1,20 @@
 from __future__ import annotations
 
-from enum import StrEnum
+from app.models import CustomUser
+from events.eligibility_contract.requirements import (
+    GatedMetric,
+    gated_metrics,
+    is_skill_gated,
+    steam_id_rule,
+)
 
-from app.models import CustomUser, GameType
-from events.models import Event
-
-
-class GatedMetric(StrEnum):
-    MMR = "mmr"
-    BATTLE_CUP = "battle_cup"
-
-
-def gated_metrics(event: Event) -> frozenset[GatedMetric]:
-    """Skill metrics the event's settings gate on."""
-    if event.game_type != GameType.DOTA2:
-        return frozenset()
-    metrics: set[GatedMetric] = set()
-    if (
-        event.require_mmr_verified
-        or event.min_mmr
-        or event.discord_require_rank_screenshot
-    ):
-        metrics.add(GatedMetric.MMR)
-    if event.discord_require_battlecup_screenshot:
-        metrics.add(GatedMetric.BATTLE_CUP)
-    return frozenset(metrics)
-
-
-def is_skill_gated(event: Event) -> bool:
-    return bool(gated_metrics(event))
+__all__ = [
+    "GatedMetric",
+    "gated_metrics",
+    "has_registered_steam_id",
+    "is_skill_gated",
+    "steam_id_rule",
+]
 
 
 def has_registered_steam_id(user: CustomUser) -> bool:

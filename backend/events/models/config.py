@@ -10,6 +10,8 @@ from common.game import GameType
 from draft.models import TimeoutAction
 from events.constants import (
     MAX_SIGNUP_LEAD_MINUTES,
+    PROOF_MAX_AGE_DAYS_DEFAULT,
+    PROOF_MAX_AGE_DAYS_MAX,
     MembershipRequirement,
     RestrictedMemberPolicy,
     SignupCloseMode,
@@ -142,6 +144,27 @@ class EventConfigMixin(models.Model):
     require_mmr_verified = models.BooleanField(default=False)
     require_steam_id = models.BooleanField(default=False)
     require_profile_complete = models.BooleanField(default=False)
+    require_steam_id_for_steam_games = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Require a registered Steam ID for Dota 2 and Deadlock events",
+    )
+    require_steam_id_when_skill_gated = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Require a registered Steam ID when the event gates on skill",
+    )
+    require_validated_proof = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Each gated skill metric needs current staff-validated proof",
+    )
+    proof_max_age_days = models.PositiveIntegerField(
+        default=PROOF_MAX_AGE_DAYS_DEFAULT,
+        db_default=PROOF_MAX_AGE_DAYS_DEFAULT,
+        validators=[MinValueValidator(1), MaxValueValidator(PROOF_MAX_AGE_DAYS_MAX)],
+        help_text="Days a staff validation of proof stays current",
+    )
     roll_call_enabled = models.BooleanField(default=False)
     roll_call_mode = models.CharField(
         max_length=20,

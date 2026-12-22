@@ -14,6 +14,7 @@ from events.constants import (
     EventState,
     RepeatFrequency,
 )
+from events.eligibility_contract.requirements import steam_id_rule
 from events.live_signals import event_data_changed
 from events.models.config import (
     DiscordTournamentConfigMixin,
@@ -167,6 +168,11 @@ class Event(
 
     def __str__(self) -> str:
         return f"{self.name} ({self.scheduled_at:%Y-%m-%d})"
+
+    @property
+    def steam_id_required(self) -> bool:
+        """Whether a registered Steam ID is required, under any rule."""
+        return steam_id_rule(self) is not None
 
     def clean(self) -> None:
         super().clean()

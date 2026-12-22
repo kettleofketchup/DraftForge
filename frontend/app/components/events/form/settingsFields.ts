@@ -247,6 +247,29 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       label: 'Require complete profile',
       description: 'Player must have nickname, Steam ID, and Discord linked',
     },
+    require_steam_id_for_steam_games: {
+      label: 'Require Steam ID for Dota 2 and Deadlock',
+      description:
+        'Members without a registered Steam ID are held or refused on Steam games',
+      keywords: ['steam', 'friend id'],
+    },
+    require_steam_id_when_skill_gated: {
+      label: 'Require Steam ID when skill-gated',
+      description:
+        'Members need a registered Steam ID when the event has a minimum MMR, a screenshot rule or a rank type turned off',
+      keywords: ['steam', 'friend id', 'mmr', 'rank'],
+    },
+    require_validated_proof: {
+      label: 'Require staff-validated proof',
+      description:
+        'Each gated skill metric (MMR, rank medal, battle cup tier) needs proof staff validated recently; members without it are held or refused',
+      keywords: ['proof', 'screenshot', 'validate', 'verified'],
+    },
+    proof_max_age_days: {
+      label: 'Proof stays current for (days)',
+      description: 'How long a staff validation of proof counts',
+      keywords: ['proof', 'max age', 'stale'],
+    },
     allow_user_signups: {
       label: 'Members can sign themselves up',
       description: 'When off, only organizers can add players.',

@@ -178,7 +178,7 @@ class _BridgeResponse:
 
 @contextmanager
 def internal_api_bridge():
-    """Route app.internal_client calls into this process's test client.
+    """Route internal client calls into this process's test client.
 
     Celery tasks then run against the real internal endpoints, in the test
     transaction, as they would over HTTP in production.

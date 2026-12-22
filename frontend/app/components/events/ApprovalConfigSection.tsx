@@ -24,6 +24,7 @@ import {
 } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
 import type { discordConfigSchema } from './schemas';
+import { SteamProofFields } from './SteamProofFields';
 
 type ApprovalFields = z.input<typeof discordConfigSchema> & {
   game_type: number;
@@ -207,6 +208,8 @@ export function ApprovalConfigSection<T extends FieldValues & ApprovalFields>({
           description="Player must have nickname, Steam ID, and Discord linked"
         />
       </div>
+
+      <SteamProofFields control={control} />
     </div>
   );
 }

@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from events.eligibility_contract.requirements import SupportsGates, steam_id_rule
 from events.eligibility_contract.schemas import ReasonPayload, SignupEventPresentation
 from user.schemas import TournamentUserSchema
 
@@ -148,6 +149,7 @@ class EventTaskSchema(BaseModel):
     timezone: str = "America/New_York"
     roll_call_enabled: bool = False
     require_steam_id: bool = False
+    steam_id_required: bool = False
     require_mmr_verified: bool = False
     require_profile_complete: bool = False
 
@@ -335,17 +337,10 @@ class SignupModalConfig(BaseModel):
     require_steam_id: bool = True
 
 
-class SupportsDotaGates(Protocol):
+class SupportsDotaGates(SupportsGates, Protocol):
     """The Event fields the Dota gates read."""
 
-    require_steam_id: bool
     require_profile_complete: bool
-    discord_require_rank_screenshot: bool
-    discord_require_battlecup_screenshot: bool
-    min_mmr: int | None
-    allow_active_mmr: bool
-    allow_previous_rank: bool
-    allow_battlecup_rating: bool
 
 
 class DotaModalConfig(SignupModalConfig):
@@ -360,7 +355,8 @@ class DotaModalConfig(SignupModalConfig):
     @classmethod
     def from_event(cls, event: SupportsDotaGates) -> DotaModalConfig:
         return cls(
-            require_steam_id=event.require_steam_id or event.require_profile_complete,
+            require_steam_id=steam_id_rule(event) is not None
+            or event.require_profile_complete,
             require_rank_screenshot=event.discord_require_rank_screenshot,
             require_battlecup_screenshot=event.discord_require_battlecup_screenshot,
             min_mmr=event.min_mmr,

@@ -5,10 +5,11 @@ Workers can run off-host with only broker + backend URL access.
 """
 
 import time
+from typing import Any
 
-from celery import shared_task
+from celery import Task, shared_task
 
-from app.internal_client import (
+from steam.internal_client import (
     get_steam_sync_state,
     get_tracked_steam_league_ids,
     recalculate_user_mmr,
@@ -24,7 +25,7 @@ log = get_logger(__name__)
 
 
 @shared_task(bind=True, max_retries=3)
-def sync_all_steam_leagues_task(self):
+def sync_all_steam_leagues_task(self: Task) -> dict[str, Any]:
     """Periodic coordinator — fan out one `sync_league_matches_task` per
     League row that has `steam_league_id` set.
 
@@ -63,7 +64,7 @@ def sync_all_steam_leagues_task(self):
 
 
 @shared_task(bind=True, max_retries=3, rate_limit="60/m")
-def sync_league_matches_task(self, league_id: int):
+def sync_league_matches_task(self: Task, league_id: int) -> dict[str, Any]:
     """Fetch new matches from Steam API for a single league, store via internal API.
 
     Dispatched per-league by `sync_all_steam_leagues_task`; never scheduled
@@ -239,10 +240,12 @@ def sync_league_matches_task(self, league_id: int):
     }
 
 
-def _fetch_and_store_match(api, match_id, match_seq_num, league_id):
+def _fetch_and_store_match(
+    api: SteamAPI, match_id: int, match_seq_num: int | None, league_id: int
+) -> bool:
     """Fetch match from Steam API and store via internal endpoint."""
 
-    def fetch():
+    def fetch() -> dict[str, Any] | None:
         if match_seq_num:
             result = api.get_match_history_by_seq_num(
                 match_seq_num, matches_requested=1
@@ -272,16 +275,18 @@ def _fetch_and_store_match(api, match_id, match_seq_num, league_id):
     data = result["result"]
 
     # POST to backend for DB storage
-    stored, status_code = store_steam_match({
-        "match_id": data["match_id"],
-        "league_id": league_id,
-        "radiant_win": data.get("radiant_win", False),
-        "duration": data.get("duration", 0),
-        "start_time": data.get("start_time", 0),
-        "game_mode": data.get("game_mode", 0),
-        "lobby_type": data.get("lobby_type", 0),
-        "players": data.get("players", []),
-    })
+    stored, status_code = store_steam_match(
+        {
+            "match_id": data["match_id"],
+            "league_id": league_id,
+            "radiant_win": data.get("radiant_win", False),
+            "duration": data.get("duration", 0),
+            "start_time": data.get("start_time", 0),
+            "game_mode": data.get("game_mode", 0),
+            "lobby_type": data.get("lobby_type", 0),
+            "players": data.get("players", []),
+        }
+    )
 
     if stored is None:
         # Reason → log level mapping so dashboards/alerts can distinguish
@@ -319,7 +324,7 @@ def _fetch_and_store_match(api, match_id, match_seq_num, league_id):
 
 
 @shared_task(bind=True)
-def update_league_stats_task(self, league_id: int):
+def update_league_stats_task(self: Task, league_id: int) -> dict[str, Any]:
     """Update LeaguePlayerStats for all users in a league via internal API."""
     log.info(
         "steam_league_stats_start",
@@ -350,7 +355,7 @@ def update_league_stats_task(self, league_id: int):
 
 
 @shared_task
-def recalculate_user_league_mmr_task(user_id: int):
+def recalculate_user_league_mmr_task(user_id: int) -> dict[str, Any] | None:
     """Recalculate a single user's league_mmr via internal API."""
     result = recalculate_user_mmr(user_id)
     if result is None:
