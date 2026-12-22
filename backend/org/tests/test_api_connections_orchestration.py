@@ -13,7 +13,6 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from app.internal_client import org_api_sync as sync_client
 from app.models import CustomUser
 from common.internal_client import transport
 from common.safe_http.client import SafeHttpError
@@ -35,6 +34,7 @@ from org.api_connections.orchestration import (
 from org.api_connections.push import acquire_delivery_lease
 from org.api_connections.runs import LEASE_SECONDS
 from org.api_connections.types import StepResult, WorkClaim
+from org.internal_client import org_api_sync as sync_client
 from org.mmr import set_org_mmr
 from org.models import (
     OrgApiConnection,

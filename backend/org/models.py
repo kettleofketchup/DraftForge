@@ -8,6 +8,7 @@ from django.utils.module_loading import import_string
 
 from app.cache_utils import invalidate_obj
 from common.game import GameType
+from events.constants import PROOF_MAX_AGE_DAYS_DEFAULT
 from org.log_actions import ORG_LOG_ACTION_CHOICES
 from org.models_api_connections import (
     OrgApiConnection,  # noqa: F401
@@ -292,13 +293,20 @@ class OrgUser(TeamStateDeletionModel, models.Model):
 
     @property
     def needs_mmr_verification(self) -> bool:
-        """Check if MMR verification is needed (older than 30 days)."""
+        """Whether the MMR verification is older than the org's proof max age."""
         if not self.has_active_dota_mmr:
             return False
         if self.dota_mmr_last_verified is None:
             return True
         days_since = (timezone.now() - self.dota_mmr_last_verified).days
-        return days_since > 30
+        return days_since > self.proof_max_age_days
+
+    @property
+    def proof_max_age_days(self) -> int:
+        defaults = getattr(self.organization, "event_defaults", None)
+        if defaults is None:
+            return PROOF_MAX_AGE_DAYS_DEFAULT
+        return defaults.proof_max_age_days
 
     class Meta:
         base_manager_name = "objects"

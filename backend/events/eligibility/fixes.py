@@ -153,6 +153,10 @@ def resolve_reason(reason: Reason, event: Event) -> Reason:
         primary = FixAction(
             FixKind.LINK_STEAM, _site_url("/edit-profile"), label="Fix your Friend ID"
         )
+    elif reason.code in (ReasonCode.PROOF_MISSING, ReasonCode.PROOF_STALE):
+        primary = FixAction(
+            FixKind.SUBMIT_PROOF, _site_url("/profile"), label="Submit proof"
+        )
     elif reason.code == ReasonCode.PROFILE_INCOMPLETE:
         primary = FixAction(
             FixKind.UPDATE_PROFILE, _site_url("/profile"), label="Update your profile"

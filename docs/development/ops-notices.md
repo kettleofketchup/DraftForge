@@ -133,14 +133,14 @@ default), `emit_id` (idempotency key) and `strict`.
 Celery workers have no database. `emit_notice` and the resolve functions raise
 `RuntimeError` there on the first call, and a test fails if any `tasks.py` or `tasks/`
 module imports `opsnotices.services`. Tasks call the internal API through
-`app.internal_client` instead:
+`opsnotices.internal_client` instead:
 
 ```python
 from uuid import UUID, uuid5
 
 from celery import shared_task
 
-from app.internal_client import OpsNoticeTransientError, emit_ops_notice
+from opsnotices.internal_client import OpsNoticeTransientError, emit_ops_notice
 
 
 @shared_task(
@@ -285,7 +285,7 @@ Django upgrade that changes it fails CI.
 
 Every night at 04:45 the Celery task `opsnotices.tasks.purge_expired_ops_notices`
 (beat entry `purge-ops-notices-nightly` in both `config/celery.py` and
-`config/celery_light.py`) calls `app.internal_client.purge_ops_notices`, which posts to
+`config/celery_light.py`) calls `opsnotices.internal_client.purge_ops_notices`, which posts to
 `POST /api/internal/ops-notices/purge/` (internal service token required). The endpoint
 runs `RETENTION.purge(older_than=RETENTION.minimum)` across all organizations, so only
 notices past the 365-day minimum are removed, and returns

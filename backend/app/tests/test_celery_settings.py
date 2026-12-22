@@ -299,7 +299,12 @@ class CelerySettingsBootTest(SimpleTestCase):
             " 'tournament.signals', 'social_django.models', 'user.discord_accounts',"
             " 'user.pipelines', 'user.steam_verification.permissions',"
             " 'user.steam_verification.schemas',"
-            " 'common.internal_client.transport']\n"
+            " 'common.internal_client.transport',"
+            " 'org.internal_client.mmr_requests',"
+            " 'org.internal_client.org_api_sync',"
+            " 'opsnotices.internal_client', 'steam.internal_client',"
+            " 'events.internal_client',"
+            " 'discordbot.internal_client.discord_state']\n"
             "print(json.dumps({n: n in sys.modules for n in names}))"
         )
         result = subprocess.run(
@@ -326,6 +331,12 @@ class CelerySettingsBootTest(SimpleTestCase):
                 "user.steam_verification.permissions": True,
                 "user.steam_verification.schemas": False,
                 "common.internal_client.transport": True,
+                "org.internal_client.mmr_requests": True,
+                "org.internal_client.org_api_sync": True,
+                "opsnotices.internal_client": True,
+                "steam.internal_client": True,
+                "events.internal_client": True,
+                "discordbot.internal_client.discord_state": True,
             },
         )
 

@@ -27,9 +27,12 @@ from typing import Any
 from celery import Task, shared_task
 from django.conf import settings
 
-from app.internal_client import create_tournament_log, update_tournament_log
 from discordbot.dm import task_run_id
 from discordbot.dm_keys import lobby_info_key
+from discordbot.internal_client.discord_state import (
+    create_tournament_log,
+    update_tournament_log,
+)
 from discordbot.models import DMSubject
 from events.discord.tournament_embeds import build_lobby_info_embed
 from lobby import internal_api
