@@ -6,6 +6,7 @@ These endpoints are only available when TEST_ENDPOINTS=true in settings.
 
 from datetime import timedelta
 
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -348,16 +349,7 @@ def get_herodraft_by_key(request, key: str):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if hasattr(game, "herodraft"):
-        draft = game.herodraft
-    else:
-        draft = HeroDraft.objects.create(
-            game=game,
-            state=config["initial_state"],
-        )
-        DraftTeam.objects.create(draft=draft, tournament_team=game.radiant_team)
-        DraftTeam.objects.create(draft=draft, tournament_team=game.dire_team)
-
+    draft = get_or_create_test_draft(game, config["initial_state"])
     _setup_draft_state(draft, config["initial_state"])
 
     draft = HeroDraft.objects.prefetch_related(
@@ -398,6 +390,21 @@ def get_herodraft_by_key(request, key: str):
     ]
 
     return Response(data)
+
+
+def get_or_create_test_draft(game: Game, initial_state: str) -> HeroDraft:
+    """Concurrent first calls share one draft; its teams commit with it."""
+    try:
+        with transaction.atomic():
+            draft, created = HeroDraft.objects.nocache().get_or_create(
+                game=game, defaults={"state": initial_state}
+            )
+            if created:
+                DraftTeam.objects.create(draft=draft, tournament_team=game.radiant_team)
+                DraftTeam.objects.create(draft=draft, tournament_team=game.dire_team)
+    except IntegrityError:
+        draft = HeroDraft.objects.nocache().get(game=game)
+    return draft
 
 
 def _setup_draft_state(draft: HeroDraft, target_state: str) -> None:
