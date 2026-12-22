@@ -161,7 +161,7 @@ just test::slots-unit              # Slot helper and just recipe tests (no conta
 ### Backend Tests
 
 ```bash
-just test::run '<command>'    # One-off command in a test container, image entrypoint bypassed
+just test::run '<command>'    # One-off command in a throwaway test container with its own Redis, image entrypoint bypassed
 just test::backend::all [args]     # Whole suite as CI runs it, in throwaway test::run containers (below)
 just test::backend::pytest <args>  # Focused pytest on the host, test env loaded (also ::steam, ::draft)
 ```
