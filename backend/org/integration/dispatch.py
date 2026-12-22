@@ -71,7 +71,7 @@ from org.api_connections.promotion_config import (
     env_dispatch_bindings,
     resolve_promotion_config,
 )
-from org.api_connections.runs import outbound_busy
+from org.api_connections.runs import lock_organization, outbound_busy
 from org.integration import points
 from org.integration.adaptor_client import (
     ConnectionReceiptClient,
@@ -81,12 +81,7 @@ from org.integration.adaptor_client import (
 )
 from org.integration.event_lock import with_event_mutations
 from org.integration.receipts import canonical_receipt_hash
-from org.models import (
-    Organization,
-    OrgApiConnection,
-    OrgApiPromotionEventBinding,
-    OrgUser,
-)
+from org.models import OrgApiConnection, OrgApiPromotionEventBinding, OrgUser
 from org.models_promotion_sync import (
     ExternalPromotionReceipt,
     OutboxState,
@@ -230,14 +225,7 @@ def candidates(config: PromotionAdaptorConfig) -> Q:
 
 
 def _lock_org(org_id: int) -> None:
-    # NO KEY UPDATE: serializes with adoption (FOR UPDATE) and imports,
-    # while sends may still insert rows referencing the org.
-    list(
-        Organization.objects.nocache()
-        .select_for_update(no_key=True)
-        .filter(pk=org_id)
-        .values_list("pk", flat=True)
-    )
+    lock_organization(org_id)
 
 
 def _route(row: PromotionContactOutbox) -> _Route:
@@ -302,6 +290,7 @@ def _claim(
         attempts=row.attempts,
     )
     with transaction.atomic(durable=True):
+        _lock_org(row.organization_id)
         stop = _unsendable_reason(row, config)
         if stop is not None:
             moved = current.update(
@@ -317,7 +306,6 @@ def _claim(
                     row, row.attempts, OutboxState.RECONCILIATION_REQUIRED, stop
                 )
             return None, "changed"
-        _lock_org(row.organization_id)
         if _recipient_inactive(row):
             moved = current.update(
                 state=OutboxState.PAUSED,
