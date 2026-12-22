@@ -31,13 +31,6 @@ class TournamentModuleHomeTests(SimpleTestCase):
                     getattr(client, name).__module__, "tournament.internal_client"
                 )
 
-    def test_internal_client_not_reexported_from_app(self) -> None:
-        package = importlib.import_module("app.internal_client")
-        for name in INTERNAL_CLIENT_NAMES:
-            with self.subTest(name=name):
-                self.assertFalse(hasattr(package, name))
-                self.assertNotIn(name, package.__all__)
-
     def test_schemas_live_in_tournament(self) -> None:
         schemas = importlib.import_module("tournament.schemas")
         for name in TOURNAMENT_SCHEMA_NAMES:

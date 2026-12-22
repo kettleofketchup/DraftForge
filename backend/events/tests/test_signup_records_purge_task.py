@@ -10,8 +10,9 @@ from django.urls import reverse
 from django.utils import timezone
 from structlog.testing import capture_logs
 
-import app.internal_client as internal_client
 from app.models import CustomUser
+from common.internal_client import transport
+from events import internal_client
 from events.constants import ActorRole, SignupAction, SignupMeans
 from events.models import SignupLedgerEntry
 from events.signups.ledger import event_snapshot, purge_expired
@@ -118,9 +119,7 @@ class PurgeClientTest(SimpleTestCase):
     def test_returns_json_body(self) -> None:
         response = mock.Mock(ok=True)
         response.json.return_value = {"purged": 0, "more": False}
-        with mock.patch.object(
-            internal_client.transport, "post", return_value=response
-        ) as post:
+        with mock.patch.object(transport, "post", return_value=response) as post:
             result = internal_client.purge_signup_records()
         post.assert_called_once_with("/signup-records/purge/", {})
         self.assertEqual(result, {"purged": 0, "more": False})
@@ -128,28 +127,24 @@ class PurgeClientTest(SimpleTestCase):
     def test_sends_resume_org_id(self) -> None:
         response = mock.Mock(ok=True)
         response.json.return_value = {"purged": 0, "more": False}
-        with mock.patch.object(
-            internal_client.transport, "post", return_value=response
-        ) as post:
+        with mock.patch.object(transport, "post", return_value=response) as post:
             internal_client.purge_signup_records(resume_org_id=7)
         post.assert_called_once_with("/signup-records/purge/", {"resume_org_id": 7})
 
     def test_transport_failure_returns_none(self) -> None:
-        with mock.patch.object(internal_client.transport, "post", return_value=None):
+        with mock.patch.object(transport, "post", return_value=None):
             self.assertIsNone(internal_client.purge_signup_records())
 
     def test_not_ok_returns_none(self) -> None:
-        with mock.patch.object(
-            internal_client.transport, "post", return_value=mock.Mock(ok=False)
-        ):
+        with mock.patch.object(transport, "post", return_value=mock.Mock(ok=False)):
             self.assertIsNone(internal_client.purge_signup_records())
 
     def test_invalid_json_returns_none_and_logs(self) -> None:
         response = mock.Mock(ok=True)
         response.json.side_effect = ValueError("bad json")
         with (
-            mock.patch.object(internal_client.transport, "post", return_value=response),
-            mock.patch.object(internal_client.transport, "log") as log,
+            mock.patch.object(transport, "post", return_value=response),
+            mock.patch.object(transport, "log") as log,
         ):
             self.assertIsNone(internal_client.purge_signup_records())
         self.assertEqual(

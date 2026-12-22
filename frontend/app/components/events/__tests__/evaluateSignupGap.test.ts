@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_TYPE } from '~/components/game/constants';
-import { evaluateSignupGap } from '../EventSignupModal/evaluateSignupGap';
+import {
+  evaluateSignupGap,
+  eventRequiresFriendId,
+} from '../EventSignupModal/evaluateSignupGap';
 
 const baseEvent = {
   id: 1,
@@ -154,5 +157,21 @@ describe('evaluateSignupGap', () => {
         steamAccountId: 123,
       }),
     ).toBe('complete');
+  });
+});
+
+describe('eventRequiresFriendId', () => {
+  it('prefers the backend effective Steam ID requirement', () => {
+    const base = { require_steam_id: false, require_profile_complete: false };
+    expect(eventRequiresFriendId(base)).toBe(false);
+    expect(eventRequiresFriendId({ ...base, steam_id_required: true })).toBe(
+      true,
+    );
+    expect(
+      eventRequiresFriendId({ ...base, require_profile_complete: true }),
+    ).toBe(true);
+    expect(eventRequiresFriendId({ ...base, require_steam_id: true })).toBe(
+      true,
+    );
   });
 });

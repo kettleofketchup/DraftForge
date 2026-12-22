@@ -8,9 +8,8 @@ from django.test import override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from app.auth import InternalServiceUser
-from app.internal_client import transport
-from app.internal_client.events import get_event_signups as real_get_event_signups
 from app.models import CustomUser
+from common.internal_client import transport
 from discordbot.dm_keys import profile_reminder_key
 from discordbot.models import (
     DiscordDM,
@@ -22,6 +21,7 @@ from discordbot.models import (
 from discordbot.tests.ledger_bridge import ledger_bridge
 from events.constants import SignupStatus
 from events.eligibility_contract.reasons import ReasonCode
+from events.internal_client import get_event_signups as real_get_event_signups
 from events.models import EventSignup
 from events.profile_reminder import edit_profile_url
 from events.signups.views import EventSignupViewSet

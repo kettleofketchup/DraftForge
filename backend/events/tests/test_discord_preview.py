@@ -723,7 +723,7 @@ class PreviewNoSideEffectTest(_PreviewTestCase):
                 stack.enter_context(patch(f"requests.{name}", side_effect=boom))
             for name in ("get", "post", "patch", "api_get"):
                 stack.enter_context(
-                    patch(f"app.internal_client.transport.{name}", side_effect=boom)
+                    patch(f"common.internal_client.transport.{name}", side_effect=boom)
                 )
             stack.enter_context(
                 patch("discordbot.utils._rate_limited_request", side_effect=boom)
@@ -980,7 +980,14 @@ class PreviewModuleBoundaryTest(_PreviewTestCase):
                 imported.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
-        for banned in ("discordbot.utils", "requests", "app.internal_client"):
+                imported.update(f"{node.module}.{alias.name}" for alias in node.names)
+        for banned in (
+            "discordbot.utils",
+            "requests",
+            "discordbot.internal_client",
+            "events.internal_client",
+            "common.internal_client",
+        ):
             self.assertFalse(
                 any(m == banned or m.startswith(f"{banned}.") for m in imported),
                 banned,

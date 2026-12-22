@@ -62,7 +62,7 @@ Every log MUST include `system` and `subsystem` kwargs. These are the primary Gr
 | `api` | `serializer`, `routing`, `main`, `csv_import` | — | `user/serializers.py`, `user/views_account.py`, `app/views*.py`, `tournament/serializers/*.py`, `tournament/views/*.py`, `tournament/views/csv_import.py`, `backend/urls.py` | DRF serializer mutations, view cache-miss, CSV import, env/routing |
 | `user` | `functions` | — | `user/views_profile.py` | Profile-update request/validate/apply |
 | `app` | `signals` | — | `tournament/signals.py`, `draft/signals.py` | Model signal handlers (org/league user create, herodraft cleanup) |
-| `internal_client` | `http` | — | `app/internal_client/` (`transport.py` and per-domain modules) | Internal HTTP client errors and JSON-parse failures |
+| `internal_client` | `http` | — | `common/internal_client/transport.py` (transport, logger `common.internal_client`) and each owning app's `internal_client` (per-domain modules) | Internal HTTP client errors and JSON-parse failures |
 | `discord` | `bot`, `utils`, `views`, `channels`, `roles`, `users` | — | `discordbot/**` | Bot lifecycle, message utils, slash views, channel/role/user services |
 | `events` | `tasks`, `services`, `views`, `dispatch` | — | `events/**` | Event task lifecycle, signup services, manual fire, tournament-link dispatch, `event_staff_deduped` (host/helper dedupe after merges) |
 | `events` | `services` | — | `events/signups/admission.py` | Self sign-up refusals: event closed or self-serve off (`signup_self_serve_refused`, with `reason`), and blocking eligibility reasons such as conduct's block (`signup_eligibility_refused`, with `codes`) |

@@ -225,8 +225,10 @@ summary.delivered, summary.failed_labels(), summary.opted_out, summary.auth_reje
 | `tournament.draft_link` | `tournament_draft_link` | `tournament.draft_link:<tournament>:<task run>` |
 | `tournament.herodraft_link` | `tournament_herodraft_link` | `tournament.herodraft_link:<hero draft>:<task run>` |
 | `lobby.info` | `lobby_info` | `lobby.info:<game lobby>:<task run>` |
+| `rsvp.signup_receipt`, `rsvp.reachability_check` | `signup_confirmation` | `interaction:<id>`, `reaction:<attempt>` or `web_signup:<attempt>` |
 
 Each scope matches its ledger key, so delivery rows and ledger rows pair one to one.
+Signup replies are described under [Signup replies](#signup-replies).
 
 ### Outcome mapping
 
@@ -253,6 +255,63 @@ Tournament and lobby logs keep "Sent X/Y" and the failed usernames, and append
 `. Opted out: N` when members opted out. A batch where everyone left opted out
 counts as a success.
 
+### Signup replies
+
+Every signup-flow result reply (Sign Up, Tentative, Decline, screenshot upload,
+refusals) goes through `notifications.interaction.reply_to_member(interaction, key, *,
+event, result, content, embed, view)`; `reply_to_signup`, `reply_signed_up` and
+`reply_refused` pick the key and build the content. It defers with
+`defer(ephemeral=True, thinking=True)` (the module docstring explains why `thinking=True`
+must stay), plans the member over the internal API with
+`dedupe_scope="interaction:<interaction id>"`, sends through
+`discordbot.gateway_dm.send_interaction_dm` and records the result with `dm_id` set to the
+ledger row.
+
+| Plan / send outcome | Member sees | Recorded |
+|---|---|---|
+| `sent` | DM; the "thinking" placeholder is deleted | `sent` |
+| `forbidden` (50007) | ephemeral `<@id>` reply with the content | `ephemeral_fallback`, `error_code=50007` |
+| `forbidden`, org `dm_fallback_ephemeral` off | ephemeral `<@id>` notice without the content | `failed`, `error_code=50007` |
+| `failed`, `unknown` | ephemeral reply with the content | `failed` / `unknown` with the Discord codes |
+| `ledger_unavailable` | ephemeral reply with the content | nothing (the row stays `pending`) |
+| plan `suppressed_opt_out` | ephemeral reply with the content, no ledger claim | `ephemeral_opted_out` |
+| plan unavailable, unknown member | DM through the ledger; ephemeral reply if that fails | nothing |
+
+Keys:
+
+- `rsvp.reachability_check` (essential) for a `signed_up` reply when the event's ready
+  check DMs a Ready button (`SignupEventPresentation.reachability_check`, from
+  `events.ready_check_core.effective_mode(event) == "automatic"`). A staff-verified roll
+  call never DMs, so it does not count.
+- `rsvp.signup_receipt` for everything else, including tentative, decline and refusals.
+
+Both map to `DMKind.SIGNUP_CONFIRMATION`. The gateway bot has no database, so the backend
+puts the key flag and the text on the event presentation it returns with each signup
+result: `notifications.renderers.rsvp.reachability_check(event)` is the line saying
+confirmation is mandatory (when `roll_call_enabled` and `ready_check_notify_on_signup`),
+appended to `signed_up` replies. The plan endpoint takes the organization from `event_id`
+when the bot sends none.
+
+Reactions have no ephemeral reply. `reply_to_reaction` sends through
+`send_member_message` with the same keys and `dedupe_scope="reaction:<attempt id>"`. An opted-out
+member still gets a refusal or pending reply, since there is nowhere else to show it, but
+no plain receipt (recorded `suppressed_opt_out`). A reactor with no DraftForge account, or
+one that could not be planned, is DMed through the ledger with no record. Refused and pending reactions get a reply as before; a successful reaction gets
+one only when it is the event's reachability check.
+
+Web signups (`process_rsvp` / `create_tentative_signup` with `SignupMeans.WEB`) queue
+`notifications.tasks.send_signup_receipt` after commit. The backend renders the key and
+text; the task sends them through `send_member_message` with
+`dedupe_scope="web_signup:<attempt id>"` and the ledger key
+`signup_confirmation:web:<attempt id>`. A web member who opted out gets no DM; the page
+already shows the result.
+
+Error replies sent before there is a signup result (bad input, backend unreachable) stay
+plain ephemeral messages outside the choke point.
+
+These records feed `undeliverable_members(event_id)`, which #542 turns into operations
+notices. `discordbot/signup_responses.py` re-exports the old names for one release.
+
 ### Internal API
 
 Both endpoints need the internal service token (`X-Internal-Token`).
@@ -262,6 +321,8 @@ Both endpoints need the internal service token (`X-Internal-Token`).
   `tournament_id`, `dedupe_scope`. It returns one item per recipient, in order:
   `index`, `user_id`, `outcome`, `delivery_id`, `discord_user_id`,
   `existing_status`, `decision`, plus `essential` and `dm_fallback_ephemeral`.
+  Without `organization_id`, the event's organization is used; an `event_id` whose
+  event no longer exists is dropped.
 - `PATCH /api/internal/notifications/deliveries/`: 1 to 500 `results`
   (`delivery_id`, `status`, `error_code`, `http_status`, `dm_id`). It returns
   `{updated, ignored}`.

@@ -92,6 +92,37 @@ EVENTS_SIGNUPS = RetiredPaths(
     },
 )
 
+INTERNAL_CLIENT_DOMAINS = RetiredPaths(
+    name="internal-client-domains",
+    retired_modules=frozenset(
+        {
+            "app.internal_client",
+            "app.internal_client.discord",
+            "app.internal_client.events",
+            "app.internal_client.mmr_requests",
+            "app.internal_client.ops_notices",
+            "app.internal_client.org_api_sync",
+            "app.internal_client.steam",
+        }
+    ),
+    homes={
+        "app.internal_client": (
+            "discordbot.internal_client.discord_state",
+            "events.internal_client",
+            "org.internal_client.mmr_requests",
+            "org.internal_client.org_api_sync",
+            "opsnotices.internal_client",
+            "steam.internal_client",
+        ),
+        "app.internal_client.discord": ("discordbot.internal_client.discord_state",),
+        "app.internal_client.events": ("events.internal_client",),
+        "app.internal_client.mmr_requests": ("org.internal_client.mmr_requests",),
+        "app.internal_client.ops_notices": ("opsnotices.internal_client",),
+        "app.internal_client.org_api_sync": ("org.internal_client.org_api_sync",),
+        "app.internal_client.steam": ("steam.internal_client",),
+    },
+)
+
 
 @dataclass(frozen=True)
 class BackEdge:
@@ -1228,6 +1259,47 @@ WEBSOCKET_INFRA = MovedSlice(
     back_edge_modules=frozenset({"common.channel_layers", "common.consumer_db"}),
 )
 
+INTERNAL_TRANSPORT = MovedSlice(
+    name="internal-transport",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.internal_client.transport", n)
+            for n in (
+                "InternalAPIUnavailable",
+                "headers",
+                "log_http_error",
+                "log_network_error",
+                "post",
+                "patch",
+                "get",
+                "delete",
+                "api_get",
+            )
+        }
+        | {
+            ("app.tests.test_internal_client_delete", "InternalDeleteTests"),
+            ("app.tests.test_internal_client", "InternalClientHeadersTest"),
+            ("app.tests.test_internal_client", "InternalClientPostTest"),
+            ("app.tests.test_internal_client", "InternalClientPatchTest"),
+            ("app.tests.test_internal_client", "InternalClientGetTest"),
+            ("app.internal_client", "InternalAPIUnavailable"),
+            ("app.internal_client", "transport"),
+        }
+    ),
+    retired_modules=frozenset(
+        {
+            "app.internal_client.transport",
+            "app.tests.test_internal_client_delete",
+        }
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset({"common.internal_client.transport"}),
+)
+
 STEAM_VERIFICATION = MovedSlice(
     name="steam-verification",
     source_app="app",
@@ -1285,6 +1357,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     RAW_REDIS,
     WEBSOCKET_INFRA,
     STEAM_VERIFICATION,
+    INTERNAL_TRANSPORT,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
@@ -1869,7 +1942,7 @@ def _retired_module_present(base: Path, module: str) -> bool:
     return rel.with_suffix(".py").exists() or (rel.is_dir() and any(rel.rglob("*.py")))
 
 
-RETIRED_PATHS: tuple[RetiredPaths, ...] = (EVENTS_SIGNUPS,)
+RETIRED_PATHS: tuple[RetiredPaths, ...] = (EVENTS_SIGNUPS, INTERNAL_CLIENT_DOMAINS)
 
 FIXTURE_RETIRED = RetiredPaths(
     name="fixture-retired",
@@ -2650,16 +2723,16 @@ class AppBoundaryTests(SimpleTestCase):
                 with self.subTest(module=module):
                     self.assertFalse(_retired_module_present(self.base, module))
 
-    def test_no_import_or_string_reaches_retired_events_path(self) -> None:
+    def test_no_import_or_string_reaches_retired_path(self) -> None:
         violations: list[str] = []
         for file, rel in _python_files(self.base):
             violations.extend(find_retired_path_violations(file.read_text(), rel))
         self.assertEqual(violations, [])
 
-    def test_retired_events_modules_are_gone(self) -> None:
+    def test_retired_paths_are_gone(self) -> None:
         self.assertEqual(find_present_retired_paths(RETIRED_PATHS, self.base), [])
 
-    def test_events_signups_homes_exist(self) -> None:
+    def test_retired_path_homes_exist(self) -> None:
         self.assertEqual(find_missing_retired_homes(RETIRED_PATHS, self.base), [])
 
     def test_retired_module_defs_listed_in_moved(self) -> None:

@@ -10,8 +10,8 @@ from asgiref.sync import async_to_sync
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
-from app.internal_client import transport
 from app.models import CustomUser
+from common.internal_client import transport
 from discordbot.bot import KettleBot
 from discordbot.dm import DMOutcome
 from discordbot.dm_context import validate_context
@@ -19,17 +19,14 @@ from discordbot.internal_client.bot_actions import reaction_signup
 from discordbot.models import DiscordDM, DiscordMessageLog, DMKind, DMStatus, DMSubject
 from discordbot.refusals import PENDING_TITLE, REFUSAL_TITLE
 from discordbot.schemas import ReactionResponse
-from discordbot.signup_responses import (
-    ReactionRecipient,
-    reaction_reply,
-    respond_to_reaction_signup_user,
-)
 from discordbot.tests.ledger_bridge import ledger_bridge
 from events.constants import Commitment, EventState
 from events.discord import handle_reaction_signup
 from events.models import EventSignup
 from events.signups.admission import decide_signup
 from events.tests.base import EventTestCase
+from notifications.interaction import ReactionRecipient, reply_to_reaction
+from notifications.signup_replies import event_fallback, reaction_reply
 
 SITE = "https://site.example"
 TOKEN = "reaction-token"
@@ -268,13 +265,14 @@ class ReactionSenderLedgerTests(TransactionTestCase):
         async def _go() -> DMOutcome:
             choice = reaction_reply(_refused_response())
             assert choice is not None and choice[1].embed is not None
-            return await respond_to_reaction_signup_user(
+            outcome = await reply_to_reaction(
                 ReactionRecipient(DISCORD_ID, MESSAGE, attempt),
-                event_id=42,
+                event=event_fallback(42),
                 result=result,  # type: ignore[arg-type]
-                embed=choice[1].embed,
-                view=choice[1].view,
+                reply=choice[1],
             )
+            assert outcome is not None
+            return outcome
 
         with (
             ledger_bridge(),
@@ -362,7 +360,7 @@ class GatewayReactionTests(EventTestCase):
         with (
             patch("discordbot.bot.reaction_signup", return_value=response) as call,
             patch(
-                "discordbot.bot.respond_to_reaction_signup_user",
+                "discordbot.bot.reply_to_reaction",
                 new_callable=AsyncMock,
                 **sender,
             ) as send,
@@ -386,12 +384,34 @@ class GatewayReactionTests(EventTestCase):
             first.call_args.kwargs["attempt_id"], second.call_args.kwargs["attempt_id"]
         )
 
+    def test_signup_on_ready_check_event_gets_the_reachability_check(self) -> None:
+        event = event_fallback(42).model_copy(
+            update={"reachability_check": True, "confirmation_note": "mandatory"}
+        )
+        _, send = self._react(
+            ReactionResponse(
+                success=True,
+                detail="approved",
+                action="signed_up",
+                event_id=42,
+                event=event,
+            )
+        )
+        kwargs = send.await_args.kwargs
+        self.assertEqual((kwargs["result"], kwargs["event"]), ("signed_up", event))
+        self.assertIn("mandatory", kwargs["reply"].content)
+
     def test_delivery_errors_never_escape_the_event_loop(self) -> None:
         _, send = self._react(_refused_response(), side_effect=RuntimeError("down"))
         send.assert_awaited_once()
 
     def test_ordinary_and_legacy_outcomes_send_nothing(self) -> None:
         _, send = self._react(ReactionResponse(success=True, detail="accepted"))
+        send.assert_not_called()
+        plain = ReactionResponse(
+            success=True, detail="approved", event_id=42, event=event_fallback(42)
+        )
+        _, send = self._react(plain)
         send.assert_not_called()
         _, send = self._react(ReactionResponse(detail="not_event_message"))
         send.assert_not_called()

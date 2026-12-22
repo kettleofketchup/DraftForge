@@ -3,6 +3,10 @@ from typing import Final
 
 from django.db import models
 
+# Days a staff validation of a member's skill proof stays current.
+PROOF_MAX_AGE_DAYS_DEFAULT: Final[int] = 30
+PROOF_MAX_AGE_DAYS_MAX: Final[int] = 365
+
 # sync_discord_events only reconciles events starting within this window.
 DISCORD_SYNC_HORIZON: Final[timedelta] = timedelta(days=30)
 

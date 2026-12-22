@@ -388,8 +388,14 @@ test.describe('Events - Discord Integration (@cicd)', () => {
     await expect(dialog).toBeVisible({ timeout: 5000 });
     await expect(dialog.getByText('EventPlayer1')).toBeVisible();
 
-    // 8. Verify profile data is displayed (player 1 has Legend 3 medal from populate)
-    await expect(dialog.getByText('Legend 3')).toBeVisible();
+    // 8. Verify profile data is displayed (player 1 has Legend 3 medal from populate);
+    // the medal shows in Rank Signals and again on the proof panel.
+    await expect(dialog.getByTestId('rank-signals-medal')).toContainText(
+      'Legend 3',
+    );
+    await expect(dialog.getByTestId('proof-rank_medal')).toContainText(
+      'Legend 3',
+    );
     await expect(dialog.getByText('3,200')).toBeVisible(); // Self-reported MMR
 
     // 8b. Verify the new Rank Signals card renders all four signal rows

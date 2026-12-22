@@ -54,7 +54,8 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 
 | Reason | First fix |
 |---|---|
-| `steam_id_missing` | `link_steam`: the profile editor (`/edit-profile`). There is no Steam sign-in link. |
+| `steam_id_missing` | `link_steam`: the profile editor (`/edit-profile`). There is no Steam sign-in link. See [Steam ID and Proof](proof-requirements.md). |
+| `proof_missing`, `proof_stale` | `submit_proof`: the profile page (`/profile`). See [Steam ID and Proof](proof-requirements.md). |
 | `steam_account_not_found` | `link_steam`: the profile editor, to fix the Friend ID. The web modal also shows the error on its Friend ID field; Discord adds a **Re-enter Friend ID** button to a Sign Up refusal. |
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
@@ -248,6 +249,7 @@ To roll back, deploy the previous release and leave the columns in place.
   backend, the bot and Celery. The frontend's Zod comes from it:
   `just py::gen-signup-eligibility`.
 - `discordbot/refusals.py`: the private embed and link buttons;
-  `discordbot/signup_responses.py`: interaction and reaction delivery.
+  `notifications/interaction.py`: interaction and reaction delivery through the
+  member-message choke point.
 - Frontend: `SignupReasons`, `SignupFeedbackDialog` and `SignupAdmissionError` under
   `app/components/events/` and `app/components/api/eventsAPI.ts`.

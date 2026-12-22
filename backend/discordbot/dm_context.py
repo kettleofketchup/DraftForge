@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from discordbot.models import DMKind
+from surveys.schemas import MessagePurpose
 
 
 class _Context(BaseModel):
@@ -30,7 +31,7 @@ class LobbyInfoContext(_Context):
 
 class SignupConfirmationContext(_Context):
     result: Literal["signed_up", "tentative", "declined", "screenshot_saved", "refused"]
-    source: Literal["interaction", "reaction"] = "interaction"
+    source: Literal["interaction", "reaction", "web"] = "interaction"
     interaction_id: int | str | None = None
     source_message_id: str | None = Field(default=None, pattern=r"^[0-9]{17,20}$")
     attempt_id: str | None = None
@@ -44,8 +45,11 @@ class SignupConfirmationContext(_Context):
                 raise ValueError("interaction source takes no reaction identifiers")
             return self
         if self.interaction_id is not None:
-            raise ValueError("reaction source takes no interaction_id")
-        if self.source_message_id is None or self.attempt_id is None:
+            raise ValueError(f"{self.source} source takes no interaction_id")
+        if self.source == "web":
+            if self.source_message_id is not None or self.attempt_id is None:
+                raise ValueError("web source requires attempt_id and no message id")
+        elif self.source_message_id is None or self.attempt_id is None:
             raise ValueError("reaction source requires message and attempt ids")
         if str(UUID(self.attempt_id)) != self.attempt_id:
             raise ValueError("attempt_id must be a canonical UUID")
@@ -71,6 +75,11 @@ class ProfileReminderContext(_Context):
     ] = Field(min_length=1)
 
 
+class SurveyDMContext(_Context):
+    survey_id: UUID
+    purpose: MessagePurpose
+
+
 class FriendIdCheckContext(_Context):
     result: Literal["not_found", "unconfirmed"]
 
@@ -84,6 +93,7 @@ class _BackfillContext(_Context):
 
 
 CONTEXT_MODELS: dict[DMKind, type[BaseModel]] = {
+    DMKind.POST_EVENT_SURVEY: SurveyDMContext,
     DMKind.SIGNUP_REMINDER: SignupReminderContext,
     DMKind.TOURNAMENT_DRAFT_LINK: TournamentLinkContext,
     DMKind.TOURNAMENT_HERODRAFT_LINK: TournamentLinkContext,
@@ -109,6 +119,6 @@ def validate_context(
     else:
         model = CONTEXT_MODELS[DMKind(kind)]
     try:
-        return model.model_validate(payload).model_dump(exclude_unset=True)
+        return model.model_validate(payload).model_dump(mode="json", exclude_unset=True)
     except ValidationError as exc:
         raise ValueError(f"invalid {kind} DM context: {exc}") from exc

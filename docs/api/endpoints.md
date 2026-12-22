@@ -972,6 +972,14 @@ the event, series and organization defaults payloads. A refused signup carries t
 `rsvp_restricted` reason with `rule` `rsvp-restricted-maybe-only` or
 `rsvp-restricted-block` and `params: {"policy", "expires_at"}`.
 
+## Member proof validation
+
+Guide: [Steam ID and Proof](../features/events/proof-requirements.md).
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/api/organizations/{id}/members/{user_id}/proof/` | Body `{"metric": "mmr" \| "rank_medal" \| "battlecup_tier", "valid": bool, "event_id"?: int, "screenshot"?: str}`. Org staff, or event staff of `event_id` for a member signed up to it; never your own proof (site admins excepted). Returns each metric's validation time or null. `400` bad body or nothing to validate, `403` not permitted, `404` not an active member, `409` the screenshot changed. |
+
 ## Organization Settings
 
 Guide: [Organization Settings](../features/organization-settings.md). Sign-up records: [Signup Ledger: Records API](../features/events/signup-ledger.md#records-api).

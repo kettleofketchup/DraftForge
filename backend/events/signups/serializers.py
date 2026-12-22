@@ -1,5 +1,6 @@
 """Serializers for event signups and their ledger history."""
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
@@ -65,6 +66,10 @@ def _current_routes(stored: object, event: Event) -> object:
     except ValidationError:
         return stored
     return resolve_reason(reason, event).as_dict()
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
 
 
 class SignupLedgerEntrySerializer(serializers.Serializer):
@@ -413,6 +418,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
         profile = self._dota_profile(obj)
         if profile is None:
             return None
+        org_user = profile.org_user
         return {
             "positions": {
                 "pos_1": profile.pos_1,
@@ -427,6 +433,11 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "rank_screenshot": profile.rank_screenshot or None,
             "battlecup_screenshot": profile.battlecup_screenshot or None,
             "battle_cup_tier": profile.battle_cup_tier,
+            "rank_proof_validated_at": _iso(profile.rank_proof_validated_at),
+            "battlecup_proof_validated_at": _iso(profile.battlecup_proof_validated_at),
+            "mmr_verified_at": _iso(org_user.dota_mmr_last_verified)
+            if org_user.has_active_dota_mmr
+            else None,
         }
 
     def get_org_user_mmr(self, obj: EventSignup) -> int | None:

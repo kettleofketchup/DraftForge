@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.utils import timezone
 
-from app import internal_client
-from app.internal_client import InternalAPIUnavailable
+from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.delivery_types import ClaimResult
+from discordbot.internal_client import discord_state
 from discordbot.models import (
     DiscordEvent,
     DiscordEventLog,
@@ -18,6 +18,7 @@ from discordbot.models import (
 )
 from discordbot.signup_delivery import reset_signup_delivery
 from discordbot.utils import DISCORD_API_BASE
+from events import internal_client as events_client
 from events.signup_post_send import SignupRunOutcome, run_signup_post
 from events.tasks import _resolve_signup_edit_channel, send_event_announcement
 from events.tests._internal_client_orm import DiscordTestMixin
@@ -151,7 +152,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
         self.run_post()
         row = DiscordEventMsgSignup.objects.get(event=self.post_event)
         self.assertIsNone(row.thread_id)
-        state = internal_client.get_discord_event_state(self.post_event.pk)
+        state = discord_state.get_discord_event_state(self.post_event.pk)
         self.assertEqual(_resolve_signup_edit_channel(state, {}), PRIMARY)
 
     def test_primary_failed_fallback_delivers(self) -> None:
@@ -206,7 +207,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
     def test_primary_held_no_fallback(self) -> None:
         self.enable_fallback()
         with patch.object(
-            internal_client,
+            discord_state,
             "claim_discord_message_log_result",
             return_value=ClaimResult("held"),
         ):
@@ -216,7 +217,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
     def test_claim_unavailable_no_fallback(self) -> None:
         self.enable_fallback()
         with patch.object(
-            internal_client,
+            discord_state,
             "claim_discord_message_log_result",
             return_value=ClaimResult("unavailable"),
         ):
@@ -245,7 +246,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
                 )
                 self.http.reset_mock()
                 with patch.object(
-                    internal_client,
+                    discord_state,
                     "finalize_discord_message_log",
                     return_value=finalized,
                 ):
@@ -322,7 +323,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
 
     def test_finalize_410_still_completes_state(self) -> None:
         with patch.object(
-            internal_client,
+            discord_state,
             "finalize_discord_message_log",
             return_value=response(410, {}),
         ):
@@ -334,7 +335,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
         )
 
     def test_completion_retry_persists_without_another_post(self) -> None:
-        complete = internal_client.complete_signup_delivery
+        complete = discord_state.complete_signup_delivery
         calls = 0
 
         def record(**kwargs: Any) -> Any:
@@ -344,7 +345,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
             return None if calls == 1 else recorded
 
         with patch.object(
-            internal_client, "complete_signup_delivery", side_effect=record
+            discord_state, "complete_signup_delivery", side_effect=record
         ):
             result = self.run_post()
         self.assertTrue(result.persisted)
@@ -353,7 +354,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
 
     def test_persistence_failure_after_delivery_not_resent(self) -> None:
         with patch.object(
-            internal_client, "complete_signup_delivery", return_value=None
+            discord_state, "complete_signup_delivery", return_value=None
         ) as complete:
             result = self.run_post()
         self.assertEqual(result.outcome, SignupRunOutcome.DELIVERED)
@@ -415,7 +416,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
 
     def test_discord_event_unavailable_does_not_consume_attempt(self) -> None:
         with patch.object(
-            internal_client, "get_or_create_discord_event", return_value=None
+            discord_state, "get_or_create_discord_event", return_value=None
         ):
             result = self.run_post()
         self.assertEqual(result.outcome, SignupRunOutcome.UNAVAILABLE)
@@ -425,14 +426,14 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
         self.assertEqual(self.posts(), [])
 
     def test_begin_unavailable_does_not_post(self) -> None:
-        with patch.object(internal_client, "begin_signup_delivery", return_value=None):
+        with patch.object(discord_state, "begin_signup_delivery", return_value=None):
             self.assertEqual(self.run_post().outcome, SignupRunOutcome.UNAVAILABLE)
         self.assertEqual(self.posts(), [])
 
     def test_sending_authorization_failure_prevents_post_and_fallback(self) -> None:
         self.enable_fallback()
         with patch.object(
-            internal_client, "mark_signup_delivery_sending", return_value=False
+            discord_state, "mark_signup_delivery_sending", return_value=False
         ):
             result = self.run_post()
         self.assertEqual(result.outcome, SignupRunOutcome.UNAVAILABLE)
@@ -514,7 +515,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
 
     def test_action_log_failure_does_not_change_delivery(self) -> None:
         with patch.object(
-            internal_client,
+            discord_state,
             "create_event_log",
             side_effect=ValueError("private content"),
         ):
@@ -529,7 +530,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
         for payload in ({}, [], {"id": True}, {"id": "invalid"}):
             with self.subTest(payload=payload):
                 with patch.object(
-                    internal_client,
+                    discord_state,
                     "get_or_create_discord_event",
                     return_value=response(200, payload),
                 ):
@@ -544,7 +545,7 @@ class SignupPostSendTest(DiscordTestMixin, EventTestCase):
 
     def test_invalid_event_data_does_not_consume_attempt(self) -> None:
         with patch.object(
-            internal_client,
+            events_client,
             "get_event_for_task",
             side_effect=ValueError("private content"),
         ):

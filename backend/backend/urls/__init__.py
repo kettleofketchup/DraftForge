@@ -50,6 +50,7 @@ from org.views_profiles import (
     get_user_dota_profile,
     update_my_dota_profile,
     update_user_dota_profile,
+    validate_member_proof,
 )
 from org.views_settings import org_settings_view
 from steam.views_internal import (
@@ -197,6 +198,7 @@ urlpatterns = [
     path("api/discord/", include("discordbot.urls")),
     path("api/events/", include("events.urls")),
     path("api/surveys/", include("surveys.urls")),
+    path("api/internal/surveys/", include("surveys.internal_urls")),
     path("api/mmr-requests/", include("org.mmr_requests.urls")),
     # Hero and team draft endpoints
     path("", include("draft.urls")),
@@ -406,6 +408,11 @@ urlpatterns = [
         "api/organizations/<int:org_id>/users/<int:user_pk>/dota-profile/delete/",
         delete_user_dota_profile,
         name="delete-user-dota-profile",
+    ),
+    path(
+        "api/organizations/<int:org_id>/members/<int:user_pk>/proof/",
+        validate_member_proof,
+        name="validate-member-proof",
     ),
     # Member management
     path(

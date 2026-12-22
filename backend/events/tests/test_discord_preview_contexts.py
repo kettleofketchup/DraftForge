@@ -579,7 +579,7 @@ class _SideEffectGuards:
                 stack.enter_context(patch(f"requests.{name}", side_effect=boom))
             for name in ("get", "post", "patch", "api_get"):
                 stack.enter_context(
-                    patch(f"app.internal_client.transport.{name}", side_effect=boom)
+                    patch(f"common.internal_client.transport.{name}", side_effect=boom)
                 )
             stack.enter_context(
                 patch("discordbot.utils._rate_limited_request", side_effect=boom)

@@ -38,6 +38,18 @@ def derive(
     return "degraded", "repair_incomplete"
 
 
+def manual_repair_queued(sync: OrgDiscordMembershipSync) -> bool:
+    """A manual reconcile was requested after the last run was claimed."""
+    return (
+        sync.current_run_id is None
+        and sync.last_manual_reconcile_at is not None
+        and (
+            sync.last_attempt_at is None
+            or sync.last_manual_reconcile_at > sync.last_attempt_at
+        )
+    )
+
+
 def roster_trusted(org_id: int, guild_id: str, now: datetime) -> bool:
     """Whether the org's active members currently mirror ``guild_id``'s roster."""
     sync = (

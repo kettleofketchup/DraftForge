@@ -6,9 +6,12 @@ import requests as req
 from celery import Task, shared_task
 from django.conf import settings
 
-from app.internal_client import (
-    InternalAPIUnavailable,
-    auto_close_event,
+from common.internal_client import transport
+from common.internal_client.transport import InternalAPIUnavailable
+from discordbot.delivery_types import SendOutcome, SendResult
+from discordbot.dm import DMOutcome
+from discordbot.dm_keys import profile_reminder_key, signup_reminder_key
+from discordbot.internal_client.discord_state import (
     check_message_log_exists,
     claim_discord_message_log_result,
     clear_event_signup_state,
@@ -16,26 +19,14 @@ from app.internal_client import (
     create_event_log,
     create_message_log,
     finalize_discord_message_log,
-    generate_repeater_events,
-    get_active_repeaters,
     get_discord_event_state,
-    get_event_for_task,
-    get_event_signups,
-    get_events_list,
     get_first_message_log,
     get_or_create_discord_event,
-    get_repeater_subscribers,
     get_sync_discord_state,
-    purge_signup_records,
     search_message_logs,
-    transition_event_state,
-    transport,
     update_discord_event,
     update_event_dm,
 )
-from discordbot.delivery_types import SendOutcome, SendResult
-from discordbot.dm import DMOutcome
-from discordbot.dm_keys import profile_reminder_key, signup_reminder_key
 from discordbot.models import DMStatus, DMSubject, DMType
 from discordbot.payloads import live_component_digest
 from discordbot.utils import (
@@ -73,6 +64,17 @@ from events.discord.gates import (
     start_mention_gate,
 )
 from events.eligibility_contract.reasons import ReasonCode
+from events.internal_client import (
+    auto_close_event,
+    generate_repeater_events,
+    get_active_repeaters,
+    get_event_for_task,
+    get_event_signups,
+    get_events_list,
+    get_repeater_subscribers,
+    purge_signup_records,
+    transition_event_state,
+)
 from events.profile_reminder import build_profile_reminder_dm, profile_gaps
 from events.scheduling.fire import fire_due_reminders
 from events.signup_post_lock import (

@@ -105,6 +105,7 @@ R7_MEMBER_KINDS: frozenset[str] = frozenset(
         "TOURNAMENT_DRAFT_LINK",
         "TOURNAMENT_HERODRAFT_LINK",
         "LOBBY_INFO",
+        "SIGNUP_CONFIRMATION",
     }
 )
 R7_SENDERS: frozenset[str] = frozenset(
@@ -554,6 +555,7 @@ class RuleSelfTests(SimpleTestCase):
             "def f(k):\n    return DMRequest(kind=k, idempotency_key='k', discord_user_id='1')\n",
             "async def f(k, r):\n    await send_interaction_dm(r, kind=k)\n",
             "async def f(r):\n    await send_user_dm(r, kind=DMKind.PROFILE_REMINDER)\n",
+            "async def f(i):\n    await send_interaction_dm(i, kind=DMKind.SIGNUP_CONFIRMATION)\n",
             "def f(k):\n    return DMRequest(k, 'k', '1')\n",
         ):
             with self.subTest(source=source):

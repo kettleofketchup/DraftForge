@@ -27,16 +27,21 @@ mod cicd 'cicd.just'
 mod demo 'demo.just'
 mod populate 'populate.just'
 
-# Make sure backend/test.db.sqlite3 exists and is non-empty (gitignored, so absent in a fresh worktree): pull the cached test-db image if needed, then extract it. Either way the container user can write it
+# Make sure backend/test.db.sqlite3 exists and is non-empty (gitignored, so absent in a fresh worktree): pull the cached test-db image if needed, then extract it. An existing DB gets this checkout's pending migrations. Either way the container user can write it
 [private]
 ensure-db:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -s {{quote(test_db)}} ]]; then
         {{container_access}} db {{quote(test_db)}}
-        exit 0
+        # A DB left behind by an older branch would 500 every query on a newer table or column.
+        if {{just}} db::manage test migrate --noinput; then
+            exit 0
+        fi
+        echo "backend/test.db.sqlite3 does not migrate to this checkout; replacing it from the cached test-db image..." >&2
+    else
+        echo "backend/test.db.sqlite3 is missing or empty; providing it from the cached test-db image..."
     fi
-    echo "backend/test.db.sqlite3 is missing or empty; providing it from the cached test-db image..."
     {{just}} docker::db::pull || echo "pull failed; building the test DB locally" >&2
     {{just}} db::populate::all
 

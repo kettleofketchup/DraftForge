@@ -40,6 +40,14 @@ _beat_schedule = {
         "schedule": 60.0,
         "options": {"expires": 60},
     },
+    "dispatch-due-survey-exports": {
+        "task": "surveys.tasks.dispatch_due_exports",
+        "schedule": 60.0,
+    },
+    "dispatch-due-surveys": {
+        "task": "surveys.tasks.dispatch_due_surveys",
+        "schedule": 60.0,
+    },
     "sync-league-matches-every-minute": {
         "task": "steam.tasks.sync_all_steam_leagues_task",
         "schedule": 60.0,

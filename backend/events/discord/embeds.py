@@ -12,7 +12,6 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 
 from app.constants import LOGO_URL
-from app.internal_client import get_event_signups
 from app.models import GameType
 from discordbot.payloads import V2_FLAG
 from events.constants import (
@@ -22,6 +21,7 @@ from events.constants import (
     SignupRank,
 )
 from events.discord.components import build_announcement_components
+from events.internal_client import get_event_signups
 from events.signup_windows import (
     accepting_states,
     closes_at,
@@ -748,7 +748,7 @@ def build_attendance_reminder_embed(
 def _profile_requirements(event: "EmbedEvent") -> list[str]:
     is_dota = event.game_type == GameType.DOTA2
     requirements: list[str] = []
-    if event.require_steam_id:
+    if event.steam_id_required:
         requirements.append("Dota 2 Friend ID" if is_dota else "Steam Friend ID")
     if event.require_mmr_verified and is_dota:
         requirements.append("Verified MMR")

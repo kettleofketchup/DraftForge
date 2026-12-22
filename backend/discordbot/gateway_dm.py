@@ -6,7 +6,7 @@ internal API through ``discordbot.internal_client.dm_ledger``.
 
 from collections.abc import Mapping
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 from uuid import uuid4
 
@@ -14,7 +14,7 @@ import aiohttp
 import discord
 from asgiref.sync import sync_to_async
 
-from discordbot.dm_ledger import PERMANENT_DM_ERROR_CODES, ErrorClass
+from discordbot.dm_types import PERMANENT_DM_ERROR_CODES, ErrorClass
 from discordbot.internal_client.dm_ledger import claim_dm, finalize_dm, mark_dm_sending
 from discordbot.models import DMKind, DMStatus, DMSubject
 from discordbot.schemas import DMClaimBody, DMFinalizeBody
@@ -39,6 +39,8 @@ class _SendState:
     discord_user_id: str
     finalized: bool = False
     marked: bool = False
+    error_code: int | None = None
+    http_status: int | None = None
 
 
 async def _finalize(
@@ -53,6 +55,8 @@ async def _finalize(
     error: str = "",
 ) -> None:
     state.finalized = True
+    state.error_code = error_code
+    state.http_status = http_status
     body = DMFinalizeBody(
         claim_token=state.claim_token,
         status=status.value,
@@ -121,6 +125,12 @@ async def _http_failure(
 class GatewayDMResult:
     outcome: GatewayDMOutcome
     message: discord.Message | None = None
+    # The DiscordDM ledger row, when one was claimed or already held the key.
+    ledger_id: int | None = None
+    error_code: int | None = None
+    http_status: int | None = None
+    # For "duplicate": the status of the ledger row that holds the key.
+    ledger_status: DMStatus | None = None
 
 
 async def _deliver(
@@ -238,7 +248,9 @@ async def _send(
             discord_user_id=discord_user_id,
             status=claim.status.value,
         )
-        return GatewayDMResult("duplicate")
+        return GatewayDMResult(
+            "duplicate", ledger_id=claim.id, ledger_status=claim.status
+        )
 
     state = _SendState(
         kind=kind,
@@ -248,9 +260,17 @@ async def _send(
     )
     flag = _IN_GATEWAY_DM.set(True)
     try:
-        return await _deliver(state, recipient, content=content, embed=embed, view=view)
+        result = await _deliver(
+            state, recipient, content=content, embed=embed, view=view
+        )
     finally:
         _IN_GATEWAY_DM.reset(flag)
+    return replace(
+        result,
+        ledger_id=state.ledger_id,
+        error_code=state.error_code,
+        http_status=state.http_status,
+    )
 
 
 async def send_interaction_dm(
@@ -263,8 +283,8 @@ async def send_interaction_dm(
     content: str | None = None,
     embed: discord.Embed | None = None,
     view: discord.ui.View | None = None,
-) -> GatewayDMOutcome:
-    result = await _send(
+) -> GatewayDMResult:
+    return await _send(
         interaction.user,
         claim_token=str(interaction.id),
         kind=kind,
@@ -275,7 +295,6 @@ async def send_interaction_dm(
         embed=embed,
         view=view,
     )
-    return result.outcome
 
 
 async def send_user_dm(

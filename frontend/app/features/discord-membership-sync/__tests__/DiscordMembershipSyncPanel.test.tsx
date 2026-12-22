@@ -148,12 +148,62 @@ describe('DiscordMembershipSyncPanel', () => {
       'polite',
     );
   });
+  it('hides the repair summary until a repair has run', async () => {
+    vi.mocked(getMembershipSync).mockResolvedValue({
+      ...status,
+      enabled: true,
+      state: 'pending',
+    });
+    setup();
+    await waitFor(() =>
+      expect(screen.getByTestId('membership-sync-status')).toHaveTextContent(
+        'Syncing members…',
+      ),
+    );
+    expect(
+      screen.queryByTestId('membership-sync-summary'),
+    ).not.toBeInTheDocument();
+  });
+  it('hides the repair summary while sync is off', async () => {
+    vi.mocked(getMembershipSync).mockResolvedValue({
+      ...status,
+      last_attempt_at: '2026-01-01T00:00:00Z',
+    });
+    setup();
+    await waitFor(() =>
+      expect(screen.getByTestId('membership-sync-status')).toHaveTextContent(
+        'Live membership sync is off.',
+      ),
+    );
+    expect(
+      screen.queryByTestId('membership-sync-summary'),
+    ).not.toBeInTheDocument();
+  });
+  it('queued repair says so and blocks another reconcile', async () => {
+    vi.mocked(getMembershipSync).mockResolvedValue({
+      ...status,
+      enabled: true,
+      state: 'queued',
+      last_attempt_at: '2026-01-01T00:00:00Z',
+    });
+    setup();
+    await waitFor(() =>
+      expect(screen.getByTestId('membership-sync-status')).toHaveTextContent(
+        'Repair queued',
+      ),
+    );
+    expect(screen.getByTestId('membership-sync-reconcile')).toBeDisabled();
+    expect(screen.getByTestId('membership-sync-summary')).toHaveTextContent(
+      /^Last repair:/,
+    );
+  });
   it('partial summary says incomplete', async () => {
     vi.mocked(getMembershipSync).mockResolvedValue({
       ...status,
       enabled: true,
       state: 'degraded',
       reason: 'repair_incomplete',
+      last_attempt_at: '2026-01-01T00:00:00Z',
     });
     setup();
     await waitFor(() =>

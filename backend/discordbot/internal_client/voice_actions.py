@@ -12,7 +12,7 @@ from typing import Any
 import requests
 from pydantic import ValidationError
 
-from app.internal_client import transport
+from common.internal_client import transport
 from discordbot.schemas import VoicePresenceResponse, WatchedChannelsResponse
 
 

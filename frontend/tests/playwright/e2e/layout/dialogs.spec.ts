@@ -98,8 +98,15 @@ const DIALOGS: DialogCase[] = [
   {
     name: 'org-settings',
     // 1024: desktop nav with panels narrower than max-w-4xl, so they reach the viewport edge.
-    viewports: ['375x667', '1024x768', '1440x900'],
+    viewports: ['1024x768', '1440x900'],
     path: (d) => `/organizations/${d.org_pk}`,
+    opener: '[data-testid="org-settings-button"]',
+  },
+  {
+    name: 'org-settings-phone',
+    viewports: ['375x667'],
+    path: (d) => `/organizations/${d.org_pk}`,
+    steps: ['[data-testid="org-section-launcher"]'],
     opener: '[data-testid="org-settings-button"]',
   },
   {

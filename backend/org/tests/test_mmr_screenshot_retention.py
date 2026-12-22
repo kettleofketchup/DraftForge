@@ -9,10 +9,11 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-import app.internal_client as internal_client
 from app.models import CustomUser
+from common.internal_client import transport
 from league.models import League, LeagueUser
 from lobby.tests.test_beat_schedule import beat_schedule
+from org.internal_client import mmr_requests as internal_client
 from org.mmr_requests.retention import purge_expired_screenshots
 from org.models import MmrChangeRequest, Organization, OrgUser
 from org.tasks import purge_expired_mmr_screenshots
@@ -238,15 +239,13 @@ class PurgeTaskTests(SimpleTestCase):
     def test_client_posts_to_purge_endpoint(self) -> None:
         response = mock.Mock(ok=True)
         response.json.return_value = {"purged": 0, "batches": 0, "retention_days": 7}
-        with mock.patch.object(
-            internal_client.transport, "post", return_value=response
-        ) as post:
+        with mock.patch.object(transport, "post", return_value=response) as post:
             result = internal_client.purge_mmr_screenshots()
         post.assert_called_once_with("/mmr-requests/purge-screenshots/", {})
         self.assertEqual(result, {"purged": 0, "batches": 0, "retention_days": 7})
 
     def test_client_returns_none_on_failure(self) -> None:
-        with mock.patch.object(internal_client.transport, "post", return_value=None):
+        with mock.patch.object(transport, "post", return_value=None):
             self.assertIsNone(internal_client.purge_mmr_screenshots())
 
     def test_task_name(self) -> None:
