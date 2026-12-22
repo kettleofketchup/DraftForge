@@ -12,7 +12,7 @@ from django.conf import settings
 
 _GLOB_SPECIAL = re.compile(r"([*?\[\]\\])")
 _BATCH = 500
-# REDIS_KEY_NAMESPACE of a test run (backend/settings.py).
+# Prefix of a test run's REDIS_KEY_NAMESPACE (backend/settings.py).
 TEST_NAMESPACE = b"test-"
 # django-redis keys are "<KEY_PREFIX>:<version>:<key>"; the stack has no KEY_PREFIX.
 STACK_DJANGO_CACHE_PREFIX = ":"

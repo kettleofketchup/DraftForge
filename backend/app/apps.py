@@ -27,8 +27,7 @@ class AppConfig(AppConfig):
         of sync with the DB. So when `NODE_ENV` is `test` or `dev`
         (or `TEST=true` env), `reset_stack_cache()` deletes the stack's
         own keys. Never `invalidate_all()`: that is FLUSHDB on a DB the
-        Celery broker and concurrent test runs share, and a crash-looping
-        stack process would wipe a running suite's keys on every boot.
+        Celery broker and concurrent test runs share.
         A `manage.py test` process skips the reset: its keys carry a fresh
         per-run prefix.
 

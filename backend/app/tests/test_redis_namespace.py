@@ -317,8 +317,7 @@ class ChildProcessCacheTests(SimpleTestCase):
         self.addCleanup(cacheops_redis.delete, self.key)
 
     def test_stack_process_boot_keeps_the_runs_cache(self) -> None:
-        # A test-stack process sharing this Redis (a crash-looping discord-bot)
-        # boots with the stack's settings and resets the cache on every start.
+        # No DF_RUNNING_TESTS: the child boots as a stack process and resets the cache.
         env = {k: v for k, v in os.environ.items() if k != "DF_RUNNING_TESTS"}
         result = _boot_django(env)
         self.assertEqual(result.returncode, 0, result.stderr)
