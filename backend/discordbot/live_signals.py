@@ -6,8 +6,14 @@ from typing import Any
 from django.db.models import Model, QuerySet
 from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
+from django.utils import timezone
 
-from discordbot.live_messages import invalidate_live_messages, invalidate_live_subjects
+from discordbot.live_messages import (
+    invalidate_live_messages,
+    invalidate_live_subjects,
+    reschedule_live_subject,
+)
+from discordbot.live_renderers import event_reminder_expiry, live_message_event_grace
 from events.live_signals import event_data_changed
 from events.models import Event, EventSignup
 from org.models import Organization
@@ -88,7 +94,44 @@ def event_changed(*, event_id: int, **kwargs: Any) -> None:
     invalidate_live_messages(REMINDER, event_id)
 
 
+def event_schedule_moved(
+    *,
+    instance: Event,
+    raw: bool,
+    created: bool,
+    update_fields: frozenset[str] | None,
+    **kwargs: Any,
+) -> None:
+    if raw or created:
+        return
+    if update_fields is not None and {"scheduled_at", "ends_at"}.isdisjoint(
+        update_fields
+    ):
+        return
+    schedule = (
+        Event.objects.using(instance._state.db)
+        .nocache()
+        .filter(pk=instance.pk)
+        .values("scheduled_at", "ends_at")
+        .first()
+    )
+    if schedule is None:
+        return
+    now = timezone.now()
+    reschedule_live_subject(
+        REMINDER,
+        instance.pk,
+        event_reminder_expiry(schedule["scheduled_at"], schedule["ends_at"]),
+        now=now,
+        floor=now + live_message_event_grace(),
+    )
+
+
 def connect_live_signals() -> None:
+    # Must precede the Event watch so a widened window is visible to its guard.
+    post_save.connect(
+        event_schedule_moved, Event, dispatch_uid="live.event_signup_reminder.expiry"
+    )
     watch_live_fields(
         Event,
         renderer=REMINDER,

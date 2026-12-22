@@ -3,6 +3,7 @@ import { GAME_TYPE } from '~/components/game/constants';
 import {
   evaluateSignupGap,
   eventRequiresFriendId,
+  hasStoredFriendId,
 } from '../EventSignupModal/evaluateSignupGap';
 
 const baseEvent = {
@@ -157,6 +158,45 @@ describe('evaluateSignupGap', () => {
         steamAccountId: 123,
       }),
     ).toBe('complete');
+  });
+
+  it('takes the backend Steam ID answer over the cached Friend ID', () => {
+    const event = { ...baseEvent, require_steam_id: true };
+    expect(
+      evaluateSignupGap(event as never, completeProfile as never, {
+        steamAccountId: null,
+        hasRegisteredSteamId: true,
+      }),
+    ).toBe('complete');
+    expect(
+      evaluateSignupGap(event as never, completeProfile as never, {
+        steamAccountId: 123,
+        hasRegisteredSteamId: false,
+      }),
+    ).toEqual(['friend_id']);
+  });
+
+  it('still asks again when Steam could not find a registered ID', () => {
+    const event = { ...baseEvent, require_steam_id: true };
+    expect(
+      evaluateSignupGap(event as never, completeProfile as never, {
+        steamAccountId: 123,
+        steamAccountNotFound: true,
+        hasRegisteredSteamId: true,
+      }),
+    ).toEqual(['friend_id']);
+  });
+});
+
+describe('hasStoredFriendId', () => {
+  it('lets the member edit a cached ID the backend no longer has', () => {
+    expect(hasStoredFriendId({ steamAccountId: 5 })).toBe(true);
+    expect(
+      hasStoredFriendId({ steamAccountId: 5, hasRegisteredSteamId: false }),
+    ).toBe(false);
+    expect(
+      hasStoredFriendId({ steamAccountId: 5, steamAccountNotFound: true }),
+    ).toBe(false);
   });
 });
 

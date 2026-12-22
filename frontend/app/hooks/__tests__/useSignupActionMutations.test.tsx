@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   approveSignup: vi.fn(),
   adminAddSignup: vi.fn(),
   transferSpot: vi.fn(),
+  recheckSignup: vi.fn(),
 }));
 
 vi.mock('~/components/api/api', async (importOriginal) => ({
@@ -412,5 +413,41 @@ describe('signup mutations refresh the signup history', () => {
     expect(invalid(historyKeys.all)).toBe(true);
     expect(invalid(historyKeys.member)).toBe(true);
     expect(invalid(historyKeys.otherEvent)).toBe(false);
+  });
+});
+
+describe('recheck', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.getEventSignups.mockResolvedValue([
+      signup(1, 'pending_approval'),
+      signup(2, 'approved'),
+    ]);
+  });
+
+  it('replaces the row with the re-stamped reasons', async () => {
+    const { client, hook } = setup();
+    await waitFor(() =>
+      expect(hook.result.current.list.signups).toHaveLength(2),
+    );
+    const rechecked = {
+      ...signup(1, 'pending_approval'),
+      eligibility_reasons: [],
+      eligibility_checked_at: '2026-12-21T12:00:00Z',
+    } as EventSignupType;
+    api.recheckSignup.mockResolvedValue(rechecked);
+    // The follow-up refetch never answers, so only the mutation can update the row.
+    api.getEventSignups.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      await hook.result.current.actions.recheck.mutateAsync({ id: 1 });
+    });
+    expect(api.recheckSignup).toHaveBeenCalledWith(1);
+    const rows = client.getQueryData<EventSignupType[]>([
+      'event-signups',
+      EVENT_ID,
+    ]);
+    expect(rows?.find((r) => r.id === 1)?.eligibility_checked_at).toBe(
+      '2026-12-21T12:00:00Z',
+    );
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Actionable signup refusals on the web: an event set to refuse ineligible
  * signups explains every unmet rule with the steps that fix it, on both the
- * direct (no form) path and the signup form, and creates no signup row.
+ * direct (no form) path and before the signup form opens, and creates no
+ * signup row.
  *
  * Uses the isolated "Signup Refusals Org" data (backend
  * tests.data.signup_refusals), reset once in beforeAll; each test owns its own
@@ -115,7 +116,7 @@ test.describe('Actionable signup refusals (@cicd)', () => {
     expect(rows).toHaveLength(1);
   });
 
-  test('the signup form keeps its input and lists the refusal', async ({
+  test('a refusal the form cannot fix is shown before the form', async ({
     page,
     context,
   }) => {
@@ -123,29 +124,20 @@ test.describe('Actionable signup refusals (@cicd)', () => {
     await openEvent(page, context, scenario);
     await page.getByTestId('event-signup-btn').click();
 
-    const modal = page.getByTestId('event-signup-modal');
-    await expect(modal).toBeVisible();
-    const friendId = modal.getByTestId('signup-friend-id');
-    await friendId.fill('391009905');
-    await modal.getByTestId('event-signup-submit-btn').click();
-
-    const summary = modal.getByTestId('signup-refusal-summary');
-    await expect(summary).toBeVisible();
-    await expect(summary).toBeFocused();
+    const dialog = page.getByTestId('signup-feedback-dialog');
+    await expect(dialog).toHaveAttribute('data-mode', 'refused');
+    await expect(page.getByTestId('event-signup-modal')).toHaveCount(0);
     await expect(
-      summary.getByTestId('signup-reason-profile_incomplete'),
+      dialog.getByTestId('signup-reason-profile_incomplete'),
     ).toBeVisible();
     await expect(
-      summary.getByTestId(
-        'signup-reason-action-profile_incomplete-open_ticket',
-      ),
+      dialog.getByTestId('signup-reason-action-profile_incomplete-open_ticket'),
     ).toBeVisible();
     await expect(
-      summary.getByTestId(
+      dialog.getByTestId(
         'signup-reason-action-profile_incomplete-contact_host',
       ),
     ).toHaveCount(0);
-    await expect(friendId).toHaveValue('391009905');
     expect(
       await signupsFor(context, scenario.event_pk, scenario.user_pk),
     ).toEqual([]);

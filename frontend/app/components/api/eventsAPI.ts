@@ -392,6 +392,14 @@ export async function demoteSignup(
   return eventSignupSchema.parse(data);
 }
 
+/** Staff re-evaluate a held signup's reasons; the status is not re-decided. */
+export async function recheckSignup(
+  signupId: number,
+): Promise<EventSignupType> {
+  const { data } = await axios.post(`/events/signups/${signupId}/recheck/`);
+  return eventSignupSchema.parse(data);
+}
+
 function acknowledgedPayload(
   codes: string[] = [],
 ): { acknowledged_codes: string[] } | undefined {
