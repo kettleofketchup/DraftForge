@@ -3,15 +3,16 @@ import os
 from django.apps import AppConfig
 from django.conf import settings
 
+from common.cache_reset import reset_stack_cache
+
 
 class AppConfig(AppConfig):
     name = "app"
 
     def ready(self) -> None:
-        """Reset the cache on test/dev boot; prod freshness is handled elsewhere.
+        """Reset the stack's cache on test/dev boot; prod freshness is handled elsewhere.
 
-        Production relies on two cheaper mechanisms than the previous
-        `invalidate_all()` on every boot:
+        Production relies on two cheaper mechanisms than a reset on every boot:
 
         * `CACHEOPS_PREFIX` in settings — prefixes every cache key with
           the deploy version. New deploys orphan old keys automatically
@@ -24,11 +25,12 @@ class AppConfig(AppConfig):
         schema iteration, populate scripts that bypass signals, and
         test-suite state from previous runs can leave the cache out
         of sync with the DB. So when `NODE_ENV` is `test` or `dev`
-        (or `TEST=true` env), `invalidate_all()` still fires. In
-        prod the cache survives restarts. A `manage.py test` process
-        skips it: its cache keys carry a fresh per-run prefix, and
-        `invalidate_all()` is FLUSHDB on the Redis DB the running test
-        stack shares.
+        (or `TEST=true` env), `reset_stack_cache()` deletes the stack's
+        own keys. Never `invalidate_all()`: that is FLUSHDB on a DB the
+        Celery broker and concurrent test runs share, and a crash-looping
+        stack process would wipe a running suite's keys on every boot.
+        A `manage.py test` process skips the reset: its keys carry a fresh
+        per-run prefix.
 
         Schema-change migrations that need to wipe a specific model's
         cache should call `invalidate_model(Model)` from inside the
@@ -45,9 +47,7 @@ class AppConfig(AppConfig):
             return
 
         try:
-            from cacheops import invalidate_all
-
-            invalidate_all()
+            reset_stack_cache()
         except Exception:
             # Redis unreachable on boot — let the app continue, cacheops
             # has CACHEOPS_DEGRADE_ON_FAILURE=True for read-side resilience.
