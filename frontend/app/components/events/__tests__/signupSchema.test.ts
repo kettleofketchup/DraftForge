@@ -30,6 +30,16 @@ const emptyPositions = {
 };
 
 describe('buildSignupPatchSchema', () => {
+  it('makes the Friend ID optional when the backend has a Steam ID', () => {
+    const schema = buildSignupPatchSchema(
+      { ...baseEvent, game_type: 2 } as never,
+      emptyProfile,
+      { steamAccountId: null, hasRegisteredSteamId: true },
+    );
+    expect(schema.safeParse({}).success).toBe(true);
+    expect(schema.safeParse({ steam_account_id: '12345' }).success).toBe(true);
+  });
+
   it('requires friend_id when required-and-missing', () => {
     const schema = buildSignupPatchSchema(baseEvent as never, emptyProfile);
     const result = schema.safeParse({});

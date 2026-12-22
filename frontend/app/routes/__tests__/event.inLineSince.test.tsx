@@ -56,6 +56,7 @@ vi.mock('~/hooks/useEvent', async (importOriginal) => {
     unconfirm: mutation(),
     reinstate: mutation(),
     voidWithdrawal: mutation(),
+    recheck: mutation(),
     transfer: mutation(),
     cancel: mutation(),
   };
