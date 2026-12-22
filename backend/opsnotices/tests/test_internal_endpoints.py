@@ -14,13 +14,13 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
-from app.internal_client import (
+from events.models import Event, EventRepeater
+from events.tests.base import EventTestCase
+from opsnotices.internal_client import (
     OpsNoticeTransientError,
     emit_ops_notice,
     resolve_ops_notice,
 )
-from events.models import Event, EventRepeater
-from events.tests.base import EventTestCase
 from opsnotices.models import OpsNotice
 from opsnotices.registry import isolated_registry
 from opsnotices.services import NoticeEmitError

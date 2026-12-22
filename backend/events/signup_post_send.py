@@ -4,7 +4,6 @@ from datetime import timezone as tz
 from enum import StrEnum
 from typing import Literal
 
-from app import internal_client
 from common.internal_client.transport import InternalAPIUnavailable
 from discordbot.delivery_types import (
     DeliveryFailure,
@@ -14,7 +13,9 @@ from discordbot.delivery_types import (
     SendOutcome,
     SendResult,
 )
+from discordbot.internal_client import discord_state
 from discordbot.utils import send_to_configured_channel
+from events import internal_client as events_client
 from events.discord.embeds import build_announcement_notice, build_announcement_v2
 from events.discord.gates import announcement_branch, signup_post_gate
 from events.schemas import EventTaskSchema
@@ -119,7 +120,7 @@ def _complete_delivery(
     log_id: int | None,
 ) -> bool:
     for _ in range(2):
-        reply = internal_client.complete_signup_delivery(
+        reply = discord_state.complete_signup_delivery(
             event_id=event_id,
             generation=generation,
             attempt_token=token,
@@ -140,7 +141,7 @@ def _complete_delivery(
 
 
 def _discord_event_pk(event_id: int, guild_id: str) -> int | None:
-    response = internal_client.get_or_create_discord_event(
+    response = discord_state.get_or_create_discord_event(
         event_id=event_id, guild_id=guild_id
     )
     if not response or not response.ok:
@@ -159,7 +160,7 @@ def _record_signup_action(
     event_id: int, discord_event_pk: int, receipt: DeliveryReceipt
 ) -> None:
     try:
-        internal_client.create_event_log(
+        discord_state.create_event_log(
             discord_event_id=discord_event_pk,
             action="send_signup_post",
             target_type="DiscordEventMsgSignup",
@@ -239,7 +240,7 @@ def _send_notice(
     if delivery.receipt is None:
         return delivery.outcome
     message_id = delivery.receipt.message_id
-    ann_resp = internal_client.create_or_update_announcement(
+    ann_resp = discord_state.create_or_update_announcement(
         event_id=event.pk,
         channel_id=event.discord_announcement_channel_id,
         has_posted=True,
@@ -248,8 +249,8 @@ def _send_notice(
     )
     ann_pk = ann_resp.json().get("id") if ann_resp and ann_resp.ok else None
     if ann_pk:
-        internal_client.update_discord_event(discord_event_pk, announcement_id=ann_pk)
-        internal_client.create_event_log(
+        discord_state.update_discord_event(discord_event_pk, announcement_id=ann_pk)
+        discord_state.create_event_log(
             discord_event_id=discord_event_pk,
             action="send_announcement_notice",
             target_type="DiscordEventMsgAnnouncement",
@@ -270,7 +271,7 @@ def run_signup_post(
         return _finish(result, manual=manual, attempt=attempt)
 
     try:
-        event = internal_client.get_event_for_task(event_id)
+        event = events_client.get_event_for_task(event_id)
     except (ValueError, InternalAPIUnavailable):
         return done(SignupPostResult(SignupRunOutcome.UNAVAILABLE, event_id))
     if not event or "state_not_signups_open" in signup_post_gate(event).reasons:
@@ -294,7 +295,7 @@ def run_signup_post(
     if discord_event_pk is None:
         return done(SignupPostResult(SignupRunOutcome.UNAVAILABLE, event_id))
 
-    begin = internal_client.begin_signup_delivery(event_id, generation)
+    begin = discord_state.begin_signup_delivery(event_id, generation)
     if begin is None:
         return done(SignupPostResult(SignupRunOutcome.UNAVAILABLE, event_id))
     if begin.outcome != "reserved" or begin.attempt_token is None:
@@ -305,7 +306,7 @@ def run_signup_post(
 
     def before_post(log_id: int) -> bool:
         nonlocal active_log_id
-        marked = internal_client.mark_signup_delivery_sending(
+        marked = discord_state.mark_signup_delivery_sending(
             event_id, current_generation, token, log_id
         )
         if marked:
@@ -394,7 +395,7 @@ def run_signup_post(
         failure = sent.failure or DeliveryFailure(
             FailurePhase.CREATE, FailureCategory.HTTP_ERROR
         )
-        reply = internal_client.complete_signup_delivery(
+        reply = discord_state.complete_signup_delivery(
             event_id=event_id,
             generation=current_generation,
             attempt_token=token,
@@ -407,7 +408,7 @@ def run_signup_post(
         )
 
     if sent.outcome == SendOutcome.UNCERTAIN:
-        reply = internal_client.complete_signup_delivery(
+        reply = discord_state.complete_signup_delivery(
             event_id=event_id,
             generation=current_generation,
             attempt_token=token,

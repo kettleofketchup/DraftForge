@@ -2,9 +2,9 @@
 
 Three places read these values: `backend.settings` (the web process),
 `config.settings_celery` (the worker, which has no DB) and `lobby.client`,
-which reads the environment directly like `app.internal_client` does so it
-works in both processes. They all go through `DotaLobbyConfig.from_env()` so
-the parsing cannot drift.
+which reads the environment directly like `common.internal_client.transport`
+does so it works in both processes. They all go through
+`DotaLobbyConfig.from_env()` so the parsing cannot drift.
 
 Environment variables:
 

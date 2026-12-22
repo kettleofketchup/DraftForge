@@ -55,6 +55,7 @@ populate_imports=(
     backend/events/signups/reread.py
     backend/events/signups/void.py
     backend/events/signups/waitlist.py
+    backend/events/eligibility/store.py
     backend/events/tournament_sync.py
     backend/lobby/client.py
     backend/lobby/passwords.py

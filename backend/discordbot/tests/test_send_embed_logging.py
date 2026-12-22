@@ -28,7 +28,7 @@ class SendFailureEvidenceTest(SimpleTestCase):
             patch("discordbot.utils.requests.request", return_value=response),
             patch("discordbot.utils._acquire_rate_limit_token"),
             patch(
-                "app.internal_client.create_message_log",
+                "discordbot.internal_client.discord_state.create_message_log",
                 return_value=MagicMock(ok=True, json=lambda: {"id": 1}),
             ) as create,
             capture_logs() as logs,
@@ -188,11 +188,10 @@ class SyncEditMessageTest(TestCase):
 
 
 class SyncSendEmbedLoggingTest(TestCase):
-    """sync_send_embed logs via the internal HTTP API (app.internal_client.create_message_log),
-    not direct DB writes — Django/Daphne is the sole DB writer to avoid SQLite lock contention.
-    These tests verify the logging call is made with the right payload."""
+    """sync_send_embed logs via the internal HTTP API (discordbot.internal_client.discord_state.create_message_log),
+    not direct DB writes — Django/Daphne is the sole DB writer to avoid SQLite lock contention."""
 
-    @patch("app.internal_client.create_message_log")
+    @patch("discordbot.internal_client.discord_state.create_message_log")
     @patch("discordbot.utils._rate_limited_request")
     def test_send_embed_logs_via_internal_api_on_success(
         self, mock_request: MagicMock, mock_create_log: MagicMock
@@ -222,7 +221,7 @@ class SyncSendEmbedLoggingTest(TestCase):
         self.assertEqual(kwargs["discord_message_id"], "111222333")
         self.assertTrue(kwargs["success"])
 
-    @patch("app.internal_client.create_message_log")
+    @patch("discordbot.internal_client.discord_state.create_message_log")
     @patch("discordbot.utils._rate_limited_request")
     def test_send_embed_logs_via_internal_api_on_failure(
         self, mock_request: MagicMock, mock_create_log: MagicMock
@@ -249,7 +248,7 @@ class SyncSendEmbedLoggingTest(TestCase):
         self.assertEqual(kwargs["status_code"], 403)
         self.assertFalse(kwargs["success"])
 
-    @patch("app.internal_client.create_message_log")
+    @patch("discordbot.internal_client.discord_state.create_message_log")
     @patch("discordbot.utils._rate_limited_request")
     def test_send_embed_without_source_uses_unknown(
         self, mock_request: MagicMock, mock_create_log: MagicMock

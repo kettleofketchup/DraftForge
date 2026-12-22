@@ -182,7 +182,7 @@ class ReleaseGateTests(PushBase):
         self.assertNotIn(KEY_RING_SETTING, celery_settings)
         for relative in (
             "config/tasks_org_api_sync.py",
-            "app/internal_client/org_api_sync.py",
+            "org/internal_client/org_api_sync.py",
         ):
             with self.subTest(module=relative):
                 source = (BACKEND_DIR / relative).read_text()

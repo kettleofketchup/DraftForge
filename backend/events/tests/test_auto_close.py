@@ -10,10 +10,10 @@ from django.utils import timezone as tz
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from app.internal_client import auto_close_event
 from app.models import CustomUser
 from events.completion import CloseResult, close_event
 from events.constants import EventState
+from events.internal_client import auto_close_event
 from events.models import Event
 from events.schemas import EventTaskSchema
 from events.tasks import cleanup_stale_events, create_discord_scheduled_event

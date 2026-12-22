@@ -614,6 +614,7 @@ export function EventSignupsTab({
           if (!open) setApprovalSignup(null);
         }}
         reasonMode={reasonMode('approve', liveApprovalSignup)}
+        orgId={orgId}
         onApprove={async (signupId, mmr, reason) => {
           if (!liveApprovalSignup) return false;
           const previousMmr = liveApprovalSignup.org_user_mmr ?? null;

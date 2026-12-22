@@ -19,6 +19,7 @@ import type { UserType } from '~/components/user/types';
 import { status as membershipStatus } from '~/features/discord-membership-sync/__tests__/fixtures';
 import { createI18nInstance } from '~/i18n/config';
 import { useUserStore } from '~/store/userStore';
+import { seedOrganizationQuery } from '~/test-utils/organizationQuery';
 import type { OrganizationType } from '../schemas';
 vi.mock('~/features/discord-membership-sync/api', () => ({
   getMembershipSync: vi.fn(async () => membershipStatus),
@@ -110,6 +111,7 @@ vi.mock('~/features/discord-permissions/api', async (importOriginal) => ({
     typeof import('~/features/discord-permissions/api')
   >()),
   getOrgManagementChecks: vi.fn(async () => ({ guild_id: null, checks: [] })),
+  postOrgPermissionChecks: vi.fn(async () => ({ guild_id: null, checks: [] })),
 }));
 vi.mock('~/components/api/eventsAPI', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/eventsAPI')>()),
@@ -243,6 +245,7 @@ function renderDialog(
   initialSection: string | null = null,
   organization: OrganizationType = ORG,
 ) {
+  seedOrganizationQuery(client, organization);
   const utils = render(
     wrap(
       <Harness
@@ -285,6 +288,7 @@ function UrlHarness(): ReactNode {
 }
 
 function renderUrlDialog() {
+  seedOrganizationQuery(client, ORG);
   const { router, ui } = wrap(<UrlHarness />, [
     '/org',
     '/org?settings=general',
@@ -349,6 +353,13 @@ describe('OrgSettingsDialog', () => {
       screen.getByText(/switching servers reconciles membership/),
     ).toBeInTheDocument();
     await defaultsLoaded();
+  });
+  it('the Discord defaults section reads the loaded organization instead of fetching it', async () => {
+    renderDialog();
+    await defaultsLoaded();
+    fireEvent.mouseDown(tab('defaults-discord'), { button: 0 });
+    await waitFor(() => expect(isActive('defaults-discord')).toBe(true));
+    await screen.findByTestId('discord-subsection-server-event');
   });
   it('admin sees the three group headings and all fourteen sections in order', async () => {
     renderDialog();
