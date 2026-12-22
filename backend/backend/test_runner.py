@@ -252,6 +252,30 @@ def block_internal_api_calls() -> None:
     HTTPAdapter.send = guarded_send  # type: ignore[method-assign]
 
 
+class SharedRedisFlush(AssertionError):
+    """A test flushed the Redis DB every parallel worker shares; delete its own keys."""
+
+
+def block_redis_flushes() -> None:
+    """Fail FLUSHDB/FLUSHALL, which wipe every worker's cache keys mid-test.
+
+    django-redis cache.clear() and cacheops invalidate_all() both FLUSHDB. Tests
+    clear a LocMem cache or call tests.cache.flush_run_cache() instead.
+    """
+    if getattr(redis.Redis.flushdb, "blocks_shared_flush", False):
+        return
+
+    def refuse(self: redis.Redis, *args: Any, **kwargs: Any) -> None:
+        raise SharedRedisFlush(
+            "FLUSHDB/FLUSHALL in a test run wipes every parallel worker's cache; "
+            "override CACHES with LocMem or use tests.cache.flush_run_cache()"
+        )
+
+    refuse.blocks_shared_flush = True  # type: ignore[attr-defined]
+    redis.Redis.flushdb = refuse  # type: ignore[method-assign]
+    redis.Redis.flushall = refuse  # type: ignore[method-assign]
+
+
 def flush_run_cache_after_transaction_tests() -> None:
     """Drop this run's cache keys whenever a TransactionTestCase flushes the DB.
 
@@ -304,6 +328,7 @@ def init_worker(
         setup_test_environment(debug=debug_mode)
         flush_run_cache_after_transaction_tests()
         block_internal_api_calls()
+        block_redis_flushes()
     isolate_worker_redis_namespace()
 
     aliases = list(used_aliases if used_aliases is not None else connections)
@@ -404,6 +429,7 @@ class BackendDiscoverRunner(DiscoverRunner):
         install_hang_diagnostics()
         flush_run_cache_after_transaction_tests()
         block_internal_api_calls()
+        block_redis_flushes()
         self._dota_lobby_env = {
             key: os.environ.pop(key)
             for key in list(os.environ)
