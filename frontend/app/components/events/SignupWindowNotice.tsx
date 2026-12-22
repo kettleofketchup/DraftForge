@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Clock } from 'lucide-react';
 import { getEventEligibility } from '~/components/api/api';
+import type { EligibilityIntent } from '~/components/api/eventsAPI';
 import { formatRelative } from '~/components/discord/timestamps';
 import { useUserStore } from '~/store/userStore';
 import { EventState, type EligibilityReason } from './schemas';
@@ -11,8 +12,12 @@ const QUERY_STATES: readonly string[] = [
 ];
 
 export const signupWindowKeys = {
-  eligibility: (eventId: number, viewerPk: number | null, state: string) =>
-    ['event-eligibility', eventId, viewerPk, state, 'main'] as const,
+  eligibility: (
+    eventId: number,
+    viewerPk: number | null,
+    state: string,
+    intent: EligibilityIntent = 'main',
+  ) => ['event-eligibility', eventId, viewerPk, state, intent] as const,
 };
 
 /** The member's own future opening time from a WAIT_UNTIL fix, if any. */

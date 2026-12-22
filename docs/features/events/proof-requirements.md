@@ -7,7 +7,8 @@ events as they are.
 
 ## Settings
 
-They are on the event form's **Approval** tab.
+They are in the **Steam ID and proof** group of the **Eligibility** tab, in the event,
+series and new-event defaults forms (see [Event Eligibility](eligibility.md)).
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -45,9 +46,17 @@ players `battlecup_tier`. Without a declared rank, only `mmr` is checked.
 | `proof_stale` | `proof-required` | `needs_approval` | `submit_proof` (`/profile`) |
 
 Proof reasons name each metric in the message, and carry `params.metrics` and
-`params.max_age_days`. Like other approval rules, they hold the signup for staff under
-**Pending approval** and refuse it under **Refuse**. The help channel and host fixes
+`params.max_age_days`. Like other approval rules, they hold the signup for staff or refuse it, as the
+event's **When a member fails a rule** setting chooses (see
+[Event Eligibility](eligibility.md#the-eligibility-tab)). The help channel and host fixes
 follow the first fix (see [Signup Admission](signup-admission.md#fixes)).
+
+On the web, a missing Steam ID opens the signup form, which asks for a Friend ID
+whenever `steam_id_required` is true. The form can't validate proof, so a refused
+`proof_missing` or `proof_stale` opens the refusal dialog instead, with **Submit proof**
+first (see [What members see](eligibility.md#what-members-see)). Staff see the proof
+reasons, with each metric and the age limit, on the held signup's
+[reasons](eligibility.md#what-staff-see).
 
 ## Invalidation
 
@@ -92,5 +101,5 @@ Content-Type: application/json
 - `events/eligibility/checks/steam.py` and `checks/proof.py`: the checks.
 - `org/models_profiles.py`: the proof fields, cleared in `PlayerDotaProfile.save`.
 - `org/proof.py` and `org/views_profiles.py:validate_member_proof`: the endpoint.
-- Frontend: `SteamProofFields` (event form) and `features/proof-validation/`
+- Frontend: `SteamProofFields` (the Eligibility tab) and `features/proof-validation/`
   (`ProofPanel` in `MmrApprovalModal`).

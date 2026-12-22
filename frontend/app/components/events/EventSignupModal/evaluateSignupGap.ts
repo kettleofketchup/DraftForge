@@ -66,11 +66,23 @@ export function isRankSectionComplete(
 export type SteamGateOptions = {
   steamAccountId?: number | null;
   steamAccountNotFound?: boolean;
+  /** The eligibility endpoint's answer; it wins over the cached Friend ID. */
+  hasRegisteredSteamId?: boolean;
 };
 
-/** The user's stored Friend ID satisfies "Require Friend ID" unless Steam could not find it. */
+/** "Require Friend ID" is satisfied, unless Steam could not find the stored ID. */
 export function hasFriendId(opts: SteamGateOptions = {}): boolean {
-  return opts.steamAccountId != null && !opts.steamAccountNotFound;
+  if (opts.steamAccountNotFound) return false;
+  return opts.hasRegisteredSteamId ?? opts.steamAccountId != null;
+}
+
+/** A Friend ID the member can't edit in the form: stored and found on Steam. */
+export function hasStoredFriendId(opts: SteamGateOptions = {}): boolean {
+  return (
+    opts.hasRegisteredSteamId !== false &&
+    opts.steamAccountId != null &&
+    !opts.steamAccountNotFound
+  );
 }
 
 /**
