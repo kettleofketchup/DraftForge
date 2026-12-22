@@ -14,6 +14,7 @@ from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from events.constants import (
     EventState,
+    RosterPlacement,
     SignupAction,
     SignupStatus,
     VoicePresenceSource,
@@ -64,6 +65,7 @@ from events.roster import (
     _roster_remove_if_left,
     add_user_to_tournament,
 )
+from events.rosters.placement import refill_event
 from events.signups.capacity import lock_event
 from events.signups.ledger import (
     SignupActor,
@@ -74,7 +76,6 @@ from events.signups.ledger import (
 )
 from events.signups.lifecycle import confirm_signup
 from events.signups.line import ranks_if_waitlisted, waitlist_rank
-from events.signups.waitlist import _promote_from_waitlist
 from events.tournament_sync import sync_event_roster
 from telemetry.logging import get_logger
 from tournament.models import Team
@@ -740,7 +741,15 @@ def _drop(
         updated = (
             EventSignup.objects.nocache()
             .filter(pk=signup.pk, status__in=_DROPPABLE_STATUSES)
-            .update(status=SignupStatus.DROPPED, waitlist_position=None, updated_at=now)
+            .update(
+                status=SignupStatus.DROPPED,
+                waitlist_position=None,
+                roster=None,
+                placement=RosterPlacement.NONE,
+                fill_tier=None,
+                placed_at=None,
+                updated_at=now,
+            )
         )
         if not updated:
             continue
@@ -751,6 +760,10 @@ def _drop(
         before = snapshot(signup, waitlist_rank=rank)
         signup.status = SignupStatus.DROPPED
         signup.waitlist_position = None
+        signup.roster = None
+        signup.placement = RosterPlacement.NONE
+        signup.fill_tier = None
+        signup.placed_at = None
         signup.event = locked
         ReadyCheckEntry.objects.filter(pk=entry.pk).update(
             state=ReadyCheckEntryState.DROPPED, dropped_at=now
@@ -773,12 +786,10 @@ def _drop(
         dropped_user_ids.append(entry.user_id)
         dropped_signups.append(signup)
     promoted_signup_ids: list[int] = []
-    if dropped_signups and locked.max_players:
+    if dropped_signups and (locked.max_players or locked.roster_template):
         promoted_signup_ids = [
             promoted.pk
-            for promoted in _promote_from_waitlist(
-                locked, cause=first_drop, actor=actor
-            )
+            for promoted in refill_event(locked, cause=first_drop, actor=actor)
         ]
     if dropped_signups:
         invalidate_after_commit(locked, *dropped_signups)

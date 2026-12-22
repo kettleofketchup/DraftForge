@@ -88,23 +88,28 @@ def team_bound_user_pks(tournament: Tournament) -> set[int]:
 
 def add_user_to_tournament(event: Event, user: CustomUser) -> None:
     """Add a user to the event's linked future tournament."""
-    if event.tournament and event.tournament.state == "future":
-        event.tournament.users.add(user)
-        invalidate_obj(event.tournament)
+    _add_to(event.tournament, user)
 
 
 def remove_user_from_tournament(event: Event, user: CustomUser) -> None:
     """Remove a user from the event's linked future tournament."""
-    if event.tournament and event.tournament.state == "future":
-        event.tournament.users.remove(user)
-        invalidate_obj(event.tournament)
+    _remove_from(event.tournament, user)
+
+
+def _signup_tournament(signup: EventSignup) -> Tournament | None:
+    """The signup's roster tournament when it has one, else the event's."""
+    if signup.roster_id is not None and signup.event.roster_template is not None:
+        roster = signup.roster
+        if roster is not None and roster.tournament_id is not None:
+            return roster.tournament
+    return signup.event.tournament
 
 
 def _roster_add_if_joins(signup: EventSignup) -> None:
     """Add the player when their status joins the roster in the current phase.
     Never removes: a status outside the roster leaves existing membership alone."""
     if joins_roster(signup.event, signup.status):
-        add_user_to_tournament(signup.event, signup.user)
+        _add_to(_signup_tournament(signup), signup.user)
 
 
 def _roster_remove_if_left(signup: EventSignup) -> None:
@@ -113,4 +118,16 @@ def _roster_remove_if_left(signup: EventSignup) -> None:
     team; only the bulk sync in sync_event_roster keeps team members."""
     if joins_roster(signup.event, signup.status):
         return
-    remove_user_from_tournament(signup.event, signup.user)
+    _remove_from(_signup_tournament(signup), signup.user)
+
+
+def _add_to(tournament: Tournament | None, user: CustomUser) -> None:
+    if tournament and tournament.state == "future":
+        tournament.users.add(user)
+        invalidate_obj(tournament)
+
+
+def _remove_from(tournament: Tournament | None, user: CustomUser) -> None:
+    if tournament and tournament.state == "future":
+        tournament.users.remove(user)
+        invalidate_obj(tournament)

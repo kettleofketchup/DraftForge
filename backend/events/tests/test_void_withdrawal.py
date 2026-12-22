@@ -28,6 +28,7 @@ from events.ready_check_constants import (
     ReadyCheckPhase,
     ReadyCheckScope,
 )
+from events.rosters.placement import next_waitlist_position
 from events.schemas import SignupSnapshot
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.ledger import (
@@ -57,7 +58,6 @@ from events.signups.void import (
     VOID_OVER_CAPACITY_MESSAGE,
     void_withdrawal,
 )
-from events.signups.waitlist import _next_waitlist_position
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 from events.tournament_sync import create_tournament_for_event
@@ -421,7 +421,7 @@ class VoidWithdrawalCoreTests(LedgerContractMixin, EventTestCase):
         self.assertEqual(waitlist_rank(self._row(signup)), 2)
         withdrew = self._withdraw(signup)
         self.assertEqual(withdrew.before["waitlist_position"], 2)
-        expected_position = _next_waitlist_position(event)
+        expected_position = next_waitlist_position(event)
 
         void_withdrawal(self._row(signup), actor=self.staff_actor)
 

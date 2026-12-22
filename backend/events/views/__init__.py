@@ -123,7 +123,9 @@ from events.repeater import (
 )
 from events.roster import RosterSyncResult
 from events.rosters.materialize import ROSTER_SOURCE_FIELDS, materialize_rosters
+from events.rosters.metrics import GATE_METRICS
 from events.rosters.read import rosters_prefetch
+from events.rosters.read_model import roster_view
 from events.serializers import (
     CancelEventSerializer,
     EventRepeaterSerializer,
@@ -1524,6 +1526,33 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             for check in result.checks:
                 check.refresh_state = "throttled"
         return Response(result.model_dump(mode="json"))
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="gate-metrics",
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def gate_metrics(self, request: Request) -> Response:
+        """GET /api/events/gate-metrics/: metrics a roster gate can measure."""
+        return Response(
+            [
+                {"key": m.key, "label": m.label, "default_unit": m.default_unit}
+                for m in GATE_METRICS.values()
+            ]
+        )
+
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def rosters(self, request: Request, pk: str | None = None) -> Response:
+        """GET /api/events/<pk>/rosters/: each roster's lists, for event staff."""
+        event = self.get_object()
+        if not has_event_staff_access(request.user, event):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        return Response(roster_view(event).model_dump(mode="json"))
 
     @action(detail=True, methods=["get"])
     def discord(self, request: Request, pk: str | None = None) -> Response:

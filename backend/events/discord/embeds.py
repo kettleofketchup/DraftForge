@@ -341,6 +341,17 @@ def build_announcement_embeds(
     return [info_embed, participants_embed]
 
 
+def _fill_line_key(signup: "EventSignupSchema") -> tuple[int, int, str, int, int]:
+    """Fill list in line order: fill tier, then line rank, then sign-up time."""
+    return (
+        signup.fill_tier or 0,
+        signup.line_rank if signup.line_rank is not None else 1 << 30,
+        signup.signed_up_at or "",
+        signup.waitlist_position or 1 << 30,
+        signup.id,
+    )
+
+
 def build_announcement_embed(event: "EmbedEvent") -> dict[str, Any]:
     """Backward-compatible single embed (returns first embed only).
 
@@ -462,8 +473,7 @@ def build_announcement_v2(
 
     # Waitlisted
     waitlisted = sorted(
-        [s for s in all_signups if s.status == "waitlisted"],
-        key=lambda s: s.waitlist_position or 999,
+        [s for s in all_signups if s.status == "waitlisted"], key=_fill_line_key
     )
     if waitlisted:
         fields.append(
