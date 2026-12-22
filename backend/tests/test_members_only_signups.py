@@ -1,6 +1,6 @@
 """Test endpoint for the members-only signup E2E spec (TEST=true only).
 
-POST /api/tests/members-only-signups/reset/ rebuilds org 95's users and event
+POST /api/tests/members-only-signups/reset/ rebuilds org 96's users and event
 (tests.populate.members_only_signups) and returns their pks.
 """
 

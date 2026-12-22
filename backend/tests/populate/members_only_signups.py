@@ -1,6 +1,6 @@
 """Populate the members-only signup E2E data (tests.data.members_only_signups).
 
-Builds org 95, its two users and one event. The spec's reset endpoint
+Builds org 96, its two users and one event. The spec's reset endpoint
 rebuilds them with force=True.
 """
 
@@ -61,7 +61,7 @@ def _ensure_org(host: CustomUser) -> Organization:
 
 @transaction.atomic
 def populate_members_only_signups_data(force: bool = False) -> None:
-    """Create org 95, its host, the non-member and the open event.
+    """Create org 96, its host, the non-member and the open event.
 
     Users are reset in place. `force` rebuilds the event and its signups.
     """

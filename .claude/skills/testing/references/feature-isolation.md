@@ -143,7 +143,9 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Users | 9600-9603 | Organization promotion credit: 9600 admin, 9601 promoter, 9602 contact target, 9603 non-member outsider (Discord IDs 950000000000001000 + offset) |
 | Org | 91 | Actionable signup refusals ("Signup Refusals Org", `/api/tests/signup-refusals/reset/`) |
 | Users | 9650-9655 | Actionable signup refusals: 9650 host, 9651-9655 one player per scenario |
-| Org | 95 | Members-only signups ("Members Only Org", `/api/tests/members-only-signups/reset/`) |
+| Org | 95 | Eligibility UI (#1278, `tests.data.eligibility_ui`) |
+| Users | 9900-9903 | Eligibility UI (#1278): 9900 host, 9901-9903 one player per scenario |
+| Org | 96 | Members-only signups ("Members Only Org", `/api/tests/members-only-signups/reset/`) |
 | Users | 9660-9661 | Members-only signups: 9660 host, 9661 non-member |
 | Tournament | 950 | Discord Activity bracket ("Activity Bracket Test", DTX League, match ids 9000000601+). Created by the last `populate_all` step; `create_dyn_tournaments` skips it (`OWN_STEP_CONFIG_PKS`) |
 | Org / League / Tournaments | by name | Immutable team history (`immutable-team-history`): "Team History Org" / "Team History League" (steam=17980) and three "Immutable Team History ..." tournaments, all auto pks, users by `th_` username. Last `populate_all` step |
