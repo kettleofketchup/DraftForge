@@ -134,7 +134,12 @@ describe('signup actions update rows before the server answers', () => {
       });
     });
     await waitFor(() =>
-      expect(api.adminAddSignup).toHaveBeenCalledWith(EVENT_ID, 9, 'r'),
+      expect(api.adminAddSignup).toHaveBeenCalledWith(
+        EVENT_ID,
+        9,
+        'r',
+        undefined,
+      ),
     );
     expect(hook.result.current.list.pendingIds.size).toBe(0);
     expect(client.getQueryData(['event-signups', EVENT_ID])).toBe(cached);
