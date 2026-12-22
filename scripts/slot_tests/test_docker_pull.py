@@ -92,3 +92,12 @@ def test_ensure_stack_images_pulls_only_missing_hashes_and_keeps_latest(
         f"{REGISTRY}/frontend-dev:{content_hash('frontend')}",
     }
     assert "those services run :latest" in result.stderr
+
+
+def test_ensure_stack_images_warns_without_a_python(tmp_path: Path) -> None:
+    env, log = docker_stub(tmp_path)
+    env["DF_JUST_PYTHON"] = str(tmp_path / "no-venv/bin/python")
+    result = run_just(env, "docker::ensure-stack-images")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "could not check this checkout's stack images" in result.stderr
+    assert not [argv for argv in calls(log) if argv[:1] == ["pull"]]

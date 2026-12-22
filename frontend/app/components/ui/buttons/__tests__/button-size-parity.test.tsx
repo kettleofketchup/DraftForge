@@ -100,6 +100,23 @@ describe('brand button size contract', () => {
     expect(sizingClasses('Icon')).toEqual(['size-11', 'sm:size-9']);
   });
 
+  it('collapses icon-mobile to a square touch target below sm only', () => {
+    render(
+      <TooltipProvider>
+        <WarningButton size="icon-mobile" aria-label="Collapsing">
+          <svg />
+          <span className="hidden sm:inline">Label</span>
+        </WarningButton>
+      </TooltipProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Collapsing' });
+    expect(sizingClasses('Collapsing')).toEqual(['size-11', 'sm:h-9']);
+    const classes = button.className.split(/\s+/);
+    expect(classes).toEqual(
+      expect.arrayContaining(['px-0', 'sm:px-3', 'sm:w-auto']),
+    );
+  });
+
   it('grows content sizes with wrapped labels above the touch floor', () => {
     render(
       <TooltipProvider>
