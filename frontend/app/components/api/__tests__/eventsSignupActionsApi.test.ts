@@ -45,6 +45,13 @@ const signup = {
   rsvp_class: 'standard',
   first_signed_up_at: null,
   line_rank: null,
+  roster: null,
+  placement: 'none',
+  fill_tier: null,
+  placement_locked: false,
+  forced: false,
+  priority_role_id: '',
+  placed_at: null,
 };
 
 const LEGACY_FIX_DEFAULTS = {
