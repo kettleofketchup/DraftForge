@@ -5,5 +5,6 @@
   tab (#502).
 - Event, series and organization default forms have an **Eligibility** tab (renamed
   from Approval, and new on series and defaults) with a "When a member fails a rule"
-  choice, and the Discord tab sets the help channel, its label and the host fallback
+  choice and the Steam ID and proof rules, so series and defaults can set those too,
+  and the Discord tab sets the help channel, its label and the host fallback
   that refusals point to (#502).
