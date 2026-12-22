@@ -280,6 +280,35 @@ export function refineMembership(
   }
 }
 
+export const PROOF_MAX_AGE_DAYS_MAX = 365;
+
+/** Steam ID and proof requirements (#505); mirrors EventConfigMixin. */
+const steamProofConfigShape = {
+  require_steam_id_for_steam_games: z.boolean().default(false),
+  require_steam_id_when_skill_gated: z.boolean().default(false),
+  require_validated_proof: z.boolean().default(false),
+  proof_max_age_days: z
+    .number({ error: 'Enter a number of days' })
+    .int()
+    .min(1, 'At least 1 day')
+    .max(PROOF_MAX_AGE_DAYS_MAX, `At most ${PROOF_MAX_AGE_DAYS_MAX} days`)
+    .default(30),
+};
+
+const steamProofResponseShape = {
+  require_steam_id_for_steam_games: z.boolean().default(false),
+  require_steam_id_when_skill_gated: z.boolean().default(false),
+  require_validated_proof: z.boolean().default(false),
+  proof_max_age_days: z.number().default(30),
+};
+
+export const STEAM_PROOF_DEFAULTS = {
+  require_steam_id_for_steam_games: false,
+  require_steam_id_when_skill_gated: false,
+  require_validated_proof: false,
+  proof_max_age_days: 30,
+};
+
 export const eventSchema = z
   .object({
     id: z.number(),
@@ -321,6 +350,8 @@ export const eventSchema = z
     require_mmr_verified: z.boolean(),
     require_steam_id: z.boolean(),
     require_profile_complete: z.boolean(),
+    ...steamProofResponseShape,
+    steam_id_required: z.boolean().optional(),
     roll_call_enabled: z.boolean(),
     roll_call_mode: z.enum(ROLL_CALL_MODES),
     signup_open_mode: z.enum(SIGNUP_OPEN_MODES).default('manual'),
@@ -485,6 +516,8 @@ export const eventResponseSchema = z.object({
   require_mmr_verified: z.boolean(),
   require_steam_id: z.boolean(),
   require_profile_complete: z.boolean(),
+  ...steamProofResponseShape,
+  steam_id_required: z.boolean().optional(),
   roll_call_enabled: z.boolean(),
   roll_call_mode: z.enum(ROLL_CALL_MODES),
   allow_active_mmr: z.boolean(),
@@ -724,6 +757,9 @@ export const eventSignupSchema = z.object({
       rank_screenshot: z.string().nullable(),
       battlecup_screenshot: z.string().nullable(),
       battle_cup_tier: z.number().nullable(),
+      rank_proof_validated_at: z.string().nullable().optional(),
+      battlecup_proof_validated_at: z.string().nullable().optional(),
+      mmr_verified_at: z.string().nullable().optional(),
     })
     .nullable(),
   org_user_mmr: z.number().nullable().default(null),
@@ -1013,6 +1049,7 @@ export const discordConfigSchema = z
     require_steam_id: z.boolean(),
     require_mmr_verified: z.boolean(),
     require_profile_complete: z.boolean(),
+    ...steamProofConfigShape,
   })
   .merge(signupRulesSchema)
   .merge(signupLineSchema)
@@ -1061,6 +1098,7 @@ export const DISCORD_CONFIG_DEFAULTS = {
   require_steam_id: false,
   require_mmr_verified: false,
   require_profile_complete: false,
+  ...STEAM_PROOF_DEFAULTS,
   ...SIGNUP_RULES_DEFAULTS,
   ...SIGNUP_LINE_DEFAULTS,
 } as const;

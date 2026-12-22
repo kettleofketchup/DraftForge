@@ -470,7 +470,7 @@
         "spec": {
           "id": 7,
           "title": "Internal API errors (4xx warn / 5xx error) by status",
-          "description": "Rate of internal_http_error from app.internal_client wrappers. 4xx are caller/business errors (e.g. match_unparsed 422); 5xx indicate real backend bugs. Spike in either is page-worthy if sustained.",
+          "description": "Rate of internal_http_error from the internal client wrappers (common.internal_client transport). 4xx are caller/business errors (e.g. match_unparsed 422); 5xx indicate real backend bugs. Spike in either is page-worthy if sustained.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -545,7 +545,7 @@
         "spec": {
           "id": 8,
           "title": "Internal API unreachable (network errors)",
-          "description": "Network-layer failures from app.internal_client (timeouts, DNS, connection refused). Any non-zero rate means workers/bot can't reach Daphne \u2014 signup writes are degraded.",
+          "description": "Network-layer failures from the internal client wrappers (common.internal_client transport): timeouts, DNS, connection refused. Any non-zero rate means workers/bot can't reach Daphne \u2014 signup writes are degraded.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

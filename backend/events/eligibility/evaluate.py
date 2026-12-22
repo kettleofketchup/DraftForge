@@ -10,8 +10,10 @@ from app.models import CustomUser
 from events.constants import Commitment
 from events.eligibility.checks.conduct import check_conduct, prime_conduct
 from events.eligibility.checks.membership import check_membership
+from events.eligibility.checks.proof import check_proof
 from events.eligibility.checks.requirements import check_event_requirements
 from events.eligibility.checks.restriction import check_restriction
+from events.eligibility.checks.steam import check_steam
 from events.eligibility.context import EvalContext, MembershipFacts
 from events.eligibility_contract.reasons import EligibilityResult, Reason, ReasonCode
 from events.models import Event
@@ -25,7 +27,9 @@ Check = Callable[[EvalContext], list[Reason]]
 # Run in order; a later check never repeats a code an earlier one reported.
 CHECKS: tuple[Check, ...] = (
     check_membership,
+    check_steam,
     check_event_requirements,
+    check_proof,
     check_conduct,
     check_restriction,
 )

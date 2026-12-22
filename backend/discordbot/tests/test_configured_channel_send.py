@@ -5,7 +5,6 @@ import requests
 from django.test import SimpleTestCase, TestCase
 from structlog.testing import capture_logs
 
-from app import internal_client
 from discordbot import utils
 from discordbot.delivery_types import (
     ClaimResult,
@@ -13,6 +12,7 @@ from discordbot.delivery_types import (
     SendOutcome,
     SendResult,
 )
+from discordbot.internal_client import discord_state
 from discordbot.models import DiscordMessageLog
 from events.tests._internal_client_orm import DiscordTestMixin
 
@@ -49,10 +49,12 @@ class ConfiguredTransportAmbiguityTest(SimpleTestCase):
                 ),
                 patch("discordbot.utils._acquire_rate_limit_token"),
                 patch(
-                    "app.internal_client.claim_discord_message_log_result",
+                    "discordbot.internal_client.discord_state.claim_discord_message_log_result",
                     return_value=ClaimResult("claimed", 7),
                 ),
-                patch("app.internal_client.finalize_discord_message_log") as finalize,
+                patch(
+                    "discordbot.internal_client.discord_state.finalize_discord_message_log"
+                ) as finalize,
             ):
                 result = utils.send_to_configured_channel(
                     CHANNEL,
@@ -184,7 +186,7 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
             ):
                 DiscordMessageLog.objects.all().delete()
                 with patch(
-                    "app.internal_client.finalize_discord_message_log",
+                    "discordbot.internal_client.discord_state.finalize_discord_message_log",
                     return_value=finalized,
                 ):
                     result = self.send()
@@ -216,7 +218,7 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
                 self.assertNotIn("private", str(row.response_data))
 
     def test_held_lease_is_in_flight_without_post(self) -> None:
-        internal_client.claim_discord_message_log(
+        discord_state.claim_discord_message_log(
             source="synthetic", source_id=1, channel_id=CHANNEL, embed_data={}
         )
         result = self.send()
@@ -226,7 +228,7 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
 
     def test_claim_unavailable_is_unavailable_without_post(self) -> None:
         with patch(
-            "app.internal_client.claim_discord_message_log_result",
+            "discordbot.internal_client.discord_state.claim_discord_message_log_result",
             return_value=ClaimResult("unavailable"),
         ):
             result = self.send()
@@ -283,7 +285,7 @@ class ConfiguredChannelSendTest(DiscordTestMixin, TestCase):
 
     def test_finalize_410_after_delivery_is_delivered_unfinalized(self) -> None:
         with patch(
-            "app.internal_client.finalize_discord_message_log",
+            "discordbot.internal_client.discord_state.finalize_discord_message_log",
             return_value=response(410),
         ):
             result = self.send()

@@ -9,7 +9,7 @@ from events.constants import ActorRole, Commitment, SignupMeans, SignupStatus
 from events.models import Event, EventSignup, SignupLedgerEntry
 from events.signups.admission import SignupRefused, admit_signup, decide_signup
 from events.signups.ledger import SignupActor
-from org.models import Organization, OrgUser
+from org.models import Organization
 from tests.data.signup_refusals import (
     SIGNUP_REFUSALS_EVENTS,
     SIGNUP_REFUSALS_ORG,
@@ -54,12 +54,6 @@ class SignupRefusalsPopulateTest(TestCase):
         )
         self.assertFalse(EventSignup.objects.filter(event__in=events).exists())
         self.assertFalse(SignupLedgerEntry.objects.filter(event__in=events).exists())
-        self.assertFalse(
-            OrgUser.objects.filter(
-                organization_id=SIGNUP_REFUSALS_ORG.pk,
-                user_id=self.scenarios["members_only"]["user_pk"],
-            ).exists()
-        )
 
     def test_scenarios_produce_the_intended_reasons(self) -> None:
         self.assertEqual(
@@ -156,7 +150,7 @@ class SignupRefusalsEndpointTest(TestCase):
         self.assertEqual(reset.data, data)
         self.assertEqual(
             set(data["scenarios"]),
-            {"multi", "fixable", "pending", "manual", "modal", "members_only"},
+            {"multi", "fixable", "pending", "manual", "modal"},
         )
 
     def test_default_pending_and_manual_statuses(self) -> None:

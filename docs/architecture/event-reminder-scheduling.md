@@ -207,7 +207,7 @@ See `backend/config/celery.py` for the full schedule.
 | Reminder tasks | `backend/events/tasks.py` |
 | Partial unique constraint | `backend/discordbot/models.py` (`DiscordMessageLog.Meta.constraints`) |
 | Claim/finalize internal endpoints | `backend/app/views/internal.py` |
-| Worker-side claim helpers | `backend/app/internal_client.py` |
+| Worker-side claim helpers | `backend/discordbot/internal_client/discord_state.py` |
 | Stale-lease sweeper | `backend/discordbot/tasks.py:sweep_stale_discord_leases` |
 | Realign-on-edit | `backend/events/repeater.py:sync_future_events`, `backend/events/views.py:EventRepeaterViewSet.perform_update` |
 | Backend signup-reminder gate | `backend/events/serializers.py:EventSerializer.validate` |

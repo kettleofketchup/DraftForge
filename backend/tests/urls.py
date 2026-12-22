@@ -72,6 +72,7 @@ from .test_herodraft import (
     reset_herodraft,
     warp_herodraft_round,
 )
+from .test_members_only_signups import reset_members_only_signups
 from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
 from .test_org_api_connections import (
@@ -94,6 +95,10 @@ from .test_org_promotion_credit import (
     login_org_promotion_credit,
     reset_org_promotion_credit,
     state_org_promotion_credit,
+)
+from .test_proof_requirements import (
+    proof_requirements_data,
+    reset_proof_requirements,
 )
 from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_friend_id_fixture import signup_friend_id_setup
@@ -495,6 +500,16 @@ urlpatterns = [
         name="test-signup-history-reset",
     ),
     path(
+        "proof-requirements/data/",
+        proof_requirements_data,
+        name="test-proof-requirements-data",
+    ),
+    path(
+        "proof-requirements/reset/",
+        reset_proof_requirements,
+        name="test-proof-requirements-reset",
+    ),
+    path(
         "rsvp-restrictions/data/",
         rsvp_restrictions_data,
         name="test-rsvp-restrictions-data",
@@ -503,6 +518,11 @@ urlpatterns = [
         "rsvp-restrictions/reset/",
         reset_rsvp_restrictions,
         name="test-rsvp-restrictions-reset",
+    ),
+    path(
+        "members-only-signups/reset/",
+        reset_members_only_signups,
+        name="test-members-only-signups-reset",
     ),
     path(
         "signup-refusals/data/",

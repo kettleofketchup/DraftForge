@@ -7,7 +7,7 @@ from structlog.contextvars import get_contextvars
 
 from telemetry.logging import get_logger
 
-log = get_logger("app.internal_client")
+log = get_logger("common.internal_client")
 
 INTERNAL_API_URL = os.environ.get(
     "INTERNAL_API_URL",
