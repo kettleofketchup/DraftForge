@@ -16,6 +16,7 @@ import type { UserType } from '~/components/user/types';
 import { status as membershipStatus } from '~/features/discord-membership-sync/__tests__/fixtures';
 import { createI18nInstance } from '~/i18n/config';
 import { useUserStore } from '~/store/userStore';
+import { seedOrganizationQuery } from '~/test/organizationQuery';
 import type { OrganizationType } from '../schemas';
 
 vi.mock('~/features/discord-membership-sync/api', () => ({
@@ -113,6 +114,7 @@ const defaults = vi.hoisted(() => ({
 vi.mock('~/components/api/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/components/api/api')>()),
   updateOrganization: api.updateOrganization,
+  // A profile save invalidates the organization query, which refetches it.
   fetchOrganization: vi.fn(async () => org),
   getOrgEventDefaults: vi.fn(async () => defaults),
 }));
@@ -222,6 +224,7 @@ async function renderDialog() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  seedOrganizationQuery(client, org as unknown as OrganizationType);
   const router = createMemoryRouter([{ path: '*', element: <Harness /> }], {
     initialEntries: ['/org'],
   });
