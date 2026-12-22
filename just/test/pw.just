@@ -49,26 +49,47 @@ run *args:
         -v "$PWD:$PWD" -w "$PWD" "${DF_PW_IMAGE:-{{pw_image}}}" \
         node_modules/.bin/playwright test "$@"
 
-# All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential and org-features-sequential (they still run when chromium fails)
+# All suites except demos: chromium, then herodraft, events-sequential, dota-lobby-sequential and org-features-sequential (they still run when chromium fails; a phase the args leave empty is skipped)
 [group('test::pw')]
 headless *args:
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{quote(root)}}
     # Fail once on a missing slot instead of once per phase.
-    {{quote(python)}} -m scripts.compose env >/dev/null
+    pw_env=$({{quote(python)}} -m scripts.compose env)
+    eval "$pw_env"
     # The sequential projects depend on chromium in playwright.config.ts, so
     # one chromium failure would leave them all "did not run". Run them as a
     # second invocation instead, still after chromium.
-    rc1=0
-    {{pw}} --project=chromium "$@" || rc1=$?
+    chromium=(--project=chromium)
+    sequential=(--project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential --no-deps)
+    # Playwright exits 1 on "No tests found", the same as a failed test, so
+    # skip a phase the filters leave empty and fail only when both are.
+    count() {
+        (cd frontend && npx playwright test --list --pass-with-no-tests "$@" --reporter=list) |
+            sed -n 's/^Total: \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p'
+    }
+    n1=$(count "${chromium[@]}" "$@")
+    n2=$(count "${sequential[@]}" "$@")
+    if (( ${n1:-0} + ${n2:-0} == 0 )); then
+        echo "[pw] no tests match: $*" >&2
+        exit 1
+    fi
+    rc1=0 s1=skipped
+    if (( ${n1:-0} > 0 )); then
+        {{pw}} "${chromium[@]}" "$@" || rc1=$?
+        s1="exit $rc1"
+    fi
     if (( rc1 > 1 )); then
         echo "[pw] chromium phase exited $rc1; sequential projects not run" >&2
         exit "$rc1"
     fi
-    rc2=0
-    {{pw}} --project=herodraft --project=events-sequential --project=dota-lobby-sequential --project=org-features-sequential --no-deps "$@" || rc2=$?
-    echo "[pw] chromium phase exit $rc1, sequential phase exit $rc2 (reports: frontend/test-results/runs/, one per phase)" >&2
+    rc2=0 s2=skipped
+    if (( ${n2:-0} > 0 )); then
+        {{pw}} "${sequential[@]}" "$@" || rc2=$?
+        s2="exit $rc2"
+    fi
+    echo "[pw] chromium phase $s1, sequential phase $s2 (reports: frontend/test-results/runs/, one per phase)" >&2
     exit $(( rc1 > rc2 ? rc1 : rc2 ))
 
 [group('test::pw')]
