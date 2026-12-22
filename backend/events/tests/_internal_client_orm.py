@@ -27,7 +27,7 @@ from datetime import datetime
 from functools import wraps
 from types import ModuleType
 from typing import Any, ParamSpec, TypeVar
-from unittest.mock import _patch, patch
+from unittest.mock import patch
 
 import requests
 from django.db import IntegrityError, transaction
@@ -553,7 +553,7 @@ def _owner(name: str) -> ModuleType:
 class DiscordTestMixin:
     """TestCase mixin that patches the owning client modules with ORM-backed calls."""
 
-    _patches: list[_patch[Any]]
+    _patches: list[Any]
 
     def setUp(self) -> None:
         super().setUp()  # type: ignore[misc]

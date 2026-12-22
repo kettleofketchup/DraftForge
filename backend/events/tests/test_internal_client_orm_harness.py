@@ -13,11 +13,6 @@ from events.tests._internal_client_orm import (
 from events.tests.test_discord_integration import _PATCH_MODULES
 
 
-class _Probe(DiscordTestMixin, SimpleTestCase):
-    def runTest(self) -> None:
-        pass
-
-
 class InternalClientOrmHarnessTests(SimpleTestCase):
     def test_patch_map_routes_each_name_to_one_owner(self) -> None:
         for name in _PATCH_MAP:
@@ -35,7 +30,12 @@ class InternalClientOrmHarnessTests(SimpleTestCase):
             for n in _PATCH_MAP
             if hasattr(m, n)
         }
-        probe = _Probe()
+
+        class Probe(DiscordTestMixin, SimpleTestCase):
+            def runTest(self) -> None:
+                pass
+
+        probe = Probe()
         probe.setUp()
         try:
             self.assertTrue(probe._patches)
