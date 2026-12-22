@@ -1,8 +1,8 @@
 """Runtime backstop for the DM guard: drive every gateway component and modal.
 
 ``discord.abc.Messageable.send`` and ``HTTPClient.start_private_message`` are
-patched, every ``ui.Modal``/``ui.View``/``ui.Button``/``ui.Select`` subclass
-under ``discordbot`` is driven with a fake interaction across canned backend
+patched, every ``ui.Modal``/``ui.View``/``ui.Button``/``ui.Select``/
+``ui.UserSelect`` subclass under ``discordbot`` is driven with a fake interaction across canned backend
 results, and every DM-channel send must happen inside ``send_interaction_dm``.
 """
 
@@ -28,6 +28,7 @@ from discordbot import components, gateway_dm, interaction_router
 from discordbot.custom_ids import (
     DeclineId,
     NotifyId,
+    OnBehalfId,
     PosSelectId,
     SignupId,
     TentativeId,
@@ -39,9 +40,9 @@ from notifications.schemas import PlanItem, PlanResponse
 
 USER_ID = 4242
 DM_CHANNEL_ID = 9100
-UI_BASES: tuple[type, ...] = (ui.Modal, ui.View, ui.Button, ui.Select)
+UI_BASES: tuple[type, ...] = (ui.Modal, ui.View, ui.Button, ui.Select, ui.UserSelect)
 BASE_CALLBACKS: frozenset[object] = frozenset(
-    {ui.Item.callback, ui.Button.callback, ui.Select.callback}
+    {ui.Item.callback, ui.Button.callback, ui.Select.callback, ui.UserSelect.callback}
 )
 CTOR_ARGS: dict[str, object] = {
     "event_id": 1,
@@ -54,6 +55,7 @@ ROUTER_IDS: tuple[str, ...] = (
     DeclineId(event_id=1).encode(),
     NotifyId(event_id=1).encode(),
     PosSelectId(event_id=1, slot=1).encode(),
+    OnBehalfId(event_id=1).encode(),
     "draft_activity:launch",
     "draft_activity:1:2",
 )
@@ -317,7 +319,10 @@ class GatewayDMRuntimeTests(IsolatedAsyncioTestCase):
                 for child in _build(cls).children:
                     await self._drive_item(child)
         for cls in classes:
-            if issubclass(cls, ui.Button | ui.Select) and cls not in self.rec.driven:
+            if (
+                issubclass(cls, ui.Button | ui.Select | ui.UserSelect)
+                and cls not in self.rec.driven
+            ):
                 await self._drive_item(_build(cls))
         for custom_id in ROUTER_IDS:
 
@@ -354,7 +359,8 @@ class GatewayDMRuntimeTests(IsolatedAsyncioTestCase):
             for c in classes
             if c not in self.rec.driven
             and not (
-                issubclass(c, ui.Button | ui.Select) and c.callback in BASE_CALLBACKS
+                issubclass(c, ui.Button | ui.Select | ui.UserSelect)
+                and c.callback in BASE_CALLBACKS
             )
         }
         self.assertEqual(undriven, set())

@@ -62,6 +62,7 @@ from tests.populate.members_only_signups import populate_members_only_signups_da
 from tests.populate.mmr_requests import populate_mmr_requests_data
 from tests.populate.mmr_sync import populate_mmr_sync_data
 from tests.populate.notifications import populate_notifications_data
+from tests.populate.on_behalf_signups import populate_on_behalf_signups_data
 from tests.populate.org_api_connections import populate_org_api_connections_data
 from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
@@ -159,6 +160,7 @@ def populate_all(force: bool = False) -> None:
         ("Signup Refusals Data", populate_signup_refusals_data),
         # Explicit pks (org 96, users 9660-9661), after every auto-pk step.
         ("Members-Only Signups Data", populate_members_only_signups_data),
+        ("On-Behalf Signups Data", populate_on_behalf_signups_data),
         # Explicit pks (org 95, users 9900-9903), after every auto-pk step.
         ("Eligibility UI Data", populate_eligibility_ui_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
@@ -229,6 +231,7 @@ __all__ = [
     "populate_signup_history_data",
     "populate_signup_refusals_data",
     "populate_members_only_signups_data",
+    "populate_on_behalf_signups_data",
     "populate_eligibility_ui_data",
     "populate_rsvp_restrictions_data",
     "populate_proof_requirements_data",

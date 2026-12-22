@@ -53,3 +53,25 @@ def signup_receipt(event: Event, status: str) -> str:
     note = None if status == SignupStatus.TENTATIVE else reachability_check(event)
     lines = [text, *([note] if note else []), event_url(event)]
     return "\n".join(lines)
+
+
+def on_behalf_receipt(event: Event, status: str, actor_name: str) -> str:
+    """The DM a member gets when another member signed them up."""
+    if status == SignupStatus.PENDING_APPROVAL:
+        text = (
+            f"✅ **{actor_name}** signed you up for **{event.name}**. "
+            "Your RSVP is pending staff approval."
+        )
+    else:
+        text = (
+            f"✅ **{actor_name}** signed you up for **{event.name}**. "
+            f"Status: **{status}**"
+        )
+    note = reachability_check(event)
+    lines = [
+        text,
+        *([note] if note else []),
+        "Can't make it? Withdraw on the event page.",
+        event_url(event),
+    ]
+    return "\n".join(lines)

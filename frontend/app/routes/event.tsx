@@ -59,6 +59,7 @@ import {
   resolveEventTab,
 } from '~/components/events/eventTabs';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { OnBehalfSignupPicker } from '~/components/events/OnBehalfSignupPicker';
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
@@ -635,6 +636,17 @@ export default function EventPage() {
                   }
                 />
               )}
+              {currentUser?.pk != null &&
+                signups &&
+                acceptingSignups &&
+                event.allow_on_behalf_signups && (
+                  <OnBehalfSignupPicker
+                    event={event}
+                    signups={signups}
+                    currentUserPk={currentUser.pk}
+                    host={event.host}
+                  />
+                )}
               <FriendIdDialog
                 open={showMyFriendIdDialog}
                 onOpenChange={setShowMyFriendIdDialog}

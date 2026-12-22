@@ -48,6 +48,7 @@ from discordbot.schemas import (
     LegacyRsvpRemoveRequest,
     LegacyRsvpSetRequest,
     NotifyButtonRequest,
+    OnBehalfSignupRequest,
     RankFlowStateRequest,
     RankMedalSelectRequest,
     RankStatusSelectRequest,
@@ -65,6 +66,7 @@ from events.discord.handlers import (
     handle_decline_button,
     handle_get_rank_flow_state,
     handle_notify_button,
+    handle_on_behalf_signup,
     handle_rank_medal_select,
     handle_rank_status_select,
     handle_save_positions,
@@ -550,5 +552,31 @@ def legacy_event_create_view(request: Request) -> Response:
         name=body.name,
         channel_id=body.channel_id,
         event_id=result.get("event_id"),
+    )
+    return Response(result)
+
+
+@api_view(["POST"])
+@authentication_classes(_auth)
+@permission_classes(_perm)
+def on_behalf_signup(request: Request) -> Response:
+    """Wrap handle_on_behalf_signup. Body: event_id, actor_discord_id,
+    target_discord_id, target_role_ids?, member_role_ids?, guild_id?."""
+    _bind_interaction(request)
+    try:
+        body = OnBehalfSignupRequest.model_validate(request.data)
+    except ValidationError as exc:
+        return _bad_request(exc)
+    result = handle_on_behalf_signup(**body.model_dump())
+    log.info(
+        "internal_on_behalf_signup_processed",
+        system="discord",
+        subsystem="dispatch",
+        tags=["events", "signup"],
+        tags_csv="events,signup",
+        event_id=body.event_id,
+        discord_user_id=body.actor_discord_id,
+        target_discord_id=body.target_discord_id,
+        action=result.get("action"),
     )
     return Response(result)

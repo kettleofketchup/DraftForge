@@ -352,6 +352,7 @@ export const eventSchema = z
     signup_deadline_hours: z.number().nullable(),
     allow_team_signups: z.boolean(),
     allow_user_signups: z.boolean(),
+    allow_on_behalf_signups: z.boolean().default(false),
     auto_approve: z.boolean(),
     auto_confirm: z.boolean(),
     require_mmr_verified: z.boolean(),
@@ -518,6 +519,7 @@ export const eventResponseSchema = z.object({
   signup_deadline_hours: z.number().nullable(),
   allow_team_signups: z.boolean(),
   allow_user_signups: z.boolean(),
+  allow_on_behalf_signups: z.boolean().default(false),
   auto_approve: z.boolean(),
   auto_confirm: z.boolean(),
   require_mmr_verified: z.boolean(),
@@ -992,10 +994,12 @@ export function refineEventEnd(
 /** Whether members may add themselves; the roster rule is in readyCheckConfigSchema. */
 export const signupRulesSchema = z.object({
   allow_user_signups: z.boolean(),
+  allow_on_behalf_signups: z.boolean().default(false),
 });
 
 export const SIGNUP_RULES_DEFAULTS = {
   allow_user_signups: true,
+  allow_on_behalf_signups: false,
 } as const;
 
 /** Line-order rules, the staff reason policy and whether members may give their place away. */

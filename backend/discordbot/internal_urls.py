@@ -124,6 +124,11 @@ urlpatterns: list[URLPattern | URLResolver] = [
         name="internal_discord_tentative_button",
     ),
     path(
+        "on-behalf-signup/",
+        _signup_views.on_behalf_signup,
+        name="internal_discord_on_behalf_signup",
+    ),
+    path(
         "save-positions/",
         _signup_views.save_positions,
         name="internal_discord_save_positions",

@@ -21,6 +21,7 @@ BUTTONS = (
     "DeclineButton",
     "NotifyButton",
     "FriendIdReentryButton",
+    "OnBehalfButton",
 )
 STALE_MSG = "❌ This menu is out of date."
 
@@ -30,6 +31,7 @@ MALFORMED: list[tuple[str, str]] = [
     ("event_decline:abc", "DeclineId"),
     ("event_notify:abc", "NotifyId"),
     ("signup_friend_id_retry:abc", "SignupFriendIdRetryId"),
+    ("event_on_behalf:abc", "OnBehalfId"),
     ("pos_select_x:5", "PosSelectId"),
     ("pos_select_1", "PosSelectId"),
 ]
@@ -107,6 +109,16 @@ class RouteComponentInteractionTests(IsolatedAsyncioTestCase):
             signup.assert_called_once_with(3)
             signup.return_value.callback.assert_awaited_once_with(h.interaction)
             h.interaction.response.send_message.assert_not_awaited()
+
+    async def test_on_behalf_opens_the_member_picker(self) -> None:
+        with ExitStack() as stack:
+            h = _Harness(stack)
+            await interaction_router.route_component_interaction(
+                h.interaction, "event_on_behalf:4"
+            )
+            picker = h.buttons["OnBehalfButton"]
+            picker.assert_called_once_with(4)
+            picker.return_value.callback.assert_awaited_once_with(h.interaction)
 
     async def test_friend_id_retry_reopens_the_signup_modal(self) -> None:
         with ExitStack() as stack:

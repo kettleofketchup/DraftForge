@@ -60,6 +60,7 @@ SERIES_CONFIG: dict[str, Any] = {
     "signup_close_mode": "end",
     "allow_team_signups": True,
     "allow_user_signups": False,
+    "allow_on_behalf_signups": True,
     "ineligible_signup_handling": "refuse",
     "refusal_fix_channel_id": "123456789012345678",
     "refusal_fix_label": "Ask for help",

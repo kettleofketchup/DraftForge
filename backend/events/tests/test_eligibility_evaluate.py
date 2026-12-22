@@ -505,5 +505,7 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.RSVP_RESTRICTED,
                 ReasonCode.PROOF_MISSING,
                 ReasonCode.PROOF_STALE,
+                ReasonCode.ON_BEHALF_DISABLED,
+                ReasonCode.ACTOR_NOT_MEMBER,
             },
         )

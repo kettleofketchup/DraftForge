@@ -26,6 +26,7 @@ from discordbot.custom_ids import (
     CustomId,
     DeclineId,
     NotifyId,
+    OnBehalfId,
     ScreenshotFileId,
     ScreenshotUploadId,
     ScreenshotUrlId,
@@ -37,6 +38,7 @@ from discordbot.custom_ids import (
 from discordbot.internal_client.signup_actions import (
     decline_button,
     notify_button,
+    on_behalf_signup,
     screenshot_upload,
     signup_button,
     tentative_button,
@@ -49,6 +51,7 @@ from events.schemas import STALE_MODAL_MESSAGE
 from notifications.interaction import reply_refused, reply_signed_up, reply_to_signup
 from notifications.signup_replies import (
     SignupReply,
+    on_behalf_reply,
     presentation,
     refusal_reply,
     signup_payload,
@@ -485,6 +488,79 @@ class TentativeButton(ui.Button):
                 )
             else:
                 await send_unexpected_modal_result(interaction)
+
+
+ON_BEHALF_PROMPT = "Choose the member to sign up. They must meet every rule themselves."
+
+
+class OnBehalfButton(ui.Button):
+    """'Sign up a member' button. custom_id='event_on_behalf:{event_id}'"""
+
+    def __init__(self, event_id: int) -> None:
+        super().__init__(
+            label="Sign up a member",
+            style=discord.ButtonStyle.secondary,
+            custom_id=OnBehalfId(event_id=event_id).encode(),
+            emoji="\U0001f465",
+        )
+        self.event_id = event_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        async with discord_log_context(
+            interaction, custom_id=self.custom_id, event_id=self.event_id
+        ) as ctx:
+            ctx.set_outcome("picker_sent")
+            await interaction.response.send_message(
+                ON_BEHALF_PROMPT,
+                view=OnBehalfPickerView(self.event_id),
+                ephemeral=True,
+            )
+
+
+class OnBehalfPickerView(ui.View):
+    """Ephemeral member picker opened by the signup post's on-behalf button."""
+
+    def __init__(self, event_id: int) -> None:
+        super().__init__(timeout=300)
+        self.add_item(OnBehalfMemberSelect(event_id))
+
+
+def target_role_ids(member: object) -> list[str] | None:
+    if not isinstance(member, discord.Member):
+        return None
+    return [str(r.id) for r in member.roles if not r.is_default()]
+
+
+class OnBehalfMemberSelect(ui.UserSelect):
+    """Signs up the chosen member; the picker message becomes the outcome."""
+
+    def __init__(self, event_id: int) -> None:
+        super().__init__(placeholder="Choose a member", min_values=1, max_values=1)
+        self.event_id = event_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        async with discord_log_context(
+            interaction,
+            custom_id=OnBehalfId(event_id=self.event_id).encode(),
+            event_id=self.event_id,
+            tags=["events", "signup"],
+        ) as ctx:
+            target = self.values[0]
+            await interaction.response.defer()
+            result = await sync_to_async(on_behalf_signup, thread_sensitive=False)(
+                event_id=self.event_id,
+                actor_discord_id=str(interaction.user.id),
+                target_discord_id=str(target.id),
+                target_role_ids=target_role_ids(target),
+                **member_hint(interaction.user, interaction.guild_id),
+            )
+            ctx.set_outcome(result.get("action") or "unknown")
+            reply = on_behalf_reply(result, event_id=self.event_id)
+            await interaction.edit_original_response(
+                content=reply.content,
+                embed=reply.embed,
+                view=reply.view,
+            )
 
 
 class DeclineButton(ui.Button):

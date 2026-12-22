@@ -16,9 +16,10 @@ def build_announcement_components(
 ) -> list[dict[str, Any]]:
     """Build action row components for event announcement message.
 
-    Row 1: Sign Up (green) | Tentative (grey) | Decline (grey + ❌). Sign Up and
-    Tentative show only while self-serve signups are accepted; Decline shows
-    until the event starts. The row is dropped when it would be empty.
+    Row 1: Sign Up (green) | Tentative (grey) | Sign up a member | Decline
+    (grey + ❌). Sign Up and Tentative show only while self-serve signups are
+    accepted, Sign up a member also needs the event's on-behalf setting;
+    Decline shows until the event starts. The row is dropped when it would be empty.
     Row 2: Notify Me for Future Events (grey + 🔔) — only for repeater events
     """
     self_serve = [
@@ -44,8 +45,17 @@ def build_announcement_components(
         "custom_id": f"event_decline:{event.pk}",
         "emoji": {"name": "\U0001f1fd"},  # Regional indicator X
     }
+    on_behalf = {
+        "type": 2,  # Button
+        "style": 2,  # Secondary (grey)
+        "label": "Sign up a member",
+        "custom_id": f"event_on_behalf:{event.pk}",
+        "emoji": {"name": "\U0001f465"},
+    }
+    offered = self_serve_offered(event)
     rsvp_actions = [
-        *(self_serve if self_serve_offered(event) else []),
+        *(self_serve if offered else []),
+        *([on_behalf] if offered and event.allow_on_behalf_signups else []),
         *([decline] if decline_offered(event) else []),
     ]
     rows = [{"type": 1, "components": rsvp_actions}] if rsvp_actions else []

@@ -1326,7 +1326,9 @@ listed in [Events: API Endpoints](../features/events.md#api-endpoints).
 
 ### Signup requirements
 
-`POST /api/events/{id}/signup/` (body `{"intent": "rsvp" | "tentative", "profile": {...}}`)
+`POST /api/events/{id}/signup/` (body `{"intent": "rsvp" | "tentative", "profile": {...}}`,
+or `{"intent": "rsvp", "on_behalf_of": <user id>}` to sign up another member; see
+[On-behalf Sign-ups](../features/events/on-behalf-signups.md#api))
 checks the event's requirements when it decides the signup status. On an
 auto-approve event a player who misses one is held as `pending_approval`; on a
 manual-approval event every signup waits for staff anyway. Either way the signup

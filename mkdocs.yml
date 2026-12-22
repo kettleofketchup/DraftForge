@@ -98,6 +98,7 @@ nav:
           - Roll Call: features/events/roll-call.md
           - Eligibility and Refusals: features/events/eligibility.md
           - Signup Admission: features/events/signup-admission.md
+          - On-behalf Sign-ups: features/events/on-behalf-signups.md
           - Sign-up Windows: features/events/signup-windows.md
           - Steam ID and Proof: features/events/proof-requirements.md
           - Signup Ledger: features/events/signup-ledger.md

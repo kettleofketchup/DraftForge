@@ -44,6 +44,8 @@ class ReasonCode(models.TextChoices):
     MEMBERSHIP_UNVERIFIED = "membership_unverified", "Membership not verified"
     PROOF_MISSING = "proof_missing", "Proof not validated"
     PROOF_STALE = "proof_stale", "Proof out of date"
+    ON_BEHALF_DISABLED = "on_behalf_disabled", "Signing up others is off"
+    ACTOR_NOT_MEMBER = "actor_not_member", "Only members can sign up others"
 
 
 class Severity(models.TextChoices):
@@ -89,6 +91,7 @@ class Rule:
     STEAM_DOTA_DEADLOCK: Final = "steam-dota-deadlock"
     STEAM_SKILL_GATED: Final = "steam-skill-gated"
     PROOF_REQUIRED: Final = "proof-required"
+    ON_BEHALF: Final = "on-behalf"
 
 
 @dataclass(frozen=True, slots=True)

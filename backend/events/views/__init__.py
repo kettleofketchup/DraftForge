@@ -900,7 +900,10 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer: EventSerializer) -> None:
         previous_password = serializer.instance.dota_lobby_password
         previous_draft_options = event_draft_option_values(serializer.instance)
-        previous_allow_user_signups = serializer.instance.allow_user_signups
+        previous_signup_buttons = (
+            serializer.instance.allow_user_signups,
+            serializer.instance.allow_on_behalf_signups,
+        )
         previous_roll_call_enabled = serializer.instance.roll_call_enabled
         previous_values = _event_field_values(
             serializer.instance, serializer.validated_data
@@ -922,7 +925,10 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
                 event, changed_draft_option_fields(previous_draft_options, event)
             )
         invalidate_after_commit(event)
-        if event.allow_user_signups != previous_allow_user_signups:
+        if (
+            event.allow_user_signups,
+            event.allow_on_behalf_signups,
+        ) != previous_signup_buttons:
             transaction.on_commit(lambda: notify_signup_changed(event))
         if (
             event.roll_call_enabled != previous_roll_call_enabled
