@@ -7,13 +7,13 @@ All DB writes via internal API POST/PATCH endpoints.
 from celery import Task, shared_task
 from django.conf import settings
 
-from app.internal_client import (
+from discordbot.dm import task_run_id
+from discordbot.dm_keys import tournament_draft_link_key, tournament_herodraft_link_key
+from discordbot.internal_client.discord_state import (
     create_activity_notification_invite,
     create_tournament_log,
     update_tournament_log,
 )
-from discordbot.dm import task_run_id
-from discordbot.dm_keys import tournament_draft_link_key, tournament_herodraft_link_key
 from discordbot.models import DMSubject
 from events.discord.tournament_embeds import (
     build_draft_link_components,

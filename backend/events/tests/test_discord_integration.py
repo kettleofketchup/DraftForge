@@ -10,6 +10,7 @@ Requirements:
 Run: just test::run 'python manage.py test events.tests.test_discord_integration -v 2'
 """
 
+import importlib
 import time
 import unittest
 import warnings
@@ -45,10 +46,16 @@ SIGNUPS_CHANNEL = "1482767709279096893"
 # patching, tests would never find the row they just sent. Route those writes
 # directly to the test DB via the Django ORM so the read path sees them.
 _patchers: list = []
+_PATCH_MODULES: tuple[str, ...] = (
+    "discordbot.internal_client.discord_state",
+    "events.internal_client",
+    "events.tasks",
+    "discordbot.utils",
+)
 
 
 def _orm_create_message_log(**data):
-    """Stand-in for app.internal_client.create_message_log that writes to the
+    """Stand-in for discord_state.create_message_log that writes to the
     test DB. Returns a mock response with .ok=True and .json() yielding the pk.
     """
     if "fired_by_user_id" in data:
@@ -128,7 +135,7 @@ def _orm_finalize_discord_message_log(
 
 
 def _orm_get_event_for_task(pk):
-    """Stand-in for app.internal_client.get_event_for_task — fetches the event
+    """Stand-in for events.internal_client.get_event_for_task — fetches the event
     from the test DB and validates through EventTaskSchema (same shape the live
     endpoint returns)."""
     from events.models import Event
@@ -220,9 +227,9 @@ def setUpModule():
     if not HAS_TOKEN:
         return  # tests below are all skipped; no patching needed
 
-    # Patch both the source module AND call-site name bindings. Modules that
-    # ``from app.internal_client import X`` at module top hold their own
-    # reference, so patching only ``app.internal_client.X`` is not enough.
+    # Patch both the owning client module AND call-site name bindings. Modules
+    # that ``from <client module> import X`` at module top hold their own
+    # reference, so patching only the owning client module is not enough.
     _PATCH_SPECS = (
         ("create_message_log", _orm_create_message_log),
         ("claim_discord_message_log", _orm_claim_discord_message_log),
@@ -234,15 +241,8 @@ def setUpModule():
         ("update_discord_event", _orm_update_discord_event),
         ("create_event_log", _orm_create_event_log),
     )
-    _PATCH_MODULES = ("app.internal_client", "events.tasks", "discordbot.utils")
-
-    import importlib
-
     for module_path in _PATCH_MODULES:
-        try:
-            module = importlib.import_module(module_path)
-        except ImportError:
-            continue
+        module = importlib.import_module(module_path)
         for name, replacement in _PATCH_SPECS:
             if hasattr(module, name):
                 p = mock.patch.object(module, name, side_effect=replacement)
@@ -251,7 +251,7 @@ def setUpModule():
 
 
 def tearDownModule():
-    for p in _patchers:
+    for p in reversed(_patchers):
         p.stop()
     _patchers.clear()
 

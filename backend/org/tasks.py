@@ -1,6 +1,6 @@
 from celery import shared_task
 
-from app.internal_client import purge_mmr_screenshots
+from org.internal_client.mmr_requests import purge_mmr_screenshots
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

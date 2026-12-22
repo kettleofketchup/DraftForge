@@ -1,6 +1,6 @@
 from celery import shared_task
 
-from app.internal_client import purge_ops_notices
+from opsnotices.internal_client import purge_ops_notices
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

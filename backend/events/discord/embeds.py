@@ -12,7 +12,6 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 
 from app.constants import LOGO_URL
-from app.internal_client import get_event_signups
 from app.models import GameType
 from discordbot.payloads import V2_FLAG
 from events.constants import (
@@ -22,6 +21,7 @@ from events.constants import (
     SignupRank,
 )
 from events.discord.components import build_announcement_components
+from events.internal_client import get_event_signups
 from events.signup_windows import (
     accepting_states,
     closes_at,
