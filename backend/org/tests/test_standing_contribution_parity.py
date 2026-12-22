@@ -67,6 +67,7 @@ from user.models import ProfileClaimRequest
 # channels (one EXISTS), and event responses read enabled management (one SELECT).
 # Empty-survey hooks add one EXISTS per close/reopen, and two on completion
 # (enrolled-only finalization plus configured-template/enrolled-instance check).
+# Event writes prefetch rosters before and after the save (two queries).
 CLOSE_ADMIN_COMPLETE_QUERIES = 49
 CLOSE_AUTO_CANCEL_QUERIES = 44
 CLOSE_ADMIN_CANCEL_QUERIES = 14
@@ -105,7 +106,7 @@ STAFF_PUT_OPEN_QUERIES = 32
 # Dota proof validators (two SET_NULL relations) add two queries to each merge,
 # user delete and promotion release.
 # Roster seats add one granted_by SET_NULL to each merge, user delete and promotion
-# release; event responses prefetch rosters before and after the save (two).
+# release.
 MERGE_DISCORD_QUERIES = 294
 MERGE_CLAIM_QUERIES = 272
 DELETE_API_QUERIES = 162
