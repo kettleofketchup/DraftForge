@@ -27,6 +27,8 @@ PREVIEW_EVENT_FIELDS: list[str] = [
     "allow_user_signups",
     "game_type",
     "require_steam_id",
+    "require_steam_id_for_steam_games",
+    "require_steam_id_when_skill_gated",
     "require_mmr_verified",
     "require_profile_complete",
     *SIGNUP_OPEN_POLICY_FIELDS,

@@ -94,6 +94,10 @@ from .test_org_promotion_credit import (
     reset_org_promotion_credit,
     state_org_promotion_credit,
 )
+from .test_proof_requirements import (
+    proof_requirements_data,
+    reset_proof_requirements,
+)
 from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
@@ -491,6 +495,16 @@ urlpatterns = [
         "signup-history/reset/",
         reset_signup_history,
         name="test-signup-history-reset",
+    ),
+    path(
+        "proof-requirements/data/",
+        proof_requirements_data,
+        name="test-proof-requirements-data",
+    ),
+    path(
+        "proof-requirements/reset/",
+        reset_proof_requirements,
+        name="test-proof-requirements-reset",
     ),
     path(
         "rsvp-restrictions/data/",

@@ -381,6 +381,10 @@ class EventRepeaterSerializer(
             "require_mmr_verified",
             "require_steam_id",
             "require_profile_complete",
+            "require_steam_id_for_steam_games",
+            "require_steam_id_when_skill_gated",
+            "require_validated_proof",
+            "proof_max_age_days",
             "roll_call_enabled",
             "roll_call_mode",
             "allow_active_mmr",
@@ -600,6 +604,7 @@ class EventSerializer(
     user_is_event_operator = serializers.BooleanField(read_only=True, default=False)
     host = EventStaffUserSerializer(read_only=True)
     helpers = EventStaffUserSerializer(many=True, read_only=True)
+    steam_id_required = serializers.BooleanField(read_only=True)
 
     def to_representation(self, instance: Event) -> dict[str, Any]:
         nicks: dict[int, str | None] = {}
@@ -668,6 +673,10 @@ class EventSerializer(
             "require_mmr_verified",
             "require_steam_id",
             "require_profile_complete",
+            "require_steam_id_for_steam_games",
+            "require_steam_id_when_skill_gated",
+            "require_validated_proof",
+            "proof_max_age_days",
             "roll_call_enabled",
             "roll_call_mode",
             "allow_active_mmr",
@@ -751,6 +760,7 @@ class EventSerializer(
             "manage_viewer_pk",
             "user_is_event_operator",
             "is_off_schedule",
+            "steam_id_required",
         ]
         read_only_fields = [
             "id",
@@ -1044,6 +1054,10 @@ class OrgEventDefaultsSerializer(
             "require_mmr_verified",
             "require_steam_id",
             "require_profile_complete",
+            "require_steam_id_for_steam_games",
+            "require_steam_id_when_skill_gated",
+            "require_validated_proof",
+            "proof_max_age_days",
             "roll_call_enabled",
             "roll_call_mode",
             "allow_active_mmr",

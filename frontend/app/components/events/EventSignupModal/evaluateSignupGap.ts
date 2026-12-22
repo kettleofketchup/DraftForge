@@ -73,11 +73,20 @@ export function hasFriendId(opts: SteamGateOptions = {}): boolean {
   return opts.steamAccountId != null && !opts.steamAccountNotFound;
 }
 
-/** Events whose signup needs a Friend ID: "Require Friend ID" or a complete profile. */
+/**
+ * Events whose signup needs a Friend ID: any Steam ID rule (the backend's
+ * `steam_id_required`) or a complete profile.
+ */
 export function eventRequiresFriendId(
-  event: Pick<EventType, 'require_steam_id' | 'require_profile_complete'>,
+  event: Pick<
+    EventType,
+    'require_steam_id' | 'require_profile_complete' | 'steam_id_required'
+  >,
 ): boolean {
-  return !!(event.require_steam_id || event.require_profile_complete);
+  return !!(
+    (event.steam_id_required ?? event.require_steam_id) ||
+    event.require_profile_complete
+  );
 }
 
 /**

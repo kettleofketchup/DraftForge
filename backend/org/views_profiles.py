@@ -1,9 +1,12 @@
 """API views for player profiles scoped to organizations."""
 
+from datetime import datetime
 from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
+from pydantic import BaseModel, ConfigDict
+from pydantic import ValidationError as PydanticValidationError
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.request import Request
@@ -17,9 +20,12 @@ from events.eligibility import (
     refresh_unmet_requirements,
     validate_friend_id,
 )
+from events.models import Event, EventSignup
+from events.permissions import has_event_staff_access
 from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDotaProfile
 from org.permissions import has_org_staff_access
+from org.proof import ProofConflict, ProofError, ProofMetric, set_proof
 from user.querysets import with_user_profiles
 from user.steam_verification.permissions import can_verify_steam_account
 
@@ -38,6 +44,10 @@ DOTA_PROFILE_FIELDS = {
     "pos_5",
 }
 FRIEND_ID_FIELD = "steam_account_id"
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
 
 
 def _friend_id_error(exc: ValidationError) -> Response:
@@ -65,6 +75,8 @@ def _serialize_dota_profile(
         "mmr": profile.mmr,
         "rank_screenshot": profile.rank_screenshot or None,
         "battlecup_screenshot": profile.battlecup_screenshot or None,
+        "rank_proof_validated_at": _iso(profile.rank_proof_validated_at),
+        "battlecup_proof_validated_at": _iso(profile.battlecup_proof_validated_at),
         FRIEND_ID_FIELD: user.steam_account_id,
         "steam_account_verified": user.steam_account_verified,
         "steam_account_verified_at": (
@@ -256,3 +268,77 @@ def delete_user_dota_profile(request: Request, org_id: int, user_pk: int) -> Res
         invalidate_obj(org_user)
         refresh_unmet_requirements(org_user)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProofIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metric: ProofMetric
+    valid: bool
+    event_id: int | None = None
+    screenshot: str | None = None
+
+
+def _may_validate_proof(
+    actor: CustomUser, org: Organization, user_pk: int, event_id: int | None
+) -> bool:
+    if has_org_staff_access(actor, org):
+        return True
+    if event_id is None:
+        return False
+    event = Event.objects.filter(pk=event_id, organization_id=org.pk).first()
+    return (
+        event is not None
+        and has_event_staff_access(actor, event)
+        and EventSignup.objects.filter(event=event, user_id=user_pk).exists()
+    )
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def validate_member_proof(request: Request, org_id: int, user_pk: int) -> Response:
+    """Validate or invalidate a member's skill proof (org or event staff).
+    POST /api/organizations/<org_id>/members/<user_pk>/proof/
+    """
+    try:
+        body = ProofIn.model_validate(request.data)
+    except PydanticValidationError as exc:
+        return Response(
+            {"detail": exc.errors(include_url=False, include_context=False)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    org = Organization.objects.filter(pk=org_id).first()
+    if org is None:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+    if body.valid and request.user.pk == user_pk and not request.user.is_superuser:
+        return Response(
+            {"detail": "You cannot validate your own proof."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if not _may_validate_proof(request.user, org, user_pk, body.event_id):
+        return Response(status=status.HTTP_403_FORBIDDEN)
+    org_user = (
+        OrgUser.objects.nocache()
+        .active()
+        .filter(user_id=user_pk, organization_id=org_id)
+        .first()
+    )
+    if org_user is None:
+        return Response(
+            {"error": "User is not a member of this organization"},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    try:
+        proof = set_proof(
+            org_user,
+            body.metric,
+            valid=body.valid,
+            actor=request.user,
+            screenshot=body.screenshot,
+        )
+    except ProofConflict as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+    except ProofError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    refresh_unmet_requirements(org_user)
+    return Response({str(metric): _iso(at) for metric, at in proof.items()})
