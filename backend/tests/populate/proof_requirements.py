@@ -15,7 +15,7 @@ from django.utils import timezone
 from app.cache_utils import invalidate_model, invalidate_obj
 from app.models import CustomUser, GameType
 from events.constants import EventState, SignupStatus
-from events.eligibility import recheck_signup
+from events.eligibility.store import recheck_signup
 from events.models import Event, EventSignup
 from org.models import Organization, OrgUser
 from org.models_profiles import PlayerDotaProfile
