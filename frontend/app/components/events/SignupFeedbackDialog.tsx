@@ -10,7 +10,7 @@ import {
 import { ScrollArea } from '~/components/ui/scroll-area';
 
 import { SignupReasons } from './SignupReasons';
-import type { EligibilityReason } from './schemas';
+import type { EligibilityReason, EventStaffUser } from './schemas';
 
 export const REFUSED_TITLE = "We couldn't sign you up";
 export const PENDING_TITLE = 'Your RSVP is pending staff approval';
@@ -20,12 +20,14 @@ export function SignupFeedbackDialog({
   open,
   mode,
   reasons,
+  host,
   onOpenChange,
   onSignUpMaybe,
 }: {
   open: boolean;
   mode: 'refused' | 'pending';
   reasons: readonly EligibilityReason[];
+  host?: EventStaffUser | null;
   onOpenChange: (open: boolean) => void;
   onSignUpMaybe?: () => void;
 }) {
@@ -51,7 +53,11 @@ export function SignupFeedbackDialog({
           className="-m-1 max-h-[60vh]"
           viewportProps={{ className: 'p-1 pr-5 scroll-gutter' }}
         >
-          <SignupReasons reasons={reasons} onSignUpMaybe={onSignUpMaybe} />
+          <SignupReasons
+            reasons={reasons}
+            host={host}
+            onSignUpMaybe={onSignUpMaybe}
+          />
         </ScrollArea>
         <DialogFooter>
           <SecondaryButton

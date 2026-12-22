@@ -150,9 +150,19 @@ def check_event_requirements(ctx: EvalContext) -> list[Reason]:
     reasons: list[Reason] = []
     if event.require_mmr_verified and not game.mmr_verified(org_user):
         reasons.append(requirement_reason(ReasonCode.MMR_UNVERIFIED))
-    if event.require_profile_complete and not (
-        user.nickname and steam_ok and user.discordId
-    ):
-        reasons.append(requirement_reason(ReasonCode.PROFILE_INCOMPLETE))
+    if event.require_profile_complete:
+        missing = [
+            name
+            for name, present in (
+                ("nickname", user.nickname),
+                ("steam_id", steam_ok),
+                ("discord", user.discordId),
+            )
+            if not present
+        ]
+        if missing:
+            reasons.append(
+                requirement_reason(ReasonCode.PROFILE_INCOMPLETE, missing=missing)
+            )
     reasons.extend(game.reasons(ctx))
     return reasons

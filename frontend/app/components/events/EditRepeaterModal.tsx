@@ -18,6 +18,7 @@ import {
 } from '~/components/teamdraft/schemas';
 import { useUpdateEventRepeaterMutation } from '~/hooks/useEvent';
 import { useRepeaterLobbyPassword } from '~/hooks/useLobbyPassword';
+import { ApprovalConfigSection } from './ApprovalConfigSection';
 import {
   discordResetValues,
   dotaLobbyResetValues,
@@ -290,11 +291,6 @@ export function EditRepeaterModal({
                 helpText={`${SERIES_POLICY_CHANGE_HELP} ${SERIES_IMMEDIATE_HELP}`}
               />
               <SignupWindowSection control={form.control} preview="series" />
-              <SignupRulesSection control={form.control} />
-              <MembershipRequirementSection
-                control={form.control}
-                organizationId={repeater?.organization ?? 0}
-              />
               <SignupLineConfigSection control={form.control} />
             </>
           ),
@@ -317,6 +313,19 @@ export function EditRepeaterModal({
               scope="series"
               saved={savedPassword}
             />
+          ),
+        },
+        {
+          value: 'approval',
+          content: (
+            <div className="space-y-6">
+              <ApprovalConfigSection control={form.control} />
+              <SignupRulesSection control={form.control} />
+              <MembershipRequirementSection
+                control={form.control}
+                organizationId={repeater?.organization ?? 0}
+              />
+            </div>
           ),
         },
         {

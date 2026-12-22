@@ -10,9 +10,14 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from common.internal_client.transport import InternalAPIUnavailable
 from common.redis_client import get_redis_client
 from common.redis_keys import namespaced_key
-from discordbot.internal_client.live_messages import claim_edit, finish_edit
+from discordbot.internal_client.live_messages import (
+    claim_edit,
+    expire_edits,
+    finish_edit,
+)
 from discordbot.live_messages import CLAIM_SCAN_LIMIT, track_message
 from discordbot.live_renderers import render_live_message
 from discordbot.live_worker import (
@@ -347,6 +352,47 @@ class LiveEditApiTests(SimpleTestCase):
             self.assertFalse(finish_edit(work.id, result))
             self.assertIsNone(claim_edit())
         finish.assert_called_with(1, TOKEN, "edited", error_code=None, retry_after=None)
+
+    @patch("discordbot.internal_live_views.live_messages.expire_live_messages")
+    def test_expire_route_requires_internal_auth(self, expire: MagicMock) -> None:
+        url = reverse("internal_live_edit_expire")
+        for token in ("", "wrong"):
+            self.assertIn(
+                APIClient()
+                .post(url, {}, format="json", HTTP_X_INTERNAL_TOKEN=token)
+                .status_code,
+                (401, 403),
+            )
+        expire.assert_not_called()
+
+    @patch("discordbot.internal_live_views.live_messages.expire_live_messages")
+    def test_expire_client_and_view_agree(self, expire: MagicMock) -> None:
+        def post(path: str, body: dict) -> requests.Response:
+            return self.api.post(f"/api/internal{path}", body, format="json")
+
+        expire.return_value = 3
+        with patch(TRANSPORT, side_effect=post):
+            self.assertEqual(expire_edits(), 3)
+        expire.assert_called_once_with()
+
+    def test_expire_client_rejects_bad_status_and_body(self) -> None:
+        def response(status: int, body: object) -> MagicMock:
+            return MagicMock(status_code=status, json=MagicMock(return_value=body))
+
+        not_json = MagicMock(status_code=200)
+        not_json.json.side_effect = ValueError("not json")
+        for result in (
+            None,
+            response(500, {"expired": 1}),
+            response(200, {"nope": 1}),
+            response(200, {"expired": "3"}),
+            response(200, {"expired": True}),
+            response(200, [3]),
+            not_json,
+        ):
+            with self.subTest(result=result), patch(TRANSPORT, return_value=result):
+                with self.assertRaises(InternalAPIUnavailable):
+                    expire_edits()
 
     @patch("discordbot.internal_live_views.live_messages.claim_live_edit")
     def test_requested_recipient_is_validated_and_forwarded(

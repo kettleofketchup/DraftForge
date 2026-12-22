@@ -51,3 +51,10 @@ def finish(request: Request, pk: int) -> Response:
         retry_after=body.retry_after,
     )
     return Response(status=204 if accepted else 409)
+
+
+@api_view(["POST"])
+@authentication_classes([InternalServiceAuth])
+@permission_classes([IsInternalService])
+def expire(request: Request) -> Response:
+    return Response({"expired": live_messages.expire_live_messages()})
