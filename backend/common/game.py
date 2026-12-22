@@ -12,3 +12,11 @@ class GameType(models.IntegerChoices):
 
     DOTA2 = 1, "Dota 2"
     DEADLOCK = 2, "Deadlock"
+
+
+# Games whose players are identified by a Steam account.
+STEAM_GAMES: frozenset[GameType] = frozenset({GameType.DOTA2, GameType.DEADLOCK})
+
+
+def uses_steam(game_type: int | None) -> bool:
+    return game_type in STEAM_GAMES

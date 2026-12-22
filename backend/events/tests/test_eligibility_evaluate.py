@@ -353,7 +353,10 @@ class GatingTests(EvaluatorTestCase):
             ({}, frozenset()),
             ({"min_mmr": 3000}, frozenset({GatedMetric.MMR})),
             ({"require_mmr_verified": True}, frozenset({GatedMetric.MMR})),
-            ({"discord_require_rank_screenshot": True}, frozenset({GatedMetric.MMR})),
+            (
+                {"discord_require_rank_screenshot": True},
+                frozenset({GatedMetric.RANK_MEDAL}),
+            ),
             (
                 {"discord_require_battlecup_screenshot": True},
                 frozenset({GatedMetric.BATTLE_CUP}),
@@ -500,5 +503,7 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.SIGNUP_WINDOW_NOT_OPEN,
                 ReasonCode.SIGNUP_WINDOW_CLOSED,
                 ReasonCode.RSVP_RESTRICTED,
+                ReasonCode.PROOF_MISSING,
+                ReasonCode.PROOF_STALE,
             },
         )

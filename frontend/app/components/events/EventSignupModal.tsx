@@ -181,6 +181,7 @@ export function EventSignupModal({
     [
       event.id,
       event.require_steam_id,
+      event.steam_id_required,
       event.require_profile_complete,
       event.allow_active_mmr,
       event.allow_previous_rank,

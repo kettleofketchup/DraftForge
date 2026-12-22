@@ -318,6 +318,50 @@ def mark_org_mmr_verified(
         invalidate_org_user_tournaments(org_user)
 
 
+def clear_dota_mmr_verification(org_user: OrgUser, actor: CustomUser | None) -> None:
+    """Withdraw staff verification of the member's Dota MMR; the value stays."""
+    with transaction.atomic():
+        locked = lock_memberships([org_user.pk])[0]
+        existing = (
+            OrgUserGameMmr.objects.nocache()
+            .select_for_update()
+            .filter(org_user_id=org_user.pk, game_type=GameType.DOTA2)
+            .first()
+        )
+        previous_value = existing.mmr if existing is not None else 0
+        previous_verified_at = (
+            existing.verified_at
+            if existing is not None
+            else locked.dota_mmr_last_verified
+        )
+        if existing is not None and existing.verified_at is not None:
+            existing.verified_at = None
+            existing.verified_by = None
+            existing.save(update_fields=["verified_at", "verified_by", "updated_at"])
+        locked.has_active_dota_mmr = False
+        locked.dota_mmr_last_verified = None
+        locked.save(update_fields=_DOTA_FLAG_FIELDS)
+        org_user.has_active_dota_mmr = False
+        org_user.dota_mmr_last_verified = None
+        record_mmr_change(
+            locked,
+            GameType.DOTA2,
+            previous_value=previous_value,
+            previous_verified_at=previous_verified_at,
+            verification_changed=existing is None,
+        )
+        _drop_read_caches(org_user)
+        log.info(
+            "org_mmr_verification_cleared",
+            system="org",
+            subsystem="mmr",
+            org_user_id=org_user.pk,
+            actor_id=actor.pk if actor is not None else None,
+        )
+        invalidate_after_commit(org_user)
+        invalidate_org_user_tournaments(org_user)
+
+
 def _loser_row_wins(loser_row: OrgUserGameMmr, keeper_row: OrgUserGameMmr) -> bool:
     loser_verified = loser_row.verified_at is not None
     keeper_verified = keeper_row.verified_at is not None

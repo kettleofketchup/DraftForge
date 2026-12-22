@@ -48,6 +48,7 @@ _DEFAULT_LABELS: dict[str, str] = {
     "join_org": "Join the organization",
     "sign_up_in_discord": "Sign up from Discord",
     "log_in": "Log in with Discord",
+    "submit_proof": "Submit proof",
 }
 
 

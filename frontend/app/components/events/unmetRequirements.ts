@@ -12,6 +12,8 @@ export const UNMET_CODES = [
   'below_min_mmr',
   'conduct_below_threshold',
   'rsvp_restricted',
+  'proof_missing',
+  'proof_stale',
 ] as const;
 
 export type UnmetCode = (typeof UNMET_CODES)[number];
@@ -27,6 +29,8 @@ export const UNMET_REQUIREMENT_LABELS: Record<UnmetCode, string> = {
   below_min_mmr: 'Below minimum MMR',
   conduct_below_threshold: 'Attendance record below org threshold',
   rsvp_restricted: 'RSVP restricted',
+  proof_missing: 'Proof not validated',
+  proof_stale: 'Proof out of date',
 };
 
 // Admission-only reasons (never stored as unmet); mirrors backend ReasonCode labels.

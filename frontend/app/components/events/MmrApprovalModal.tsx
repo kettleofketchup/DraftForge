@@ -51,6 +51,7 @@ import { UserAvatar } from '~/components/user/UserAvatar';
 import { UserStrip } from '~/components/user/UserStrip';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
+import { ProofPanel } from '~/features/proof-validation';
 import { useContextGameType } from '~/hooks/useGameType';
 import { cn } from '~/lib/utils';
 
@@ -91,6 +92,8 @@ interface MmrApprovalModalProps {
   onReject?: (signupId: number) => void;
   isApproving?: boolean;
   isRejecting?: boolean;
+  /** Shows the proof validation actions when set (Dota events). */
+  orgId?: number | null;
 }
 
 export function MmrApprovalModal({
@@ -102,6 +105,7 @@ export function MmrApprovalModal({
   isApproving = false,
   isRejecting = false,
   reasonMode = 'optional',
+  orgId,
 }: MmrApprovalModalProps) {
   const gameType = useContextGameType();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -157,6 +161,7 @@ export function MmrApprovalModal({
 
   const screenshotUrl =
     profile?.rank_screenshot ?? profile?.battlecup_screenshot ?? null;
+  const showProof = orgId != null && gameType === GAME_TYPE.DOTA2;
 
   // Rank-status badge — values come from PlayerDotaProfile.rank_status:
   // 'active' | 'previous' | 'never'.
@@ -304,7 +309,16 @@ export function MmrApprovalModal({
 
           <RankSignalsCard signup={signup} />
 
-          {screenshotUrl && (
+          {orgId != null && showProof && profile ? (
+            <ProofPanel
+              orgId={orgId}
+              eventId={signup.event}
+              userPk={signup.user}
+              profile={profile}
+            />
+          ) : null}
+
+          {!showProof && screenshotUrl && (
             <div className="rounded-lg border border-border overflow-hidden bg-base-800">
               <a href={screenshotUrl} target="_blank" rel="noopener noreferrer">
                 <img

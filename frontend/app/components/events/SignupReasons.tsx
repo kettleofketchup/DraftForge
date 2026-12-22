@@ -18,6 +18,7 @@ const DEFAULT_LABELS: Record<string, string> = {
   join_org: 'Join the organization',
   sign_up_in_discord: 'Sign up from Discord',
   log_in: 'Log in with Discord',
+  submit_proof: 'Submit proof',
 };
 
 const IN_APP_KINDS = new Set([
@@ -27,6 +28,7 @@ const IN_APP_KINDS = new Set([
   'view_event',
   'join_org',
   'log_in',
+  'submit_proof',
 ]);
 
 const DISCORD_CHANNEL =

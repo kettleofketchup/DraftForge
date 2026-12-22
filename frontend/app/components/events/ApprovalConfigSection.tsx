@@ -1,6 +1,7 @@
 /**
- * Approval Requirements config section for event create/edit modals.
- * Controls which rank types are allowed, screenshot requirements, and min MMR.
+ * Eligibility config section for the event, series and org-default forms.
+ * Controls which rank types are allowed, screenshot requirements, min MMR, and
+ * the Steam ID and proof rules.
  * The rank types and verified MMR are Dota-only: other games hide them and keep
  * the stored values.
  *
@@ -31,6 +32,7 @@ import {
   type discordConfigSchema,
   type IneligibleSignupHandling,
 } from './schemas';
+import { SteamProofFields } from './SteamProofFields';
 
 type ApprovalFields = z.input<typeof discordConfigSchema> & {
   game_type: number;
@@ -272,6 +274,8 @@ export function ApprovalConfigSection<T extends FieldValues & ApprovalFields>({
           description="Player must have nickname, Steam ID, and Discord linked"
         />
       </div>
+
+      <SteamProofFields control={control} />
     </div>
   );
 }

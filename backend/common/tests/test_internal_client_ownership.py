@@ -8,21 +8,14 @@ from types import ModuleType
 
 from django.test import SimpleTestCase
 
-import app.internal_client
 import common.internal_client
-from app.internal_client import (
-    discord,
-    events,
-    mmr_requests,
-    ops_notices,
-    org_api_sync,
-    steam,
-)
+import org.internal_client
 from backend import test_runner
 from common.internal_client import transport
 from discordbot import activity_launch_gateway, live_worker
 from discordbot.internal_client import (
     bot_actions,
+    discord_state,
     dm_ledger,
     leadership_actions,
     live_messages,
@@ -32,11 +25,15 @@ from discordbot.internal_client import (
     team_channels,
     voice_actions,
 )
+from events import internal_client as events_internal_client
 from events import signup_post_send
 from events import tasks as event_tasks
 from events.tasks import logging as event_task_logging
 from lobby import internal_api as lobby_internal_api
 from notifications import internal_client as notifications_internal_client
+from opsnotices import internal_client as opsnotices_internal_client
+from org.internal_client import mmr_requests, org_api_sync
+from steam import internal_client as steam_internal_client
 from tournament import internal_client as tournament_internal_client
 from user import internal_client as user_internal_client
 
@@ -46,12 +43,12 @@ TRANSPORT_ROOTS: frozenset[str] = frozenset(
 BACKEND_DIR: Path = Path(__file__).resolve().parents[2]
 
 TRANSPORT_CONSUMERS: tuple[ModuleType, ...] = (
-    discord,
-    events,
+    discord_state,
+    events_internal_client,
     mmr_requests,
-    ops_notices,
+    opsnotices_internal_client,
     org_api_sync,
-    steam,
+    steam_internal_client,
     bot_actions,
     dm_ledger,
     leadership_actions,
@@ -128,6 +125,25 @@ class InternalClientOwnershipTests(SimpleTestCase):
     def test_package_initializer_is_empty(self) -> None:
         self.assertEqual(Path(common.internal_client.__file__).read_text(), "")
 
+    def test_org_package_initializer_is_empty(self) -> None:
+        self.assertEqual(Path(org.internal_client.__file__).read_text(), "")
+
+    def test_mmr_client_loads_without_org_api_sync(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys, org.internal_client.mmr_requests; "
+                "print('org.internal_client.org_api_sync' in sys.modules, "
+                "'org.api_connections' in sys.modules)",
+            ],
+            cwd=BACKEND_DIR,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.split(), ["False", "False"])
+
     def test_consumers_bind_the_canonical_module(self) -> None:
         for module in TRANSPORT_CONSUMERS:
             with self.subTest(consumer=module.__name__):
@@ -153,7 +169,7 @@ class InternalClientOwnershipTests(SimpleTestCase):
             },
         )
 
-    def test_logger_name_is_unchanged(self) -> None:
+    def test_logger_name_is_pinned(self) -> None:
         tree = ast.parse(Path(transport.__file__).read_text())
         calls: list[ast.Call] = [
             node.value
@@ -167,7 +183,7 @@ class InternalClientOwnershipTests(SimpleTestCase):
         self.assertEqual(len(calls), 1)
         first = calls[0].args[0]
         assert isinstance(first, ast.Constant)
-        self.assertEqual(first.value, "app.internal_client")
+        self.assertEqual(first.value, "common.internal_client")
 
     def test_env_default_urls(self) -> None:
         result = subprocess.run(
@@ -191,10 +207,3 @@ class InternalClientOwnershipTests(SimpleTestCase):
             result.stdout.splitlines(),
             ["http://backend:8000/api/internal", "http://backend:8000/api"],
         )
-
-    def test_app_package_drops_transport_reexports(self) -> None:
-        pkg = app.internal_client
-        self.assertFalse(hasattr(pkg, "transport"))
-        self.assertFalse(hasattr(pkg, "InternalAPIUnavailable"))
-        self.assertNotIn("transport", pkg.__all__)
-        self.assertNotIn("InternalAPIUnavailable", pkg.__all__)

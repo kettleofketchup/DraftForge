@@ -42,6 +42,8 @@ class ReasonCode(models.TextChoices):
     NOT_A_MEMBER = "not_a_member", "Members only"
     ACCOUNT_UNKNOWN = "account_unknown", "No DraftForge account"
     MEMBERSHIP_UNVERIFIED = "membership_unverified", "Membership not verified"
+    PROOF_MISSING = "proof_missing", "Proof not validated"
+    PROOF_STALE = "proof_stale", "Proof out of date"
 
 
 class Severity(models.TextChoices):
@@ -60,6 +62,7 @@ class FixKind(models.TextChoices):
     JOIN_ORG = "join_org", "Join the organization"
     SIGN_UP_IN_DISCORD = "sign_up_in_discord", "Sign up from Discord"
     LOG_IN = "log_in", "Log in with Discord"
+    SUBMIT_PROOF = "submit_proof", "Submit proof"
 
 
 class Rule:
@@ -83,6 +86,9 @@ class Rule:
     RSVP_RESTRICTED_MAYBE_ONLY: Final = "rsvp-restricted-maybe-only"
     RSVP_RESTRICTED_BLOCK: Final = "rsvp-restricted-block"
     MEMBERSHIP_ONLY: Final = "membership-only"
+    STEAM_DOTA_DEADLOCK: Final = "steam-dota-deadlock"
+    STEAM_SKILL_GATED: Final = "steam-skill-gated"
+    PROOF_REQUIRED: Final = "proof-required"
 
 
 @dataclass(frozen=True, slots=True)

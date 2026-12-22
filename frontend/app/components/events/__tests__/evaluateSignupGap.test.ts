@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_TYPE } from '~/components/game/constants';
 import {
   evaluateSignupGap,
+  eventRequiresFriendId,
   hasStoredFriendId,
 } from '../EventSignupModal/evaluateSignupGap';
 
@@ -196,5 +197,21 @@ describe('hasStoredFriendId', () => {
     expect(
       hasStoredFriendId({ steamAccountId: 5, steamAccountNotFound: true }),
     ).toBe(false);
+  });
+});
+
+describe('eventRequiresFriendId', () => {
+  it('prefers the backend effective Steam ID requirement', () => {
+    const base = { require_steam_id: false, require_profile_complete: false };
+    expect(eventRequiresFriendId(base)).toBe(false);
+    expect(eventRequiresFriendId({ ...base, steam_id_required: true })).toBe(
+      true,
+    );
+    expect(
+      eventRequiresFriendId({ ...base, require_profile_complete: true }),
+    ).toBe(true);
+    expect(eventRequiresFriendId({ ...base, require_steam_id: true })).toBe(
+      true,
+    );
   });
 });
