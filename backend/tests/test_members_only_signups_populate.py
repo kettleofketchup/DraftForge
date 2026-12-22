@@ -24,7 +24,7 @@ from tests.test_members_only_signups import reset_members_only_signups
 
 class MembersOnlySignupsPopulateTest(TestCase):
     def setUp(self) -> None:
-        populate_members_only_signups_data()
+        populate_members_only_signups_data(force=True)
         populate_members_only_signups_data()
         self.data: dict[str, Any] = members_only_signups_test_data()
 

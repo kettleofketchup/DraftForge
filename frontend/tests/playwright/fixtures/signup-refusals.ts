@@ -1,7 +1,7 @@
 /**
  * Actionable signup refusal E2E fixtures (backend tests.data.signup_refusals).
  *
- * Signup Refusals Org (pk 91), host 9900 and one player and event per
+ * Signup Refusals Org (pk 91), host 9650 and one player and event per
  * admission scenario, so tests never share a signup row.
  */
 

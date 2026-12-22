@@ -1,7 +1,7 @@
 /**
  * Members-only signup E2E fixtures (backend tests.data.members_only_signups).
  *
- * Members Only Org (pk 95): host 9910, non-member 9911 and one event open to
+ * Members Only Org (pk 95): host 9660, non-member 9661 and one event open to
  * anyone until the spec edits it.
  */
 

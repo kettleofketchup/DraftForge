@@ -4,7 +4,7 @@ Used by frontend/tests/playwright/e2e/events/actionable-refusals.spec.ts.
 Created by tests.populate.signup_refusals.populate_signup_refusals_data.
 
 - Org 91 "Signup Refusals Org" with a synthetic Discord server.
-- User 9900 hosts every event; 9901-9905 each own one scenario so tests never
+- User 9650 hosts every event; 9651-9655 each own one scenario so tests never
   share a signup row.
 """
 
@@ -38,15 +38,15 @@ def _user(
     )
 
 
-SIGNUP_REFUSALS_HOST: TestUser = _user(9900, "rf_host", "Refusal Host")
+SIGNUP_REFUSALS_HOST: TestUser = _user(9650, "rf_host", "Refusal Host")
 # Dota profile below the minimum, unverified MMR and no nickname: three reasons.
-SIGNUP_REFUSALS_MULTI: TestUser = _user(9901, "rf_multi", None)
+SIGNUP_REFUSALS_MULTI: TestUser = _user(9651, "rf_multi", None)
 # Missing nickname only; the spec adds one and retries.
-SIGNUP_REFUSALS_FIXER: TestUser = _user(9902, "rf_fixer", None)
-SIGNUP_REFUSALS_PENDING: TestUser = _user(9903, "rf_pending", None)
-SIGNUP_REFUSALS_MANUAL: TestUser = _user(9904, "rf_manual", "Refusal Manual")
+SIGNUP_REFUSALS_FIXER: TestUser = _user(9652, "rf_fixer", None)
+SIGNUP_REFUSALS_PENDING: TestUser = _user(9653, "rf_pending", None)
+SIGNUP_REFUSALS_MANUAL: TestUser = _user(9654, "rf_manual", "Refusal Manual")
 # No Friend ID, so the web opens the signup form first.
-SIGNUP_REFUSALS_MODAL: TestUser = _user(9905, "rf_modal", None, steam=False)
+SIGNUP_REFUSALS_MODAL: TestUser = _user(9655, "rf_modal", None, steam=False)
 
 SIGNUP_REFUSALS_USERS: Final[tuple[TestUser, ...]] = (
     SIGNUP_REFUSALS_HOST,

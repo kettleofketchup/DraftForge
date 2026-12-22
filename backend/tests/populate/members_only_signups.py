@@ -1,7 +1,7 @@
 """Populate the members-only signup E2E data (tests.data.members_only_signups).
 
-Reset-only: the spec's reset endpoint rebuilds org 95, its two users and one
-event; populate-all does not run it.
+Builds org 95, its two users and one event. The spec's reset endpoint
+rebuilds them with force=True.
 """
 
 from datetime import timedelta
@@ -60,15 +60,23 @@ def _ensure_org(host: CustomUser) -> Organization:
 
 
 @transaction.atomic
-def populate_members_only_signups_data() -> None:
-    """Rebuild org 95, its host, the non-member and the open event."""
+def populate_members_only_signups_data(force: bool = False) -> None:
+    """Create org 95, its host, the non-member and the open event.
+
+    Users are reset in place. `force` rebuilds the event and its signups.
+    """
     print("  Populating members-only signup E2E data...")
     users = {data.pk: _ensure_user(data) for data in MEMBERS_ONLY_USERS}
     host = users[MEMBERS_ONLY_HOST.pk]
     org = _ensure_org(host)
     OrgUser.objects.filter(organization=org, user_id=MEMBERS_ONLY_OUTSIDER.pk).delete()
     ensure_org_user(host, org)
-    delete_events(Event.objects.nocache().filter(organization=org))
+    events = Event.objects.nocache().filter(organization=org)
+    if not force and list(events.values_list("name", flat=True)) == [
+        MEMBERS_ONLY_EVENT
+    ]:
+        return
+    delete_events(events)
     start = timezone.now() + timedelta(days=7)
     fields: dict[str, Any] = {
         "organization": org,

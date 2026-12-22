@@ -142,9 +142,9 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Org | 63-64 | Organization promotion credit ("Org Promotion Credit" with guild 950000000000000001, one inbound `promotion:import` connection and an upcoming event; 64 is an untouched control org) |
 | Users | 9600-9603 | Organization promotion credit: 9600 admin, 9601 promoter, 9602 contact target, 9603 non-member outsider (Discord IDs 950000000000001000 + offset) |
 | Org | 91 | Actionable signup refusals ("Signup Refusals Org", `/api/tests/signup-refusals/reset/`) |
-| Users | 9900-9905 | Actionable signup refusals: 9900 host, 9901-9905 one player per scenario |
-| Org | 95 | Members-only signups ("Members Only Org", reset-only via `/api/tests/members-only-signups/reset/`) |
-| Users | 9910-9911 | Members-only signups: 9910 host, 9911 non-member |
+| Users | 9650-9655 | Actionable signup refusals: 9650 host, 9651-9655 one player per scenario |
+| Org | 95 | Members-only signups ("Members Only Org", `/api/tests/members-only-signups/reset/`) |
+| Users | 9660-9661 | Members-only signups: 9660 host, 9661 non-member |
 | Tournament | 950 | Discord Activity bracket ("Activity Bracket Test", DTX League, match ids 9000000601+). Created by the last `populate_all` step; `create_dyn_tournaments` skips it (`OWN_STEP_CONFIG_PKS`) |
 | Org / League / Tournaments | by name | Immutable team history (`immutable-team-history`): "Team History Org" / "Team History League" (steam=17980) and three "Immutable Team History ..." tournaments, all auto pks, users by `th_` username. Last `populate_all` step |
 | Users | 9500-9501 | Immutable team history: the two members deleted and recreated on every reset (fixed pks so resets never walk the pk sequence) |

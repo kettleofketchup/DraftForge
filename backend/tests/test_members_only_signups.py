@@ -29,5 +29,5 @@ from tests.populate.members_only_signups import (
 def reset_members_only_signups(request: Request) -> Response:
     if not isTestEnvironment(request):
         return Response({"detail": "Not Found"}, status=status.HTTP_404_NOT_FOUND)
-    populate_members_only_signups_data()
+    populate_members_only_signups_data(force=True)
     return Response(members_only_signups_test_data())
