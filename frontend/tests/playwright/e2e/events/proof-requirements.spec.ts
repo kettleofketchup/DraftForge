@@ -104,7 +104,7 @@ test.describe('Steam ID and proof requirements (@cicd)', () => {
     }
   });
 
-  test('staff validate rank proof and the held reason clears', async ({
+  test('staff validate rank proof and the proof reason clears', async ({
     page,
     context,
   }) => {
@@ -130,7 +130,7 @@ test.describe('Steam ID and proof requirements (@cicd)', () => {
     ).toBeVisible();
     await dialog.getByTestId('mmr-modal-close').click();
 
-    await expect(hold).toHaveCount(0);
+    await expect(hold).toContainText('No unmet rules');
     const signups = await context.request.get(
       `${API_URL}/events/signups/?event=${data.proof_event_pk}`,
     );
