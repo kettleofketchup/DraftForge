@@ -5,7 +5,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-MIGRATION = "0027_live_message_expiry"
+MIGRATION = "0028_live_message_expiry"
 
 GRACE = timedelta(hours=48)
 DEFAULT_TTL = timedelta(hours=168)

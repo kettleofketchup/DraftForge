@@ -63,7 +63,7 @@ def backfill_live_message_expiry(
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("discordbot", "0026_discorddm_friend_id_check_kind"),
+        ("discordbot", "0027_survey_claim_binding"),
         ("events", "0054_signup_windows"),
     ]
 
