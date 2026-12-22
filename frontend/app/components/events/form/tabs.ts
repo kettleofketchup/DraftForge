@@ -52,6 +52,8 @@ export const EVENT_TAB_META: Record<
       'roll call',
       'signup',
       'steam',
+      'friend id',
+      'proof',
       'refuse',
     ],
   },

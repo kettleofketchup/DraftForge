@@ -162,6 +162,47 @@ describe('SignupReasons fix kinds', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  it('puts Submit proof first, then the help channel and the host', () => {
+    show(
+      <SignupReasons
+        host={host}
+        reasons={[
+          {
+            ...reason([
+              {
+                kind: 'submit_proof',
+                label: 'Submit proof',
+                url: 'https://df.example/profile',
+              },
+              {
+                kind: 'open_ticket',
+                label: 'Rank help',
+                url: channel,
+                channel_id: '123456789012345678',
+              },
+              { kind: 'contact_host', url: '/user/3', user_id: 3 },
+            ]),
+            code: 'proof_stale',
+            message: 'Your validated MMR proof is older than 30 days.',
+          },
+        ]}
+      />,
+    );
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/profile',
+      channel,
+      '/user/3',
+    ]);
+    expect(
+      screen.getByTestId('signup-reason-action-proof_stale-submit_proof'),
+    ).toHaveTextContent('Submit proof');
+    expect(
+      screen.getByTestId('signup-reason-channel-proof_stale'),
+    ).toHaveTextContent('Rank help');
+    expect(links[2]).toHaveTextContent('Ask Host Person');
+  });
+
   it('never shows the host fallback label as the channel name', () => {
     show(
       <SignupReasons

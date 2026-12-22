@@ -162,6 +162,12 @@ describe('trySignup pre-check', () => {
     ['a window that is not open', [reason('signup_window_not_open', 'block')]],
     ['a members-only refusal', [reason('not_a_member', 'block')]],
     ['a minimum MMR under refuse', [reason('below_min_mmr')]],
+    ['proof staff have not validated', [reason('proof_missing')]],
+    ['out-of-date proof', [reason('proof_stale')]],
+    [
+      'a missing Steam ID alongside missing proof',
+      [reason('steam_id_missing'), reason('proof_missing')],
+    ],
   ])('shows the panel for %s', async (_label, reasons) => {
     const showFeedback = vi.fn();
     const d = deps({
@@ -189,6 +195,27 @@ describe('trySignup pre-check', () => {
             missing: ['steam_id'],
           }),
         ],
+        has_registered_steam_id: false,
+      }),
+      showFeedback,
+    });
+    await fastPathSignup(d);
+    expect(d.openModal).toHaveBeenCalledWith('rsvp');
+    expect(showFeedback).not.toHaveBeenCalled();
+  });
+
+  it('opens the form for a Steam ID only the Steam-games rule requires', async () => {
+    const showFeedback = vi.fn();
+    const d = deps({
+      event: {
+        ...event,
+        require_steam_id: false,
+        steam_id_required: true,
+      } as never,
+      steamGate: { steamAccountId: null },
+      precheck: vi.fn().mockResolvedValue({
+        admissible: false,
+        reasons: [reason('steam_id_missing')],
         has_registered_steam_id: false,
       }),
       showFeedback,

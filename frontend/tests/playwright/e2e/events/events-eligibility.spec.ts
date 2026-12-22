@@ -242,7 +242,7 @@ test.describe('Event eligibility (@cicd)', () => {
     ).toHaveValue('Open a rank ticket');
   });
 
-  test('the series form sets the refusal handling on its Eligibility tab', async ({
+  test('the series form sets the refusal handling and Steam ID rule on its Eligibility tab', async ({
     page,
     context,
   }) => {
@@ -258,6 +258,11 @@ test.describe('Event eligibility (@cicd)', () => {
     ).toBeChecked();
     await refuse.click();
     await expect(refuse).toBeChecked();
+    const steamGames = modal.getByTestId(
+      'require_steam_id_for_steam_games-toggle',
+    );
+    await expect(steamGames).not.toBeChecked();
+    await steamGames.check();
     await modal.getByTestId('form-dialog-submit').click();
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
@@ -265,6 +270,9 @@ test.describe('Event eligibility (@cicd)', () => {
       `${API_URL}/events/repeaters/${data.series_pk}/`,
     );
     expect(resp.ok()).toBe(true);
-    expect((await resp.json()).ineligible_signup_handling).toBe('refuse');
+    expect(await resp.json()).toMatchObject({
+      ineligible_signup_handling: 'refuse',
+      require_steam_id_for_steam_games: true,
+    });
   });
 });

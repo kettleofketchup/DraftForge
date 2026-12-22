@@ -1,16 +1,19 @@
 /**
  * Steam ID and staff-validated proof (#505): staff validate a held member's
  * rank proof from the approval dialog and the reason clears; members never
- * see the validation actions; a Steam-games event asks for a Friend ID; the
- * host turns proof on in the event's Approval settings.
+ * see the validation actions; a refused member without proof sees Submit
+ * proof instead of the signup form; a Steam-games event asks for a Friend ID;
+ * the host turns proof on in the event's Eligibility settings.
  *
  * Uses the isolated "Proof Requirements Org" data (backend
  * tests.data.proof_requirements), reset once in beforeAll.
  */
 
+import type { BrowserContext } from '@playwright/test';
 import { expect, test } from '../../fixtures';
 import { loginAsUser } from '../../fixtures/auth';
 import { API_URL } from '../../fixtures/base-url';
+import { getCsrfToken } from '../../fixtures/events';
 import {
   resetProofRequirementsData,
   type ProofRequirementsData,
@@ -19,6 +22,18 @@ import {
 test.describe.configure({ mode: 'default' });
 
 let data: ProofRequirementsData;
+
+async function patchEvent(
+  context: BrowserContext,
+  eventPk: number,
+  body: Record<string, unknown>,
+): Promise<void> {
+  const response = await context.request.patch(
+    `${API_URL}/events/${eventPk}/`,
+    { data: body, headers: { 'X-CSRFToken': await getCsrfToken(context) } },
+  );
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
 
 test.describe('Steam ID and proof requirements (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
@@ -50,6 +65,43 @@ test.describe('Steam ID and proof requirements (@cicd)', () => {
       { data: { metric: 'rank_medal', valid: true } },
     );
     expect(denied.status()).toBe(403);
+  });
+
+  test('a refused member without proof sees Submit proof, not the form', async ({
+    page,
+    context,
+  }) => {
+    const proofRules = {
+      require_validated_proof: true,
+      discord_require_rank_screenshot: true,
+    };
+    await loginAsUser(context, data.host_pk);
+    await patchEvent(context, data.steam_event_pk, {
+      ...proofRules,
+      ineligible_signup_handling: 'refuse',
+    });
+    try {
+      await loginAsUser(context, data.held_pk);
+      await page.goto(`/events/${data.steam_event_pk}`);
+      await expect(page.getByTestId('event-signup-btn')).toBeEnabled();
+      await page.getByTestId('event-signup-btn').click();
+
+      const dialog = page.getByTestId('signup-feedback-dialog');
+      await expect(dialog).toHaveAttribute('data-mode', 'refused');
+      await expect(page.getByTestId('event-signup-modal')).toHaveCount(0);
+      const reason = dialog.getByTestId('signup-reason-proof_missing');
+      await expect(reason).toContainText('rank medal proof');
+      await expect(
+        reason.getByTestId('signup-reason-action-proof_missing-submit_proof'),
+      ).toHaveAttribute('href', '/profile');
+    } finally {
+      await loginAsUser(context, data.host_pk);
+      await patchEvent(context, data.steam_event_pk, {
+        require_validated_proof: false,
+        discord_require_rank_screenshot: false,
+        ineligible_signup_handling: 'pending_approval',
+      });
+    }
   });
 
   test('staff validate rank proof and the held reason clears', async ({

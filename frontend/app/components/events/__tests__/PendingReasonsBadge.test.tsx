@@ -46,6 +46,50 @@ describe('PendingReasonsBadge', () => {
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
+  it('shows which proof is missing or out of date and its age limit', () => {
+    const proof = (code: string, message: string) =>
+      eligibilityReasonSchema.parse({
+        code,
+        severity: 'needs_approval',
+        rule: 'proof-required',
+        message,
+        fixes: [],
+        params: { metrics: ['mmr'], max_age_days: 30 },
+      });
+    render(
+      <PendingReasonsBadge
+        signup={signup({
+          unmet_requirements: ['proof_missing', 'proof_stale'],
+          eligibility_reasons: [
+            proof('proof_missing', 'Staff have not validated your MMR proof.'),
+            proof(
+              'proof_stale',
+              'Your validated rank medal proof is older than 30 days.',
+            ),
+          ],
+        })}
+        autoApprove
+        onRecheck={vi.fn()}
+        rechecking={false}
+      />,
+    );
+    const trigger = screen.getByTestId('signup-hold-reason-7');
+    expect(trigger).toHaveTextContent(
+      'At last check: Proof not validated, Proof out of date',
+    );
+    fireEvent.click(trigger);
+    expect(
+      screen.getByTestId('pending-reason-7-proof_missing'),
+    ).toHaveTextContent(
+      'Proof not validatedStaff have not validated your MMR proof.',
+    );
+    expect(
+      screen.getByTestId('pending-reason-7-proof_stale'),
+    ).toHaveTextContent(
+      'Proof out of dateYour validated rank medal proof is older than 30 days.',
+    );
+  });
+
   it('says a held signup with no stored reasons only waits for staff', () => {
     render(
       <PendingReasonsBadge
