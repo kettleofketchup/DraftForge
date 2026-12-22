@@ -60,3 +60,30 @@ describe('ApprovalConfigSection rank screenshot', () => {
     expect(checked).toHaveLength(1);
   });
 });
+
+describe('ApprovalConfigSection Steam ID and proof', () => {
+  it('binds the Steam ID and proof toggles', () => {
+    render(<Harness />);
+
+    fireEvent.click(
+      screen.getByTestId('require_steam_id_for_steam_games-toggle'),
+    );
+    fireEvent.click(
+      screen.getByTestId('require_steam_id_when_skill_gated-toggle'),
+    );
+    expect(form.getValues('require_steam_id_for_steam_games')).toBe(true);
+    expect(form.getValues('require_steam_id_when_skill_gated')).toBe(true);
+  });
+
+  it('shows the max age only while proof is required', () => {
+    render(<Harness />);
+
+    expect(screen.queryByTestId('proof-max-age-days')).toBeNull();
+    fireEvent.click(screen.getByTestId('require_validated_proof-toggle'));
+    const input = screen.getByTestId('proof-max-age-days') as HTMLInputElement;
+    expect(input.value).toBe('30');
+    fireEvent.change(input, { target: { value: '14' } });
+    expect(form.getValues('require_validated_proof')).toBe(true);
+    expect(form.getValues('proof_max_age_days')).toBe(14);
+  });
+});

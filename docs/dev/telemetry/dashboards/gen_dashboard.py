@@ -495,7 +495,8 @@ def internal_api_error_rate_panel() -> v2.Panel:
         f'| event="internal_http_error" [$__interval]))',
         legend="{{http_method}} {{http_status_code}}",
         description=(
-            "Rate of internal_http_error from app.internal_client wrappers. "
+            "Rate of internal_http_error from the internal client wrappers "
+            "(common.internal_client transport). "
             "4xx are caller/business errors (e.g. match_unparsed 422); 5xx "
             "indicate real backend bugs. Spike in either is page-worthy if "
             "sustained."
@@ -512,8 +513,9 @@ def internal_api_network_error_rate_panel() -> v2.Panel:
         f'| event="internal_http_network_error" [$__interval]))',
         legend="{{error_class}} {{http_method}}",
         description=(
-            "Network-layer failures from app.internal_client (timeouts, DNS, "
-            "connection refused). Any non-zero rate means workers/bot can't "
+            "Network-layer failures from the internal client wrappers "
+            "(common.internal_client transport): timeouts, DNS, "
+            "connection refused. Any non-zero rate means workers/bot can't "
             "reach Daphne — signup writes are degraded."
         ),
         err=True,

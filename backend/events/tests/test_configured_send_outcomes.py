@@ -11,10 +11,10 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 from structlog.testing import capture_logs
 
-from app import internal_client
 from app.auth import InternalServiceUser
 from app.views.internal import sweep_stale_discord_leases
 from discordbot.delivery_types import ClaimResult
+from discordbot.internal_client import discord_state
 from discordbot.models import DiscordEvent, DiscordEventLog, DiscordMessageLog
 from discordbot.utils import DISCORD_API_BASE
 from events.models import Event
@@ -284,7 +284,7 @@ class PendingLeaseRecoveryTest(_ConfiguredSendCase):
 
         self.assertEqual(self.sweep(), 0)
         self.assertTrue(
-            internal_client.check_message_log_exists("attendance_reminder", event.pk)
+            discord_state.check_message_log_exists("attendance_reminder", event.pk)
         )
         result = fire_event_reminder(event.pk, "confirm_attendance")
         self.assertTrue(result.startswith("Already fired or in progress"), result)
@@ -295,13 +295,13 @@ class PendingLeaseRecoveryTest(_ConfiguredSendCase):
         event = self.event_for_send()
         self.pending(event, timedelta(minutes=10))
         self.assertTrue(
-            internal_client.check_message_log_exists("attendance_reminder", event.pk)
+            discord_state.check_message_log_exists("attendance_reminder", event.pk)
         )
 
         self.assertEqual(self.sweep(), 1)
 
         self.assertFalse(
-            internal_client.check_message_log_exists("attendance_reminder", event.pk)
+            discord_state.check_message_log_exists("attendance_reminder", event.pk)
         )
         result = fire_event_reminder(event.pk, "confirm_attendance")
         self.assertTrue(result.startswith("Fired confirm_attendance"), result)

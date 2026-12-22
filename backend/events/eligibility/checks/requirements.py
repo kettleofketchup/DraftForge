@@ -146,14 +146,8 @@ REQUIREMENT_CHECKS: dict[GameType, GameRequirements] = {
 def check_event_requirements(ctx: EvalContext) -> list[Reason]:
     event, user, org_user = ctx.event, ctx.user, ctx.org_user
     game = REQUIREMENT_CHECKS[GameType(event.game_type)]
-    steam_ok = (
-        has_registered_steam_id(user)
-        if event.require_steam_id or event.require_profile_complete
-        else True
-    )
+    steam_ok = has_registered_steam_id(user) if event.require_profile_complete else True
     reasons: list[Reason] = []
-    if event.require_steam_id and not steam_ok:
-        reasons.append(requirement_reason(ReasonCode.STEAM_ID_MISSING))
     if event.require_mmr_verified and not game.mmr_verified(org_user):
         reasons.append(requirement_reason(ReasonCode.MMR_UNVERIFIED))
     if event.require_profile_complete and not (

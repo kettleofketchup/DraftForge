@@ -64,6 +64,10 @@ export interface EventRepeaterType extends ReadyCheckSettings {
   require_mmr_verified: boolean;
   require_steam_id: boolean;
   require_profile_complete: boolean;
+  require_steam_id_for_steam_games?: boolean;
+  require_steam_id_when_skill_gated?: boolean;
+  require_validated_proof?: boolean;
+  proof_max_age_days?: number;
   roll_call_enabled: boolean;
   roll_call_mode: RollCallMode;
   signup_open_mode: SignupOpenMode;

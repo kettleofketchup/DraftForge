@@ -28,11 +28,11 @@ from celery import current_app
 from dateutil.parser import isoparse
 from django.utils import timezone
 
-from app.internal_client import (
+from discordbot.internal_client.discord_state import (
     check_message_log_exists,
-    get_events_list,
     get_signup_blocked_event_ids,
 )
+from events.internal_client import get_events_list
 from events.scheduling.registry import REMINDERS, ScheduledReminder
 
 SIGNUP_SOURCE = "event_announcement"

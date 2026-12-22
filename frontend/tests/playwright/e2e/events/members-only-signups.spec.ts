@@ -3,27 +3,27 @@
  * the edit form, and a non-member is refused on the web with how to join and
  * no signup row.
  *
- * Uses the isolated "Signup Refusals Org" data (backend
- * tests.data.signup_refusals, scenario "members_only").
+ * Uses the isolated "Members Only Org" data (backend
+ * tests.data.members_only_signups), reset once in beforeAll.
  */
 
 import { expect, test } from '../../fixtures';
 import { loginAsUser } from '../../fixtures/auth';
 import { API_URL } from '../../fixtures/base-url';
 import {
-  resetSignupRefusalsData,
-  signupsFor,
-  type SignupRefusalsData,
-} from '../../fixtures/signup-refusals';
+  resetMembersOnlySignupsData,
+  type MembersOnlySignupsData,
+} from '../../fixtures/members-only-signups';
+import { signupsFor } from '../../fixtures/signup-refusals';
 
 test.describe.configure({ mode: 'default' });
 
-let data: SignupRefusalsData;
+let data: MembersOnlySignupsData;
 
 test.describe('Members-only signups (@cicd)', () => {
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
-    data = await resetSignupRefusalsData(context);
+    data = await resetMembersOnlySignupsData(context);
     await context.close();
   });
 
@@ -31,10 +31,8 @@ test.describe('Members-only signups (@cicd)', () => {
     page,
     context,
   }) => {
-    const scenario = data.scenarios.members_only;
-
     await loginAsUser(context, data.host_pk);
-    await page.goto(`/events/${scenario.event_pk}`);
+    await page.goto(`/events/${data.event_pk}`);
     await page.getByTestId('event-edit-btn').click();
     const modal = page.getByTestId('edit-event-modal');
     await modal.getByTestId('edit-event-tab-approval').click();
@@ -47,14 +45,14 @@ test.describe('Members-only signups (@cicd)', () => {
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     const saved = await context.request.get(
-      `${API_URL}/events/${scenario.event_pk}/`,
+      `${API_URL}/events/${data.event_pk}/`,
     );
     expect(saved.ok()).toBe(true);
     expect((await saved.json()).membership_requirement).toBe('org_member');
 
     await context.clearCookies();
-    await loginAsUser(context, scenario.user_pk);
-    await page.goto(`/events/${scenario.event_pk}`);
+    await loginAsUser(context, data.user_pk);
+    await page.goto(`/events/${data.event_pk}`);
     await expect(page.getByTestId('event-signup-btn')).toBeEnabled();
     await page.getByTestId('event-signup-btn').click();
 
@@ -63,7 +61,7 @@ test.describe('Members-only signups (@cicd)', () => {
     await expect(
       dialog.getByTestId('signup-reason-not_a_member'),
     ).toContainText(
-      'Only members of Signup Refusals Org can sign up for this event.',
+      `Only members of ${data.org_name} can sign up for this event.`,
     );
     await expect(
       dialog.getByTestId('signup-reason-action-not_a_member-join_org'),
@@ -71,8 +69,6 @@ test.describe('Members-only signups (@cicd)', () => {
     await expect(
       dialog.getByTestId('signup-reason-action-not_a_member-contact_host'),
     ).toHaveAttribute('href', `/user/${data.host_pk}`);
-    expect(
-      await signupsFor(context, scenario.event_pk, scenario.user_pk),
-    ).toEqual([]);
+    expect(await signupsFor(context, data.event_pk, data.user_pk)).toEqual([]);
   });
 });
