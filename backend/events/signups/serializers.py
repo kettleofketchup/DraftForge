@@ -174,6 +174,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "signup_type",
             "status",
             "waitlist_position",
+            *PLACEMENT_FIELDS,
             "holds_seat",
             "unmet_requirements",
             "eligibility_reasons",
@@ -188,13 +189,13 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "rsvp_class",
             "first_signed_up_at",
             "line_rank",
-            *PLACEMENT_FIELDS,
         ]
         read_only_fields = [
             "id",
             "user",
             "status",
             "waitlist_position",
+            *PLACEMENT_FIELDS,
             "created_at",
             "updated_at",
             "signed_up_at",
@@ -202,7 +203,6 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "rsvp_class",
             "first_signed_up_at",
             "line_rank",
-            *PLACEMENT_FIELDS,
         ]
 
     def get_line_rank(self, obj: EventSignup) -> int | None:
