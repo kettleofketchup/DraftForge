@@ -8,13 +8,12 @@ import requests
 from celery import shared_task
 from pydantic import ValidationError
 
-from app.internal_client import (
-    get_due_scheduled_events,
+from common.internal_client.transport import InternalAPIUnavailable
+from discordbot.activity_launch_gateway import prepare_launch_payload
+from discordbot.internal_client.discord_state import (
     sweep_discord_leases,
     update_scheduled_event,
 )
-from common.internal_client.transport import InternalAPIUnavailable
-from discordbot.activity_launch_gateway import prepare_launch_payload
 from discordbot.internal_client.leadership_actions import SAVE_FAILED, review_click
 from discordbot.internal_client.live_messages import expire_edits
 from discordbot.live_worker import drain_live_edits
@@ -25,6 +24,7 @@ from discordbot.server_management import (
 from discordbot.server_management import move_tasks as dsm_move_tasks  # noqa: F401
 from discordbot.server_management import tasks as server_management_tasks  # noqa: F401
 from discordbot.utils import sync_add_reactions, sync_send_embed
+from events.internal_client import get_due_scheduled_events
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)

@@ -36,6 +36,10 @@ _beat_schedule = {
         "schedule": 60.0,
         "options": {"expires": 60},
     },
+    "dispatch-due-survey-exports": {
+        "task": "surveys.tasks.dispatch_due_exports",
+        "schedule": 60.0,
+    },
     "dispatch-due-surveys": {
         "task": "surveys.tasks.dispatch_due_surveys",
         "schedule": 60.0,

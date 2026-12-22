@@ -14,6 +14,7 @@ from surveys.views.respondent import (
 )
 from surveys.views.results import (
     survey_deliveries,
+    survey_delivery_resume,
     survey_results,
     survey_summary,
 )
@@ -29,6 +30,9 @@ urlpatterns = [
     path("<uuid:survey_id>/results/", survey_results),
     path("<uuid:survey_id>/summary/", survey_summary),
     path("<uuid:survey_id>/deliveries/", survey_deliveries),
+    path(
+        "<uuid:survey_id>/deliveries/<uuid:delivery_id>/resume/", survey_delivery_resume
+    ),
     path("me/", pending_surveys),
     path("invitations/<uuid:invitation_id>/", invitation_detail),
     path("invitations/<uuid:invitation_id>/draft/", invitation_draft),

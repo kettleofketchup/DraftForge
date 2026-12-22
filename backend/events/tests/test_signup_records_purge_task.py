@@ -10,9 +10,9 @@ from django.urls import reverse
 from django.utils import timezone
 from structlog.testing import capture_logs
 
-import app.internal_client as internal_client
 from app.models import CustomUser
 from common.internal_client import transport
+from events import internal_client
 from events.constants import ActorRole, SignupAction, SignupMeans
 from events.models import SignupLedgerEntry
 from events.signups.ledger import event_snapshot, purge_expired

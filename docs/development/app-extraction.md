@@ -2,7 +2,7 @@
 
 `backend/app` started as the only Django app and now holds the user model and shared infrastructure. We are splitting it into domain apps one slice per PR, models included. Each PR moves one slice, and `app/` only ever gets smaller.
 
-The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. The eighth moved the raw Redis client registry and key-prefix helper into the `common` utility package, with no models or migrations (see [Utility-only extractions](#utility-only-extractions)). A later utility move took the internal API client's shared HTTP transport into `common` as PR 1 of the internal client breakup. This page is the recipe they followed, written so later slices can repeat it step by step.
+The first slice moved the hero draft family into the new `draft` app, and the second moved the team draft family into the same app. The third moved `Organization`, `OrgLog` and the org permissions into the existing `org` app, the fourth moved the league domain into the existing `league` app, and the fifth moved `Tournament`, `Team`, `Game`, `TeamLog` and all tournament, team and game code into the new `tournament` app in three stacked PRs. The sixth moved `PositionsModel`, `ProfileClaimRequest` and the user-only code into the existing `user` app in two stacked PRs. The seventh removed `Joke`, the unused tangoes counter, instead of moving it. The eighth moved the raw Redis client registry and key-prefix helper into the `common` utility package, with no models or migrations (see [Utility-only extractions](#utility-only-extractions)). A later utility move took the internal API client's shared HTTP transport into `common` as PR 1 of the internal client breakup, and PR 2 moved the remaining domain clients into the apps that own them and retired `app/internal_client/`. This page is the recipe they followed, written so later slices can repeat it step by step.
 
 !!! note "Migrations squashed in 0.24.0"
     Every migration up to release 0.24.0 was squashed into one or two initial migrations per app. The move, retarget and relabel migrations and the move-migration tests named below are gone from the tree; read them at tag 0.24.0. The rollback steps that name those migrations only apply to a 0.24.0 checkout.
@@ -24,6 +24,7 @@ Planned slices, in order:
 | Shared WebSocket infrastructure, slice 8 follow-up (`channel_layers`, `consumer_db`, dedicated isolation regressions) | `app` | `common` (utility package) |
 | Steam verification permissions, schemas and Zod exporter (slice of #63) | `app` | `user` (`user/steam_verification/`) |
 | Internal client transport (slice of #63, PR 1 of the internal client breakup) | `app` | `common` (`common/internal_client/`) |
+| Internal client domain clients (slice of #63, PR 2 of the internal client breakup) | `app` | `discordbot`, `events`, `org`, `opsnotices`, `steam` (each app's `internal_client`) |
 
 `CustomUser` stays in `app` (it is `AUTH_USER_MODEL`).
 
@@ -34,7 +35,7 @@ After the user slice and the `Joke` removal, `app/models.py` holds only `CustomU
 - No DDL. Models move with state-only migrations (`SeparateDatabaseAndState`) and keep their table names through `Meta.db_table`. This applies when models move; a slice with no models adds no migrations at all, empty ones included.
 - No behaviour change. Public HTTP and WebSocket paths, URL `name=`s, Redis keys, channel groups, message `type`s and log `system=`/`subsystem=` values stay the same.
 - No re-export shims in the source app. Every importer is rewritten to the new location.
-- The guard in `backend/tests/test_app_boundaries.py` gets one new `MovedSlice` entry per slice.
+- The guard in `backend/tests/test_app_boundaries.py` gets one new `MovedSlice` or `RetiredPaths` record per slice (see [`RetiredPaths` vs `MovedSlice`](#retiredpaths-vs-movedslice)).
 - Inside the target app, keep each draft kind (or other sub-domain) in its own module: `models/hero.py`, `services/hero.py`, `tasks/hero_tick.py`, `consumers/hero.py`, `views/hero.py`, and so on.
 
 ## Worktree setup
@@ -209,7 +210,7 @@ The guard also flags `get_model("<source_app>", "<Moved>")` outside migrations a
 
 Lazy references are matched by label prefix, case-insensitively: `"<source_app>.<Model>"` itself, M2M through-model sender strings such as `"app.Team_members"`, and dotted field keys such as `"app.TeamLog.team"` all count as references to the moved model and must be retargeted with it. Prefer deriving such keys from `_meta.label` over writing literals.
 
-Committed tests never name a retired module path as a string, not even to assert its absence: the string back-door check walks test modules too. Assert the new home instead (`obj.__module__ == "<new_app>.<module>"`) and rely on `test_retired_modules_are_gone` for the absence. A name that genuinely collides goes in `ALLOWED_NAME_COLLISIONS` with a reason (for example the worker HTTP helper `create_herodraft_for_game` in `app/internal_client`).
+Committed tests never name a retired module path as a string, not even to assert its absence: the string back-door check walks test modules too. Assert the new home instead (`obj.__module__ == "<new_app>.<module>"`) and rely on the absence test: `test_retired_modules_are_gone` for a `MovedSlice`, `test_retired_paths_are_gone` for a `RetiredPaths` record. A name that genuinely collides goes in `ALLOWED_NAME_COLLISIONS` with a reason (for example `_reload` in `app/tests/test_redis_namespace.py`, which reloads settings and is unrelated to the moved user re-fetch helper).
 
 Update `ALLOWED_BACK_EDGES[<new_app>]` with each production file in the source app that still imports from the new app. Each entry is a `BackEdge(names, reason, type_only)`. Test modules are exempt. The rules:
 
@@ -221,6 +222,15 @@ Update `ALLOWED_BACK_EDGES[<new_app>]` with each production file in the source a
 Each listed name also becomes an attribute of that source-app module, so the guard blocks importing it from there (for example `from app.views_main import DraftRound`) in every other file.
 
 Derive the entries from the guard's own output rather than writing them by hand. Between commits, an edge that exists only until a later commit can be listed with a reason starting `TEMP`; none may be left by the guard commit.
+
+#### `RetiredPaths` vs `MovedSlice`
+
+The guard has two kinds of record:
+
+- **`MovedSlice`** (in `MOVED_SLICES`) checks imports of and strings naming the retired modules, that they are gone, redefinitions of moved names anywhere in the source app, back edges from the source app into the new app, and, for model slices, `app_label`, `db_table`, the move migration and cacheops keys. Every domain slice that moves models uses one.
+- **`RetiredPaths`** (in `RETIRED_PATHS`) checks only the retired paths: imports, any string equal to or starting with a retired module path (patch strings, module lists, logger names), that the old modules are gone (`test_retired_paths_are_gone`), and that every listed home exists (`test_retired_path_homes_exist`). It has no redefinition check and no back-edge accounting.
+
+Use `RetiredPaths` only for a pure path retirement with no moved models, where a `MovedSlice` would need allowlist entries that protect nothing (`EVENTS_SIGNUPS` for the `events/signups/` reorganisation, `INTERNAL_CLIENT_DOMAINS` for the internal client domains). Because it does not stop the same code growing back in the source app under a new path, the slice must block regrowth another way and say how. `INTERNAL_CLIENT_DOMAINS` relies on `INTERNAL_TRANSPORT`'s scoped back edge (`back_edge_modules == {"common.internal_client.transport"}`) together with the removed `ALLOWED_BACK_EDGES["common"]` key: any new production file in `app` that imports the transport fails the guard.
 
 ### 10. Fix stale references
 
@@ -240,6 +250,14 @@ grep -rn "app/routing\.py\|app/urls\.py\|HeroDraftConsumer\|HeroDraftSSRView" do
 ```
 
 Match module paths, not bare names: `herodraft_tick` on its own is also the WebSocket message type, which does not change. Plans under `docs/plans/` are historical; leave them.
+
+After the move, run one repo-wide search for the retired path in every slice. The guard sees imports and strings that equal or start with a retired path, but not prose, comments or mid-string mentions such as an f-string prefix:
+
+```bash
+rg -n --hidden '<retired path regex>' . --glob '!.git/**' --glob '!docs/superpowers/**' --glob '!**/node_modules/**'
+```
+
+For the internal client domains the regex was `app[./]internal_client`. Only the guard file, this playbook and historical plans under `docs/plans/` may still match.
 
 Hard-coded path lists in code and config also name old modules and files. Grep for the old file paths, not only the dotted module names, and check each of these:
 
@@ -505,31 +523,43 @@ Run the existing connection-cleanup, cancellation, per-loop lock and consumer-or
 
 ### Internal client transport
 
-PR 1 of the internal client breakup moves `app/internal_client/transport.py`, the shared HTTP layer that the Discord bot, Celery workers and the test runner use to call the backend's internal API, to `common/internal_client/transport.py` unchanged. `common/internal_client/__init__.py` stays empty. The domain clients (`discord`, `events`, `org_api_sync`, `mmr_requests`, `ops_notices`, `steam`) stay in `app/internal_client/` until PR 2. The guard entry is `INTERNAL_TRANSPORT`.
+PR 1 of the internal client breakup moves `app/internal_client/transport.py`, the shared HTTP layer that the Discord bot, Celery workers and the test runner use to call the backend's internal API, to `common/internal_client/transport.py` unchanged. `common/internal_client/__init__.py` stays empty. The domain clients (`discord`, `events`, `org_api_sync`, `mmr_requests`, `ops_notices`, `steam`) stayed in `app/internal_client/` until PR 2 moved them (below). The guard entry is `INTERNAL_TRANSPORT`.
 
 The preserved contract:
 
 - URLs and env vars: `INTERNAL_API_URL` (default `http://backend:8000/api/internal`), `API_BASE_URL` (default `http://backend:8000/api`) and `INTERNAL_SERVICE_TOKEN`.
 - Headers `X-Internal-Token`, `Content-Type` and `X-Discord-Interaction-ID`, `TIMEOUT = 30`, no retries, and `None` returned on `RequestException`.
-- Logging: logger name `app.internal_client`, `system="internal_client"`, `subsystem="http"`, the `internal_http_error` and `internal_http_network_error` events, 4xx logged as warnings and everything else as errors.
+- Logging: logger name `common.internal_client` (PR 1 kept the old `app.internal_client`; PR 2 renamed it), `system="internal_client"`, `subsystem="http"`, the `internal_http_error` and `internal_http_network_error` events, 4xx logged as warnings and everything else as errors.
 
 `common/tests/test_internal_client_ownership.py` pins these values, the transport's import roots (`os`, `requests`, `structlog`, `telemetry`), and that every consumer binds the same module object.
 
-- **Drop package re-exports of a moved module.** `app/internal_client/__init__.py` no longer exports `transport` or `InternalAPIUnavailable`. On Python 3.12+, `mock.patch` falls back to `getattr` on the parent package, so with a kept re-export a stale `"app.internal_client.transport.post"` patch string (or `from app.internal_client import InternalAPIUnavailable`) would keep quietly working and hide the old path. Without the re-export it raises, so every stale caller has to move to `common.internal_client.transport`.
+- **Drop package re-exports of a moved module.** PR 1 removed `transport` and `InternalAPIUnavailable` from the exports of `app/internal_client/__init__.py` (PR 2 then deleted the package). On Python 3.12+, `mock.patch` falls back to `getattr` on the parent package, so with a kept re-export a stale `"app.internal_client.transport.post"` patch string (or `from app.internal_client import InternalAPIUnavailable`) would keep quietly working and hide the old path. Without the re-export it raises, so every stale caller has to move to `common.internal_client.transport`.
 - **Patch the transport module, never a bare imported name.** Use `patch("common.internal_client.transport.post", ...)` or `patch.object(transport, "post", ...)`. Production code imports the module (`from common.internal_client import transport`) and calls `transport.post(...)`, so one patch reaches every caller. A `from common.internal_client.transport import post` in production code would bind a copy that the patch misses.
 - **Grep non-Python callers too.** `.github/actions/setup-playwright-stack/action.yml` imports the transport by dotted path inside the Celery worker to check internal API auth. Python tests do not see it, so it moved in the same commit as the module.
 
 #### PR 2: domain clients
 
-PR 2 moves each domain client to the app that owns it: `discord` into the existing `discordbot.internal_client` package, `events` to `events.internal_client`, `org_api_sync` and `mmr_requests` to `org.internal_client`, `ops_notices` to `opsnotices.internal_client`, and `steam` to `steam.internal_client`. It then removes the `app.internal_client` package and its re-exports, and the six `ALLOWED_BACK_EDGES["common"]` entries go with it.
+PR 2 moved each domain client, with `git mv` and unchanged content, to the app that owns it, then deleted `app/internal_client/` including its `__init__.py` re-exports:
 
-Retiring `app.internal_client` makes the guard's string back-door flag any string equal to or starting with `app.internal_client`, so PR 2 must also:
+| Old module | New home |
+|---|---|
+| `app/internal_client/discord.py` | `discordbot/internal_client/discord_state.py` |
+| `app/internal_client/events.py` | `events/internal_client.py` |
+| `app/internal_client/org_api_sync.py` | `org/internal_client/org_api_sync.py` |
+| `app/internal_client/mmr_requests.py` | `org/internal_client/mmr_requests.py` |
+| `app/internal_client/ops_notices.py` | `opsnotices/internal_client.py` |
+| `app/internal_client/steam.py` | `steam/internal_client.py` |
 
-1. rename the transport logger from `app.internal_client` on purpose (for example to `common.internal_client`), after checking dashboards, alerts and `docs/dev/telemetry/dashboards/` for anything keyed on the old name;
-2. change the `f"app.internal_client.{client}"` message in `opsnotices/services.py` to name the client's new home;
-3. update the logger-name pin in `common/tests/test_internal_client_ownership.py` in the same commit.
+What it settled:
 
-Open PRs that touch this area when PR 1 lands: #1160 and #1147 edit `app/internal_client/org_api_sync.py`, so PR 2's move of that file should wait for them or merge over them. The surveys PRs #1182 and #1183 add patches and imports on the old transport path; whichever merges after PR 1 must repoint them to `common.internal_client`.
+- **Flat module or package.** An app with one client module gets a flat `<app>/internal_client.py`, like `user`, `tournament`, `events`, `opsnotices` and `steam`. An app with two or more gets an `internal_client/` package, like `discordbot` and `org`. `org/internal_client/__init__.py` stays empty, so importing `mmr_requests` in the light Celery worker does not pull in `org_api_sync` or `org.api_connections`; `common/tests/test_internal_client_ownership.py` pins both.
+- **`discord_state`, not `discord`.** A module named `discord` would be bound as `discord` by its importers and shadow the `discord` library inside the bot app. The new name follows the module's own docstring. Its logger name is now `discordbot.internal_client.discord_state`.
+- **`opsnotices/internal_client.py`, not `ops_notices.py`.** Ops-notice autodiscovery globs `*/ops_notices.py`, so a client under that name would be loaded as a notice catalogue.
+- **Patch the owning module, not an importer's alias.** `discordbot/utils.py` binds `discord_state` as `internal_client`, and `events/signup_post_send.py` calls `discord_state.X`. Tests patch `discordbot.internal_client.discord_state.<name>` (or `events.internal_client.<name>`), which every caller reads at call time. The ORM fake harness in `events/tests/_internal_client_orm.py` patches each name once on its single owner, plus any call-site module that imported the name directly, and fails on a duplicate `(module, name)` patch.
+- **Guard.** The retirement is the `INTERNAL_CLIENT_DOMAINS` `RetiredPaths` record, not a `MovedSlice` (see [`RetiredPaths` vs `MovedSlice`](#retiredpaths-vs-movedslice)): the server views in `app/views/internal.py` legitimately share names with the client functions, so a `MovedSlice` would have needed many collision entries that protect nothing. The six temporary `ALLOWED_BACK_EDGES["common"]` entries were removed one per move, and the `"common"` key went with the last one.
+- **Old-path strings.** Because the record flags any string starting with `app.internal_client`, the transport logger was renamed to `common.internal_client` (only the structlog `logger` field changes; `system="internal_client"` and `subsystem="http"` stay), the ops-notice message in `opsnotices/services.py` names `opsnotices.internal_client.<client>`, and the logger-name pin in `common/tests/test_internal_client_ownership.py` moved with it.
+
+#1160 and #1147 edit `app/internal_client/org_api_sync.py`. The file moved as a pure rename, so git carries their edits to `org/internal_client/org_api_sync.py` on merge; their `app.internal_client.org_api_sync` patch strings and imports must become `org.internal_client.org_api_sync`.
 
 ### Guard fields for utility targets
 
@@ -540,7 +570,7 @@ The `MovedSlice` for slice 8 is `RAW_REDIS`, with empty `model_labels` and `cach
 
 `WEBSOCKET_INFRA` uses the same package-only registration rule, with empty model/cache labels and `move_migration=None`. Its `back_edge_modules` is exactly `{"common.channel_layers", "common.consumer_db"}`; it does not broaden `RAW_REDIS` or unrelated `common` accounting. The guard records the exact retired homes of both helpers and the whole isolation regression module, including every moved top-level class and function.
 
-`INTERNAL_TRANSPORT` scopes `back_edge_modules` to `{"common.internal_client.transport"}`. Its domain callers are still in `app`, so `ALLOWED_BACK_EDGES["common"]` lists exactly the six PR 1 domain modules (`app/internal_client/{discord,events,mmr_requests,ops_notices,org_api_sync,steam}.py`), each with names `{"transport"}`, until PR 2 moves them. New internal API clients go in their owning app, as `user/internal_client.py` and `tournament/internal_client.py` already do, and import `common.internal_client.transport` from there. A guard error naming a new `app/` file is never fixed by adding another allowlist entry. The same rule applies to any later utility move whose domain callers are still in `app`: the allowlist holds the callers that exist at the move, and only shrinks.
+`INTERNAL_TRANSPORT` scopes `back_edge_modules` to `{"common.internal_client.transport"}`. During PR 1 its domain callers were still in `app`, so `ALLOWED_BACK_EDGES["common"]` listed exactly the six domain modules (`app/internal_client/{discord,events,mmr_requests,ops_notices,org_api_sync,steam}.py`), each with names `{"transport"}`. PR 2 moved them and removed the `"common"` key, so no production file in `app` may import the transport. New internal API clients go in their owning app, as `user/internal_client.py` and `tournament/internal_client.py` already do, and import `common.internal_client.transport` from there. A guard error naming a new `app/` file is never fixed by adding another allowlist entry. The same rule applies to any later utility move whose domain callers are still in `app`: the allowlist holds the callers that exist at the move, and only shrinks.
 
 ### Deploy and rollback
 

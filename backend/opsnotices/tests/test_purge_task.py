@@ -8,10 +8,10 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from structlog.testing import capture_logs
 
-import app.internal_client as internal_client
 from common.internal_client import transport
 from events.tests.base import EventTestCase
 from lobby.tests.test_beat_schedule import beat_schedule
+from opsnotices import internal_client
 from opsnotices.models import OpsNotice
 from opsnotices.registry import isolated_registry
 from opsnotices.services import RETENTION_MIN, emit_notice

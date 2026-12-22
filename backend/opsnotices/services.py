@@ -76,7 +76,7 @@ def _require_database(caller: str, client: str = "emit_ops_notice") -> None:
     if engine == _DUMMY_ENGINE:
         raise RuntimeError(
             f"{caller} needs a database; Celery code must call "
-            f"app.internal_client.{client}"
+            f"opsnotices.internal_client.{client}"
         )
 
 

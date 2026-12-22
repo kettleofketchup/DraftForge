@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from app import internal_client
+from discordbot.internal_client import discord_state
 from discordbot.models import (
     DiscordEventMsgSignup,
     DiscordMessageLog,
@@ -222,29 +222,25 @@ class SignupDeliveryClientTest(TestCase):
                 patch("common.internal_client.transport.post", return_value=response),
                 patch("common.internal_client.transport.get", return_value=response),
             ):
-                self.assertIsNone(internal_client.begin_signup_delivery(1, None))
+                self.assertIsNone(discord_state.begin_signup_delivery(1, None))
                 self.assertFalse(
-                    internal_client.mark_signup_delivery_sending(1, 0, "synthetic", 1)
+                    discord_state.mark_signup_delivery_sending(1, 0, "synthetic", 1)
                 )
                 self.assertIsNone(
-                    internal_client.complete_signup_delivery(
-                        1, 0, "synthetic", "failed"
-                    )
+                    discord_state.complete_signup_delivery(1, 0, "synthetic", "failed")
                 )
-                self.assertIsNone(internal_client.get_signup_blocked_event_ids([1]))
+                self.assertIsNone(discord_state.get_signup_blocked_event_ids([1]))
 
     def test_blocked_reply_and_clear_identity(self) -> None:
         response = requests.Response()
         response.status_code = 200
         response._content = b'{"event_ids": [1, 2]}'
         with patch("common.internal_client.transport.get", return_value=response):
-            self.assertEqual(
-                internal_client.get_signup_blocked_event_ids([1, 2]), {1, 2}
-            )
+            self.assertEqual(discord_state.get_signup_blocked_event_ids([1, 2]), {1, 2})
         with patch(
             "common.internal_client.transport.post", return_value=response
         ) as post:
-            internal_client.clear_event_signup_state(1, expected_message_id=MESSAGE)
+            discord_state.clear_event_signup_state(1, expected_message_id=MESSAGE)
             self.assertEqual(
                 post.call_args.args[1], {"event_id": 1, "expected_message_id": MESSAGE}
             )
@@ -261,10 +257,10 @@ class SignupDeliveryOrmFakeTest(DiscordTestMixin, TestCase):
         )
 
     def test_fakes_roundtrip_through_internal_views(self) -> None:
-        begin = internal_client.begin_signup_delivery(self.event.pk, None)
+        begin = discord_state.begin_signup_delivery(self.event.pk, None)
         self.assertEqual(begin.outcome, "reserved")
         self.assertEqual(
-            internal_client.get_signup_blocked_event_ids([self.event.pk]),
+            discord_state.get_signup_blocked_event_ids([self.event.pk]),
             {self.event.pk},
         )
         log = DiscordMessageLog.objects.create(
@@ -275,11 +271,11 @@ class SignupDeliveryOrmFakeTest(DiscordTestMixin, TestCase):
             success=None,
         )
         self.assertTrue(
-            internal_client.mark_signup_delivery_sending(
+            discord_state.mark_signup_delivery_sending(
                 self.event.pk, begin.generation, begin.attempt_token, log.pk
             )
         )
-        reply = internal_client.complete_signup_delivery(
+        reply = discord_state.complete_signup_delivery(
             self.event.pk,
             begin.generation,
             begin.attempt_token,
@@ -289,7 +285,7 @@ class SignupDeliveryOrmFakeTest(DiscordTestMixin, TestCase):
         )
         self.assertEqual((reply.outcome, reply.persisted), ("recorded", True))
         self.assertIsNone(
-            internal_client.complete_signup_delivery(
+            discord_state.complete_signup_delivery(
                 self.event.pk,
                 begin.generation,
                 begin.attempt_token,
@@ -297,11 +293,11 @@ class SignupDeliveryOrmFakeTest(DiscordTestMixin, TestCase):
                 failure={"message": "x"},
             )
         )
-        stale = internal_client.clear_event_signup_state(
+        stale = discord_state.clear_event_signup_state(
             self.event.pk, expected_message_id="100000000000000003"
         )
         self.assertFalse(stale.json()["cleared"])
-        current = internal_client.clear_event_signup_state(
+        current = discord_state.clear_event_signup_state(
             self.event.pk, expected_message_id=MESSAGE
         )
         self.assertTrue(current.json()["cleared"])
@@ -351,7 +347,7 @@ class SignupDeliveryValidationTest(TestCase):
                 patch("common.internal_client.transport.post", return_value=response),
             ):
                 self.assertIsNone(
-                    internal_client.begin_signup_delivery(self.event.pk, None)
+                    discord_state.begin_signup_delivery(self.event.pk, None)
                 )
 
     def test_clear_rejects_null_expected_identity(self) -> None:

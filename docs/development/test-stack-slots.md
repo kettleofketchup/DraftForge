@@ -72,7 +72,12 @@ and lease age. `DF_SLOT=<n>` in the environment requests one specific slot.
 
 `backend/test.db.sqlite3` is gitignored, so a fresh worktree has none. `test::up` and
 `test::upd` pull the cached test-db image and extract the DB (`db::populate::all`) when the
-file is missing or empty, so the stack never starts against an empty database.
+file is missing or empty, so the stack never starts against an empty database. An
+existing DB gets this checkout's pending migrations first (`manage.py migrate` on the host,
+a few seconds when there are none). One that no longer migrates, such as a DB from before
+a migration squash, is replaced from the cached image. A DB left on an older schema would
+otherwise 500 every request that reads a newer table or column, including the Celery
+beat tasks' internal API calls.
 
 Under a rootless engine (podman, rootless Docker) the backend's uid 1000 is a subuid on
 the host (100999 for a subuid range starting at 100000), and a DB file the host creates
