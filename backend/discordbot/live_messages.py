@@ -1,13 +1,13 @@
 """Web-side delivery tracking for opt-in Discord Components V2 renderers."""
 
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import uuid4
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q, QuerySet
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -28,8 +28,92 @@ log = get_logger(__name__)
 # this interval. Never retain a DB transaction or row lock while doing HTTP.
 EDIT_LEASE = timedelta(minutes=3)
 CLAIM_SCAN_LIMIT = 32
+EXPIRE_BATCH = 500
+EXPIRE_MAX_BATCHES = 10
 
 EditOutcome = Literal["edited", "missing", "blocked", "retry"]
+
+
+def _unexpired(now: datetime) -> Q:
+    return Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+
+
+def _expirable(now: datetime) -> QuerySet[LiveDiscordMessage]:
+    return (
+        LiveDiscordMessage.objects.nocache()
+        .filter(
+            expires_at__lte=now,
+            state__in=(LiveMessageState.ACTIVE, LiveMessageState.BLOCKED),
+        )
+        .filter(Q(lease_token__isnull=True) | Q(next_attempt_at__lte=now))
+    )
+
+
+def expire_live_messages(
+    *, now: datetime | None = None, batch: int = EXPIRE_BATCH
+) -> int:
+    """Flip past-window rows to EXPIRED, leaving in-flight leases alone."""
+    now = now or timezone.now()
+    total = 0
+    for _ in range(EXPIRE_MAX_BATCHES):
+        ids = list(
+            _expirable(now)
+            .order_by("expires_at", "pk")
+            .values_list("pk", flat=True)[:batch]
+        )
+        if not ids:
+            break
+        rows = _expirable(now).filter(pk__in=ids)
+        flipped = rows.filter(lease_token__isnull=False).update(
+            state=LiveMessageState.EXPIRED,
+            next_attempt_at=None,
+            lease_token=None,
+            lease_hash="",
+            applied_hash="",
+        )
+        flipped += rows.update(state=LiveMessageState.EXPIRED, next_attempt_at=None)
+        total += flipped
+        if flipped < batch:
+            break
+    if total:
+        log.info(
+            "live_messages_expired",
+            system="discord",
+            subsystem="live_messages",
+            count=total,
+        )
+    return total
+
+
+def reschedule_live_subject(
+    renderer: str,
+    subject_id: int,
+    expires_at: datetime,
+    *,
+    now: datetime,
+    floor: datetime,
+) -> int:
+    """Move a subject's retention window. Never writes lease columns."""
+    rows = LiveDiscordMessage.objects.nocache().filter(
+        renderer=renderer, subject_id=subject_id
+    )
+    live = (LiveMessageState.ACTIVE, LiveMessageState.BLOCKED)
+    open_rows = rows.filter(state__in=live).filter(_unexpired(now))
+    frozen = rows.filter(
+        Q(state=LiveMessageState.EXPIRED) | Q(state__in=live, expires_at__lte=now)
+    )
+    if expires_at <= now:
+        # Clamp only: a floor never extends a window, so repeat saves stay bounded.
+        return open_rows.filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=floor)
+        ).update(expires_at=floor)
+    updated = open_rows.update(expires_at=expires_at)
+    return updated + frozen.update(
+        state=LiveMessageState.ACTIVE,
+        expires_at=expires_at,
+        revision=F("revision") + 1,
+        next_attempt_at=Coalesce("next_attempt_at", now),
+    )
 
 
 def _snowflake(value: str | None) -> bool:
@@ -50,9 +134,10 @@ def track_message(
     message_id: str,
     dm: DiscordDM | None = None,
     initial_digest: str = "",
+    expires_at: datetime | None = None,
 ) -> LiveDiscordMessage:
     """Enroll a confirmed delivery. Repeating enrollment preserves pending edits."""
-    from discordbot.live_renderers import RENDERERS
+    from discordbot.live_renderers import RENDERERS, live_message_expiry
 
     if renderer not in RENDERERS:
         raise ValueError(f"unknown live message renderer: {renderer}")
@@ -60,6 +145,8 @@ def track_message(
         raise ValueError("live message enrollment requires Discord snowflakes")
     if dm is not None and dm.delivered_address != (channel_id, message_id):
         raise ValueError("live message must match its delivered DM")
+    if expires_at is None:
+        expires_at = live_message_expiry(renderer, subject_id, now=timezone.now())
     row, _ = LiveDiscordMessage.objects.get_or_create(
         message_id=message_id,
         defaults={
@@ -68,6 +155,7 @@ def track_message(
             "subject_id": subject_id,
             "dm": dm,
             "applied_hash": initial_digest,
+            "expires_at": expires_at,
         },
     )
     if (row.renderer, row.subject_id, row.channel_id, row.dm_id) != (
@@ -109,15 +197,20 @@ def invalidate_live_messages(renderer: str, subject_id: int) -> int:
 
 def invalidate_live_subjects(renderer: str, subject_ids: Iterable[int]) -> int:
     """Mark multiple subjects dirty in one UPDATE, including queryset subqueries."""
-    return LiveDiscordMessage.objects.filter(
-        renderer=renderer,
-        subject_id__in=subject_ids,
-        state__in=(LiveMessageState.ACTIVE, LiveMessageState.BLOCKED),
-    ).update(
-        state=LiveMessageState.ACTIVE,
-        revision=F("revision") + 1,
-        # Preserve an active lease or a retry deadline during bursts.
-        next_attempt_at=Coalesce("next_attempt_at", timezone.now()),
+    now = timezone.now()
+    return (
+        LiveDiscordMessage.objects.filter(
+            renderer=renderer,
+            subject_id__in=subject_ids,
+            state__in=(LiveMessageState.ACTIVE, LiveMessageState.BLOCKED),
+        )
+        .filter(_unexpired(now))
+        .update(
+            state=LiveMessageState.ACTIVE,
+            revision=F("revision") + 1,
+            # Preserve an active lease or a retry deadline during bursts.
+            next_attempt_at=Coalesce("next_attempt_at", now),
+        )
     )
 
 
@@ -139,7 +232,7 @@ def claim_live_edit(
     # Each request scans a bounded number of rows, including unchanged renders.
     for _ in range(CLAIM_SCAN_LIMIT):
         now = timezone.now()
-        due = rows.filter(next_attempt_at__lte=now)
+        due = rows.filter(next_attempt_at__lte=now).filter(_unexpired(now))
         row = due.order_by("next_attempt_at", "pk").first()
         if row is None:
             return None
@@ -213,7 +306,7 @@ def _finish_success(pk: int, token: str, *, patched: bool) -> bool:
                 # worker did. It cannot acknowledge the new lease; mark the
                 # address dirty to repair the visible layout on a later pass.
                 LiveDiscordMessage.objects.filter(
-                    pk=pk, state=LiveMessageState.ACTIVE
+                    _unexpired(now), pk=pk, state=LiveMessageState.ACTIVE
                 ).update(
                     revision=F("revision") + 1,
                     applied_hash="",
