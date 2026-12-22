@@ -1,4 +1,4 @@
-"""Worker client for claiming and acknowledging one live Discord edit at a time."""
+"""Worker client for the live Discord edit queue: claim, acknowledge and expire."""
 
 from common.internal_client import transport
 from common.internal_client.transport import InternalAPIUnavailable
@@ -34,3 +34,16 @@ def finish_edit(pk: int, result: LiveEditFinish) -> bool:
     if response is None or response.status_code not in (204, 409):
         raise InternalAPIUnavailable("live edit acknowledgement failed")
     return response.status_code == 204
+
+
+def expire_edits() -> int:
+    response = transport.post("/discord/live-messages/expire/", {})
+    if response is None or response.status_code != 200:
+        raise InternalAPIUnavailable("live message expiry failed")
+    try:
+        expired = response.json()["expired"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise InternalAPIUnavailable("invalid live message expiry response") from exc
+    if type(expired) is not int:
+        raise InternalAPIUnavailable("invalid live message expiry response")
+    return expired
