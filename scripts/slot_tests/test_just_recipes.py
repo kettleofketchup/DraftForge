@@ -928,11 +928,32 @@ def test_full_suites_include_org_features(run: Runner, recipe: str) -> None:
     assert "--project=org-features-sequential" in run.calls()[-1].argv
 
 
+def test_seasons_cicd_runs_only_its_project(run: Runner) -> None:
+    assert run("test::pw::cicd-seasons", "--workers=1").returncode == 0
+    npx = run.calls()[-1]
+    assert npx.argv == [
+        "playwright",
+        "test",
+        "--grep",
+        "@cicd",
+        "--project=seasons-sequential",
+        "--no-deps",
+        "--workers=1",
+    ]
+
+
+@pytest.mark.parametrize("recipe", ["test::pw::headless", "test::pw::cicd"])
+def test_full_suites_include_seasons(run: Runner, recipe: str) -> None:
+    assert run(recipe).returncode == 0
+    assert "--project=seasons-sequential" in run.calls()[-1].argv
+
+
 SEQUENTIAL_PROJECTS = [
     "--project=herodraft",
     "--project=events-sequential",
     "--project=dota-lobby-sequential",
     "--project=org-features-sequential",
+    "--project=seasons-sequential",
 ]
 
 

@@ -10,6 +10,7 @@ vi.mock('../tabs/MatchesTab', () => ({ MatchesTab: () => null }));
 vi.mock('../tabs/TournamentsTab', () => ({ TournamentsTab: () => null }));
 vi.mock('../tabs/UsersTab', () => ({ UsersTab: () => null }));
 vi.mock('../tabs/LobbyBotsTab', () => ({ LobbyBotsTab: () => null }));
+vi.mock('~/features/seasons', () => ({ SeasonsTab: () => null }));
 vi.mock('~/features/mmr-requests', () => ({
   MmrRequestsTab: ({ scope }: { scope: { league: number } }) => (
     <div data-testid="mmr-requests-tab-stub">{scope.league}</div>

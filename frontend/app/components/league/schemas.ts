@@ -33,6 +33,7 @@ export const LeagueSchema = z.object({
   can_view_members: z.boolean().optional(), // per-viewer, detail endpoint only
   members_viewer_pk: z.number().nullable().optional(),
   last_synced: z.string().nullable().optional(),
+  seasons_enabled: z.boolean().default(false), // detail endpoint only
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
