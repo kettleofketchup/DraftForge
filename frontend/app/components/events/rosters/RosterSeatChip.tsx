@@ -27,7 +27,7 @@ export function RosterSeatChip({
       <Icon className="size-3" aria-hidden />
       <span>{seatName(seat)}</span>
       {occupant !== undefined && (
-        <span className="text-muted-foreground">
+        <span className={empty ? 'text-muted-foreground' : 'font-medium'}>
           · {empty ? 'Open' : occupant}
         </span>
       )}
