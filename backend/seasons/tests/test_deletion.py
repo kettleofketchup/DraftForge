@@ -90,6 +90,6 @@ class SeasonDeletionTests(TestCase):
         with self.assertRaises(RestrictedError), transaction.atomic():
             self.team_b.delete()
 
-    def test_delete_user_with_member_row_protected(self) -> None:
+    def test_raw_orm_user_delete_with_member_row_protected(self) -> None:
         with self.assertRaises(ProtectedError), transaction.atomic():
             self.captain_b.delete()

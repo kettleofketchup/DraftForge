@@ -54,6 +54,8 @@ from org.mmr_requests.services import repoint_mmr_requests
 from org.models import Organization, OrgUser
 from org.promotion.services import demote_colliding_earning_sends
 from org.standing import api as standing
+from seasons import hooks as season_hooks
+from seasons.models import SeasonTeam, SeasonTeamMember
 from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 from tournament.services.team_state_recording import (
@@ -78,7 +80,12 @@ _CARRYOVER_COLUMN_FIELDS = (
 _POSITION_FIELDS = ("carry", "mid", "offlane", "soft_support", "hard_support")
 
 _REPOINTED_ELSEWHERE: frozenset[tuple[type[Model], str]] = frozenset(
-    {(DraftRound, "captain"), (DraftRound, "choice")}
+    {
+        (DraftRound, "captain"),
+        (DraftRound, "choice"),
+        (SeasonTeamMember, "user"),
+        (SeasonTeam, "captain"),
+    }
 )
 _DEPARTURE_REVOKED: frozenset[tuple[type[Model], str]] = frozenset(
     {(Organization, "staff"), (Organization, "promoters")}
@@ -232,6 +239,7 @@ def merge_discord_accounts(keep: CustomUser, drop: CustomUser) -> CustomUser:
                     merge_org_mmrs(drop_ou, keep_ou)
                     pairs.append((drop_ou, keep_ou))
             survey_hooks.identity_merged(drop.pk, keep.pk)
+            season_hooks.identity_merged(drop.pk, keep.pk)
             standing.merge_users(drop, keep, member_pairs=pairs)
             repoint_org_attribution(drop, keep)
             repoint_chat_attribution(drop, keep)
