@@ -1,5 +1,5 @@
 from datetime import datetime, time
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from zoneinfo import available_timezones
 
 from pydantic import (
@@ -16,16 +16,21 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from seasons.types import (
+    DISCORD_USERNAME_MAX,
     DIVISION_NAME_MAX,
     SEASON_DESCRIPTION_MAX,
     SEASON_NAME_MAX,
+    TEAM_NAME_MAX,
+    TEAM_STATUS_REASON_MAX,
     TIMEZONE_MAX,
     MatchBestOfLiteral,
+    MemberRoleLiteral,
     PlayoffBestOfLiteral,
     PlayoffSizeLiteral,
     PointsModelLiteral,
     SeasonFormatLiteral,
     SeasonStatusLiteral,
+    TeamStatusLiteral,
     TiebreakerLiteral,
 )
 
@@ -255,6 +260,122 @@ class SeasonListOut(SeasonSchema):
     results: list[SeasonListItem]
 
 
+TeamName = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=TEAM_NAME_MAX
+    ),
+]
+DiscordUsername = Annotated[
+    str,
+    StringConstraints(
+        strict=True,
+        strip_whitespace=True,
+        min_length=1,
+        max_length=DISCORD_USERNAME_MAX,
+    ),
+]
+DecisionReason = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, max_length=TEAM_STATUS_REASON_MAX
+    ),
+]
+ObjectId = Annotated[StrictInt, Field(ge=1)]
+
+
+class MemberRef(SeasonSchema):
+    user_id: ObjectId | None = None
+    discord_username: DiscordUsername | None = None
+
+    @model_validator(mode="after")
+    def exactly_one(self) -> Self:
+        if (self.user_id is None) == (self.discord_username is None):
+            raise PydanticCustomError(
+                "invalid_request",
+                "Give exactly one of user_id or discord_username.",
+            )
+        return self
+
+
+class MemberRefWithRole(MemberRef):
+    role: MemberRoleLiteral = "player"
+
+
+class TeamRegistration(SeasonSchema):
+    name: TeamName
+    members: list[MemberRefWithRole] = Field(default_factory=list, max_length=50)
+
+
+class MemberAdd(MemberRef):
+    role: MemberRoleLiteral = "player"
+    override_mmr_cap: StrictBool = False
+
+
+class MemberRoleChange(SeasonSchema):
+    role: MemberRoleLiteral
+
+
+class TeamRename(SeasonSchema):
+    name: TeamName | None = None
+    captain_user_id: ObjectId | None = None
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> Self:
+        if self.name is None and self.captain_user_id is None:
+            raise PydanticCustomError(
+                "invalid_request", "Give a new name or a new captain."
+            )
+        return self
+
+
+class TeamDecision(SeasonSchema):
+    status: Literal["approved", "rejected"]
+    reason: DecisionReason = ""
+    division_id: ObjectId | None = None
+    override_mmr_cap: StrictBool = False
+
+
+class DivisionAssign(SeasonSchema):
+    division_id: ObjectId
+
+
+class UserSlimOut(SeasonSchema):
+    pk: int
+    username: str
+    nickname: str | None
+    avatar: str | None
+    avatarUrl: str | None
+    discordId: str | None
+    discordNickname: str | None
+
+
+class MemberOut(SeasonSchema):
+    user: UserSlimOut | None
+    role: MemberRoleLiteral
+    league_mmr: int | None
+    is_league_member: bool | None
+
+
+class SeasonTeamOut(SeasonSchema):
+    pk: int
+    name: str
+    status: TeamStatusLiteral
+    status_reason: str
+    division_id: int | None
+    seed: int | None
+    captain: UserSlimOut | None
+    members: list[MemberOut] | None
+    average_mmr: int | None
+    effective_mmr_cap: int | None
+    registered_at: datetime
+
+
+class EligibleUsersOut(SeasonSchema):
+    mode: Literal["search", "exact"]
+    results: list[UserSlimOut]
+
+
 class SeasonErrorOut(SeasonSchema):
     detail: str
     code: str
@@ -271,4 +392,13 @@ class SeasonApi(SeasonSchema):
     division: DivisionOut
     season_detail: SeasonDetail
     season_list: SeasonListOut
+    member_ref: MemberRef
+    team_registration: TeamRegistration
+    member_add: MemberAdd
+    member_role_change: MemberRoleChange
+    team_rename: TeamRename
+    team_decision: TeamDecision
+    division_assign: DivisionAssign
+    season_team: SeasonTeamOut
+    eligible_users: EligibleUsersOut
     error: SeasonErrorOut

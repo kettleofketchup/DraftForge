@@ -1,5 +1,5 @@
 from pydantic import ValidationError as PydanticValidationError
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
 
 INVALID_REQUEST = "invalid_request"
 TOO_LONG = "too_long"
@@ -13,6 +13,18 @@ SEASON_NOT_DELETABLE = "season_not_deletable"
 DIVISION_NOT_EMPTY = "division_not_empty"
 DIVISION_NAME_TAKEN = "division_name_taken"
 DEFAULT_DIVISION = "default_division"
+REGISTRATION_CLOSED = "registration_closed"
+ALREADY_ON_TEAM = "already_on_team"
+MEMBER_NOT_ELIGIBLE = "member_not_eligible"
+ROSTER_SIZE = "roster_size"
+MMR_CAP_EXCEEDED = "mmr_cap_exceeded"
+TEAM_NAME_TAKEN = "team_name_taken"
+TEAM_NOT_PENDING = "team_not_pending"
+TEAM_CLOSED = "team_closed"
+CAPTAIN_CANNOT_LEAVE = "captain_cannot_leave"
+CAPTAIN_MUST_PLAY = "captain_must_play"
+INVALID_DIVISION = "invalid_division"
+THROTTLED = "throttled"
 
 NOT_LEAGUE_ELIGIBLE = "not_league_eligible"
 ROSTER_LOCKED = "roster_locked"
@@ -39,6 +51,15 @@ def season_error(code: str, detail: str) -> ValidationError:
 
 def season_denied(code: str, detail: str) -> PermissionDenied:
     return PermissionDenied({"detail": detail, "code": code})
+
+
+def season_throttled(wait: float | None) -> Throttled:
+    exc = Throttled(wait=wait)
+    exc.detail = {
+        "detail": "Too many member lookups. Try again shortly.",
+        "code": THROTTLED,
+    }
+    return exc
 
 
 def from_pydantic(error: PydanticValidationError) -> ValidationError:

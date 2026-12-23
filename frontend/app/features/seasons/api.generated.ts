@@ -3,6 +3,11 @@
 // Regenerate with: just py::gen-seasons-api
 import { z } from 'zod';
 
+export const DivisionAssignSchema = z
+  .object({ division_id: z.number().int().gte(1) })
+  .strict();
+export type DivisionAssign = z.infer<typeof DivisionAssignSchema>;
+
 export const DivisionCreateSchema = z
   .object({
     name: z.string().min(1).max(64),
@@ -36,6 +41,38 @@ export const LeagueSeasonsViewerSchema = z
   .object({ can_manage: z.boolean() })
   .strict();
 export type LeagueSeasonsViewer = z.infer<typeof LeagueSeasonsViewerSchema>;
+
+export const MemberAddSchema = z
+  .object({
+    user_id: z.union([z.number().int().gte(1), z.null()]),
+    discord_username: z.union([z.string().min(1).max(32), z.null()]),
+    role: z.enum(['player', 'substitute']),
+    override_mmr_cap: z.boolean(),
+  })
+  .strict();
+export type MemberAdd = z.infer<typeof MemberAddSchema>;
+
+export const MemberRefSchema = z
+  .object({
+    user_id: z.union([z.number().int().gte(1), z.null()]),
+    discord_username: z.union([z.string().min(1).max(32), z.null()]),
+  })
+  .strict();
+export type MemberRef = z.infer<typeof MemberRefSchema>;
+
+export const MemberRefWithRoleSchema = z
+  .object({
+    user_id: z.union([z.number().int().gte(1), z.null()]),
+    discord_username: z.union([z.string().min(1).max(32), z.null()]),
+    role: z.enum(['player', 'substitute']),
+  })
+  .strict();
+export type MemberRefWithRole = z.infer<typeof MemberRefWithRoleSchema>;
+
+export const MemberRoleChangeSchema = z
+  .object({ role: z.enum(['player', 'substitute']) })
+  .strict();
+export type MemberRoleChange = z.infer<typeof MemberRoleChangeSchema>;
 
 export const SeasonCreateSchema = z
   .object({
@@ -210,6 +247,32 @@ export const SeasonUpdateSchema = z
   .strict();
 export type SeasonUpdate = z.infer<typeof SeasonUpdateSchema>;
 
+export const TeamDecisionSchema = z
+  .object({
+    status: z.enum(['approved', 'rejected']),
+    reason: z.string().max(500),
+    division_id: z.union([z.number().int().gte(1), z.null()]),
+    override_mmr_cap: z.boolean(),
+  })
+  .strict();
+export type TeamDecision = z.infer<typeof TeamDecisionSchema>;
+
+export const TeamRegistrationSchema = z
+  .object({
+    name: z.string().min(1).max(64),
+    members: z.array(MemberRefWithRoleSchema).max(50).optional(),
+  })
+  .strict();
+export type TeamRegistration = z.infer<typeof TeamRegistrationSchema>;
+
+export const TeamRenameSchema = z
+  .object({
+    name: z.union([z.string().min(1).max(64), z.null()]),
+    captain_user_id: z.union([z.number().int().gte(1), z.null()]),
+  })
+  .strict();
+export type TeamRename = z.infer<typeof TeamRenameSchema>;
+
 export const TransitionRequestSchema = z
   .object({
     to: z.enum([
@@ -224,6 +287,54 @@ export const TransitionRequestSchema = z
   })
   .strict();
 export type TransitionRequest = z.infer<typeof TransitionRequestSchema>;
+
+export const UserSlimOutSchema = z
+  .object({
+    pk: z.number().int(),
+    username: z.string(),
+    nickname: z.union([z.string(), z.null()]),
+    avatar: z.union([z.string(), z.null()]),
+    avatarUrl: z.union([z.string(), z.null()]),
+    discordId: z.union([z.string(), z.null()]),
+    discordNickname: z.union([z.string(), z.null()]),
+  })
+  .strict();
+export type UserSlimOut = z.infer<typeof UserSlimOutSchema>;
+
+export const EligibleUsersOutSchema = z
+  .object({
+    mode: z.enum(['search', 'exact']),
+    results: z.array(UserSlimOutSchema),
+  })
+  .strict();
+export type EligibleUsersOut = z.infer<typeof EligibleUsersOutSchema>;
+
+export const MemberOutSchema = z
+  .object({
+    user: z.union([UserSlimOutSchema, z.null()]),
+    role: z.enum(['player', 'substitute']),
+    league_mmr: z.union([z.number().int(), z.null()]),
+    is_league_member: z.union([z.boolean(), z.null()]),
+  })
+  .strict();
+export type MemberOut = z.infer<typeof MemberOutSchema>;
+
+export const SeasonTeamOutSchema = z
+  .object({
+    pk: z.number().int(),
+    name: z.string(),
+    status: z.enum(['pending', 'approved', 'rejected', 'withdrawn']),
+    status_reason: z.string(),
+    division_id: z.union([z.number().int(), z.null()]),
+    seed: z.union([z.number().int(), z.null()]),
+    captain: z.union([UserSlimOutSchema, z.null()]),
+    members: z.union([z.array(MemberOutSchema), z.null()]),
+    average_mmr: z.union([z.number().int(), z.null()]),
+    effective_mmr_cap: z.union([z.number().int(), z.null()]),
+    registered_at: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type SeasonTeamOut = z.infer<typeof SeasonTeamOutSchema>;
 
 export const ViewerBlockSchema = z
   .object({
@@ -313,6 +424,15 @@ export const SeasonApiSchema = z
     division: DivisionOutSchema,
     season_detail: SeasonDetailSchema,
     season_list: SeasonListOutSchema,
+    member_ref: MemberRefSchema,
+    team_registration: TeamRegistrationSchema,
+    member_add: MemberAddSchema,
+    member_role_change: MemberRoleChangeSchema,
+    team_rename: TeamRenameSchema,
+    team_decision: TeamDecisionSchema,
+    division_assign: DivisionAssignSchema,
+    season_team: SeasonTeamOutSchema,
+    eligible_users: EligibleUsersOutSchema,
     error: SeasonErrorOutSchema,
   })
   .strict();
