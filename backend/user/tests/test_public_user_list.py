@@ -1,4 +1,5 @@
 from typing import Any
+from unittest import mock
 
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -11,6 +12,7 @@ from user.models import DotaUserProfile
 from user.tests.test_cacheops_integration import _redis_reachable
 
 USERS_URL = "/api/users/"
+MAINTAINERS_URL = "/api/users/maintainers/"
 PUBLIC_FIELDS: set[str] = {
     "pk",
     "username",
@@ -90,6 +92,37 @@ class PublicUserListTests(TestCase):
             "steam_account_verified",
         ):
             self.assertIn(key, body)
+
+
+@override_settings(CACHEOPS_ENABLED=False)
+class MaintainersEndpointTests(TestCase):
+    def setUp(self) -> None:
+        for username in ("maint_alpha", "maint_beta", "not_a_maint"):
+            CustomUser.objects.create_user(username=username, password="x")
+        self.client = APIClient()
+
+    @mock.patch(
+        "user.views_account.MAINTAINER_USERNAMES", ("maint_alpha", "maint_beta")
+    )
+    def test_maintainers_returns_only_listed_users(self) -> None:
+        response = self.client.get(MAINTAINERS_URL)
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()
+        self.assertEqual({r["username"] for r in rows}, {"maint_alpha", "maint_beta"})
+        for row in rows:
+            self.assertEqual(set(row), PUBLIC_FIELDS)
+
+    @mock.patch("user.views_account.MAINTAINER_USERNAMES", ("nobody_here",))
+    def test_maintainers_empty_when_none_match(self) -> None:
+        response = self.client.get(MAINTAINERS_URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    @mock.patch("user.views_account.MAINTAINER_USERNAMES", ("maint_alpha",))
+    def test_maintainers_ignores_query_input(self) -> None:
+        response = self.client.get(f"{MAINTAINERS_URL}?username=not_a_maint")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([r["username"] for r in response.json()], ["maint_alpha"])
 
 
 class PublicListCacheKeyTests(TransactionTestCase):

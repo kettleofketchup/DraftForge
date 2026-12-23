@@ -47,6 +47,8 @@ from user.steam_accounts import steam_account_id_holder, steam_account_id_identi
 
 log = get_logger(__name__)
 
+MAINTAINER_USERNAMES: tuple[str, ...] = ("kettleofketchup",)
+
 
 @permission_classes((IsStaff,))
 class UserView(viewsets.ModelViewSet):
@@ -108,6 +110,11 @@ class UserView(viewsets.ModelViewSet):
 
         data = get_data()
         return Response(data)
+
+    @action(detail=False, methods=["get"], url_path="maintainers")
+    def maintainers(self, request: Request) -> Response:
+        queryset = self.get_queryset().filter(username__in=MAINTAINER_USERNAMES)
+        return Response(self.get_serializer(queryset, many=True).data)
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs["pk"]
