@@ -55,7 +55,7 @@ MAINTAINER_USERNAMES: tuple[str, ...] = ("kettleofketchup",)
 class UserView(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     PUBLIC_ACTIONS: frozenset[str] = frozenset({"list", "maintainers"})
-    # Non-public actions: prefetch the M2M reverse relations that
+    # Full-shape views: prefetch the M2M reverse relations that
     # UserSerializer exposes as role-membership lists, else its four
     # SerializerMethodFields fire 4·N extra queries. base_profile is required
     # because nickname/avatar resolve via the @property on CustomUser.
