@@ -1,9 +1,9 @@
-import { Armchair, Lock, LogOut, Trash2, UserPlus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Lock } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
 import type { EventSignupType } from '~/components/events/schemas';
-import { DestructiveButton, SecondaryButton } from '~/components/ui/buttons';
+import { SecondaryButton } from '~/components/ui/buttons';
 import { DisplayName } from '~/components/user/avatar';
 import type { UserType } from '~/components/user/types';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
@@ -12,7 +12,7 @@ import { getLogger } from '~/lib/logger';
 import { GrantSeatDialog, type GrantCandidate } from './GrantSeatDialog';
 import { HoldSeatDialog } from './HoldSeatDialog';
 import { ReleaseSeatDialog } from './ReleaseSeatDialog';
-import { RosterSeatChip } from './RosterSeatChip';
+import { RosterSeatTile, type SeatOccupant } from './RosterSeatTile';
 import { seatName, type SeatLike } from './seats';
 import { useRosterSeatMutations, useStaffRosterSeats } from './useRosterSeats';
 
@@ -102,106 +102,29 @@ export function RosterSeatsPanel({
   };
 
   const ordered = [...rosters].sort((a, b) => a.order - b.order || a.id - b.id);
-  const anySeats = ordered.some((r) => r.seats.length > 0);
+  const allSeats = ordered.flatMap((r) => r.seats);
+  const filled = allSeats.filter((s) => s.signup != null).length;
+  const multi = ordered.length > 1;
 
-  return (
-    <section
-      className="space-y-2 rounded-lg border border-border/60 p-3"
-      data-testid="roster-seats-panel"
-      aria-label="Staff seats"
+  const holdButton = (roster: EventRosterOut, named = false) => (
+    <SecondaryButton
+      size="sm"
+      data-testid={`roster-seat-hold-${roster.key}`}
+      onClick={() => setHoldRoster(roster)}
     >
-      {anySeats && (
-        <h3 className="text-sm font-semibold text-muted-foreground">
-          Staff seats
-        </h3>
-      )}
-      {ordered.map((roster) => (
-        <div
-          key={roster.id}
-          className="flex flex-wrap items-center gap-2"
-          data-testid={`roster-seats-${roster.key}`}
-        >
-          {ordered.length > 1 && (
-            <span className="text-sm font-medium">{roster.name}</span>
-          )}
-          {[...roster.seats]
-            .sort(
-              (a, b) => Number(a.kind === 'held') - Number(b.kind === 'held'),
-            )
-            .map((seat) => (
-              <span key={seat.id} className="inline-flex items-center gap-1">
-                <RosterSeatChip seat={seat} occupant={occupantName(seat)} />
-                {seat.kind === 'held' && notes.get(seat.id) && (
-                  <span
-                    className="text-xs text-muted-foreground"
-                    data-testid={`roster-seat-note-${seat.id}`}
-                  >
-                    for {notes.get(seat.id)}
-                  </span>
-                )}
-                {canChange && seat.signup == null && (
-                  <SecondaryButton
-                    size="icon-mobile-sm"
-                    aria-label={`Grant ${seatName(seat)} seat`}
-                    data-testid={`roster-seat-grant-${seat.id}`}
-                    onClick={() => setGrantSeat(seat)}
-                  >
-                    <UserPlus className="size-3.5" aria-hidden />
-                    <span className="hidden sm:inline ml-1">Grant</span>
-                  </SecondaryButton>
-                )}
-                {canChange && seat.signup != null && (
-                  <SecondaryButton
-                    size="icon-mobile-sm"
-                    aria-label={`Release ${seatName(seat)} seat`}
-                    data-testid={`roster-seat-release-${seat.id}`}
-                    onClick={() => setReleaseSeat(seat)}
-                  >
-                    <LogOut className="size-3.5" aria-hidden />
-                    <span className="hidden sm:inline ml-1">Release</span>
-                  </SecondaryButton>
-                )}
-                {canChange && seat.kind === 'held' && seat.signup == null && (
-                  <DestructiveButton
-                    size="sm"
-                    depth={false}
-                    aria-label="Cancel hold"
-                    data-testid={`roster-seat-cancel-${seat.id}`}
-                    loading={
-                      mutations.cancelHold.isPending &&
-                      mutations.cancelHold.variables === seat.id
-                    }
-                    onClick={() =>
-                      void mutations.cancelHold
-                        .mutateAsync(seat.id)
-                        .then(() => toast.success('Hold cancelled'))
-                        .catch(fail('cancel the hold'))
-                    }
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                  </DestructiveButton>
-                )}
-              </span>
-            ))}
-          {canChange && (
-            <SecondaryButton
-              size="sm"
-              className="ml-auto"
-              data-testid={`roster-seat-hold-${roster.key}`}
-              onClick={() => setHoldRoster(roster)}
-            >
-              <Lock className="size-3.5" aria-hidden />
-              <span className="ml-1">Hold seat</span>
-            </SecondaryButton>
-          )}
-          {!anySeats && !canChange && (
-            <span className="text-sm text-muted-foreground">
-              <Armchair className="mr-1 inline size-3.5" aria-hidden />
-              No staff seats
-            </span>
-          )}
-        </div>
-      ))}
+      <Lock className="size-3.5" aria-hidden />
+      {named ? `Hold seat on ${roster.name}` : 'Hold seat'}
+    </SecondaryButton>
+  );
+
+  const occupantOf = (seat: SeatLike): SeatOccupant | null => {
+    const signup = seat.signup != null ? signupById.get(seat.signup) : null;
+    if (!signup) return null;
+    return { signup, user: userByPk.get(signup.user) ?? null };
+  };
+
+  const dialogs = (
+    <>
       <GrantSeatDialog
         open={grantSeat !== null}
         onOpenChange={(open) => !open && setGrantSeat(null)}
@@ -259,6 +182,88 @@ export function RosterSeatsPanel({
                 .catch(fail('hold the seat'))
         }
       />
+    </>
+  );
+
+  if (allSeats.length === 0) {
+    if (!canChange) return null;
+    return (
+      <>
+        {ordered.map((roster) => (
+          <Fragment key={roster.id}>{holdButton(roster, multi)}</Fragment>
+        ))}
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-lg border border-border bg-base-300 p-3 sm:p-4"
+      data-testid="roster-seats-panel"
+      aria-labelledby="roster-seats-title"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <h3 id="roster-seats-title" className="text-sm font-semibold">
+            Staff seats
+          </h3>
+          <span
+            className="text-xs text-muted-foreground"
+            data-testid="roster-seats-count"
+          >
+            {filled} of {allSeats.length} filled
+          </span>
+        </div>
+        {canChange && !multi && holdButton(ordered[0])}
+      </header>
+      {ordered.map((roster) => (
+        <div
+          key={roster.id}
+          className="flex flex-col gap-2"
+          data-testid={`roster-seats-${roster.key}`}
+        >
+          {multi && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {roster.name}
+              </h4>
+              {canChange && holdButton(roster)}
+            </div>
+          )}
+          {roster.seats.length > 0 && (
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {[...roster.seats]
+                .sort(
+                  (a, b) =>
+                    Number(a.kind === 'held') - Number(b.kind === 'held'),
+                )
+                .map((seat) => (
+                  <RosterSeatTile
+                    key={seat.id}
+                    seat={seat}
+                    occupant={occupantOf(seat)}
+                    note={seat.kind === 'held' ? notes.get(seat.id) : undefined}
+                    canChange={canChange}
+                    cancelling={
+                      mutations.cancelHold.isPending &&
+                      mutations.cancelHold.variables === seat.id
+                    }
+                    onGrant={() => setGrantSeat(seat)}
+                    onRelease={() => setReleaseSeat(seat)}
+                    onCancelHold={() =>
+                      void mutations.cancelHold
+                        .mutateAsync(seat.id)
+                        .then(() => toast.success('Hold cancelled'))
+                        .catch(fail('cancel the hold'))
+                    }
+                  />
+                ))}
+            </ul>
+          )}
+        </div>
+      ))}
+      {dialogs}
     </section>
   );
 }

@@ -7,7 +7,7 @@
  * three-seat roster, so two members are seated and the third waits.
  */
 
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import {
   expect,
   getEventsTestData,
@@ -54,6 +54,20 @@ const TEMPLATE = {
   ],
 };
 
+const BOARD_TEMPLATE = {
+  rosters: [
+    {
+      key: 'main',
+      name: 'Main',
+      capacity: 10,
+      special_seats: [
+        { kind: 'captain', count: 2 },
+        { kind: 'reserved', count: 1, label: 'Sponsor' },
+      ],
+    },
+  ],
+};
+
 let eventInfo: EventInfo;
 const created = new CreatedEvents();
 
@@ -73,6 +87,50 @@ async function signedUpFields(
   expect(resp.ok(), await resp.text()).toBeTruthy();
   const body = await resp.json();
   return body.messages[0].embeds[1].fields as PreviewField[];
+}
+
+async function createSeatEvent(
+  context: BrowserContext,
+  template: { rosters: { capacity: number }[] },
+): Promise<number> {
+  const createResp = await postWithCsrf(
+    context,
+    `${API_URL}/events/?open_signups=true`,
+    {
+      organization: eventInfo.orgPk,
+      name: tempEventName('Roster Seats'),
+      description: 'Staff seats',
+      scheduled_at: new Date(Date.now() + 86400000).toISOString(),
+      tournament_name: 'Roster Seats Tournament',
+      tournament_league: eventInfo.leaguePk,
+      tournament_type: 'single_elimination',
+      game_type: 1,
+      draft_type: 'shuffle',
+      people_per_team: 5,
+      number_of_teams: 2,
+      max_players: template.rosters[0].capacity,
+      auto_approve: true,
+      timezone: 'America/New_York',
+    },
+  );
+  expect(createResp.ok()).toBeTruthy();
+  const eventId = (await createResp.json()).id as number;
+  created.add(eventId);
+  const patchResp = await patchWithCsrf(
+    context,
+    `${API_URL}/events/${eventId}/`,
+    { roster_template: template },
+  );
+  expect(patchResp.ok(), await patchResp.text()).toBeTruthy();
+
+  return eventId;
+}
+
+async function heights(locator: Locator): Promise<number[]> {
+  const boxes = await locator.evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().height)),
+  );
+  return boxes;
 }
 
 test.describe('Staff-granted seats (@cicd)', () => {
@@ -95,35 +153,7 @@ test.describe('Staff-granted seats (@cicd)', () => {
     context,
     page,
   }) => {
-    const createResp = await postWithCsrf(
-      context,
-      `${API_URL}/events/?open_signups=true`,
-      {
-        organization: eventInfo.orgPk,
-        name: tempEventName('Roster Seats'),
-        description: 'One captain seat',
-        scheduled_at: new Date(Date.now() + 86400000).toISOString(),
-        tournament_name: 'Roster Seats Tournament',
-        tournament_league: eventInfo.leaguePk,
-        tournament_type: 'single_elimination',
-        game_type: 1,
-        draft_type: 'shuffle',
-        people_per_team: 5,
-        number_of_teams: 2,
-        max_players: 4,
-        auto_approve: true,
-        timezone: 'America/New_York',
-      },
-    );
-    expect(createResp.ok()).toBeTruthy();
-    const eventId = (await createResp.json()).id as number;
-    created.add(eventId);
-    const patchResp = await patchWithCsrf(
-      context,
-      `${API_URL}/events/${eventId}/`,
-      { roster_template: TEMPLATE },
-    );
-    expect(patchResp.ok(), await patchResp.text()).toBeTruthy();
+    const eventId = await createSeatEvent(context, TEMPLATE);
 
     await visitAndWaitForHydration(page, `/events/${eventId}`);
     await page.getByTestId('event-tab-signups').click();
@@ -217,5 +247,78 @@ test.describe('Staff-granted seats (@cicd)', () => {
       await context.request.get(`${API_URL}/events/signups/${waiting.id}/`)
     ).json();
     expect(released.status).toBe('waitlisted');
+  });
+
+  test('seat board shows equal tiles and row badges share one height', async ({
+    context,
+    page,
+  }) => {
+    const eventId = await createSeatEvent(context, BOARD_TEMPLATE);
+    const holdResp = await postWithCsrf(
+      context,
+      `${API_URL}/events/${eventId}/rosters/main/seats/`,
+      { note: 'Returning coach', discord_id: null },
+    );
+    expect(holdResp.ok(), await holdResp.text()).toBeTruthy();
+    const bulkResp = await context.request.post(
+      `${API_URL}/tests/events/${eventId}/bulk-rsvp/`,
+      { data: { user_pks: [5005, 5006, 5007, 5008, 5009] } },
+    );
+    expect(bulkResp.ok()).toBeTruthy();
+    const rows: SignupRow[] = await (
+      await context.request.get(`${API_URL}/events/signups/?event=${eventId}`)
+    ).json();
+    const captainPick = rows.find((r) => r.user === 5009)!;
+    const seats: SeatRow[] = (
+      await (
+        await context.request.get(`${API_URL}/events/${eventId}/rosters/`)
+      ).json()
+    ).rosters[0].seats;
+    const captain = seats.find((s) => s.kind === 'captain')!;
+    const grantResp = await postWithCsrf(
+      context,
+      `${API_URL}/events/roster-seats/${captain.id}/grant/`,
+      { signup_id: captainPick.id, reason: 'Captain pick' },
+    );
+    expect(grantResp.ok(), await grantResp.text()).toBeTruthy();
+
+    await visitAndWaitForHydration(page, `/events/${eventId}`);
+    await page.getByTestId('event-tab-signups').click();
+    const board = page.getByTestId('roster-seats-panel');
+    await expect(board.getByTestId('roster-seats-count')).toHaveText(
+      '1 of 4 filled',
+    );
+    await expect(board.getByText('for Returning coach')).toBeVisible();
+    const tiles = board.locator('[data-testid^="roster-seat-tile-"]');
+    await expect(tiles).toHaveCount(4);
+    expect(new Set(await heights(tiles)).size).toBe(1);
+
+    const row = page.getByTestId(`event-signup-status-${captainPick.id}`);
+    await expect(
+      row.getByTestId(`roster-seat-chip-${captain.id}`),
+    ).toBeVisible();
+    const rowBadges = page
+      .getByTestId(`event-signup-row-${captainPick.id}`)
+      .locator('[data-slot="badge"]');
+    expect(await rowBadges.count()).toBeGreaterThanOrEqual(3);
+    expect(new Set(await heights(rowBadges)).size).toBe(1);
+
+    await page
+      .getByTestId(`event-signup-row-${captainPick.id}`)
+      .screenshot({ path: 'test-results/roster-seats-row.png' });
+    await board.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: 'test-results/roster-seats-board-desktop.png',
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(tiles.first()).toBeVisible();
+    await board.scrollIntoViewIfNeeded();
+    await board.screenshot({
+      path: 'test-results/roster-seats-board-phone.png',
+    });
+    const phoneBoxes = await tiles.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().x),
+    );
+    expect(new Set(phoneBoxes.map(Math.round)).size).toBe(1);
   });
 });

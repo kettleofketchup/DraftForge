@@ -1,3 +1,4 @@
+import { Armchair, Crown, Lock, Star, type LucideIcon } from 'lucide-react';
 import { z } from 'zod';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
 
@@ -16,6 +17,13 @@ export const SEAT_KIND_LABELS: Record<SeatKind, string> = {
   captain: 'Captain',
   priority: 'Priority',
   held: 'Held',
+};
+
+export const SEAT_KIND_ICONS: Record<SeatKind, LucideIcon> = {
+  reserved: Armchair,
+  captain: Crown,
+  priority: Star,
+  held: Lock,
 };
 
 /** Mirrors backend/events/discord/embeds.py `_seat_name`. */

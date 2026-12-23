@@ -1,8 +1,7 @@
-import { Armchair, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '~/components/ui/badge';
 import { cn } from '~/lib/utils';
-import { seatName, type SeatLike } from './seats';
+import { SEAT_KIND_ICONS, seatName, type SeatLike } from './seats';
 
 /** A special seat: its name, and who sits in it (or that it is open). */
 export function RosterSeatChip({
@@ -15,7 +14,7 @@ export function RosterSeatChip({
   occupant?: ReactNode;
   className?: string;
 }) {
-  const Icon = seat.kind === 'held' ? Lock : Armchair;
+  const Icon = SEAT_KIND_ICONS[seat.kind];
   const empty = seat.signup == null;
   return (
     <Badge

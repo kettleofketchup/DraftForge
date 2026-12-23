@@ -96,6 +96,7 @@ import { useSignupActionMutations } from '~/hooks/useEvent';
 import { useContextGameType } from '~/hooks/useGameType';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { extractApiError } from '~/lib/apiError';
+import { cn } from '~/lib/utils';
 
 interface SpotTransferContext {
   event: EventType;
@@ -108,6 +109,9 @@ const HELD_APPROVE_HINT: Record<WaitlistHold, string> = {
   out_of_range:
     "Outside every roster's range. Place them on a roster before approving.",
 };
+
+/** Every pill on a signup row (MMR, seat, status, hold) shares one height. */
+const ROW_BADGES = '[&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:py-0';
 
 /** Signups tab showing participants and admin actions */
 export function EventSignupsTab({
@@ -222,6 +226,7 @@ export function EventSignupsTab({
   );
   const { place } = placement;
   const seatOf = useMemo(() => seatsBySignup(seatRosters), [seatRosters]);
+  const hasSpecialSeats = !!seatRosters?.some((r) => r.seats.length > 0);
   const handleAddUser = useCallback(
     async (payload: AddMemberPayload): Promise<UserType> => {
       // The modal's Discord tab can hand back a discord_id with no user_id, and
@@ -297,7 +302,7 @@ export function EventSignupsTab({
 
   return (
     <div className="space-y-3">
-      {isAdmin && eventId != null && seatRosters !== undefined && (
+      {isAdmin && eventId != null && seatRosters && hasSpecialSeats && (
         <RosterSeatsPanel
           eventId={eventId}
           rosters={seatRosters}
@@ -306,7 +311,15 @@ export function EventSignupsTab({
         />
       )}
       {isAdmin && eventId && staffCanPlace(state, signupCloseMode) && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          {seatRosters !== undefined && !hasSpecialSeats && (
+            <RosterSeatsPanel
+              eventId={eventId}
+              rosters={seatRosters}
+              signups={allSignups ?? signups}
+              canChange
+            />
+          )}
           <PrimaryButton
             size="sm"
             onClick={() => setAddUserOpen(true)}
@@ -722,6 +735,7 @@ export function EventSignupsTab({
               <UserEventStrip
                 key={signup.id}
                 data-testid={`event-signup-row-${signup.id}`}
+                className={ROW_BADGES}
                 user={user}
                 dotaProfile={stripProfile}
                 selfReportedRank={signup.self_reported_rank}
@@ -735,7 +749,10 @@ export function EventSignupsTab({
           return withHeading(
             <div
               key={signup.id}
-              className="flex items-center gap-3 rounded-lg p-2 border border-border/50 bg-muted/25"
+              className={cn(
+                'flex items-center gap-3 rounded-lg p-2 border border-border/50 bg-muted/25',
+                ROW_BADGES,
+              )}
             >
               <div className="w-9 h-9 rounded-full bg-muted shrink-0 flex items-center justify-center text-xs text-muted-foreground">
                 {(signup.username ?? '?')[0]?.toUpperCase()}
