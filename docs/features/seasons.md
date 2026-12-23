@@ -164,3 +164,51 @@ players who are not yet league members: approving the team makes them members.
   asked to **Approve anyway** first.
 - **Reject** asks for an optional reason, which the captain sees. The team's
   name becomes free for another team.
+
+## Playing in a season (captains and players)
+
+### Registering a team
+
+While a season's registration is open, members of the league's organization
+see **Register team** on the season's row in the Seasons tab and on its Overview
+tab. The person who registers becomes the team's captain and its first player;
+the captain cannot be removed from the roster.
+
+1. Give the team a name. Names must be unique within the season.
+2. Add members with the member picker and choose each one's role: player or
+   substitute. Everyone on the roster must be an active member of the
+   organization, and nobody can be on two teams in the same season.
+3. Select **Register**. The team is *pending* until a league admin approves it.
+
+The picker searches the organization's members by name. If the organization
+keeps its member list private, the picker asks for a member's **exact Discord
+username** instead: type it and press Enter (or select **Look up**). Exact
+lookups are rate limited, so the picker never looks a name up while you type.
+
+The dialog shows how many people are on the roster against the season's roster
+size. It never shows MMR: the MMR cap is checked by league admins when they
+approve the team.
+
+### Rosters and roster lock
+
+A captain edits the team from the **Your team** card on the Overview tab:
+rename the team, add members, remove them, or switch someone between player and
+substitute. The captain is always a player.
+
+Changing an **approved** team (a rename or any roster change) sends it back to
+*pending*, so a league admin reviews the new roster. The captain is asked to
+confirm before the change is made.
+
+Rosters lock at the season's roster lock time, or when the regular season
+starts, whichever comes first. After that the card shows **Roster locked** and
+only league admins can change the roster.
+
+### Withdrawing and leaving
+
+- **Withdraw team** (captain): available while the roster is unlocked. Every
+  member leaves the team and it cannot be reopened; to play, register a new
+  team. League admins can withdraw a team at any point of the season.
+- **Leave team** (players and substitutes): available until the regular season
+  starts, even after roster lock, so nobody is stuck on a team they were added
+  to. Leaving an approved team sends it back to *pending*. The captain cannot
+  leave; a league admin must make someone else captain first.

@@ -1,6 +1,7 @@
 import api from '~/components/api/axios';
 import {
   DivisionOutSchema,
+  EligibleUsersOutSchema,
   SeasonDetailSchema,
   SeasonListOutSchema,
   SeasonMatchListSchema,
@@ -11,6 +12,9 @@ import {
   type DivisionCreate,
   type DivisionOut,
   type DivisionUpdate,
+  type EligibleUsersOut,
+  type MemberAdd,
+  type MemberRoleChange,
   type SeasonCreate,
   type SeasonDetail,
   type SeasonListOut,
@@ -20,6 +24,8 @@ import {
   type SeasonUpdatePatch,
   type StandingsOut,
   type TeamDecision,
+  type TeamRegistration,
+  type TeamRename,
   type TransitionRequest,
 } from './schemas';
 
@@ -142,4 +148,80 @@ export async function deleteDivision(
   divisionId: number,
 ): Promise<void> {
   await api.delete(`/seasons/${seasonId}/divisions/${divisionId}/`);
+}
+
+export async function getEligibleUsers(
+  seasonId: number,
+  q: string,
+  signal?: AbortSignal,
+): Promise<EligibleUsersOut> {
+  const response = await api.get(`/seasons/${seasonId}/eligible-users/`, {
+    params: { q },
+    signal,
+  });
+  return EligibleUsersOutSchema.parse(response.data);
+}
+
+export async function registerTeam(
+  seasonId: number,
+  body: TeamRegistration,
+): Promise<SeasonTeamOut> {
+  const response = await api.post(`/seasons/${seasonId}/teams/`, body);
+  return SeasonTeamOutSchema.parse(response.data);
+}
+
+export async function renameTeam(
+  seasonId: number,
+  teamId: number,
+  body: TeamRename,
+): Promise<SeasonTeamOut> {
+  const response = await api.patch(
+    `/seasons/${seasonId}/teams/${teamId}/`,
+    body,
+  );
+  return SeasonTeamOutSchema.parse(response.data);
+}
+
+export async function addTeamMember(
+  seasonId: number,
+  teamId: number,
+  body: MemberAdd,
+): Promise<SeasonTeamOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/teams/${teamId}/members/`,
+    body,
+  );
+  return SeasonTeamOutSchema.parse(response.data);
+}
+
+export async function changeMemberRole(
+  seasonId: number,
+  teamId: number,
+  userId: number,
+  body: MemberRoleChange,
+): Promise<SeasonTeamOut> {
+  const response = await api.patch(
+    `/seasons/${seasonId}/teams/${teamId}/members/${userId}/`,
+    body,
+  );
+  return SeasonTeamOutSchema.parse(response.data);
+}
+
+export async function removeTeamMember(
+  seasonId: number,
+  teamId: number,
+  userId: number,
+): Promise<void> {
+  await api.delete(`/seasons/${seasonId}/teams/${teamId}/members/${userId}/`);
+}
+
+export async function withdrawTeam(
+  seasonId: number,
+  teamId: number,
+): Promise<SeasonTeamOut> {
+  const response = await api.post(
+    `/seasons/${seasonId}/teams/${teamId}/withdraw/`,
+    {},
+  );
+  return SeasonTeamOutSchema.parse(response.data);
 }
