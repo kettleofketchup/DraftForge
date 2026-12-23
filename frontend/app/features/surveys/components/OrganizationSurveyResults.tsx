@@ -3,7 +3,7 @@ import type { EventListItem } from '~/components/events';
 import type { SurveyAccess } from '../access';
 import { useEventSurveys } from '../managementQueries';
 import { SurveySelect } from './SurveyFields';
-import { SurveyResults } from './SurveyResults';
+import { SurveyInstanceRow } from './SurveyInstanceRow';
 export function OrganizationSurveyResults({
   events,
   access,
@@ -37,11 +37,13 @@ export function OrganizationSurveyResults({
           Event surveys could not be loaded.
         </p>
       )}
+      {surveys.data?.surveys.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+          This event has no surveys.
+        </p>
+      )}
       {surveys.data?.surveys.map((s) => (
-        <section key={s.id} className="min-w-0 rounded-lg border p-4">
-          <h3 className="mb-4 font-semibold">{s.template_title}</h3>
-          <SurveyResults surveyId={s.id} access={access} />
-        </section>
+        <SurveyInstanceRow key={s.id} survey={s} access={access} />
       ))}
     </section>
   );

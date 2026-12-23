@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { setViewportWidth } from '~/components/ui/data-table/__tests__/viewport';
-import { SurveyCountTable } from '../components/SurveyCountTable';
+import { SurveyCountList } from '../components/SurveyCounts';
 import { SurveyResponseTable } from '../components/SurveyResponseTable';
 import { invitation, questionIds, revisionId } from './fixtures';
 let restoreViewport: (() => void) | undefined;
@@ -37,7 +37,7 @@ it('keeps UUID and full answers in a wrapping main cell at phone width', () => {
 });
 it('keeps distinct options separate even when their labels match', () => {
   render(
-    <SurveyCountTable
+    <SurveyCountList
       counts={[
         { id: 'option-a', label: 'Same label', count: 3 },
         { id: 'option-b', label: 'Same label', count: 7 },
@@ -48,20 +48,21 @@ it('keeps distinct options separate even when their labels match', () => {
   expect(screen.getByTestId('counts-row-option-a')).toHaveTextContent('3');
   expect(screen.getByTestId('counts-row-option-b')).toHaveTextContent('7');
 });
-it('renders accessible count headings and empty response state without identities', () => {
+it('shows each count with its share and an empty state', () => {
   render(
     <>
-      <SurveyCountTable
-        counts={[{ label: 'Invitations', count: 12 }]}
+      <SurveyCountList
+        counts={[{ id: 'yes', label: 'Yes', count: 3 }]}
+        total={4}
         testIdPrefix="counts"
       />
+      <SurveyCountList counts={[]} testIdPrefix="none" />
       <SurveyResponseTable responses={[]} />
     </>,
   );
-  expect(
-    screen.getByRole('columnheader', { name: 'Count' }),
-  ).toBeInTheDocument();
-  expect(screen.getByText('12')).toBeInTheDocument();
+  expect(screen.getByTestId('counts-row-yes')).toHaveTextContent('3(75%)');
+  expect(screen.getByRole('progressbar', { name: 'Yes: 75%' })).toBeVisible();
+  expect(screen.getByTestId('none-empty')).toHaveTextContent('None yet.');
   expect(
     screen.getByText('No responses for this revision on this page.'),
   ).toBeInTheDocument();

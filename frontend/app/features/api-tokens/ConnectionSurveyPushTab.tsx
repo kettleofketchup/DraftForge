@@ -35,11 +35,6 @@ export function ConnectionSurveyPushTab({
         readOnly={readOnly}
         lockedReason={reason}
       />
-      {reason && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {reason}
-        </p>
-      )}
       <FormField
         control={form.control}
         name="survey_push_config.path"

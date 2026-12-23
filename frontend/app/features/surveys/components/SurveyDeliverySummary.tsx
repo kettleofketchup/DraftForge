@@ -10,6 +10,8 @@ import {
   useResumeSurveyExport,
   useSurveyDeliveries,
 } from '../managementQueries';
+import { Pager } from './SurveyResults';
+import { SurveyStateBadge } from './SurveyStateBadge';
 const reasons: Record<string, string> = {
   survey_writeback_unavailable: 'Durable receiver storage is unavailable.',
   authority_lost: 'Connection authorization needs repair.',
@@ -41,14 +43,13 @@ export function SurveyDeliverySummary({
   if (!access.canManage) return null;
   return (
     <section
-      className="flex flex-col gap-3"
+      className="flex min-w-0 flex-col gap-4"
       data-testid="survey-delivery-summary"
     >
-      <h5 className="font-semibold">Delivery status</h5>
       <p className="text-sm text-muted-foreground">
-        Retry is explicit after same-destination credential or enablement
-        repair. It checks the current configuration version and never redirects
-        a held response. Receiver storage may remain unavailable.
+        Held exports wait until the original connection is repaired. Retrying
+        checks the connection's current settings and never sends a response
+        somewhere else.
       </p>
       {deliveries.isError && (
         <p role="alert" className="text-sm text-destructive">
@@ -60,22 +61,13 @@ export function SurveyDeliverySummary({
         access={access}
         surveyId={surveyId}
       />
-      <div className="flex gap-2">
-        <SecondaryButton
-          type="button"
-          disabled={!cursor || deliveries.isFetching}
-          onClick={() => setCursor(null)}
-        >
-          First export page
-        </SecondaryButton>
-        <SecondaryButton
-          type="button"
-          disabled={!deliveries.data?.next_cursor || deliveries.isFetching}
-          onClick={() => setCursor(deliveries.data?.next_cursor ?? null)}
-        >
-          Next export page
-        </SecondaryButton>
-      </div>
+      <Pager
+        cursor={cursor}
+        next={deliveries.data?.next_cursor ?? null}
+        busy={deliveries.isFetching}
+        onChange={setCursor}
+        labels={['First page', 'Next page']}
+      />
     </section>
   );
 }
@@ -99,23 +91,31 @@ function Recovery({
   const [message, setMessage] = useState('');
   const saved = connection.data;
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-md border p-3 text-sm">
-      <p className="break-all font-mono text-xs">{delivery.delivery_id}</p>
-      <p>{delivery.state}</p>
+    <div className="flex min-w-0 flex-col gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <SurveyStateBadge
+          state={delivery.state}
+          testId={`survey-delivery-state-${delivery.delivery_id}`}
+        />
+        <p className="min-w-0 break-all font-mono text-xs text-muted-foreground">
+          {delivery.delivery_id}
+        </p>
+      </div>
       {delivery.reason && (
         <p>
           {reasons[delivery.reason] ??
             'Delivery is held. Check the saved connection before retrying.'}
         </p>
       )}
-      {!saved?.survey_export_available && (
-        <p role="status">
-          Survey export unavailable: durable receiver storage is not enabled.
-        </p>
-      )}
+      {!saved?.survey_export_available &&
+        delivery.reason !== 'survey_writeback_unavailable' && (
+          <p role="status" className="text-muted-foreground">
+            Survey export unavailable: durable receiver storage is not enabled.
+          </p>
+        )}
       <SecondaryButton
         type="button"
-        className="max-w-full whitespace-normal"
+        className="max-w-full self-start whitespace-normal"
         disabled={
           !saved?.survey_export_available ||
           !saved.enabled ||
@@ -154,7 +154,7 @@ export function makeSurveyDeliveryColumns(
   return [
     {
       id: 'delivery',
-      header: 'Export delivery and recovery',
+      header: 'Export',
       enableSorting: false,
       cell: ({ row }) => (
         <Recovery delivery={row.original} access={access} surveyId={surveyId} />
@@ -182,7 +182,7 @@ function SurveyDeliveryTable({
       getRowId={(d) => d.delivery_id}
       getRowTestId={(d) => `survey-deliveries-row-${d.delivery_id}`}
       pageSize={100}
-      emptyMessage="No export deliveries on this page."
+      emptyMessage="No exports yet."
       data-testid="survey-deliveries-table"
     />
   );
