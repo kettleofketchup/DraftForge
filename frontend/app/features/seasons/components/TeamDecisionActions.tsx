@@ -1,0 +1,162 @@
+import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '~/components/ui/dialogs';
+import { Label } from '~/components/ui/label';
+import { Textarea } from '~/components/ui/textarea';
+import { extractApiErrorCode } from '~/lib/apiError';
+import { toastSeasonError, useDecideTeam } from '../mutations';
+import type { SeasonDetail, SeasonTeamOut } from '../schemas';
+import type { SeasonTeamAction } from './seasonTeamColumns';
+
+export const DECISION_REASON_MAX = 500;
+
+/** Statuses in which the server accepts approvals and rejections. */
+const DECIDING_STATUSES: readonly SeasonDetail['status'][] = [
+  'registration_open',
+  'registration_closed',
+];
+
+export function overMmrCap(team: SeasonTeamOut): boolean {
+  return (
+    team.average_mmr !== null &&
+    team.effective_mmr_cap !== null &&
+    team.average_mmr > team.effective_mmr_cap
+  );
+}
+
+export interface TeamDecisionControls {
+  actions: SeasonTeamAction[];
+  dialogs: ReactNode;
+  pending: boolean;
+}
+
+/** Approve/Reject row actions and their confirm dialogs, for any season team table. */
+export function useTeamDecisionActions(
+  season: SeasonDetail,
+): TeamDecisionControls {
+  const decide = useDecideTeam(season);
+  const [overrideTeam, setOverrideTeam] = useState<SeasonTeamOut | null>(null);
+  const [rejectTeam, setRejectTeam] = useState<SeasonTeamOut | null>(null);
+  const [reason, setReason] = useState('');
+  const canDecide = DECIDING_STATUSES.includes(season.status);
+
+  const approve = async (team: SeasonTeamOut, override: boolean) => {
+    try {
+      await decide.mutateAsync({
+        teamId: team.pk,
+        body: {
+          status: 'approved',
+          reason: '',
+          division_id: null,
+          override_mmr_cap: override,
+        },
+      });
+      toast.success(`${team.name} approved`);
+      setOverrideTeam(null);
+    } catch (err) {
+      if (!override && extractApiErrorCode(err).code === 'mmr_cap_exceeded') {
+        setOverrideTeam(team);
+        return;
+      }
+      setOverrideTeam(null);
+      toastSeasonError(err, 'Could not approve the team');
+    }
+  };
+
+  const reject = async () => {
+    if (!rejectTeam) return;
+    try {
+      await decide.mutateAsync({
+        teamId: rejectTeam.pk,
+        body: {
+          status: 'rejected',
+          reason: reason.trim(),
+          division_id: null,
+          override_mmr_cap: false,
+        },
+      });
+      toast.success(`${rejectTeam.name} rejected`);
+    } catch (err) {
+      toastSeasonError(err, 'Could not reject the team');
+    }
+    setRejectTeam(null);
+  };
+
+  const actions: SeasonTeamAction[] = [
+    {
+      key: 'approve',
+      label: 'Approve',
+      visible: (t) => canDecide && t.status === 'pending',
+      onSelect: (t) => {
+        if (overMmrCap(t)) setOverrideTeam(t);
+        else void approve(t, false);
+      },
+    },
+    {
+      key: 'reject',
+      label: 'Reject',
+      destructive: true,
+      visible: (t) => canDecide && t.status === 'pending',
+      onSelect: (t) => {
+        setReason('');
+        setRejectTeam(t);
+      },
+    },
+  ];
+
+  const dialogs = (
+    <>
+      <ConfirmDialog
+        open={overrideTeam !== null}
+        onOpenChange={(open) => {
+          if (!open) setOverrideTeam(null);
+        }}
+        title="Approve anyway?"
+        description={
+          overrideTeam
+            ? `${overrideTeam.name} averages ${overrideTeam.average_mmr ?? '?'} MMR, above the cap of ${overrideTeam.effective_mmr_cap ?? '?'}.`
+            : ''
+        }
+        confirmLabel="Approve anyway"
+        variant="warning"
+        isLoading={decide.isPending}
+        closeOnConfirm={false}
+        onConfirm={() =>
+          overrideTeam ? approve(overrideTeam, true) : undefined
+        }
+        confirmTestId="season-approve-anyway"
+        contentTestId="season-approve-anyway-dialog"
+      />
+      <ConfirmDialog
+        open={rejectTeam !== null}
+        onOpenChange={(open) => {
+          if (!open) setRejectTeam(null);
+        }}
+        title={rejectTeam ? `Reject ${rejectTeam.name}?` : 'Reject team?'}
+        description="The captain sees the reason. The team name becomes free again."
+        confirmLabel="Reject"
+        variant="destructive"
+        isLoading={decide.isPending}
+        closeOnConfirm={false}
+        onConfirm={reject}
+        confirmTestId="season-reject-confirm"
+        contentTestId="season-reject-dialog"
+        bodyContent={
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="season-reject-reason">Reason (optional)</Label>
+            <Textarea
+              id="season-reject-reason"
+              rows={3}
+              maxLength={DECISION_REASON_MAX}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              data-testid="season-reject-reason"
+            />
+          </div>
+        }
+      />
+    </>
+  );
+
+  return { actions, dialogs, pending: decide.isPending };
+}
