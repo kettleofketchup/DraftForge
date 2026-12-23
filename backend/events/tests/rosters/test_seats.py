@@ -198,6 +198,13 @@ class GrantTests(SeatTestCase):
         with self.assertRaisesMessage(SeatRefused, SEAT_MAYBE_MESSAGE):
             self.grant(reserved, maybe)
 
+        reserved.maybe_allowed = True
+        reserved.save(update_fields=["maybe_allowed"])
+        self.grant(reserved, maybe)
+        reserved.refresh_from_db()
+        self.assertEqual(reserved.signup_id, maybe.pk)
+        self.assertEqual(self.fresh(maybe).status, SignupStatus.APPROVED)
+
     def test_moving_between_special_seats_leaves_the_old_one_empty(self) -> None:
         event, seated, waiting = self.full_event(
             roster(

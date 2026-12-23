@@ -116,6 +116,30 @@ class SeatEmbedTest(RosterTestCase):
             expected,
         )
 
+    def test_no_captain_seats_unless_the_template_lists_them(self) -> None:
+        events = {
+            "default roster": self.make_event(max_players=2),
+            "template without seats": self.gated_event(
+                roster("main", 2), roster("bench", 2), max_players=4
+            ),
+        }
+        for case, event in events.items():
+            with self.subTest(case):
+                self.named(event, f"{case[:5]}-a")
+                event_rosters(event)
+                self.assertFalse(
+                    EventRosterSeat.objects.filter(roster__event=event).exists()
+                )
+                rosters = EventSerializer(event).data["rosters"]
+                self.assertTrue(rosters)
+                self.assertEqual([r["seats"] for r in rosters], [[]] * len(rosters))
+                fields = _post(event)
+                self.assertFalse(
+                    any(f["name"].startswith(SEAT_ICONS[1:]) for f in fields)
+                )
+                signed = next(f for f in fields if f["name"].startswith(SEAT_ICONS[0]))
+                self.assertNotIn("\u00b7", signed["value"])
+
     def test_default_event_post_has_no_seat_fields(self) -> None:
         event = self.make_event(max_players=2)
         self.named(event, "alpha")

@@ -68,6 +68,21 @@ describe('GrantSeatDialog', () => {
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('lists Maybe RSVPs under their own heading', () => {
+    render(
+      <GrantSeatDialog
+        open
+        onOpenChange={vi.fn()}
+        seat={{ ...CAPTAIN, maybe_allowed: true }}
+        candidates={[candidate(12, 3, 'carol', 'tentative')]}
+        submitting={false}
+        onGrant={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Maybe')).toBeTruthy();
+    expect(screen.getByTestId('grant-seat-option-3')).toBeTruthy();
+  });
 });
 
 describe('HoldSeatDialog', () => {

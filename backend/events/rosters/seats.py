@@ -51,7 +51,7 @@ SEAT_TAKEN_MESSAGE = "This seat is taken. Release it first."
 SEAT_EMPTY_MESSAGE = "This seat is empty."
 SEAT_OTHER_EVENT_MESSAGE = "That signup is for another event."
 SEAT_REMOVED_MESSAGE = "This member is no longer signed up."
-SEAT_MAYBE_MESSAGE = "Maybe RSVPs can't take a special seat."
+SEAT_MAYBE_MESSAGE = "Maybe RSVPs can only take a seat that allows Maybe."
 SEAT_STATE_MESSAGE = "Seats can't be changed in this event state."
 HOLD_FULL_MESSAGE = "No open seat on this roster to hold."
 HOLD_NOTE_MESSAGE = "Say who the seat is held for."
@@ -106,8 +106,16 @@ def _check_grantable(event: Event, seat: EventRosterSeat, signup: EventSignup) -
         raise SeatRefused(SEAT_TAKEN_MESSAGE)
     if signup.status in REMOVED_SIGNUP_STATUSES:
         raise SeatRefused(SEAT_REMOVED_MESSAGE)
-    if signup.status == SignupStatus.TENTATIVE or signup.commitment == Commitment.MAYBE:
+    if not _may_take_special_seat(signup, seat):
         raise SeatRefused(SEAT_MAYBE_MESSAGE)
+
+
+# Same rule as #1313's events.rosters.maybe.may_take_special_seat; call it once merged.
+def _may_take_special_seat(signup: EventSignup, seat: EventRosterSeat) -> bool:
+    maybe = (
+        signup.status == SignupStatus.TENTATIVE or signup.commitment == Commitment.MAYBE
+    )
+    return not maybe or seat.maybe_allowed
 
 
 @transaction.atomic

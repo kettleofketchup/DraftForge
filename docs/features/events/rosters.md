@@ -187,6 +187,13 @@ special seat counts against its roster's capacity whether it is filled or not, s
 one never displaces a seated member. The services are in `backend/events/rosters/seats.py`
 and run under the event lock.
 
+Special seats are optional. An event has captain or reserved seats only when its roster
+template lists them in `special_seats`; the default roster and a template without
+`special_seats` have none, and those events place members exactly as before. Events whose
+captains are chosen at roll call leave captain seats out of the template.
+
+A Maybe RSVP can be granted only a seat with `maybe_allowed`.
+
 | Operation | What happens |
 |---|---|
 | Grant | The member moves into the seat from wherever they are: the fill list, a general seat, another roster, awaiting sort or out of range. A member who was not seated becomes approved (staff placement, like Approve). A general seat they leave is refilled from the line; a special seat they leave stays empty. |

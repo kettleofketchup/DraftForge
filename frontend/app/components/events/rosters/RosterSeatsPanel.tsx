@@ -80,11 +80,13 @@ export function RosterSeatsPanel({
       signups.flatMap((signup) => {
         const user = userByPk.get(signup.user);
         if (!user || seatedIds.has(signup.id)) return [];
-        if (!GRANTABLE.has(signup.status) || signup.commitment === 'maybe')
+        const maybe =
+          signup.status === 'tentative' || signup.commitment === 'maybe';
+        if (maybe ? !grantSeat?.maybe_allowed : !GRANTABLE.has(signup.status))
           return [];
         return [{ signup, user }];
       }),
-    [signups, userByPk, seatedIds],
+    [signups, userByPk, seatedIds, grantSeat],
   );
 
   const occupantName = (seat: SeatLike | null): string => {

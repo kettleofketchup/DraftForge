@@ -8,6 +8,7 @@ export interface SeatLike {
   kind: SeatKind;
   label: string;
   signup: number | null;
+  maybe_allowed?: boolean;
 }
 
 export const SEAT_KIND_LABELS: Record<SeatKind, string> = {

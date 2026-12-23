@@ -34,6 +34,7 @@ const GROUPS: { heading: string; statuses: readonly string[] }[] = [
     heading: 'Signed up',
     statuses: ['rsvp', 'pending_approval', 'approved', 'confirmed'],
   },
+  { heading: 'Maybe', statuses: ['tentative'] },
 ];
 
 /** Staff pick a signed-up member for a reserved, captain or held seat. */
