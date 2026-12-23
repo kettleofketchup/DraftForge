@@ -63,9 +63,10 @@ afterEach(() => {
   cleanup();
   qc.clear();
 });
-it('registers admin survey settings', () => {
+it('registers admin surveys and feature-independent connection settings', () => {
   const { result } = renderHook(() => useOrgSettingsAccess(org), { wrapper });
   expect(result.current.visibleSectionIds).toContain('surveys');
+  expect(result.current.visibleSectionIds).toContain('api-access');
 });
 it('disabled section makes no requests and can toggle hook visibility safely', async () => {
   const view = render(<Harness enabled={false} />, { wrapper });
