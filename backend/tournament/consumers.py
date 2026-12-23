@@ -46,14 +46,11 @@ class TournamentConsumer(TelemetryConsumerMixin, AsyncWebsocketConsumer):
         pass
 
     async def draft_event(self, event: dict[str, Any]) -> None:
-        """Handle draft.event messages from channel layer."""
-        message = {
-            "type": "draft_event",
-            "event": event["payload"],
-        }
-        # Include draft state if available (allows clients to update without API calls)
-        if "draft_state" in event:
-            message["draft_state"] = event["draft_state"]
+        """Forward a draft.event with only the draft id, never the full state."""
+        message: dict[str, Any] = {"type": "draft_event", "event": event["payload"]}
+        pk = (event.get("draft_state") or {}).get("pk")
+        if pk is not None:
+            message["draft_state"] = {"pk": pk}
         await self.send(text_data=json.dumps(message))
 
     async def lobby_event(self, event: dict[str, object]) -> None:
