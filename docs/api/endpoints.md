@@ -226,7 +226,7 @@ tournament's signups are open as defined above.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/teams/` | List teams |
+| GET | `/api/teams/` | List teams (site staff only) |
 | POST | `/api/teams/` | Create team (tournament staff; site staff for a team with no tournament) |
 | GET | `/api/teams/{id}/` | Get team |
 | PATCH / PUT | `/api/teams/{id}/` | Update team (tournament staff) |
@@ -614,7 +614,7 @@ A successful Save returns the new `version`. A Save without `version` is not che
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/games/` | List games |
+| GET | `/api/games/` | List games (site staff only) |
 | POST | `/api/games/` | Create game |
 | GET | `/api/games/{id}/` | Get game |
 
@@ -1875,7 +1875,7 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/drafts/` | List drafts |
+| GET | `/api/drafts/` | List drafts (site staff only) |
 | GET | `/api/drafts/{id}/` | Get draft details |
 | PUT | `/api/drafts/{id}/` | Update draft (e.g., change style) |
 | POST | `/api/tournaments/init-draft` | Start or restart the draft for a tournament |
@@ -1916,7 +1916,7 @@ never included.
 
 `checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
 
-Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+Live draft responses (`/api/drafts/{id}/` and the socket's `draft_state`) add
 `history: {active_run_id, latest_sequence}`, and each round adds
 `committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
 carry the new sequence. The socket messages and channel groups are unchanged, and older
