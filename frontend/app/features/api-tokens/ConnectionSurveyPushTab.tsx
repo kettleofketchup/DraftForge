@@ -75,9 +75,9 @@ export function ConnectionSurveyPushTab({
       />
       <p className="text-sm text-muted-foreground">
         Changing origin, path or remote organization never redirects an existing
-        response. After repairing credentials or enabling this direction, use
-        explicit retry in event survey delivery status. Saving does not resume
-        held exports.
+        response. After repairing credentials or enabling this direction, retry
+        held exports from the survey's Delivery section. Saving does not resume
+        them.
       </p>
     </div>
   );
