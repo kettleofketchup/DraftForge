@@ -9,6 +9,9 @@
 # (the listed events/signups modules, roster, tournament_sync, event_lifecycle,
 # lobby_password, repeater), because populate drives the signup write path
 # through them.
+# The seasons engine, standings, rounds, playoffs and withdrawal services are
+# hashed too: populate drives schedule generation, Swiss pairing, standings,
+# playoff seeding and withdrawal through them.
 # Draft catalog/configuration code and manifests are hashed too: HeroDraft.save
 # resolves and freezes its configuration snapshot through them.
 # Not the transitive closure: that is most of the backend, so every PR would
@@ -82,6 +85,22 @@ populate_imports=(
     backend/org/standing/api.py
     backend/org/standing/ledger.py
     backend/org/standing/registry.py
+    backend/seasons/api_schemas.py
+    backend/seasons/engine/bracket.py
+    backend/seasons/engine/results.py
+    backend/seasons/engine/round_robin.py
+    backend/seasons/engine/slots.py
+    backend/seasons/engine/standings.py
+    backend/seasons/engine/swiss.py
+    backend/seasons/services/lifecycle.py
+    backend/seasons/services/playoffs.py
+    backend/seasons/services/registration.py
+    backend/seasons/services/reschedule.py
+    backend/seasons/services/results.py
+    backend/seasons/services/rounds.py
+    backend/seasons/services/schedule.py
+    backend/seasons/services/standings.py
+    backend/seasons/services/withdrawal.py
     backend/steam/functions/stats_update.py
     backend/steam/mocks/mock_match_generator.py
     backend/surveys/schemas.py
