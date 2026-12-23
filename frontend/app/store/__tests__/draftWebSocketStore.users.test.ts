@@ -21,8 +21,11 @@ const { manager, captured } = vi.hoisted(() => {
 vi.mock('~/lib/websocket', () => ({ getWebSocketManager: () => manager }));
 vi.mock('sonner', () => ({ toast: vi.fn() }));
 
-const { useDraftWebSocketStore, DRAFT_EVENT_FLUSH_MS } =
-  await import('~/store/draftWebSocketStore');
+const {
+  useDraftWebSocketStore,
+  DRAFT_EVENT_FLUSH_MS,
+  USERS_REQUEST_TIMEOUT_MS,
+} = await import('~/store/draftWebSocketStore');
 const { useUserStore } = await import('~/store/userStore');
 const { useOrgStore } = await import('~/store/orgStore');
 const { useUserCacheStore } = await import('~/store/userCacheStore');
@@ -59,11 +62,15 @@ const state = (overrides: Record<string, unknown> = {}): WebSocketDraftState =>
     ...overrides,
   }) as unknown as WebSocketDraftState;
 
-const draftEvent = (pk: number, draftState: WebSocketDraftState) => ({
+const draftEvent = (
+  pk: number,
+  draftState: WebSocketDraftState,
+  eventType = 'player_picked',
+) => ({
   type: 'draft_event',
   event: {
     pk,
-    event_type: 'player_picked',
+    event_type: eventType,
     payload: {},
     actor: null,
     created_at: '2026-12-23T00:00:00Z',
@@ -73,10 +80,16 @@ const draftEvent = (pk: number, draftState: WebSocketDraftState) => ({
 
 const applied = () => useDraftWebSocketStore.getState().draftState!;
 const HELLO = { type: 'hello', features: ['omit_unchanged_users'] };
+const USERS_REQUEST = { type: 'users_request' };
+const usersRequests = () =>
+  manager.send.mock.calls.filter(
+    ([, msg]) => (msg as { type?: string }).type === 'users_request',
+  ).length;
 
 beforeEach(() => {
   vi.useFakeTimers();
   manager.send.mockClear();
+  manager.getState.mockImplementation(() => ({ status: 'connected' }));
   useDraftWebSocketStore.getState().reset();
   useUserCacheStore.getState().reset();
   useOrgStore.setState({ currentOrg: null });
@@ -154,5 +167,146 @@ describe('draftWebSocketStore users map sync', () => {
     expect(manager.send).toHaveBeenCalledTimes(2);
     expect(manager.send).toHaveBeenNthCalledWith(1, 'conn-1', HELLO);
     expect(manager.send).toHaveBeenNthCalledWith(2, 'conn-1', HELLO);
+  });
+});
+
+describe('draftWebSocketStore users map recovery', () => {
+  const start = () =>
+    emit({
+      type: 'initial_state',
+      draft_state: state({ _users: users(), _users_v: 'v1' }),
+    });
+  const holdPk12 = () => {
+    start();
+    manager.send.mockClear();
+    emit(
+      draftEvent(
+        12,
+        state({ _users_v: 'v9', latest_round: 101 }),
+        'round_started',
+      ),
+    );
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+  };
+  const usersMapV9 = () =>
+    emit({ type: 'users_map', _users_v: 'v9', _users: users(4999) });
+
+  it('holds an unknown version and applies it from users_map', () => {
+    start();
+    const initialBoard = applied();
+    manager.send.mockClear();
+    emit(
+      draftEvent(
+        12,
+        state({ _users_v: 'v9', latest_round: 101 }),
+        'round_started',
+      ),
+    );
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+
+    const store = useDraftWebSocketStore.getState();
+    expect(store.draftState).toBe(initialBoard);
+    expect(store.events[0].pk).toBe(12);
+    expect(store._lastStateEventPk).toBeNull();
+    expect(manager.send).toHaveBeenCalledTimes(1);
+    expect(manager.send).toHaveBeenCalledWith('conn-1', USERS_REQUEST);
+
+    usersMapV9();
+    const after = useDraftWebSocketStore.getState();
+    expect(after.draftState!.draft_rounds[0].choice).toEqual(users(4999)[7]);
+    expect(after._lastStateEventPk).toBe(12);
+    expect(after.forceJumpToRoundPk).toBe(101);
+  });
+
+  it('re-requests after the timeout, only while connected', () => {
+    holdPk12();
+    expect(usersRequests()).toBe(1);
+    vi.advanceTimersByTime(USERS_REQUEST_TIMEOUT_MS);
+    expect(usersRequests()).toBe(2);
+    manager.getState.mockImplementation(() => ({ status: 'reconnecting' }));
+    vi.advanceTimersByTime(USERS_REQUEST_TIMEOUT_MS * 3);
+    expect(usersRequests()).toBe(2);
+  });
+
+  it('drops the hold when a newer state with users applies', () => {
+    holdPk12();
+    emit(
+      draftEvent(
+        13,
+        state({ _users: users(4700), _users_v: 'v10', latest_round: 102 }),
+      ),
+    );
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+    const board = applied();
+    expect(board.latest_round).toBe(102);
+
+    usersMapV9();
+    expect(applied()).toBe(board);
+    expect(useDraftWebSocketStore.getState()._lastStateEventPk).toBe(13);
+    vi.advanceTimersByTime(USERS_REQUEST_TIMEOUT_MS * 2);
+    expect(usersRequests()).toBe(1);
+  });
+
+  it('drops the hold on initial_state', () => {
+    holdPk12();
+    start();
+    const board = applied();
+    usersMapV9();
+    expect(applied()).toBe(board);
+    expect(useDraftWebSocketStore.getState()._lastStateEventPk).toBeNull();
+    vi.advanceTimersByTime(USERS_REQUEST_TIMEOUT_MS * 2);
+    expect(usersRequests()).toBe(1);
+  });
+
+  it('keeps the last map across a reused socket', () => {
+    start();
+    useDraftWebSocketStore.getState().disconnect();
+    useDraftWebSocketStore.getState().connect(1);
+    emit(draftEvent(12, state({ _users_v: 'v1' })));
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+
+    expect(applied().draft_rounds[0].choice).toEqual(users()[7]);
+    expect(manager.send).not.toHaveBeenCalledWith('conn-1', USERS_REQUEST);
+  });
+
+  it('drops the hold on disconnect', () => {
+    holdPk12();
+    useDraftWebSocketStore.getState().disconnect();
+    vi.advanceTimersByTime(USERS_REQUEST_TIMEOUT_MS * 2);
+    expect(usersRequests()).toBe(1);
+  });
+
+  it('keeps the newer cache MMR when an older full frame arrives late', () => {
+    const orgUsers = (mmr7: number) => ({
+      5: { pk: 5, username: 'ravenclaw', mmr: 4120, orgUserPk: 50 },
+      7: { pk: 7, username: 'stormrider', mmr: mmr7, orgUserPk: 70 },
+    });
+    const orgState = (o: Record<string, unknown>) =>
+      state({ organization_pk: 9, ...o });
+    const orgMmrs = () =>
+      Object.values(useUserCacheStore.getState().getById(7)!.orgData[9].mmrs);
+
+    emit({
+      type: 'initial_state',
+      draft_state: orgState({ _users: orgUsers(4380), _users_v: 'v1' }),
+    });
+    emit(draftEvent(11, orgState({ _users: orgUsers(4600), _users_v: 'v2' })));
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+    expect(orgMmrs()).toContain(4600);
+
+    emit(draftEvent(10, orgState({ _users: orgUsers(4380), _users_v: 'v1' })));
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+    expect(useDraftWebSocketStore.getState()._lastStateEventPk).toBe(11);
+    expect(orgMmrs()).toContain(4600);
+    expect(orgMmrs()).not.toContain(4380);
+
+    emit(draftEvent(12, orgState({ _users_v: 'v1', latest_round: 101 })));
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+    expect(useDraftWebSocketStore.getState()._lastStateEventPk).toBe(12);
+    expect(applied().draft_rounds[0].choice).toMatchObject({
+      pk: 7,
+      mmr: 4380,
+    });
+    expect(manager.send).not.toHaveBeenCalledWith('conn-1', USERS_REQUEST);
   });
 });

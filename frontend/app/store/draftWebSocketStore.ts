@@ -196,10 +196,40 @@ function canHydrate(slim: WebSocketDraftState): boolean {
   return resolveUsersMap(slim) !== null || slim._users_v == null;
 }
 
+export const USERS_REQUEST_TIMEOUT_MS = 5000;
+
+interface HeldState {
+  state: WebSocketDraftState;
+  statePk: number;
+  jump: boolean;
+}
+
+let held: HeldState | null = null;
+let usersRequestTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearUsersHold(): void {
+  if (usersRequestTimer !== null) clearTimeout(usersRequestTimer);
+  usersRequestTimer = null;
+  held = null;
+}
+
 /** Only on initial_state: a reused socket keeps its consumer and that consumer's last map. */
 function resetUsersSync(): void {
+  clearUsersHold();
   lastUsers = null;
   lastUsersV = null;
+}
+
+/** Never queued: a request replayed on a new socket would reach a consumer that sent nothing. */
+function requestUsersMap(connectionId: string): void {
+  if (usersRequestTimer !== null) return;
+  const manager = getWebSocketManager();
+  if (manager.getState(connectionId)?.status !== 'connected') return;
+  manager.send(connectionId, { type: 'users_request' });
+  usersRequestTimer = setTimeout(() => {
+    usersRequestTimer = null;
+    if (held) requestUsersMap(connectionId);
+  }, USERS_REQUEST_TIMEOUT_MS);
 }
 
 /**
@@ -306,6 +336,21 @@ let pending: PendingDraftEvents | null = null;
 let receiveSeq = 0;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+function applyState(
+  state: WebSocketDraftState,
+  statePk: number | null,
+  jump: boolean,
+): Partial<DraftWebSocketState> {
+  const hydrated = hydrateSlimDraftState(withValidHistory(state));
+  ingestDraftStateUsers(hydrated);
+  return {
+    draftState: hydrated,
+    _lastStateEventPk: statePk,
+    _draftStateSeq: ++receiveSeq,
+    ...(jump ? { forceJumpToRoundPk: state.latest_round } : {}),
+  };
+}
+
 function clearPending(): void {
   if (flushTimer !== null) clearTimeout(flushTimer);
   flushTimer = null;
@@ -340,6 +385,7 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
       if (current._unsubscribe) {
         current._unsubscribe();
       }
+      clearUsersHold();
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${window.location.host}/api/draft/${draftId}/`;
@@ -517,6 +563,19 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
                 }
               : {}),
           }));
+        } else if (message.type === 'users_map') {
+          if (message._users) recordUsers(message._users, message._users_v);
+          if (usersRequestTimer !== null) clearTimeout(usersRequestTimer);
+          usersRequestTimer = null;
+          const h = held;
+          if (
+            h &&
+            h.state._users_v === message._users_v &&
+            h.statePk > (get()._lastStateEventPk ?? -Infinity)
+          ) {
+            held = null;
+            set(applyState(h.state, h.statePk, h.jump));
+          }
         } else if (message.type === 'captain_heartbeat') {
           set((state) =>
             state.captainFresh[message.captain_id] === message.fresh
@@ -596,10 +655,21 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
       const buf = pending;
       clearPending();
       if (!buf) return;
-      const hydrated = buf.state
-        ? hydrateSlimDraftState(withValidHistory(buf.state))
-        : null;
-      if (hydrated) ingestDraftStateUsers(hydrated);
+      let stateUpdate: Partial<DraftWebSocketState> = {};
+      if (buf.state && buf.statePk !== null && !canHydrate(buf.state)) {
+        held = { state: buf.state, statePk: buf.statePk, jump: buf.jump };
+        log.warn('draft users map missing for version', {
+          usersV: buf.state._users_v,
+          lastUsersV,
+          statePk: buf.statePk,
+        });
+        const connectionId = get()._connectionId;
+        if (connectionId) requestUsersMap(connectionId);
+      } else if (buf.state) {
+        stateUpdate = applyState(buf.state, buf.statePk, buf.jump);
+        if (held && buf.statePk !== null && held.statePk <= buf.statePk)
+          clearUsersHold();
+      }
       set((state) => {
         const captainFresh = buf.staleCaptains.length
           ? {
@@ -613,22 +683,14 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
           hasNewEvent: true,
           captainFresh,
           ...(buf.tie ? { pendingTieResolution: buf.tie } : {}),
-          ...(buf.state && hydrated
-            ? {
-                draftState: hydrated,
-                _lastStateEventPk: buf.statePk,
-                _draftStateSeq: ++receiveSeq,
-                ...(buf.jump
-                  ? { forceJumpToRoundPk: buf.state.latest_round }
-                  : {}),
-              }
-            : {}),
+          ...stateUpdate,
         };
       });
     },
 
     disconnect: () => {
       clearPending();
+      clearUsersHold();
       get().stopHeartbeat();
       const { _unsubscribe } = get();
 
