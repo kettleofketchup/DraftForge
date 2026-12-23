@@ -13,6 +13,7 @@ import {
   getLeagueSeasons,
   getSeason,
   getSeasonMatches,
+  getSeasonSettings,
   getSeasonStandings,
   getSeasonTeams,
 } from './api';
@@ -96,6 +97,18 @@ export function useSeasonStandings(seasonId: number | undefined) {
     queryFn: ({ signal }) =>
       logged('season standings', () => getSeasonStandings(seasonId!, signal)),
     enabled: !!seasonId,
+    staleTime: SEASON_STALE_TIME,
+  });
+}
+
+/** The league's seasons toggle; admin-only, so callers gate `enabled`. */
+export function useSeasonSettings(leagueId: number, enabled = true) {
+  const viewerPk = useSeasonViewerPk();
+  return useQuery({
+    queryKey: seasonKeys.settings(viewerPk, leagueId),
+    queryFn: ({ signal }) =>
+      logged('season settings', () => getSeasonSettings(leagueId, signal)),
+    enabled: enabled && leagueId > 0,
     staleTime: SEASON_STALE_TIME,
   });
 }
