@@ -34,6 +34,9 @@ import { SignupInLineSince } from '~/components/events/SignupInLineSince';
 import { StaffReasonDialog } from '~/components/events/StaffReasonDialog';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
 import type { EventRosterOut } from '~/components/events/rosters.generated';
+import { RosterSeatChip } from '~/components/events/rosters/RosterSeatChip';
+import { RosterSeatsPanel } from '~/components/events/rosters/RosterSeatsPanel';
+import { seatsBySignup } from '~/components/events/rosters/seats';
 import type {
   EventSignupType,
   EventType,
@@ -126,9 +129,15 @@ export function EventSignupsTab({
   organization,
   spotTransfer,
   rosters,
+  seatRosters,
+  allSignups,
 }: {
   /** Set on the Waitlist tab: orders rows like the Discord post, grouped per roster. */
   rosters?: EventRosterOut[];
+  /** Set on the Signups tab: marks seat occupants and shows staff the seat board. */
+  seatRosters?: EventRosterOut[];
+  /** Every signup of the event, for the seat board's Grant picker. */
+  allSignups?: EventSignupType[];
   organization?: OrganizationType | null;
   spotTransfer?: SpotTransferContext;
   currentUserId: number | undefined;
@@ -212,6 +221,7 @@ export function EventSignupsTab({
     [signups, rosters],
   );
   const { place } = placement;
+  const seatOf = useMemo(() => seatsBySignup(seatRosters), [seatRosters]);
   const handleAddUser = useCallback(
     async (payload: AddMemberPayload): Promise<UserType> => {
       // The modal's Discord tab can hand back a discord_id with no user_id, and
@@ -287,6 +297,13 @@ export function EventSignupsTab({
 
   return (
     <div className="space-y-3">
+      {isAdmin && eventId != null && seatRosters !== undefined && (
+        <RosterSeatsPanel
+          eventId={eventId}
+          signups={allSignups ?? signups}
+          canChange={staffCanPlace(state, signupCloseMode)}
+        />
+      )}
       {isAdmin && eventId && staffCanPlace(state, signupCloseMode) && (
         <div className="flex justify-end">
           <PrimaryButton
@@ -628,6 +645,9 @@ export function EventSignupsTab({
                   >
                     {WAITLIST_HOLD_LABELS[hold]}
                   </Badge>
+                )}
+                {seatOf.has(signup.id) && (
+                  <RosterSeatChip seat={seatOf.get(signup.id)!} />
                 )}
                 {tier != null && (
                   <Badge

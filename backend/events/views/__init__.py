@@ -162,6 +162,7 @@ from events.tournament_sync import (
     sync_tournament_from_event,
 )
 from events.utils import _pk_or_none, starts_in_future
+from events.views.rosters import RosterSeatHoldMixin
 from events.voice_presence import set_presence_manually, voice_feed_age_seconds
 from lobby.passwords import PasswordMode
 from org.discord_sync.gates import check_scoped_grant, grant_fence
@@ -758,7 +759,7 @@ def _parse_datetime_param(params: QueryDict, name: str) -> datetime | None:
         raise ValidationError({name: f"Invalid ISO 8601 datetime: {raw!r}"}) from None
 
 
-class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
+class EventViewSet(EventSignupActionsMixin, RosterSeatHoldMixin, viewsets.ModelViewSet):
     serializer_class = EventSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 

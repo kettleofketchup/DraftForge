@@ -180,8 +180,56 @@ awaiting-sort and out-of-range lists. Event staff read it at
 `GET /api/events/<id>/rosters/`. `ready_check_population(event)` is the seated members
 plus those awaiting sort, never those out of range.
 
+## Staff seats
+
+Reserved, captain and held seats are filled only by staff, never by the engine. Every
+special seat counts against its roster's capacity whether it is filled or not, so granting
+one never displaces a seated member. The services are in `backend/events/rosters/seats.py`
+and run under the event lock.
+
+| Operation | What happens |
+|---|---|
+| Grant | The member moves into the seat from wherever they are: the fill list, a general seat, another roster, awaiting sort or out of range. A member who was not seated becomes approved (staff placement, like Approve). A general seat they leave is refilled from the line; a special seat they leave stays empty. |
+| Release, back in line (`to=fill`) | The seat empties. The member goes on the seat roster's fill list at their gate distance, keeping their sign-up time, and the roster refills by its promotion rule, so they take a general seat if one is open and the line reaches them. |
+| Release, remove (`to=none`) | The seat empties and the member is withdrawn by staff (restorable like any staff removal). |
+| Hold | Adds a `held` seat for someone who has not signed up yet, with a staff note and an optional Discord id. Refused when the roster has no open general seat. When the person signs up they are placed like anyone else; staff grant them the held seat. |
+| Cancel hold | Deletes an empty held seat and refills the general seat it kept. |
+
+Grant and release need a reason under every staff reason policy. They are recorded in the
+signup ledger as `seat_granted` and `seat_released` (placement actions) with the seat id,
+kind and roster key. Hold and cancel are logged (`seat_held`, `seat_hold_cancelled`).
+
+- A member who leaves a special seat any other way (withdrawal, rejection, demotion, a switch
+  to Maybe, a ready-check drop) empties it: the next refill clears the link
+  (`seat_vacated`). A restored member comes back to a general seat, not the special one.
+- Maybe RSVPs cannot be granted a seat yet. A place in a staff-granted seat cannot be
+  transferred or swapped (`special_seat`).
+- Template seats change only as described under [Event rosters](#event-rosters); held seats
+  are never touched by a template edit.
+
+Who a seat is held for is staff data. The event payload blanks `held_for_note`,
+`held_for_discord_id` and `granted_by`; staff read them from `GET /api/events/<id>/rosters/`,
+whose rosters carry `seats` (reserved, captain, priority) and `held`. Main-list entries carry
+`seat_kind`.
+
+The Discord signup post marks a seat occupant in Signed Up (`alice · Captain`) and lists
+empty seats in their own fields, "Open staff seats" and "Held seats", with the roster name
+when the event has more than one. The note and Discord id are never shown. An event without
+special seats posts exactly as before.
+
+On the web, staff see a seat board at the top of the Signups tab (`RosterSeatsPanel`): each
+seat as a `RosterSeatChip` with Grant, Release and Cancel hold, and Hold seat per roster.
+Occupants carry the chip in the signup list.
+
 ## API
 
+- Staff seats (event staff only, 403 otherwise; refusals are 400 `{"error": ...}`):
+    - `POST /api/events/<id>/rosters/<key>/seats/` `{note, discord_id?}` holds a seat (201).
+    - `POST /api/events/roster-seats/<seat_id>/grant/` `{signup_id, reason}`.
+    - `POST /api/events/roster-seats/<seat_id>/release/` `{reason, to: "fill" | "none"}`.
+    - `DELETE /api/events/roster-seats/<seat_id>/` cancels an empty hold (204).
+
+    Grant and release return `{seat, signup}`.
 - Event detail (`GET /api/events/<id>/`) and the internal task endpoint return the template,
   the four settings and a read-only `rosters` list (`EventRosterOut`, seats included). The
   event list does not.
