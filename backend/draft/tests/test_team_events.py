@@ -24,30 +24,25 @@ from user.serializers import TournamentUserSerializer
 
 class DraftEventModelTest(TestCase):
     def setUp(self):
-        # Create positions for users
         self.positions = PositionsModel.objects.create()
 
-        # Create test user
         self.user = CustomUser.objects.create_user(
             username="testcaptain",
             password="testpass",
             positions=self.positions,
         )
-        # Create tournament
         self.tournament = Tournament.objects.create(
             name="Test Tournament",
             date_played=date.today(),
         )
         self.tournament.users.add(self.user)
 
-        # Create team
         self.team = Team.objects.create(
             name="Test Team",
             tournament=self.tournament,
             captain=self.user,
         )
 
-        # Create draft
         DraftOptions.ensure_for(self.tournament, timer_enabled=False)
         self.draft = Draft.objects.create(
             tournament=self.tournament,
@@ -176,7 +171,6 @@ class ShuffleDraftEventIntegrationTest(TestCase):
             )
             self.captains.append(captain)
 
-        # Create tournament
         self.tournament = Tournament.objects.create(
             name="Test Tournament",
             date_played=date.today(),
@@ -184,7 +178,6 @@ class ShuffleDraftEventIntegrationTest(TestCase):
         for captain in self.captains:
             self.tournament.users.add(captain)
 
-        # Create teams
         self.teams = []
         for i, captain in enumerate(self.captains):
             team = Team.objects.create(
@@ -196,7 +189,6 @@ class ShuffleDraftEventIntegrationTest(TestCase):
             team.members.add(captain)
             self.teams.append(team)
 
-        # Create draft
         DraftOptions.ensure_for(self.tournament, timer_enabled=False)
         self.draft = Draft.objects.create(
             tournament=self.tournament,
@@ -214,7 +206,6 @@ class ShuffleDraftEventIntegrationTest(TestCase):
         event = events.first()
         self.assertEqual(event.payload["draft_style"], "shuffle")
         self.assertEqual(event.payload["team_count"], 4)
-        # Verify broadcast was called
         mock_broadcast.assert_called_once()
 
     @patch("draft.services.team_broadcast.broadcast_event")
@@ -239,7 +230,6 @@ class ShuffleDraftEventIntegrationTest(TestCase):
             draft=self.draft, event_type="captain_assigned"
         )
         self.assertEqual(events.count(), 1)
-        # Verify broadcast was called
         mock_broadcast.assert_called()
 
 
@@ -247,7 +237,6 @@ class TournamentEventIntegrationTest(TestCase):
     def setUp(self):
         self.positions = PositionsModel.objects.create()
 
-        # Create captain
         self.captain = CustomUser.objects.create_user(
             username="captain",
             password="testpass",
@@ -261,7 +250,6 @@ class TournamentEventIntegrationTest(TestCase):
             positions=PositionsModel.objects.create(),
         )
 
-        # Create tournament
         self.tournament = Tournament.objects.create(
             name="Test Tournament",
             date_played=date.today(),
@@ -269,7 +257,6 @@ class TournamentEventIntegrationTest(TestCase):
         self.tournament.users.add(self.captain)
         self.tournament.users.add(self.player)
 
-        # Create team
         self.team = Team.objects.create(
             name="Test Team",
             tournament=self.tournament,
@@ -277,14 +264,12 @@ class TournamentEventIntegrationTest(TestCase):
         )
         self.team.members.add(self.captain)
 
-        # Create draft
         DraftOptions.ensure_for(self.tournament, timer_enabled=False)
         self.draft = Draft.objects.create(
             tournament=self.tournament,
             draft_style="snake",
         )
 
-        # Create draft round
         self.draft_round = DraftRound.objects.create(
             draft=self.draft,
             captain=self.captain,

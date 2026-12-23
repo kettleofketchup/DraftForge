@@ -113,8 +113,9 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
     """
     Broadcast a DraftEvent to both draft-specific and tournament channel groups.
 
-    The draft group gets the full draft state; the tournament group gets the
-    event plus ``draft_state: {"pk": id}``, only when the draft group got a state.
+    The draft group gets the full event and draft state; the tournament group
+    gets the public event (actor reduced to public fields) plus
+    ``draft_state: {"pk": id}``, only when the draft group got a state.
 
     Args:
         event: DraftEvent instance to broadcast
@@ -165,7 +166,6 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
         if draft_state:
             message["draft_state"] = draft_state
 
-        # Send to draft-specific channel
         async_to_sync(channel_layer.group_send)(
             f"draft_{event.draft_id}",
             message,
@@ -178,7 +178,6 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
         if draft_state:
             tournament_message["draft_state"] = {"pk": event.draft_id}
 
-        # Send to tournament channel
         async_to_sync(channel_layer.group_send)(
             f"tournament_{tournament_id}",
             tournament_message,
