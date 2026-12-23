@@ -131,8 +131,10 @@ See [references/backend-test-endpoints.md](references/backend-test-endpoints.md)
 | Tournament | Discovery tournaments (906 has open signups, org 32) | 900-906 | - |
 | Org / League | Game MMR Org / Game MMR League (per-game org MMR) | 50 | 17944 |
 | Org | Signup History Org (signup history, no league) | 60 | - |
+| Org / League | MMR Requests Org / MMR Requests League (MMR update requests) | 65 | 17945 |
 | Org / League | Permission Badges Org / Permission Badges League (Discord permission badges, synthetic server 900000000000000070, scenarios via `/api/tests/discord-permissions/scenario/`) | 70 | 17970 |
 | Tournament | Activity Bracket Test (Discord Activity bracket, DTX League, 2 of 6 games done) | 950 | - |
+| Org | On Behalf Org (on-behalf signups, reset via `/api/tests/on-behalf-signups/reset/`) | 99 | - |
 
 | User | PK | Role | Login fixture |
 |------|----|------|--------------|
@@ -151,7 +153,11 @@ See [references/backend-test-endpoints.md](references/backend-test-endpoints.md)
 | of_player_1 .. of_player_10 | 7310-7319 | Discord-linked players of org 40's past tournaments (260-263) (promotion candidates) | — |
 | discovery_member | 1100 | member of org 30 only (tournament discovery) | `loginAsUser(context, 1100)` |
 | gom_player_1..5, gom_display, gom_edit, gom_approve | 8000-8007 | per-game org MMR (org 50) | `loginAdmin()` drives the specs |
+| mmrreq_* (approve, reject, staff set, org staff, league staff, outsider) | 8200-8205 | MMR update requests (org/league 65): 8203 org staff, 8204 league staff only, 8205 outsider | `loginAsUser(context, pk)` |
 | hist_staff, hist_withdrawer, hist_button, hist_reaction, hist_staff_added, hist_long_nick, hist_outsider | 9000-9006 | signup history (org 60): 9000 org admin, 9006 non-member | `loginAsUser(context, pk)` |
 | perm_staff, perm_league_staff, perm_outsider | 9100-9102 | Discord permission badges (org/league 70): 9100 org staff, 9101 league staff only, 9102 outsider | `loginAsUser(context, pk)` |
+| signup_delivery_staff, signup_delivery_member | 9400-9401 | signup delivery (`signup-repost-queue`) | — |
+| fid_staff_target, fid_self_target | 9450-9451 | Friend ID held signups (Events Test Org); deleted and recreated by every `/api/tests/events/signup-friend-id/setup/` | — |
+| ob_host, ob_actor, ob_ready, ob_incomplete | 9680-9683 | on-behalf signups (org 99 "On Behalf Org"): 9680 owner/host, 9681 signs others up, 9682 eligible member, 9683 member with no profile or Friend ID | `loginAsUser(context, pk)` |
 
 > **NOTE**: When this table drifts from source, read `backend/tests/data/users.py` and `backend/tests/data/organizations.py` for truth.

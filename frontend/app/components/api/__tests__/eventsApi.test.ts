@@ -119,6 +119,7 @@ const detail = {
   signup_close_mode: 'roll_call',
   allow_team_signups: false,
   allow_user_signups: true,
+  allow_on_behalf_signups: false,
   auto_approve: false,
   auto_confirm: false,
   require_mmr_verified: false,

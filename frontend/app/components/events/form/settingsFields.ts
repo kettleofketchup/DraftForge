@@ -281,6 +281,12 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       description: 'When off, only organizers can add players.',
       keywords: ['self signup'],
     },
+    allow_on_behalf_signups: {
+      label: 'Members can sign up other members',
+      description:
+        'A member can sign up another member on the event page; the Discord signup post links there. The member signed up must meet every rule, and is told who signed them up.',
+      keywords: ['on behalf', 'sign up a member', 'sign up others', 'friend'],
+    },
     restricted_member_policy: {
       label: 'Restricted members',
       description:

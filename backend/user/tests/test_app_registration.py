@@ -67,6 +67,7 @@ class UserAppRegistrationTests(SimpleTestCase):
                 "events_event",
                 "events_eventteam",
                 "events_signupledgerentry",
+                "events_eventroster",
                 "events_eventsignup",
                 "events_readycheck",
                 "events_readycheckentry",

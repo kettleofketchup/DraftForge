@@ -16,6 +16,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/views/__init__.py": "I",
     "events/signups/views.py": "I",
     "events/signups/friend_id.py": "A",  # Departed members recheck the signup like non-members.
+    "events/signups/on_behalf.py": "A",  # Only current members sign up others.
     "events/signups/transfer.py": "A",  # Recipient must be a current member; override never reactivates.
     "league/views_admin_team.py": "G",
     "league/views.py": "H",  # Count belongs to retained LeagueUser memberships.

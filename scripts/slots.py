@@ -2061,106 +2061,14 @@ def prepare(
     )
 
 
-def _running_services(
-    base: list[str], env: Mapping[str, str], host: Host, *, restarting: bool = False
-) -> list[str]:
-    status = [
-        "--status",
-        "running",
-        *(["--status", "restarting"] if restarting else []),
-    ]
-    _, out = host.run([*base, "ps", "--services", *status], env, True)
-    return [s for s in out.split() if s]
-
-
-RUN_OPTS_WITH_VALUE: Final = frozenset(
-    {
-        "--cap-add",
-        "--cap-drop",
-        "--entrypoint",
-        "-e",
-        "--env",
-        "--env-from-file",
-        "-l",
-        "--label",
-        "--name",
-        "-p",
-        "--publish",
-        "--pull",
-        "-u",
-        "--user",
-        "-v",
-        "--volume",
-        "-w",
-        "--workdir",
-    }
-)
-
-
-def run_target(args: Sequence[str]) -> tuple[str | None, bool]:
-    """The service a `compose run` argv targets, and whether it passed --no-deps."""
-    no_deps = False
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a == "--no-deps":
-            no_deps = True
-        elif a in RUN_OPTS_WITH_VALUE:
-            i += 1
-        elif not a.startswith("-"):
-            return a, no_deps
-        i += 1
-    return None, no_deps
-
-
-def dependency_closure(config: Mapping[str, object], service: str) -> set[str]:
-    services = cast("Mapping[str, Mapping[str, object]]", config.get("services") or {})
-    seen: set[str] = set()
-    todo = list(
-        cast("Mapping[str, object]", services.get(service, {}).get("depends_on") or {})
-    )
-    while todo:
-        s = todo.pop()
-        if s in seen:
-            continue
-        seen.add(s)
-        todo += list(
-            cast("Mapping[str, object]", services.get(s, {}).get("depends_on") or {})
-        )
-    return seen
-
-
-def _run_dependencies(
-    base: list[str], env: Mapping[str, str], host: Host, args: Sequence[str]
-) -> set[str]:
-    """Services `compose run` may start for its target: the target's depends_on closure."""
-    service, no_deps = run_target(args)
-    if service is None or no_deps:
-        return set()
-    code, out = host.run(
-        [*base, *ALL_PROFILES, "config", "--format", "json"], env, True
-    )
-    try:
-        config = json.loads(out) if code == 0 else None
-    except json.JSONDecodeError:
-        config = None
-    if not isinstance(config, dict):
-        print(
-            "warning: could not read the compose config; services test::run starts "
-            "for its dependencies stay up",
-            file=sys.stderr,
-        )
-        return set()
-    return dependency_closure(config, service)
-
-
-def _run_ephemeral(args: Sequence[str], root: Path, host: Host) -> int:
+def _run_ephemeral(
+    args: Sequence[str], root: Path, host: Host, *, offline: bool = True
+) -> int:
     hexid = secrets.token_hex(4)
     project = f"df-run-{hexid}"
     d = root / COMPOSE_DIR
-    base = _base_argv(
-        project, [d / TEST_FILE, d / SLOT_FILE, d / OFFLINE_FILE, d / RUN_FILE], root
-    )
+    files = [d / TEST_FILE, d / SLOT_FILE, *([d / OFFLINE_FILE] if offline else [])]
+    base = _base_argv(project, [*files, d / RUN_FILE], root)
     env = {
         **os.environ,
         "COMPOSE_PROJECT_NAME": project,
@@ -2172,7 +2080,8 @@ def _run_ephemeral(args: Sequence[str], root: Path, host: Host) -> int:
         "DF_TEST_CGROUP_PARENT": limits_cgroup_parent(),
         **stack_images.resolve_tags(root),
     }
-    print(OFFLINE_NOTE, file=sys.stderr)
+    if offline:
+        print(OFFLINE_NOTE, file=sys.stderr)
     try:
         reap_run_orphans(root, host)
     except SlotError as exc:
@@ -2234,34 +2143,10 @@ def run_one_off(
     except NoSlotFile:
         return _run_ephemeral(args, root, host)
     lease_and_recheck(slot, host)
-    env = {**os.environ, **compose_env("test", slot, root)}
-    files = compose_files("test", slot, root)
-    if root / COMPOSE_DIR / OFFLINE_FILE in files:
-        print(OFFLINE_NOTE, file=sys.stderr)
-    base = _base_argv(slot.project, files, root)
-    # Only the run's own dependencies are cleaned up: a service started meanwhile
-    # by someone else (the dota-lobby simulator) or restarting at the snapshot
-    # is not ours to remove.
-    deps = _run_dependencies(base, env, host, args)
-    before = set(_running_services(base, env, host, restarting=True)) if deps else set()
-    try:
-        code, _ = host.run(
-            compose_argv("test", "run", *args, slot=slot, root=root), env, False
-        )
-        return code
-    finally:
-        started = (
-            [
-                s
-                for s in _running_services(base, env, host)
-                if s in deps and s not in before
-            ]
-            if deps
-            else []
-        )
-        if started:
-            host.run([*base, "stop", *started], env, False)
-            host.run([*base, "rm", "-f", *started], env, False)
+    # Never in the slot's project: test::pw::run FLUSHALLs its Redis, and a stack
+    # brought up mid-run adopts the dependencies the run started.
+    offline = root / COMPOSE_DIR / OFFLINE_FILE in compose_files("test", slot, root)
+    return _run_ephemeral(args, root, host, offline=offline)
 
 
 def _toplevel(cwd: Path) -> Path:

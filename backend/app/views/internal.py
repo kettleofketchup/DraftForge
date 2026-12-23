@@ -46,6 +46,7 @@ from events.discord.state import load_discord_event_state
 from events.models import Event, EventRepeater, RepeaterSubscription
 from events.ready_check import READY_CHECK_HELD_MESSAGE, transition_with_ready_check
 from events.repeater import generate_events_for_repeater
+from events.rosters.read import rosters_prefetch
 from events.serializers import EventSerializer
 from events.signups.capacity import with_signup_counts
 from events.signups.input import clear_signup_dedup_state
@@ -217,11 +218,15 @@ def get_due_scheduled_events(request: Request) -> Response:
 def get_event_for_task(request: Request, event_id: int) -> Response:
     """Get full event data + org Discord config needed by celery tasks."""
     try:
-        event = with_signup_counts(
-            Event.objects.select_related("organization", "event_repeater").filter(
-                pk=event_id
+        event = (
+            with_signup_counts(
+                Event.objects.select_related("organization", "event_repeater").filter(
+                    pk=event_id
+                )
             )
-        ).get()
+            .prefetch_related(rosters_prefetch())
+            .get()
+        )
     except Event.DoesNotExist:
         return Response({"error": "Event not found"}, status=status.HTTP_404_NOT_FOUND)
 
