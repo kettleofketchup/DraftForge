@@ -134,16 +134,15 @@ class UserView(viewsets.ModelViewSet):
         pk = kwargs["pk"]
         if not str(pk).isdecimal():
             raise Http404
-        cache_key = f"user_detail:{pk}"
+        cache_key = f"user_detail:{pk}:{self._retrieve_audience()}"
 
         @cached_as(
             CustomUser.objects.filter(pk=pk),
             BaseUserProfile,
             DotaUserProfile,
             # No keep_fresh: its deferred eviction served a stale nickname/avatar
-            # after a profile edit. This is the `/api/users/<pk>/` payload the
-            # profile header reads — strict eviction makes edits reflect without
-            # a manual refresh.
+            # after a profile edit. Keyed by audience so a full payload never
+            # reaches a public viewer.
             extra=cache_key,
             timeout=60 * 60,
         )

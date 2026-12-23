@@ -1,13 +1,17 @@
 from typing import Any
 
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.test import TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.auth import InternalServiceUser
 from app.models import CustomUser
 from org.models import Organization
+from tests.cache import flush_run_cache
 from tests.populate.utils import ensure_org_user
+from user.tests.test_cacheops_integration import _redis_reachable
 from user.tests.test_public_user_list import PUBLIC_FIELDS
 
 FULL_ONLY_KEYS: tuple[str, ...] = (
@@ -128,3 +132,77 @@ class UserDetailAudienceTests(TestCase):
         response = self.client.patch(self._url(self.target.pk), {}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertIn("email", response.json())
+
+
+class UserDetailAudienceCacheTests(TransactionTestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls._redis_ok = _redis_reachable()
+
+    def setUp(self) -> None:
+        if not self._redis_ok:
+            self.skipTest("Cacheops Redis not reachable")
+        flush_run_cache()
+        self.target = CustomUser.objects.create_user(
+            username="audience_cache_target",
+            password="x",
+            email="cache_target@example.test",
+        )
+        self.target.base_profile.nickname = "Original"
+        self.target.base_profile.save()
+        self.other = CustomUser.objects.create_user(
+            username="audience_cache_other", password="x"
+        )
+        self.staff = CustomUser.objects.create_user(
+            username="audience_cache_staff", password="x", is_staff=True
+        )
+        self.url = f"/api/users/{self.target.pk}/"
+
+    def _get(self, viewer: CustomUser | None) -> dict[str, Any]:
+        client = APIClient()
+        if viewer is not None:
+            client.force_authenticate(viewer)
+        response = client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def _assert_full(self, body: dict[str, Any]) -> None:
+        for key in FULL_ONLY_KEYS:
+            self.assertIn(key, body)
+
+    def test_staff_primed_then_anonymous_gets_public(self) -> None:
+        self._assert_full(self._get(self.staff))
+        self.assertEqual(set(self._get(None)), PUBLIC_FIELDS)
+
+    def test_self_primed_then_anonymous_gets_public(self) -> None:
+        self._assert_full(self._get(self.target))
+        self.assertEqual(set(self._get(None)), PUBLIC_FIELDS)
+
+    def test_self_primed_then_other_signed_in_gets_public(self) -> None:
+        self._assert_full(self._get(self.target))
+        self.assertEqual(set(self._get(self.other)), PUBLIC_FIELDS)
+
+    def test_anonymous_primed_then_staff_and_self_get_full(self) -> None:
+        self.assertEqual(set(self._get(None)), PUBLIC_FIELDS)
+        self._assert_full(self._get(self.staff))
+        self._assert_full(self._get(self.target))
+
+    def test_public_entry_evicted_by_profile_edit(self) -> None:
+        self.assertEqual(self._get(None)["nickname"], "Original")
+        client = APIClient()
+        client.force_authenticate(self.target)
+        response = client.patch(
+            "/api/users/me/profile/base/",
+            data={"nickname": "Renamed"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self._get(None)["nickname"], "Renamed")
+
+    def test_public_entry_is_served_from_cache(self) -> None:
+        first = self._get(None)
+        with CaptureQueriesContext(connection) as ctx:
+            second = self._get(None)
+        self.assertEqual(second, first)
+        self.assertEqual(len(ctx), 0)
