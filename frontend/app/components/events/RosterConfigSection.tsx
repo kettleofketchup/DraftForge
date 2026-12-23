@@ -120,8 +120,8 @@ export function RosterConfigSection<
   };
 
   return (
-    <div className="space-y-6" data-testid="roster-config-section">
-      <div className="space-y-4">
+    <div className="flex flex-col gap-6" data-testid="roster-config-section">
+      <div className="flex flex-col gap-4">
         <h4 className="text-sm font-semibold text-foreground">Rosters</h4>
         <RadioGroup
           value={custom ? 'custom' : 'single'}
@@ -154,7 +154,7 @@ export function RosterConfigSection<
         </p>
 
         {custom ? (
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1">
             <Label>{META.max_players.label}</Label>
             <Input
               readOnly
@@ -209,7 +209,7 @@ export function RosterConfigSection<
         <TemplateError control={control} />
       </div>
 
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
         <h4 className="text-sm font-semibold text-foreground">Placement</h4>
         <EnumSelect
           control={control}
@@ -335,7 +335,7 @@ function RosterList({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {fields.map((roster, index) => (
         <RosterCard
           key={roster.id}
@@ -383,7 +383,7 @@ function RosterCard({
 
   return (
     <div
-      className="space-y-4 rounded-md border border-border p-3"
+      className="flex flex-col gap-4 rounded-md border border-border p-3"
       data-testid={id}
     >
       <div className="flex items-center gap-2">
@@ -481,7 +481,7 @@ function GateList({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <h5 className="text-sm font-medium text-foreground">Gates</h5>
       {fields.length === 0 && (
         <p className="text-xs text-muted-foreground">
@@ -494,7 +494,7 @@ function GateList({
         return (
           <div
             key={gate.id}
-            className="space-y-3 rounded-md border border-border p-3"
+            className="flex flex-col gap-3 rounded-md border border-border p-3"
             data-testid={gid}
           >
             <div className="flex items-end gap-2">
@@ -660,7 +660,7 @@ function SeatList({
   const seats = useWatch({ control, name: `${base}.special_seats` });
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <h5 className="text-sm font-medium text-foreground">Special seats</h5>
       {fields.map((seat, s) => {
         const path = `${base}.special_seats.${s}` as const;
@@ -669,7 +669,7 @@ function SeatList({
         return (
           <div
             key={seat.id}
-            className="space-y-3 rounded-md border border-border p-3"
+            className="flex flex-col gap-3 rounded-md border border-border p-3"
             data-testid={sid}
           >
             <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_6rem_1fr_auto]">
