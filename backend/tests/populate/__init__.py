@@ -52,6 +52,7 @@ from tests.populate.discord_server_management import (
 )
 from tests.populate.dota_lobby import populate_dota_lobby_data
 from tests.populate.eligibility_ui import populate_eligibility_ui_data
+from tests.populate.event_rosters import populate_event_rosters
 from tests.populate.events import populate_events_data
 from tests.populate.game_org_mmr import populate_game_org_mmr_data
 from tests.populate.league_stats import (
@@ -173,6 +174,8 @@ def populate_all(force: bool = False) -> None:
         ("Team History Data", populate_team_history_data),
         # Auto-pk org and user, after every pk-sensitive step.
         ("Notification Policy Data", populate_notifications_data),
+        # Last: every event above gets its default roster and mapped placements.
+        ("Event Rosters", populate_event_rosters),
     ]
 
     console = Console()
@@ -206,6 +209,7 @@ __all__ = [
     # Main entry point
     "populate_all",
     "populate_activity_bracket_data",
+    "populate_event_rosters",
     # Population functions
     "populate_organizations_and_leagues",
     "populate_discord_name_sync_users",

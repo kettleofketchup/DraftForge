@@ -133,6 +133,9 @@ jobs:
       - name: Check the generated Discord preview API is current
         run: just py::gen-discord-preview --check
 
+      - name: Check the generated event roster schemas are current
+        run: just py::gen-event-rosters --check
+
       - name: Check the generated hero-draft configuration schemas are current
         run: just py::gen-herodraft-config --check
 

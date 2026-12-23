@@ -95,6 +95,21 @@ SERIES_CONFIG: dict[str, Any] = {
     "line_switch_restamps": False,
     "staff_reason_policy": "all_staff_changes",
     "allow_spot_transfer": True,
+    "roster_template": {
+        "rosters": [
+            {
+                "key": "series",
+                "name": "Series roster",
+                "capacity": 12,
+                "gates": [],
+                "special_seats": [],
+            }
+        ]
+    },
+    "maybe_placement": "fill_list",
+    "multi_roster_fit": "first_roster",
+    "pre_cull_promotion": "main_tier0_only",
+    "allow_single_game_signups": True,
     "allow_active_mmr": False,
     "allow_previous_rank": False,
     "allow_battlecup_rating": False,

@@ -97,7 +97,7 @@ just db::populate::all
 # Fresh populate (bypass cache)
 just db::populate::fresh
 
-# Specific function (in Docker; test::run bypasses daphne and uses this worktree's slot)
+# Specific function (in Docker against this worktree's test DB; test::run bypasses daphne and has its own Redis)
 just test::run 'python manage.py shell -c "from tests.populate.csv_import import populate_csv_import_data; populate_csv_import_data(force=True)"'
 ```
 
