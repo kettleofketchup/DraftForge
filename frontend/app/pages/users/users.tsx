@@ -1,9 +1,10 @@
 import { Loader2, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { UserSearchInput } from '~/components/user/search';
 import { VirtualizedUserGrid } from '~/components/user/VirtualizedUserGrid';
 import { useResolvedUsers } from '~/hooks/useResolvedUsers';
 import { useFilteredUsers } from '~/hooks/useUserSearch';
+import { ListError } from '~/pages/tournaments/ListError';
 import { useUserStore } from '~/store/userStore';
 
 const UserCardSkeleton = () => (
@@ -70,10 +71,10 @@ export function UsersPage() {
   const globalUserPks = useUserStore((state) => state.globalUserPks);
   const users = useResolvedUsers(globalUserPks);
   const hasHydrated = useUserStore((state) => state.hasHydrated);
+  const usersError = useUserStore((state) => state.usersError);
 
   const [query, setQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!currentUser?.pk) {
@@ -83,6 +84,15 @@ export function UsersPage() {
 
   const filteredUsers = useFilteredUsers(users, query);
 
+  const loadUsers = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await getUsers();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [getUsers]);
+
   useEffect(() => {
     if (!hasHydrated) return;
 
@@ -91,28 +101,17 @@ export function UsersPage() {
       return;
     }
 
-    // No users yet - fetch and wait
-    const fetchUsers = async () => {
-      setIsRefreshing(true);
-      setError(null);
-      try {
-        await getUsers();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load users');
-      } finally {
-        setIsRefreshing(false);
-      }
-    };
-    fetchUsers();
+    loadUsers();
   }, [hasHydrated]);
 
-  if (error) {
-    return (
-      <div className="flex justify-center align-middle content-center pt-10 text-error">
-        Error: {error}
-      </div>
-    );
-  }
+  const usersErrorBanner =
+    usersError && !isRefreshing ? (
+      <ListError
+        testId="users-error"
+        message="Could not load users."
+        onRetry={() => void loadUsers()}
+      />
+    ) : null;
 
   const renderUserGrid = () => {
     // If we have users, show them immediately (no waiting)
@@ -132,6 +131,10 @@ export function UsersPage() {
     // No users yet - show skeleton while loading
     if (!hasHydrated || isRefreshing) {
       return <UserGridSkeleton count={8} />;
+    }
+
+    if (usersErrorBanner) {
+      return <div className="w-full pt-4">{usersErrorBanner}</div>;
     }
 
     // Hydrated but no users
@@ -169,6 +172,9 @@ export function UsersPage() {
         </div>
       </div>
 
+      {users.length > 0 && usersErrorBanner && (
+        <div className="w-full pb-3">{usersErrorBanner}</div>
+      )}
       {renderUserGrid()}
     </div>
   );
