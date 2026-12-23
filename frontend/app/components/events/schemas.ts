@@ -457,6 +457,7 @@ export const eventSchema = z
     manage_viewer_pk: z.number().int().nullable().optional(),
     user_is_event_operator: z.boolean().default(false),
     can_manage_discord_channels: z.boolean().optional(),
+    rosters: z.array(EventRosterOutSchema).optional(),
     _warning: z.string().optional(),
   })
   .superRefine((val, ctx) => {

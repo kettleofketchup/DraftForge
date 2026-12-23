@@ -20,9 +20,13 @@ from events.eligibility_contract.reasons import EligibilityResult
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import REMOVED_SIGNUP_STATUSES
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.rosters.placement import (
+    clear_placement,
+    place_new_signup,
+    release_and_refill,
+)
 from events.schemas import SignupSnapshot
 from events.signup_windows import is_late
-from events.signups.capacity import has_free_seat, seat_holding_statuses
 from events.signups.ledger import SignupActor, snapshot
 from events.signups.line import (
     forfeits_on_withdraw,
@@ -32,7 +36,6 @@ from events.signups.line import (
 )
 from events.signups.recording import _by_member, _ranked_snapshot, _record_leaf
 from events.signups.requirements import _decide_signup_status
-from events.signups.waitlist import _next_waitlist_position, _promote_from_waitlist
 from org.standing import api as standing
 from telemetry.logging import get_logger
 
@@ -77,26 +80,24 @@ def create_main_signup(
 
     # Late self sign-ups never enter a running roll call or event directly.
     late = not for_staff_placement and is_late(locked, timezone.now())
-    waitlisted = late or not has_free_seat(locked)
-    decided = EligibilityResult() if for_staff_placement else result
-    status = (
-        SignupStatus.WAITLISTED if waitlisted else _decide_signup_status(event, decided)
+    decided = _decide_signup_status(
+        event, EligibilityResult() if for_staff_placement else result
     )
-    waitlist_position = _next_waitlist_position(locked) if waitlisted else None
     before: SignupSnapshot | None = None
     if existing is None:
-        signup = EventSignup.objects.create(
+        signup = EventSignup(
             event=event,
             user=user,
             event_team=event_team,
             signup_type=signup_type,
-            status=status,
-            waitlist_position=waitlist_position,
             self_made=not for_staff_placement,
             staff_placed=for_staff_placement,
             joined_late=late,
             **eligibility,
         )
+        place_new_signup(signup, event=locked, seated_status=decided, late=late)
+        signup.save()
+        status = signup.status
     else:
         before = _ranked_snapshot(existing)
         prior_status = existing.status
@@ -104,25 +105,26 @@ def create_main_signup(
             existing, locked, for_staff_placement=for_staff_placement
         )
         existing.event = locked
-        existing.status = status
         existing.commitment = Commitment.MAIN
         existing.event_team = event_team
         existing.signup_type = signup_type
         existing.self_made = not for_staff_placement
         existing.staff_placed = for_staff_placement
         existing.joined_late = late
-        existing.waitlist_position = waitlist_position
         for name, value in eligibility.items():
             setattr(existing, name, value)
+        placed = place_new_signup(
+            existing, event=locked, seated_status=decided, late=late
+        )
+        status = existing.status
         fields = [
-            "status",
+            *placed,
             "commitment",
             "event_team",
             "signup_type",
             "self_made",
             "staff_placed",
             "joined_late",
-            "waitlist_position",
             *eligibility,
             "updated_at",
         ]
@@ -147,7 +149,7 @@ def create_main_signup(
         else:
             logger.info("signup_resigned_up_in_place", **context)
 
-    if not waitlisted:
+    if status != SignupStatus.WAITLISTED:
         _roster_add_if_joins(signup)
     _record_leaf(
         signup,
@@ -202,6 +204,7 @@ def create_maybe_signup(
     action = _create_action(existing, for_staff_placement=False)
     before: SignupSnapshot | None = None
     prior_status: str | None = None
+    prior_roster_id: int | None = None
     if existing is None:
         signup = EventSignup.objects.create(
             event=event,
@@ -224,6 +227,7 @@ def create_maybe_signup(
         existing.waitlist_position = None
         existing.event_team = None
         existing.signup_type = SignupType.USER
+        prior_roster_id = existing.roster_id
         fields = [
             "status",
             "commitment",
@@ -233,6 +237,7 @@ def create_maybe_signup(
             "event_team",
             "signup_type",
             *clear_eligibility(existing),
+            *clear_placement(existing),
             "updated_at",
         ]
         if restamp is not None:
@@ -269,8 +274,13 @@ def create_maybe_signup(
         before=before,
         after=snapshot(signup, waitlist_rank=None),
     )
-    if prior_status in seat_holding_statuses(locked):
-        _promote_from_waitlist(locked, cause=entry)
+    if prior_status is not None:
+        release_and_refill(
+            signup,
+            prior_status=prior_status,
+            prior_roster_id=prior_roster_id,
+            cause=entry,
+        )
     # invalidate_after_commit is on_commit-aware internally; do NOT wrap.
     invalidate_after_commit(signup, event)
     # notify_signup_changed is NOT on_commit-aware; wrap explicitly.

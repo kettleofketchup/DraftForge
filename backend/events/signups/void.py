@@ -13,11 +13,16 @@ from events.models import Event, EventSignup, SignupLedgerEntry
 from events.ready_check_constants import ReadyCheckEntryState
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins
+from events.rosters.placement import (
+    has_open_seat_for,
+    next_waitlist_position,
+    refill_event,
+    sync_placement_from_status,
+)
 from events.schemas import SignupSnapshot
 from events.signups.admission import NOT_ACCEPTING_MESSAGE
 from events.signups.capacity import (
     count_seats,
-    has_free_seat,
     lock_event,
     seat_holding_statuses,
 )
@@ -31,7 +36,6 @@ from events.signups.overrides import (
 )
 from events.signups.recording import _ranked_snapshot, _record_leaf, _require_reason
 from events.signups.reread import _reread_signup
-from events.signups.waitlist import _next_waitlist_position, _promote_from_waitlist
 from telemetry.logging import get_logger
 
 logger = get_logger(__name__)
@@ -72,8 +76,12 @@ def _over_capacity_violation(event: Event) -> Violation:
     )
 
 
-def _void_violations(event: Event, snap: SignupSnapshot) -> list[Violation]:
-    if snap.status in seat_holding_statuses(event) and not has_free_seat(event):
+def _void_violations(
+    event: Event, snap: SignupSnapshot, signup: EventSignup
+) -> list[Violation]:
+    if snap.status in seat_holding_statuses(event) and not has_open_seat_for(
+        event, signup
+    ):
         return [_over_capacity_violation(event)]
     return []
 
@@ -88,7 +96,7 @@ def _check_void_overrides(
 ) -> list[str]:
     try:
         return check_overrides(
-            _void_violations(event, snap),
+            _void_violations(event, snap, signup),
             org_settings=org_override_settings(event.organization_id),
             acknowledged=acknowledged_codes,
             reason=reason,
@@ -158,12 +166,15 @@ def void_withdrawal(
 
     restore_place(signup, snap)
     signup.waitlist_position = (
-        _next_waitlist_position(locked)
+        next_waitlist_position(locked)
         if signup.status == SignupStatus.WAITLISTED
         else None
     )
     eligibility = _restored_eligibility(signup, locked)
-    signup.save(update_fields=["waitlist_position", *eligibility, "updated_at"])
+    placed = sync_placement_from_status(signup, locked)
+    signup.save(
+        update_fields=["waitlist_position", *eligibility, *placed, "updated_at"]
+    )
     _roster_add_if_joins(signup)
 
     void_entry = _record_leaf(
@@ -183,7 +194,7 @@ def void_withdrawal(
         correlation_id=f"rc{check.pk}:void" if check is not None else "",
     )
     enrol_signup_if_live(signup, actor=actor)
-    promoted = _promote_from_waitlist(locked, cause=void_entry)
+    promoted = refill_event(locked, cause=void_entry)
     if any(p.pk == signup.pk for p in promoted):
         _reread_signup(signup)
     if check is not None and signup.status in seat_holding_statuses(locked):

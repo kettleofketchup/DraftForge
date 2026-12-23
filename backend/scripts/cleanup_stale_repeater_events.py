@@ -59,6 +59,7 @@ from events.models import (  # noqa: E402
     SignupLedgerEntry,
 )
 from events.repeater import _python_weekday, generate_events_for_repeater  # noqa: E402
+from events.rosters.placement import refill_event  # noqa: E402
 from events.signups.capacity import (  # noqa: E402
     has_free_seat,
     lock_event,
@@ -70,7 +71,6 @@ from events.signups.ledger import (  # noqa: E402
     snapshot,
 )
 from events.signups.line import waitlist_ranks  # noqa: E402
-from events.signups.waitlist import _promote_from_waitlist  # noqa: E402
 
 STALE_STATES = [EventState.UPCOMING, EventState.SIGNUPS_OPEN]
 TARGET_STATES = [EventState.UPCOMING, EventState.SIGNUPS_OPEN, EventState.ROLL_CALL]
@@ -215,7 +215,7 @@ def migrate_signups(
             first_waitlisted = dest
         moved += 1
     if first_waitlisted is not None:
-        _promote_from_waitlist(locked, cause=first_waitlisted)
+        refill_event(locked, cause=first_waitlisted)
     if moved:
         invalidate_after_commit(stale, locked)
     return moved, skipped

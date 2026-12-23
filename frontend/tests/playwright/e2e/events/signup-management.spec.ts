@@ -4,9 +4,9 @@
  * Tests the full signup lifecycle:
  *   - Bulk signups (12 players, 10 active + 2 waitlisted)
  *   - Admin approval with MMR
- *   - Demoting to waitlist
+ *   - Demoting to waitlist (each freed seat goes to the next member in line)
  *   - Reinstating a demoted player (misclick recovery)
- *   - Promoting from waitlist
+ *   - Approving promoted members; a full roster refuses a waitlisted approval
  *   - Final state verification on the event page UI
  *
  * Uses the dedicated Events Test Org (pk=7) with 12 event players (pk=5001-5012).
@@ -139,7 +139,8 @@ test.describe('Event Signup Management (@cicd)', () => {
       expect(demoteResp.ok()).toBeTruthy();
     }
 
-    // Verify: 7 approved + 5 waitlisted (2 original + 3 demoted)
+    // Verify: the first two demotes promoted the 2 original waitlisters into
+    // the freed seats; the 3 demoted players wait on the fill list.
     const afterDemoteResp = await context.request.get(
       `${API_URL}/events/signups/?event=${eventId}`,
     );
@@ -148,10 +149,16 @@ test.describe('Event Signup Management (@cicd)', () => {
       afterDemote.filter((s: { status: string }) => s.status === 'approved')
         .length,
     ).toBe(7);
+    const promotedOriginals = afterDemote.filter(
+      (s: { id: number; status: string }) =>
+        s.status === 'rsvp' &&
+        waitlistedSignups.some((w: { id: number }) => w.id === s.id),
+    );
+    expect(promotedOriginals.length).toBe(2);
     expect(
       afterDemote.filter((s: { status: string }) => s.status === 'waitlisted')
         .length,
-    ).toBe(5);
+    ).toBe(3);
 
     // =========================================================================
     // 5. Reinstate 1 demoted player (misclick recovery) — re-approve signup 7
@@ -170,27 +177,29 @@ test.describe('Event Signup Management (@cicd)', () => {
     expect((await reapproveResp.json()).status).toBe('approved');
 
     // =========================================================================
-    // 6. Promote 2 from waitlist and approve with MMR
+    // 6. Approve the 2 promoted players with MMR; the roster is then full
     // =========================================================================
-    const afterReinstateResp = await context.request.get(
-      `${API_URL}/events/signups/?event=${eventId}`,
-    );
-    const currentWaitlist = (await afterReinstateResp.json())
-      .filter((s: { status: string }) => s.status === 'waitlisted')
-      .sort(
-        (a: { waitlist_position: number }, b: { waitlist_position: number }) =>
-          (a.waitlist_position ?? 999) - (b.waitlist_position ?? 999),
-      );
-
-    for (let i = 0; i < 2 && i < currentWaitlist.length; i++) {
+    for (let i = 0; i < promotedOriginals.length; i++) {
       const promoteResp = await postWithCsrf(
         context,
-        `${API_URL}/events/signups/${currentWaitlist[i].id}/approve/`,
+        `${API_URL}/events/signups/${promotedOriginals[i].id}/approve/`,
         { mmr: 2500 + i * 300 },
       );
       expect(promoteResp.ok()).toBeTruthy();
       expect((await promoteResp.json()).status).toBe('approved');
     }
+
+    const stillWaiting = afterDemote.find(
+      (s: { user: number; status: string }) =>
+        s.user === activeSignups[8].user && s.status === 'waitlisted',
+    );
+    const fullResp = await postWithCsrf(
+      context,
+      `${API_URL}/events/signups/${stillWaiting.id}/approve/`,
+      { mmr: 3000 },
+    );
+    expect(fullResp.status()).toBe(400);
+    expect((await fullResp.json()).error).toBe('No open seat on this roster.');
 
     // =========================================================================
     // 7. Verify pre-rollcall state: 10 approved, 2 waitlisted
