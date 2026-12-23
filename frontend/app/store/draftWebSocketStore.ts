@@ -30,6 +30,7 @@ import type {
   DraftPausedPayload,
   PlayerPickedPayload,
   TieRollPayload,
+  UsersMap,
   WebSocketDraftState,
   WebSocketMessage,
 } from '~/types/draftEvent';
@@ -176,6 +177,31 @@ function draftOrgId(draftState: WebSocketDraftState): number | undefined {
   return tournament.organization_pk ?? undefined;
 }
 
+let lastUsers: UsersMap | null = null;
+let lastUsersV: string | null = null;
+
+/** The last map this socket's consumer sent, which an omitted `_users` refers to. */
+function recordUsers(users: UsersMap, v: string | null): void {
+  lastUsers = users;
+  lastUsersV = v;
+}
+
+function resolveUsersMap(slim: WebSocketDraftState): UsersMap | null {
+  if (slim._users) return slim._users;
+  if (slim._users_v != null && slim._users_v === lastUsersV) return lastUsers;
+  return null;
+}
+
+function canHydrate(slim: WebSocketDraftState): boolean {
+  return resolveUsersMap(slim) !== null || slim._users_v == null;
+}
+
+/** Only on initial_state: a reused socket keeps its consumer and that consumer's last map. */
+function resetUsersSync(): void {
+  lastUsers = null;
+  lastUsersV = null;
+}
+
 /**
  * Hydrate slim WS draft state (pk-only user references) back to full user
  * objects using the _users dict. This ensures downstream consumers that
@@ -183,7 +209,7 @@ function draftOrgId(draftState: WebSocketDraftState): number | undefined {
  * and tournament.teams.members continue to work correctly.
  */
 function hydrateSlimDraftState(slim: WebSocketDraftState): WebSocketDraftState {
-  const usersMap = slim._users;
+  const usersMap = resolveUsersMap(slim);
   if (!usersMap) return slim;
 
   const resolve = (ref: unknown): unknown => {
@@ -200,6 +226,7 @@ function hydrateSlimDraftState(slim: WebSocketDraftState): WebSocketDraftState {
 
   return {
     ...slim,
+    _users: usersMap,
     users_remaining: resolveArray(
       slim.users_remaining,
     ) as WebSocketDraftState['users_remaining'],
@@ -352,8 +379,14 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
           get().flushDraftEvents();
 
         if (message.type === 'initial_state') {
+          resetUsersSync();
           if (message.draft_state) {
             log.debug('Updating draft state from initial_state');
+            if (message.draft_state._users)
+              recordUsers(
+                message.draft_state._users,
+                message.draft_state._users_v ?? null,
+              );
             ingestDraftStateUsers(message.draft_state);
             const clock = seedClockOffset(
               get()._offsetSamples,
@@ -372,12 +405,21 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
               _draftStateSeq: ++receiveSeq,
             });
           }
+          manager.send(connectionId, {
+            type: 'hello',
+            features: ['omit_unchanged_users'],
+          });
         } else if (message.type === 'initial_events' && message.events) {
           log.debug(`Received ${message.events.length} initial events`);
           set({ events: message.events });
         } else if (message.type === 'draft_event' && message.event) {
           const newEvent = message.event;
           log.debug('Received draft event:', newEvent.event_type);
+          if (message.draft_state?._users)
+            recordUsers(
+              message.draft_state._users,
+              message.draft_state._users_v ?? null,
+            );
           showEventToast(newEvent);
 
           const buf: PendingDraftEvents = pending ?? {
@@ -554,7 +596,10 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
       const buf = pending;
       clearPending();
       if (!buf) return;
-      if (buf.state) ingestDraftStateUsers(buf.state);
+      const hydrated = buf.state
+        ? hydrateSlimDraftState(withValidHistory(buf.state))
+        : null;
+      if (hydrated) ingestDraftStateUsers(hydrated);
       set((state) => {
         const captainFresh = buf.staleCaptains.length
           ? {
@@ -568,9 +613,9 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
           hasNewEvent: true,
           captainFresh,
           ...(buf.tie ? { pendingTieResolution: buf.tie } : {}),
-          ...(buf.state
+          ...(buf.state && hydrated
             ? {
-                draftState: hydrateSlimDraftState(withValidHistory(buf.state)),
+                draftState: hydrated,
                 _lastStateEventPk: buf.statePk,
                 _draftStateSeq: ++receiveSeq,
                 ...(buf.jump
