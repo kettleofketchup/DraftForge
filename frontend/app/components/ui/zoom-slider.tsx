@@ -36,6 +36,7 @@ export const ZoomSlider = forwardRef<
       <Button
         variant="ghost"
         size="icon"
+        touch={false}
         onClick={() => zoomOut({ duration: 300 })}
       >
         <Minus className="h-4 w-4" />
@@ -51,6 +52,7 @@ export const ZoomSlider = forwardRef<
       <Button
         variant="ghost"
         size="icon"
+        touch={false}
         onClick={() => zoomIn({ duration: 300 })}
       >
         <Plus className="h-4 w-4" />
@@ -65,6 +67,7 @@ export const ZoomSlider = forwardRef<
       <Button
         variant="ghost"
         size="icon"
+        touch={false}
         onClick={() => fitView({ duration: 300 })}
       >
         <Maximize className="h-4 w-4" />

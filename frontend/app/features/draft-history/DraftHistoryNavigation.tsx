@@ -287,7 +287,7 @@ export function DraftHistoryNavigation() {
         <>
           <div className="flex flex-wrap items-center gap-2">
             <SecondaryButton
-              size="sm"
+              size="icon-mobile-sm"
               onClick={prev}
               disabled={!hasPrev}
               aria-label="Previous checkpoint"
@@ -321,7 +321,7 @@ export function DraftHistoryNavigation() {
               </select>
             </label>
             <SecondaryButton
-              size="sm"
+              size="icon-mobile-sm"
               onClick={next}
               disabled={!hasNext}
               aria-label="Next checkpoint"

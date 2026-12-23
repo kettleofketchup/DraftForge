@@ -1,4 +1,4 @@
-import { noButtonSizeOverride } from './button-sizing.js';
+import { iconOnlyButtonSize, noButtonSizeOverride } from './button-sizing.js';
 import {
   dedupeRawColors,
   noArbitraryColorLiterals,
@@ -11,6 +11,7 @@ export default {
   rules: {
     ...userDisplay.rules,
     'no-button-size-override': noButtonSizeOverride,
+    'icon-only-button-size': iconOnlyButtonSize,
     'no-raw-color-strings': noRawColorStrings,
     'no-arbitrary-color-literals': noArbitraryColorLiterals,
   },

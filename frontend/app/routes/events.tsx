@@ -466,6 +466,7 @@ export default function EventsPage() {
               <Button
                 variant="outline"
                 size="icon"
+                touch
                 className="relative"
                 data-testid="events-filter-btn"
               >

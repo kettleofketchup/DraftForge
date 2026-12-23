@@ -38,7 +38,7 @@ export function ActivityNotice() {
         {where} is in another tournament&apos;s Activity.
       </span>
       <SecondaryButton
-        size="sm"
+        size="icon-mobile-sm"
         className="shrink-0"
         aria-label="Open in browser"
         data-testid="activity-notice-open"
