@@ -1883,6 +1883,42 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
 
+### Draft socket users map
+
+The team-draft socket (`/api/draft/{id}/`, and `/api/discord/activity/team-draft/{id}/`
+for the Discord Activity) sends `initial_state` on connect and a `draft_event` for each
+change. Every `draft_state` carries `_users` (the tournament's users, keyed by pk) and
+`_users_v`, a 16-character fingerprint of that map.
+
+A client that can fill in a missing map announces it once per connection:
+
+```json
+{"type": "hello", "features": ["omit_unchanged_users"]}
+```
+
+After that, a `draft_event.draft_state` leaves out `_users` when its `_users_v` equals
+the version of the last map this connection was sent. The client keeps the last map it
+received and uses it for that state. `initial_state` always carries the full map.
+Clients that never send `hello` always get `_users`. Any connection may send `hello`,
+captain or not; it sends no reply, and unknown features are ignored.
+
+If the client gets a state whose `_users_v` it has no map for, it asks for the
+connection's last map:
+
+```json
+{"type": "users_request"}
+```
+
+The reply goes to that socket only:
+
+```json
+{"type": "users_map", "_users_v": "3f2a9c0d1b7e4a65", "_users": {"7": {"pk": 7, "...": "..."}}}
+```
+
+The server answers once per sent state, from memory, with no database read. A further
+request gets no reply, and the next `draft_event` on that connection carries the full
+`_users` again.
+
 ### Draft history
 
 | Method | Endpoint | Description |
