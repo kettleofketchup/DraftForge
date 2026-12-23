@@ -1928,7 +1928,8 @@ The tournament socket (`/api/tournament/<id>/`) accepts anonymous viewers. Its
 `{pk, event_type, payload, actor, created_at}`, where `actor` is
 `{pk, username, nickname, discordNickname, avatar, avatarUrl}` or `null` for system
 events, and user fields outside that set are removed from `payload`. The draft socket
-keeps the full actor.
+(`/api/draft/<id>/`) is unchanged and still sends the full actor; this shape
+applies to the tournament socket only.
 
 ### Start or Restart Draft
 
