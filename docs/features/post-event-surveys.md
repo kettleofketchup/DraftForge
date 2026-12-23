@@ -113,13 +113,14 @@ configuration or results access.
 
 ### Delay, window and reminder
 
-The editor uses **seconds**, measured as elapsed UTC durations rather than calendar days.
+The editor takes the delivery delay and reminder in **hours** and the response window in
+**days**. They are stored as elapsed UTC durations in seconds, not calendar days.
 
 | Setting | Default | Allowed |
 |---------|---------|---------|
-| Delivery delay after prerequisites | `0` (immediate) | 0–30 days (`2592000` seconds) |
-| Response window from opening | `604800` (7 days) | 1–90 days (`86400`–`7776000` seconds) |
-| One automatic reminder after opening | `259200` (3 days) | Positive and strictly inside the window; blank disables |
+| Delivery delay after prerequisites | `0` hours (immediate) | 0–720 hours (30 days) |
+| Response window from opening | `7` days | 1–90 days |
+| One automatic reminder after opening | `72` hours (3 days) | Positive and strictly inside the window; blank disables |
 
 At most one automatic reminder is planned for a non-submitter. The closing deadline is
 exclusive: an answer at or after it is rejected. Periodic processing can run later than
