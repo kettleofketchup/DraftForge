@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from cacheops import cached_as
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
+from django.http import Http404
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import (
@@ -80,13 +81,26 @@ class UserView(viewsets.ModelViewSet):
         "trace",
     ]
 
+    def _retrieve_audience(self) -> Literal["public", "full"]:
+        user = self.request.user
+        if not user.is_authenticated:
+            return "public"
+        if user.is_staff or user.is_superuser:
+            return "full"
+        return "full" if str(user.pk) == str(self.kwargs.get("pk")) else "public"
+
+    def _is_public_view(self) -> bool:
+        return self.action in self.PUBLIC_ACTIONS or (
+            self.action == "retrieve" and self._retrieve_audience() == "public"
+        )
+
     def get_serializer_class(self) -> type[BaseSerializer]:
-        if self.action in self.PUBLIC_ACTIONS:
+        if self._is_public_view():
             return PublicUserSerializer
         return super().get_serializer_class()
 
     def get_queryset(self) -> QuerySet[CustomUser]:
-        if self.action in self.PUBLIC_ACTIONS:
+        if self._is_public_view():
             return with_user_profiles(CustomUser.objects.all(), dota=True).order_by(
                 "pk"
             )
@@ -118,6 +132,8 @@ class UserView(viewsets.ModelViewSet):
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs["pk"]
+        if not str(pk).isdecimal():
+            raise Http404
         cache_key = f"user_detail:{pk}"
 
         @cached_as(
