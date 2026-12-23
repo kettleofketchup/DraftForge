@@ -255,6 +255,21 @@ export const UserStrip = memo(
       [user, playerPositions],
     );
 
+    const trailing = (
+      <>
+        {/* Column 4: Context Slot (flex-1 to push action to end) */}
+        {contextSlot && (
+          <div className="flex-1 text-right text-xs">{contextSlot}</div>
+        )}
+
+        {/* Spacer when no context slot */}
+        {!contextSlot && <div className="flex-1" />}
+
+        {/* Column 5: Action Slot */}
+        {actionSlot && <div className="shrink-0">{actionSlot}</div>}
+      </>
+    );
+
     return (
       <div
         className={cn(
@@ -324,23 +339,13 @@ export const UserStrip = memo(
           />
         ) : null}
 
-        <div
-          className={cn(
-            'contents',
-            wrapOnMobile && 'flex basis-full items-center gap-2 sm:contents',
-          )}
-        >
-          {/* Column 4: Context Slot (flex-1 to push action to end) */}
-          {contextSlot && (
-            <div className="flex-1 text-right text-xs">{contextSlot}</div>
-          )}
-
-          {/* Spacer when no context slot */}
-          {!contextSlot && <div className="flex-1" />}
-
-          {/* Column 5: Action Slot */}
-          {actionSlot && <div className="shrink-0">{actionSlot}</div>}
-        </div>
+        {wrapOnMobile ? (
+          <div className="flex basis-full items-center gap-2 sm:contents">
+            {trailing}
+          </div>
+        ) : (
+          trailing
+        )}
       </div>
     );
   },
