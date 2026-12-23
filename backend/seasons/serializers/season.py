@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from django.utils import timezone
@@ -6,6 +7,7 @@ from rest_framework import serializers
 from seasons.models import Division, Season, SeasonTeam, SeasonTeamMember
 from seasons.permissions import can_manage, can_register, can_staff, is_captain
 from seasons.selectors import ACTIVE_TEAM_STATUSES, roster_locked
+from seasons.services.rounds import season_current_round, total_regular_rounds
 
 SEASON_CONFIG_FIELDS: tuple[str, ...] = (
     "registration_opens_at",
@@ -36,6 +38,10 @@ class DivisionSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+def _now(context: dict[str, Any]) -> datetime:
+    return context.get("now") or timezone.now()
+
+
 def _team_count(season: Season) -> int:
     count = getattr(season, "team_count", None)
     if count is None:
@@ -47,6 +53,7 @@ class SeasonDetailSerializer(serializers.ModelSerializer):
     league_id = serializers.IntegerField(read_only=True)
     divisions = DivisionSerializer(many=True, read_only=True)
     team_count = serializers.SerializerMethodField()
+    current_round = serializers.SerializerMethodField()
     viewer = serializers.SerializerMethodField()
 
     class Meta:
@@ -61,12 +68,16 @@ class SeasonDetailSerializer(serializers.ModelSerializer):
             *SEASON_CONFIG_FIELDS,
             "divisions",
             "team_count",
+            "current_round",
             "viewer",
         )
         read_only_fields = fields
 
     def get_team_count(self, season: Season) -> int:
         return _team_count(season)
+
+    def get_current_round(self, season: Season) -> int | None:
+        return season_current_round(season, _now(self.context))
 
     def get_viewer(self, season: Season) -> dict[str, Any]:
         user = self.context["request"].user
@@ -101,6 +112,8 @@ class SeasonDetailSerializer(serializers.ModelSerializer):
 
 class SeasonListItemSerializer(serializers.ModelSerializer):
     team_count = serializers.SerializerMethodField()
+    current_round = serializers.SerializerMethodField()
+    total_regular_rounds = serializers.SerializerMethodField()
     viewer_can_register = serializers.SerializerMethodField()
 
     class Meta:
@@ -114,12 +127,20 @@ class SeasonListItemSerializer(serializers.ModelSerializer):
             "season_starts_at",
             "format",
             "team_count",
+            "current_round",
+            "total_regular_rounds",
             "viewer_can_register",
         )
         read_only_fields = fields
 
     def get_team_count(self, season: Season) -> int:
         return _team_count(season)
+
+    def get_current_round(self, season: Season) -> int | None:
+        return season_current_round(season, _now(self.context))
+
+    def get_total_regular_rounds(self, season: Season) -> int | None:
+        return total_regular_rounds(season)
 
     def get_viewer_can_register(self, season: Season) -> bool:
         now = self.context.get("now") or timezone.now()

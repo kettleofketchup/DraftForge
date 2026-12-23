@@ -7,7 +7,14 @@ from structlog.testing import capture_logs
 
 from league.models import League
 from seasons.models import Division, LeagueSeasonSettings, Season, SeasonLog
-from seasons.tests.fixtures import make_org_member, make_season, make_team
+from seasons.services.withdrawal import withdraw_team
+from seasons.tests.fixtures import (
+    make_closed_season,
+    make_org_member,
+    make_season,
+    make_team,
+    start_season,
+)
 from seasons.tests.test_permissions_matrix import (
     MatrixCase,
     division_url,
@@ -449,3 +456,21 @@ class SeasonApiTest(MatrixCase):
         self.assertTrue(
             client.get(season_url(season)).json()["viewer"]["roster_locked"]
         )
+
+    def test_division_delete_refused_when_matches_reference_it(self) -> None:
+        season, _ = make_closed_season(self.org, self.league, 2)
+        upper = Division.objects.create(season=season, name="Upper", order=1)
+        upper_teams = [
+            make_team(season, make_org_member(self.org), division=upper)
+            for _ in range(2)
+        ]
+        start_season(season)
+        for team in upper_teams:
+            withdraw_team(team, None)
+        self.assert_code(
+            self.admin().delete(division_url(upper)), 400, "division_not_empty"
+        )
+        self.assertTrue(Division.objects.filter(pk=upper.pk).exists())
+        for team in upper_teams:
+            team.refresh_from_db()
+            self.assertEqual(team.division_id, upper.pk)
