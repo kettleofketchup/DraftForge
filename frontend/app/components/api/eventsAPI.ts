@@ -159,6 +159,8 @@ export type { SignupResponse };
 export type SignupBody = {
   intent: 'rsvp' | 'tentative';
   profile?: Record<string, unknown>;
+  /** Another member's user id; the backend checks every rule against them. */
+  on_behalf_of?: number;
 };
 
 /** 400 body from POST /events/<id>/signup/. */
@@ -392,6 +394,14 @@ export async function demoteSignup(
   return eventSignupSchema.parse(data);
 }
 
+/** Staff re-evaluate a held signup's reasons; the status is not re-decided. */
+export async function recheckSignup(
+  signupId: number,
+): Promise<EventSignupType> {
+  const { data } = await axios.post(`/events/signups/${signupId}/recheck/`);
+  return eventSignupSchema.parse(data);
+}
+
 function acknowledgedPayload(
   codes: string[] = [],
 ): { acknowledged_codes: string[] } | undefined {
@@ -498,6 +508,7 @@ export interface OrgEventDefaultsType extends ReadyCheckSettings {
   signup_deadline_hours: number | null;
   allow_team_signups: boolean;
   allow_user_signups: boolean;
+  allow_on_behalf_signups?: boolean;
   line_withdraw_forfeits: boolean;
   line_switch_restamps: boolean;
   staff_reason_policy: StaffReasonPolicy;

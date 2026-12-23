@@ -4,6 +4,10 @@ import {
   ReasonPayloadSchema,
   SignupRefusalPayloadSchema,
 } from '~/components/events/eligibility.generated';
+import {
+  EventRosterOutSchema,
+  RosterTemplateSchema,
+} from '~/components/events/rosters.generated';
 import { refineLobbyPassword } from '~/components/lobby/password';
 import {
   DraftSettingsFormSchema,
@@ -243,8 +247,15 @@ export const MEMBERSHIP_REQUIREMENTS = [
 export type MembershipRequirement = (typeof MEMBERSHIP_REQUIREMENTS)[number];
 export const MAX_MEMBERSHIP_ROLES = 25;
 
+export const INELIGIBLE_SIGNUP_HANDLINGS = [
+  'pending_approval',
+  'refuse',
+] as const;
+export type IneligibleSignupHandling =
+  (typeof INELIGIBLE_SIGNUP_HANDLINGS)[number];
+
 export const signupAdmissionConfigSchema = z.object({
-  ineligible_signup_handling: z.enum(['pending_approval', 'refuse']).optional(),
+  ineligible_signup_handling: z.enum(INELIGIBLE_SIGNUP_HANDLINGS).optional(),
   restricted_member_policy: z.enum(RESTRICTED_MEMBER_POLICIES).optional(),
   refusal_fix_channel_id: z
     .string()
@@ -345,6 +356,7 @@ export const eventSchema = z
     signup_deadline_hours: z.number().nullable(),
     allow_team_signups: z.boolean(),
     allow_user_signups: z.boolean(),
+    allow_on_behalf_signups: z.boolean().default(false),
     auto_approve: z.boolean(),
     auto_confirm: z.boolean(),
     require_mmr_verified: z.boolean(),
@@ -464,6 +476,18 @@ export const eventSchema = z
 export type EventType = z.infer<typeof eventSchema>;
 
 // backend/events/serializers.py EventSerializer, plus the viewer fields events/views.py adds.
+// backend/events/constants.py RosterPlacement, MaybePlacement, MultiRosterFit, PreCullPromotion.
+export const ROSTER_PLACEMENTS = [
+  'main',
+  'fill',
+  'awaiting_sort',
+  'out_of_range',
+  'none',
+] as const;
+export const MAYBE_PLACEMENTS = ['separate', 'fill_list'] as const;
+export const MULTI_ROSTER_FITS = ['awaiting_sort', 'first_roster'] as const;
+export const PRE_CULL_PROMOTIONS = ['line_order', 'main_tier0_only'] as const;
+
 export const eventResponseSchema = z.object({
   id: z.number(),
   organization: z.number(),
@@ -511,6 +535,7 @@ export const eventResponseSchema = z.object({
   signup_deadline_hours: z.number().nullable(),
   allow_team_signups: z.boolean(),
   allow_user_signups: z.boolean(),
+  allow_on_behalf_signups: z.boolean().default(false),
   auto_approve: z.boolean(),
   auto_confirm: z.boolean(),
   require_mmr_verified: z.boolean(),
@@ -546,6 +571,12 @@ export const eventResponseSchema = z.object({
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
   ...signupAdmissionConfigSchema.shape,
   allow_spot_transfer: z.boolean().optional(),
+  roster_template: RosterTemplateSchema.nullable().optional(),
+  maybe_placement: z.enum(MAYBE_PLACEMENTS).optional(),
+  multi_roster_fit: z.enum(MULTI_ROSTER_FITS).optional(),
+  pre_cull_promotion: z.enum(PRE_CULL_PROMOTIONS).optional(),
+  allow_single_game_signups: z.boolean().optional(),
+  rosters: z.array(EventRosterOutSchema).optional(),
   discord_create_event: z.boolean(),
   discord_sync_signups: z.boolean(),
   discord_event_title: z.string(),
@@ -786,6 +817,7 @@ export const eventSignupSchema = z.object({
   can_void_withdrawal: z.boolean().optional(),
   unmet_requirements: z.array(z.string()).optional(),
   eligibility_reasons: z.array(eligibilityReasonSchema).optional(),
+  eligibility_checked_at: z.string().nullable().optional(),
   can_verify_steam_account: z.boolean().optional(),
   waitlist_position: z.number().nullable(),
   created_at: z.string(),
@@ -797,6 +829,14 @@ export const eventSignupSchema = z.object({
   rsvp_class: z.string().default('standard'),
   first_signed_up_at: z.string().nullable().default(null),
   line_rank: z.number().int().nullable().default(null),
+  // Stored by the roster model; not kept current until the placement engine lands.
+  roster: z.number().int().nullable().default(null),
+  placement: z.enum(ROSTER_PLACEMENTS).default('none'),
+  fill_tier: z.number().int().nullable().default(null),
+  placement_locked: z.boolean().default(false),
+  forced: z.boolean().default(false),
+  priority_role_id: z.string().default(''),
+  placed_at: z.string().nullable().default(null),
   friend_id_status: z.enum(['not_found', 'unconfirmed']).nullable().optional(),
 });
 
@@ -984,10 +1024,12 @@ export function refineEventEnd(
 /** Whether members may add themselves; the roster rule is in readyCheckConfigSchema. */
 export const signupRulesSchema = z.object({
   allow_user_signups: z.boolean(),
+  allow_on_behalf_signups: z.boolean().default(false),
 });
 
 export const SIGNUP_RULES_DEFAULTS = {
   allow_user_signups: true,
+  allow_on_behalf_signups: false,
 } as const;
 
 /** Line-order rules, the staff reason policy and whether members may give their place away. */

@@ -135,6 +135,7 @@ const event: EventType = {
   signup_close_mode: 'roll_call' as const,
   allow_team_signups: false,
   allow_user_signups: true,
+  allow_on_behalf_signups: false,
   line_withdraw_forfeits: true,
   line_switch_restamps: true,
   staff_reason_policy: 'optional',
@@ -434,7 +435,7 @@ describe('EditEventModal tabs and payload parity', () => {
     );
   });
 
-  it('finds signup rules under the Approval section and jumps to them', async () => {
+  it('finds signup rules under the Eligibility section and jumps to them', async () => {
     renderModal(event);
     fireEvent.change(screen.getByTestId('edit-event-search'), {
       target: { value: 'sign themselves' },
@@ -442,7 +443,7 @@ describe('EditEventModal tabs and payload parity', () => {
     const result = searchHits('edit-event').find(
       (h) => h.label === 'Members can sign themselves up',
     );
-    expect(result?.section).toBe('Approval');
+    expect(result?.section).toBe('Eligibility');
     fireEvent.click(result!.el);
     await act(() => new Promise((r) => requestAnimationFrame(r)));
     expect(screen.getByTestId('edit-event-tab-approval')).toHaveAttribute(

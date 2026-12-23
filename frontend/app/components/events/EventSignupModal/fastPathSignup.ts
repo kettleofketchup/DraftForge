@@ -4,8 +4,10 @@ import { extractApiError, extractApiErrorCode } from '~/lib/apiError';
 import {
   FRIEND_ID_NOT_FOUND_CODE,
   type EligibilityReason,
+  type EventEligibility,
   type EventType,
 } from '../schemas';
+import { precheckRefuses } from '../signupPrecheck';
 import { signupSuccessMessage } from '../unmetRequirements';
 import { evaluateSignupGap, type SteamGateOptions } from './evaluateSignupGap';
 
@@ -23,6 +25,8 @@ export type FastPathSignupDeps = {
     { status?: string; eligibility_reasons?: EligibilityReason[] } | undefined
   >;
   refetchProfile: () => Promise<{ data?: DotaProfileData | null }>;
+  /** Fresh eligibility for the intent; null when it could not be read. */
+  precheck?: () => Promise<EventEligibility | null>;
   openModal: (intent: SignupIntent) => void;
   showFeedback?: (
     mode: 'refused' | 'pending',
@@ -33,10 +37,11 @@ export type FastPathSignupDeps = {
 };
 
 /**
- * Sign up without the modal when the profile has nothing missing; open the
- * modal when something is missing, or when the server refuses the stored
- * Friend ID or reports a gap the cached profile did not show. Other refusals
- * and pending-approval holds go to ``showFeedback``.
+ * Pre-check eligibility first: a refusal the form can't fix shows the reasons
+ * instead of the modal. Otherwise sign up without the modal when the profile
+ * has nothing missing; open the modal when something is missing, or when the
+ * server refuses the stored Friend ID or reports a gap the cached profile did
+ * not show. Other refusals and pending-approval holds go to ``showFeedback``.
  */
 export async function fastPathSignup({
   event,
@@ -45,12 +50,24 @@ export async function fastPathSignup({
   steamGate,
   signup,
   refetchProfile,
+  precheck,
   openModal,
   showFeedback,
   toastSuccess,
   toastError,
 }: FastPathSignupDeps): Promise<void> {
-  if (evaluateSignupGap(event, profile, steamGate) !== 'complete') {
+  const eligibility = precheck ? await precheck() : null;
+  if (showFeedback && eligibility && precheckRefuses(eligibility)) {
+    showFeedback('refused', eligibility.reasons);
+    return;
+  }
+  const gate: SteamGateOptions = eligibility
+    ? {
+        ...steamGate,
+        hasRegisteredSteamId: eligibility.has_registered_steam_id,
+      }
+    : steamGate;
+  if (evaluateSignupGap(event, profile, gate) !== 'complete') {
     openModal(intent);
     return;
   }
@@ -72,7 +89,7 @@ export async function fastPathSignup({
       return;
     }
     const refreshed = await refetchProfile();
-    if (evaluateSignupGap(event, refreshed.data, steamGate) !== 'complete') {
+    if (evaluateSignupGap(event, refreshed.data, gate) !== 'complete') {
       openModal(intent);
       return;
     }

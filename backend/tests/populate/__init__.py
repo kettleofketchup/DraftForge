@@ -51,6 +51,8 @@ from tests.populate.discord_server_management import (
     populate_discord_server_management_data,
 )
 from tests.populate.dota_lobby import populate_dota_lobby_data
+from tests.populate.eligibility_ui import populate_eligibility_ui_data
+from tests.populate.event_rosters import populate_event_rosters
 from tests.populate.events import populate_events_data
 from tests.populate.game_org_mmr import populate_game_org_mmr_data
 from tests.populate.league_stats import (
@@ -61,6 +63,7 @@ from tests.populate.members_only_signups import populate_members_only_signups_da
 from tests.populate.mmr_requests import populate_mmr_requests_data
 from tests.populate.mmr_sync import populate_mmr_sync_data
 from tests.populate.notifications import populate_notifications_data
+from tests.populate.on_behalf_signups import populate_on_behalf_signups_data
 from tests.populate.org_api_connections import populate_org_api_connections_data
 from tests.populate.org_delete import populate_org_delete
 from tests.populate.org_features import populate_org_features_data
@@ -77,6 +80,7 @@ from tests.populate.signup_delivery import populate_signup_delivery
 from tests.populate.signup_history import populate_signup_history_data
 from tests.populate.signup_refusals import populate_signup_refusals_data
 from tests.populate.steam import populate_steam_matches
+from tests.populate.surveys import populate_surveys_data
 from tests.populate.team_history import populate_team_history_data
 from tests.populate.tournament_discovery import populate_tournament_discovery
 from tests.populate.tournaments import populate_real_tournament_38, populate_tournaments
@@ -157,14 +161,21 @@ def populate_all(force: bool = False) -> None:
         ("Signup Refusals Data", populate_signup_refusals_data),
         # Explicit pks (org 96, users 9660-9661), after every auto-pk step.
         ("Members-Only Signups Data", populate_members_only_signups_data),
+        ("On-Behalf Signups Data", populate_on_behalf_signups_data),
+        # Explicit pks (org 95, users 9900-9903), after every auto-pk step.
+        ("Eligibility UI Data", populate_eligibility_ui_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
         ("RSVP Restrictions Data", populate_rsvp_restrictions_data),
         # Explicit pks (org 98, users 9960-9963), after every auto-pk step.
         ("Proof Requirements Data", populate_proof_requirements_data),
+        # Explicit pks (orgs 1200-1221, users 12000+), after every auto-pk step.
+        ("Survey Data", populate_surveys_data),
         # Fixed departed-user pks 9500-9501, after every pk-sensitive step.
         ("Team History Data", populate_team_history_data),
         # Auto-pk org and user, after every pk-sensitive step.
         ("Notification Policy Data", populate_notifications_data),
+        # Last: every event above gets its default roster and mapped placements.
+        ("Event Rosters", populate_event_rosters),
     ]
 
     console = Console()
@@ -198,6 +209,7 @@ __all__ = [
     # Main entry point
     "populate_all",
     "populate_activity_bracket_data",
+    "populate_event_rosters",
     # Population functions
     "populate_organizations_and_leagues",
     "populate_discord_name_sync_users",
@@ -223,10 +235,13 @@ __all__ = [
     "populate_signup_history_data",
     "populate_signup_refusals_data",
     "populate_members_only_signups_data",
+    "populate_on_behalf_signups_data",
+    "populate_eligibility_ui_data",
     "populate_rsvp_restrictions_data",
     "populate_proof_requirements_data",
     "populate_team_history_data",
     "populate_signup_delivery",
+    "populate_surveys_data",
     "populate_discord_permissions_data",
     "populate_discord_server_management_data",
     "populate_auth_matrix_data",

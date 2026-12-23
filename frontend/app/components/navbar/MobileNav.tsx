@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, Menu } from 'lucide-react';
+import { ArrowRight, ChevronDown, ClipboardList, Menu } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -236,10 +236,14 @@ const MobileNavLink: React.FC<MobileNavLinkProps> = ({
   const content = (
     <>
       <span className={cn('shrink-0', iconClassName)}>{icon}</span>
-      <div className="flex flex-col">
-        <span className="font-medium">{title}</span>
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate font-medium" title={title}>
+          {title}
+        </span>
         {subtitle && (
-          <span className="text-xs text-muted-foreground">{subtitle}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {subtitle}
+          </span>
         )}
       </div>
     </>
@@ -347,6 +351,15 @@ export function MobileNav() {
                 subtitle={t('account.logged_out')}
                 iconClassName="text-primary"
                 data-testid="mobile-nav-login"
+              />
+            )}
+            {loggedIn && (
+              <MobileNavLink
+                to="/surveys"
+                icon={<ClipboardList aria-hidden="true" />}
+                title={t('surveys')}
+                onClick={closeNav}
+                data-testid="mobile-nav-surveys"
               />
             )}
             {/* Main Navigation */}

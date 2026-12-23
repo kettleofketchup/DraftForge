@@ -110,12 +110,20 @@ Read verbs (`ps`, `logs`, `top`, `exec`, `restart`, `down`, `stop`, Playwright t
 never allocate. They fail if the worktree has no slot, or if another worktree has
 taken it since (`slot N now belongs to <owner>; run just test::slot`).
 
-`just test::run` never allocates either. With a slot it runs in that slot's project and
-afterwards stops the dependencies it started (the run service's `depends_on` closure that
-was not running or restarting before; none with `--no-deps`). Anything else, such as a
-simulator brought up with `just test::dota-lobby up` during the run, is left alone.
-Without one it uses an ephemeral `df-run-<hex>` project
-that is removed afterwards. Ctrl-C, SIGTERM and SIGHUP all run that removal. A run
+`just test::run` never allocates either, and never runs in the slot's project. Every run
+gets an ephemeral `df-run-<hex>` project with its own `redis-run-<hex>` (tmpfs), removed
+afterwards; it shares only the worktree's bind-mounted test database with the slot. This
+keeps two things apart:
+
+- `just test::pw::run` FLUSHALLs the slot's Redis, which would wipe a suite's fixture
+  bindings, locks and channel groups mid-run;
+- the slot's stack never adopts a dependency the run started, so the run's cleanup cannot
+  remove the slot's `redis` (or anything else) from under a running stack.
+
+The slot only decides the tokens: a run from a worktree whose slot blanks them (N ≥ 1 with
+background off) blanks them too; slot 0, or background on, keeps them. To act on the
+running stack itself, such as invalidating its cache, use `just test::exec backend '<cmd>'`.
+Ctrl-C, SIGTERM and SIGHUP all run the removal. A run
 killed with SIGKILL leaves the project behind (usually just its `redis-run-<hex>`
 container); see [Orphaned `test::run` projects](#orphaned-testrun-projects).
 
@@ -263,7 +271,7 @@ just test::dota-lobby logs         # follow it; also down, restart, ps
 
 `events.tests.test_discord_integration` (with helpers in `discordbot/test_utils.py`)
 skips every test when `DISCORD_BOT_TOKEN` is empty. `just test::run` blanks the tokens
-whenever it runs without a slot or on an N ≥ 1 slot with background off, and prints a
+whenever the worktree has no slot or an N ≥ 1 slot with background off, and prints a
 notice saying so. Run it from the slot-0 worktree, or turn background on, for a real
 Discord run.
 
@@ -288,7 +296,7 @@ vitest guard (`frontend/tests/unit/playwright-literal-guard.test.ts`) fails on e
 
 Browsers scope cookies by host, not port, so every slot shares one cookie jar for
 `localhost`. To keep a login on one slot from logging you out of another, slots N ≥ 1
-suffix their cookie names: `sessionid-sN` and `csrftoken-sN`. Ephemeral `just test::run`
+suffix their cookie names: `sessionid-sN` and `csrftoken-sN`. `just test::run`
 stacks do the same with their `-run-<hex>` suffix.
 `docker-compose.slot.yaml` sets `DF_SESSION_COOKIE_NAME` and `DF_CSRF_COOKIE_NAME` on
 the backend and `VITE_CSRF_COOKIE_NAME` on the frontend, which reads the CSRF cookie
@@ -534,7 +542,7 @@ loginctl enable-linger
 
 ## Orphaned `test::run` projects
 
-Each slotless `just test::run` holds an exclusive `flock` on
+Each `just test::run` holds an exclusive `flock` on
 `<git-common-dir>/df-runs/df-run-<hex>.lock` for as long as it runs, and deletes the
 file once its `down` succeeds. The kernel drops the lock when the process dies, even on
 SIGKILL, so a lock file nobody holds means its creator is gone.
@@ -556,7 +564,7 @@ The rule is applied by:
 - `just test::slot-reap df-run-<hex>`, which refuses with the reason (one-off running,
   lock held, or started too recently) instead of pointing at `test::down`;
 - `just test::slot-reap --stale`;
-- every slotless `just test::run`, which sweeps orphaned run projects before it starts.
+- every `just test::run`, which sweeps orphaned run projects before it starts.
 
 Each sweep reap prints a notice:
 

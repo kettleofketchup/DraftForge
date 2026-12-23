@@ -147,6 +147,16 @@ class PortedRuleTests(EvaluatorTestCase):
         self.assertEqual(reason.rule, Rule.REQUIRE_PROFILE_COMPLETE)
         assert reason.fix is not None
         self.assertEqual(reason.fix.kind, FixKind.UPDATE_PROFILE)
+        self.assertEqual(reason.params, {"missing": ["nickname", "discord"]})
+
+    def test_profile_incomplete_names_only_the_steam_id(self) -> None:
+        user = self.make_user()
+        user.nickname = "Named"
+        user.discordId = "123456789012345678"
+        user.save()
+        reason = self._only_reason(self.make_event(require_profile_complete=True), user)
+        self.assertEqual(reason.code, ReasonCode.PROFILE_INCOMPLETE)
+        self.assertEqual(reason.params, {"missing": ["steam_id"]})
 
     def test_rank_undeclared(self) -> None:
         reason = self._only_reason(self.make_event(min_mmr=3000), self.make_user())
@@ -495,5 +505,7 @@ class CheckRequirementsParityTests(EvaluatorTestCase):
                 ReasonCode.RSVP_RESTRICTED,
                 ReasonCode.PROOF_MISSING,
                 ReasonCode.PROOF_STALE,
+                ReasonCode.ON_BEHALF_DISABLED,
+                ReasonCode.ACTOR_NOT_MEMBER,
             },
         )

@@ -66,3 +66,19 @@ class EligibilityReasonsVisibilityTests(EventTestCase):
         body = resp.json()
         rows = body["results"] if isinstance(body, dict) else body
         self.assertEqual(rows[0]["eligibility_reasons"], [])
+
+    def test_checked_at_follows_reason_visibility(self, _notify: object) -> None:
+        ev = self.make_event(require_steam_id=True)
+        owner = self.make_user()
+        process_rsvp(ev, owner, actor=SYSTEM)
+        api = APIClient()
+        for viewer, visible in ((self.make_user(), False), (self.admin, True)):
+            with self.subTest(viewer=viewer.username):
+                api.force_authenticate(viewer)
+                body = api.get(f"/api/events/signups/?event={ev.pk}").json()
+                rows = body["results"] if isinstance(body, dict) else body
+                (row,) = [r for r in rows if r["user"] == owner.pk]
+                if visible:
+                    self.assertIsNotNone(row["eligibility_checked_at"])
+                else:
+                    self.assertIsNone(row["eligibility_checked_at"])

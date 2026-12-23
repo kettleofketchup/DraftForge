@@ -10,7 +10,7 @@ import {
 import { ScrollArea } from '~/components/ui/scroll-area';
 
 import { SignupReasons } from './SignupReasons';
-import type { EligibilityReason } from './schemas';
+import type { EligibilityReason, EventStaffUser } from './schemas';
 
 export const REFUSED_TITLE = "We couldn't sign you up";
 export const PENDING_TITLE = 'Your RSVP is pending staff approval';
@@ -20,16 +20,24 @@ export function SignupFeedbackDialog({
   open,
   mode,
   reasons,
+  host,
   onOpenChange,
   onSignUpMaybe,
+  title: titleOverride,
+  description: descriptionOverride,
 }: {
   open: boolean;
   mode: 'refused' | 'pending';
   reasons: readonly EligibilityReason[];
+  host?: EventStaffUser | null;
   onOpenChange: (open: boolean) => void;
   onSignUpMaybe?: () => void;
+  /** Replaces the default heading, e.g. for a member signed up by someone else. */
+  title?: string;
+  description?: string;
 }) {
-  const title = mode === 'refused' ? REFUSED_TITLE : PENDING_TITLE;
+  const title =
+    titleOverride ?? (mode === 'refused' ? REFUSED_TITLE : PENDING_TITLE);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -42,16 +50,21 @@ export function SignupFeedbackDialog({
             {title}
           </DialogTitle>
           <DialogDescription>
-            {mode === 'refused'
-              ? 'Fix the items below, then try again.'
-              : 'Staff will review your RSVP. These are the items they will check.'}
+            {descriptionOverride ??
+              (mode === 'refused'
+                ? 'Fix the items below, then try again.'
+                : 'Staff will review your RSVP. These are the items they will check.')}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea
           className="-m-1 max-h-[60vh]"
           viewportProps={{ className: 'p-1 pr-5 scroll-gutter' }}
         >
-          <SignupReasons reasons={reasons} onSignUpMaybe={onSignUpMaybe} />
+          <SignupReasons
+            reasons={reasons}
+            host={host}
+            onSignUpMaybe={onSignUpMaybe}
+          />
         </ScrollArea>
         <DialogFooter>
           <SecondaryButton

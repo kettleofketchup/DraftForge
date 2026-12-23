@@ -1,5 +1,7 @@
 from django.urls import include, path
 
+from surveys.test_views import reset_survey
+
 from .herodraft_configuration_scenarios import configuration_scenario
 from .steam_lookup_stub import reset_steam_friend_id_check_user, steam_lookup_stub
 from .test_auth import (
@@ -54,6 +56,7 @@ from .test_dota_lobby import (
     reset_dota_lobby,
     seed_dota_lobby_row,
 )
+from .test_eligibility_ui import eligibility_ui_data, reset_eligibility_ui
 from .test_events_data import events_data
 from .test_events_discord import (
     discord_status,
@@ -73,6 +76,7 @@ from .test_herodraft import (
 from .test_members_only_signups import reset_members_only_signups
 from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
+from .test_on_behalf_signups import reset_on_behalf_signups
 from .test_org_api_connections import (
     drive_org_api_connections,
     login_org_api_connections,
@@ -113,6 +117,7 @@ from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
+    path("surveys/reset/", reset_survey, name="test-surveys-reset"),
     path("steam-lookup-stub/", steam_lookup_stub, name="test-steam-lookup-stub"),
     path(
         "steam-friend-id-check/reset/",
@@ -520,6 +525,21 @@ urlpatterns = [
         "members-only-signups/reset/",
         reset_members_only_signups,
         name="test-members-only-signups-reset",
+    ),
+    path(
+        "on-behalf-signups/reset/",
+        reset_on_behalf_signups,
+        name="test-on-behalf-signups-reset",
+    ),
+    path(
+        "eligibility-ui/data/",
+        eligibility_ui_data,
+        name="test-eligibility-ui-data",
+    ),
+    path(
+        "eligibility-ui/reset/",
+        reset_eligibility_ui,
+        name="test-eligibility-ui-reset",
     ),
     path(
         "signup-refusals/data/",

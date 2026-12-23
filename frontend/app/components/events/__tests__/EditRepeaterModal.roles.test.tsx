@@ -199,15 +199,17 @@ const repeater = {
 } satisfies EventRepeaterType;
 
 describe('EditRepeaterModal tabs', () => {
-  it('renders event, tournament, lobby and discord tabs without approval', () => {
+  it('renders event, tournament, lobby, eligibility and discord tabs', () => {
     render(
       <EditRepeaterModal repeater={repeater} open onOpenChange={() => {}} />,
       { wrapper: Wrapper },
     );
-    for (const tab of ['event', 'tournament', 'lobby', 'discord']) {
+    for (const tab of ['event', 'tournament', 'lobby', 'approval', 'discord']) {
       expect(screen.getByTestId(`edit-series-tab-${tab}`)).toBeInTheDocument();
     }
-    expect(screen.queryByTestId('edit-series-tab-approval')).toBeNull();
+    expect(screen.getByTestId('edit-series-tab-approval')).toHaveTextContent(
+      'Eligibility',
+    );
     expect(screen.getByTestId('edit-series-modal')).toBeInTheDocument();
   });
 
@@ -227,7 +229,7 @@ describe('EditRepeaterModal tabs', () => {
     );
   });
 
-  it('finds the signup rule under the Event section, where this form renders it', () => {
+  it('finds the signup rule under the Eligibility section, as on events', () => {
     render(
       <EditRepeaterModal repeater={repeater} open onOpenChange={() => {}} />,
       { wrapper: Wrapper },
@@ -236,8 +238,8 @@ describe('EditRepeaterModal tabs', () => {
       target: { value: 'sign themselves' },
     });
     const sections = searchHits('edit-series').map((h) => h.section);
-    expect(sections).toContain('Event');
-    expect(sections).not.toContain('Approval');
+    expect(sections).toContain('Eligibility');
+    expect(sections).not.toContain('Event');
   });
 
   it('describes the new-event toggle as a channel post', async () => {

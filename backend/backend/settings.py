@@ -438,6 +438,8 @@ CACHEOPS = {
     "events.event": {"ops": "all", "timeout": 60 * 60},
     "events.eventteam": {"ops": "all", "timeout": 60 * 60},
     "events.eventsignup": {"ops": "all", "timeout": 60 * 60},
+    "events.eventroster": {"ops": "all", "timeout": 60 * 60},
+    "events.eventrosterseat": {"ops": "all", "timeout": 60 * 60},
     "events.repeatersubscription": {"ops": "all", "timeout": 60 * 60},
     "events.orgeventdefaults": {"ops": "all", "timeout": 60 * 60},
     # Discord Event models (read-heavy, checked on signup updates)
@@ -655,6 +657,14 @@ LEAGUE_MMR_MIN_GAMES = int(os.environ.get("LEAGUE_MMR_MIN_GAMES", "5"))
 # Nightly purge deletes MMR request screenshots this many days after the decision.
 MMR_SCREENSHOT_RETENTION_DAYS = int(
     os.environ.get("MMR_SCREENSHOT_RETENTION_DAYS", "7")
+)
+
+# Tracked live Discord messages stop being edited after these windows.
+LIVE_MESSAGE_EVENT_GRACE_HOURS = int(
+    os.environ.get("LIVE_MESSAGE_EVENT_GRACE_HOURS", "48")
+)
+LIVE_MESSAGE_DEFAULT_TTL_HOURS = int(
+    os.environ.get("LIVE_MESSAGE_DEFAULT_TTL_HOURS", "168")
 )
 
 SIGNUP_RECORD_MIN_RETENTION_DAYS = int(

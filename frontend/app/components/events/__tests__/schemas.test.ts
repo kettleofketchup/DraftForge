@@ -439,6 +439,7 @@ const DISCORD_KEYS = [
   'require_validated_proof',
   'proof_max_age_days',
   'allow_user_signups',
+  'allow_on_behalf_signups',
   'line_withdraw_forfeits',
   'line_switch_restamps',
   'staff_reason_policy',

@@ -4,6 +4,7 @@ from typing import Any
 import nh3
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 
 from app.permissions import request_user
@@ -39,6 +40,8 @@ from events.repeater import (
     TOURNAMENT_TEMPLATE_FIELDS,
     validate_repeater_destinations,
 )
+from events.rosters.read import roster_payloads
+from events.rosters.schemas import RosterTemplate, template_error_messages
 from events.serializers.ready_check import EventStaffUserSerializer
 from events.signup_schedule import (
     MAX_SIGNUPS_OPEN_HOURS_BEFORE,
@@ -231,6 +234,26 @@ class HeroDraftOwnerMixin(serializers.Serializer):
             raise serializers.ValidationError(exc.detail, code=exc.code) from exc
 
 
+ROSTER_CONFIG_FIELDS = [
+    "roster_template",
+    "maybe_placement",
+    "multi_roster_fit",
+    "pre_cull_promotion",
+    "allow_single_game_signups",
+]
+
+
+class RosterTemplateFieldMixin(serializers.Serializer):
+    def validate_roster_template(self, value: object | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        try:
+            template = RosterTemplate.model_validate(value)
+        except PydanticValidationError as exc:
+            raise serializers.ValidationError(template_error_messages(exc)) from exc
+        return template.model_dump(mode="json")
+
+
 class _CancellationReasonField(serializers.CharField):
     def to_internal_value(self, data: Any) -> str:
         if not isinstance(data, str):
@@ -319,6 +342,7 @@ class EventRepeaterSlimSerializer(serializers.ModelSerializer):
 
 
 class EventRepeaterSerializer(
+    RosterTemplateFieldMixin,
     HeroDraftOwnerMixin,
     LobbySteamLeagueMixin,
     TournamentLeagueOrgMixin,
@@ -376,6 +400,7 @@ class EventRepeaterSerializer(
             "signup_deadline_hours",
             "allow_team_signups",
             "allow_user_signups",
+            "allow_on_behalf_signups",
             "auto_approve",
             "auto_confirm",
             "require_mmr_verified",
@@ -419,6 +444,7 @@ class EventRepeaterSerializer(
             "membership_requirement",
             "membership_discord_role_ids",
             "allow_spot_transfer",
+            *ROSTER_CONFIG_FIELDS,
             # DiscordConfig
             "discord_create_event",
             "discord_sync_signups",
@@ -578,6 +604,7 @@ class EventSlimSerializer(serializers.ModelSerializer):
 
 
 class EventSerializer(
+    RosterTemplateFieldMixin,
     HeroDraftOwnerMixin,
     LobbySteamLeagueMixin,
     TournamentLeagueOrgMixin,
@@ -605,6 +632,10 @@ class EventSerializer(
     host = EventStaffUserSerializer(read_only=True)
     helpers = EventStaffUserSerializer(many=True, read_only=True)
     steam_id_required = serializers.BooleanField(read_only=True)
+    rosters = serializers.SerializerMethodField()
+
+    def get_rosters(self, instance: Event) -> list[dict[str, Any]]:
+        return roster_payloads(instance)
 
     def to_representation(self, instance: Event) -> dict[str, Any]:
         nicks: dict[int, str | None] = {}
@@ -668,6 +699,7 @@ class EventSerializer(
             "signup_deadline_hours",
             "allow_team_signups",
             "allow_user_signups",
+            "allow_on_behalf_signups",
             "auto_approve",
             "auto_confirm",
             "require_mmr_verified",
@@ -711,6 +743,7 @@ class EventSerializer(
             "membership_requirement",
             "membership_discord_role_ids",
             "allow_spot_transfer",
+            *ROSTER_CONFIG_FIELDS,
             # DiscordConfig
             "discord_create_event",
             "discord_sync_signups",
@@ -761,6 +794,7 @@ class EventSerializer(
             "user_is_event_operator",
             "is_off_schedule",
             "steam_id_required",
+            "rosters",
         ]
         read_only_fields = [
             "id",
@@ -1013,6 +1047,7 @@ class EventTeamSerializer(serializers.ModelSerializer):
 
 
 class OrgEventDefaultsSerializer(
+    RosterTemplateFieldMixin,
     HeroDraftOwnerMixin,
     LobbySteamLeagueMixin,
     TournamentLeagueOrgMixin,
@@ -1049,6 +1084,7 @@ class OrgEventDefaultsSerializer(
             "signup_deadline_hours",
             "allow_team_signups",
             "allow_user_signups",
+            "allow_on_behalf_signups",
             "auto_approve",
             "auto_confirm",
             "require_mmr_verified",
@@ -1092,6 +1128,7 @@ class OrgEventDefaultsSerializer(
             "membership_requirement",
             "membership_discord_role_ids",
             "allow_spot_transfer",
+            *ROSTER_CONFIG_FIELDS,
             # DiscordEventConfigMixin
             "discord_create_event",
             "discord_sync_signups",
@@ -1184,7 +1221,10 @@ ONE_OFF_OVERRIDE_FIELDS = (
 
 
 class OneOffEventCreateSerializer(
-    HeroDraftOwnerMixin, LobbySteamLeagueMixin, serializers.ModelSerializer
+    RosterTemplateFieldMixin,
+    HeroDraftOwnerMixin,
+    LobbySteamLeagueMixin,
+    serializers.ModelSerializer,
 ):
     """Validates the body of POST /events/repeaters/<pk>/create-event/.
 

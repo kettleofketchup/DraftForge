@@ -12,6 +12,7 @@ import {
   confirmSignup,
   demoteSignup,
   getSpotTransferRefusal,
+  recheckSignup,
   reinstateSignup,
   rejectSignup,
   transferSpot,
@@ -44,6 +45,13 @@ const signup = {
   rsvp_class: 'standard',
   first_signed_up_at: null,
   line_rank: null,
+  roster: null,
+  placement: 'none',
+  fill_tier: null,
+  placement_locked: false,
+  forced: false,
+  priority_role_id: '',
+  placed_at: null,
 };
 
 const LEGACY_FIX_DEFAULTS = {
@@ -194,6 +202,38 @@ describe('signup action reasons', () => {
     expect(post).toHaveBeenLastCalledWith('/events/1/admin-signup/', {
       user_id: 2,
     });
+  });
+});
+
+describe('recheckSignup', () => {
+  it('posts without a body and parses the re-stamped reasons', async () => {
+    post.mockResolvedValue({
+      data: {
+        ...signup,
+        status: 'pending_approval',
+        eligibility_checked_at: '2026-12-21T12:00:00Z',
+        eligibility_reasons: [
+          {
+            code: 'steam_id_missing',
+            severity: 'needs_approval',
+            rule: 'require-steam-id',
+            message: 'This event requires a Steam friend ID on your profile.',
+            fix: null,
+          },
+        ],
+      },
+    });
+    const result = await recheckSignup(5);
+    expect(post).toHaveBeenCalledWith('/events/signups/5/recheck/');
+    expect(result.eligibility_checked_at).toBe('2026-12-21T12:00:00Z');
+    expect(result.eligibility_reasons?.map((r) => r.code)).toEqual([
+      'steam_id_missing',
+    ]);
+  });
+
+  it('rejects a malformed response', async () => {
+    post.mockResolvedValue({ data: { id: 5 } });
+    await expect(recheckSignup(5)).rejects.toThrow();
   });
 });
 

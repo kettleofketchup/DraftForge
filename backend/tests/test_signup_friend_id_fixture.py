@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 from django.test import TestCase
 from django.utils import timezone as tz
 from django.views.decorators.csrf import csrf_exempt
@@ -30,19 +31,20 @@ from tests.data.leagues import EVENTS_LEAGUE
 from tests.data.organizations import E2E_TEMP_EVENT_PREFIX, EVENTS_ORG
 from tests.populate.events import populate_events_data
 from tests.populate.organizations import populate_organizations_and_leagues
+from tests.populate.signup_delivery import MEMBER_PK, STAFF_PK, populate_signup_delivery
 from tests.populate.users import populate_test_auth_users
 from user.models import PositionsModel
 
 EVENT_NAME_PREFIX = f"{E2E_TEMP_EVENT_PREFIX}Friend ID "
 # (pk, username, discordId)
 PLAYERS: tuple[tuple[int, str, str], ...] = (
-    (9400, "fid_staff_target", "880000000000094000"),
-    (9401, "fid_self_target", "880000000000094001"),
+    (9450, "fid_staff_target", "880000000000094500"),
+    (9451, "fid_self_target", "880000000000094501"),
 )
 
 
 def _fresh_player(pk: int, username: str, discord_id: str) -> CustomUser:
-    CustomUser.objects.filter(pk=pk).delete()
+    CustomUser.objects.filter(Q(pk=pk) | Q(username=username)).delete()
     user = CustomUser(
         pk=pk,
         username=username,
@@ -118,3 +120,19 @@ class SignupFriendIdSetupTest(TestCase):
         self.assertEqual(
             Event.objects.filter(name__startswith=EVENT_NAME_PREFIX).count(), 1
         )
+
+    def test_leaves_signup_delivery_users_alone(self) -> None:
+        populate_signup_delivery()
+        before = dict(
+            CustomUser.objects.filter(pk__in=(STAFF_PK, MEMBER_PK)).values_list(
+                "pk", "username"
+            )
+        )
+        reset_signup_friend_id()
+        after = dict(
+            CustomUser.objects.filter(pk__in=(STAFF_PK, MEMBER_PK)).values_list(
+                "pk", "username"
+            )
+        )
+        self.assertEqual(len(before), 2)
+        self.assertEqual(after, before)

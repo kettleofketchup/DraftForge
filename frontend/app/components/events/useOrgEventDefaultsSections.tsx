@@ -46,6 +46,7 @@ import {
 import { Skeleton } from '~/components/ui/skeleton';
 import { useUpdateOrgDefaultsMutation } from '~/hooks/useEvent';
 import { extractApiError } from '~/lib/apiError';
+import { ApprovalConfigSection } from './ApprovalConfigSection';
 import {
   discordResetValues,
   EVENT_TAB_META,
@@ -92,18 +93,19 @@ export const ORG_DEFAULTS_GROUP = 'New Event Defaults';
 
 type DefaultsTab = Extract<
   EventFormTabValue,
-  'event' | 'tournament' | 'lobby' | 'discord' | 'ready'
+  'event' | 'tournament' | 'lobby' | 'approval' | 'discord' | 'ready'
 >;
 
 export const ORG_DEFAULTS_TABS: readonly DefaultsTab[] = [
   'event',
   'tournament',
   'lobby',
+  'approval',
   'discord',
   'ready',
 ];
 
-const DEFAULTS_SECTIONS = ORG_DEFAULTS_TABS.map((t) => `defaults-${t}`);
+export const DEFAULTS_SECTIONS = ORG_DEFAULTS_TABS.map((t) => `defaults-${t}`);
 
 const orgDefaultsSchema = z
   .object({
@@ -420,12 +422,17 @@ function defaultsContent({
         </div>
         <SignupOpenSection control={form.control} />
         <SignupWindowSection control={form.control} preview="series" />
+        <SignupLineConfigSection control={form.control} />
+      </>,
+    ),
+    approval: wrap(
+      <>
+        <ApprovalConfigSection control={form.control} />
         <SignupRulesSection control={form.control} />
         <MembershipRequirementSection
           control={form.control}
           organizationId={organizationId}
         />
-        <SignupLineConfigSection control={form.control} />
       </>,
     ),
     tournament: wrap(

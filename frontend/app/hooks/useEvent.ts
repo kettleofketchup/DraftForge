@@ -33,6 +33,7 @@ import {
   getEventSignupHistory,
   getEventSignups,
   openSignups as openSignupsAPI,
+  recheckSignup as recheckSignupAPI,
   reinstateSignup as reinstateSignupAPI,
   rejectSignup as rejectSignupAPI,
   reopenSignups as reopenSignupsAPI,
@@ -299,6 +300,21 @@ export function useSignupMutation(eventId: number) {
         });
       }
       void invalidateConductQueries(queryClient, orgId);
+    },
+  });
+}
+
+/** Signs up another member; leaves the viewer's own profile caches alone. */
+export function useOnBehalfSignupMutation(eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (targetUserId: number) =>
+      signupForEvent(eventId, { intent: 'rsvp', on_behalf_of: targetUserId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['event', eventId] });
+      queryClient.invalidateQueries({ queryKey: ['event-signups', eventId] });
+      void invalidateEventLists(queryClient);
+      invalidateSignupHistory(queryClient, eventId);
     },
   });
 }
@@ -590,6 +606,18 @@ export function useSignupActionMutations(eventId: number) {
         );
       },
       onSettled: invalidateAfterSignupActions,
+    }),
+    recheck: useMutation({
+      mutationKey: ['event-signup-recheck', eventId],
+      mutationFn: ({ id }: { id: number }) => recheckSignupAPI(id),
+      onSuccess: (updated: EventSignupType) => {
+        queryClient.setQueryData<EventSignupType[]>(signupsKey, (old) =>
+          old ? replaceSignup(old, updated) : old,
+        );
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({ queryKey: signupsKey });
+      },
     }),
     adminAdd: useMutation({
       mutationKey: [...signupActionKey(eventId), 'admin_add'],

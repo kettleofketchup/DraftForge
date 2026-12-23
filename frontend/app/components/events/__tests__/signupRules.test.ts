@@ -22,10 +22,21 @@ describe('signupRulesFrom', () => {
   it('copies the self sign-up flag from a loaded entity', () => {
     expect(signupRulesFrom({ allow_user_signups: false })).toEqual({
       allow_user_signups: false,
+      allow_on_behalf_signups: false,
     });
   });
 
-  it('falls back to the default when the flag is missing', () => {
-    expect(signupRulesFrom({})).toEqual({ allow_user_signups: true });
+  it('copies the on-behalf flag from a loaded entity', () => {
+    expect(signupRulesFrom({ allow_on_behalf_signups: true })).toEqual({
+      allow_user_signups: true,
+      allow_on_behalf_signups: true,
+    });
+  });
+
+  it('falls back to the defaults when the flags are missing', () => {
+    expect(signupRulesFrom({})).toEqual({
+      allow_user_signups: true,
+      allow_on_behalf_signups: false,
+    });
   });
 });
