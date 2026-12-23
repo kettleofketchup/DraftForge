@@ -126,6 +126,7 @@ test.describe('Staff-granted seats (@cicd)', () => {
     expect(patchResp.ok(), await patchResp.text()).toBeTruthy();
 
     await visitAndWaitForHydration(page, `/events/${eventId}`);
+    await page.getByTestId('event-tab-signups').click();
     const board = page.getByTestId('roster-seats-panel');
     await expect(board).toBeVisible();
 
@@ -161,6 +162,7 @@ test.describe('Staff-granted seats (@cicd)', () => {
     const captain = seats.find((s) => s.kind === 'captain')!;
 
     await page.reload();
+    await page.getByTestId('event-tab-signups').click();
     await expect(
       board.getByTestId(`roster-seat-chip-${captain.id}`),
     ).toHaveText(/Captain.*Open/);
