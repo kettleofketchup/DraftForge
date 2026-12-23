@@ -39,7 +39,7 @@ def resync_placements(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> No
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("events", "0058_on_behalf_signups"),
+        ("events", "0059_eventsignup_staff_placed"),
     ]
 
     operations = [

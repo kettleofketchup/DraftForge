@@ -442,11 +442,13 @@ class EventSignupActionsMixin:
     @action(detail=True, methods=["post"], url_path="admin-signup")
     def admin_signup(self, request: Request, pk: str | None = None) -> Response:
         """Admin adds a user to the event signup list.
-        POST /api/events/<pk>/admin-signup/ {"user_id": <pk>, "reason"?: str}
+        POST /api/events/<pk>/admin-signup/
+        {"user_id": <pk>, "reason"?: str, "acknowledged_codes"?: [str]}
         """
         event = self.get_object()
         if not has_event_staff_access(request.user, event):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        override = parse_override_request(request.data)
         reason = parse_staff_reason(request.data)
         user_id = request.data.get("user_id")
         if not user_id:
@@ -465,6 +467,8 @@ class EventSignupActionsMixin:
                 user,
                 actor=SignupActor.for_request_on(request, user, event, staff_only=True),
                 reason=reason,
+                acknowledged_codes=override.acknowledged_codes,
+                membership=membership_facts(event, user),
             )
             return Response(
                 EventSignupSerializer(signup, context={"request": request}).data,

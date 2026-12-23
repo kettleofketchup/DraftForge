@@ -91,7 +91,7 @@ Migration `events` 0057 gives every existing event a `main` roster and maps each
 | `tentative` | `none`, commitment `maybe` |
 | `cancelled`, `rejected`, `dropped` | `none` |
 
-Migration `events` 0059 applies the same mapping again to rows changed after 0057, and
+Migration `events` 0060 applies the same mapping again to rows changed after 0057, and
 the placement engine keeps placement current from then on.
 `events.rosters.backfill.backfill_event_rosters` applies it to unplaced rows written
 outside the engine (populate, fixtures, scripts).
@@ -157,6 +157,12 @@ then the line, reordered by the org's standing tracks as before.
 phase touches `placement_locked`, awaiting-sort or out-of-range rows. A staff demotion
 puts the member on the fill list locked, so they wait for staff while the freed seat
 goes to the next member in line.
+
+A member staff added over eligibility (`staff_placed`, see
+[signup admission](signup-admission.md)) is placed like any Main signup: on a full
+roster they join the fill list, and promotion seats them as approved without
+re-checking eligibility. They are not `placement_locked`, so a refill still promotes
+them in line order.
 
 Approving a fill-list member needs an open general seat on their roster
 ("No open seat on this roster."). Awaiting-sort and out-of-range members must be placed

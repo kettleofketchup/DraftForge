@@ -203,6 +203,19 @@ describe('signup action reasons', () => {
       user_id: 2,
     });
   });
+
+  it('admin add sends acknowledged eligibility codes', async () => {
+    await adminAddSignup(1, 2, 'guest', ['not_a_member']);
+    expect(post).toHaveBeenLastCalledWith('/events/1/admin-signup/', {
+      user_id: 2,
+      reason: 'guest',
+      acknowledged_codes: ['not_a_member'],
+    });
+    await adminAddSignup(1, 2, undefined, []);
+    expect(post).toHaveBeenLastCalledWith('/events/1/admin-signup/', {
+      user_id: 2,
+    });
+  });
 });
 
 describe('recheckSignup', () => {

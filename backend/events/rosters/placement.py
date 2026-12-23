@@ -26,6 +26,7 @@ from events.constants import (
     SignupStatus,
 )
 from events.eligibility import evaluate_signup, stamp_eligibility
+from events.eligibility_contract.reasons import EligibilityResult
 from events.models import (
     Event,
     EventRoster,
@@ -356,8 +357,9 @@ def _promote_one(
         locked, signup.user, for_staff_placement=True, standing_cache=cache
     )
     stamped = stamp_eligibility(signup, result)
+    decided = EligibilityResult() if signup.staff_placed else result
     signup.status = ready_check_promotion_status(
-        locked, _decide_signup_status(locked, result), signup
+        locked, _decide_signup_status(locked, decided), signup
     )
     placed = seat_on(signup, roster)
     _roster_add_if_joins(signup)

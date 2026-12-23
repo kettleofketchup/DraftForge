@@ -1,5 +1,6 @@
 """MAIN and Maybe mutation leaves; callers provide an event locked in a transaction."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from django.db import transaction
@@ -65,8 +66,11 @@ def create_main_signup(
     event_team: EventTeam | None = None,
     for_staff_placement: bool = False,
     reason: str = "",
+    rules_overridden: Sequence[str] = (),
 ) -> EventSignup:
-    """Persist an already-decided MAIN signup under the caller's event lock."""
+    """Persist an already-decided MAIN signup under the caller's event lock.
+
+    A staff placement's status ignores ``result``: staff overrode it."""
     if not transaction.get_connection().in_atomic_block:
         raise RuntimeError("Signup creation requires an active transaction.")
     event = locked
@@ -76,7 +80,9 @@ def create_main_signup(
 
     # Late self sign-ups never enter a running roll call or event directly.
     late = not for_staff_placement and is_late(locked, timezone.now())
-    decided = _decide_signup_status(event, result)
+    decided = _decide_signup_status(
+        event, EligibilityResult() if for_staff_placement else result
+    )
     before: SignupSnapshot | None = None
     if existing is None:
         signup = EventSignup(
@@ -85,6 +91,7 @@ def create_main_signup(
             event_team=event_team,
             signup_type=signup_type,
             self_made=not for_staff_placement,
+            staff_placed=for_staff_placement,
             joined_late=late,
             **eligibility,
         )
@@ -102,6 +109,7 @@ def create_main_signup(
         existing.event_team = event_team
         existing.signup_type = signup_type
         existing.self_made = not for_staff_placement
+        existing.staff_placed = for_staff_placement
         existing.joined_late = late
         for name, value in eligibility.items():
             setattr(existing, name, value)
@@ -115,6 +123,7 @@ def create_main_signup(
             "event_team",
             "signup_type",
             "self_made",
+            "staff_placed",
             "joined_late",
             *eligibility,
             "updated_at",
@@ -150,6 +159,7 @@ def create_main_signup(
         before=before,
         after=_ranked_snapshot(signup),
         reason=reason,
+        rules_overridden=rules_overridden,
     )
     invalidate_after_commit(event)
     logger.info(
@@ -213,6 +223,7 @@ def create_maybe_signup(
         existing.status = SignupStatus.TENTATIVE
         existing.commitment = Commitment.MAYBE
         existing.self_made = True
+        existing.staff_placed = False
         existing.waitlist_position = None
         existing.event_team = None
         existing.signup_type = SignupType.USER
@@ -221,6 +232,7 @@ def create_maybe_signup(
             "status",
             "commitment",
             "self_made",
+            "staff_placed",
             "waitlist_position",
             "event_team",
             "signup_type",

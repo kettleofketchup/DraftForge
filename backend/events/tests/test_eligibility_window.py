@@ -221,7 +221,13 @@ class RankWindowTests(SignupWindowTestCase):
     def test_staff_placement_ignores_windows(self) -> None:
         event = self.window_event()
         with frozen(NOW):
-            signup = staff_add_signup(event, self.member, actor=SYSTEM)
+            signup = staff_add_signup(
+                event,
+                self.member,
+                actor=SYSTEM,
+                acknowledged_codes=["signup_window_not_open"],
+                reason="Early seat",
+            )
         self.assertNotEqual(signup.status, SignupStatus.WAITLISTED)
         self.assertEqual(signup.unmet_requirements, [])
 
