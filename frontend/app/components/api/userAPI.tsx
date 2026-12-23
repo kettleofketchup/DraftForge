@@ -5,7 +5,7 @@
  */
 
 import type { SteamAccountIdHolder } from '~/components/user/userCard/steamAccountIdConflict';
-import type { GuildMembers, UsersType, UserType } from '~/index';
+import type { GuildMembers, PublicUser, UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
 import axios from './axios';
 
@@ -22,9 +22,13 @@ export async function logout(): Promise<void> {
 }
 
 // User CRUD
-export async function fetchUsers(): Promise<UsersType> {
-  await refreshAvatars();
-  const response = await axios.get<UsersType>(`/users/`);
+export async function fetchUsers(): Promise<PublicUser[]> {
+  const response = await axios.get<PublicUser[]>(`/users/`);
+  return response.data;
+}
+
+export async function fetchMaintainers(): Promise<PublicUser[]> {
+  const response = await axios.get<PublicUser[]>(`/users/maintainers/`);
   return response.data;
 }
 
@@ -78,13 +82,6 @@ export async function claimUserProfile(
 ): Promise<UserType> {
   const response = await axios.post<UserType>(`/users/${targetUserId}/claim/`);
   return response.data;
-}
-
-// Utility
-export async function refreshAvatars(): Promise<void> {
-  axios.post(`/avatars/refresh/`).catch((error: unknown) => {
-    log.debug('Avatar refresh request failed', error);
-  });
 }
 
 export interface SearchUserResult extends UserType {
