@@ -1,0 +1,274 @@
+from datetime import datetime, time
+from typing import Annotated, Self
+from zoneinfo import available_timezones
+
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StringConstraints,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
+
+from seasons.types import (
+    DIVISION_NAME_MAX,
+    SEASON_DESCRIPTION_MAX,
+    SEASON_NAME_MAX,
+    TIMEZONE_MAX,
+    MatchBestOfLiteral,
+    PlayoffBestOfLiteral,
+    PlayoffSizeLiteral,
+    PointsModelLiteral,
+    SeasonFormatLiteral,
+    SeasonStatusLiteral,
+    TiebreakerLiteral,
+)
+
+
+def _valid_timezone(value: str) -> str:
+    if value not in available_timezones():
+        raise PydanticCustomError("invalid_timezone", "Unknown timezone.")
+    return value
+
+
+def _naive_time(value: time) -> time:
+    if value.tzinfo is not None:
+        raise PydanticCustomError(
+            "invalid_request", "Match time is local to the season timezone."
+        )
+    return value
+
+
+def _unique_tiebreakers(value: list[str]) -> list[str]:
+    if len(set(value)) != len(value):
+        raise PydanticCustomError("invalid_request", "Tiebreakers must be unique.")
+    return value
+
+
+SeasonName = Annotated[
+    str,
+    StringConstraints(strict=True, strip_whitespace=True, max_length=SEASON_NAME_MAX),
+]
+SeasonDescription = Annotated[
+    str, StringConstraints(strict=True, max_length=SEASON_DESCRIPTION_MAX)
+]
+DivisionName = Annotated[
+    str,
+    StringConstraints(
+        strict=True, strip_whitespace=True, min_length=1, max_length=DIVISION_NAME_MAX
+    ),
+]
+Timezone = Annotated[
+    str,
+    StringConstraints(strict=True, strip_whitespace=True, max_length=TIMEZONE_MAX),
+    AfterValidator(_valid_timezone),
+]
+RosterSize = Annotated[StrictInt, Field(ge=1, le=50)]
+MmrCap = Annotated[StrictInt, Field(ge=1, le=100000)]
+SwissRounds = Annotated[StrictInt, Field(ge=1, le=31)]
+Weekday = Annotated[StrictInt, Field(ge=0, le=6)]
+MatchTime = Annotated[time, AfterValidator(_naive_time)]
+WindowDays = Annotated[StrictInt, Field(ge=0, le=14)]
+DivisionOrder = Annotated[StrictInt, Field(ge=0, le=1000)]
+Tiebreakers = Annotated[
+    list[TiebreakerLiteral],
+    Field(min_length=1, max_length=5),
+    AfterValidator(_unique_tiebreakers),
+]
+
+
+class SeasonSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SeasonCreate(SeasonSchema):
+    name: SeasonName = ""
+    description: SeasonDescription = ""
+    registration_opens_at: AwareDatetime | None = None
+    registration_closes_at: AwareDatetime | None = None
+    roster_lock_at: AwareDatetime | None = None
+    season_starts_at: AwareDatetime | None = None
+    roster_min: RosterSize = 5
+    roster_max: RosterSize = 7
+    mmr_cap: MmrCap | None = None
+    format: SeasonFormatLiteral = "single_round_robin"
+    swiss_rounds: SwissRounds | None = None
+    match_best_of: MatchBestOfLiteral = 2
+    points_model: PointsModelLiteral = "game_points"
+    tiebreakers: Tiebreakers | None = None
+    match_weekday: Weekday = 0
+    match_time: MatchTime = time(19, 0)
+    timezone: Timezone | None = None
+    reschedule_window_days: WindowDays = 3
+    playoff_size: PlayoffSizeLiteral = 0
+    playoff_best_of: PlayoffBestOfLiteral = 3
+
+
+SEASON_NULLABLE_FIELDS: frozenset[str] = frozenset(
+    {
+        "registration_opens_at",
+        "registration_closes_at",
+        "roster_lock_at",
+        "season_starts_at",
+        "mmr_cap",
+        "swiss_rounds",
+    }
+)
+
+
+class SeasonUpdate(SeasonSchema):
+    name: SeasonName | None = None
+    description: SeasonDescription | None = None
+    registration_opens_at: AwareDatetime | None = None
+    registration_closes_at: AwareDatetime | None = None
+    roster_lock_at: AwareDatetime | None = None
+    season_starts_at: AwareDatetime | None = None
+    roster_min: RosterSize | None = None
+    roster_max: RosterSize | None = None
+    mmr_cap: MmrCap | None = None
+    format: SeasonFormatLiteral | None = None
+    swiss_rounds: SwissRounds | None = None
+    match_best_of: MatchBestOfLiteral | None = None
+    points_model: PointsModelLiteral | None = None
+    tiebreakers: Tiebreakers | None = None
+    match_weekday: Weekday | None = None
+    match_time: MatchTime | None = None
+    timezone: Timezone | None = None
+    reschedule_window_days: WindowDays | None = None
+    playoff_size: PlayoffSizeLiteral | None = None
+    playoff_best_of: PlayoffBestOfLiteral | None = None
+
+    @model_validator(mode="after")
+    def no_null_for_required(self) -> Self:
+        for field in self.model_fields_set - SEASON_NULLABLE_FIELDS:
+            if getattr(self, field) is None:
+                raise PydanticCustomError(
+                    "invalid_request", "{field} cannot be null.", {"field": field}
+                )
+        return self
+
+
+class TransitionRequest(SeasonSchema):
+    to: SeasonStatusLiteral
+
+
+class DivisionCreate(SeasonSchema):
+    name: DivisionName
+    order: DivisionOrder | None = None
+    mmr_cap: MmrCap | None = None
+
+
+class DivisionUpdate(SeasonSchema):
+    name: DivisionName | None = None
+    order: DivisionOrder | None = None
+    mmr_cap: MmrCap | None = None
+
+    @model_validator(mode="after")
+    def no_null_for_required(self) -> Self:
+        for field in self.model_fields_set & {"name", "order"}:
+            if getattr(self, field) is None:
+                raise PydanticCustomError(
+                    "invalid_request", "{field} cannot be null.", {"field": field}
+                )
+        return self
+
+
+class SeasonSettingsBody(SeasonSchema):
+    enabled: StrictBool
+
+
+class SeasonSettingsOut(SeasonSchema):
+    enabled: bool
+
+
+class DivisionOut(SeasonSchema):
+    pk: int
+    name: str
+    order: int
+    is_default: bool
+    mmr_cap: int | None
+
+
+class ViewerBlock(SeasonSchema):
+    pk: int | None
+    can_manage: bool
+    can_staff: bool
+    team_id: int | None
+    is_captain: bool
+    can_register: bool
+    roster_locked: bool
+
+
+class SeasonDetail(SeasonSchema):
+    pk: int
+    league_id: int
+    number: int
+    name: str
+    description: str
+    status: SeasonStatusLiteral
+    registration_opens_at: datetime | None
+    registration_closes_at: datetime | None
+    roster_lock_at: datetime | None
+    season_starts_at: datetime | None
+    roster_min: int
+    roster_max: int
+    mmr_cap: int | None
+    format: SeasonFormatLiteral
+    swiss_rounds: int | None
+    match_best_of: MatchBestOfLiteral
+    points_model: PointsModelLiteral
+    tiebreakers: list[TiebreakerLiteral]
+    match_weekday: int
+    match_time: time
+    timezone: str
+    reschedule_window_days: int
+    playoff_size: PlayoffSizeLiteral
+    playoff_best_of: PlayoffBestOfLiteral
+    divisions: list[DivisionOut]
+    team_count: int
+    viewer: ViewerBlock
+
+
+class SeasonListItem(SeasonSchema):
+    pk: int
+    number: int
+    name: str
+    status: SeasonStatusLiteral
+    registration_closes_at: datetime | None
+    season_starts_at: datetime | None
+    format: SeasonFormatLiteral
+    team_count: int
+    viewer_can_register: bool
+
+
+class LeagueSeasonsViewer(SeasonSchema):
+    can_manage: bool
+
+
+class SeasonListOut(SeasonSchema):
+    viewer: LeagueSeasonsViewer
+    results: list[SeasonListItem]
+
+
+class SeasonErrorOut(SeasonSchema):
+    detail: str
+    code: str
+
+
+class SeasonApi(SeasonSchema):
+    settings_body: SeasonSettingsBody
+    settings: SeasonSettingsOut
+    season_create: SeasonCreate
+    season_update: SeasonUpdate
+    transition_request: TransitionRequest
+    division_create: DivisionCreate
+    division_update: DivisionUpdate
+    division: DivisionOut
+    season_detail: SeasonDetail
+    season_list: SeasonListOut
+    error: SeasonErrorOut
