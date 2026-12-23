@@ -6,8 +6,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from league.models import League
+from seasons.api_schemas import SeasonSettingsBody
 from seasons.models import LeagueSeasonSettings
 from seasons.permissions import IsLeagueSeasonAdmin
+from seasons.views.common import parse_body
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -22,13 +24,7 @@ def league_season_settings(request: Request, league_id: int) -> Response:
         row = LeagueSeasonSettings.objects.filter(league=league).first()
         return Response({"enabled": bool(row and row.enabled)})
 
-    data = request.data
-    enabled = data.get("enabled") if isinstance(data, dict) else None
-    if not isinstance(enabled, bool):
-        return Response(
-            {"detail": "enabled must be true or false.", "code": "invalid_settings"},
-            status=400,
-        )
+    enabled = parse_body(SeasonSettingsBody, request).enabled
     with transaction.atomic():
         row, _ = LeagueSeasonSettings.objects.select_for_update().get_or_create(
             league=league

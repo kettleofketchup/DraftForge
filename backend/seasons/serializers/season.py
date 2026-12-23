@@ -1,0 +1,110 @@
+from typing import Any
+
+from django.utils import timezone
+from rest_framework import serializers
+
+from seasons.models import Division, Season
+from seasons.permissions import can_manage, can_staff
+from seasons.selectors import roster_locked
+
+SEASON_CONFIG_FIELDS: tuple[str, ...] = (
+    "registration_opens_at",
+    "registration_closes_at",
+    "roster_lock_at",
+    "season_starts_at",
+    "roster_min",
+    "roster_max",
+    "mmr_cap",
+    "format",
+    "swiss_rounds",
+    "match_best_of",
+    "points_model",
+    "tiebreakers",
+    "match_weekday",
+    "match_time",
+    "timezone",
+    "reschedule_window_days",
+    "playoff_size",
+    "playoff_best_of",
+)
+
+
+class DivisionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Division
+        fields = ("pk", "name", "order", "is_default", "mmr_cap")
+        read_only_fields = fields
+
+
+def _team_count(season: Season) -> int:
+    count = getattr(season, "team_count", None)
+    if count is None:
+        raise ValueError("season queryset needs selectors.with_team_count")
+    return int(count)
+
+
+class SeasonDetailSerializer(serializers.ModelSerializer):
+    league_id = serializers.IntegerField(read_only=True)
+    divisions = DivisionSerializer(many=True, read_only=True)
+    team_count = serializers.SerializerMethodField()
+    viewer = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Season
+        fields = (
+            "pk",
+            "league_id",
+            "number",
+            "name",
+            "description",
+            "status",
+            *SEASON_CONFIG_FIELDS,
+            "divisions",
+            "team_count",
+            "viewer",
+        )
+        read_only_fields = fields
+
+    def get_team_count(self, season: Season) -> int:
+        return _team_count(season)
+
+    def get_viewer(self, season: Season) -> dict[str, Any]:
+        user = self.context["request"].user
+        authenticated = bool(user and user.is_authenticated)
+        return {
+            "pk": user.pk if authenticated else None,
+            "can_manage": can_manage(user, season.league),
+            "can_staff": can_staff(user, season.league),
+            "team_id": None,
+            "is_captain": False,
+            "can_register": False,
+            "roster_locked": roster_locked(
+                season, self.context.get("now") or timezone.now()
+            ),
+        }
+
+
+class SeasonListItemSerializer(serializers.ModelSerializer):
+    team_count = serializers.SerializerMethodField()
+    viewer_can_register = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Season
+        fields = (
+            "pk",
+            "number",
+            "name",
+            "status",
+            "registration_closes_at",
+            "season_starts_at",
+            "format",
+            "team_count",
+            "viewer_can_register",
+        )
+        read_only_fields = fields
+
+    def get_team_count(self, season: Season) -> int:
+        return _team_count(season)
+
+    def get_viewer_can_register(self, season: Season) -> bool:
+        return False
