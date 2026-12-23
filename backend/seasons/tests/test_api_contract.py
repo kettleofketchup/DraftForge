@@ -15,13 +15,21 @@ from seasons.api_schemas import (
 )
 from seasons.models import Division, RescheduleProposal, SeasonGame, SeasonMatch
 from seasons.serializers.users import UserSlimSerializer
-from seasons.tests.fixtures import make_closed_season, make_season, start_season
+from seasons.tests.fixtures import (
+    make_closed_season,
+    make_season,
+    make_team,
+    start_season,
+)
 from seasons.tests.test_permissions_matrix import (
     MatrixCase,
     attach_role_teams,
+    confirm_url,
     divisions_url,
     eligible_url,
     match_url,
+    report_url,
+    respond_url,
     season_url,
     seasons_url,
     settings_url,
@@ -191,3 +199,53 @@ class MatchApiContractTest(MatrixCase):
                 item = next(i for i in listed.results if i.pk == self.season.pk)
                 self.assertIsNotNone(item.current_round)
                 self.assertIsNotNone(item.total_regular_rounds)
+
+
+class ReportedMatchContractTest(MatrixCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 0)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        cls.opponent = make_team(cls.season, cls.roles["member"])
+        start_season(cls.season)
+        cls.match = SeasonMatch.objects.get(
+            Q(team_a=cls.teams["captain"], team_b=cls.opponent)
+            | Q(team_a=cls.opponent, team_b=cls.teams["captain"]),
+            season=cls.season,
+        )
+
+    def test_reported_match_matches_model(self) -> None:
+        captain = self.teams["captain"]
+        reported = self.client_for("captain").post(
+            report_url(self.match),
+            {"games": [{"winner_team_id": captain.pk, "steam_match_id": 99}] * 2},
+            format="json",
+        )
+        self.assertEqual(reported.status_code, 200, reported.content)
+        parsed = SeasonMatchOut.model_validate(reported.json())
+        self.assertFalse(parsed.viewer.can_respond)
+        responded = self.client_for("member").post(
+            respond_url(self.match), {"agree": False, "reason": "lag"}, format="json"
+        )
+        self.assertEqual(responded.status_code, 200, responded.content)
+        SeasonMatchOut.model_validate(responded.json())
+        for role, sees in (
+            ("captain", True),
+            ("member", True),
+            ("staff", True),
+            ("anon", False),
+        ):
+            with self.subTest(role=role):
+                data = self.client_for(role).get(match_url(self.match)).json()
+                parsed = SeasonMatchOut.model_validate(data)
+                self.assertEqual(parsed.report_response == "disputed", sees)
+                self.assertEqual(parsed.reported_by_team_id == captain.pk, sees)
+                self.assertEqual(parsed.viewer.can_staff, role == "staff")
+        confirmed = self.client_for("staff").post(
+            confirm_url(self.match), {}, format="json"
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        parsed = SeasonMatchOut.model_validate(confirmed.json())
+        self.assertEqual(len(parsed.games), 2)
+        self.assertIsNone(parsed.reported_games)

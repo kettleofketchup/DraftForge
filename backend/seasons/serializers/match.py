@@ -1,34 +1,14 @@
-from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from django.db.models import Prefetch, QuerySet
+from django.utils import timezone
 from rest_framework import serializers
 
 from seasons.models import RescheduleProposal, Season, SeasonMatch, SeasonTeam
 from seasons.models.choices import MatchStatus, ProposalStatus
-from seasons.permissions import AnyUser, can_staff, is_captain
-from seasons.selectors import ACTIVE_TEAM_STATUSES
-
-
-@dataclass(frozen=True)
-class MatchViewer:
-    staff: bool
-    captain_team_ids: frozenset[int] = field(default_factory=frozenset)
-
-
-def build_match_viewer(user: AnyUser, season: Season) -> MatchViewer:
-    staff = can_staff(user, season.league)
-    if not user or not user.is_authenticated:
-        return MatchViewer(staff=staff)
-    teams = SeasonTeam.objects.filter(
-        season=season, captain_id=user.pk, status__in=ACTIVE_TEAM_STATUSES
-    )
-    captained: set[int] = set()
-    for team in teams:
-        team.season = season
-        if is_captain(user, team):
-            captained.add(team.pk)
-    return MatchViewer(staff=staff, captain_team_ids=frozenset(captained))
+from seasons.permissions import MatchViewer
+from seasons.services.results import report_denial, respond_denial, staff_denial
 
 
 def with_match_details(matches: QuerySet[SeasonMatch]) -> QuerySet[SeasonMatch]:
@@ -57,6 +37,10 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
     games = serializers.SerializerMethodField()
     reported_games = serializers.SerializerMethodField()
     pending_reschedule = serializers.SerializerMethodField()
+    reported_by_team_id = serializers.SerializerMethodField()
+    report_response = serializers.SerializerMethodField()
+    report_dispute_reason = serializers.SerializerMethodField()
+    viewer = serializers.SerializerMethodField()
 
     class Meta:
         model = SeasonMatch
@@ -80,12 +64,47 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
             "games",
             "reported_games",
             "pending_reschedule",
+            "reported_by_team_id",
+            "report_response",
+            "report_dispute_reason",
+            "viewer",
         )
         read_only_fields = fields
 
     @property
-    def viewer(self) -> MatchViewer:
+    def match_viewer(self) -> MatchViewer:
         return self.context["viewer"]
+
+    @property
+    def season(self) -> Season:
+        return self.context["season"]
+
+    @property
+    def now(self) -> datetime:
+        if "now" not in self.context:
+            self.context["now"] = timezone.now()
+        return self.context["now"]
+
+    def _party_or_staff(self, match: SeasonMatch) -> bool:
+        viewer = self.match_viewer
+        return viewer.staff or viewer.admin or viewer.is_party_captain(match)
+
+    def get_reported_by_team_id(self, match: SeasonMatch) -> int | None:
+        return match.reported_by_team_id if self._party_or_staff(match) else None
+
+    def get_report_response(self, match: SeasonMatch) -> str | None:
+        return match.report_response if self._party_or_staff(match) else None
+
+    def get_report_dispute_reason(self, match: SeasonMatch) -> str | None:
+        return match.report_dispute_reason if self._party_or_staff(match) else None
+
+    def get_viewer(self, match: SeasonMatch) -> dict[str, bool]:
+        viewer, season = self.match_viewer, self.season
+        return {
+            "can_staff": staff_denial(viewer, match) is None,
+            "can_report": report_denial(viewer, match, season, self.now) is None,
+            "can_respond": respond_denial(viewer, match, season) is None,
+        }
 
     def get_team_a(self, match: SeasonMatch) -> dict[str, Any] | None:
         return _team(match.team_a)
@@ -115,9 +134,7 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
         ]
 
     def get_pending_reschedule(self, match: SeasonMatch) -> dict[str, Any] | None:
-        viewer = self.viewer
-        party = {match.team_a_id, match.team_b_id} & viewer.captain_team_ids
-        if not (viewer.staff or party):
+        if not self._party_or_staff(match):
             return None
         proposals = getattr(match, "pending_proposals", None)
         if proposals is None:

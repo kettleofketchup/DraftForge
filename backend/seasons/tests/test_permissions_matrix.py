@@ -1,8 +1,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
@@ -736,3 +738,255 @@ class MatchesMatrixTest(MatrixCase):
             NOT_FOUND_ROWS, lambda c: c.post(generate_url(ready), {}, format="json")
         )
         self.assertFalse(SeasonMatch.objects.filter(season=ready, round=2).exists())
+
+
+def report_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}report/"
+
+
+def respond_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}report/respond/"
+
+
+def confirm_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}confirm/"
+
+
+def reject_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}reject-report/"
+
+
+def result_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}result/"
+
+
+def cancel_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}cancel/"
+
+
+STAFF_ROLES: set[str] = ADMINS | {"staff"}
+REPORT_ROWS: list[Row] = rows({"captain"})
+RESPOND_ROWS: list[Row] = rows({"captain"})
+STAFF_RESULT_ROWS: list[Row] = rows(STAFF_ROLES)
+CANCEL_ROWS: list[Row] = rows(ADMINS)
+
+
+class ResultsMatrixTest(MatrixCase):
+    season: Season
+    teams: dict[str, SeasonTeam]
+    opponent: SeasonTeam
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, built = make_closed_season(cls.org, cls.league, 2)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        cls.opponent = built[0]
+        start_season(cls.season)
+
+    def fresh_match(
+        self,
+        a: SeasonTeam | None = None,
+        b: SeasonTeam | None = None,
+        *,
+        reported_by: SeasonTeam | None = None,
+        season: Season | None = None,
+    ) -> SeasonMatch:
+        a = a or self.teams["captain"]
+        b = b or self.opponent
+        status = "reported" if reported_by is not None else "scheduled"
+        extra: dict[str, Any] = {}
+        if reported_by is not None:
+            extra = {
+                "reported_games": [
+                    {"winner_team_id": reported_by.pk, "steam_match_id": None}
+                ]
+                * 2,
+                "reported_by_team": reported_by,
+            }
+        return SeasonMatch.objects.create(
+            season=season or self.season,
+            division=a.division,
+            stage="regular",
+            round=50,
+            position=SeasonMatch.objects.count() + 1,
+            team_a=a,
+            team_b=b,
+            best_of=2,
+            default_slot_at=timezone.now() - timedelta(days=1),
+            scheduled_at=timezone.now() - timedelta(days=1),
+            status=status,
+            **extra,
+        )
+
+    def win(self, team: SeasonTeam) -> dict[str, Any]:
+        return {"games": [{"winner_team_id": team.pk}] * 2}
+
+    def test_report(self) -> None:
+        self.assert_rows(
+            REPORT_ROWS,
+            lambda c: c.post(
+                report_url(self.fresh_match()),
+                self.win(self.teams["captain"]),
+                format="json",
+            ),
+        )
+
+    def test_respond(self) -> None:
+        self.assert_rows(
+            RESPOND_ROWS,
+            lambda c: c.post(
+                respond_url(self.fresh_match(reported_by=self.opponent)),
+                {"agree": True},
+                format="json",
+            ),
+        )
+
+    def test_departed_captain_cannot_report_or_respond(self) -> None:
+        departed = self.teams["departed_captain"]
+        client = self.client_for("departed_captain")
+        match = self.fresh_match(departed, self.opponent)
+        response = client.post(report_url(match), self.win(departed), format="json")
+        self.assertEqual(response.status_code, 403, response.content)
+        reported = self.fresh_match(departed, self.opponent, reported_by=self.opponent)
+        response = client.post(respond_url(reported), {"agree": True}, format="json")
+        self.assertEqual(response.status_code, 403, response.content)
+        reported.refresh_from_db()
+        self.assertEqual(reported.report_response, "")
+
+    def test_staff_endpoints(self) -> None:
+        self.assert_rows(
+            STAFF_RESULT_ROWS,
+            lambda c: c.post(
+                confirm_url(self.fresh_match(reported_by=self.opponent)),
+                {},
+                format="json",
+            ),
+        )
+        self.assert_rows(
+            STAFF_RESULT_ROWS,
+            lambda c: c.post(
+                reject_url(self.fresh_match(reported_by=self.opponent)),
+                {},
+                format="json",
+            ),
+        )
+        self.assert_rows(
+            STAFF_RESULT_ROWS,
+            lambda c: c.post(
+                result_url(self.fresh_match()), self.win(self.opponent), format="json"
+            ),
+        )
+
+    def test_cancel(self) -> None:
+        self.assert_rows(
+            CANCEL_ROWS,
+            lambda c: c.post(
+                cancel_url(self.fresh_match()), {"reason": "void"}, format="json"
+            ),
+        )
+
+    def test_conflict_of_interest_staff(self) -> None:
+        staff = self.roles["staff"]
+        assert staff is not None
+        SeasonTeamMember.objects.create(
+            team=self.opponent, user=staff, role="substitute"
+        )
+        client = self.client_for("staff")
+        calls: list[Callable[[], Any]] = [
+            lambda: client.post(
+                confirm_url(self.fresh_match(reported_by=self.opponent)),
+                {},
+                format="json",
+            ),
+            lambda: client.post(
+                reject_url(self.fresh_match(reported_by=self.opponent)),
+                {},
+                format="json",
+            ),
+            lambda: client.post(
+                result_url(self.fresh_match()), self.win(self.opponent), format="json"
+            ),
+        ]
+        for call in calls:
+            with self.subTest(call=call):
+                response = call()
+                self.assertEqual(response.status_code, 403, response.content)
+                self.assertEqual(response.json()["code"], "conflict_of_interest")
+        admin = self.roles["league_admin"]
+        SeasonTeamMember.objects.create(
+            team=self.teams["captain"], user=admin, role="substitute"
+        )
+        response = self.client_for("league_admin").post(
+            confirm_url(self.fresh_match(reported_by=self.opponent)), {}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_report_response_redaction(self) -> None:
+        match = self.fresh_match(reported_by=self.opponent)
+        SeasonMatch.objects.filter(pk=match.pk).update(
+            report_response="disputed", report_dispute_reason="lag"
+        )
+        visible = {"captain", "staff"} | ADMINS
+        for role in ROLES:
+            with self.subTest(role=role):
+                data = self.client_for(role).get(match_url(match)).json()
+                expected = "disputed" if role in visible else None
+                self.assertEqual(data["report_response"], expected)
+                self.assertEqual(
+                    data["reported_by_team_id"],
+                    self.opponent.pk if role in visible else None,
+                )
+
+    def result_calls(self, season: Season) -> list[Callable[[APIClient], Any]]:
+        captain = self.teams["captain"]
+        return [
+            lambda c: c.post(
+                report_url(self.fresh_match(season=season)),
+                self.win(captain),
+                format="json",
+            ),
+            lambda c: c.post(
+                respond_url(self.fresh_match(reported_by=self.opponent, season=season)),
+                {"agree": True},
+                format="json",
+            ),
+            lambda c: c.post(
+                confirm_url(self.fresh_match(reported_by=self.opponent, season=season)),
+                {},
+                format="json",
+            ),
+            lambda c: c.post(
+                reject_url(self.fresh_match(reported_by=self.opponent, season=season)),
+                {},
+                format="json",
+            ),
+            lambda c: c.post(
+                result_url(self.fresh_match(season=season)),
+                self.win(captain),
+                format="json",
+            ),
+            lambda c: c.post(
+                cancel_url(self.fresh_match(season=season)),
+                {"reason": "void"},
+                format="json",
+            ),
+        ]
+
+    def test_disabled_league_result_routes_404(self) -> None:
+        LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
+        for call in self.result_calls(self.season):
+            self.assert_rows(NOT_FOUND_ROWS, call)
+        self.assertFalse(
+            SeasonMatch.objects.filter(season=self.season)
+            .exclude(status__in=["scheduled", "reported", "completed"])
+            .exists()
+        )
+
+    def test_draft_season_result_routes_hidden(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(status="draft")
+        expected_admin = (403, 403, 400, 400, 400, 400)
+        for call, admin_code in zip(
+            self.result_calls(self.season), expected_admin, strict=True
+        ):
+            self.assert_rows(draft_rows(admin_code), call)
