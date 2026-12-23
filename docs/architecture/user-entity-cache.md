@@ -431,7 +431,7 @@ sequenceDiagram
 | `backend/league/serializers.py` | `LeagueUserSerializer` (league-scoped MMR) |
 | `backend/tournament/views/*.py`, `backend/draft/views/team_api.py` | Inject `_users` dict on tournament/draft GET responses |
 | `backend/draft/consumers/team.py` | Injects `_users` dict on team-draft WebSocket state (via `draft/services/team_state.py`) |
-| `backend/draft/services/team_broadcast.py` | Injects `_users` dict on team-draft broadcast events (via `draft/services/team_state.py`) |
+| `backend/draft/services/team_broadcast.py` | Injects `_users` dict on the draft-group broadcast only (via `draft/services/team_state.py`); the tournament group gets just the draft id |
 
 ### Frontend
 

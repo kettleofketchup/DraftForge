@@ -137,6 +137,7 @@ export function DiscordChannelPicker({
           type="button"
           variant="ghost"
           size="icon"
+          touch={false}
           className="shrink-0"
           onClick={() => onChange('')}
           disabled={disabled}
@@ -151,6 +152,7 @@ export function DiscordChannelPicker({
         type="button"
         variant="ghost"
         size="icon"
+        touch={false}
         className="shrink-0"
         onClick={() => fetchChannels(true)}
         disabled={loading}

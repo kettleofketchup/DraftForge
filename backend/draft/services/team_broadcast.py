@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from asgiref.sync import async_to_sync
 from cacheops.transaction import is_sql_dirty
@@ -113,10 +113,13 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
     """
     Broadcast a DraftEvent to both draft-specific and tournament channel groups.
 
+    The draft group gets the full draft state; the tournament group gets the
+    event plus ``draft_state: {"pk": id}``, only when the draft group got a state.
+
     Args:
         event: DraftEvent instance to broadcast
-        include_draft_state: If True, include the full draft state in the broadcast.
-            This allows clients to update their state without making additional API calls.
+        include_draft_state: If True, include the full draft state in the draft-group
+            broadcast so clients can update without making additional API calls.
 
     Note:
         This function gracefully handles connection errors (e.g., Redis unavailable)
@@ -137,7 +140,7 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
     payload = DraftEventSerializer(event).data
     tournament_id = event.draft.tournament_id
 
-    # Include the full draft state so clients can update without additional API calls
+    # Full state for the draft group, so its clients can update without refetching
     draft_state = None
     if include_draft_state:
         try:
@@ -168,10 +171,17 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
             message,
         )
 
+        tournament_message: dict[str, Any] = {
+            "type": "draft.event",
+            "payload": payload,
+        }
+        if draft_state:
+            tournament_message["draft_state"] = {"pk": event.draft_id}
+
         # Send to tournament channel
         async_to_sync(channel_layer.group_send)(
             f"tournament_{tournament_id}",
-            message,
+            tournament_message,
         )
 
         log.info(

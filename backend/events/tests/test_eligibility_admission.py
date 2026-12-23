@@ -285,8 +285,14 @@ class PublicAdmissionTests(EventTestCase):
         event = self.make_event(
             ineligible_signup_handling="refuse", require_steam_id=True
         )
-        signup = staff_add_signup(event, self.make_user(), actor=SYSTEM)
-        self.assertEqual(signup.status, SignupStatus.PENDING_APPROVAL)
+        signup = staff_add_signup(
+            event,
+            self.make_user(),
+            actor=SYSTEM,
+            acknowledged_codes=["steam_id_missing"],
+            reason="Adds it at check-in",
+        )
+        self.assertEqual(signup.status, SignupStatus.APPROVED)
         self.assertEqual(signup.unmet_requirements, ["steam_id_missing"])
 
     def test_known_signup_unique_conflict_is_a_refusal_after_savepoint_rollback(

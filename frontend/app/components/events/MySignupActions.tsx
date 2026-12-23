@@ -129,12 +129,13 @@ export function MySignupActions({
           Sign Up
         </PrimaryButton>
         <SecondaryButton
-          size="sm"
+          size="icon-mobile-sm"
+          aria-label="Tentative"
           onClick={() => onSignup('tentative')}
           disabled={signupDisabled}
           data-testid="event-tentative-btn"
         >
-          <HelpCircle className="h-4 w-4 mr-1.5" />
+          <HelpCircle className="h-4 w-4" />
           <span className="hidden sm:inline">Tentative</span>
         </SecondaryButton>
       </>

@@ -191,7 +191,13 @@ class RestrictionAdmissionTests(EventTestCase):
     def test_staff_placement_is_not_restricted(self) -> None:
         event = self.make_event(restricted_member_policy=RestrictedMemberPolicy.BLOCK)
         user = self.restricted()
-        signup = staff_add_signup(event, user, actor=SYSTEM)
+        signup = staff_add_signup(
+            event,
+            user,
+            actor=SYSTEM,
+            acknowledged_codes=["rsvp_restricted"],
+            reason="Cleared by staff",
+        )
         self.assertNotIn("rsvp_restricted", signup.unmet_requirements)
         self.assertEqual(
             evaluate_signup(event, user, for_staff_placement=True).codes, []

@@ -1924,8 +1924,9 @@ never included.
 Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
 `history: {active_run_id, latest_sequence}`, and each round adds
 `committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
-carry the new sequence. The socket messages and channel groups are unchanged, and older
-checkpoints are only loaded over HTTP.
+on the draft socket (`/api/draft/<id>/`) carry the new sequence. The tournament socket's
+`draft_event` carries only `draft_state: {pk}`. The channel groups are unchanged, and
+older checkpoints are only loaded over HTTP.
 
 ### Start or Restart Draft
 

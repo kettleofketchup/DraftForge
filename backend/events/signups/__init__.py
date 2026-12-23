@@ -15,6 +15,7 @@
 - merge: merging one user's signups into another's.
 - on_behalf: a member signing up another member (actor and target reasons).
 - overrides: staff overrides and staff reasons.
+- placement: which eligibility rules a staff placement overrides, and when staff may place.
 - recording: how a signup step is written to the ledger.
 - records: organization-wide signup record reduction and CSV rows.
 - views_records: organization-wide ledger, records, and export endpoints.

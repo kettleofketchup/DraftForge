@@ -28,6 +28,7 @@ const ViewIconButton = React.forwardRef<HTMLButtonElement, ViewIconButtonProps>(
       <Button
         ref={ref}
         size="icon"
+        touch={false}
         className={cn(
           'rounded-full',
           brandGradient,
