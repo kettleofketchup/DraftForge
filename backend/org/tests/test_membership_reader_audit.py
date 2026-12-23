@@ -12,6 +12,7 @@ AUDIT: dict[str, Literal["A", "H", "I", "G"]] = {
     "events/eligibility/context.py": "A",
     "events/eligibility/membership.py": "A",  # Members-only signups: departed members are not members.
     "events/rosters/metrics.py": "H",  # Gate values are skill data; eligibility gates membership.
+    "events/rosters/maybe.py": "H",  # A Maybe-only restriction holds whatever the membership state.
     "events/signups/serializers.py": "H",  # Existing signups show their retained profile.
     "events/signups/lifecycle.py": "I",
     "events/views/__init__.py": "I",
