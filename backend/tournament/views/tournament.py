@@ -247,7 +247,6 @@ class TournamentView(viewsets.ModelViewSet):
                 apply_draft_options(serializer.instance, opts, actor=self.request.user)
 
 
-# for tournaments page
 @permission_classes((AllowAny,))
 class TournamentsBasicView(viewsets.ModelViewSet):
     """Read-only cached view for basic tournament data"""
