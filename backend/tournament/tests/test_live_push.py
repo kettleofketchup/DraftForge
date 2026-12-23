@@ -20,15 +20,17 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from draft.models import Draft, DraftEvent, DraftOptions, HeroDraft
+from draft.models import Draft, DraftEvent, DraftOptions, DraftRound, HeroDraft
 from draft.serializers.team import (
     PRIVATE_EVENT_USER_FIELDS,
     PUBLIC_EVENT_ACTOR_FIELDS,
     PublicDraftEventSerializer,
 )
 from draft.services.hero import new_herodraft_for_game
+from draft.services.shuffle import reassign_round_captain
 from draft.services.team_broadcast import broadcast_event
 from draft.services.team_state import recent_draft_events
+from draft.views.team_picks import _record_picked_event
 from league.models import League
 from org.models import Organization
 from steam.models import Match
@@ -681,3 +683,88 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
                     self.assertEqual(
                         frame["event"]["payload"][0]["username"], user["username"]
                     )
+
+    def shuffle_draft_with_teams(self) -> tuple[Draft, list[Team]]:
+        captains = [make_sensitive_user(f"writer_cap{i}") for i in range(2)]
+        self.tournament.users.set(captains)
+        teams = []
+        for i, captain in enumerate(captains):
+            team = Team.objects.create(
+                tournament=self.tournament, name=f"Writer {i}", captain=captain
+            )
+            team.members.add(captain)
+            teams.append(team)
+        DraftOptions.ensure_for(self.tournament, timer_enabled=False)
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
+        return draft, teams
+
+    @override_settings(CACHEOPS_ENABLED=False)
+    def test_player_picked_writer_frame_is_public(self) -> None:
+        draft, teams = self.shuffle_draft_with_teams()
+        draft_round = DraftRound.objects.create(
+            draft=draft, captain=teams[0].captain, pick_number=1, pick_phase=1
+        )
+        picked = make_sensitive_user("writer_picked")
+        self.tournament.users.add(picked)
+        actor = make_sensitive_user("writer_staff")
+        actor.is_staff = True
+        actor.save(update_fields=["is_staff"])
+
+        async def trigger() -> None:
+            await database_sync_to_async(_record_picked_event)(
+                draft, draft_round, teams[0], picked, actor
+            )
+
+        frame = self.receive_after(trigger)
+        self.assertEqual(frame["event"]["event_type"], "player_picked")
+        self.assertEqual(set(frame["event"]["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertEqual(frame["event"]["actor"]["pk"], actor.pk)
+        self.assertEqual(private_keys_in(frame), set())
+        self.assertEqual(
+            set(frame["event"]["payload"]),
+            {
+                "pick_number",
+                "captain_id",
+                "captain_name",
+                "captain_avatar_url",
+                "picked_id",
+                "picked_name",
+                "picked_avatar_url",
+                "team_id",
+                "team_name",
+            },
+        )
+
+    @override_settings(CACHEOPS_ENABLED=False)
+    def test_captain_assigned_and_tie_roll_frames_are_public(self) -> None:
+        draft, _teams = self.shuffle_draft_with_teams()
+        draft_round = DraftRound.objects.create(
+            draft=draft, captain=None, pick_number=1, pick_phase=1
+        )
+
+        async def trigger() -> None:
+            await database_sync_to_async(reassign_round_captain)(
+                draft, draft_round, set()
+            )
+
+        frames = self.receive_frames_after(trigger, 2)
+        self.assertEqual(
+            [f["event"]["event_type"] for f in frames], ["captain_assigned", "tie_roll"]
+        )
+        for frame in frames:
+            with self.subTest(event_type=frame["event"]["event_type"]):
+                self.assertEqual(set(frame["event"]), EVENT_KEYS)
+                self.assertIsNone(frame["event"]["actor"])
+                self.assertEqual(private_keys_in(frame), set())
+        self.assertEqual(
+            set(frames[0]["event"]["payload"]),
+            {
+                "pick_number",
+                "captain_id",
+                "captain_name",
+                "captain_avatar_url",
+                "team_id",
+                "team_name",
+                "team_mmr",
+            },
+        )
