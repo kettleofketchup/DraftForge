@@ -1,6 +1,11 @@
+import { CircleAlert } from 'lucide-react';
 import { useParams } from 'react-router';
 import { SurveyAccess } from '~/features/surveys/components/SurveyAccess';
 import { SurveyForm } from '~/features/surveys/components/SurveyForm';
+import {
+  SurveyNotice,
+  SurveyPage,
+} from '~/features/surveys/components/SurveyLayout';
 
 export function meta() {
   return [
@@ -20,7 +25,14 @@ export default function SurveyRoute() {
             invitationId={invitationId}
           />
         ) : (
-          <p role="alert">Survey unavailable.</p>
+          <SurveyPage>
+            <SurveyNotice
+              tone="error"
+              role="alert"
+              icon={<CircleAlert />}
+              title="Survey unavailable."
+            />
+          </SurveyPage>
         )
       }
     </SurveyAccess>

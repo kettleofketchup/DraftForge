@@ -1,7 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { isAxiosError } from 'axios';
+import { CircleAlert, CircleCheck, PauseCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router';
 import { SecondaryButton, SubmitButton } from '~/components/ui/buttons';
 import { Form } from '~/components/ui/form';
 import { useUserStore } from '~/store/userStore';
@@ -16,6 +18,7 @@ import {
   type DraftRequest,
   type InvitationResult,
 } from '../schemas';
+import { SurveyLoading, SurveyNotice, SurveyPage } from './SurveyLayout';
 import { SurveyQuestion } from './SurveyQuestion';
 import { SurveyAnswers, SurveyPrivacy, SurveyReview } from './SurveyReview';
 
@@ -50,12 +53,20 @@ function SurveyInvitation({
   invitationId: string;
 }) {
   const query = useSurveyInvitation(viewerPk, invitationId);
-  if (query.isPending) return <p role="status">Loading survey…</p>;
+  if (query.isPending) return <SurveyLoading label="Loading survey…" />;
   if (!query.data)
     return (
-      <p role="alert" className="text-destructive">
-        {message(query.error)}
-      </p>
+      <SurveyPage>
+        <SurveyNotice
+          tone="error"
+          role="alert"
+          icon={<CircleAlert />}
+          title="Survey unavailable"
+          actions={<BackToSurveys />}
+        >
+          {message(query.error)}
+        </SurveyNotice>
+      </SurveyPage>
     );
   if (query.data.submitted) return <Receipt />;
   return (
@@ -67,18 +78,36 @@ function SurveyInvitation({
         blocked={query.isError}
       />
       {query.isError && (
-        <p role="alert" className="text-destructive">
-          {message(query.error)}
-        </p>
+        <SurveyPage className="pt-0 sm:pt-0">
+          <p role="alert" className="text-destructive">
+            {message(query.error)}
+          </p>
+        </SurveyPage>
       )}
     </>
   );
 }
+function BackToSurveys() {
+  return (
+    <SecondaryButton asChild>
+      <Link to="/surveys">Back to your surveys</Link>
+    </SecondaryButton>
+  );
+}
 function Receipt() {
   return (
-    <p role="status" data-testid="survey-receipt">
-      Your response has been submitted.
-    </p>
+    <SurveyPage>
+      <SurveyNotice
+        tone="success"
+        role="status"
+        data-testid="survey-receipt"
+        icon={<CircleCheck />}
+        title="Thanks for your feedback"
+        actions={<BackToSurveys />}
+      >
+        Your response has been submitted.
+      </SurveyNotice>
+    </SurveyPage>
   );
 }
 function SurveyEditor({
@@ -179,16 +208,17 @@ function SurveyEditor({
   if (submitted) return <Receipt />;
   const unavailable = blocked || !invitation.can_respond;
   return (
-    <div
-      className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 sm:p-6"
-      data-testid="survey-form"
-    >
-      <header>
+    <SurveyPage data-testid="survey-form">
+      <header className="flex flex-col gap-1">
         <p className="text-sm text-muted-foreground">{invitation.event_name}</p>
         <h1 className="text-2xl font-semibold">
           {invitation.questionnaire.title}
         </h1>
-        <p>{invitation.questionnaire.description}</p>
+        {invitation.questionnaire.description && (
+          <p className="text-muted-foreground">
+            {invitation.questionnaire.description}
+          </p>
+        )}
       </header>
       {error && (
         <p role="alert" className="text-destructive">
@@ -196,26 +226,31 @@ function SurveyEditor({
         </p>
       )}
       {unavailable && (
-        <p role="status" data-testid="survey-unavailable">
-          This survey is{' '}
-          {invitation.state === 'open'
-            ? 'not available to you'
-            : invitation.state}
-          . Answers cannot be saved or submitted right now.
-        </p>
+        <SurveyNotice
+          tone="warning"
+          role="status"
+          data-testid="survey-unavailable"
+          icon={<PauseCircle />}
+          title={
+            invitation.state === 'open'
+              ? 'This survey is not available to you'
+              : `This survey is ${invitation.state}`
+          }
+          actions={<BackToSurveys />}
+        >
+          Answers cannot be saved or submitted right now.
+        </SurveyNotice>
       )}
       {recovery.map((previous, index) => (
         <section
           key={index}
-          className="flex flex-col gap-3 rounded-lg border border-border p-4"
+          className="flex flex-col gap-3 rounded-lg border border-border bg-base-500 p-4"
           data-testid="survey-recovered-answers"
+          data-revision={previous.invitation.revision_id}
         >
           <h2 className="font-semibold">
             Previous answers — copy manually if still relevant
           </h2>
-          <p className="break-all text-sm text-muted-foreground">
-            Question version: {previous.invitation.revision_id}
-          </p>
           <SurveyAnswers
             invitation={previous.invitation}
             answers={previous.answers}
@@ -223,7 +258,11 @@ function SurveyEditor({
         </section>
       ))}
       {stale ? (
-        <section className="flex flex-col gap-4" data-testid="survey-stale">
+        <section
+          className="flex flex-col gap-4"
+          data-testid="survey-stale"
+          data-revision={snapshot.revision_id}
+        >
           <h2 className="text-xl font-semibold">
             This survey changed or is no longer available.
           </h2>
@@ -231,12 +270,6 @@ function SurveyEditor({
             Your original answers are preserved below. Review the current
             questions and manually reconcile your answers; nothing will be
             transferred or submitted automatically.
-          </p>
-          <p
-            className="break-all text-sm text-muted-foreground"
-            data-testid="survey-preserved-revision"
-          >
-            Saved question version: {snapshot.revision_id}
           </p>
           <SurveyAnswers
             invitation={snapshot}
@@ -303,7 +336,11 @@ function SurveyEditor({
                   />
                 ))}
               </fieldset>
-              {saved && <p role="status">Draft saved.</p>}
+              {saved && (
+                <p role="status" className="text-sm text-success">
+                  Draft saved.
+                </p>
+              )}
               <div className="flex flex-wrap gap-3">
                 <SecondaryButton
                   type="button"
@@ -321,6 +358,6 @@ function SurveyEditor({
           </Form>
         </>
       ) : null}
-    </div>
+    </SurveyPage>
   );
 }

@@ -112,9 +112,9 @@ describe('private response workflow', () => {
     expect(post).not.toHaveBeenCalled();
     await review();
     expect(screen.getByText('Good matches')).toBeTruthy();
-    expect(screen.getByTestId('survey-review-revision').textContent).toContain(
-      revisionId,
-    );
+    expect(
+      screen.getByTestId('survey-review-panel').getAttribute('data-revision'),
+    ).toBe(revisionId);
     expect(
       screen.getByText(
         'Your identity is not shown to organization staff, but what you write may identify you.',
@@ -232,8 +232,8 @@ describe('private response workflow', () => {
     await screen.findByTestId('survey-stale');
     expect(screen.getByText('Old meaning')).toBeTruthy();
     expect(
-      screen.getByTestId('survey-preserved-revision').textContent,
-    ).toContain('20000000-0000-4000-8000-000000000002');
+      screen.getByTestId('survey-stale').getAttribute('data-revision'),
+    ).toBe('20000000-0000-4000-8000-000000000002');
     fireEvent.click(screen.getByTestId('survey-use-current'));
     await ready();
     expect(
