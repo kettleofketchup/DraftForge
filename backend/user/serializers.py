@@ -93,7 +93,6 @@ class TournamentUserSerializer(serializers.ModelSerializer):
             "steam_account_id",
             *STEAM_VERIFICATION_READ_FIELDS,
             "avatarUrl",
-            "positions",
         )
 
 

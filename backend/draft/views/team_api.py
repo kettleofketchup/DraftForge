@@ -17,7 +17,6 @@ from draft.models import Draft, DraftRound
 from draft.permissions import CanEditDraft, CanEditDraftRound
 from draft.serializers.team import DraftRoundSerializer, DraftSerializer
 from tournament.models import Team, Tournament
-from tournament.permissions import CanEditTournament
 from tournament.serializers.users import build_users_dict
 from user.models import BaseUserProfile, DotaUserProfile
 
@@ -91,9 +90,7 @@ class DraftView(viewsets.ModelViewSet):
         return self.partial_update(request, *args, **kwargs)
 
     def get_permissions(self) -> list[BasePermission]:
-        if self.action == "discord_logs":
-            self.permission_classes = [CanEditTournament]
-        elif self.action == "list":
+        if self.action == "list":
             self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
@@ -166,9 +163,7 @@ class DraftRoundView(viewsets.ModelViewSet):
         return self.partial_update(request, *args, **kwargs)
 
     def get_permissions(self) -> list[BasePermission]:
-        if self.action == "discord_logs":
-            self.permission_classes = [CanEditTournament]
-        elif self.action == "list":
+        if self.action == "list":
             self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]

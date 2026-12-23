@@ -15,7 +15,7 @@ from app.permissions import IsStaff
 from league.models import League
 from league.permissions import has_league_staff_access
 from tournament.models import Game, Team, Tournament
-from tournament.permissions import CanEditTournament, CanManageGame, can_manage_game
+from tournament.permissions import CanManageGame, can_manage_game
 from tournament.serializers.game import GameSerializer
 from user.models import BaseUserProfile, DotaUserProfile
 
@@ -126,9 +126,7 @@ class GameView(viewsets.ModelViewSet):
         return self.partial_update(request, *args, **kwargs)
 
     def get_permissions(self) -> list[BasePermission]:
-        if self.action == "discord_logs":
-            self.permission_classes = [CanEditTournament]
-        elif self.action == "list":
+        if self.action == "list":
             self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]

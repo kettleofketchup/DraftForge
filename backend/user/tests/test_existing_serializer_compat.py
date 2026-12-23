@@ -54,3 +54,26 @@ class TournamentUserSerializerNicknameAvatarTests(TestCase):
         data = TournamentUserSerializer(user).data
         assert data["nickname"] == "Mira Display"
         assert data["avatar"] == "https://example.com/mira.png"
+
+    def test_payload_key_set(self) -> None:
+        user = CustomUser.objects.create(username="noor")
+
+        data = TournamentUserSerializer(user).data
+        assert set(data) == {
+            "pk",
+            "username",
+            "nickname",
+            "avatar",
+            "discordId",
+            "discordNickname",
+            "positions",
+            "steam_account_id",
+            "steam_account_verified",
+            "steam_account_verified_at",
+            "steam_account_exists_checked",
+            "avatarUrl",
+        }
+
+    def test_meta_fields_have_no_duplicates(self) -> None:
+        fields = TournamentUserSerializer.Meta.fields
+        assert len(fields) == len(set(fields))
