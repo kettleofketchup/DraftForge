@@ -153,8 +153,10 @@ class Command(BaseCommand):
         user.steamid = None
         user.steam_account_id = steam_account_id(user_data)
         user.discordId = user_data.get("discordId", user.discordId)
-        user.is_staff = user_data.get("is_staff", False)
-        user.is_superuser = user_data.get("is_superuser", False)
+        if "is_staff" in user_data:
+            user.is_staff = user_data["is_staff"]
+        if "is_superuser" in user_data:
+            user.is_superuser = user_data["is_superuser"]
         user.save()
         user.nickname = user_data.get("nickname")
         user.avatar = user_data.get("avatar")
