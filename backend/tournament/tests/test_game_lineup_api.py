@@ -337,6 +337,7 @@ class PinnedGameLoaderQueryTests(TestCase):
 
     def test_tournament_list_does_not_grow_with_pinned_games(self) -> None:
         path = "/api/tournaments/"
+        self.client.force_authenticate(self.fx.staff)
         self.add_games(1)
         one = self.total_queries(path)
         self.add_games(4)

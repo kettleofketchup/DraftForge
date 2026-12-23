@@ -1,0 +1,2 @@
+- The full tournament list endpoints `GET /api/tournaments/` and `GET /api/tournaments-basic/` are now site-staff only; tournament detail and `/api/tournaments-list/` are unchanged (#1320).
+- `sync_prod_tournaments` reads tournament ids from `/api/tournaments-list/` and fetches each tournament's detail, so it no longer downloads the full list. A new `--list-url` option sets the listing URL; a tournament whose detail fetch fails is skipped (#1320).

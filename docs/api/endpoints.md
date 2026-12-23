@@ -119,13 +119,14 @@ The Zod binding is generated from `backend/user/steam_verification/schemas.py` w
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/tournaments/` | List tournaments |
+| GET | `/api/tournaments/` | List tournaments with nested teams, games and drafts (site staff only; use `/api/tournaments-list/`) |
 | POST | `/api/tournaments/` | Create tournament |
 | GET | `/api/tournaments/{id}/` | Get tournament |
 | GET | `/api/tournaments/{id}/viewer/` | What the requesting user may do: `{"can_edit_tournament": bool}`. Uncached, unlike the detail payload |
 | PUT | `/api/tournaments/{id}/` | Update tournament |
 | DELETE | `/api/tournaments/{id}/` | Delete tournament |
 | GET | `/api/tournaments-list/` | Lightweight tournament list (the `/tournaments` page) |
+| GET | `/api/tournaments-basic/` | List tournaments with teams (site staff only) |
 | POST | `/api/tournaments/{id}/members/` | Add one player (`user_id` or a Discord member) |
 | DELETE | `/api/tournaments/{id}/members/{user_id}/` | Remove one player and leave the rest. `404` `not_a_member` if they aren't in the tournament. Use this rather than a `PATCH` of the whole `user_ids` list, which drops players other admins added meanwhile |
 

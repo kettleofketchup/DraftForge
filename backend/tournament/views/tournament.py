@@ -200,6 +200,8 @@ class TournamentView(viewsets.ModelViewSet):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "discord_logs":
             self.permission_classes = [CanEditTournament]
+        elif self.action == "list":
+            self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
         elif self.action in ["update", "partial_update", "destroy"]:
@@ -256,6 +258,11 @@ class TournamentsBasicView(viewsets.ModelViewSet):
     http_method_names = [
         "get",
     ]
+
+    def get_permissions(self) -> list[BasePermission]:
+        if self.action == "list":
+            return [IsStaff()]
+        return super().get_permissions()
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         cache_key = f"tournaments_list:{request.get_full_path()}"

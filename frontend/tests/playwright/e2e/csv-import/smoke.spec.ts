@@ -48,7 +48,7 @@ test.describe('CSV Import - Org (@cicd)', () => {
 
     // Find the CSV Import Tournament
     const tournamentsResp = await context.request.get(
-      `${API_URL}/tournaments/`,
+      `${API_URL}/tournaments-list/?search=${encodeURIComponent(CSV_TOURNAMENT_NAME)}`,
     );
     const tournaments = await tournamentsResp.json();
     const csvTournament = tournaments.find(
@@ -161,7 +161,7 @@ test.describe('CSV Import - Tournament', () => {
       if (csvOrg) orgPk = csvOrg.pk;
 
       const tournamentsResp = await context.request.get(
-        `${API_URL}/tournaments/`,
+        `${API_URL}/tournaments-list/?search=${encodeURIComponent(CSV_TOURNAMENT_NAME)}`,
       );
       const tournaments = await tournamentsResp.json();
       const csvTournament = tournaments.find(
