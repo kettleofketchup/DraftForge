@@ -5,9 +5,13 @@ import {
   SeasonMatchOutSchema,
   SeasonTeamOutSchema,
   SeasonUpdateSchema,
+  type EligibleUsersOut,
+  type MemberRef,
+  type MemberRefWithRole,
   type SeasonCreate,
   type SeasonDetail,
   type SeasonMatchOut,
+  type UserSlimOut,
 } from './api.generated';
 
 export * from './api.generated';
@@ -210,4 +214,17 @@ export function toSeasonUpdate(
     if (!same) patch[key] = value;
   }
   return SeasonUpdatePatchSchema.parse(patch);
+}
+
+export const TEAM_NAME_MAX = 64;
+export type MemberRole = MemberRefWithRole['role'];
+
+/** The reference form the picker's mode implies: a pk in search mode, the Discord username in exact mode. */
+export function toMemberRef(
+  user: Pick<UserSlimOut, 'pk' | 'username'>,
+  mode: EligibleUsersOut['mode'],
+): MemberRef {
+  return mode === 'search'
+    ? { user_id: user.pk, discord_username: null }
+    : { user_id: null, discord_username: user.username };
 }
