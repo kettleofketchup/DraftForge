@@ -11,6 +11,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter } from 'react-router';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LeagueType } from '~/components/league/schemas';
 import { SharedPopoverProvider } from '~/components/ui/shared-popover-context';
 import { SharedPopoverRenderer } from '~/components/ui/shared-popover-renderer';
 import { TooltipProvider } from '~/components/ui/tooltip';
@@ -18,6 +19,7 @@ import type { UserType } from '~/components/user/types';
 import { useLeagueStore } from '~/store/leagueStore';
 import { useOrgStore } from '~/store/orgStore';
 import { useUserCacheStore } from '~/store/userCacheStore';
+import type { UserEntry } from '~/store/userCacheTypes';
 import { useUserStore } from '~/store/userStore';
 import { resetGameType, withGameType } from '~/test-utils/gameType';
 import { PlayerPopoverTrigger } from '../PlayerPopoverTrigger';
@@ -86,14 +88,14 @@ function setViewer(viewer: Partial<UserType>) {
   });
 }
 
-function open() {
+function open(shown: UserType = player) {
   withGameType(null);
   render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
         <TooltipProvider>
           <SharedPopoverProvider>
-            <PlayerPopoverTrigger player={player}>open</PlayerPopoverTrigger>
+            <PlayerPopoverTrigger player={shown}>open</PlayerPopoverTrigger>
             <SharedPopoverRenderer />
           </SharedPopoverProvider>
         </TooltipProvider>
@@ -121,6 +123,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   await new Promise((resolve) => setTimeout(resolve, 0));
+  useLeagueStore.setState({ currentLeague: null });
   resetGameType();
 });
 
@@ -183,6 +186,50 @@ describe('PlayerModal Friend ID verification', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(detailCalls()).toBe(1);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('org staff keeps the player prop verification when the detail payload is public', async () => {
+    useLeagueStore.setState({
+      currentLeague: {
+        pk: 10,
+        name: 'League',
+        organization: { pk: 3 },
+      } as unknown as LeagueType,
+    });
+    useUserCacheStore.setState({
+      entities: {
+        42: {
+          ...player,
+          orgData: { 3: { id: 142, mmrs: {}, _fetchedAt: 0 } },
+          leagueData: {},
+          _fetchedAt: 0,
+        } as UserEntry,
+      },
+    } as never);
+    setViewer({ staff_organization_ids: [3] });
+    api.fetchUser.mockResolvedValue({
+      pk: 42,
+      username: 'alice',
+      nickname: 'Alice',
+      steam_account_id: 123456,
+      discordId: null,
+      avatar: null,
+      avatarUrl: null,
+      discordNickname: null,
+      positions: null,
+    });
+    http.get.mockImplementation((url: string) =>
+      url === DETAIL_URL
+        ? Promise.reject(forbidden())
+        : Promise.resolve({ data: detail() }),
+    );
+    open({ ...player, steam_account_verified: true } as UserType);
+    await waitFor(() => expect(api.fetchUser).toHaveBeenCalledWith(42));
+    await waitFor(() => expect(detailCalls()).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      await screen.findByTestId('steam-verification-verified'),
+    ).toBeTruthy();
   });
 
   it('plain members never query and see no badge', async () => {

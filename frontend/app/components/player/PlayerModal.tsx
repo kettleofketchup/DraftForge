@@ -200,7 +200,10 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
     setFullUserData(null);
   }, [player.pk]);
 
-  const displayPlayer = fullUserData || player;
+  const displayPlayer = React.useMemo<UserType>(
+    () => (fullUserData ? { ...player, ...fullUserData } : player),
+    [player, fullUserData],
+  );
   const shownSteamId = steamDetail
     ? steamDetail.steam_account_id
     : displayPlayer.steam_account_id;
