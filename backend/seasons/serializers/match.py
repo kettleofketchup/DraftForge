@@ -8,6 +8,7 @@ from rest_framework import serializers
 from seasons.models import RescheduleProposal, Season, SeasonMatch, SeasonTeam
 from seasons.models.choices import MatchStatus, ProposalStatus
 from seasons.permissions import MatchViewer
+from seasons.services.reschedule import can_propose, can_respond, can_withdraw
 from seasons.services.results import report_denial, respond_denial, staff_denial
 
 
@@ -104,6 +105,9 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
             "can_staff": staff_denial(viewer, match) is None,
             "can_report": report_denial(viewer, match, season, self.now) is None,
             "can_respond": respond_denial(viewer, match, season) is None,
+            "can_propose_reschedule": can_propose(viewer, match, season, self.now),
+            "can_respond_reschedule": can_respond(viewer, match, season, self.now),
+            "can_withdraw_reschedule": can_withdraw(viewer, match, season),
         }
 
     def get_team_a(self, match: SeasonMatch) -> dict[str, Any] | None:
@@ -151,3 +155,21 @@ class SeasonMatchSerializer(serializers.ModelSerializer):
             ),
             "proposed_by_team_id": proposal.proposed_by_team_id,
         }
+
+
+class RescheduleProposalSerializer(serializers.ModelSerializer):
+    match_id = serializers.IntegerField(read_only=True)
+    proposed_by_team_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = RescheduleProposal
+        fields = (
+            "pk",
+            "match_id",
+            "proposed_at",
+            "proposed_by_team_id",
+            "status",
+            "created_at",
+            "responded_at",
+        )
+        read_only_fields = fields

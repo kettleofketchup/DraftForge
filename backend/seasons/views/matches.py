@@ -10,14 +10,21 @@ from seasons.api_schemas import (
     CancelRequest,
     ReportRequest,
     ReportResponseRequest,
+    RescheduleRequest,
+    RescheduleRespond,
     ResultRequest,
     ScheduleGenerate,
+    ScheduleSet,
 )
-from seasons.loaders import load_match, load_season
-from seasons.models import Season, SeasonMatch
+from seasons.loaders import load_match, load_proposal, load_season
+from seasons.models import RescheduleProposal, Season, SeasonMatch
 from seasons.permissions import build_match_viewer, require_manage
-from seasons.serializers.match import SeasonMatchSerializer, with_match_details
-from seasons.services import results, schedule
+from seasons.serializers.match import (
+    RescheduleProposalSerializer,
+    SeasonMatchSerializer,
+    with_match_details,
+)
+from seasons.services import reschedule, results, schedule
 from seasons.types import MATCH_STAGES
 from seasons.views.common import parse_body, parse_result_body
 
@@ -103,12 +110,30 @@ def _match_response(request: Request, season: Season, match: SeasonMatch) -> Res
     )
 
 
+def _require_auth(request: Request) -> None:
+    if not request.user or not request.user.is_authenticated:
+        raise NotAuthenticated
+
+
 def _write_target(request: Request, season_id: int, match_id: int) -> SeasonMatch:
     season = load_season(request, season_id, for_write=True)
     match = load_match(season, match_id)
-    if not request.user or not request.user.is_authenticated:
-        raise NotAuthenticated
+    _require_auth(request)
     return match
+
+
+def _proposal_target(
+    request: Request, season_id: int, match_id: int, proposal_id: int
+) -> RescheduleProposal:
+    season = load_season(request, season_id, for_write=True)
+    proposal = load_proposal(season, match_id, proposal_id)
+    _require_auth(request)
+    return proposal
+
+
+def _proposal_response(proposal: RescheduleProposal, status: int = 200) -> Response:
+    proposal.refresh_from_db()
+    return Response(RescheduleProposalSerializer(proposal).data, status=status)
 
 
 @api_view(["POST"])
@@ -161,3 +186,42 @@ def match_cancel(request: Request, season_id: int, match_id: int) -> Response:
     data = parse_body(CancelRequest, request)
     done = results.cancel_match(match, request.user, data.reason)
     return _match_response(request, match.season, done)
+
+
+@api_view(["PUT"])
+@parser_classes([JSONParser])
+def match_schedule(request: Request, season_id: int, match_id: int) -> Response:
+    match = _write_target(request, season_id, match_id)
+    data = parse_body(ScheduleSet, request)
+    done = reschedule.staff_set_time(match, request.user, data.scheduled_at)
+    return _match_response(request, match.season, done)
+
+
+@api_view(["POST"])
+@parser_classes([JSONParser])
+def match_reschedule(request: Request, season_id: int, match_id: int) -> Response:
+    match = _write_target(request, season_id, match_id)
+    data = parse_body(RescheduleRequest, request)
+    proposal = reschedule.propose(match, request.user, data.proposed_at)
+    return _proposal_response(proposal, status=201)
+
+
+@api_view(["POST"])
+@parser_classes([JSONParser])
+def reschedule_respond(
+    request: Request, season_id: int, match_id: int, proposal_id: int
+) -> Response:
+    proposal = _proposal_target(request, season_id, match_id, proposal_id)
+    data = parse_body(RescheduleRespond, request)
+    done = reschedule.respond(proposal, request.user, data.accept)
+    return _proposal_response(done)
+
+
+@api_view(["POST"])
+@parser_classes([JSONParser])
+def reschedule_withdraw(
+    request: Request, season_id: int, match_id: int, proposal_id: int
+) -> Response:
+    proposal = _proposal_target(request, season_id, match_id, proposal_id)
+    done = reschedule.withdraw(proposal, request.user)
+    return _proposal_response(done)

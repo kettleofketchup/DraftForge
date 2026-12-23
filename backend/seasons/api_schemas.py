@@ -32,6 +32,7 @@ from seasons.types import (
     PlayoffBestOfLiteral,
     PlayoffSizeLiteral,
     PointsModelLiteral,
+    ProposalStatusLiteral,
     ReportResponseLiteral,
     SeasonFormatLiteral,
     SeasonStatusLiteral,
@@ -457,10 +458,35 @@ class CancelRequest(SeasonSchema):
     reason: CancelReason
 
 
+class RescheduleRequest(SeasonSchema):
+    proposed_at: AwareDatetime
+
+
+class RescheduleRespond(SeasonSchema):
+    accept: StrictBool
+
+
+class ScheduleSet(SeasonSchema):
+    scheduled_at: AwareDatetime
+
+
+class ProposalOut(SeasonSchema):
+    pk: int
+    match_id: int
+    proposed_at: datetime
+    proposed_by_team_id: int
+    status: ProposalStatusLiteral
+    created_at: datetime
+    responded_at: datetime | None
+
+
 class MatchViewerOut(SeasonSchema):
     can_staff: bool
     can_report: bool
     can_respond: bool
+    can_propose_reschedule: bool
+    can_respond_reschedule: bool
+    can_withdraw_reschedule: bool
 
 
 class PendingReschedule(SeasonSchema):
@@ -526,4 +552,8 @@ class SeasonApi(SeasonSchema):
     report_response_request: ReportResponseRequest
     result_request: ResultRequest
     cancel_request: CancelRequest
+    reschedule_request: RescheduleRequest
+    reschedule_respond: RescheduleRespond
+    schedule_set: ScheduleSet
+    proposal: ProposalOut
     error: SeasonErrorOut

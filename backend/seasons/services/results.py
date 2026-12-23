@@ -19,15 +19,21 @@ from seasons.models.choices import (
 )
 from seasons.permissions import MatchViewer, build_match_viewer
 from seasons.services.audit import Actor, actor_id, log_season
+from seasons.services.guards import (
+    lock_match,
+    match_closed_error,
+    match_ready_error,
+    raise_if,
+    season_live_error,
+    staff_denial,
+)
 from seasons.services.reschedule import supersede_pending
 from seasons.services.withdrawal import apply_forfeit, clear_report
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
-LIVE_SEASON_STATUSES: frozenset[str] = frozenset(
-    {SeasonStatus.REGULAR_SEASON, SeasonStatus.PLAYOFFS}
-)
+RESULTS_FROZEN = "Results can only change while the season is live."
 OPEN_STATUSES: frozenset[str] = frozenset({MatchStatus.SCHEDULED, MatchStatus.REPORTED})
 DECIDED_STATUSES: frozenset[str] = frozenset(
     {MatchStatus.COMPLETED, MatchStatus.FORFEIT}
@@ -50,28 +56,6 @@ RESULT_FIELDS: list[str] = [
 ]
 
 
-def _season_error(season: Season) -> APIException | None:
-    if season.status not in LIVE_SEASON_STATUSES:
-        return errors.season_error(
-            errors.SEASON_FROZEN, "Results can only change while the season is live."
-        )
-    return None
-
-
-def _ready_error(match: SeasonMatch) -> APIException | None:
-    if match.team_a_id is None or match.team_b_id is None:
-        return errors.season_error(
-            errors.MATCH_NOT_READY, "Both teams of this match are not known yet."
-        )
-    return None
-
-
-def _closed() -> APIException:
-    return errors.season_error(
-        errors.MATCH_CLOSED, "This match is not open for that action."
-    )
-
-
 def _not_captain() -> APIException:
     return errors.season_denied(
         errors.NOT_CAPTAIN, "Only a captain of the other team can do this."
@@ -87,11 +71,11 @@ def report_denial(
         return errors.season_denied(
             errors.NOT_CAPTAIN, "Only a captain of either team can report."
         )
-    error = _season_error(season) or _ready_error(match)
+    error = season_live_error(season, RESULTS_FROZEN) or match_ready_error(match)
     if error is not None:
         return error
     if match.status != MatchStatus.SCHEDULED:
-        return _closed()
+        return match_closed_error()
     if match.scheduled_at is None:
         return errors.season_error(
             errors.NOT_SCHEDULED, "This match has no scheduled time yet."
@@ -110,11 +94,11 @@ def respond_denial(
         return NotAuthenticated()
     if not viewer.is_party_captain(match):
         return _not_captain()
-    error = _season_error(season) or _ready_error(match)
+    error = season_live_error(season, RESULTS_FROZEN) or match_ready_error(match)
     if error is not None:
         return error
     if match.status != MatchStatus.REPORTED:
-        return _closed()
+        return match_closed_error()
     party = {match.team_a_id, match.team_b_id} & viewer.captain_team_ids
     if not party - {match.reported_by_team_id}:
         return _not_captain()
@@ -123,37 +107,6 @@ def respond_denial(
             errors.ALREADY_RESPONDED, "This report already has a response."
         )
     return None
-
-
-def staff_denial(viewer: MatchViewer, match: SeasonMatch) -> APIException | None:
-    if not viewer.authenticated:
-        return NotAuthenticated()
-    if viewer.admin:
-        return None
-    if not viewer.staff:
-        return PermissionDenied()
-    if viewer.conflicted(match):
-        return errors.season_denied(
-            errors.CONFLICT_OF_INTEREST,
-            "You play on one of these teams; another staff member must decide.",
-        )
-    return None
-
-
-def _raise(error: APIException | None) -> None:
-    if error is not None:
-        raise error
-
-
-def _lock(match: SeasonMatch) -> SeasonMatch:
-    season = (
-        Season.objects.select_for_update()
-        .select_related("league")
-        .get(pk=match.season_id)
-    )
-    locked = SeasonMatch.objects.select_for_update().get(pk=match.pk)
-    locked.season = season
-    return locked
 
 
 def _validate(match: SeasonMatch, winners: list[int]) -> tuple[int, int, int | None]:
@@ -267,9 +220,9 @@ def report(
 ) -> SeasonMatch:
     now = now or timezone.now()
     with transaction.atomic():
-        m = _lock(match)
+        m = lock_match(match)
         viewer = build_match_viewer(actor, m.season)
-        _raise(report_denial(viewer, m, m.season, now))
+        raise_if(report_denial(viewer, m, m.season, now))
         _validate(m, [g.winner_team_id for g in games])
         before = _snapshot(m)
         team_id = next(
@@ -292,8 +245,8 @@ def respond_report(
 ) -> SeasonMatch:
     reason = reason.strip()
     with transaction.atomic():
-        m = _lock(match)
-        _raise(respond_denial(build_match_viewer(actor, m.season), m, m.season))
+        m = lock_match(match)
+        raise_if(respond_denial(build_match_viewer(actor, m.season), m, m.season))
         if not agree and not reason:
             raise errors.season_error(
                 errors.REASON_REQUIRED, "Say why you dispute the report."
@@ -322,10 +275,10 @@ def respond_report(
 
 
 def _staff_locked(match: SeasonMatch, actor: Actor) -> tuple[SeasonMatch, MatchViewer]:
-    m = _lock(match)
+    m = lock_match(match)
     viewer = build_match_viewer(actor, m.season)
-    _raise(staff_denial(viewer, m))
-    _raise(_season_error(m.season) or _ready_error(m))
+    raise_if(staff_denial(viewer, m))
+    raise_if(season_live_error(m.season, RESULTS_FROZEN) or match_ready_error(m))
     return m, viewer
 
 
@@ -336,7 +289,7 @@ def confirm(
     with transaction.atomic():
         m, _ = _staff_locked(match, actor)
         if m.status != MatchStatus.REPORTED:
-            raise _closed()
+            raise match_closed_error()
         before = _snapshot(m)
         _write_games(m, list(m.reported_games or []))
         clear_report(m)
@@ -350,7 +303,7 @@ def reject_report(
     with transaction.atomic():
         m, _ = _staff_locked(match, actor)
         if m.status != MatchStatus.REPORTED:
-            raise _closed()
+            raise match_closed_error()
         before = _snapshot(m)
         clear_report(m)
         withdrawn = [
@@ -405,7 +358,7 @@ def enter_result(
         if correction:
             _check_correction(m, viewer)
         elif m.status not in OPEN_STATUSES:
-            raise _closed()
+            raise match_closed_error()
         before = _snapshot(m)
         if data.games:
             _write_games(m, [g.model_dump() for g in data.games])
@@ -444,19 +397,19 @@ def cancel_match(
 ) -> SeasonMatch:
     now = now or timezone.now()
     with transaction.atomic():
-        m = _lock(match)
+        m = lock_match(match)
         viewer = build_match_viewer(actor, m.season)
         if not viewer.authenticated:
             raise NotAuthenticated()
         if not viewer.admin:
             raise PermissionDenied()
-        _raise(_season_error(m.season) or _ready_error(m))
+        raise_if(season_live_error(m.season, RESULTS_FROZEN) or match_ready_error(m))
         if m.stage != MatchStage.REGULAR:
             raise errors.season_error(
                 errors.BRACKET_LOCKED, "Playoff matches are forfeited, not cancelled."
             )
         if m.status not in OPEN_STATUSES:
-            raise _closed()
+            raise match_closed_error()
         before = _snapshot(m)
         clear_report(m)
         m.status = MatchStatus.CANCELLED

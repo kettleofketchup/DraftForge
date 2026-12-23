@@ -1,8 +1,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
+from django.db.models import F
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -13,6 +14,7 @@ from org.models import Organization, OrgUser
 from seasons.models import (
     Division,
     LeagueSeasonSettings,
+    RescheduleProposal,
     Season,
     SeasonMatch,
     SeasonTeam,
@@ -988,5 +990,212 @@ class ResultsMatrixTest(MatrixCase):
         expected_admin = (403, 403, 400, 400, 400, 400)
         for call, admin_code in zip(
             self.result_calls(self.season), expected_admin, strict=True
+        ):
+            self.assert_rows(draft_rows(admin_code), call)
+
+
+def schedule_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}schedule/"
+
+
+def propose_url(match: SeasonMatch) -> str:
+    return f"{match_url(match)}reschedule/"
+
+
+def proposal_respond_url(proposal: RescheduleProposal) -> str:
+    return f"{match_url(proposal.match)}reschedule/{proposal.pk}/respond/"
+
+
+def proposal_withdraw_url(proposal: RescheduleProposal) -> str:
+    return f"{match_url(proposal.match)}reschedule/{proposal.pk}/withdraw/"
+
+
+PROPOSE_ROWS: list[Row] = rows({"captain"}, ok=201)
+PROPOSAL_RESPOND_ROWS: list[Row] = rows({"captain"})
+PROPOSAL_WITHDRAW_ROWS: list[Row] = rows({"captain"})
+SCHEDULE_SET_ROWS: list[Row] = rows(STAFF_ROLES)
+
+
+class RescheduleMatrixTest(MatrixCase):
+    season: Season
+    teams: dict[str, SeasonTeam]
+    opponent: SeasonTeam
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, built = make_closed_season(cls.org, cls.league, 2)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        cls.opponent = built[0]
+        start_season(cls.season)
+
+    def slot(self) -> datetime:
+        return (timezone.now() + timedelta(days=3)).replace(microsecond=0)
+
+    def fresh_match(
+        self,
+        a: SeasonTeam | None = None,
+        *,
+        season: Season | None = None,
+    ) -> SeasonMatch:
+        a = a or self.teams["captain"]
+        slot = self.slot()
+        return SeasonMatch.objects.create(
+            season=season or self.season,
+            division=a.division,
+            stage="regular",
+            round=60,
+            position=SeasonMatch.objects.count() + 1,
+            team_a=a,
+            team_b=self.opponent,
+            best_of=2,
+            default_slot_at=slot,
+            scheduled_at=slot,
+        )
+
+    def fresh_proposal(
+        self,
+        by: SeasonTeam | None = None,
+        a: SeasonTeam | None = None,
+        *,
+        season: Season | None = None,
+    ) -> RescheduleProposal:
+        match = self.fresh_match(a, season=season)
+        return RescheduleProposal.objects.create(
+            match=match,
+            proposed_by_team=by or self.opponent,
+            proposed_at=self.slot() + timedelta(days=1),
+        )
+
+    def propose_body(self) -> dict[str, str]:
+        return {"proposed_at": (self.slot() + timedelta(days=1)).isoformat()}
+
+    def schedule_body(self) -> dict[str, str]:
+        return {"scheduled_at": (self.slot() + timedelta(days=9)).isoformat()}
+
+    def test_propose(self) -> None:
+        self.assert_rows(
+            PROPOSE_ROWS,
+            lambda c: c.post(
+                propose_url(self.fresh_match()), self.propose_body(), format="json"
+            ),
+        )
+
+    def test_respond(self) -> None:
+        self.assert_rows(
+            PROPOSAL_RESPOND_ROWS,
+            lambda c: c.post(
+                proposal_respond_url(self.fresh_proposal()),
+                {"accept": True},
+                format="json",
+            ),
+        )
+
+    def test_withdraw(self) -> None:
+        self.assert_rows(
+            PROPOSAL_WITHDRAW_ROWS,
+            lambda c: c.post(
+                proposal_withdraw_url(self.fresh_proposal(self.teams["captain"])),
+                {},
+                format="json",
+            ),
+        )
+
+    def test_schedule_set(self) -> None:
+        self.assert_rows(
+            SCHEDULE_SET_ROWS,
+            lambda c: c.put(
+                schedule_url(self.fresh_match()), self.schedule_body(), format="json"
+            ),
+        )
+
+    def test_departed_captain_cannot_reschedule(self) -> None:
+        departed = self.teams["departed_captain"]
+        client = self.client_for("departed_captain")
+        response = client.post(
+            propose_url(self.fresh_match(departed)), self.propose_body(), format="json"
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        incoming = self.fresh_proposal(self.opponent, departed)
+        response = client.post(
+            proposal_respond_url(incoming), {"accept": True}, format="json"
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        own = self.fresh_proposal(departed, departed)
+        response = client.post(proposal_withdraw_url(own), {}, format="json")
+        self.assertEqual(response.status_code, 403, response.content)
+        incoming.refresh_from_db()
+        own.refresh_from_db()
+        self.assertEqual((incoming.status, own.status), ("pending", "pending"))
+
+    def test_conflict_of_interest_staff_schedule(self) -> None:
+        staff = self.roles["staff"]
+        assert staff is not None
+        SeasonTeamMember.objects.create(
+            team=self.opponent, user=staff, role="substitute"
+        )
+        match = self.fresh_match()
+        response = self.client_for("staff").put(
+            schedule_url(match), self.schedule_body(), format="json"
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        self.assertEqual(response.json()["code"], "conflict_of_interest")
+        match.refresh_from_db()
+        self.assertEqual(match.scheduled_at, match.default_slot_at)
+        admin = self.roles["league_admin"]
+        SeasonTeamMember.objects.create(
+            team=self.teams["captain"], user=admin, role="substitute"
+        )
+        response = self.client_for("league_admin").put(
+            schedule_url(match), self.schedule_body(), format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def reschedule_calls(self, season: Season) -> list[Callable[[APIClient], Any]]:
+        return [
+            lambda c: c.post(
+                propose_url(self.fresh_match(season=season)),
+                self.propose_body(),
+                format="json",
+            ),
+            lambda c: c.post(
+                proposal_respond_url(self.fresh_proposal(season=season)),
+                {"accept": True},
+                format="json",
+            ),
+            lambda c: c.post(
+                proposal_withdraw_url(
+                    self.fresh_proposal(self.teams["captain"], season=season)
+                ),
+                {},
+                format="json",
+            ),
+            lambda c: c.put(
+                schedule_url(self.fresh_match(season=season)),
+                self.schedule_body(),
+                format="json",
+            ),
+        ]
+
+    def test_disabled_league_reschedule_routes_404(self) -> None:
+        LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
+        for call in self.reschedule_calls(self.season):
+            self.assert_rows(NOT_FOUND_ROWS, call)
+        self.assertFalse(
+            RescheduleProposal.objects.filter(match__season=self.season)
+            .exclude(status="pending")
+            .exists()
+        )
+        self.assertFalse(
+            SeasonMatch.objects.filter(season=self.season, round=60)
+            .exclude(scheduled_at=F("default_slot_at"))
+            .exists()
+        )
+
+    def test_draft_season_reschedule_routes_hidden(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(status="draft")
+        expected_admin = (403, 403, 403, 400)
+        for call, admin_code in zip(
+            self.reschedule_calls(self.season), expected_admin, strict=True
         ):
             self.assert_rows(draft_rows(admin_code), call)

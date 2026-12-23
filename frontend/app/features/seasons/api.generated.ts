@@ -61,6 +61,9 @@ export const MatchViewerOutSchema = z
     can_staff: z.boolean(),
     can_report: z.boolean(),
     can_respond: z.boolean(),
+    can_propose_reschedule: z.boolean(),
+    can_respond_reschedule: z.boolean(),
+    can_withdraw_reschedule: z.boolean(),
   })
   .strict();
 export type MatchViewerOut = z.infer<typeof MatchViewerOutSchema>;
@@ -106,6 +109,25 @@ export const PendingRescheduleSchema = z
   .strict();
 export type PendingReschedule = z.infer<typeof PendingRescheduleSchema>;
 
+export const ProposalOutSchema = z
+  .object({
+    pk: z.number().int(),
+    match_id: z.number().int(),
+    proposed_at: z.string().datetime({ offset: true }),
+    proposed_by_team_id: z.number().int(),
+    status: z.enum([
+      'pending',
+      'accepted',
+      'declined',
+      'withdrawn',
+      'superseded',
+    ]),
+    created_at: z.string().datetime({ offset: true }),
+    responded_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+  })
+  .strict();
+export type ProposalOut = z.infer<typeof ProposalOutSchema>;
+
 export const ReportResponseRequestSchema = z
   .object({ agree: z.boolean(), reason: z.string().max(500) })
   .strict();
@@ -127,6 +149,16 @@ export const ReportRequestSchema = z
   .strict();
 export type ReportRequest = z.infer<typeof ReportRequestSchema>;
 
+export const RescheduleRequestSchema = z
+  .object({ proposed_at: z.string().datetime({ offset: true }) })
+  .strict();
+export type RescheduleRequest = z.infer<typeof RescheduleRequestSchema>;
+
+export const RescheduleRespondSchema = z
+  .object({ accept: z.boolean() })
+  .strict();
+export type RescheduleRespond = z.infer<typeof RescheduleRespondSchema>;
+
 export const ResultRequestSchema = z
   .object({
     games: z.array(ReportedGameSchema).max(7).optional(),
@@ -140,6 +172,11 @@ export const ScheduleGenerateSchema = z
   .object({ round: z.union([z.number().int().gte(1).lte(64), z.null()]) })
   .strict();
 export type ScheduleGenerate = z.infer<typeof ScheduleGenerateSchema>;
+
+export const ScheduleSetSchema = z
+  .object({ scheduled_at: z.string().datetime({ offset: true }) })
+  .strict();
+export type ScheduleSet = z.infer<typeof ScheduleSetSchema>;
 
 export const SeasonCreateSchema = z
   .object({
@@ -556,6 +593,10 @@ export const SeasonApiSchema = z
     report_response_request: ReportResponseRequestSchema,
     result_request: ResultRequestSchema,
     cancel_request: CancelRequestSchema,
+    reschedule_request: RescheduleRequestSchema,
+    reschedule_respond: RescheduleRespondSchema,
+    schedule_set: ScheduleSetSchema,
+    proposal: ProposalOutSchema,
     error: SeasonErrorOutSchema,
   })
   .strict();
