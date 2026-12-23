@@ -73,7 +73,7 @@ describe('SeasonsTab', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('renders no registration or row management controls, even when allowed', async () => {
+  it('shows Register team on rows the viewer may register for, and no Manage control', async () => {
     renderTab(
       seasonList(
         [
@@ -86,10 +86,10 @@ describe('SeasonsTab', () => {
       ),
     );
     await screen.findByTestId('season-row-7');
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    for (const name of [/register/i, /manage/i]) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
-      expect(screen.queryByRole('link', { name })).toBeNull();
-    }
+    expect(
+      screen.getByRole('button', { name: /register team/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /manage/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /manage/i })).toBeNull();
   });
 });

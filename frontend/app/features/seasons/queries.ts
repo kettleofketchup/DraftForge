@@ -1,7 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
+import { useDebouncedValue } from '~/hooks/useDebouncedValue';
+import type { UserSearchStatus } from '~/hooks/useUserSearch';
 import { getLogger } from '~/lib/logger';
+import {
+  USER_SEARCH_DEBOUNCE_MS,
+  USER_SEARCH_MIN_LENGTH,
+} from '~/lib/userSearch';
 import { useUserStore } from '~/store/userStore';
 import {
+  getEligibleUsers,
   getLeagueSeasons,
   getSeason,
   getSeasonMatches,
@@ -9,7 +17,11 @@ import {
   getSeasonTeams,
 } from './api';
 import { seasonKeys } from './queryKeys';
-import type { SeasonMatchFilters } from './schemas';
+import type {
+  EligibleUsersOut,
+  SeasonMatchFilters,
+  UserSlimOut,
+} from './schemas';
 
 const log = getLogger('Seasons');
 
@@ -86,4 +98,73 @@ export function useSeasonStandings(seasonId: number | undefined) {
     enabled: !!seasonId,
     staleTime: SEASON_STALE_TIME,
   });
+}
+
+export type EligibleUsersMode = EligibleUsersOut['mode'];
+
+export interface UseEligibleUsersOptions {
+  /** `exact` (private member list): look up only on `lookup()`, never per keystroke. */
+  mode: EligibleUsersMode;
+  /** Only when the viewer can pick members; the endpoint 403s otherwise. */
+  enabled: boolean;
+}
+
+export interface EligibleUsersSearch {
+  results: UserSlimOut[];
+  /** The server's mode once it has answered, else the requested one. */
+  mode: EligibleUsersMode;
+  status: UserSearchStatus;
+  /** The term the results belong to. */
+  term: string;
+  /** Runs the exact lookup for the typed text (Enter or "Look up"). */
+  lookup: () => void;
+}
+
+/**
+ * Roster picker search (`eligible-users`). Search mode is debounced like
+ * `useUserSearch`; exact mode is charged to a per-minute lookup budget, so it
+ * runs only on an explicit lookup.
+ */
+export function useEligibleUsers(
+  seasonId: number,
+  q: string,
+  { mode, enabled }: UseEligibleUsersOptions,
+): EligibleUsersSearch {
+  const viewerPk = useSeasonViewerPk();
+  const typed = q.trim();
+  const debounced = useDebouncedValue(typed, USER_SEARCH_DEBOUNCE_MS);
+  const [submitted, setSubmitted] = useState('');
+
+  useEffect(() => {
+    if (mode === 'search') setSubmitted(debounced);
+  }, [mode, debounced]);
+
+  const term = mode === 'search' ? debounced : submitted;
+  const ready = term.length >= USER_SEARCH_MIN_LENGTH;
+  const query = useQuery({
+    queryKey: seasonKeys.eligibleUsers(viewerPk, seasonId, term),
+    queryFn: ({ signal }) =>
+      logged('eligible users', () => getEligibleUsers(seasonId, term, signal)),
+    enabled: enabled && ready,
+    staleTime: SEASON_STALE_TIME,
+    retry: false,
+  });
+
+  const lookup = useCallback(() => setSubmitted(typed), [typed]);
+
+  let status: UserSearchStatus;
+  if (typed.length < USER_SEARCH_MIN_LENGTH) status = 'too-short';
+  else if (query.isFetching || (mode === 'search' && typed !== debounced))
+    status = 'searching';
+  else if (query.isError) status = 'error';
+  else status = 'done';
+
+  const current = ready && (mode === 'search' || term === typed);
+  return {
+    results: current ? (query.data?.results ?? []) : [],
+    mode: query.data?.mode ?? mode,
+    status,
+    term,
+    lookup,
+  };
 }
