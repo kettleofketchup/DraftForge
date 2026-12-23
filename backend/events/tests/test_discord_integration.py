@@ -380,7 +380,6 @@ class MultiUserReactionTest(TestCase):
             ok = add_reaction_as(token, ANNOUNCEMENT_CHANNEL, message_id, "✅")
             self.assertTrue(ok, f"Bot {name} failed to add ✅ reaction")
 
-        # Verify all reactions visible
         time.sleep(0.5)  # Let Discord propagate
         reactions = get_message_reactions(ANNOUNCEMENT_CHANNEL, message_id)
         self.assertIn("✅", reactions)
