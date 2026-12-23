@@ -605,7 +605,11 @@ function GateList({
                       </FormControl>
                       <BrandSelectContent>
                         {ON_MISSING.map((value) => (
-                          <BrandSelectItem key={value} value={value}>
+                          <BrandSelectItem
+                            key={value}
+                            value={value}
+                            data-testid={`${gid}-on-missing-${value}`}
+                          >
                             {ON_MISSING_LABELS[value]}
                           </BrandSelectItem>
                         ))}
@@ -774,7 +778,11 @@ function SeatList({
                         </FormControl>
                         <BrandSelectContent>
                           {FILL_MODES.map((mode) => (
-                            <BrandSelectItem key={mode} value={mode}>
+                            <BrandSelectItem
+                              key={mode}
+                              value={mode}
+                              data-testid={`${sid}-fill-mode-${mode}`}
+                            >
                               {SEAT_FILL_MODE_LABELS[mode]}
                             </BrandSelectItem>
                           ))}
