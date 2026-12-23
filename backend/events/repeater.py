@@ -35,6 +35,7 @@ from events.models import (
     EventRepeater,
     TournamentTemplateMixin,
 )
+from events.rosters.materialize import materialize_rosters
 from events.signup_schedule import SIGNUP_OPEN_POLICY_FIELDS, apply_signup_open_policy
 from events.signups.capacity import lock_event
 from events.tournament_sync import (
@@ -198,6 +199,7 @@ def generate_events_for_repeater(repeater: EventRepeater) -> list[Event]:
         apply_signup_open_policy(event, timezone.now())
         event.save()
         create_tournament_for_event(event)
+        materialize_rosters(event)
         ensure_discord_event(event)
         created_events.append(event)
         if repeater.discord_notify_new_events:
@@ -281,6 +283,7 @@ def create_off_schedule_event(
     event.save()
 
     create_tournament_for_event(event)
+    materialize_rosters(event)
     ensure_discord_event(event)
 
     if repeater.discord_notify_new_events:
@@ -479,6 +482,7 @@ def sync_future_events(
         elif realign_schedule and event.signup_open_mode != SignupOpenMode.MANUAL:
             apply_signup_open_policy(event, now)
         event.save(update_fields=update_fields + ["tournament_date", "updated_at"])
+        materialize_rosters(event)
         if event.dota_lobby_password != previous_password:
             log_lobby_password_changed(event, "series_cascade")
         sync_tournament_from_event(

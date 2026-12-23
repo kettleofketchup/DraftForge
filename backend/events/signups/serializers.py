@@ -113,6 +113,18 @@ class SignupLedgerEntrySerializer(serializers.Serializer):
         return obj.caused_by_id
 
 
+# Stored by the roster model (#519); not kept current until the placement engine lands.
+PLACEMENT_FIELDS = [
+    "roster",
+    "placement",
+    "fill_tier",
+    "placement_locked",
+    "forced",
+    "priority_role_id",
+    "placed_at",
+]
+
+
 class EventSignupSerializer(serializers.ModelSerializer):
     username = serializers.SerializerMethodField()
     user_avatar = serializers.CharField(source="user.avatar", read_only=True)
@@ -162,6 +174,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "signup_type",
             "status",
             "waitlist_position",
+            *PLACEMENT_FIELDS,
             "holds_seat",
             "unmet_requirements",
             "eligibility_reasons",
@@ -182,6 +195,7 @@ class EventSignupSerializer(serializers.ModelSerializer):
             "user",
             "status",
             "waitlist_position",
+            *PLACEMENT_FIELDS,
             "created_at",
             "updated_at",
             "signed_up_at",

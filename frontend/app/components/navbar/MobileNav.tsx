@@ -236,10 +236,14 @@ const MobileNavLink: React.FC<MobileNavLinkProps> = ({
   const content = (
     <>
       <span className={cn('shrink-0', iconClassName)}>{icon}</span>
-      <div className="flex flex-col">
-        <span className="font-medium">{title}</span>
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate font-medium" title={title}>
+          {title}
+        </span>
         {subtitle && (
-          <span className="text-xs text-muted-foreground">{subtitle}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {subtitle}
+          </span>
         )}
       </div>
     </>

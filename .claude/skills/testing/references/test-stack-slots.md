@@ -28,7 +28,7 @@ not be your worktree. Never hardcode `https://localhost`: Playwright code import
 |---|---|
 | `just test::upd` / `up` / `setup` / `build` / `pull` | Allocate or re-adopt the slot, then act on it |
 | `just test::down` / `stop` / `logs` / `ps` / `exec` / `restart` | This slot only; error if no slot or it was taken |
-| `just test::run '<cmd>'` | Never allocates; without a slot runs in a throwaway `df-run-<hex>` project |
+| `just test::run '<cmd>'` | Never allocates; always runs in a throwaway `df-run-<hex>` project with its own Redis, never the slot's (`test::exec` acts on the running stack) |
 | `just test::compose <args>` | Compose against this slot; `--stack dev` for `df-dev`. Use instead of raw `docker compose` / `docker exec <name>` |
 | `just test::dota-lobby [up\|down\|restart\|logs\|ps]` | The simulated dota_lobby (service `dota-lobby`, profile `dota-lobby`) for the dota-lobby specs. `up` runs the slot's `up -d` with the profile on |
 | `just test::background on\|off` | Discord bot + celery beat + real tokens for this N ≥ 1 slot (one project at a time) |

@@ -23,6 +23,7 @@ from django_redis.cache import RedisCache
 
 import backend.settings
 from backend.test_runner import SharedRedisFlush, block_redis_flushes
+from common.cache_reset import reset_stack_cache
 from common.redis_keys import namespaced_key
 from config.celery import app as celery_app
 from discordbot.activity_intent import intent_key
@@ -269,55 +270,91 @@ class DraftTickKeyNamespaceTests(SimpleTestCase):
 class CacheFlushOnBootTests(SimpleTestCase):
     @override_settings(RUNNING_TESTS=True)
     def test_test_run_does_not_flush_shared_cache_db(self) -> None:
-        with mock.patch("cacheops.invalidate_all") as flush:
+        with mock.patch("app.apps.reset_stack_cache") as flush:
             apps.get_app_config("app").ready()
         flush.assert_not_called()
 
     @override_settings(RUNNING_TESTS=False)
     def test_test_stack_boot_still_flushes(self) -> None:
-        with mock.patch("cacheops.invalidate_all") as flush:
+        with mock.patch("app.apps.reset_stack_cache") as flush:
             apps.get_app_config("app").ready()
         flush.assert_called_once_with()
 
     def test_settings_without_flag_still_flush(self) -> None:
-        with self.settings(), mock.patch("cacheops.invalidate_all") as flush:
+        with self.settings(), mock.patch("app.apps.reset_stack_cache") as flush:
             del settings.RUNNING_TESTS
             apps.get_app_config("app").ready()
         flush.assert_called_once_with()
 
 
-class ChildProcessCacheTests(SimpleTestCase):
-    """Parallel workers share one Redis DB, so no child of a test may flush it."""
-
-    def test_django_child_process_keeps_the_runs_cache(self) -> None:
-        key = f"{settings.CACHEOPS_PREFIX(None)}q:child-flush-probe"
-        cacheops_redis.set(key, "1", ex=60)
-        self.addCleanup(cacheops_redis.delete, key)
-        env = {
-            **os.environ,
+def _boot_django(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    code = (
+        "import django; django.setup(); from django.conf import settings; "
+        "print('CHILD', settings.RUNNING_TESTS, settings.REDIS_KEY_NAMESPACE)"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=BACKEND_ROOT,
+        env={
+            **env,
             "DJANGO_SETTINGS_MODULE": "backend.settings",
             "NODE_ENV": "test",
             "TEST": "true",
             "DISABLE_CACHE": "false",
-        }
-        code = (
-            "import django; django.setup(); from django.conf import settings; "
-            "print('CHILD', settings.RUNNING_TESTS, settings.REDIS_KEY_NAMESPACE)"
-        )
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            cwd=BACKEND_ROOT,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+class ChildProcessCacheTests(SimpleTestCase):
+    """Parallel workers share one Redis DB, so no child of a test may flush it."""
+
+    def setUp(self) -> None:
+        self.key = f"{settings.CACHEOPS_PREFIX(None)}q:child-flush-probe"
+        cacheops_redis.set(self.key, "1", ex=60)
+        self.addCleanup(cacheops_redis.delete, self.key)
+
+    def test_stack_process_boot_keeps_the_runs_cache(self) -> None:
+        # No DF_RUNNING_TESTS: the child boots as a stack process and resets the cache.
+        env = {k: v for k, v in os.environ.items() if k != "DF_RUNNING_TESTS"}
+        result = _boot_django(env)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(cacheops_redis.exists(key), 1, "child flushed the run's DB")
+        self.assertIn("CHILD False ", result.stdout)
+        self.assertEqual(cacheops_redis.exists(self.key), 1, "stack boot flushed it")
+
+    def test_django_child_process_keeps_the_runs_cache(self) -> None:
+        result = _boot_django(dict(os.environ))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(cacheops_redis.exists(self.key), 1, "child flushed it")
         line = next(ln for ln in result.stdout.splitlines() if ln.startswith("CHILD "))
         _, running, namespace = line.split()
         self.assertEqual(running, "True")
         self.assertNotEqual(namespace, settings.REDIS_KEY_NAMESPACE)
+
+
+STACK_PREFIX = "dtx-v0.0.0-probe:"
+
+
+class ResetStackCacheTests(SimpleTestCase):
+    def setUp(self) -> None:
+        self.stack = [f"{STACK_PREFIX}q:reset-probe", ":1:reset-probe"]
+        self.kept = [
+            f"{STACK_PREFIX}test-1-deadbeef:q:reset-probe",
+            f"{settings.CACHEOPS_PREFIX(None)}q:reset-probe",
+            f"{settings.REDIS_KEY_NAMESPACE}:1:reset-probe",
+            "celery-reset-probe",
+        ]
+        for key in (*self.stack, *self.kept):
+            cacheops_redis.set(key, "1", ex=60)
+        self.addCleanup(cacheops_redis.delete, *self.stack, *self.kept)
+
+    @override_settings(CACHEOPS_PREFIX=lambda _query: STACK_PREFIX)
+    def test_deletes_only_the_stacks_keys(self) -> None:
+        reset_stack_cache()
+        self.assertEqual(cacheops_redis.exists(*self.stack), 0)
+        self.assertEqual(cacheops_redis.exists(*self.kept), len(self.kept))
 
 
 class FlushRunCacheTests(SimpleTestCase):
@@ -369,7 +406,7 @@ class SharedRedisFlushGuardTests(SimpleTestCase):
 class NoGlobalCacheFlushTests(SimpleTestCase):
     """invalidate_all() is FLUSHDB on the DB the live test stack shares."""
 
-    ALLOWED: frozenset[str] = frozenset({"app/apps.py"})
+    ALLOWED: frozenset[str] = frozenset()
 
     def test_no_invalidate_all_outside_app_ready(self) -> None:
         offenders: list[str] = []
@@ -385,7 +422,9 @@ class NoGlobalCacheFlushTests(SimpleTestCase):
                     offenders.append(f"{rel}:{node.lineno}")
                 elif isinstance(node, ast.Attribute) and node.attr == "invalidate_all":
                     offenders.append(f"{rel}:{node.lineno}")
-        self.assertEqual(offenders, [], "use tests.cache.flush_run_cache() instead")
+        self.assertEqual(
+            offenders, [], "use flush_run_cache() or reset_stack_cache() instead"
+        )
 
     def test_no_redis_cache_clear_outside_tests(self) -> None:
         """django-redis cache.clear() is FLUSHDB too; tests clear LocMem caches."""

@@ -67,16 +67,17 @@ from user.models import ProfileClaimRequest
 # channels (one EXISTS), and event responses read enabled management (one SELECT).
 # Empty-survey hooks add one EXISTS per close/reopen, and two on completion
 # (enrolled-only finalization plus configured-template/enrolled-instance check).
+# Event writes prefetch rosters before and after the save (two queries).
 CLOSE_ADMIN_COMPLETE_QUERIES = 49
 CLOSE_AUTO_CANCEL_QUERIES = 44
 CLOSE_ADMIN_CANCEL_QUERIES = 14
 CLOSE_AUTO_CANCEL_NO_STAFF_QUERIES = 14
 REOPEN_QUERIES = 16
-PATCH_NAME_QUERIES = 22
-PATCH_UNRELATED_QUERIES = 16
-STAFF_PUT_QUERIES = 49
-STAFF_PUT_NOOP_QUERIES = 32
-STAFF_PUT_OPEN_QUERIES = 30
+PATCH_NAME_QUERIES = 24
+PATCH_UNRELATED_QUERIES = 18
+STAFF_PUT_QUERIES = 51
+STAFF_PUT_NOOP_QUERIES = 34
+STAFF_PUT_OPEN_QUERIES = 32
 # Connection ledgers add 11 queries to merge/delete: one owner-loss EXISTS,
 # seven SET_NULL updates (connection creator/updater/credential owner/authorizer,
 # run requester, adoption actor, token issuer), and three membership cascades
@@ -104,16 +105,18 @@ STAFF_PUT_OPEN_QUERIES = 30
 # to each user delete and promotion release, and one to the admin delete paths.
 # Dota proof validators (two SET_NULL relations) add two queries to each merge,
 # user delete and promotion release.
-MERGE_DISCORD_QUERIES = 293
-MERGE_CLAIM_QUERIES = 271
-DELETE_API_QUERIES = 161
-DELETE_ADMIN_QUERIES = 221
+# Roster seats add one granted_by SET_NULL to each merge, user delete and promotion
+# release.
+MERGE_DISCORD_QUERIES = 294
+MERGE_CLAIM_QUERIES = 272
+DELETE_API_QUERIES = 162
+DELETE_ADMIN_QUERIES = 222
 DELETE_ADMIN_CONFIRM_QUERIES = 62
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 178
+PROMO_RELEASE_QUERIES = 179
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8

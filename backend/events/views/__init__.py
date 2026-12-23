@@ -85,6 +85,8 @@ from events.lobby_password import (
 from events.models import (
     Event,
     EventRepeater,
+    EventRoster,
+    EventRosterSeat,
     EventSignup,
     EventTeam,
     EventVoicePresence,
@@ -120,6 +122,8 @@ from events.repeater import (
     sync_future_events,
 )
 from events.roster import RosterSyncResult
+from events.rosters.materialize import ROSTER_SOURCE_FIELDS, materialize_rosters
+from events.rosters.read import rosters_prefetch
 from events.serializers import (
     CancelEventSerializer,
     EventRepeaterSerializer,
@@ -187,7 +191,8 @@ def with_event_staff(qs: QuerySet[Event]) -> QuerySet[Event]:
     return (
         qs.select_related("host__base_profile")
         .prefetch_related(
-            Prefetch("helpers", queryset=with_user_profiles(CustomUser.objects.all()))
+            Prefetch("helpers", queryset=with_user_profiles(CustomUser.objects.all())),
+            rosters_prefetch(),
         )
         .nocache()
     )
@@ -856,6 +861,8 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
         @cached_as(
             Event.objects.filter(pk=pk),
             EventRepeater,
+            EventRoster,
+            EventRosterSeat,
             EventSignup,
             CustomUser,
             BaseUserProfile,
@@ -886,6 +893,7 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             )
         event = serializer.save(created_by=self.request.user)
         create_tournament_for_event(event)
+        materialize_rosters(event)
         ensure_discord_event(event)
         open_signups = self.request.query_params.get("open_signups") == "true"
         if initial_state_for_new_event(open_signups) == EventState.SIGNUPS_OPEN:
@@ -900,7 +908,10 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer: EventSerializer) -> None:
         previous_password = serializer.instance.dota_lobby_password
         previous_draft_options = event_draft_option_values(serializer.instance)
-        previous_allow_user_signups = serializer.instance.allow_user_signups
+        previous_signup_buttons = (
+            serializer.instance.allow_user_signups,
+            serializer.instance.allow_on_behalf_signups,
+        )
         previous_roll_call_enabled = serializer.instance.roll_call_enabled
         previous_values = _event_field_values(
             serializer.instance, serializer.validated_data
@@ -921,8 +932,13 @@ class EventViewSet(EventSignupActionsMixin, viewsets.ModelViewSet):
             result = sync_tournament_from_event(
                 event, changed_draft_option_fields(previous_draft_options, event)
             )
+            if ROSTER_SOURCE_FIELDS & serializer.validated_data.keys():
+                materialize_rosters(event)
         invalidate_after_commit(event)
-        if event.allow_user_signups != previous_allow_user_signups:
+        if (
+            event.allow_user_signups,
+            event.allow_on_behalf_signups,
+        ) != previous_signup_buttons:
             transaction.on_commit(lambda: notify_signup_changed(event))
         if (
             event.roll_call_enabled != previous_roll_call_enabled

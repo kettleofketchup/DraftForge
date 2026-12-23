@@ -121,7 +121,7 @@ slot URL (`DF_BASE_URL`), flushes the test Redis, then runs `npx playwright test
 
 ```bash
 just test::pw::run <args>       # npx playwright test <args> against this slot
-just test::pw::headless [args]  # chromium, then herodraft and the *-sequential projects (they run even when chromium fails)
+just test::pw::headless [args]  # chromium, then herodraft and the *-sequential projects (they run even when chromium fails; a phase the args leave empty is skipped)
 just test::pw::ui | debug | report | install
 just test::pw::spec <name>      # Spec files by name (roll-call), path (events/roll-call) or directory (events), --no-deps; else every spec whose path contains it
 just test::pw::grep '<title>'   # Tests whose title matches, --no-deps
@@ -161,7 +161,7 @@ just test::slots-unit              # Slot helper and just recipe tests (no conta
 ### Backend Tests
 
 ```bash
-just test::run '<command>'    # One-off command in a test container, image entrypoint bypassed
+just test::run '<command>'    # One-off command in a throwaway test container with its own Redis, image entrypoint bypassed
 just test::backend::all [args]     # Whole suite as CI runs it, in throwaway test::run containers (below)
 just test::backend::pytest <args>  # Focused pytest on the host, test env loaded (also ::steam, ::draft)
 ```
