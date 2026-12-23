@@ -217,7 +217,11 @@ Key features:
 
 Rows from the public roster (`GET /api/users/`) carry only the public subset (`pk`, names,
 avatar, `discordId`, `steam_account_id`, `positions`), enough for these indexes. Privilege and
-role fields come from `/api/current_user` or the per-user detail endpoint, never from the roster.
+role fields come from `/api/current_user`, never from the roster. The per-user detail endpoint
+(`GET /api/users/<pk>/`) returns them only to that user and to site staff; everyone else gets
+the same public subset. Its server-side response cache is keyed per audience
+(`user_detail:<pk>:public` and `user_detail:<pk>:full`), so a full payload is never served to
+a public viewer.
 
 ```typescript
 const adapter = createEntityAdapter<UserEntry>({

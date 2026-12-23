@@ -46,6 +46,13 @@ serialize with `PublicUserSerializer` (`user/serializers.py`), selected by
 belong on `UserSerializer`, served by `current_user` and the detail endpoint. The
 list is cached under a constant key, so a new field needs a bumped `user_list:vN`.
 
+`GET /api/users/<pk>/` (retrieve) also uses `PublicUserSerializer` unless the
+caller is that user (`str(user.pk) == pk`) or `is_staff`/`is_superuser`
+(`UserView._retrieve_audience()`); org and league admins get the public shape
+too. Its `@cached_as` `extra` is `user_detail:{pk}:{audience}` (`public` or
+`full`), so a full payload never reaches a public viewer. Any new privileged
+field goes on `UserSerializer` only, never on the public serializer.
+
 ## `/api/discord/search-discord-members/`
 
 `discordbot/services/users.py: search_discord_members`, behind
