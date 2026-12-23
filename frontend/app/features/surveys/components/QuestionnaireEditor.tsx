@@ -5,12 +5,12 @@ import { Label } from '~/components/ui/label';
 import { Textarea } from '~/components/ui/textarea';
 import type { QuestionnaireBody, SurveyQuestion } from '../api.generated';
 import { SurveySelect, SurveyToggle } from './SurveyFields';
-const types: SurveyQuestion['type'][] = [
-  'short_text',
-  'long_text',
-  'single_choice',
-  'multiple_choice',
-  'rating',
+const TYPES: { value: SurveyQuestion['type']; label: string }[] = [
+  { value: 'short_text', label: 'Short answer' },
+  { value: 'long_text', label: 'Paragraph' },
+  { value: 'single_choice', label: 'Single choice' },
+  { value: 'multiple_choice', label: 'Multiple choice' },
+  { value: 'rating', label: 'Rating' },
 ];
 export function emptyQuestionnaire(): QuestionnaireBody {
   return {
@@ -65,9 +65,11 @@ export function QuestionnaireEditor({
       {value.questions.map((q, index) => (
         <fieldset
           key={q.id}
-          className="flex min-w-0 flex-col gap-3 rounded-lg border p-3"
+          className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-base-500 p-4"
         >
-          <legend className="px-1 text-sm">Question {index + 1}</legend>
+          <legend className="px-1 text-sm font-medium">
+            Question {index + 1}
+          </legend>
           <Label htmlFor={`${prefix}-${q.id}`}>Question text</Label>
           <Input
             id={`${prefix}-${q.id}`}
@@ -86,10 +88,7 @@ export function QuestionnaireEditor({
           <SurveySelect
             label="Question type"
             value={q.type}
-            options={types.map((value) => ({
-              value,
-              label: value.replaceAll('_', ' '),
-            }))}
+            options={TYPES}
             onChange={(type) =>
               question(index, {
                 type: type as SurveyQuestion['type'],
@@ -136,6 +135,7 @@ export function QuestionnaireEditor({
               ))}
               <SecondaryButton
                 type="button"
+                className="self-start"
                 disabled={(q.options?.length ?? 0) >= 50}
                 onClick={() =>
                   question(index, {
@@ -186,6 +186,7 @@ export function QuestionnaireEditor({
       ))}
       <SecondaryButton
         type="button"
+        className="self-start"
         disabled={value.questions.length >= 50}
         onClick={() =>
           onChange({
