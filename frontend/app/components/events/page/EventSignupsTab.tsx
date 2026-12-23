@@ -31,9 +31,9 @@ import type {
   EventSignupType,
   EventType,
   HistorySubject,
+  SignupCloseMode,
   StaffReasonPolicy,
 } from '~/components/events/schemas';
-import { EventState } from '~/components/events/schemas';
 import {
   canRestoreSignup,
   canVoidWithdrawal,
@@ -43,6 +43,10 @@ import { signupRowMmr } from '~/components/events/signupRowMmr';
 import { staffReasonMode } from '~/components/events/staffReasonPolicy';
 import { useSignupOverride } from '~/components/events/useSignupOverride';
 import { useStaffAction } from '~/components/events/useStaffAction';
+import {
+  staffCanPlace,
+  useStaffPlacement,
+} from '~/components/events/useStaffPlacement';
 import { orgUsersQueryKey } from '~/components/organization/hooks/useOrgUsersQuery';
 import type { OrganizationType } from '~/components/organization/schemas';
 import {
@@ -89,6 +93,7 @@ export function EventSignupsTab({
   orgId,
   hasDiscordServer,
   state,
+  signupCloseMode,
   autoApprove = true,
   conductMemberFor,
   restrictionFor,
@@ -116,6 +121,7 @@ export function EventSignupsTab({
   orgId?: number;
   hasDiscordServer?: boolean;
   state: EventType['state'];
+  signupCloseMode?: SignupCloseMode;
 }) {
   const [approvalSignup, setApprovalSignup] = useState<EventSignupType | null>(
     null,
@@ -166,6 +172,8 @@ export function EventSignupsTab({
   );
   const entityContext = useMemo(() => ({ orgId }), [orgId]);
   const { mutateAsync: adminAdd } = signupActions.adminAdd;
+  const placement = useStaffPlacement(adminAdd);
+  const { place } = placement;
   const handleAddUser = useCallback(
     async (payload: AddMemberPayload): Promise<UserType> => {
       // The modal's Discord tab can hand back a discord_id with no user_id, and
@@ -194,8 +202,7 @@ export function EventSignupsTab({
       ) {
         reason = await collectReason();
       }
-      const add = () =>
-        adminAdd({ userId, ...(reason === undefined ? {} : { reason }) });
+      const add = () => place(userId, reason);
       let resp;
       try {
         resp = await add();
@@ -216,7 +223,7 @@ export function EventSignupsTab({
           }
         : { pk: payload.user_id, username: null };
     },
-    [adminAdd, collect, staffReasonPolicy, currentUserId],
+    [place, collect, staffReasonPolicy, currentUserId],
   );
   const { mutateAsync: recheck } = signupActions.recheck;
   const handleRecheck = useCallback(
@@ -242,32 +249,29 @@ export function EventSignupsTab({
 
   return (
     <div className="space-y-3">
-      {isAdmin &&
-        eventId &&
-        (state === EventState.SIGNUPS_OPEN ||
-          state === EventState.ROLL_CALL) && (
-          <div className="flex justify-end">
-            <PrimaryButton
-              size="sm"
-              onClick={() => setAddUserOpen(true)}
-              data-testid="admin-add-signup-btn"
-            >
-              <UserPlus className="h-4 w-4 mr-1" />
-              Add User
-            </PrimaryButton>
-            {addUserOpen && (
-              <AddUserModal
-                open={addUserOpen}
-                onOpenChange={setAddUserOpen}
-                title="Add User to Event"
-                entityContext={entityContext}
-                onAdd={handleAddUser}
-                isAdded={checkIsAdded}
-                hasDiscordServer={!!hasDiscordServer}
-              />
-            )}
-          </div>
-        )}
+      {isAdmin && eventId && staffCanPlace(state, signupCloseMode) && (
+        <div className="flex justify-end">
+          <PrimaryButton
+            size="sm"
+            onClick={() => setAddUserOpen(true)}
+            data-testid="admin-add-signup-btn"
+          >
+            <UserPlus className="h-4 w-4 mr-1" />
+            Add User
+          </PrimaryButton>
+          {addUserOpen && (
+            <AddUserModal
+              open={addUserOpen}
+              onOpenChange={setAddUserOpen}
+              title="Add User to Event"
+              entityContext={entityContext}
+              onAdd={handleAddUser}
+              isAdded={checkIsAdded}
+              hasDiscordServer={!!hasDiscordServer}
+            />
+          )}
+        </div>
+      )}
       {signups.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
           <Users className="w-12 h-12 mb-3 opacity-50" />
@@ -764,6 +768,10 @@ export function EventSignupsTab({
       <StaffReasonDialog {...dialogProps} />
       <OverrideWarningDialog
         {...signupOverride.dialogProps}
+        organization={organization ?? null}
+      />
+      <OverrideWarningDialog
+        {...placement.dialogProps}
         organization={organization ?? null}
       />
     </div>

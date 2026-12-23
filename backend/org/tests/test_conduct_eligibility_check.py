@@ -219,11 +219,17 @@ class ConductCheckTest(ConductTestCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(response.data["reasons"][0]["code"], CODE)
 
-    def test_staff_add_lands_in_pending_approval(self) -> None:
+    def test_staff_add_overrides_block_with_a_reason(self) -> None:
         self.enable(block_enabled=True)
         event = self.make_event(auto_approve=True)
-        signup = staff_add_signup(event, self.flagged(), actor=SYSTEM)
-        self.assertEqual(signup.status, SignupStatus.PENDING_APPROVAL)
+        signup = staff_add_signup(
+            event,
+            self.flagged(),
+            actor=SYSTEM,
+            acknowledged_codes=[CODE],
+            reason="Vouched for",
+        )
+        self.assertEqual(signup.status, SignupStatus.APPROVED)
         self.assertEqual(signup.unmet_requirements, [CODE])
 
     def test_org_refresh_scores_once(self) -> None:
