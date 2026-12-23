@@ -2,6 +2,7 @@ import { TemplateResultSchema } from '../../../../app/features/surveys/api.gener
 import { expect, loginAsUser, test, visitAndWait } from '../../fixtures';
 import {
   answerAndReview,
+  openSurveySection,
   resetSurveyScenario,
   selectSurveyResultsEvent,
 } from '../../fixtures/surveys';
@@ -71,8 +72,15 @@ test('@cicd admin publishes and selects a template through finalized attendee an
   await loginAsUser(context, open.users.staff);
   await visitAndWait(page, `/organizations/${open.org_id}?tab=surveys`);
   await selectSurveyResultsEvent(page);
-  await expect(page.getByTestId('org-survey-results')).toContainText(
+  const workspace = await openSurveySection(
+    page,
+    'responses',
+    'Synthetic future feedback',
+  );
+  await expect(workspace.getByTestId('survey-results')).toContainText(
     'Synthetic management path response',
   );
-  await expect(page.getByTestId('survey-delivery-summary')).toHaveCount(0);
+  await expect(
+    workspace.getByTestId('survey-workspace-tab-delivery'),
+  ).toHaveCount(0);
 });

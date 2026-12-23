@@ -201,14 +201,19 @@ an admin or host does not allow opening somebody else's invitation. Anonymous vi
 must sign in. All management checks are enforced on the server, including cross-org IDs.
 
 Use the organization's **Survey results** tab (available to org staff, outside
-admin-only settings), or event survey results. Responses are paged in random-UUID order,
+admin-only settings), or the **Event surveys** card on the event page. Both list each
+survey with its state and completion count; **View results** (org staff) or **Manage
+survey** (org admins) opens the survey view, whose sidebar (a drawer on phones) has
+**Overview** (invited, completed, completion rate, responses, and invitation, reminder
+and export state counts), **Responses**, and for org admins **Delivery** and **Edit and
+close**. Responses are paged in random-UUID order,
 not submission order. Results separate revisions and show individual unattributed
 answers plus counts/distributions; text is not automatically summarized. Delivery,
 reminder and completion reporting is aggregate only. There are no recipient-group/time
 filters or individual completion lists, including through ordinary org DM history.
 
-Export delivery APIs allow org staff to read opaque status/reason records; the event
-**Delivery status** recovery UI and resume action are admin-only. They omit recipient
+Export delivery APIs allow org staff to read opaque status/reason records; the survey
+view's **Delivery** section and its resume action are admin-only. They omit recipient
 names, precise operational times, raw remote bodies, answers and credentials.
 
 ## External delivery and operator prerequisites

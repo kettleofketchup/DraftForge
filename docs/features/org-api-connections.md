@@ -447,7 +447,7 @@ respondent identity, not identifying text or small-cohort inference. See the
 
 ### Survey recovery
 
-Event survey **Delivery status** exposes opaque delivery IDs, state and safe reason
+The survey view's **Delivery** section exposes opaque delivery IDs, state and safe reason
 codes; it is not the connection's **Delivery recovery** section. Org staff may read delivery status through the
 survey API; the recovery UI and **Retry after connection repair** mutation require an
 org admin. No recipient names, individual completion lists, raw remote bodies or

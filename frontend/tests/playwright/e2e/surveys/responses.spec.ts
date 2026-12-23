@@ -2,6 +2,7 @@ import { expect, loginAsUser, test, visitAndWait } from '../../fixtures';
 import { API_URL } from '../../fixtures/base-url';
 import {
   answerAndReview,
+  openSurveySection,
   resetSurveyScenario,
   selectSurveyResultsEvent,
 } from '../../fixtures/surveys';
@@ -58,13 +59,17 @@ test('@cicd private draft, review, confirmation and unattributed staff results',
   await expect(page.getByTestId('survey-results-event')).toContainText(
     'Survey Fixture Event responses',
   );
-  await expect(page.getByTestId('survey-results')).toContainText(answer);
-  await expect(page.getByTestId('survey-delivery-summary')).toHaveCount(0);
+  const staffView = await openSurveySection(page, 'responses');
+  await expect(staffView.getByTestId('survey-results')).toContainText(answer);
+  await expect(
+    staffView.getByTestId('survey-workspace-tab-delivery'),
+  ).toHaveCount(0);
   await loginAsUser(context, data.users.admin);
   await visitAndWait(page, `/organizations/${data.org_id}?tab=surveys`);
   await selectSurveyResultsEvent(page);
-  const summary = page.getByTestId('survey-delivery-summary');
-  await expect(summary).toContainText('held');
+  const adminView = await openSurveySection(page, 'delivery');
+  const summary = adminView.getByTestId('survey-delivery-summary');
+  await expect(summary).toContainText('Held');
   await expect(summary).toContainText(
     'Survey export unavailable: durable receiver storage is not enabled.',
   );
