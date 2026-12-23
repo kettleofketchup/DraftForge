@@ -4,6 +4,10 @@ import {
   ReasonPayloadSchema,
   SignupRefusalPayloadSchema,
 } from '~/components/events/eligibility.generated';
+import {
+  EventRosterOutSchema,
+  RosterTemplateSchema,
+} from '~/components/events/rosters.generated';
 import { refineLobbyPassword } from '~/components/lobby/password';
 import {
   DraftSettingsFormSchema,
@@ -471,6 +475,18 @@ export const eventSchema = z
 export type EventType = z.infer<typeof eventSchema>;
 
 // backend/events/serializers.py EventSerializer, plus the viewer fields events/views.py adds.
+// backend/events/constants.py RosterPlacement, MaybePlacement, MultiRosterFit, PreCullPromotion.
+export const ROSTER_PLACEMENTS = [
+  'main',
+  'fill',
+  'awaiting_sort',
+  'out_of_range',
+  'none',
+] as const;
+export const MAYBE_PLACEMENTS = ['separate', 'fill_list'] as const;
+export const MULTI_ROSTER_FITS = ['awaiting_sort', 'first_roster'] as const;
+export const PRE_CULL_PROMOTIONS = ['line_order', 'main_tier0_only'] as const;
+
 export const eventResponseSchema = z.object({
   id: z.number(),
   organization: z.number(),
@@ -553,6 +569,12 @@ export const eventResponseSchema = z.object({
   staff_reason_policy: z.enum(STAFF_REASON_POLICIES).optional(),
   ...signupAdmissionConfigSchema.shape,
   allow_spot_transfer: z.boolean().optional(),
+  roster_template: RosterTemplateSchema.nullable().optional(),
+  maybe_placement: z.enum(MAYBE_PLACEMENTS).optional(),
+  multi_roster_fit: z.enum(MULTI_ROSTER_FITS).optional(),
+  pre_cull_promotion: z.enum(PRE_CULL_PROMOTIONS).optional(),
+  allow_single_game_signups: z.boolean().optional(),
+  rosters: z.array(EventRosterOutSchema).optional(),
   discord_create_event: z.boolean(),
   discord_sync_signups: z.boolean(),
   discord_event_title: z.string(),
@@ -805,6 +827,14 @@ export const eventSignupSchema = z.object({
   rsvp_class: z.string().default('standard'),
   first_signed_up_at: z.string().nullable().default(null),
   line_rank: z.number().int().nullable().default(null),
+  // Stored by the roster model; not kept current until the placement engine lands.
+  roster: z.number().int().nullable().default(null),
+  placement: z.enum(ROSTER_PLACEMENTS).default('none'),
+  fill_tier: z.number().int().nullable().default(null),
+  placement_locked: z.boolean().default(false),
+  forced: z.boolean().default(false),
+  priority_role_id: z.string().default(''),
+  placed_at: z.string().nullable().default(null),
   friend_id_status: z.enum(['not_found', 'unconfirmed']).nullable().optional(),
 });
 

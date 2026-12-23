@@ -101,6 +101,7 @@ nav:
           - Sign-up Windows: features/events/signup-windows.md
           - Steam ID and Proof: features/events/proof-requirements.md
           - Signup Ledger: features/events/signup-ledger.md
+          - Rosters: features/events/rosters.md
           - Discord Permissions: features/events/discord-permissions.md
           - Discord Message Preview: features/events/discord-message-preview.md
       - Organization Locked Features: features/organization-locked-features.md
