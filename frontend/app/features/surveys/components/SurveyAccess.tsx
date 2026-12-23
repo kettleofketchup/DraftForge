@@ -1,8 +1,11 @@
+import { LockKeyhole } from 'lucide-react';
 import { Fragment, useEffect, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { buildDiscordLoginUrl } from '~/components/navbar/login';
 import { PrimaryButton } from '~/components/ui/buttons';
+import { DiscordIcon } from '~/components/ui/icons';
 import { useUserStore } from '~/store/userStore';
+import { SurveyLoading, SurveyNotice, SurveyPage } from './SurveyLayout';
 
 export function SurveyAccess({
   children,
@@ -30,23 +33,31 @@ function SurveyAccountAccess({
     if (hasHydrated && status === 'unknown') void getCurrentUser();
   }, [hasHydrated, status, getCurrentUser]);
   if (!hasHydrated || status !== 'resolved')
-    return <p role="status">Checking your account…</p>;
+    return <SurveyLoading label="Checking your account…" />;
   if (!viewerPk)
     return (
-      <section className="flex flex-col gap-4 p-4">
-        <h1 className="text-2xl font-semibold">Private surveys</h1>
-        <p>Log in to view your surveys.</p>
-        <PrimaryButton asChild>
-          <a
-            data-testid="survey-login"
-            href={buildDiscordLoginUrl(
-              `${location.pathname}${location.search}`,
-            )}
-          >
-            Log in with Discord
-          </a>
-        </PrimaryButton>
-      </section>
+      <SurveyPage className="max-w-md sm:pt-12">
+        <SurveyNotice
+          icon={<LockKeyhole />}
+          title={<span className="text-2xl">Private surveys</span>}
+          actions={
+            <PrimaryButton asChild>
+              <a
+                data-testid="survey-login"
+                href={buildDiscordLoginUrl(
+                  `${location.pathname}${location.search}`,
+                )}
+              >
+                <DiscordIcon />
+                Log in with Discord
+              </a>
+            </PrimaryButton>
+          }
+        >
+          Log in to view your surveys. Your answers stay hidden from event
+          staff.
+        </SurveyNotice>
+      </SurveyPage>
     );
   return <Fragment key={viewerPk}>{children(viewerPk)}</Fragment>;
 }
