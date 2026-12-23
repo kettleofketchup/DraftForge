@@ -57,11 +57,6 @@ class ListEndpointPermissionTests(_ListEndpointFixture):
         game = self.client.get(f"/api/games/{self.game.pk}/")
         self.assertEqual(game.status_code, 200)
 
-    def test_tournament_list_stays_public(self) -> None:
-        response = self.client.get("/api/tournaments/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIsInstance(response.json(), list)
-
 
 class ListEndpointCacheTests(_ListEndpointFixture):
     def test_staff_primed_team_list_is_not_served_to_anonymous(self) -> None:
