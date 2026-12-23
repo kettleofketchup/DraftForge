@@ -300,6 +300,7 @@ export function EventSignupsTab({
       {isAdmin && eventId != null && seatRosters !== undefined && (
         <RosterSeatsPanel
           eventId={eventId}
+          rosters={seatRosters}
           signups={allSignups ?? signups}
           canChange={staffCanPlace(state, signupCloseMode)}
         />
