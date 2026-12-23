@@ -291,6 +291,7 @@ const SidebarTrigger = React.forwardRef<
       data-sidebar="trigger"
       variant="ghost"
       size="icon-sm"
+      touch={false}
       className={className}
       onClick={(event) => {
         onClick?.(event);

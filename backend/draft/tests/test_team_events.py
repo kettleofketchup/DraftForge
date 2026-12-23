@@ -413,3 +413,66 @@ class BroadcastEventTest(TestCase):
             c for c in calls if f"tournament_{self.tournament.pk}" in str(c)
         ]
         self.assertEqual(len(tournament_call), 1)
+
+    def tournament_message(self, mock_layer: MagicMock) -> dict:
+        (call,) = [
+            c
+            for c in mock_layer.group_send.call_args_list
+            if c.args[0] == f"tournament_{self.tournament.pk}"
+        ]
+        return call.args[1]
+
+    def recording_layer(self, mock_get_channel_layer: MagicMock) -> MagicMock:
+        layer = MagicMock()
+        layer.group_send = AsyncMock()
+        mock_get_channel_layer.return_value = layer
+        return layer
+
+    def picked_event(self) -> DraftEvent:
+        return DraftEvent.objects.create(
+            draft=self.draft, event_type="player_picked", payload={"round": 1}
+        )
+
+    @patch("draft.services.team_broadcast.get_channel_layer")
+    def test_tournament_message_carries_only_draft_id(
+        self, mock_get_channel_layer: MagicMock
+    ) -> None:
+        layer = self.recording_layer(mock_get_channel_layer)
+        event = self.picked_event()
+        broadcast_event(event)
+        self.assertEqual(
+            self.tournament_message(layer),
+            {
+                "type": "draft.event",
+                "payload": DraftEventSerializer(event).data,
+                "draft_state": {"pk": self.draft.pk},
+            },
+        )
+
+    @patch("draft.services.team_broadcast.get_channel_layer")
+    def test_tournament_message_without_state_has_no_draft_id(
+        self, mock_get_channel_layer: MagicMock
+    ) -> None:
+        layer = self.recording_layer(mock_get_channel_layer)
+        event = self.picked_event()
+        broadcast_event(event, include_draft_state=False)
+        self.assertEqual(
+            self.tournament_message(layer),
+            {"type": "draft.event", "payload": DraftEventSerializer(event).data},
+        )
+
+    @patch("draft.services.team_broadcast.get_channel_layer")
+    def test_tournament_message_after_failed_build_has_no_draft_id(
+        self, mock_get_channel_layer: MagicMock
+    ) -> None:
+        layer = self.recording_layer(mock_get_channel_layer)
+        event = self.picked_event()
+        with patch(
+            "draft.services.team_broadcast._draft_state",
+            side_effect=RuntimeError("boom"),
+        ):
+            broadcast_event(event)
+        self.assertEqual(
+            self.tournament_message(layer),
+            {"type": "draft.event", "payload": DraftEventSerializer(event).data},
+        )

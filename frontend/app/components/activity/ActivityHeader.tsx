@@ -168,7 +168,7 @@ export function ActivityHeader({
         </DropdownMenuContent>
       </DropdownMenu>
       <SecondaryButton
-        size="sm"
+        size="icon-mobile-sm"
         className="ml-auto shrink-0"
         onClick={openInBrowser}
         disabled={!externalUrl}

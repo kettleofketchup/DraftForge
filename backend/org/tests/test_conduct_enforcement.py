@@ -310,10 +310,12 @@ class EnforcementHooksTest(ConductTestCase):
         user = self.blocked_member()
         event = self.make_event()
 
-        signup = staff_add_signup(event, user, actor=SYSTEM)
+        signup = staff_add_signup(
+            event, user, actor=SYSTEM, acknowledged_codes=[CODE], reason="Vouched"
+        )
 
         self.assertEqual(signup.unmet_requirements, [CODE])
-        self.assertEqual(signup.status, SignupStatus.PENDING_APPROVAL)
+        self.assertEqual(signup.status, SignupStatus.APPROVED)
 
     def test_get_eligibility_blocked_member(self) -> None:
         user = self.blocked_member()

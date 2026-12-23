@@ -752,6 +752,7 @@ export default function EventPage() {
               orgId={event.organization}
               hasDiscordServer={!!eventOrg?.discord_server_id}
               state={event.state}
+              signupCloseMode={event.signup_close_mode}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
@@ -769,6 +770,7 @@ export default function EventPage() {
               conductMemberFor={conductMemberFor}
               restrictionFor={restrictionFor}
               state={event.state}
+              signupCloseMode={event.signup_close_mode}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
@@ -786,6 +788,7 @@ export default function EventPage() {
               conductMemberFor={conductMemberFor}
               restrictionFor={restrictionFor}
               state={event.state}
+              signupCloseMode={event.signup_close_mode}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />
@@ -801,6 +804,7 @@ export default function EventPage() {
               staffReasonPolicy={event.staff_reason_policy}
               conductMemberFor={conductMemberFor}
               state={event.state}
+              signupCloseMode={event.signup_close_mode}
               eventTimezone={event.timezone}
               onShowHistory={setHistoryFor}
             />

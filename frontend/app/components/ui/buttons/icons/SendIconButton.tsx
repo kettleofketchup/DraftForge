@@ -24,6 +24,7 @@ const SendIconButton = React.forwardRef<HTMLButtonElement, SendIconButtonProps>(
         ref={ref}
         variant="secondary"
         size="icon"
+        touch={false}
         className={cn(
           'rounded-full',
           'shadow-lg shadow-black/30 transition-all duration-75',

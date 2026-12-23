@@ -151,9 +151,22 @@ def reinstate_signup(
         else member_result
     )
     assert result is not None
+    # A member bringing themselves back ends a staff placement; staff keep it.
+    placement_fields = ["staff_placed"] if signup.staff_placed else []
+    if not for_staff_placement:
+        signup.staff_placed = False
+    decided = EligibilityResult() if signup.staff_placed else result
     if delegate == _VoidDelegation.VOID and voided is not None:
         return _reinstate_in_place(
-            signup, voided, before, locked, result=result, actor=actor, reason=reason
+            signup,
+            voided,
+            before,
+            locked,
+            result=result,
+            decided=decided,
+            extra_fields=placement_fields,
+            actor=actor,
+            reason=reason,
         )
     waitlisted = not has_free_seat(locked)
     restamp = _reinstate_restamp_reason(
@@ -163,7 +176,7 @@ def reinstate_signup(
         signup.waitlist_position = _next_waitlist_position(locked)
         signup.status = SignupStatus.WAITLISTED
     else:
-        signup.status = _decide_signup_status(locked, result)
+        signup.status = _decide_signup_status(locked, decided)
         signup.waitlist_position = None
         _roster_add_if_joins(signup)
     signup.commitment = Commitment.MAIN
@@ -173,6 +186,7 @@ def reinstate_signup(
             "status",
             "waitlist_position",
             "commitment",
+            *placement_fields,
             *stamped,
             *_reinstate_restamp(signup, restamp),
             "updated_at",
@@ -199,10 +213,13 @@ def _reinstate_in_place(
     event: Event,
     *,
     result: EligibilityResult,
+    decided: EligibilityResult,
+    extra_fields: list[str],
     actor: SignupActor,
     reason: str,
 ) -> EventSignup:
-    """Back to the recorded line place, admitted as a new signup would be."""
+    """Back to the recorded line place, admitted as a new signup would be;
+    ``decided`` is what the status is decided from (clean for a staff placement)."""
     snap = SignupSnapshot.model_validate(voided.before)
     restore_place(signup, snap)
     if signup.status == SignupStatus.WAITLISTED:
@@ -210,9 +227,17 @@ def _reinstate_in_place(
     else:
         signup.waitlist_position = None
         if signup.status in seat_holding_statuses(event):
-            signup.status = _decide_signup_status(event, result)
+            signup.status = _decide_signup_status(event, decided)
     stamped = stamp_eligibility(signup, result)
-    signup.save(update_fields=["status", "waitlist_position", *stamped, "updated_at"])
+    signup.save(
+        update_fields=[
+            "status",
+            "waitlist_position",
+            *extra_fields,
+            *stamped,
+            "updated_at",
+        ]
+    )
     _roster_add_if_joins(signup)
     entry = _record_reinstated(
         signup,
