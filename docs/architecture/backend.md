@@ -341,8 +341,8 @@ WebSocket consumers join channel groups for targeted broadcasting:
 
 | Group Pattern | Description |
 |---------------|-------------|
-| `draft_{id}` | Player draft events (snake/shuffle) |
-| `tournament_{id}` | Tournament-wide events |
+| `draft_{id}` | Player draft events (snake/shuffle), each with the full draft state |
+| `tournament_{id}` | Tournament-wide events; draft events arrive as `draft_event` with the `event` and a `draft_state: {pk}` id stub (only when the draft group got a state) |
 | `herodraft_{id}` | Hero draft tick updates |
 
 ### Tick Data Structure

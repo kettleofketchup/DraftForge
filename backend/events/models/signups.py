@@ -88,6 +88,8 @@ class EventSignup(models.Model):
     # Self sign-up made after roll call or start; never auto-promoted while
     # the roll call or event runs.
     joined_late = models.BooleanField(default=False, db_default=False)
+    # Placed by staff, who overrode eligibility; it never decides this row's status.
+    staff_placed = models.BooleanField(default=False, db_default=False)
     roster = models.ForeignKey(
         "events.EventRoster",
         on_delete=models.SET_NULL,

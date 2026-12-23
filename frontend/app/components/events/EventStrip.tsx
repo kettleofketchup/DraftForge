@@ -91,6 +91,7 @@ export function EventStrip({
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  touch={false}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();

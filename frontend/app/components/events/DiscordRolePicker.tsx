@@ -135,6 +135,7 @@ export function DiscordRolePicker({
         type="button"
         variant="ghost"
         size="icon"
+        touch={false}
         className="shrink-0"
         onClick={() => fetchRoles(true)}
         disabled={loading}
