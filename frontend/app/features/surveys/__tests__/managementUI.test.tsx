@@ -197,7 +197,7 @@ it('edits exact future-template timing without nesting a form', () => {
   );
   expect(view.container.querySelectorAll('form')).toHaveLength(1);
   fireEvent.change(screen.getByTestId('survey-delay'), {
-    target: { value: '7200' },
+    target: { value: '2' },
   });
   expect(onChange).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -205,4 +205,20 @@ it('edits exact future-template timing without nesting a form', () => {
     }),
   );
   expect(screen.getByText(/future event surveys only/i)).toBeInTheDocument();
+});
+
+it('shows a bound export connection the viewer cannot list', () => {
+  render(
+    <SurveyTemplateEditor
+      value={{ ...body, export_connection_id: 42 }}
+      onChange={vi.fn()}
+      connections={[]}
+    />,
+  );
+  expect(screen.getByTestId('survey-export-connection')).toHaveTextContent(
+    'Connection #42',
+  );
+  expect(
+    screen.getByText(/connection #42/i, { selector: 'p' }),
+  ).toHaveTextContent('You need API access');
 });

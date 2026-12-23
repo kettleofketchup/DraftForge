@@ -92,6 +92,7 @@ function Editor({
           <QuestionnaireEditor value={body} onChange={setBody} />
           <PrimaryButton
             type="button"
+            className="self-start"
             disabled={busy}
             onClick={() => {
               if (!QuestionnaireBodySchema.safeParse(body).success) {

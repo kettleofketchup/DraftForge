@@ -124,7 +124,7 @@ it('saves multiple independent templates with explicit timing, enabled and defau
       target: { value: 'What should improve?' },
     });
     fireEvent.change(screen.getByTestId('survey-delay'), {
-      target: { value: '3600' },
+      target: { value: '1' },
     });
     fireEvent.click(screen.getByTestId('survey-template-enabled'));
     fireEvent.click(screen.getByTestId('survey-template-default'));

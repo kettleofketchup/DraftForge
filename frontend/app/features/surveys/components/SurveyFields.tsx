@@ -74,6 +74,41 @@ export function SurveyToggle({
     </div>
   );
 }
+const UNIT_SECONDS = { hours: 3600, days: 86400 } as const;
+export function SurveyDuration({
+  label,
+  value,
+  onChange,
+  testId,
+  unit,
+  min = 0,
+  max,
+  allowBlank = false,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (seconds: number | null) => void;
+  testId: string;
+  unit: keyof typeof UNIT_SECONDS;
+  min?: number;
+  max?: number;
+  allowBlank?: boolean;
+}) {
+  const factor = UNIT_SECONDS[unit];
+  return (
+    <SurveyNumber
+      label={label}
+      testId={testId}
+      min={min / factor}
+      max={max === undefined ? undefined : max / factor}
+      value={value === null ? null : value / factor}
+      onChange={(v) =>
+        onChange(v === null ? (allowBlank ? null : 0) : Math.round(v * factor))
+      }
+      suffix={unit}
+    />
+  );
+}
 export function SurveyNumber({
   label,
   value,
@@ -81,6 +116,7 @@ export function SurveyNumber({
   testId,
   min = 0,
   max,
+  suffix,
 }: {
   label: string;
   value: number | null;
@@ -88,22 +124,31 @@ export function SurveyNumber({
   testId: string;
   min?: number;
   max?: number;
+  suffix?: string;
 }) {
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        data-testid={testId}
-        type="number"
-        min={min}
-        max={max}
-        value={value ?? ''}
-        onChange={(e) =>
-          onChange(e.target.value === '' ? null : Number(e.target.value))
-        }
-      />
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          data-testid={testId}
+          type="number"
+          min={min}
+          max={max}
+          step="any"
+          value={value ?? ''}
+          onChange={(e) =>
+            onChange(e.target.value === '' ? null : Number(e.target.value))
+          }
+        />
+        {suffix && (
+          <span className="shrink-0 text-sm text-muted-foreground">
+            {suffix}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
