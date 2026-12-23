@@ -1199,3 +1199,148 @@ class RescheduleMatrixTest(MatrixCase):
             self.reschedule_calls(self.season), expected_admin, strict=True
         ):
             self.assert_rows(draft_rows(admin_code), call)
+
+
+def standings_url(season: Season) -> str:
+    return f"/api/seasons/{season.pk}/standings/"
+
+
+def playoffs_generate_url(season: Season) -> str:
+    return f"/api/seasons/{season.pk}/playoffs/generate/"
+
+
+PLAYOFFS_GENERATE_ROWS: list[Row] = rows(ADMINS, ok=201)
+
+
+def finish_regular(season: Season) -> None:
+    rounds = SeasonMatch.objects.filter(season=season, stage="regular").values_list(
+        "round", flat=True
+    )
+    for round_n in sorted(set(rounds)):
+        complete_round(season, round_n)
+
+
+class StandingsPlayoffsMatrixTest(MatrixCase):
+    season: Season
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 4)
+        start_season(cls.season)
+        complete_round(cls.season, 1)
+
+    def ready(self) -> Season:
+        season, _ = make_closed_season(self.org, self.league, 2, playoff_size=2)
+        start_season(season)
+        finish_regular(season)
+        return season
+
+    def test_standings_public(self) -> None:
+        self.assert_rows(PUBLIC_ROWS, lambda c: c.get(standings_url(self.season)))
+
+    def test_playoffs_generate(self) -> None:
+        self.assert_rows(
+            PLAYOFFS_GENERATE_ROWS,
+            lambda c: c.post(playoffs_generate_url(self.ready()), {}, format="json"),
+        )
+
+    def test_disabled_league_standings_and_playoffs(self) -> None:
+        ready = self.ready()
+        LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
+        self.assert_rows(PUBLIC_ROWS, lambda c: c.get(standings_url(self.season)))
+        self.assert_rows(
+            NOT_FOUND_ROWS,
+            lambda c: c.post(playoffs_generate_url(ready), {}, format="json"),
+        )
+        self.assertFalse(SeasonMatch.objects.filter(stage="playoff").exists())
+
+    def test_draft_season_standings_and_playoffs_hidden(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(status="draft")
+        self.assert_rows(draft_rows(200), lambda c: c.get(standings_url(self.season)))
+        self.assert_rows(
+            draft_rows(400),
+            lambda c: c.post(playoffs_generate_url(self.season), {}, format="json"),
+        )
+
+
+class HalfFilledPlayoffMatrixTest(MatrixCase):
+    season: Season
+    teams: dict[str, SeasonTeam]
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 2)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        start_season(cls.season)
+
+    def half(self) -> SeasonMatch:
+        past = timezone.now() - timedelta(hours=1)
+        team = self.teams["captain"]
+        return SeasonMatch.objects.create(
+            season=self.season,
+            division=team.division,
+            stage="playoff",
+            round=70,
+            position=SeasonMatch.objects.count() + 1,
+            team_a=team,
+            best_of=3,
+            default_slot_at=past + timedelta(days=2),
+            scheduled_at=past,
+        )
+
+    def assert_not_ready(
+        self, allowed: set[str], call: Callable[[APIClient], Any]
+    ) -> None:
+        self.assert_rows(rows(allowed, ok=400), call)
+        for role in allowed:
+            with self.subTest(role=role):
+                response = call(self.client_for(role))
+                self.assertEqual(response.json()["code"], "match_not_ready")
+
+    def test_half_filled_playoff_match_rows(self) -> None:
+        win = {"games": [{"winner_team_id": self.teams["captain"].pk}] * 2}
+        soon = (timezone.now() + timedelta(days=2)).isoformat()
+        cases: list[tuple[set[str], Callable[[APIClient], Any]]] = [
+            (
+                STAFF_ROLES,
+                lambda c: c.post(result_url(self.half()), win, format="json"),
+            ),
+            (
+                STAFF_ROLES,
+                lambda c: c.post(confirm_url(self.half()), {}, format="json"),
+            ),
+            (
+                STAFF_ROLES,
+                lambda c: c.put(
+                    schedule_url(self.half()), {"scheduled_at": soon}, format="json"
+                ),
+            ),
+            (
+                {"captain"},
+                lambda c: c.post(report_url(self.half()), win, format="json"),
+            ),
+            (
+                {"captain"},
+                lambda c: c.post(
+                    propose_url(self.half()), {"proposed_at": soon}, format="json"
+                ),
+            ),
+            (
+                ADMINS,
+                lambda c: c.post(
+                    cancel_url(self.half()), {"reason": "x"}, format="json"
+                ),
+            ),
+        ]
+        for allowed, call in cases:
+            self.assert_not_ready(allowed, call)
+        self.assertEqual(
+            set(
+                SeasonMatch.objects.filter(stage="playoff").values_list(
+                    "status", flat=True
+                )
+            ),
+            {"scheduled"},
+        )
