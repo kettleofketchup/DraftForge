@@ -451,7 +451,6 @@ class SignupActionResponse(BaseModel):
     unmet_labels: list[str] | None = None  # set when status is pending_approval
     message: str | None = None  # human-readable for error / already_declined / etc.
     notice: str | None = None  # unconfirmed Friend ID notice on a signup
-    target_name: str | None = None  # the member an on-behalf signup was for
 
     # needs_modal / needs_modal_followup payload, and the Friend ID re-entry
     # modal on a refused signup

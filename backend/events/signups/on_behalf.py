@@ -65,14 +65,6 @@ def actor_reasons(
     ]
 
 
-def unknown_target_reason() -> Reason:
-    return _block(
-        ReasonCode.ACCOUNT_UNKNOWN,
-        "That member has no DraftForge account yet. They need to sign up "
-        "themselves first.",
-    )
-
-
 def target_profile_reasons(event: Event, target: CustomUser) -> list[Reason]:
     """What the target must complete themselves: nobody can fill their signup
     form for them."""

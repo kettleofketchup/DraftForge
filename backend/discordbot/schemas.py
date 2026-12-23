@@ -191,18 +191,6 @@ class TentativeButtonRequest(BaseModel):
     model_config = {"extra": "ignore"}
 
 
-class OnBehalfSignupRequest(BaseModel):
-    event_id: int
-    actor_discord_id: str
-    target_discord_id: str
-    # The target's roles from the resolved guild Member (minus @everyone).
-    target_role_ids: list[str] | None = None
-    # The actor's roles; see SignupButtonRequest.
-    member_role_ids: list[str] | None = None
-    guild_id: str | None = None
-    model_config = {"extra": "ignore"}
-
-
 class SavePositionsRequest(BaseModel):
     event_id: int
     discord_user_id: str

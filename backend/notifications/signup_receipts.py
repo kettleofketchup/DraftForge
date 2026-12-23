@@ -22,11 +22,11 @@ log = get_logger(__name__)
 def enqueue_web_signup_receipt(signup: EventSignup, *, actor: SignupActor) -> None:
     """After commit, DM a web signup its receipt; Discord replies send their own.
 
-    A member signed up by someone else is told who did it, from any channel.
+    A member signed up by someone else is told who did it.
     """
     actor_user = actor.user
     on_behalf = actor.signs_up_other(signup.user_id)
-    if actor.means != SignupMeans.WEB and not on_behalf:
+    if actor.means != SignupMeans.WEB:
         return
     event = signup.event
     tentative = signup.status == SignupStatus.TENTATIVE

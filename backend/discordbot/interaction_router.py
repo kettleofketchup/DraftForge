@@ -14,7 +14,6 @@ from discordbot.components import (
     DeclineButton,
     FriendIdReentryButton,
     NotifyButton,
-    OnBehalfButton,
     SignupButton,
     TentativeButton,
 )
@@ -25,7 +24,6 @@ from discordbot.custom_ids import (
     DeclineId,
     LeadershipScoreId,
     NotifyId,
-    OnBehalfId,
     SignupFriendIdRetryId,
     SignupId,
     TentativeId,
@@ -158,13 +156,6 @@ async def route_component_interaction(
             await _reject_bad_custom_id(interaction, custom_id, NotifyId, exc)
             return
         await NotifyButton(notify.event_id).callback(interaction)
-    elif OnBehalfId.matches(custom_id):
-        try:
-            on_behalf = OnBehalfId.decode(custom_id)
-        except ValueError as exc:
-            await _reject_bad_custom_id(interaction, custom_id, OnBehalfId, exc)
-            return
-        await OnBehalfButton(on_behalf.event_id).callback(interaction)
     elif SignupFriendIdRetryId.matches(custom_id):
         try:
             retry = SignupFriendIdRetryId.decode(custom_id)

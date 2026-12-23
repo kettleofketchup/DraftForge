@@ -7,7 +7,7 @@ in-process now POSTs here so the backend is the sole writer.
 
 The lower-level transport helpers (``post``, ``X-Internal-Token`` auth,
 URL/timeout config) live in ``common.internal_client.transport`` — this module just
-contains the bot-side wrappers for the signup-flow endpoints.
+contains the bot-side wrappers for the 12 signup-flow endpoints.
 
 Each function mirrors the handler's keyword signature and returns the
 handler's dict (or an empty dict where the handler returns None / on network
@@ -215,29 +215,6 @@ def tentative_button(
     return _validated(
         transport.post("/discord/tentative-button/", payload),
         default={"action": "error", "message": "Tentative service unavailable."},
-    )
-
-
-def on_behalf_signup(
-    *,
-    event_id: int,
-    actor_discord_id: str,
-    target_discord_id: str,
-    target_role_ids: list[str] | None = None,
-    member_role_ids: list[str] | None = None,
-    guild_id: str | None = None,
-) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "event_id": event_id,
-        "actor_discord_id": actor_discord_id,
-        "target_discord_id": target_discord_id,
-    }
-    if target_role_ids is not None:
-        payload["target_role_ids"] = target_role_ids
-    payload.update(_hint(member_role_ids, guild_id))
-    return _validated(
-        transport.post("/discord/on-behalf-signup/", payload),
-        default={"action": "error", "message": "Signup service unavailable."},
     )
 
 

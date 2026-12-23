@@ -70,10 +70,6 @@ class NotifyId(CustomId):
     PREFIX = "event_notify"
 
 
-class OnBehalfId(CustomId):
-    PREFIX = "event_on_behalf"
-
-
 # --- Modal field ids -------------------------------------------------------
 class SignupFriendId(CustomId):
     PREFIX = "signup_friend_id"

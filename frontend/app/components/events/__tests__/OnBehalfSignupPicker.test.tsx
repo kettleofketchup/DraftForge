@@ -66,7 +66,9 @@ const leeRow = {
   status: 'approved',
 } as unknown as EventSignupType;
 
-function setup() {
+function setup(
+  extra: Partial<Parameters<typeof OnBehalfSignupPicker>[0]> = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -79,6 +81,7 @@ function setup() {
               event={event}
               signups={[leeRow]}
               currentUserPk={ME}
+              {...extra}
             />
           </SharedPopoverProvider>
         </TooltipProvider>
@@ -100,6 +103,13 @@ describe('OnBehalfSignupPicker', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('opens straight away when the Discord link asks for it', async () => {
+    const handled = vi.fn();
+    setup({ openRequested: true, onOpenRequestHandled: handled });
+    expect(await screen.findByTestId('on-behalf-signup-dialog')).toBeVisible();
+    expect(handled).toHaveBeenCalledTimes(1);
   });
 
   it('searches org members only and hides the viewer', async () => {

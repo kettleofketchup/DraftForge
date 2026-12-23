@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 import discord
-from discord.utils import escape_markdown, escape_mentions
 from django.conf import settings
 
 from discordbot.refusals import build_fix_view, build_pending_embed, build_refusal_embed
@@ -98,36 +97,6 @@ def refusal_reply(
         build_refusal_embed(payload.reasons, event),
         build_fix_view(payload.reasons, event),
     )
-
-
-def on_behalf_reply(
-    result: Mapping[str, Any] | SignupActionResponse, *, event_id: int
-) -> SignupReply:
-    """The actor's private answer after signing up another member."""
-    payload = signup_payload(result)
-    event = presentation(payload, payload.event_id or event_id)
-    name = escape_mentions(escape_markdown(payload.target_name or "the member"))
-    if payload.action == "signed_up":
-        pending = payload.status == SignupStatus.PENDING_APPROVAL
-        state = (
-            "Their RSVP is pending staff approval."
-            if pending
-            else f"Status: **{payload.status}**."
-        )
-        title = escape_mentions(escape_markdown(event.title))
-        return SignupReply(
-            f"✅ Signed up **{name}** for **{title}**. {state} "
-            "They'll get a DM saying you signed them up."
-        )
-    if payload.action == "refused" and payload.reasons:
-        return SignupReply(
-            None,
-            build_refusal_embed(
-                payload.reasons, event, target_name=payload.target_name
-            ),
-            build_fix_view(payload.reasons, event),
-        )
-    return SignupReply(f"❌ {payload.message or 'Something went wrong.'}")
 
 
 def reaction_reply(result: ReactionResponse) -> tuple[SignupResult, SignupReply] | None:

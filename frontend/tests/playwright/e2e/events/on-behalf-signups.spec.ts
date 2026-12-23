@@ -1,7 +1,8 @@
 /**
  * On-behalf signups: the host turns the setting off and on in the Eligibility
  * tab, a member signs up another member, and a member who hasn't finished
- * their profile is refused with their own reasons and no signup row.
+ * their profile is refused with their own reasons and no signup row. The
+ * Discord signup post's link (?signup_for=1) opens the picker directly.
  *
  * Uses the isolated "On Behalf Org" data (backend tests.data.on_behalf_signups),
  * reset once in beforeAll.
@@ -72,6 +73,14 @@ test.describe('On-behalf signups (@cicd)', () => {
     const rows = await signupsFor(context, data.event_pk, data.ready_pk);
     expect(rows.map((r) => r.status)).toEqual(['approved']);
     expect(await signupsFor(context, data.event_pk, data.actor_pk)).toEqual([]);
+  });
+
+  test('the Discord link opens the picker', async ({ page, context }) => {
+    await loginAsUser(context, data.actor_pk);
+    await page.goto(`/events/${data.event_pk}?signup_for=1`);
+    await expect(page.getByTestId('on-behalf-signup-dialog')).toBeVisible();
+    await expect(page.getByTestId('on-behalf-signup-search')).toBeVisible();
+    await expect(page).not.toHaveURL(/signup_for=/);
   });
 
   test('an incomplete member is refused with their reasons', async ({

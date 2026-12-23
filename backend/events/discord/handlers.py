@@ -34,7 +34,6 @@ from events.discord._shared import (
     _preflight_refusal,
     event_presentation,
     friend_id_notice,
-    refusal_payload,
     refusal_response,
 )
 from events.discord.friend_id import (
@@ -44,12 +43,10 @@ from events.discord.friend_id import (
 from events.discord.providers.dota import DotaHandler
 from events.discord.providers.registry import SIGNUP_HANDLERS, get_signup_handler
 from events.eligibility import FriendIdCheck, event_requires_friend_id
-from events.eligibility.membership import membership_facts, requires_membership
-from events.eligibility_contract.reasons import EligibilityResult
+from events.eligibility.membership import requires_membership
 from events.models import RepeaterSubscription
 from events.schemas import STALE_MODAL_MESSAGE
 from events.signups.ledger import SignupActor
-from org.display_names import org_display_name
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -610,99 +607,3 @@ def handle_save_positions(
     if handler is None:
         return {"action": "error", "message": "Not applicable."}
     return handler.save_positions(event, discord_user_id, positions)
-
-
-def _on_behalf_refused(
-    event: Any, result: EligibilityResult, target_name: str | None
-) -> dict[str, Any]:
-    payload = refusal_payload(event, result, result.reasons[0].message)
-    payload["target_name"] = target_name
-    return payload
-
-
-def handle_on_behalf_signup(
-    event_id: int,
-    actor_discord_id: str,
-    target_discord_id: str,
-    target_role_ids: list[str] | None = None,
-    *,
-    member_role_ids: list[str] | None = None,
-    guild_id: str | None = None,
-) -> dict[str, Any]:
-    """A member signs up another member from the signup post's member picker.
-
-    ``member_role_ids`` are the actor's roles and ``target_role_ids`` the
-    target's, both read by the bot from the interaction. Neither account is
-    created here.
-    """
-    log.info(
-        "handler_invoked",
-        system="discord",
-        subsystem="interaction",
-        handler="on_behalf_signup",
-    )
-    # local: cycle: events.signups.lifecycle/on_behalf -> events.discord -> handlers
-    from events.signups.admission import SignupRefused
-    from events.signups.lifecycle import process_rsvp
-    from events.signups.on_behalf import actor_reasons, unknown_target_reason
-
-    event = _load_event(event_id)
-    if event is None:
-        return {"action": "error", "message": "Event not found."}
-    if str(actor_discord_id) == str(target_discord_id):
-        return {
-            "action": "error",
-            "message": "Use the Sign Up button to sign yourself up.",
-        }
-    actor = _discord_user(actor_discord_id, None, create=False)
-    actor_facts = (
-        membership_facts(event, actor, role_ids=member_role_ids, guild_id=guild_id)
-        if actor is not None and requires_membership(event)
-        else None
-    )
-    if actor is not None:
-        bind_contextvars(user_id=actor.pk)
-    refused = actor_reasons(event, actor, actor_facts)
-    if refused or actor is None:
-        return _on_behalf_refused(event, EligibilityResult(tuple(refused)), None)
-    target = _discord_user(target_discord_id, None, create=False)
-    if target is None:
-        return _on_behalf_refused(
-            event, EligibilityResult((unknown_target_reason(),)), None
-        )
-    target_name = org_display_name(target, event.organization_id)
-    target_facts = (
-        membership_facts(event, target, role_ids=target_role_ids, guild_id=guild_id)
-        if requires_membership(event)
-        else None
-    )
-    try:
-        signup = process_rsvp(
-            event,
-            target,
-            actor=SignupActor.discord(actor),
-            membership=target_facts,
-            actor_membership=actor_facts,
-        )
-    except SignupRefused as exc:
-        return _on_behalf_refused(event, exc.result, target_name)
-    except ValueError as exc:
-        return {"action": "error", "message": str(exc)}
-    _log_signup(event_id, "signup_on_behalf", target_discord_id)
-    log.info(
-        "signup_on_behalf_created",
-        system="discord",
-        subsystem="interaction",
-        event_id=event.pk,
-        actor_id=actor.pk,
-        target_user_id=target.pk,
-        signup_id=signup.pk,
-        signup_status=signup.status,
-    )
-    return {
-        "action": "signed_up",
-        "status": signup.status,
-        "event_id": event.pk,
-        "event": event_presentation(event).model_dump(mode="json"),
-        "target_name": target_name,
-    }

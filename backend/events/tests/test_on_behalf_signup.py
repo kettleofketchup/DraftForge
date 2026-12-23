@@ -8,6 +8,7 @@ from typing import Any
 from unittest import mock
 
 from django.test import override_settings
+from django.urls import Resolver404, resolve
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -34,7 +35,6 @@ from notifications.tests.fakes import plan_everyone
 from org.models import OrgUser
 from org.models_profiles import PlayerDotaProfile
 
-TOKEN = "test-internal-token"
 ENQUEUE = "notifications.signup_receipts.send_signup_receipt.delay"
 NOW = datetime(2026, 12, 15, 18, 0, tzinfo=UTC)
 OPEN = NOW + timedelta(hours=2)
@@ -52,7 +52,7 @@ def web(user: CustomUser) -> SignupActor:
     return SignupActor(user=user, role=ActorRole.MEMBER, means=SignupMeans.WEB)
 
 
-@override_settings(CACHEOPS_ENABLED=False, INTERNAL_SERVICE_TOKEN=TOKEN)
+@override_settings(CACHEOPS_ENABLED=False)
 class OnBehalfTestCase(EventTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -267,19 +267,17 @@ class DecideOnBehalfTests(OnBehalfTestCase):
 class OnBehalfNoticeTests(OnBehalfTestCase):
     def test_target_is_told_who_signed_them_up(self) -> None:
         event = self.on_behalf_event(name="Friday Inhouse")
-        for actor in (web(self.actor), SignupActor.discord(self.actor)):
-            target = self.member()
-            with (
-                self.subTest(means=actor.means),
-                mock.patch(ENQUEUE) as delay,
-                self.captureOnCommitCallbacks(execute=True),
-            ):
-                process_rsvp(event, target, actor=actor)
-            kwargs = delay.call_args.kwargs
-            self.assertEqual(kwargs["user_id"], target.pk)
-            self.assertEqual(kwargs["source"], "on_behalf")
-            self.assertIn("Actor Ann", kwargs["content"])
-            self.assertIn("Friday Inhouse", kwargs["content"])
+        target = self.member()
+        with (
+            mock.patch(ENQUEUE) as delay,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            process_rsvp(event, target, actor=web(self.actor))
+        kwargs = delay.call_args.kwargs
+        self.assertEqual(kwargs["user_id"], target.pk)
+        self.assertEqual(kwargs["source"], "on_behalf")
+        self.assertIn("Actor Ann", kwargs["content"])
+        self.assertIn("Friday Inhouse", kwargs["content"])
 
     def test_notice_text_names_the_actor_and_pending_state(self) -> None:
         event = self.on_behalf_event(name="Evt")
@@ -380,82 +378,37 @@ class OnBehalfWebTests(OnBehalfTestCase):
         self.assertTrue(ok.data["admissible"])
 
 
-class OnBehalfDiscordTests(OnBehalfTestCase):
-    URL = "/api/internal/discord/on-behalf-signup/"
+class OnBehalfSignupPostTests(OnBehalfTestCase):
+    """The signup post links to the web picker; Discord never signs others up."""
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.api = APIClient()
-        self.api.credentials(HTTP_X_INTERNAL_TOKEN=TOKEN)
-
-    def post(self, event: Event, target_discord_id: str, **extra: Any) -> Any:
-        body = {
-            "event_id": event.pk,
-            "actor_discord_id": self.actor.discordId,
-            "target_discord_id": target_discord_id,
-            **extra,
-        }
-        return self.api.post(self.URL, body, format="json")
-
-    def test_signs_up_the_selected_member(self) -> None:
-        event = self.on_behalf_event()
-        resp = self.post(event, self.target.discordId, target_role_ids=["1"])
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.data["action"], "signed_up")
-        self.assertEqual(resp.data["target_name"], "Target Tom")
-        [entry] = self.entries(event)
-        self.assertEqual(
-            (entry.subject_user_id, entry.actor_user_id, entry.means, entry.on_behalf),
-            (self.target.pk, self.actor.pk, SignupMeans.DISCORD_BUTTON, True),
+    def components(self, event: Event) -> list[dict[str, Any]]:
+        schema = EventTaskSchema.model_validate(
+            {
+                "id": event.pk,
+                "name": event.name,
+                "state": event.state,
+                "scheduled_at": event.scheduled_at,
+                "allow_on_behalf_signups": event.allow_on_behalf_signups,
+            }
         )
-
-    def test_refusals(self) -> None:
-        event = self.on_behalf_event()
-        incomplete = self.member(nickname="Ivy", profile=False)
-        cases = [
-            ("40000000000000001", "account_unknown", None),
-            (incomplete.discordId, "profile_incomplete", "Ivy"),
+        return [
+            c
+            for row in build_announcement_components(schema)
+            for c in row["components"]
         ]
-        for discord_id, code, name in cases:
-            with self.subTest(code=code):
-                resp = self.post(event, discord_id)
-                self.assertEqual(resp.data["action"], "refused")
-                self.assertEqual(resp.data["reasons"][0]["code"], code)
-                self.assertEqual(resp.data["target_name"], name)
-        self.assertFalse(EventSignup.objects.filter(event=event).exists())
 
-    def test_actor_without_standing_is_refused(self) -> None:
-        event = self.on_behalf_event()
-        OrgUser.objects.filter(user=self.actor).delete()
-        resp = self.post(event, self.target.discordId)
-        self.assertEqual(resp.data["reasons"][0]["code"], "actor_not_member")
-        off = self.on_behalf_event(allow_on_behalf_signups=False)
-        resp = self.post(off, self.target.discordId)
-        self.assertEqual(resp.data["reasons"][0]["code"], "on_behalf_disabled")
-
-    def test_selecting_yourself_points_at_sign_up(self) -> None:
-        event = self.on_behalf_event()
-        resp = self.post(event, self.actor.discordId)
-        self.assertEqual(resp.data["action"], "error")
-
-    def test_signup_post_shows_the_button_only_when_on(self) -> None:
-        def ids(event: Event) -> list[str]:
-            schema = EventTaskSchema.model_validate(
-                {
-                    "id": event.pk,
-                    "name": event.name,
-                    "state": event.state,
-                    "scheduled_at": event.scheduled_at,
-                    "allow_on_behalf_signups": event.allow_on_behalf_signups,
-                }
-            )
-            return [
-                c["custom_id"]
-                for row in build_announcement_components(schema)
-                for c in row["components"]
-            ]
-
+    @override_settings(SITE_URL="https://site.example/")
+    def test_link_opens_the_event_page_picker_only_when_on(self) -> None:
         on = self.on_behalf_event()
+        [link] = [c for c in self.components(on) if c["style"] == 5]
+        self.assertEqual(link["label"], "Sign up a member")
+        self.assertEqual(
+            link["url"], f"https://site.example/events/{on.pk}?signup_for=1"
+        )
+        self.assertNotIn("custom_id", link)
         off = self.on_behalf_event(allow_on_behalf_signups=False)
-        self.assertIn(f"event_on_behalf:{on.pk}", ids(on))
-        self.assertNotIn(f"event_on_behalf:{off.pk}", ids(off))
+        self.assertFalse([c for c in self.components(off) if c["style"] == 5])
+
+    def test_no_internal_on_behalf_endpoint(self) -> None:
+        with self.assertRaises(Resolver404):
+            resolve("/api/internal/discord/on-behalf-signup/")

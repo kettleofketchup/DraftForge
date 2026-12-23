@@ -61,11 +61,11 @@ and confirming, the actor sees either a success toast or the refusal panel title
 
 ### Discord
 
-The signup post gets a **Sign up a member** button when the setting is on. It opens a
-private member picker. Choosing a member signs them up and turns the picker message into the
-outcome: a confirmation, or the refusal embed titled "We couldn't sign up *name*".
-Choosing yourself points at the normal **Sign Up** button. A member with no DraftForge
-account is refused with `account_unknown`.
+On-behalf sign-ups happen on the website only. Discord can't sign anyone up for someone
+else. When the setting is on and sign-ups are open, the signup post shows a
+**Sign up a member** link button. It opens the event page with `?signup_for=1`, which
+opens the member picker. A visitor who isn't logged in goes through Discord login first
+and comes back to the same link.
 
 ### The member who was signed up
 
@@ -94,9 +94,6 @@ for on-behalf signups.
 `GET /api/events/{id}/eligibility/?on_behalf_of={user_id}` previews the same decision
 without writing anything.
 
-The bot calls `POST /api/internal/discord/on-behalf-signup/` with the actor's and target's
-Discord ids and the target's role ids.
-
 ## For developers
 
 - `events/signups/on_behalf.py`: actor reasons, target profile reasons and fix filtering.
@@ -106,7 +103,7 @@ Discord ids and the target's role ids.
   the subject. Staff and system actors never do.
 - `notifications/signup_receipts.py` and `notifications/renderers/rsvp.py:on_behalf_receipt`:
   the target's message, keyed by `signup_confirmation:on_behalf:{attempt_id}`.
-- `discordbot/components/base.py`: `OnBehalfButton` and `OnBehalfMemberSelect`;
-  `events/discord/handlers.py:handle_on_behalf_signup`.
-- Frontend: `components/events/OnBehalfSignupPicker.tsx`.
+- `events/discord/components.py:on_behalf_link`: the signup post's link button.
+- Frontend: `components/events/OnBehalfSignupPicker.tsx`;
+  `components/events/useOnBehalfDeepLink.ts` reads `?signup_for=1`.
 - E2E: `e2e/events/on-behalf-signups.spec.ts` with the isolated On Behalf Org (pk 99).

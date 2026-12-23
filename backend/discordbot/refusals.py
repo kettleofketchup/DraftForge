@@ -154,18 +154,9 @@ def _embed(
 
 
 def build_refusal_embed(
-    reasons: Sequence[ReasonPayload],
-    event: EventPresentation,
-    *,
-    target_name: str | None = None,
+    reasons: Sequence[ReasonPayload], event: EventPresentation
 ) -> discord.Embed:
-    """``target_name`` titles a refused on-behalf signup with the member's name."""
-    title = (
-        _clip(f"We couldn't sign up {_safe(target_name)}", MAX_TITLE)
-        if target_name
-        else REFUSAL_TITLE
-    )
-    return _embed(title, reasons, event)
+    return _embed(REFUSAL_TITLE, reasons, event)
 
 
 def build_pending_embed(

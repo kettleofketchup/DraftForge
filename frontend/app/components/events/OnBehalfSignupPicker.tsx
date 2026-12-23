@@ -47,6 +47,9 @@ export interface OnBehalfSignupPickerProps {
   signups: EventSignupType[];
   currentUserPk: number;
   host?: EventStaffUser | null;
+  /** Open the picker on mount (Discord deep link); `onOpenRequestHandled` clears it. */
+  openRequested?: boolean;
+  onOpenRequestHandled?: () => void;
 }
 
 /** "Sign up a member": pick an org member and RSVP them; refusals name the member. */
@@ -55,12 +58,21 @@ export function OnBehalfSignupPicker({
   signups,
   currentUserPk,
   host,
+  openRequested = false,
+  onOpenRequestHandled,
 }: OnBehalfSignupPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Candidate | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const signup = useOnBehalfSignupMutation(event.id ?? 0);
+
+  useEffect(() => {
+    if (!openRequested) return;
+    log.info('On-behalf picker opened from link', { eventId: event.id });
+    setOpen(true);
+    onOpenRequestHandled?.();
+  }, [openRequested, onOpenRequestHandled, event.id]);
 
   useEffect(() => {
     if (!open) return;
