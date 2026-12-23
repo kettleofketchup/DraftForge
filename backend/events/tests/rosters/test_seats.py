@@ -37,6 +37,7 @@ from events.signups.lifecycle import (
     create_tentative_signup,
     reject_signup,
 )
+from events.signups.merge import merge_user_signups
 from events.signups.overrides import StaffReasonRequired
 from events.signups.transfer import transfer_spot
 from events.signups.waitlist import demote_to_waitlist
@@ -417,3 +418,80 @@ class TransferTests(SeatTestCase):
         with self.assertRaises(SpotTransferRefused) as ctx:
             transfer_spot(self.fresh(occupant), self.make_user(), actor=self.staff)
         self.assertEqual(ctx.exception.code, "special_seat")
+
+
+class AccountMergeTests(SeatTestCase):
+    def merge(self, drop: EventSignup, keep: EventSignup) -> SignupLedgerEntry:
+        merge_user_signups(drop.user, keep.user, actor=self.staff)
+        return SignupLedgerEntry.objects.get(
+            event=keep.event, action=SignupAction.ACCOUNT_MERGED
+        )
+
+    def test_seat_on_the_discarded_row_moves_to_the_kept_row(self) -> None:
+        event, seated, waiting = self.full_event()
+        seat = self.grant(self.seat(event), waiting[0])
+        granted_at = seat.granted_at
+
+        entry = self.merge(waiting[0], seated[0])
+
+        seat.refresh_from_db()
+        self.assertEqual(seat.signup_id, seated[0].pk)
+        self.assertEqual(seat.granted_by_id, self.admin.pk)
+        self.assertEqual(seat.granted_at, granted_at)
+        self.assertFalse(EventSignup.objects.filter(pk=waiting[0].pk).exists())
+        kept = self.fresh(seated[0])
+        self.assertEqual(kept.status, SignupStatus.APPROVED)
+        self.assertEqual(kept.placement, RosterPlacement.MAIN)
+        self.assertEqual(self.fresh(waiting[1]).status, SignupStatus.APPROVED)
+        self.assertEqual(entry.signup_id, kept.pk)
+        self.assertEqual(
+            entry.after["extra"],
+            {
+                "seat_id": seat.pk,
+                "seat_kind": SeatKind.CAPTAIN,
+                "roster_key": "main",
+                "seat_carried": True,
+            },
+        )
+
+    def test_seated_drop_row_keeps_its_seat(self) -> None:
+        event, _seated, waiting = self.full_event()
+        seat = self.grant(self.seat(event), waiting[0])
+
+        self.merge(waiting[0], waiting[1])
+
+        seat.refresh_from_db()
+        self.assertEqual(seat.signup_id, waiting[0].pk)
+        self.assertEqual(self.fresh(waiting[0]).user_id, waiting[1].user_id)
+        self.assertEqual(seat.granted_by_id, self.admin.pk)
+
+    def test_both_seated_keeps_the_kept_seat_and_vacates_the_other(self) -> None:
+        event, _seated, waiting = self.full_event(
+            roster("main", 4, seats=[{"kind": "captain", "count": 2}])
+        )
+        extra = self.rsvp(event, self.make_user())
+        first, second = EventRosterSeat.objects.filter(
+            roster__event=event, kind=SeatKind.CAPTAIN
+        ).order_by("pk")
+        self.grant(first, waiting[0])
+        self.grant(second, waiting[1])
+
+        entry = self.merge(waiting[0], waiting[1])
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertIsNone(first.signup_id)
+        self.assertIsNone(first.granted_by_id)
+        self.assertIsNone(first.granted_at)
+        self.assertEqual(second.signup_id, waiting[1].pk)
+        self.assertEqual(second.granted_by_id, self.admin.pk)
+        self.assertEqual(self.fresh(extra).status, SignupStatus.WAITLISTED)
+        self.assertEqual(
+            entry.after["extra"],
+            {
+                "seat_id": first.pk,
+                "seat_kind": SeatKind.CAPTAIN,
+                "roster_key": "main",
+                "seat_vacated": True,
+            },
+        )

@@ -118,6 +118,32 @@ def _may_take_special_seat(signup: EventSignup, seat: EventRosterSeat) -> bool:
     return not maybe or seat.maybe_allowed
 
 
+def carry_seat_on_merge(discarded: EventSignup, kept: EventSignup) -> dict[str, object]:
+    """Move a discarded duplicate's seat, grant intact, to the kept row, or
+    empty it when the kept row holds its own. The caller locks and refills."""
+    seat = (
+        EventRosterSeat.objects.select_for_update()
+        .nocache()
+        .select_related("roster")
+        .filter(signup=discarded)
+        .first()
+    )
+    if seat is None:
+        return {}
+    extra = _seat_extra(seat)
+    kept_holds = EventRosterSeat.objects.nocache().filter(signup=kept).exists()
+    if kept_holds or not _may_take_special_seat(kept, seat):
+        empty_seat(seat)
+        extra["seat_vacated"] = True
+    else:
+        seat.signup = kept
+        seat.save(update_fields=["signup"])
+        kept.save(update_fields=[*seat_on(kept, seat.roster), "updated_at"])
+        extra["seat_carried"] = True
+    invalidate_after_commit(seat)
+    return extra
+
+
 @transaction.atomic
 def grant_seat(
     seat: EventRosterSeat,
