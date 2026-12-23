@@ -3,7 +3,7 @@
 Used by frontend/tests/playwright/e2e/org-mmr/mmr-update-requests.spec.ts.
 Created by tests.populate.mmr_requests.populate_mmr_requests_data.
 
-- Org / league 60 "MMR Requests Org" / "MMR Requests League" (steam league 17945).
+- Org / league 65 "MMR Requests Org" / "MMR Requests League" (steam league 17945).
 - Members 8200-8202: Dota org MMR 4200 (unverified) and a league row at 4200.
   - 8200: requests an update that org staff approve.
   - 8201: requests an update that staff reject; also the league request.
@@ -15,8 +15,8 @@ from typing import Final
 
 from tests.data.models import TestLeague, TestOrganization, TestUser
 
-MMR_REQ_ORG_PK: Final[int] = 60
-MMR_REQ_LEAGUE_PK: Final[int] = 60
+MMR_REQ_ORG_PK: Final[int] = 65
+MMR_REQ_LEAGUE_PK: Final[int] = 65
 MEMBER_APPROVE_PK: Final[int] = 8200
 MEMBER_REJECT_PK: Final[int] = 8201
 MEMBER_STAFFSET_PK: Final[int] = 8202

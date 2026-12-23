@@ -438,6 +438,8 @@ CACHEOPS = {
     "events.event": {"ops": "all", "timeout": 60 * 60},
     "events.eventteam": {"ops": "all", "timeout": 60 * 60},
     "events.eventsignup": {"ops": "all", "timeout": 60 * 60},
+    "events.eventroster": {"ops": "all", "timeout": 60 * 60},
+    "events.eventrosterseat": {"ops": "all", "timeout": 60 * 60},
     "events.repeatersubscription": {"ops": "all", "timeout": 60 * 60},
     "events.orgeventdefaults": {"ops": "all", "timeout": 60 * 60},
     # Discord Event models (read-heavy, checked on signup updates)

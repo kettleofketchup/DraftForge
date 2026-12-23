@@ -16,6 +16,7 @@ from events.constants import (
     LINE_EXCLUDED_STATUSES,
     ActorRole,
     Commitment,
+    RosterPlacement,
     RsvpClass,
     SignupAction,
     SignupMeans,
@@ -89,6 +90,29 @@ class EventSignup(models.Model):
     joined_late = models.BooleanField(default=False, db_default=False)
     # Placed by staff, who overrode eligibility; it never decides this row's status.
     staff_placed = models.BooleanField(default=False, db_default=False)
+    roster = models.ForeignKey(
+        "events.EventRoster",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="signups",
+    )
+    placement = models.CharField(
+        max_length=16,
+        choices=RosterPlacement.choices,
+        default=RosterPlacement.NONE,
+        db_default=RosterPlacement.NONE,
+    )
+    # Gate distance on the fill list; 0 is inside every gate.
+    fill_tier = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Staff-placed: automatic re-placement leaves the row alone.
+    placement_locked = models.BooleanField(default=False, db_default=False)
+    # Seated in main over capacity by staff.
+    forced = models.BooleanField(default=False, db_default=False)
+    priority_role_id = models.CharField(
+        max_length=20, blank=True, default="", db_default=""
+    )
+    placed_at = models.DateTimeField(null=True, blank=True)
 
     objects = line.EventSignupQuerySet.as_manager()
 
@@ -102,7 +126,11 @@ class EventSignup(models.Model):
         indexes = [
             models.Index(
                 fields=["event", "line_seq"], name="eventsignup_event_line_idx"
-            )
+            ),
+            models.Index(
+                fields=["event", "roster", "placement", "fill_tier"],
+                name="eventsignup_placement_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -225,13 +253,23 @@ class EventSignup(models.Model):
                 from_event_id = loaded["event_id"]
                 for name, value in line.stamp(self.event).items():
                     setattr(self, name, value)
+                # The old event's roster does not follow the signup.
+                self.roster = None
+                self.placement = RosterPlacement.NONE
+                self.fill_tier = None
                 update_fields = kwargs.get("update_fields")
                 if update_fields is not None:
                     kwargs["update_fields"] = [
                         *update_fields,
                         *(
                             f
-                            for f in ("line_seq", "signed_up_at")
+                            for f in (
+                                "line_seq",
+                                "signed_up_at",
+                                "roster",
+                                "placement",
+                                "fill_tier",
+                            )
                             if f not in update_fields
                         ),
                     ]

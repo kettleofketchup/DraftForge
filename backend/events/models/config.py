@@ -12,7 +12,10 @@ from events.constants import (
     MAX_SIGNUP_LEAD_MINUTES,
     PROOF_MAX_AGE_DAYS_DEFAULT,
     PROOF_MAX_AGE_DAYS_MAX,
+    MaybePlacement,
     MembershipRequirement,
+    MultiRosterFit,
+    PreCullPromotion,
     RestrictedMemberPolicy,
     SignupCloseMode,
     SignupOpenMode,
@@ -307,6 +310,34 @@ class EventConfigMixin(models.Model):
         default=SignupCloseMode.ROLL_CALL,
         db_default=SignupCloseMode.ROLL_CALL,
         help_text="When self sign-ups close; later sign-ups join the waitlist",
+    )
+    # Null: one roster "main" with capacity max_players and no gates.
+    roster_template = models.JSONField(null=True, blank=True, default=None)
+    maybe_placement = models.CharField(
+        max_length=16,
+        choices=MaybePlacement.choices,
+        default=MaybePlacement.SEPARATE,
+        db_default=MaybePlacement.SEPARATE,
+        help_text="Where Maybe RSVPs are listed",
+    )
+    multi_roster_fit = models.CharField(
+        max_length=16,
+        choices=MultiRosterFit.choices,
+        default=MultiRosterFit.AWAITING_SORT,
+        db_default=MultiRosterFit.AWAITING_SORT,
+        help_text="Where a member who fits more than one roster goes",
+    )
+    pre_cull_promotion = models.CharField(
+        max_length=20,
+        choices=PreCullPromotion.choices,
+        default=PreCullPromotion.LINE_ORDER,
+        db_default=PreCullPromotion.LINE_ORDER,
+        help_text="Who fills a freed main seat before the start cull",
+    )
+    allow_single_game_signups = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Members may sign up for a single game",
     )
 
     class Meta:

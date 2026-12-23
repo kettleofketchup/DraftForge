@@ -139,6 +139,10 @@ await visitAndWait(page, '/organizations/3/');  // Fragile!
 | Users | 8000-8007 | Per-game org MMR: 8000-8004 read-only display, 8005 owned by `game-org-mmr` (b), 8006 by (a) (edit user), 8007 approve user (Deadlock rank "Phantom 4 (e2e)") |
 | Org | 60 | Signup history ("Signup History Org", no league). Created by the second-to-last step of `populate_all`; its "Signup History Event" (pk auto-assigned) gets real ledger entries through the events services |
 | Users | 9000-9006 | Signup history: 9000 org admin, 9001-9005 members, 9006 non-member outsider (Steam account IDs 309000000 + pk, Discord IDs 900000000000000000 + pk) |
+| Org / League | 65 (steam=17945) | MMR update requests ("MMR Requests Org" / "MMR Requests League", `/api/tests/mmr-requests/reset/`) |
+| Users | 8200-8205 | MMR update requests: 8200-8202 members, 8203 org staff, 8204 league staff, 8205 outsider (Discord IDs 820000000000000000 + pk) |
+| Users | 9400-9401 | Signup delivery (`signup-repost-queue`): 9400 org staff, 9401 member of "Signup Delivery Test Org" (auto pk) |
+| Users | 9450-9451 | Friend ID held signups (`signup-friend-id`): deleted and recreated by every setup call, so no other fixture may use them |
 | Org | 63-64 | Organization promotion credit ("Org Promotion Credit" with guild 950000000000000001, one inbound `promotion:import` connection and an upcoming event; 64 is an untouched control org) |
 | Users | 9600-9603 | Organization promotion credit: 9600 admin, 9601 promoter, 9602 contact target, 9603 non-member outsider (Discord IDs 950000000000001000 + offset) |
 | Org | 91 | Actionable signup refusals ("Signup Refusals Org", `/api/tests/signup-refusals/reset/`) |
