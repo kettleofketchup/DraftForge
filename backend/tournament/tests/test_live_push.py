@@ -608,3 +608,76 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
         for key in PUBLIC_ACTOR_KEYS:
             with self.subTest(key=key):
                 self.assertEqual(data["actor"][key], full[key])
+
+    def full_user(self, username: str) -> dict[str, Any]:
+        return json.loads(
+            json.dumps(
+                TournamentUserSerializer(make_sensitive_user(username)).data,
+                cls=DjangoJSONEncoder,
+            )
+        )
+
+    def full_event(self) -> dict[str, Any]:
+        user = self.full_user("guard_user")
+        return {
+            **DRAFT_EVENT_PAYLOAD,
+            "actor": user,
+            "internal": 1,
+            "payload": {"who": user, "teams": [{"captain": user}]},
+        }
+
+    def test_guard_reduces_full_event_on_draft_event_path(self) -> None:
+        event = self.full_event()
+        frame = self.frame_for({"type": "draft.event", "payload": event})
+        self.assertNotIn("internal", frame["event"])
+        self.assertEqual(set(frame["event"]), set(DRAFT_EVENT_PAYLOAD) | {"actor"})
+        self.assertEqual(set(frame["event"]["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertEqual(private_keys_in(frame), set())
+        self.assertEqual(
+            frame["event"]["payload"]["who"]["username"], event["actor"]["username"]
+        )
+        self.assertEqual(
+            frame["event"]["payload"]["teams"][0]["captain"]["username"],
+            event["actor"]["username"],
+        )
+
+    def test_guard_reduces_initial_events_on_connect_path(self) -> None:
+        event = self.full_event()
+        with mock.patch(
+            "tournament.consumers.recent_draft_events", return_value=[event]
+        ):
+            frame = self.initial_frame()
+        self.assertEqual(frame["type"], "initial_events")
+        self.assertEqual(len(frame["events"]), 1)
+        self.assertNotIn("internal", frame["events"][0])
+        self.assertEqual(set(frame["events"][0]["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertEqual(private_keys_in(frame), set())
+
+    def test_guard_keeps_null_actor(self) -> None:
+        frame = self.frame_for(
+            {"type": "draft.event", "payload": {**DRAFT_EVENT_PAYLOAD, "actor": None}}
+        )
+        self.assertIn("actor", frame["event"])
+        self.assertIsNone(frame["event"]["actor"])
+
+    def test_guard_does_not_add_missing_keys(self) -> None:
+        frame = self.frame_for({"type": "draft.event", "payload": DRAFT_EVENT_PAYLOAD})
+        self.assertEqual(frame["event"], DRAFT_EVENT_PAYLOAD)
+
+    def test_guard_tolerates_non_dict_payload(self) -> None:
+        user = self.full_user("guard_list_user")
+        for payload in (None, [user]):
+            with self.subTest(payload=type(payload).__name__):
+                frame = self.frame_for(
+                    {
+                        "type": "draft.event",
+                        "payload": {**DRAFT_EVENT_PAYLOAD, "payload": payload},
+                    }
+                )
+                self.assertEqual(private_keys_in(frame), set())
+                if payload is None:
+                    self.assertIsNone(frame["event"]["payload"])
+                else:
+                    self.assertEqual(
+                        frame["event"]["payload"][0]["username"], user["username"]
+                    )

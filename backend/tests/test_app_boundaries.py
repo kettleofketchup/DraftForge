@@ -887,7 +887,7 @@ _TOURNAMENT_RETIRED_DEFS = {
     ),
     "app.tests.test_team_name_from_captain": ("TeamNameFromCaptainTest",),
     "app.views.admin_team": ("add_tournament_member",),
-    "app.consumers": ("TournamentConsumer",),
+    "app.consumers": ("TournamentConsumer", "_strip_private", "public_draft_event"),
     "app.routing": ("websocket_urlpatterns",),
     "app.tests.test_add_member": (
         "AddLeagueMemberTest",
