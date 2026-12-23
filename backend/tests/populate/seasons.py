@@ -1,0 +1,403 @@
+from collections.abc import Callable
+from datetime import datetime, time, timedelta
+from typing import Any
+
+from django.db import transaction
+from django.utils import timezone
+
+from app.cache_utils import invalidate_obj
+from app.models import CustomUser
+from common.utils import isTestEnvironment
+from league.models import League, LeagueUser
+from org.models import Organization, OrgUser
+from seasons.api_schemas import (
+    MemberRefWithRole,
+    ReportedGame,
+    ResultRequest,
+    SeasonCreate,
+    TeamDecision,
+    TeamRegistration,
+)
+from seasons.models import LeagueSeasonSettings, Season, SeasonMatch, SeasonTeam
+from seasons.services.lifecycle import create_season, transition
+from seasons.services.registration import decide, register_team
+from seasons.services.reschedule import propose, staff_set_time
+from seasons.services.results import enter_result, report
+from seasons.services.schedule import generate_next_swiss_round
+from tests.data.models import TestLeague
+from tests.data.seasons import (
+    SCENARIOS,
+    SEASON_DISABLED_LEAGUES,
+    SEASON_LEAGUES,
+    SEASON_ORGS,
+    SEASON_USERS,
+    TEAM_COUNTS,
+)
+from tests.populate.utils import ensure_org_user
+
+Users = dict[str, CustomUser]
+PUBLIC_KEYS: tuple[str, ...] = (
+    "admin",
+    "staff",
+    "captainA",
+    "captainB",
+    "captainC",
+    "captainD",
+    "freeCaptain",
+    "member",
+    "pendingMember",
+    "outsider",
+)
+
+
+def _guard(scenario: str) -> int:
+    if not isTestEnvironment():
+        raise ValueError("test_environment_required")
+    if scenario not in SCENARIOS:
+        raise ValueError("unknown_season_scenario")
+    return SCENARIOS.index(scenario)
+
+
+def _clear(org: Organization) -> None:
+    Season.objects.filter(league__organization=org).delete()
+    LeagueUser.objects.filter(league__organization=org).delete()
+
+
+def _users(scenario: str) -> Users:
+    users: Users = {}
+    for role, fixture in SEASON_USERS[scenario].items():
+        if (
+            CustomUser.objects.filter(pk=fixture.pk)
+            .exclude(username=fixture.username)
+            .exists()
+        ):
+            raise ValueError("season_fixture_user_collision")
+        user, _ = CustomUser.objects.update_or_create(
+            pk=fixture.pk,
+            defaults={
+                "username": fixture.username,
+                "discordId": None,
+                "is_staff": False,
+                "is_superuser": False,
+                "is_active": True,
+            },
+        )
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+        users[role] = user
+    return users
+
+
+def _league(fixture: TestLeague, org: Organization, enabled: bool) -> League:
+    if League.objects.filter(pk=fixture.pk).exclude(name=fixture.name).exists():
+        raise ValueError("season_fixture_league_collision")
+    league, _ = League.objects.update_or_create(
+        pk=fixture.pk,
+        defaults={
+            "name": fixture.name,
+            "organization": org,
+            "steam_league_id": fixture.steam_league_id,
+            "timezone": fixture.timezone,
+        },
+    )
+    settings, _ = LeagueSeasonSettings.objects.get_or_create(league=league)
+    if settings.enabled != enabled:
+        settings.enabled = enabled
+        settings.save()
+    return league
+
+
+def _org(scenario: str, users: Users) -> tuple[Organization, League, League]:
+    fixture = SEASON_ORGS[scenario]
+    if Organization.objects.filter(pk=fixture.pk).exclude(name=fixture.name).exists():
+        raise ValueError("season_fixture_org_collision")
+    org, _ = Organization.objects.update_or_create(
+        pk=fixture.pk,
+        defaults={
+            "name": fixture.name,
+            "owner": users["admin"],
+            "timezone": fixture.timezone,
+            "discord_server_id": "",
+            "members_private": False,
+        },
+    )
+    org.admins.set([users["admin"]])
+    org.staff.clear()
+    invalidate_obj(org)
+    for role, user in users.items():
+        if role == "outsider":
+            OrgUser.objects.filter(organization=org, user=user).delete()
+            continue
+        member = ensure_org_user(user, org)
+        if not member.is_active:
+            member.is_active = True
+            member.save(update_fields=["is_active"])
+    league = _league(SEASON_LEAGUES[scenario], org, enabled=True)
+    disabled = _league(SEASON_DISABLED_LEAGUES[scenario], org, enabled=False)
+    league.admins.clear()
+    league.staff.set([users["staff"]])
+    disabled.admins.clear()
+    disabled.staff.clear()
+    invalidate_obj(league)
+    invalidate_obj(disabled)
+    return org, league, disabled
+
+
+def _now() -> datetime:
+    return timezone.now().replace(second=0, microsecond=0)
+
+
+def _slot_fields(slot: datetime) -> dict[str, Any]:
+    return {
+        "match_weekday": (slot.weekday() + 1) % 7,
+        "match_time": time(slot.hour, slot.minute),
+        "timezone": "UTC",
+        "season_starts_at": slot - timedelta(hours=1),
+    }
+
+
+def _register(
+    season: Season,
+    captain: CustomUser,
+    name: str,
+    members: list[CustomUser],
+    now: datetime,
+) -> SeasonTeam:
+    return register_team(
+        season,
+        captain,
+        TeamRegistration(
+            name=name,
+            members=[MemberRefWithRole(user_id=user.pk) for user in members],
+        ),
+        now=now,
+    )
+
+
+def _approve(team: SeasonTeam, admin: CustomUser, now: datetime) -> SeasonTeam:
+    return decide(team, admin, TeamDecision(status="approved"), now=now)
+
+
+def _team_season(
+    league: League,
+    users: Users,
+    scenario: str,
+    name: str,
+    slot: datetime,
+    **config: Any,
+) -> Season:
+    admin = users["admin"]
+    registered_at = slot - timedelta(hours=3)
+    season = create_season(
+        league,
+        admin,
+        SeasonCreate.model_validate(
+            {"name": name, "roster_min": 2, "roster_max": 3, **_slot_fields(slot)}
+            | config
+        ),
+    )
+    season = transition(season, "registration_open", admin, now=registered_at)
+    for n in range(1, TEAM_COUNTS[scenario] + 1):
+        team = _register(
+            season,
+            users[f"team{n}_captain"],
+            f"{name} Team {n}",
+            [users[f"team{n}_p2"]],
+            registered_at,
+        )
+        _approve(team, admin, registered_at)
+    season = transition(season, "registration_closed", admin, now=registered_at)
+    return transition(season, "regular_season", admin, now=slot - timedelta(hours=2))
+
+
+def _games(winner_id: int, count: int) -> list[ReportedGame]:
+    return [ReportedGame(winner_team_id=winner_id) for _ in range(count)]
+
+
+def _round(season: Season, round_n: int) -> list[SeasonMatch]:
+    return list(
+        SeasonMatch.objects.filter(
+            season=season, stage="regular", round=round_n
+        ).order_by("position")
+    )
+
+
+def _build_registration(league: League, users: Users, now: datetime) -> Season:
+    admin = users["admin"]
+    season = create_season(
+        league,
+        admin,
+        SeasonCreate(
+            name="Season Fixture Registration",
+            roster_min=2,
+            roster_max=3,
+            registration_opens_at=now - timedelta(days=1),
+            registration_closes_at=now + timedelta(days=14),
+            roster_lock_at=now + timedelta(days=14),
+            season_starts_at=now + timedelta(days=21),
+            timezone="UTC",
+        ),
+    )
+    season = transition(season, "registration_open", admin, now=now)
+    approved = _register(
+        season,
+        users["captainB"],
+        "Season Reg Approved",
+        [users["approvedPlayer"]],
+        now,
+    )
+    _approve(approved, admin, now)
+    _register(
+        season, users["captainA"], "Season Reg Pending", [users["pendingMember"]], now
+    )
+    return season
+
+
+def _build_regular(league: League, users: Users, now: datetime) -> Season:
+    first = now - timedelta(days=5)
+    season = _team_season(
+        league,
+        users,
+        "regular",
+        "Season Fixture Regular",
+        first,
+        format="swiss",
+        swiss_rounds=5,
+        match_best_of=2,
+    )
+    staff = users["staff"]
+    for match in _round(season, 1):
+        if match.team_b_id is not None:
+            enter_result(
+                match,
+                staff,
+                ResultRequest(games=_games(match.team_a_id, 2)),
+                now=first + timedelta(hours=3),
+            )
+    generate_next_swiss_round(
+        season, users["admin"], now=now - timedelta(days=4), expected_round=2
+    )
+    p1, p2, p3 = _round(season, 2)[:3]
+    staff_set_time(p1, staff, now - timedelta(hours=2))
+    report(
+        p1,
+        _captain(p1.team_a_id),
+        _games(p1.team_a_id, 2),
+        now=now - timedelta(hours=1),
+    )
+    staff_set_time(p2, staff, now - timedelta(hours=2))
+    propose(p3, _captain(p3.team_a_id), now + timedelta(days=1, hours=1), now=now)
+    return season
+
+
+def _build_playoffs(league: League, users: Users, now: datetime) -> Season:
+    first = now - timedelta(days=29)
+    season = _team_season(
+        league,
+        users,
+        "playoffs",
+        "Season Fixture Playoffs",
+        first,
+        format="single_round_robin",
+        match_best_of=1,
+        playoff_size=4,
+        playoff_best_of=3,
+    )
+    order = {team.pk: n for n, team in enumerate(season.teams.order_by("pk"), start=1)}
+    for round_n in range(1, 4):
+        for match in _round(season, round_n):
+            if match.team_b_id is None:
+                continue
+            assert match.team_a_id is not None and match.scheduled_at is not None
+            winner = min(match.team_a_id, match.team_b_id, key=order.__getitem__)
+            enter_result(
+                match,
+                users["staff"],
+                ResultRequest(games=_games(winner, 1)),
+                now=match.scheduled_at + timedelta(hours=3),
+            )
+    return transition(season, "playoffs", users["admin"], now=now - timedelta(days=14))
+
+
+BUILDERS: dict[str, Callable[[League, Users, datetime], Season]] = {
+    "registration": _build_registration,
+    "regular": _build_regular,
+    "playoffs": _build_playoffs,
+}
+
+
+def _captain(team_id: int | None) -> CustomUser:
+    return SeasonTeam.objects.select_related("captain").get(pk=team_id).captain
+
+
+def _bound(matches: list[SeasonMatch]) -> dict[str, CustomUser]:
+    first, second = matches[0], matches[1]
+    return {
+        "captainA": _captain(first.team_a_id),
+        "captainB": _captain(first.team_b_id),
+        "captainC": _captain(second.team_a_id),
+        "captainD": _captain(second.team_b_id),
+    }
+
+
+def _roles(scenario: str, season: Season, users: Users) -> dict[str, CustomUser]:
+    if scenario == "registration":
+        return users
+    roles = {k: users[k] for k in ("admin", "staff", "outsider")}
+    if scenario == "regular":
+        p1, p2, p3 = _round(season, 2)[:3]
+        roles |= {
+            "captainA": _captain(p1.team_a_id),
+            "captainB": _captain(p2.team_a_id),
+            "captainC": _captain(p3.team_a_id),
+            "captainD": _captain(p3.team_b_id),
+        }
+    else:
+        semis = list(
+            SeasonMatch.objects.filter(
+                season=season, stage="playoff", round=1
+            ).order_by("position")
+        )
+        roles |= _bound(semis)
+    return roles
+
+
+def season_scenario_data(scenario: str) -> dict[str, Any]:
+    _guard(scenario)
+    league = League.objects.get(pk=SEASON_LEAGUES[scenario].pk)
+    disabled = League.objects.get(pk=SEASON_DISABLED_LEAGUES[scenario].pk)
+    season = Season.objects.filter(league=league).order_by("-number").first()
+    if season is None:
+        raise ValueError("season_fixture_missing")
+    users = {
+        role: CustomUser.objects.get(pk=fixture.pk)
+        for role, fixture in SEASON_USERS[scenario].items()
+    }
+    roles = _roles(scenario, season, users)
+    return {
+        "league_pk": league.pk,
+        "disabled_league_pk": disabled.pk,
+        "season_pk": season.pk,
+        "users": {
+            key: {"pk": roles[key].pk, "username": roles[key].username}
+            for key in PUBLIC_KEYS
+            if key in roles
+        },
+    }
+
+
+@transaction.atomic
+def reset_season_scenario(scenario: str, *, force: bool = True) -> dict[str, Any]:
+    _guard(scenario)
+    users = _users(scenario)
+    org, league, _ = _org(scenario, users)
+    if force or not Season.objects.filter(league=league).exists():
+        _clear(org)
+        BUILDERS[scenario](league, users, _now())
+    return season_scenario_data(scenario)
+
+
+def populate_seasons_data(force: bool = False) -> None:
+    _guard(SCENARIOS[0])
+    for scenario in SCENARIOS:
+        reset_season_scenario(scenario, force=force)

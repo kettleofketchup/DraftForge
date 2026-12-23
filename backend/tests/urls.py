@@ -1,5 +1,6 @@
 from django.urls import include, path
 
+from seasons.test_views import reset_season
 from surveys.test_views import reset_survey
 
 from .herodraft_configuration_scenarios import configuration_scenario
@@ -119,6 +120,7 @@ from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
 
 urlpatterns = [
     path("surveys/reset/", reset_survey, name="test-surveys-reset"),
+    path("seasons/reset/", reset_season, name="test-seasons-reset"),
     path("steam-lookup-stub/", steam_lookup_stub, name="test-steam-lookup-stub"),
     path(
         "steam-friend-id-check/reset/",
