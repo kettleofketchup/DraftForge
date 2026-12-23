@@ -111,10 +111,13 @@ DISABLE_CACHE=true python manage.py <command>
 ### Manual Cache Invalidation
 
 ```python
-from cacheops import invalidate_all, invalidate_model, invalidate_obj
+from cacheops import invalidate_model, invalidate_obj
 
-# Nuclear option - invalidate everything
-invalidate_all()
+from common.cache_reset import reset_stack_cache
+
+# Never invalidate_all(): it is FLUSHDB on DB 1, shared with the Celery broker
+# and concurrent test runs (a guard test fails on it). Drop this stack's keys:
+reset_stack_cache()
 
 # Invalidate all instances of a model
 invalidate_model(Tournament)

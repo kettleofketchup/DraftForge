@@ -26,7 +26,7 @@ all *args:
         local name=$1 t=$SECONDS status=pass
         shift
         echo "==> $name"
-        # Not exec in the slot stack: test::pw::run FLUSHALLs that Redis mid-suite.
+        # test::run, not exec in the slot stack: test::pw::run FLUSHALLs the slot's Redis.
         {{just}} test::compose run --rm -T --entrypoint "" "${procs[@]}" backend python manage.py "$@" || { status=FAIL; fail=1; }
         summary+=("$(printf '%-17s %-4s %4ss' "$name" "$status" $((SECONDS - t)))")
     }

@@ -29,6 +29,7 @@ from events.models.config import (
 from events.models.discord import DiscordEventConfigMixin, discord_id_validator
 from events.models.event import Event, EventRepeater, EventTeam, RepeaterSubscription
 from events.models.ready_check import EventVoicePresence, ReadyCheck, ReadyCheckEntry
+from events.models.rosters import EventRoster, EventRosterSeat
 from events.models.signups import (
     LEDGER_MUTABLE_FIELDS,
     PURGE_BATCH_SIZE,
@@ -54,6 +55,8 @@ __all__ = [
     "Event",
     "EventConfigMixin",
     "EventRepeater",
+    "EventRoster",
+    "EventRosterSeat",
     "EventSignup",
     "EventState",
     "EventTeam",

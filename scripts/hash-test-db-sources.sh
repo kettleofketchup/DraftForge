@@ -43,6 +43,9 @@ populate_imports=(
     backend/events/reopen.py
     backend/events/signup_windows.py
     backend/events/roster.py
+    backend/events/rosters/backfill.py
+    backend/events/rosters/materialize.py
+    backend/events/rosters/schemas.py
     backend/events/signups/capacity.py
     backend/events/signups/input.py
     backend/events/signups/ledger.py

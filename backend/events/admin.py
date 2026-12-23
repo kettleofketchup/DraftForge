@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Any, cast
 
 from django.contrib import admin
 from django.db import transaction
@@ -10,6 +10,8 @@ from events.event_lifecycle import teardown_event, teardown_event_repeater
 from events.models import (
     Event,
     EventRepeater,
+    EventRoster,
+    EventRosterSeat,
     EventSignup,
     EventTeam,
     EventVoicePresence,
@@ -17,6 +19,7 @@ from events.models import (
     ReadyCheckEntry,
     SignupLedgerEntry,
 )
+from events.rosters.materialize import ROSTER_SOURCE_FIELDS, materialize_rosters
 from events.signups.line import waitlist_rank
 
 
@@ -55,6 +58,13 @@ class EventAdmin(admin.ModelAdmin):
         "contributions_awarded_at",
         "conduct_finalized_at",
     ]
+
+    def save_model(
+        self, request: HttpRequest, obj: Event, form: Any, change: bool
+    ) -> None:
+        super().save_model(request, obj, form, change)
+        if not change or ROSTER_SOURCE_FIELDS & set(form.changed_data):
+            materialize_rosters(obj)
 
     def delete_model(self, request: HttpRequest, obj: Event) -> None:
         teardown_event(
@@ -102,6 +112,20 @@ class SignupLedgerEntryAdmin(admin.ModelAdmin):
         return False
 
 
+class EventRosterSeatInline(admin.TabularInline):
+    model = EventRosterSeat
+    extra = 0
+    raw_id_fields = ["signup", "granted_by"]
+
+
+@admin.register(EventRoster)
+class EventRosterAdmin(admin.ModelAdmin):
+    list_display = ["event", "key", "name", "order", "capacity"]
+    search_fields = ["event__name", "key", "name"]
+    raw_id_fields = ["event", "tournament"]
+    inlines = [EventRosterSeatInline]
+
+
 @admin.register(EventSignup)
 class EventSignupAdmin(admin.ModelAdmin):
     list_display = [
@@ -129,6 +153,13 @@ class EventSignupAdmin(admin.ModelAdmin):
         "first_signed_up_at",
         "first_commitment",
         "first_rsvp_class",
+        "roster",
+        "placement",
+        "fill_tier",
+        "placement_locked",
+        "forced",
+        "priority_role_id",
+        "placed_at",
     ]
     list_filter = ["status", "signup_type"]
 

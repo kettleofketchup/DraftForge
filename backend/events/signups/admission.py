@@ -60,6 +60,11 @@ from events.signups.gates import (
     self_serve_refusal as self_serve_refusal,
 )
 from events.signups.ledger import SignupActor
+from events.signups.on_behalf import (
+    actor_reasons,
+    for_actor,
+    target_profile_reasons,
+)
 from org.standing.cache import StandingCache
 
 
@@ -223,6 +228,39 @@ def decide_before_account(
     )
 
 
+def _with_target_profile(
+    event: Event, decision: AdmissionDecision, target: CustomUser
+) -> AdmissionDecision:
+    profile = target_profile_reasons(event, target)
+    codes = {r.code for r in profile}
+    combined = _decision(
+        event,
+        (*(r for r in decision.result.reasons if r.code not in codes), *profile),
+    )
+    return AdmissionDecision(for_actor(combined.result), combined.admissible)
+
+
+def decide_on_behalf(
+    event: Event,
+    actor: CustomUser,
+    target: CustomUser,
+    *,
+    intent: Commitment,
+    existing: EventSignup | None,
+    actor_membership: MembershipFacts | None = None,
+    membership: MembershipFacts | None = None,
+) -> AdmissionDecision:
+    """Preview an on-behalf signup: the actor's standing, then the target's
+    full admission. Never writes."""
+    refused = actor_reasons(event, actor, actor_membership)
+    if refused:
+        return _decision(event, refused)
+    decision = decide_signup(
+        event, target, intent=intent, existing=existing, membership=membership
+    )
+    return _with_target_profile(event, decision, target)
+
+
 def _refuse(
     decision: AdmissionDecision,
     event: Event,
@@ -276,11 +314,23 @@ def admit_signup(
     discord_role_ids: Collection[str] | None = None,
     event_team: EventTeam | None = None,
     membership: MembershipFacts | None = None,
+    actor_membership: MembershipFacts | None = None,
 ) -> EventSignup:
+    """Admit ``user``; a member actor other than ``user`` signs them up on
+    their behalf, which needs the event's on-behalf setting and membership."""
     intent = Commitment(intent)
+    on_behalf = actor.signs_up_other(user.pk)
     if membership is None and requires_membership(event):
         membership = membership_facts(event, user, network=False)
+    if on_behalf and actor_membership is None and requires_membership(event):
+        actor_membership = membership_facts(event, actor.user, network=False)
     locked = lock_event(event)
+    if on_behalf:
+        refused = actor_reasons(locked, actor.user, actor_membership)
+        if refused:
+            _refuse(
+                _decision(locked, refused), locked, user.pk, intent=intent, actor=actor
+            )
     fresh_user = (
         CustomUser.objects.nocache().select_related("base_profile").get(pk=user.pk)
     )
@@ -302,6 +352,8 @@ def admit_signup(
         decision = _decision(
             locked, (*decision.result.reasons, stored_not_found_reason(flagged_id))
         )
+    if on_behalf:
+        decision = _with_target_profile(locked, decision, fresh_user)
     _refuse(decision, locked, fresh_user.pk, intent=intent, actor=actor)
     try:
         with transaction.atomic():
@@ -324,6 +376,8 @@ def admit_signup(
         if duplicate is None:
             raise
         conflict = _decision(locked, (*decision.result.reasons, duplicate))
+        if on_behalf:
+            conflict = AdmissionDecision(for_actor(conflict.result), False)
         _refuse(conflict, locked, fresh_user.pk, intent=intent, actor=actor)
         raise
 

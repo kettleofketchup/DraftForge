@@ -89,6 +89,45 @@ UNMET_TRACKED_STATUSES: frozenset[str] = frozenset(
 )
 
 
+class RosterPlacement(models.TextChoices):
+    MAIN = "main", "Main list"
+    FILL = "fill", "Fill list"
+    AWAITING_SORT = "awaiting_sort", "Awaiting sort"
+    OUT_OF_RANGE = "out_of_range", "Out of range"
+    NONE = "none", "Not placed"
+
+
+class SeatKind(models.TextChoices):
+    RESERVED = "reserved", "Reserved"
+    HELD = "held", "Held"
+    CAPTAIN = "captain", "Captain"
+    PRIORITY = "priority", "Priority"
+
+
+class SeatFillMode(models.TextChoices):
+    STAFF_GRANT = "staff_grant", "Staff grant"
+    AUTO_ROLE = "auto_role", "Automatic by role"
+
+
+class MaybePlacement(models.TextChoices):
+    SEPARATE = "separate", "Separate list"
+    FILL_LIST = "fill_list", "On the fill list"
+
+
+class MultiRosterFit(models.TextChoices):
+    AWAITING_SORT = "awaiting_sort", "Hold for staff to sort"
+    FIRST_ROSTER = "first_roster", "First fitting roster"
+
+
+class PreCullPromotion(models.TextChoices):
+    LINE_ORDER = "line_order", "Line order"
+    MAIN_TIER0_ONLY = "main_tier0_only", "Main RSVPs on tier 0 only"
+
+
+DEFAULT_ROSTER_KEY: Final = "main"
+DEFAULT_ROSTER_NAME: Final = "Main"
+
+
 class SignupOpenMode(models.TextChoices):
     MANUAL = "manual", "Manual"
     IMMEDIATE = "immediate", "Immediately"
