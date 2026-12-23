@@ -29,7 +29,12 @@ from events.models import Event, EventSignup
 from events.permissions import has_event_staff_access
 from events.ready_check import staff_confirm_signup
 from events.schemas import SignupInputPatch, StaffFriendIdIn
-from events.signups.admission import SignupRefused, check_friend_id, decide_signup
+from events.signups.admission import (
+    SignupRefused,
+    check_friend_id,
+    decide_on_behalf,
+    decide_signup,
+)
 from events.signups.friend_id import staff_set_friend_id
 from events.signups.history import (
     HISTORY_MAX_PAGE_SIZE,
@@ -143,6 +148,26 @@ def _signup_refusal(exc: SignupRefused) -> Response:
     return Response(body, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _on_behalf_target(
+    request: Request, raw: object
+) -> tuple[CustomUser | None, Response | None]:
+    """The member named by ``on_behalf_of``; None when signing up oneself."""
+    if raw is None or raw == "":
+        return None, None
+    try:
+        pk = int(str(raw))
+    except ValueError:
+        return None, _signup_error("on_behalf_of must be a user id")
+    if pk == request.user.pk:
+        return None, None
+    target = CustomUser.objects.nocache().filter(pk=pk).first()
+    if target is None:
+        return None, _signup_error(
+            "User not found", http_status=status.HTTP_404_NOT_FOUND
+        )
+    return target, None
+
+
 def _user_steam(user: CustomUser) -> dict[str, Any]:
     return {
         "steam_account_id": user.steam_account_id,
@@ -238,13 +263,20 @@ class EventSignupActionsMixin:
     def signup(self, request: Request, pk: str | None = None) -> Response:
         """Single canonical signup endpoint accepting an intent + optional profile patch.
 
-        Body: {"intent": "rsvp" | "tentative", "profile": {...}}
+        Body: {"intent": "rsvp" | "tentative", "profile": {...},
+        "on_behalf_of"?: <user pk>}. On behalf of another member only
+        "rsvp" is accepted and the profile patch is ignored.
         """
         event = self.get_object()
         body = request.data or {}
         intent = body.get("intent")
         if not isinstance(intent, str) or intent not in _SIGNUP_INTENT_COMMITMENT:
             return _signup_error("intent must be 'rsvp' or 'tentative'")
+        target, error = _on_behalf_target(request, body.get("on_behalf_of"))
+        if error is not None:
+            return error
+        if target is not None:
+            return self._signup_on_behalf(request, event, target, intent)
 
         try:
             patch = SignupInputPatch(**(body.get("profile") or {}))
@@ -310,6 +342,46 @@ class EventSignupActionsMixin:
             status=status.HTTP_201_CREATED,
         )
 
+    def _signup_on_behalf(
+        self, request: Request, event: Event, target: CustomUser, intent: str
+    ) -> Response:
+        if intent != "rsvp":
+            return _signup_error("Only a full signup can be made for another member")
+        actor = SignupActor.from_request(request)
+        actor_membership = membership_facts(event, request.user)
+        membership = membership_facts(event, target)
+        try:
+            with transaction.atomic():
+                signup = process_rsvp(
+                    event,
+                    target,
+                    actor=actor,
+                    membership=membership,
+                    actor_membership=actor_membership,
+                )
+        except SignupRefused as exc:
+            return _signup_refusal(exc)
+        except ValueError as exc:
+            return _signup_error(str(exc))
+        logger.info(
+            "signup_on_behalf_created",
+            system="events",
+            subsystem="signup",
+            event_id=event.pk,
+            actor_id=request.user.pk,
+            user_id=target.pk,
+            signup_id=signup.pk,
+            status=signup.status,
+        )
+        return Response(
+            {
+                **EventSignupSerializer(signup, context={"request": request}).data,
+                "friend_id_notice": None,
+                "user_steam": None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
     @action(
         detail=True,
         methods=["get"],
@@ -317,13 +389,38 @@ class EventSignupActionsMixin:
     )
     def eligibility(self, request: Request, pk: str | None = None) -> Response:
         """GET /api/events/<pk>/eligibility/?intent=main|maybe for the request
-        user. Never creates an OrgUser."""
+        user, or with ``on_behalf_of=<pk>`` for signing up that member. Never
+        creates an OrgUser."""
         event = self.get_object()
         intent = request.query_params.get("intent", Commitment.MAIN)
         if intent not in Commitment.values:
             return Response(
                 {"error": "intent must be 'main' or 'maybe'"},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+        target, error = _on_behalf_target(
+            request, request.query_params.get("on_behalf_of")
+        )
+        if error is not None:
+            return error
+        if target is not None:
+            decision = decide_on_behalf(
+                event,
+                request.user,
+                target,
+                intent=Commitment(intent),
+                existing=EventSignup.objects.nocache()
+                .filter(event=event, user=target)
+                .first(),
+                actor_membership=membership_facts(event, request.user, network=False),
+                membership=membership_facts(event, target, network=False),
+            )
+            return Response(
+                {
+                    "admissible": decision.admissible,
+                    "reasons": decision.result.as_dicts(),
+                    "has_registered_steam_id": False,
+                }
             )
         decision = decide_signup(
             event,

@@ -53,6 +53,7 @@ export interface AuditSeed {
   tournamentPk: number;
   repeaterId: number;
   heroDraftPk: number;
+  invitationId?: string;
 }
 
 type Resolver = (seed: AuditSeed) => string;
@@ -67,6 +68,11 @@ export const PARAM_RESOLVERS: Record<string, Resolver> = {
   ':leagueId': (s) => String(s.leaguePk),
   ':organizationId': (s) => String(s.orgPk),
   ':repeaterId': (s) => String(s.repeaterId),
+  ':invitationId': (s) => {
+    if (!s.invitationId)
+      throw new Error('Survey layout audit requires a respondent invitation');
+    return s.invitationId;
+  },
   'tournament/:pk': (s) => String(s.tournamentPk),
   // Seeded profile with a full match history.
   'user/:pk': () => '1003',

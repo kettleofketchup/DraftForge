@@ -55,6 +55,7 @@ export interface EventRepeaterType extends ReadyCheckSettings {
   signup_deadline_hours: number | null;
   allow_team_signups: boolean;
   allow_user_signups: boolean;
+  allow_on_behalf_signups?: boolean;
   line_withdraw_forfeits: boolean;
   line_switch_restamps: boolean;
   staff_reason_policy: StaffReasonPolicy;

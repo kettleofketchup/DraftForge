@@ -59,6 +59,7 @@ import {
   resolveEventTab,
 } from '~/components/events/eventTabs';
 import { MySignupActions } from '~/components/events/MySignupActions';
+import { OnBehalfSignupPicker } from '~/components/events/OnBehalfSignupPicker';
 import { EventDetailsTab } from '~/components/events/page/EventDetailsTab';
 import { EventSignupsTab } from '~/components/events/page/EventSignupsTab';
 import type {
@@ -84,6 +85,7 @@ import {
 } from '~/components/events/SignupWindowNotice';
 import { SubscriberList } from '~/components/events/SubscriberList';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
+import { useOnBehalfDeepLink } from '~/components/events/useOnBehalfDeepLink';
 import { useSignupPrecheck } from '~/components/events/useSignupPrecheck';
 import { toGameType } from '~/components/game/constants';
 import { useOrganization } from '~/components/organization';
@@ -152,6 +154,7 @@ export default function EventPage() {
   useEventSignupUsers(signups, undefined, toGameType(event?.game_type));
   const currentUser = useUserStore((state) => state.currentUser);
   const ownSignupOpening = useOwnSignupOpening(event);
+  const onBehalfLink = useOnBehalfDeepLink();
 
   const [activeTab, setActiveTab] = useState(tab || 'details');
   const [showRollCallConfirm, setShowRollCallConfirm] = useState(false);
@@ -635,6 +638,19 @@ export default function EventPage() {
                   }
                 />
               )}
+              {currentUser?.pk != null &&
+                signups &&
+                acceptingSignups &&
+                event.allow_on_behalf_signups && (
+                  <OnBehalfSignupPicker
+                    event={event}
+                    signups={signups}
+                    currentUserPk={currentUser.pk}
+                    host={event.host}
+                    openRequested={onBehalfLink.requested}
+                    onOpenRequestHandled={onBehalfLink.consume}
+                  />
+                )}
               <FriendIdDialog
                 open={showMyFriendIdDialog}
                 onOpenChange={setShowMyFriendIdDialog}

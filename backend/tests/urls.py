@@ -76,6 +76,7 @@ from .test_herodraft import (
 from .test_members_only_signups import reset_members_only_signups
 from .test_mmr_requests import mmr_requests_data, mmr_requests_reset
 from .test_mmr_sync import login_mmr_sync, reset_mmr_sync
+from .test_on_behalf_signups import reset_on_behalf_signups
 from .test_org_api_connections import (
     drive_org_api_connections,
     login_org_api_connections,
@@ -530,6 +531,11 @@ urlpatterns = [
         "staff-placement/reset/",
         reset_staff_placement,
         name="test-staff-placement-reset",
+    ),
+    path(
+        "on-behalf-signups/reset/",
+        reset_on_behalf_signups,
+        name="test-on-behalf-signups-reset",
     ),
     path(
         "eligibility-ui/data/",

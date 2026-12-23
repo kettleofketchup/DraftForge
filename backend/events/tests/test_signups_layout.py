@@ -33,6 +33,7 @@ SIGNUP_MODULES = frozenset(
         "line",
         "line_backfill",
         "merge",
+        "on_behalf",
         "overrides",
         "placement",
         "recording",

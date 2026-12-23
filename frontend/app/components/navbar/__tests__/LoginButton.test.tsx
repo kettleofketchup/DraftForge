@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LoginButton } from '../login';
+import { buildDiscordLoginUrl, LoginButton } from '../login';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -13,6 +13,22 @@ afterEach(() => {
 });
 
 describe('LoginButton', () => {
+  it.each([
+    'https://example.invalid/surveys',
+    '//example.invalid',
+    '/\\\\example.invalid',
+    '/surveys\n',
+    'surveys',
+    '/%2f%2fexample.invalid',
+    '/%5cexample.invalid',
+  ])('rejects unsafe return path %j', (path) => {
+    expect(buildDiscordLoginUrl(path)).toBe('/login/discord/launch/');
+  });
+  it('preserves a local survey return path', () => {
+    expect(buildDiscordLoginUrl('/surveys/invitation?from=account')).toBe(
+      '/login/discord/launch/?next=%2Fsurveys%2Finvitation%3Ffrom%3Daccount',
+    );
+  });
   it('keeps a visible label below sm and the full label from sm up', () => {
     render(
       <MemoryRouter>

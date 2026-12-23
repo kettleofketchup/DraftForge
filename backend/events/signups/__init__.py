@@ -13,6 +13,7 @@
 - line: the signup line (order, waitlist rank, place restore).
 - line_backfill: line backfill and waitlist realignment for migrations and commands.
 - merge: merging one user's signups into another's.
+- on_behalf: a member signing up another member (actor and target reasons).
 - overrides: staff overrides and staff reasons.
 - placement: which eligibility rules a staff placement overrides, and when staff may place.
 - recording: how a signup step is written to the ledger.

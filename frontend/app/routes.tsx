@@ -21,6 +21,8 @@ export default [
   route('logout', 'routes/logoutRedirect.tsx'),
   route('done', 'routes/doneRedirect.tsx'),
   route('profile', 'routes/profile.tsx'),
+  route('surveys', 'routes/surveys.tsx'),
+  route('surveys/:invitationId', 'routes/survey.tsx'),
   route('edit-profile', 'routes/editProfile.tsx'),
   route('herodraft/:id', 'routes/herodraft.tsx'),
   route('rollcall/:eventId', 'routes/rollcall.tsx'),

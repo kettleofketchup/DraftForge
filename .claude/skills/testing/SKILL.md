@@ -134,6 +134,7 @@ See [references/backend-test-endpoints.md](references/backend-test-endpoints.md)
 | Org / League | MMR Requests Org / MMR Requests League (MMR update requests) | 65 | 17945 |
 | Org / League | Permission Badges Org / Permission Badges League (Discord permission badges, synthetic server 900000000000000070, scenarios via `/api/tests/discord-permissions/scenario/`) | 70 | 17970 |
 | Tournament | Activity Bracket Test (Discord Activity bracket, DTX League, 2 of 6 games done) | 950 | - |
+| Org | On Behalf Org (on-behalf signups, reset via `/api/tests/on-behalf-signups/reset/`) | 99 | - |
 
 | User | PK | Role | Login fixture |
 |------|----|------|--------------|
@@ -157,5 +158,6 @@ See [references/backend-test-endpoints.md](references/backend-test-endpoints.md)
 | perm_staff, perm_league_staff, perm_outsider | 9100-9102 | Discord permission badges (org/league 70): 9100 org staff, 9101 league staff only, 9102 outsider | `loginAsUser(context, pk)` |
 | signup_delivery_staff, signup_delivery_member | 9400-9401 | signup delivery (`signup-repost-queue`) | — |
 | fid_staff_target, fid_self_target | 9450-9451 | Friend ID held signups (Events Test Org); deleted and recreated by every `/api/tests/events/signup-friend-id/setup/` | — |
+| ob_host, ob_actor, ob_ready, ob_incomplete | 9680-9683 | on-behalf signups (org 99 "On Behalf Org"): 9680 owner/host, 9681 signs others up, 9682 eligible member, 9683 member with no profile or Friend ID | `loginAsUser(context, pk)` |
 
 > **NOTE**: When this table drifts from source, read `backend/tests/data/users.py` and `backend/tests/data/organizations.py` for truth.
