@@ -46,8 +46,9 @@ Returns user details and sets session cookies.
 | POST | `/api/avatars/refresh/` | Queue a refresh of every user's Discord avatar, at most once an hour. Site staff only; daily Celery beat jobs keep avatars fresh |
 
 The roster leaves out privilege, account, role and verification fields. Read those for the
-signed-in user from `/api/current_user`. `/api/users/{id}/` returns them only to that user
-and to site staff; other viewers, signed in or not, get the public fields.
+signed-in user from `/api/current_user`. `GET /api/users/{id}/` returns them only to that user
+and to site staff; other viewers, signed in or not, get the public fields. `PATCH`/`PUT` still
+return the full profile to any allowed editor, including org staff (#1335).
 
 ### Current User
 

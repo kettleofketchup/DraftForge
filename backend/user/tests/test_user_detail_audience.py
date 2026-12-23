@@ -127,7 +127,7 @@ class UserDetailAudienceTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_org_staff_empty_patch_returns_full_shape(self) -> None:
-        # Pins open read path (spec T8); follow-up issue flips this.
+        # Org-staff PATCH still returns the full shape; see #1335.
         self.client.force_authenticate(self.org_staff)
         response = self.client.patch(self._url(self.target.pk), {}, format="json")
         self.assertEqual(response.status_code, 200)

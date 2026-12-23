@@ -50,8 +50,9 @@ list is cached under a constant key, so a new field needs a bumped `user_list:vN
 caller is that user (`str(user.pk) == pk`) or `is_staff`/`is_superuser`
 (`UserView._retrieve_audience()`); org and league admins get the public shape
 too. Its `@cached_as` `extra` is `user_detail:{pk}:{audience}` (`public` or
-`full`), so a full payload never reaches a public viewer. Any new privileged
-field goes on `UserSerializer` only, never on the public serializer.
+`full`), so a full payload never reaches a public viewer. The rule covers GET only:
+`update`/`partial_update` still answer org-staff editors with `UserSerializer` (#1335).
+Any new privileged field goes on `UserSerializer` only, never on the public serializer.
 
 ## `/api/discord/search-discord-members/`
 
