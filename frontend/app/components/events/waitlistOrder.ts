@@ -1,5 +1,5 @@
 import type { EventRosterOut } from '~/components/events/rosters.generated';
-import type { EventSignupType } from '~/components/events/schemas';
+import { Commitment, type EventSignupType } from '~/components/events/schemas';
 
 export type WaitlistHold = 'awaiting_sort' | 'out_of_range';
 
@@ -14,6 +14,8 @@ export interface WaitlistRow {
   rank: number | null;
   tier: number | null;
   hold: WaitlistHold | null;
+  /** A Maybe RSVP on the fill list (maybe_placement=fill_list). */
+  maybe: boolean;
   /** Heading of the group this row starts, when it starts one. */
   heading: string | null;
 }
@@ -64,6 +66,7 @@ export function orderWaitlist(
       rank: i + 1,
       tier: signup.fill_tier ? signup.fill_tier : null,
       hold: null,
+      maybe: signup.commitment === Commitment.MAYBE,
       heading: i === 0 ? heading : null,
     })),
   );
@@ -77,6 +80,7 @@ export function orderWaitlist(
         rank: null,
         tier: null,
         hold,
+        maybe: signup.commitment === Commitment.MAYBE,
         heading:
           i === 0 && ordered.length > 1 ? WAITLIST_HOLD_LABELS[hold] : null,
       }),

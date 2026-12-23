@@ -66,6 +66,30 @@ describe('MySignupActions', () => {
     expect(props.onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('treats a Maybe on the fill list like a tentative signup', () => {
+    const maybe = {
+      ...signup('waitlisted'),
+      commitment: 'maybe',
+    } as EventSignupType;
+    const props = renderActions(maybe);
+    expect(screen.getByTestId('event-my-signup-maybe').textContent).toBe(
+      'Maybe, on the fill list',
+    );
+    fireEvent.click(screen.getByTestId('event-upgrade-rsvp-btn'));
+    fireEvent.click(screen.getByTestId('event-cancel-tentative-btn'));
+    expect(props.onSignup).toHaveBeenCalledWith('rsvp');
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Cancel RSVP for a waitlisted Main signup', () => {
+    renderActions({
+      ...signup('waitlisted'),
+      commitment: 'main',
+    } as EventSignupType);
+    expect(screen.queryByTestId('event-my-signup-maybe')).toBeNull();
+    expect(screen.getByTestId('event-cancel-rsvp-btn')).toBeTruthy();
+  });
+
   it('renders no actions while signups are closed', () => {
     const { container } = render(
       <MySignupActions

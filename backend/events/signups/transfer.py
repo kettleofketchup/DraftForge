@@ -37,6 +37,7 @@ from events.ready_check_core import (
     scope_statuses,
 )
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.rosters.maybe import is_maybe_in_line
 from events.rosters.placement import PLACEMENT_FIELDS, clear_placement
 from events.schemas import SignupSnapshot
 from events.signups.capacity import lock_event, seat_holding_statuses
@@ -257,9 +258,7 @@ def _transfer_guard(
         return "same_user"
     if not is_staff and target.status in _STAFF_REMOVED_STATUSES:
         return "recipient_removed"
-    if swap and (giver.status == SignupStatus.TENTATIVE) != (
-        target.status == SignupStatus.TENTATIVE
-    ):
+    if swap and is_maybe_in_line(giver) != is_maybe_in_line(target):
         return "commitment_mismatch"
     if (
         swap
@@ -441,7 +440,9 @@ def _hand_over_place(
     target.signed_up_at = giver.signed_up_at
     target.waitlist_position = giver.waitlist_position
     target.commitment = (
-        Commitment.MAYBE if status == SignupStatus.TENTATIVE else Commitment.MAIN
+        Commitment.MAYBE
+        if status == SignupStatus.TENTATIVE or giver.commitment == Commitment.MAYBE
+        else Commitment.MAIN
     )
     for name in PLACEMENT_FIELDS:
         setattr(target, name, getattr(giver, name))

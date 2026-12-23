@@ -320,6 +320,8 @@ export const STEAM_PROOF_DEFAULTS = {
   proof_max_age_days: 30,
 };
 
+export const MAYBE_PLACEMENTS = ['separate', 'fill_list'] as const;
+
 export const eventSchema = z
   .object({
     id: z.number(),
@@ -457,6 +459,7 @@ export const eventSchema = z
     manage_viewer_pk: z.number().int().nullable().optional(),
     user_is_event_operator: z.boolean().default(false),
     can_manage_discord_channels: z.boolean().optional(),
+    maybe_placement: z.enum(MAYBE_PLACEMENTS).optional(),
     rosters: z.array(EventRosterOutSchema).optional(),
     _warning: z.string().optional(),
   })
@@ -485,7 +488,6 @@ export const ROSTER_PLACEMENTS = [
   'out_of_range',
   'none',
 ] as const;
-export const MAYBE_PLACEMENTS = ['separate', 'fill_list'] as const;
 export const MULTI_ROSTER_FITS = ['awaiting_sort', 'first_roster'] as const;
 export const PRE_CULL_PROMOTIONS = ['line_order', 'main_tier0_only'] as const;
 

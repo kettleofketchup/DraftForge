@@ -912,6 +912,24 @@ class TentativeButtonFriendIdTest(IsolatedAsyncioTestCase):
         _, respond, _ = await self._press({"action": "tentative", "notice": NOTICE})
         self.assertTrue(respond.await_args.kwargs["content"].endswith(NOTICE))
 
+    async def test_tentative_reply_text_by_maybe_placement(self) -> None:
+        _, respond, _ = await self._press({"action": "tentative"})
+        self.assertEqual(
+            respond.await_args.kwargs["content"],
+            "❓ Marked as tentative. We'll count you as interested!",
+        )
+        _, respond, _ = await self._press(
+            {
+                "action": "tentative",
+                "fill_list": True,
+                "message": "You're on the fill list as a Maybe.",
+            }
+        )
+        self.assertEqual(
+            respond.await_args.kwargs["content"],
+            "❓ You're on the fill list as a Maybe.",
+        )
+
     async def test_not_found_sends_no_reentry_view(self) -> None:
         interaction, respond, _ = await self._press(dict(TENTATIVE_NOT_FOUND))
         kwargs = respond.await_args.kwargs

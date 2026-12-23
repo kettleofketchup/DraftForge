@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { eventTabOptions } from '../eventTabs';
 import type { EventSignupType } from '../schemas';
 import {
   canRestoreSignup,
   canVoidWithdrawal,
   isRemovedSignup,
+  isWaitingMaybe,
   partitionSignups,
 } from '../signupPartitions';
 
@@ -129,4 +131,36 @@ describe('canVoidWithdrawal', () => {
       );
     },
   );
+});
+
+describe('Maybe rows on the fill list', () => {
+  const maybe = {
+    ...signup(1, 'waitlisted'),
+    commitment: 'maybe',
+  } as EventSignupType;
+
+  it('lists them on the waitlist, so the Tentative tab stays hidden', () => {
+    const parts = partitionSignups([maybe, signup(2, 'approved')]);
+    expect(parts.waitlisted).toEqual([maybe]);
+    expect(parts.tentative).toEqual([]);
+    const values = eventTabOptions(false, {
+      active: parts.active.length,
+      tentative: parts.tentative.length,
+      waitlisted: parts.waitlisted.length,
+      removed: parts.removed.length,
+    }).map((o) => o.value);
+    expect(values).not.toContain('tentative');
+    expect(values).toContain('waitlist');
+  });
+
+  it('counts them as waiting Maybes, like tentative rows', () => {
+    expect(isWaitingMaybe(maybe)).toBe(true);
+    expect(isWaitingMaybe(signup(3, 'tentative'))).toBe(true);
+    expect(
+      isWaitingMaybe({ ...signup(4, 'waitlisted'), commitment: 'main' }),
+    ).toBe(false);
+    expect(
+      isWaitingMaybe({ ...signup(5, 'approved'), commitment: 'maybe' }),
+    ).toBe(false);
+  });
 });

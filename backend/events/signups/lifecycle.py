@@ -25,6 +25,7 @@ from events.ready_check_constants import (
 )
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.rosters.maybe import is_maybe_in_line
 from events.rosters.placement import (
     HELD_PLACEMENTS,
     clear_placement,
@@ -84,7 +85,10 @@ def _existing_signup_or_refuse(event: Event, user: CustomUser) -> EventSignup | 
         )
         if existing.status == SignupStatus.DROPPED:
             raise ValueError(DROPPED_SIGNUP_MESSAGE)
-        if existing.status not in _RETURNABLE_STATUSES:
+        returnable = existing.status in _RETURNABLE_STATUSES or (
+            existing.status == SignupStatus.WAITLISTED and is_maybe_in_line(existing)
+        )
+        if not returnable:
             raise ValueError("User has already signed up for this event.")
     return existing
 

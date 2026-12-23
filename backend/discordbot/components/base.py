@@ -469,7 +469,9 @@ class TentativeButton(ui.Button):
                     result="tentative",
                     reply=SignupReply(
                         with_notice(
-                            "❓ Marked as tentative. We'll count you as interested!",
+                            f"❓ {result['message']}"
+                            if result.get("fill_list")
+                            else "❓ Marked as tentative. We'll count you as interested!",
                             result.get("notice"),
                         )
                     ),

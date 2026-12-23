@@ -53,6 +53,19 @@ describe('orderWaitlist', () => {
     ]);
   });
 
+  it('flags Maybe rows in the fill order without moving them', () => {
+    const rows = orderWaitlist([
+      row(1, { commitment: 'maybe' }),
+      row(2),
+      row(3, { commitment: 'maybe', fill_tier: 1 }),
+    ]);
+    expect(rows.map((r) => [r.signup.id, r.rank, r.tier, r.maybe])).toEqual([
+      [1, 1, null, true],
+      [2, 2, null, false],
+      [3, 3, 1, true],
+    ]);
+  });
+
   it('groups by roster in roster order when there are several', () => {
     const rosters = [roster(20, 'Lower', 1), roster(10, 'Upper', 0)];
     const rows = orderWaitlist(

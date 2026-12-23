@@ -22,7 +22,7 @@ from structlog.contextvars import bind_contextvars
 
 from app.cache_utils import invalidate_obj
 from app.models import CustomUser
-from events.constants import Commitment
+from events.constants import Commitment, MaybePlacement
 from events.discord._shared import (
     _discord_user,
     _early_refusal,
@@ -50,6 +50,8 @@ from events.signups.ledger import SignupActor
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
+
+FILL_LIST_MAYBE_MESSAGE = "You're on the fill list as a Maybe."
 
 
 def _dota_handler(event: Any, event_id: int, handler_name: str) -> DotaHandler | None:
@@ -541,6 +543,9 @@ def handle_tentative_button(
         "event_id": event.pk,
         "event": event_presentation(event).model_dump(mode="json"),
     }
+    if event.maybe_placement == MaybePlacement.FILL_LIST:
+        result["message"] = FILL_LIST_MAYBE_MESSAGE
+        result["fill_list"] = True
     notice = friend_id_notice(event, user)
     if notice is not None:
         result["notice"] = notice
