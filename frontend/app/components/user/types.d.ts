@@ -15,19 +15,7 @@ export type PositionsType = z.infer<typeof PositionSchema>;
 
 export type UserType = z.infer<typeof UserSchema>;
 
-/** Row shape of the public `GET /api/users/` list and `/api/users/maintainers/`. */
-export type PublicUser = Pick<
-  UserType,
-  | 'pk'
-  | 'username'
-  | 'nickname'
-  | 'discordNickname'
-  | 'avatar'
-  | 'avatarUrl'
-  | 'discordId'
-  | 'steam_account_id'
-  | 'positions'
->;
+export type { PublicUser } from './schemas';
 
 export enum PositionEnum {
   Carry = 1,

@@ -4,6 +4,8 @@
  * API functions for user, auth, profile, and search operations.
  */
 
+import { z } from 'zod';
+import { PublicUserSchema } from '~/components/user/schemas';
 import type { SteamAccountIdHolder } from '~/components/user/userCard/steamAccountIdConflict';
 import type { GuildMembers, PublicUser, UserType } from '~/index';
 import { getLogger } from '~/lib/logger';
@@ -23,13 +25,13 @@ export async function logout(): Promise<void> {
 
 // User CRUD
 export async function fetchUsers(): Promise<PublicUser[]> {
-  const response = await axios.get<PublicUser[]>(`/users/`);
-  return response.data;
+  const response = await axios.get(`/users/`);
+  return z.array(PublicUserSchema).parse(response.data);
 }
 
 export async function fetchMaintainers(): Promise<PublicUser[]> {
-  const response = await axios.get<PublicUser[]>(`/users/maintainers/`);
-  return response.data;
+  const response = await axios.get(`/users/maintainers/`);
+  return z.array(PublicUserSchema).parse(response.data);
 }
 
 export async function fetchUser(pk: number): Promise<UserType> {
