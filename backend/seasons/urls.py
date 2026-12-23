@@ -1,6 +1,7 @@
 from django.urls import path
 
 from seasons.views.divisions import season_division, season_divisions
+from seasons.views.matches import schedule_generate, season_match, season_matches
 from seasons.views.seasons import season_detail, season_transition
 from seasons.views.teams import (
     eligible_users,
@@ -29,4 +30,7 @@ urlpatterns = [
     path("<int:season_id>/teams/<int:team_id>/withdraw/", team_withdraw),
     path("<int:season_id>/teams/<int:team_id>/decision/", team_decision),
     path("<int:season_id>/teams/<int:team_id>/division/", team_division),
+    path("<int:season_id>/schedule/generate/", schedule_generate),
+    path("<int:season_id>/matches/", season_matches),
+    path("<int:season_id>/matches/<int:match_id>/", season_match),
 ]

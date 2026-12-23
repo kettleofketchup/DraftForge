@@ -24,6 +24,8 @@ from seasons.types import (
     TEAM_STATUS_REASON_MAX,
     TIMEZONE_MAX,
     MatchBestOfLiteral,
+    MatchStageLiteral,
+    MatchStatusLiteral,
     MemberRoleLiteral,
     PlayoffBestOfLiteral,
     PlayoffSizeLiteral,
@@ -236,6 +238,7 @@ class SeasonDetail(SeasonSchema):
     playoff_best_of: PlayoffBestOfLiteral
     divisions: list[DivisionOut]
     team_count: int
+    current_round: int | None
     viewer: ViewerBlock
 
 
@@ -248,6 +251,8 @@ class SeasonListItem(SeasonSchema):
     season_starts_at: datetime | None
     format: SeasonFormatLiteral
     team_count: int
+    current_round: int | None
+    total_regular_rounds: int | None
     viewer_can_register: bool
 
 
@@ -376,6 +381,55 @@ class EligibleUsersOut(SeasonSchema):
     results: list[UserSlimOut]
 
 
+class ScheduleGenerate(SeasonSchema):
+    round: Annotated[StrictInt, Field(ge=1, le=64)] | None = None
+
+
+class TeamSlimOut(SeasonSchema):
+    pk: int
+    name: str
+    status: TeamStatusLiteral
+
+
+class GameOut(SeasonSchema):
+    number: int
+    winner_id: int
+    steam_match_id: int | None
+
+
+class ReportedGame(SeasonSchema):
+    winner_team_id: ObjectId
+    steam_match_id: Annotated[StrictInt, Field(ge=1)] | None = None
+
+
+class PendingReschedule(SeasonSchema):
+    pk: int
+    proposed_at: datetime
+    proposed_by_team_id: int
+
+
+class SeasonMatchOut(SeasonSchema):
+    pk: int
+    stage: MatchStageLiteral
+    round: int
+    position: int
+    division_id: int
+    best_of: int
+    team_a: TeamSlimOut | None
+    team_b: TeamSlimOut | None
+    scheduled_at: datetime | None
+    default_slot_at: datetime | None
+    status: MatchStatusLiteral
+    team_a_wins: int
+    team_b_wins: int
+    winner_id: int | None
+    forfeit_by_id: int | None
+    double_forfeit: bool
+    games: list[GameOut]
+    reported_games: list[ReportedGame] | None
+    pending_reschedule: PendingReschedule | None
+
+
 class SeasonErrorOut(SeasonSchema):
     detail: str
     code: str
@@ -401,4 +455,6 @@ class SeasonApi(SeasonSchema):
     division_assign: DivisionAssign
     season_team: SeasonTeamOut
     eligible_users: EligibleUsersOut
+    schedule_generate: ScheduleGenerate
+    season_match: SeasonMatchOut
     error: SeasonErrorOut
