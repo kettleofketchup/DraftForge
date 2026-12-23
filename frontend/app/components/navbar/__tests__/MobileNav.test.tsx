@@ -83,6 +83,15 @@ describe('MobileNav account row', () => {
     expect(screen.getByTestId('drawer-avatar')).toBeTruthy();
     expect(screen.queryByTestId('mobile-nav-login')).toBeNull();
   });
+
+  it('truncates a long name with an ellipsis and keeps it in a tooltip', () => {
+    const name = 'survey_responses_attendee_with_a_long_name';
+    userState.currentUser = { username: name };
+    openDrawer();
+    const title = screen.getByTitle(name);
+    expect(title.className).toContain('truncate');
+    expect(title.parentElement?.className).toContain('min-w-0');
+  });
 });
 
 describe('MobileNav Docs section', () => {
