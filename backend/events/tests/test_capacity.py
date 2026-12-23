@@ -12,6 +12,7 @@ from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
 from events.constants import EventState, SignupStatus
 from events.models import Event, EventSignup
+from events.rosters.placement import refill_event
 from events.schemas import EventTaskSchema
 from events.signups.capacity import (
     count_seats,
@@ -26,7 +27,6 @@ from events.signups.lifecycle import (
 )
 from events.signups.serializers import EventSignupSerializer
 from events.signups.views import EventSignupViewSet
-from events.signups.waitlist import _promote_from_waitlist
 from events.tasks import _sync_discord_event_signups_impl
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
@@ -239,7 +239,7 @@ class PromoteRequiresAtomicTests(TransactionTestCase):
 
     def test_promote_requires_atomic(self) -> None:
         with self.assertRaises(AssertionError):
-            _promote_from_waitlist(self.event, cause=None)
+            refill_event(self.event, cause=None)
 
 
 NOTIFY_PATH = (

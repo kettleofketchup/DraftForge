@@ -6,6 +6,7 @@ from django.db import transaction
 
 from events.constants import ActorRole, SignupAction, SignupMeans, SignupStatus
 from events.models import SignupLedgerEntry
+from events.rosters.placement import refill_event
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import (
     approve_signup,
@@ -18,7 +19,6 @@ from events.signups.lifecycle import (
 )
 from events.signups.recording import _staff_or_system_actor
 from events.signups.reinstate import reinstate_signup
-from events.signups.waitlist import _promote_from_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 
@@ -42,7 +42,7 @@ class SignupActorSignatureTests(EventTestCase):
                 self.assertIs(param.default, inspect.Parameter.empty)
 
     def test_promotion_takes_required_cause_and_optional_actor(self) -> None:
-        params = inspect.signature(_promote_from_waitlist).parameters
+        params = inspect.signature(refill_event).parameters
         self.assertEqual(params["cause"].kind, inspect.Parameter.KEYWORD_ONLY)
         self.assertIs(params["cause"].default, inspect.Parameter.empty)
         self.assertEqual(params["actor"].kind, inspect.Parameter.KEYWORD_ONLY)
@@ -124,7 +124,7 @@ class PromotionActorTests(EventTestCase):
         seated_signup.save(update_fields=["status"])
 
         with transaction.atomic():
-            promoted = _promote_from_waitlist(event, cause=None, actor=actor)
+            promoted = refill_event(event, cause=None, actor=actor)
 
         self.assertEqual([s.pk for s in promoted], [waiting_signup.pk])
         rows = self._promoted(waiting_signup.pk)

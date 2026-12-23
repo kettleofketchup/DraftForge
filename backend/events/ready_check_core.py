@@ -8,7 +8,7 @@ from django.db.models import QuerySet
 from django.utils import timezone as tz
 
 from app.cache_utils import invalidate_after_commit
-from events.constants import EventState, SignupAction, SignupStatus
+from events.constants import EventState, RosterPlacement, SignupAction, SignupStatus
 from events.models import Event, EventSignup, ReadyCheck, ReadyCheckEntry, RollCallMode
 from events.ready_check_constants import (
     ReadyCheckConfirmVia,
@@ -90,6 +90,7 @@ def ready_check_population(event: Event, scope: str) -> QuerySet[EventSignup]:
     return (
         EventSignup.objects.nocache()
         .filter(event_id=event.pk, status__in=scope_statuses(scope))
+        .exclude(placement=RosterPlacement.OUT_OF_RANGE)
         .select_related("user")
     )
 
@@ -224,6 +225,8 @@ def enrol_signup_if_live(
     if check.phase not in ACCEPTING_PHASES:
         return None
     if signup.status not in scope_statuses(check_scope(check)):
+        return None
+    if signup.placement == RosterPlacement.OUT_OF_RANGE:
         return None
     entry = ReadyCheckEntry.for_signup(check, signup)
     if signup.status == SignupStatus.CONFIRMED:

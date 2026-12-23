@@ -17,6 +17,7 @@ from discordbot.payloads import V2_FLAG
 from events.constants import (
     SEAT_HOLDING_STATUSES,
     EventState,
+    RosterPlacement,
     SignupCloseMode,
     SignupRank,
 )
@@ -341,6 +342,106 @@ def build_announcement_embeds(
     return [info_embed, participants_embed]
 
 
+def _fill_line_key(signup: "EventSignupSchema") -> tuple[int, int, str, int, int]:
+    """Fill list in line order: fill tier, then line rank, then sign-up time."""
+    return (
+        signup.fill_tier or 0,
+        signup.line_rank if signup.line_rank is not None else 1 << 30,
+        signup.signed_up_at or "",
+        signup.waitlist_position or 1 << 30,
+        signup.id,
+    )
+
+
+WAITLIST_ICON = "\U0001f4cb"
+WAITLIST_MAX_LINES = 40
+HELD_GROUPS: tuple[tuple[str, str], ...] = (
+    (RosterPlacement.AWAITING_SORT, "\u23f3 Awaiting sort"),
+    (RosterPlacement.OUT_OF_RANGE, "\U0001f6ab Out of range"),
+)
+
+
+def _roster_names(event: "EmbedEvent") -> list[tuple[int, str]]:
+    if getattr(event, "pk", None) is None:
+        return []
+    rosters = getattr(event, "rosters", None)
+    if rosters is None:
+        return []
+    items = rosters.all() if hasattr(rosters, "all") else rosters
+    ordered = sorted(items, key=lambda r: (r.order, r.id))
+    return [(r.id, r.name) for r in ordered]
+
+
+def _waitlist_line(signup: "EventSignupSchema", idx: int | None) -> str:
+    name = signup.display_name
+    if signup.fill_tier:
+        name = f"{name} *(tier {signup.fill_tier})*"
+    return f"> {idx}. {name}" if idx is not None else f"> {name}"
+
+
+def _split_field(name: str, lines: list[str]) -> list[dict[str, Any]]:
+    fields: list[dict[str, Any]] = []
+    bucket: list[str] = []
+    size = 0
+    for line in lines:
+        added = len(line) + (1 if bucket else 0)
+        if bucket and size + added > EMBED_FIELD_VALUE_LIMIT:
+            fields.append({"name": name, "value": "\n".join(bucket), "inline": True})
+            bucket, size = [line], len(line)
+        else:
+            bucket.append(line)
+            size += added
+    fields.append({"name": name, "value": "\n".join(bucket), "inline": True})
+    for field in fields[1:]:
+        field["name"] = f"{name} (cont.)"
+    return fields
+
+
+def build_waitlist_fields(
+    event: "EmbedEvent", waitlisted: Sequence["EventSignupSchema"]
+) -> list[dict[str, Any]]:
+    """Waitlist fields: promotable rows per roster in fill order, held rows last."""
+    if not waitlisted:
+        return []
+    held_keys = {key for key, _ in HELD_GROUPS}
+    fill = sorted(
+        (s for s in waitlisted if s.placement not in held_keys), key=_fill_line_key
+    )
+    rosters = _roster_names(event)
+    groups: list[tuple[str, list["EventSignupSchema"], bool]] = []
+    if len(rosters) > 1:
+        first = rosters[0][0]
+        for roster_id, roster_name in rosters:
+            rows = [s for s in fill if (s.roster or first) == roster_id]
+            if rows:
+                groups.append(
+                    (f"{WAITLIST_ICON} Waitlisted \u00b7 {roster_name}", rows, True)
+                )
+        known = {roster_id for roster_id, _ in rosters}
+        stray = [s for s in fill if (s.roster or first) not in known]
+        if stray:
+            groups.append((f"{WAITLIST_ICON} Waitlisted", stray, True))
+    elif fill:
+        groups.append((f"{WAITLIST_ICON} Waitlisted", fill, True))
+    for key, label in HELD_GROUPS:
+        rows = sorted((s for s in waitlisted if s.placement == key), key=_fill_line_key)
+        if rows:
+            groups.append((label, rows, False))
+
+    fields: list[dict[str, Any]] = []
+    budget = WAITLIST_MAX_LINES
+    for label, rows, numbered in groups:
+        shown = rows[: max(budget, 0)]
+        budget -= len(shown)
+        lines = [
+            _waitlist_line(s, i if numbered else None) for i, s in enumerate(shown, 1)
+        ]
+        if len(rows) > len(shown):
+            lines.append(f"> *and {len(rows) - len(shown)} more...*")
+        fields.extend(_split_field(f"{label} ({len(rows)})", lines))
+    return fields
+
+
 def build_announcement_embed(event: "EmbedEvent") -> dict[str, Any]:
     """Backward-compatible single embed (returns first embed only).
 
@@ -460,19 +561,8 @@ def build_announcement_v2(
         }
     )
 
-    # Waitlisted
-    waitlisted = sorted(
-        [s for s in all_signups if s.status == "waitlisted"],
-        key=lambda s: s.waitlist_position or 999,
-    )
-    if waitlisted:
-        fields.append(
-            {
-                "name": f"\U0001f4cb Waitlisted ({len(waitlisted)})",
-                "value": _user_list_quoted(waitlisted),
-                "inline": True,
-            }
-        )
+    waitlisted = [s for s in all_signups if s.status == "waitlisted"]
+    fields.extend(build_waitlist_fields(event, waitlisted))
 
     event_url = _event_url(event)
 
