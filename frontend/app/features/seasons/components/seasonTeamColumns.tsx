@@ -18,6 +18,7 @@ export type SeasonTeamColumnId =
   | 'average_mmr'
   | 'division'
   | 'status'
+  | 'approval'
   | 'actions';
 
 export const DEFAULT_SEASON_TEAM_COLUMNS: readonly SeasonTeamColumnId[] = [
@@ -52,6 +53,13 @@ export interface MakeSeasonTeamColumnsOptions {
 export function playerCount(team: SeasonTeamOut): number | null {
   if (team.members === null) return null;
   return team.members.filter((m) => m.role === 'player').length;
+}
+
+/** Members the approval would add to the league (staff-only payload field). */
+export function newLeagueMembers(team: SeasonTeamOut): string[] {
+  return (team.members ?? [])
+    .filter((m) => m.is_league_member === false)
+    .map((m) => (m.user ? DisplayName(m.user) : DELETED_USER));
 }
 
 function captainName(team: SeasonTeamOut): string {
@@ -191,6 +199,37 @@ export function makeSeasonTeamColumns({
       meta: {
         headClassName: 'hidden w-28 md:table-cell',
         cellClassName: 'hidden w-28 md:table-cell',
+      },
+    },
+    approval: {
+      id: 'approval',
+      enableSorting: false,
+      header: 'Review',
+      cell: ({ row }) => {
+        const t = row.original;
+        const joining = newLeagueMembers(t);
+        return (
+          <div
+            className="flex min-w-0 flex-col gap-0.5 text-xs"
+            data-testid={`${testIdPrefix}-approval-${t.pk}`}
+          >
+            <span data-testid={`${testIdPrefix}-mmr-${t.pk}`}>
+              Avg MMR {t.average_mmr ?? '—'}
+              {' / '}
+              {t.effective_mmr_cap === null
+                ? 'no cap'
+                : `cap ${t.effective_mmr_cap}`}
+            </span>
+            {joining.length > 0 && (
+              <span
+                className="text-muted-foreground wrap-anywhere"
+                data-testid={`${testIdPrefix}-joining-${t.pk}`}
+              >
+                Will become league members: {joining.join(', ')}
+              </span>
+            )}
+          </div>
+        );
       },
     },
     actions:
