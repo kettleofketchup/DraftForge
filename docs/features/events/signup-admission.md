@@ -110,6 +110,11 @@ Content-Type: application/json
 
 Each endpoint keeps its existing permissions.
 
+!!! note "Signing up someone else"
+    When an event allows [on-behalf sign-ups](on-behalf-signups.md), a member can sign
+    up another member through the same admission: the target meets every rule here,
+    and the actor must be a member themselves.
+
 ## Members-only signups
 
 `membership_requirement` decides who may sign themselves up. Staff adding a member

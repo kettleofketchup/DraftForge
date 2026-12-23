@@ -75,6 +75,7 @@ class EventTaskSchema(BaseModel):
     description: str = ""
     state: str
     allow_user_signups: bool = True
+    allow_on_behalf_signups: bool = False
     ineligible_signup_handling: Literal["pending_approval", "refuse"] = (
         "pending_approval"
     )

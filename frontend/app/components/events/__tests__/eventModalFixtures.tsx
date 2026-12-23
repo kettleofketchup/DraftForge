@@ -67,6 +67,7 @@ export const config = {
   signup_close_mode: 'roll_call' as const,
   allow_team_signups: false,
   allow_user_signups: true,
+  allow_on_behalf_signups: false,
   line_withdraw_forfeits: true,
   line_switch_restamps: true,
   staff_reason_policy: 'optional' as const,

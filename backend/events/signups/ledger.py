@@ -104,6 +104,14 @@ class SignupActor:
     correlation_id: str = ""
     staff_power: bool = False
 
+    def signs_up_other(self, subject_pk: int) -> bool:
+        """A member signing up someone else (on-behalf); staff adds are not."""
+        return (
+            self.role == ActorRole.MEMBER
+            and self.user is not None
+            and self.user.pk != subject_pk
+        )
+
     @classmethod
     def system(cls, *, correlation_id: str = "") -> SignupActor:
         return cls(

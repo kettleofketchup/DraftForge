@@ -49,4 +49,16 @@ describe('SignupRulesSection', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(submitted).toMatchObject({ allow_user_signups: false });
   });
+
+  it('writes the on-behalf flag to the form', async () => {
+    let submitted: Values | undefined;
+    render(<Harness onValues={(v) => (submitted = v)} />);
+    fireEvent.click(screen.getByLabelText('Members can sign up other members'));
+    fireEvent.click(screen.getByText('go'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(submitted).toMatchObject({
+      allow_user_signups: true,
+      allow_on_behalf_signups: true,
+    });
+  });
 });

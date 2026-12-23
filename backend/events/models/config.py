@@ -125,6 +125,11 @@ class EventConfigMixin(models.Model):
     # Inert until #547.
     allow_team_signups = models.BooleanField(default=False)
     allow_user_signups = models.BooleanField(default=True)
+    allow_on_behalf_signups = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Members may sign up another member; the member signed up must meet every rule",
+    )
     ineligible_signup_handling = models.CharField(
         max_length=20,
         choices=[("pending_approval", "Pending approval"), ("refuse", "Refuse")],

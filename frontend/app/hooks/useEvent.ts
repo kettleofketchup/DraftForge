@@ -304,6 +304,21 @@ export function useSignupMutation(eventId: number) {
   });
 }
 
+/** Signs up another member; leaves the viewer's own profile caches alone. */
+export function useOnBehalfSignupMutation(eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (targetUserId: number) =>
+      signupForEvent(eventId, { intent: 'rsvp', on_behalf_of: targetUserId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['event', eventId] });
+      queryClient.invalidateQueries({ queryKey: ['event-signups', eventId] });
+      void invalidateEventLists(queryClient);
+      invalidateSignupHistory(queryClient, eventId);
+    },
+  });
+}
+
 export function useEventActionMutation(eventId: number) {
   const queryClient = useQueryClient();
   return {

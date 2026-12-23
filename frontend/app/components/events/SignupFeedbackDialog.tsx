@@ -23,6 +23,8 @@ export function SignupFeedbackDialog({
   host,
   onOpenChange,
   onSignUpMaybe,
+  title: titleOverride,
+  description: descriptionOverride,
 }: {
   open: boolean;
   mode: 'refused' | 'pending';
@@ -30,8 +32,12 @@ export function SignupFeedbackDialog({
   host?: EventStaffUser | null;
   onOpenChange: (open: boolean) => void;
   onSignUpMaybe?: () => void;
+  /** Replaces the default heading, e.g. for a member signed up by someone else. */
+  title?: string;
+  description?: string;
 }) {
-  const title = mode === 'refused' ? REFUSED_TITLE : PENDING_TITLE;
+  const title =
+    titleOverride ?? (mode === 'refused' ? REFUSED_TITLE : PENDING_TITLE);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -44,9 +50,10 @@ export function SignupFeedbackDialog({
             {title}
           </DialogTitle>
           <DialogDescription>
-            {mode === 'refused'
-              ? 'Fix the items below, then try again.'
-              : 'Staff will review your RSVP. These are the items they will check.'}
+            {descriptionOverride ??
+              (mode === 'refused'
+                ? 'Fix the items below, then try again.'
+                : 'Staff will review your RSVP. These are the items they will check.')}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea

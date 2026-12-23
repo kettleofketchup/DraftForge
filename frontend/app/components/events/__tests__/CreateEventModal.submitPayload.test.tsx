@@ -170,6 +170,7 @@ const REPEATER_PAYLOAD = {
   allow_previous_rank: true,
   allow_spot_transfer: false,
   allow_user_signups: true,
+  allow_on_behalf_signups: false,
   auto_confirm: false,
   captains_draft_time: 10,
   custom_game_name: '',

@@ -123,6 +123,7 @@ def process_rsvp(
     *,
     actor: SignupActor,
     membership: MembershipFacts | None = None,
+    actor_membership: MembershipFacts | None = None,
 ) -> EventSignup:
     """Public-path signup. Self-serve admission applies (events.signups.admission)."""
     logger.info(
@@ -139,6 +140,7 @@ def process_rsvp(
         actor=actor,
         event_team=event_team,
         membership=membership,
+        actor_membership=actor_membership,
     )
     # Defer signup_created log until the outermost atomic commits — otherwise
     # rollback paths produce a log claiming a signup that doesn't persist.
