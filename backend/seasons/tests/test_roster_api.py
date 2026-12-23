@@ -1,0 +1,702 @@
+import re
+from datetime import timedelta
+from typing import Any
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from app.models import CustomUser
+from league.models import League, LeagueUser
+from org.models import OrgUser
+from seasons.models import (
+    Division,
+    LeagueSeasonSettings,
+    Season,
+    SeasonLog,
+    SeasonTeam,
+    SeasonTeamMember,
+)
+from seasons.tests.fixtures import (
+    make_match,
+    make_org_league,
+    make_org_member,
+    make_season,
+    make_team,
+)
+from seasons.tests.test_permissions_matrix import (
+    decision_url,
+    member_url,
+    members_url,
+    team_division_url,
+    team_url,
+    teams_url,
+    withdraw_url,
+)
+from tests.cache import flush_run_cache
+
+
+def client_for(user: CustomUser | None) -> APIClient:
+    client = APIClient()
+    if user is not None:
+        client.force_authenticate(user)
+    return client
+
+
+class RosterBase(TestCase):
+    private = False
+
+    def setUp(self) -> None:
+        flush_run_cache()
+        self.org, self.league = make_org_league(private=self.private)
+        now = timezone.now()
+        self.season = make_season(
+            self.league,
+            status="registration_open",
+            roster_min=1,
+            registration_closes_at=now + timedelta(days=5),
+            roster_lock_at=now + timedelta(days=6),
+        )
+        self.admin = make_org_member(self.org)
+        self.league.admins.add(self.admin)
+        self.staff = make_org_member(self.org)
+        self.league.staff.add(self.staff)
+        self.captain = make_org_member(
+            self.org, self.league, mmr=3000, league_member=True
+        )
+
+    def tearDown(self) -> None:
+        flush_run_cache()
+
+    def member(self, **kw: Any) -> CustomUser:
+        return make_org_member(self.org, self.league, **kw)
+
+    def team(
+        self, members: list[CustomUser] | None = None, status: str = "approved"
+    ) -> SeasonTeam:
+        team = make_team(self.season, self.captain, members or [], status=status)
+        if status == "approved":
+            SeasonTeam.objects.filter(pk=team.pk).update(approved_at=timezone.now())
+            team.refresh_from_db()
+        return team
+
+    def lock(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(
+            roster_lock_at=timezone.now() - timedelta(minutes=1)
+        )
+
+    def assert_code(self, response: Any, status: int, code: str) -> None:
+        self.assertEqual(response.status_code, status, response.content)
+        self.assertEqual(set(response.json()), {"detail", "code"})
+        self.assertEqual(response.json()["code"], code)
+
+    def row(self, team: SeasonTeam, user: CustomUser) -> SeasonTeamMember:
+        return SeasonTeamMember.objects.get(team=team, user=user)
+
+
+class RosterApiTest(RosterBase):
+    def test_captain_edits_until_lock_then_403_roster_locked(self) -> None:
+        team = self.team(status="pending")
+        cap = client_for(self.captain)
+        a, b = self.member(), self.member()
+        self.assertEqual(
+            cap.post(members_url(team), {"user_id": a.pk}, format="json").status_code,
+            201,
+        )
+        self.assertEqual(
+            cap.post(members_url(team), {"user_id": b.pk}, format="json").status_code,
+            201,
+        )
+        self.assertEqual(
+            cap.patch(
+                member_url(team, a), {"role": "substitute"}, format="json"
+            ).status_code,
+            200,
+        )
+        self.assertEqual(cap.delete(member_url(team, a)).status_code, 204)
+        self.lock()
+        c = self.member()
+        self.assert_code(
+            cap.post(members_url(team), {"user_id": c.pk}, format="json"),
+            403,
+            "roster_locked",
+        )
+        self.assert_code(
+            cap.patch(member_url(team, b), {"role": "substitute"}, format="json"),
+            403,
+            "roster_locked",
+        )
+        self.assert_code(cap.delete(member_url(team, b)), 403, "roster_locked")
+        self.assert_code(
+            cap.patch(team_url(team), {"name": "Late"}, format="json"),
+            403,
+            "roster_locked",
+        )
+        self.assertTrue(self.row(team, b).active)
+
+    def test_admin_edits_after_lock_creates_league_user_and_checks_cap(self) -> None:
+        team = self.team()
+        self.lock()
+        newcomer = self.member(mmr=3200)
+        self.assertFalse(
+            LeagueUser.objects.filter(user=newcomer, league=self.league).exists()
+        )
+        response = client_for(self.admin).post(
+            members_url(team), {"user_id": newcomer.pk}, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(
+            LeagueUser.objects.get(user=newcomer, league=self.league).mmr, 3200
+        )
+        team.refresh_from_db()
+        self.assertEqual(team.status, "approved")
+        Season.objects.filter(pk=self.season.pk).update(mmr_cap=3500)
+        star = self.member(mmr=9000)
+        response = client_for(self.admin).post(
+            members_url(team), {"user_id": star.pk}, format="json"
+        )
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertIsNone(re.search(r"\d", response.json()["detail"]))
+        self.assertFalse(SeasonTeamMember.objects.filter(user=star).exists())
+        self.assertFalse(
+            LeagueUser.objects.filter(user=star, league=self.league).exists()
+        )
+
+    def test_captain_change_on_approved_returns_to_pending(self) -> None:
+        cap = client_for(self.captain)
+        changes = {
+            "add": lambda team, mate: cap.post(
+                members_url(team), {"user_id": self.member().pk}, format="json"
+            ),
+            "remove": lambda team, mate: cap.delete(member_url(team, mate)),
+            "role": lambda team, mate: cap.patch(
+                member_url(team, mate), {"role": "substitute"}, format="json"
+            ),
+            "rename": lambda team, mate: cap.patch(
+                team_url(team), {"name": f"New {team.pk}"}, format="json"
+            ),
+        }
+        for kind, change in changes.items():
+            with self.subTest(kind=kind):
+                mate = self.member()
+                team = self.team([mate])
+                self.assertIn(change(team, mate).status_code, {200, 201, 204})
+                team.refresh_from_db()
+                self.assertEqual(team.status, "pending")
+                self.assertEqual(
+                    team.status_reason,
+                    "team renamed" if kind == "rename" else "roster changed",
+                )
+                self.assertIsNotNone(team.approved_at)
+                SeasonTeamMember.objects.filter(team=team, active=True).update(
+                    active=False, left_reason="removed"
+                )
+                SeasonTeam.objects.filter(pk=team.pk).update(status="rejected")
+
+    def test_member_self_removal_before_regular_season_even_after_lock(self) -> None:
+        a, b = self.member(), self.member()
+        team = self.team([a, b])
+        self.lock()
+        self.assertEqual(client_for(a).delete(member_url(team, a)).status_code, 204)
+        self.assertEqual(self.row(team, a).left_reason, "self_left")
+        team.refresh_from_db()
+        self.assertEqual(team.status, "pending")
+        Season.objects.filter(pk=self.season.pk).update(status="regular_season")
+        self.assert_code(
+            client_for(b).delete(member_url(team, b)), 403, "roster_locked"
+        )
+        self.assertTrue(self.row(team, b).active)
+
+    def test_approval_rechecks_member_eligibility(self) -> None:
+        mate = self.member()
+        team = self.team([mate], status="pending")
+        OrgUser.objects.filter(user=mate).update(is_active=False)
+        response = client_for(self.admin).post(
+            decision_url(team), {"status": "approved"}, format="json"
+        )
+        self.assert_code(response, 400, "member_not_eligible")
+        team.refresh_from_db()
+        self.assertEqual(team.status, "pending")
+
+    def test_captain_cannot_remove_self(self) -> None:
+        team = self.team([self.member()])
+        self.assert_code(
+            client_for(self.captain).delete(member_url(team, self.captain)),
+            400,
+            "captain_cannot_leave",
+        )
+        self.assert_code(
+            client_for(self.admin).delete(member_url(team, self.captain)),
+            400,
+            "captain_cannot_leave",
+        )
+        self.assertTrue(self.row(team, self.captain).active)
+
+    def test_captain_transfer_admin_only(self) -> None:
+        mate = self.member()
+        team = self.team([mate])
+        SeasonTeamMember.objects.filter(team=team, user=mate).update(role="substitute")
+        body = {"captain_user_id": mate.pk}
+        self.assertEqual(
+            client_for(self.captain)
+            .patch(team_url(team), body, format="json")
+            .status_code,
+            403,
+        )
+        response = client_for(self.admin).patch(team_url(team), body, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        team.refresh_from_db()
+        self.assertEqual(team.captain_id, mate.pk)
+        self.assertEqual(self.row(team, mate).role, "player")
+        self.assertTrue(
+            SeasonLog.objects.filter(
+                target_team=team, action="captain_transferred"
+            ).exists()
+        )
+        outsider = self.member()
+        self.assert_code(
+            client_for(self.admin).patch(
+                team_url(team), {"captain_user_id": outsider.pk}, format="json"
+            ),
+            400,
+            "member_not_eligible",
+        )
+
+    def test_decision_only_from_pending(self) -> None:
+        approved = self.team()
+        self.assert_code(
+            client_for(self.admin).post(
+                decision_url(approved), {"status": "rejected"}, format="json"
+            ),
+            400,
+            "team_not_pending",
+        )
+        SeasonTeam.objects.filter(pk=approved.pk).update(status="rejected")
+        self.assert_code(
+            client_for(self.admin).post(
+                decision_url(approved), {"status": "approved"}, format="json"
+            ),
+            400,
+            "team_not_pending",
+        )
+
+    def test_approval_creates_league_users_sets_approved_at_and_default_division(
+        self,
+    ) -> None:
+        newbie = self.member(mmr=2500)
+        team = self.team([newbie], status="pending")
+        response = client_for(self.admin).post(
+            decision_url(team), {"status": "approved", "reason": "ok"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        team.refresh_from_db()
+        self.assertEqual(team.status, "approved")
+        self.assertIsNotNone(team.approved_at)
+        self.assertEqual(team.decided_by_id, self.admin.pk)
+        self.assertEqual(team.division, self.season.divisions.get(is_default=True))
+        self.assertEqual(
+            LeagueUser.objects.get(user=newbie, league=self.league).mmr, 2500
+        )
+        upper = Division.objects.create(season=self.season, name="Upper", order=1)
+        other = make_team(self.season, self.member(), status="pending")
+        client_for(self.admin).post(
+            decision_url(other),
+            {"status": "approved", "division_id": upper.pk},
+            format="json",
+        )
+        other.refresh_from_db()
+        self.assertEqual(other.division_id, upper.pk)
+
+    def test_approval_rechecks_roster_size(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(roster_min=3, roster_max=4)
+        team = self.team([self.member()], status="pending")
+        self.assert_code(
+            client_for(self.admin).post(
+                decision_url(team), {"status": "approved"}, format="json"
+            ),
+            400,
+            "roster_size",
+        )
+        for _ in range(4):
+            SeasonTeamMember.objects.create(team=team, user=self.member())
+        self.assert_code(
+            client_for(self.admin).post(
+                decision_url(team), {"status": "approved"}, format="json"
+            ),
+            400,
+            "roster_size",
+        )
+
+    def test_mmr_cap_exceeded_and_override(self) -> None:
+        players = [self.member(mmr=3000) for _ in range(2)]
+        sub = self.member(mmr=6000)
+        team = self.team([*players], status="pending")
+        SeasonTeamMember.objects.create(team=team, user=sub, role="substitute")
+        Season.objects.filter(pk=self.season.pk).update(mmr_cap=3500)
+        admin = client_for(self.admin)
+        response = admin.post(decision_url(team), {"status": "approved"}, format="json")
+        self.assert_code(response, 400, "mmr_cap_exceeded")
+        self.assertIsNone(re.search(r"\d", response.json()["detail"]))
+        Division.objects.filter(season=self.season, is_default=True).update(
+            mmr_cap=5000
+        )
+        self.assertEqual(
+            admin.post(
+                decision_url(team), {"status": "approved"}, format="json"
+            ).status_code,
+            200,
+        )
+
+        Season.objects.filter(pk=self.season.pk).update(mmr_cap=9000)
+        strict = Division.objects.create(
+            season=self.season, name="Strict", order=2, mmr_cap=2000
+        )
+        other = make_team(self.season, self.member(mmr=2500), status="pending")
+        body = {"status": "approved", "division_id": strict.pk}
+        self.assert_code(
+            admin.post(decision_url(other), body, format="json"),
+            400,
+            "mmr_cap_exceeded",
+        )
+        response = admin.post(
+            decision_url(other), {**body, "override_mmr_cap": True}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(
+            SeasonLog.objects.filter(
+                target_team=other, details__override_mmr_cap=True
+            ).exists()
+        )
+
+    def test_captain_withdraw_pre_lock_only(self) -> None:
+        team = self.team()
+        response = client_for(self.captain).post(withdraw_url(team))
+        self.assertEqual(response.status_code, 200, response.content)
+        team.refresh_from_db()
+        self.assertEqual(team.status, "withdrawn")
+        later = self.team()
+        self.lock()
+        self.assert_code(
+            client_for(self.captain).post(withdraw_url(later)), 403, "roster_locked"
+        )
+
+    def test_admin_withdraw_any_non_terminal(self) -> None:
+        self.lock()
+        for status in ("registration_closed", "regular_season", "playoffs"):
+            with self.subTest(status=status):
+                Season.objects.filter(pk=self.season.pk).update(status=status)
+                team = self.team()
+                self.assertEqual(
+                    client_for(self.admin).post(withdraw_url(team)).status_code, 200
+                )
+        Season.objects.filter(pk=self.season.pk).update(status="completed")
+        team = make_team(self.season, self.member(), status="approved")
+        self.assert_code(
+            client_for(self.admin).post(withdraw_url(team)), 400, "season_frozen"
+        )
+
+    def test_team_list_visibility(self) -> None:
+        approved = self.team()
+        withdrawn_after = make_team(self.season, self.member(), status="approved")
+        SeasonTeam.objects.filter(pk=withdrawn_after.pk).update(
+            status="withdrawn", approved_at=timezone.now()
+        )
+        pending_captain = self.member()
+        pending = make_team(self.season, pending_captain, status="pending")
+        never = make_team(self.season, self.member(), status="pending")
+        SeasonTeam.objects.filter(pk=never.pk).update(status="withdrawn")
+        rejected = make_team(self.season, self.member(), status="pending")
+        SeasonTeam.objects.filter(pk=rejected.pk).update(status="rejected")
+        everything = {
+            approved.pk,
+            withdrawn_after.pk,
+            pending.pk,
+            never.pk,
+            rejected.pk,
+        }
+        public = {approved.pk, withdrawn_after.pk}
+
+        def listed(user: CustomUser | None) -> set[int]:
+            return {
+                t["pk"] for t in client_for(user).get(teams_url(self.season)).json()
+            }
+
+        self.assertEqual(listed(None), public)
+        self.assertEqual(listed(self.member()), public)
+        self.assertEqual(listed(pending_captain), public | {pending.pk})
+        self.assertEqual(listed(self.staff), everything)
+        self.assertEqual(listed(self.admin), everything)
+        self.assertEqual(client_for(None).get(team_url(never)).status_code, 404)
+        self.assertEqual(client_for(self.staff).get(team_url(never)).status_code, 200)
+
+    def test_reject_deactivates_members_and_frees_them(self) -> None:
+        a, b = self.member(), self.member()
+        team = self.team([a, b], status="pending")
+        response = client_for(self.admin).post(
+            decision_url(team), {"status": "rejected", "reason": "no"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        for row in SeasonTeamMember.objects.filter(team=team):
+            self.assertFalse(row.active)
+            self.assertEqual(row.left_reason, "team_rejected")
+            self.assertIsNotNone(row.left_at)
+        response = client_for(a).post(
+            teams_url(self.season), {"name": "Again", "members": []}, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        other = make_team(self.season, self.member(), status="pending")
+        response = client_for(self.admin).post(
+            members_url(other), {"user_id": b.pk}, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_left_reason_per_path(self) -> None:
+        removed, leaver, rejected, withdrawn = (self.member() for _ in range(4))
+        team = self.team([removed, leaver], status="pending")
+        client_for(self.captain).delete(member_url(team, removed))
+        client_for(leaver).delete(member_url(team, leaver))
+        self.assertEqual(self.row(team, removed).left_reason, "removed")
+        self.assertEqual(self.row(team, leaver).left_reason, "self_left")
+        r_team = make_team(self.season, rejected, status="pending")
+        client_for(self.admin).post(
+            decision_url(r_team), {"status": "rejected"}, format="json"
+        )
+        self.assertEqual(self.row(r_team, rejected).left_reason, "team_rejected")
+        w_team = make_team(self.season, withdrawn, status="pending")
+        client_for(withdrawn).post(withdraw_url(w_team))
+        self.assertEqual(self.row(w_team, withdrawn).left_reason, "team_withdrawn")
+        self.assertFalse(
+            SeasonTeamMember.objects.filter(active=False, left_reason="").exists()
+        )
+
+    def test_oversized_strings_rejected(self) -> None:
+        cap = client_for(self.member())
+        response = cap.post(
+            teams_url(self.season), {"name": "n" * 65, "members": []}, format="json"
+        )
+        self.assert_code(response, 400, "too_long")
+        response = cap.post(
+            teams_url(self.season),
+            {"name": "ok", "members": [{"discord_username": "d" * 33}]},
+            format="json",
+        )
+        self.assert_code(response, 400, "too_long")
+        self.assertFalse(SeasonTeam.objects.exists())
+        team = self.team(status="pending")
+        self.assert_code(
+            client_for(self.captain).patch(
+                team_url(team), {"name": "n" * 65}, format="json"
+            ),
+            400,
+            "too_long",
+        )
+        self.assert_code(
+            client_for(self.admin).post(
+                decision_url(team),
+                {"status": "rejected", "reason": "r" * 501},
+                format="json",
+            ),
+            400,
+            "too_long",
+        )
+        team.refresh_from_db()
+        self.assertEqual(team.status, "pending")
+        self.assertNotEqual(team.name, "n" * 65)
+
+    def test_decision_and_assign_reject_foreign_division(self) -> None:
+        team = self.team(status="pending")
+        foreign = make_season(self.league).divisions.get(is_default=True)
+        _, other_league = make_org_league()
+        far = make_season(other_league).divisions.get(is_default=True)
+        for division in (foreign, far):
+            with self.subTest(division=division.pk):
+                self.assert_code(
+                    client_for(self.admin).post(
+                        decision_url(team),
+                        {"status": "approved", "division_id": division.pk},
+                        format="json",
+                    ),
+                    400,
+                    "invalid_division",
+                )
+                self.assert_code(
+                    client_for(self.admin).post(
+                        team_division_url(team),
+                        {"division_id": division.pk},
+                        format="json",
+                    ),
+                    400,
+                    "invalid_division",
+                )
+        team.refresh_from_db()
+        self.assertEqual((team.status, team.division_id), ("pending", None))
+
+    def test_withdrawn_team_shows_roster_at_withdrawal(self) -> None:
+        a, b = self.member(), self.member()
+        team = self.team([a, b])
+        client_for(self.captain).delete(member_url(team, b))
+        client_for(self.admin).post(withdraw_url(team))
+        data = client_for(None).get(team_url(team)).json()
+        self.assertEqual(
+            {m["user"]["pk"] for m in data["members"]}, {self.captain.pk, a.pk}
+        )
+
+    def test_division_assign_before_schedule(self) -> None:
+        team = self.team(status="pending")
+        upper = Division.objects.create(season=self.season, name="Upper", order=1)
+        response = client_for(self.admin).post(
+            team_division_url(team), {"division_id": upper.pk}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["division_id"], upper.pk)
+        self.assertTrue(
+            SeasonLog.objects.filter(
+                target_team=team, action="team_division_changed"
+            ).exists()
+        )
+
+    def test_division_assign_refused_after_schedule(self) -> None:
+        team = self.team()
+        rival = make_team(self.season, self.member(), status="approved")
+        upper = Division.objects.create(season=self.season, name="Upper", order=1)
+        make_match(self.season, team, rival)
+        self.assert_code(
+            client_for(self.admin).post(
+                team_division_url(team), {"division_id": upper.pk}, format="json"
+            ),
+            400,
+            "season_frozen",
+        )
+        self.season.matches.all().delete()
+        Season.objects.filter(pk=self.season.pk).update(status="regular_season")
+        self.assert_code(
+            client_for(self.admin).post(
+                team_division_url(team), {"division_id": upper.pk}, format="json"
+            ),
+            400,
+            "season_frozen",
+        )
+
+    def test_admin_add_over_cap_refused_then_override_logged(self) -> None:
+        team = self.team()
+        Season.objects.filter(pk=self.season.pk).update(mmr_cap=3200)
+        star = self.member(mmr=8000)
+        body: dict[str, Any] = {"user_id": star.pk}
+        self.assert_code(
+            client_for(self.admin).post(members_url(team), body, format="json"),
+            400,
+            "mmr_cap_exceeded",
+        )
+        response = client_for(self.admin).post(
+            members_url(team), {**body, "override_mmr_cap": True}, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(
+            SeasonLog.objects.filter(
+                target_team=team, details__override_mmr_cap=True
+            ).exists()
+        )
+
+    def test_captain_cannot_override_mmr_cap(self) -> None:
+        team = self.team()
+        response = client_for(self.captain).post(
+            members_url(team),
+            {"user_id": self.member().pk, "override_mmr_cap": True},
+            format="json",
+        )
+        self.assert_code(response, 403, "mmr_override_forbidden")
+
+    def test_roster_max_enforced_on_add(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(roster_max=2)
+        team = self.team([self.member()], status="pending")
+        self.assert_code(
+            client_for(self.captain).post(
+                members_url(team), {"user_id": self.member().pk}, format="json"
+            ),
+            400,
+            "roster_size",
+        )
+
+    def test_org_less_league_approval_refused(self) -> None:
+        league = League.objects.create(name="Orgless approvals", timezone="UTC")
+        LeagueSeasonSettings.objects.create(league=league, enabled=True)
+        season = make_season(league, status="registration_open", roster_min=1)
+        loner = CustomUser.objects.create_user(username="orgless_captain", password="x")
+        team = SeasonTeam.objects.create(
+            season=season, name="Loners", captain=loner, status="pending"
+        )
+        SeasonTeamMember.objects.create(team=team, user=loner)
+        site_admin = CustomUser.objects.create_user(
+            username="orgless_root", password="x", is_staff=True
+        )
+        self.assert_code(
+            client_for(site_admin).post(
+                decision_url(team), {"status": "approved"}, format="json"
+            ),
+            403,
+            "not_league_eligible",
+        )
+        team.refresh_from_db()
+        self.assertEqual(team.status, "pending")
+
+
+class PrivateRosterRedactionTest(RosterBase):
+    private = True
+
+    def test_member_redaction_private_org(self) -> None:
+        league_mate = self.member(mmr=3100, league_member=True)
+        outsider_mate = self.member(mmr=4400)
+        team = self.team([league_mate, outsider_mate], status="pending")
+        SeasonTeam.objects.filter(pk=team.pk).update(
+            status="approved", approved_at=timezone.now()
+        )
+
+        def payload(user: CustomUser | None) -> dict[str, Any]:
+            response = client_for(user).get(team_url(team))
+            self.assertEqual(response.status_code, 200, response.content)
+            return response.json()
+
+        def by_user(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
+            return {m["user"]["pk"]: m for m in data["members"]}
+
+        captain_view = by_user(payload(self.captain))
+        self.assertEqual(
+            set(captain_view), {self.captain.pk, league_mate.pk, outsider_mate.pk}
+        )
+        self.assertIsNone(captain_view[outsider_mate.pk]["league_mmr"])
+        self.assertIsNone(captain_view[outsider_mate.pk]["is_league_member"])
+        self.assertEqual(captain_view[league_mate.pk]["league_mmr"], 3100)
+        self.assertIsNone(payload(self.captain)["average_mmr"])
+        self.assertIsNone(payload(self.captain)["effective_mmr_cap"])
+
+        viewer = self.member(league_member=True)
+        viewer_view = payload(viewer)
+        self.assertEqual(set(by_user(viewer_view)), {self.captain.pk, league_mate.pk})
+        self.assertEqual(by_user(viewer_view)[league_mate.pk]["league_mmr"], 3100)
+        self.assertIsNone(viewer_view["average_mmr"])
+
+        self.assertIsNone(payload(None)["members"])
+        self.assertIsNone(payload(self.member())["members"])
+
+        Season.objects.filter(pk=self.season.pk).update(mmr_cap=4200)
+        staff_view = payload(self.staff)
+        staff_members = by_user(staff_view)
+        self.assertEqual(staff_members[outsider_mate.pk]["league_mmr"], 4400)
+        self.assertFalse(staff_members[outsider_mate.pk]["is_league_member"])
+        self.assertTrue(staff_members[league_mate.pk]["is_league_member"])
+        self.assertEqual(staff_view["average_mmr"], round((3000 + 3100 + 4400) / 3))
+        self.assertEqual(staff_view["effective_mmr_cap"], 4200)
+
+    def test_anonymous_diff_sees_null_before_and_after(self) -> None:
+        team = self.team([self.member(mmr=3000)], status="pending")
+        before = client_for(None).get(team_url(team))
+        self.assertEqual(before.status_code, 404)
+        SeasonTeam.objects.filter(pk=team.pk).update(
+            status="approved", approved_at=timezone.now()
+        )
+        first = client_for(None).get(team_url(team)).json()
+        SeasonTeamMember.objects.create(team=team, user=self.member(mmr=9000))
+        second = client_for(None).get(team_url(team)).json()
+        for data in (first, second):
+            self.assertIsNone(data["members"])
+            self.assertIsNone(data["average_mmr"])

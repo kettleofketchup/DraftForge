@@ -2,7 +2,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.request import Request
 
-from seasons.models import Division, Season
+from seasons.models import Division, Season, SeasonTeam, SeasonTeamMember
 from seasons.models.choices import SeasonStatus
 from seasons.permissions import can_manage
 from seasons.selectors import seasons_enabled, with_team_count
@@ -23,3 +23,20 @@ def load_season(request: Request, sid: int, *, for_write: bool = False) -> Seaso
 
 def load_division(season: Season, did: int) -> Division:
     return get_object_or_404(Division, pk=did, season_id=season.pk)
+
+
+def load_team(season: Season, tid: int) -> SeasonTeam:
+    team = get_object_or_404(SeasonTeam, pk=tid, season_id=season.pk)
+    team.season = season
+    return team
+
+
+def load_member(team: SeasonTeam, uid: int) -> SeasonTeamMember:
+    member = get_object_or_404(
+        SeasonTeamMember.objects.select_related("user"),
+        team_id=team.pk,
+        user_id=uid,
+        active=True,
+    )
+    member.team = team
+    return member

@@ -3,9 +3,9 @@ from typing import Any
 from django.utils import timezone
 from rest_framework import serializers
 
-from seasons.models import Division, Season
-from seasons.permissions import can_manage, can_staff
-from seasons.selectors import roster_locked
+from seasons.models import Division, Season, SeasonTeam, SeasonTeamMember
+from seasons.permissions import can_manage, can_register, can_staff, is_captain
+from seasons.selectors import ACTIVE_TEAM_STATUSES, roster_locked
 
 SEASON_CONFIG_FIELDS: tuple[str, ...] = (
     "registration_opens_at",
@@ -71,16 +71,31 @@ class SeasonDetailSerializer(serializers.ModelSerializer):
     def get_viewer(self, season: Season) -> dict[str, Any]:
         user = self.context["request"].user
         authenticated = bool(user and user.is_authenticated)
+        now = self.context.get("now") or timezone.now()
+        team_id: int | None = None
+        captain = False
+        if authenticated:
+            team_id = (
+                SeasonTeamMember.objects.filter(
+                    season=season, user_id=user.pk, active=True
+                )
+                .values_list("team_id", flat=True)
+                .first()
+            )
+            team = SeasonTeam.objects.filter(
+                season=season, captain_id=user.pk, status__in=ACTIVE_TEAM_STATUSES
+            ).first()
+            if team is not None:
+                team.season = season
+                captain = is_captain(user, team)
         return {
             "pk": user.pk if authenticated else None,
             "can_manage": can_manage(user, season.league),
             "can_staff": can_staff(user, season.league),
-            "team_id": None,
-            "is_captain": False,
-            "can_register": False,
-            "roster_locked": roster_locked(
-                season, self.context.get("now") or timezone.now()
-            ),
+            "team_id": team_id,
+            "is_captain": captain,
+            "can_register": can_register(user, season, now),
+            "roster_locked": roster_locked(season, now),
         }
 
 
@@ -107,4 +122,5 @@ class SeasonListItemSerializer(serializers.ModelSerializer):
         return _team_count(season)
 
     def get_viewer_can_register(self, season: Season) -> bool:
-        return False
+        now = self.context.get("now") or timezone.now()
+        return can_register(self.context["request"].user, season, now)

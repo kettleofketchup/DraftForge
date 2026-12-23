@@ -194,7 +194,10 @@ REST_FRAMEWORK = {
         "app.auth.InternalServiceAuth",
     ],
     "EXCEPTION_HANDLER": "app.exception_handler.exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"discord_permission_refresh": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "discord_permission_refresh": "5/min",
+        "seasons_member_lookup": "30/min",
+    },
 }
 
 # Every entry must be async capable: one sync-only middleware makes each ASGI request
