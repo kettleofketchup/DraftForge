@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import unittest
 from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest import mock
@@ -21,7 +22,11 @@ from rest_framework.test import APIClient
 
 from app.models import CustomUser
 from draft.models import Draft, DraftEvent, DraftOptions, HeroDraft
-from draft.serializers.team import DraftEventSerializer
+from draft.serializers.team import (
+    PRIVATE_EVENT_USER_FIELDS,
+    PUBLIC_EVENT_ACTOR_FIELDS,
+    PublicDraftEventSerializer,
+)
 from draft.services.hero import new_herodraft_for_game
 from draft.services.team_broadcast import broadcast_event
 from league.models import League
@@ -30,6 +35,8 @@ from steam.models import Match
 from tournament import broadcast
 from tournament.consumers import TournamentConsumer
 from tournament.models import Game, Team, Tournament
+from user.models import PositionsModel
+from user.serializers import TournamentUserSerializer
 
 
 class LivePushTest(TestCase):
@@ -359,6 +366,43 @@ class TournamentSocketUpdateTests(TransactionTestCase):
         layer.group_send.assert_awaited_once()
 
 
+PUBLIC_ACTOR_KEYS: set[str] = {
+    "pk",
+    "username",
+    "nickname",
+    "discordNickname",
+    "avatar",
+    "avatarUrl",
+}
+EVENT_KEYS: set[str] = {"pk", "event_type", "payload", "actor", "created_at"}
+PRIVATE_KEYS: set[str] = set(TournamentUserSerializer().fields) - PUBLIC_ACTOR_KEYS
+
+
+def private_keys_in(obj: Any) -> set[str]:
+    found: set[str] = set()
+    if isinstance(obj, dict):
+        found |= PRIVATE_KEYS & set(obj)
+        for value in obj.values():
+            found |= private_keys_in(value)
+    elif isinstance(obj, list):
+        for item in obj:
+            found |= private_keys_in(item)
+    return found
+
+
+def make_sensitive_user(username: str) -> CustomUser:
+    n = CustomUser.objects.count() + 1
+    return CustomUser.objects.create_user(
+        username=username,
+        password="x",
+        discordId=f"9900000000000{n:05d}",
+        discordNickname=f"{username} display",
+        steamid=76561197960287930 + n,
+        positions=PositionsModel.objects.create(),
+        steam_account_verified_at=timezone.now(),
+    )
+
+
 DRAFT_EVENT_PAYLOAD: dict[str, Any] = {
     "pk": 9,
     "event_type": "player_picked",
@@ -378,8 +422,23 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
             [path("api/tournament/<int:tournament_id>/", TournamentConsumer.as_asgi())]
         )
 
-    def receive_after(self, trigger: Callable[[], Awaitable[None]]) -> dict[str, Any]:
+    def initial_frame(self) -> dict[str, Any]:
         async def scenario() -> dict[str, Any]:
+            comm = WebsocketCommunicator(
+                self.application, f"/api/tournament/{self.tournament.pk}/"
+            )
+            connected, _ = await comm.connect()
+            self.assertTrue(connected)
+            frame = await comm.receive_json_from()
+            await comm.disconnect()
+            return frame
+
+        return async_to_sync(scenario)()
+
+    def receive_frames_after(
+        self, trigger: Callable[[], Awaitable[None]], count: int
+    ) -> list[dict[str, Any]]:
+        async def scenario() -> list[dict[str, Any]]:
             comm = WebsocketCommunicator(
                 self.application, f"/api/tournament/{self.tournament.pk}/"
             )
@@ -387,11 +446,14 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
             self.assertTrue(connected)
             await comm.receive_json_from()
             await trigger()
-            frame = await comm.receive_json_from()
+            frames = [await comm.receive_json_from() for _ in range(count)]
             await comm.disconnect()
-            return frame
+            return frames
 
         return async_to_sync(scenario)()
+
+    def receive_after(self, trigger: Callable[[], Awaitable[None]]) -> dict[str, Any]:
+        return self.receive_frames_after(trigger, 1)[0]
 
     def frame_for(self, message: dict[str, Any]) -> dict[str, Any]:
         async def send() -> None:
@@ -456,8 +518,9 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
                     frame, {"type": "draft_event", "event": DRAFT_EVENT_PAYLOAD}
                 )
 
+    @unittest.expectedFailure
     @override_settings(CACHEOPS_ENABLED=False)
-    def test_real_broadcast_reaches_tournament_socket_slim(self) -> None:
+    def test_real_broadcast_sends_public_actor(self) -> None:
         users = [
             CustomUser.objects.create_user(username=f"frame_u{i}", password="x")
             for i in range(3)
@@ -466,22 +529,68 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
         DraftOptions.ensure_for(self.tournament, timer_enabled=False)
         draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
         event = DraftEvent.objects.create(
-            draft=draft, event_type="player_picked", payload={"round": 1}
+            draft=draft,
+            event_type="player_picked",
+            payload={"round": 1},
+            actor=make_sensitive_user("frame_actor"),
         )
 
         async def send() -> None:
             await database_sync_to_async(broadcast_event)(event)
 
         frame = self.receive_after(send)
-        expected_event = json.loads(
-            json.dumps(DraftEventSerializer(event).data, cls=DjangoJSONEncoder)
-        )
+        self.assertEqual(set(frame), {"type", "event", "draft_state"})
+        self.assertEqual(set(frame["event"]), EVENT_KEYS)
+        self.assertEqual(set(frame["event"]["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertEqual(private_keys_in(frame), set())
         self.assertEqual(
-            frame,
-            {
-                "type": "draft_event",
-                "event": expected_event,
-                "draft_state": {"pk": draft.pk},
-            },
+            frame["event"],
+            json.loads(
+                json.dumps(
+                    PublicDraftEventSerializer(event).data, cls=DjangoJSONEncoder
+                )
+            ),
         )
+        self.assertEqual(frame["draft_state"], {"pk": draft.pk})
         self.assertLess(len(json.dumps(frame)), 2048)
+
+    @unittest.expectedFailure
+    @override_settings(CACHEOPS_ENABLED=False)
+    def test_initial_events_send_public_actor(self) -> None:
+        DraftOptions.ensure_for(self.tournament, timer_enabled=False)
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
+        actor_event = DraftEvent.objects.create(
+            draft=draft,
+            event_type="player_picked",
+            payload={"round": 1},
+            actor=make_sensitive_user("initial_actor"),
+        )
+        system_event = DraftEvent.objects.create(
+            draft=draft, event_type="draft_completed", payload={}
+        )
+
+        frame = self.initial_frame()
+        self.assertEqual(frame["type"], "initial_events")
+        events = {event["pk"]: event for event in frame["events"]}
+        self.assertEqual(set(events), {actor_event.pk, system_event.pk})
+        for event in events.values():
+            self.assertEqual(set(event), EVENT_KEYS)
+        self.assertEqual(set(events[actor_event.pk]["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertIsNone(events[system_event.pk]["actor"])
+        self.assertEqual(private_keys_in(frame), set())
+
+    def test_public_serializers_shape(self) -> None:
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
+        actor = make_sensitive_user("shape_actor")
+        event = DraftEvent.objects.create(
+            draft=draft, event_type="player_picked", payload={}, actor=actor
+        )
+        data = PublicDraftEventSerializer(event).data
+        self.assertEqual(set(data), EVENT_KEYS)
+        self.assertEqual(set(data["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertEqual(PUBLIC_ACTOR_KEYS, set(PUBLIC_EVENT_ACTOR_FIELDS))
+        self.assertEqual(PRIVATE_EVENT_USER_FIELDS, PRIVATE_KEYS)
+        full = TournamentUserSerializer(actor).data
+        for key in PUBLIC_ACTOR_KEYS:
+            with self.subTest(key=key):
+                self.assertEqual(data["actor"][key], full[key])
