@@ -105,3 +105,62 @@ come from the final standings and the bracket pairs 1 against the lowest seed
 (for 8 teams: 1v8, 4v5, 2v7, 3v6). Playoff matches are best of 1, 3 or 5, one
 round per week after the regular season. A team that withdraws during the
 playoffs forfeits its next match and its opponent advances.
+
+## Running a season (league admins)
+
+League admins see a **New season** button on the league's Seasons tab and a
+**Manage** tab on every season page.
+
+### Creating a season
+
+**New season** opens a form grouped into Basics, Dates, Roster, Format, Schedule
+and Playoffs. Leave the name blank to get *Season N*. Every date and the weekly
+match time are entered in the season's timezone, which starts as the league's
+timezone; the form names it under each date. A new season starts as a draft and
+opens on its Manage tab.
+
+Use **Edit season** on the Manage tab to change it later. What you can change
+depends on the status:
+
+| Status | Editable |
+|---|---|
+| Draft | Everything |
+| Registration open | Everything, except the format once a team is approved |
+| Registration closed, Regular season | Name, description and dates; the playoff size can only be lowered |
+| Playoffs, Completed, Cancelled | Name, description and dates |
+
+Locked fields are greyed out with the reason underneath.
+
+### Transitions
+
+The Manage tab shows the current status and a button for each next step. Every
+step asks for confirmation first.
+
+| Button | From | What it does |
+|---|---|---|
+| Open registration | Draft, Registration closed | Publishes the season and lets captains register. Reopening is refused once matches exist |
+| Close registration | Registration open | Stops new registrations. Pending teams stay pending |
+| Start regular season | Registration closed | Needs a start date, no pending teams, at least two approved teams in each division with teams, and every roster within the size limits. Generates the schedule (or Swiss round 1) |
+| Start playoffs | Regular season, with a playoff size | Needs every regular match finished (and every Swiss round played). Builds the bracket from the standings |
+| Complete season | Regular season without playoffs, or Playoffs | Needs every match finished (with playoffs: the final decided) |
+| Cancel season | Any open status after Draft | Cancels open matches; finished results stay. Cannot be undone |
+
+If a step is refused, the reason and its code appear in a message.
+
+### Divisions
+
+Every season starts with one division, *Main*. Before the schedule exists you
+can add divisions, rename them and move pending or approved teams between them
+from the Manage tab. Once the regular season starts, divisions are fixed.
+
+### Approvals
+
+When teams are waiting for a decision, the Manage tab lists them under
+**Approvals** (the Teams tab offers the same Approve and Reject actions). Each
+pending team shows its average MMR against the cap that applies to it, and the
+players who are not yet league members: approving the team makes them members.
+
+- **Approve** accepts the team. If its average MMR is above the cap, you are
+  asked to **Approve anyway** first.
+- **Reject** asks for an optional reason, which the captain sees. The team's
+  name becomes free for another team.

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useLeague } from '~/components/league';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import {
+  ManageTab,
   PlayoffBracket,
   ScheduleTab,
   SeasonHeader,
@@ -12,6 +13,7 @@ import {
   StandingsTab,
   useSeason,
   useSeasonTeams,
+  useTeamDecisionActions,
 } from '~/features/seasons';
 import type { SeasonDetail } from '~/features/seasons/schemas';
 import { usePageNav } from '~/hooks/usePageNav';
@@ -32,6 +34,8 @@ interface SeasonTab {
 
 function TeamsPanel({ season }: { season: SeasonDetail }) {
   const { data, isLoading, isError } = useSeasonTeams(season.pk);
+  const decisions = useTeamDecisionActions(season);
+  const canManage = season.viewer.can_manage;
   const divisionNames = useMemo(
     () => Object.fromEntries(season.divisions.map((d) => [d.pk, d.name])),
     [season.divisions],
@@ -51,15 +55,20 @@ function TeamsPanel({ season }: { season: SeasonDetail }) {
     );
   }
   return (
-    <SeasonTeamsTable
-      teams={data}
-      divisionNames={divisionNames}
-      columns={
-        season.divisions.length > 1
-          ? undefined
-          : ['team', 'captain', 'players', 'average_mmr', 'status']
-      }
-    />
+    <>
+      <SeasonTeamsTable
+        teams={data}
+        divisionNames={divisionNames}
+        columns={
+          season.divisions.length > 1
+            ? undefined
+            : ['team', 'captain', 'players', 'average_mmr', 'status']
+        }
+        actions={canManage ? decisions.actions : undefined}
+        pending={decisions.pending}
+      />
+      {canManage && decisions.dialogs}
+    </>
   );
 }
 
@@ -87,6 +96,12 @@ const SEASON_TABS: SeasonTab[] = [
   },
 ];
 
+const MANAGE_TAB: SeasonTab = {
+  value: 'manage',
+  label: 'Manage',
+  render: (s) => <ManageTab season={s} />,
+};
+
 const GRID_COLS: Record<number, string> = {
   5: 'grid-cols-5',
   6: 'grid-cols-3 lg:grid-cols-6',
@@ -104,7 +119,11 @@ export default function SeasonPage() {
   const { data: season, isLoading, isError } = useSeason(seasonPk);
   const { league } = useLeague(leaguePk);
 
-  const tabs = SEASON_TABS;
+  const canManage = season?.viewer.can_manage ?? false;
+  const tabs = useMemo(
+    () => (canManage ? [...SEASON_TABS, MANAGE_TAB] : SEASON_TABS),
+    [canManage],
+  );
   const activeTab = tabs.find((t) => t.value === tab)?.value ?? 'overview';
   const handleTabChange = useCallback(
     (next: string) => {

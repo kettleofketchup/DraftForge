@@ -141,7 +141,7 @@ export const LeagueTabs: React.FC<Props> = ({
 
       {league.seasons_enabled && league.pk && (
         <TabsContent value="seasons" className="mt-6">
-          <SeasonsTab leagueId={league.pk} />
+          <SeasonsTab leagueId={league.pk} leagueTimezone={league.timezone} />
         </TabsContent>
       )}
 
