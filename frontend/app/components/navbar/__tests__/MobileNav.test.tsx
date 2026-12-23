@@ -71,6 +71,7 @@ describe('MobileNav account row', () => {
       `/login/discord/launch/?next=${encodeURIComponent('/leagues/3?tab=info')}`,
     );
     expect(screen.queryByTestId('mobile-nav-account')).toBeNull();
+    expect(screen.queryByTestId('mobile-nav-surveys')).toBeNull();
   });
 
   it('shows the logged-in user with a profile link', () => {
@@ -82,6 +83,18 @@ describe('MobileNav account row', () => {
     expect(row.textContent).toContain('account.logged_in');
     expect(screen.getByTestId('drawer-avatar')).toBeTruthy();
     expect(screen.queryByTestId('mobile-nav-login')).toBeNull();
+    expect(screen.getByTestId('mobile-nav-surveys').getAttribute('href')).toBe(
+      '/surveys',
+    );
+  });
+
+  it('truncates a long name with an ellipsis and keeps it in a tooltip', () => {
+    const name = 'survey_responses_attendee_with_a_long_name';
+    userState.currentUser = { username: name };
+    openDrawer();
+    const title = screen.getByTitle(name);
+    expect(title.className).toContain('truncate');
+    expect(title.parentElement?.className).toContain('min-w-0');
   });
 });
 

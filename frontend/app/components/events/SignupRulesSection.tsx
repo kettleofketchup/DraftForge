@@ -34,6 +34,7 @@ type SignupRulesFields = z.input<typeof signupRulesSchema> &
   Pick<z.input<typeof signupAdmissionConfigSchema>, 'restricted_member_policy'>;
 
 const RESTRICTED_META = EVENT_SECTION_FIELDS.approval.restricted_member_policy;
+const ON_BEHALF_META = EVENT_SECTION_FIELDS.approval.allow_on_behalf_signups;
 const RESTRICTED_TEST_ID = 'signup-rules-restricted_member_policy';
 
 interface SignupRulesSectionProps<T extends FieldValues & SignupRulesFields> {
@@ -68,6 +69,31 @@ export function SignupRulesSection<T extends FieldValues & SignupRulesFields>({
               </FormLabel>
               <FormDescription className="text-xs">
                 When off, only organizers can add players.
+              </FormDescription>
+            </div>
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={control}
+        name="allow_on_behalf_signups"
+        render={({ field }) => (
+          <FormItem className="flex items-center gap-3">
+            <FormControl>
+              <input
+                type="checkbox"
+                checked={!!field.value}
+                onChange={field.onChange}
+                data-testid="signup-rules-allow_on_behalf_signups"
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+            </FormControl>
+            <div>
+              <FormLabel className="text-sm font-medium cursor-pointer">
+                {ON_BEHALF_META.label}
+              </FormLabel>
+              <FormDescription className="text-xs">
+                {ON_BEHALF_META.description}
               </FormDescription>
             </div>
           </FormItem>

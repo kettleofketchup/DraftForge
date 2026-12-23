@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useClickAway } from '@uidotdev/usehooks';
-import { LogOutIcon, UserPenIcon } from 'lucide-react';
+import { ClipboardList, LogOutIcon, UserPenIcon } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -118,15 +118,28 @@ export const ProfileButton: React.FC = () => {
         <DropdownMenuContent>
           <DropdownMenuLabel>
             <Link to="/profile">
-              <Button touch data-testid="navbarProfileButton">
+              <Button
+                touch
+                className="w-full justify-start"
+                data-testid="navbarProfileButton"
+              >
                 <UserPenIcon />
                 {t('profile')}
+              </Button>
+            </Link>
+          </DropdownMenuLabel>
+          <DropdownMenuLabel>
+            <Link to="/surveys" data-testid="navbarSurveysButton">
+              <Button touch className="w-full justify-start">
+                <ClipboardList />
+                {t('surveys')}
               </Button>
             </Link>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>
             <DestructiveButton
+              className="w-full justify-start"
               data-testid="navbarLogoutButton"
               onClick={logoutClick}
             >
@@ -147,6 +160,21 @@ export const ProfileButton: React.FC = () => {
 export const buildDiscordLoginUrl = (returnTo?: string | null): string => {
   const base = '/login/discord/launch/';
   if (!returnTo || returnTo === '/' || returnTo === '/done') return base;
+  try {
+    const decoded = decodeURIComponent(returnTo);
+    if (
+      !decoded.startsWith('/') ||
+      decoded.startsWith('//') ||
+      decoded.includes('\\') ||
+      decoded.includes('%') ||
+      Array.from(decoded).some(
+        (char) => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127,
+      )
+    )
+      return base;
+  } catch {
+    return base;
+  }
   return `${base}?next=${encodeURIComponent(returnTo)}`;
 };
 

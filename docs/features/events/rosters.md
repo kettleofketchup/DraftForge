@@ -91,7 +91,7 @@ Migration `events` 0057 gives every existing event a `main` roster and maps each
 | `tentative` | `none`, commitment `maybe` |
 | `cancelled`, `rejected`, `dropped` | `none` |
 
-Migration `events` 0058 applies the same mapping again to rows changed after 0057, and
+Migration `events` 0059 applies the same mapping again to rows changed after 0057, and
 the placement engine keeps placement current from then on.
 `events.rosters.backfill.backfill_event_rosters` applies it to unplaced rows written
 outside the engine (populate, fixtures, scripts).
