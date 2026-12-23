@@ -118,6 +118,8 @@ import {
 import { canPromoteEvent, PromoteEventButton } from '~/features/promotion';
 import { useRsvpRestrictionLookup } from '~/features/rsvp-restrictions';
 import { FriendIdDialog, useSetMyFriendId } from '~/features/signup-friend-id';
+import { useSurveyAccess } from '~/features/surveys/access';
+import { EventSurveySelection } from '~/features/surveys/components/EventSurveySelection';
 import {
   removeSignupHistoryQueries,
   useEvent,
@@ -182,6 +184,7 @@ export default function EventPage() {
   const isAdmin = event?.user_can_manage ?? false;
   const canManageChannels = event?.can_manage_discord_channels ?? false;
   const eventOrgAccess = useOrgFeatureAccess(eventOrg ?? undefined);
+  const surveyAccess = useSurveyAccess(eventOrg, event?.organization);
   const isEventOrgAdmin = useIsOrganizationAdmin(eventOrg);
   const isEventOrgStaff = useIsOrganizationStaff(eventOrg);
   const canComplete = canCompleteEvent(event, eventOrgAccess);
@@ -714,6 +717,7 @@ export default function EventPage() {
               access={eventOrgAccess}
             />
             <EventLeadershipSection event={event} access={eventOrgAccess} />
+            <EventSurveySelection eventId={event.id} access={surveyAccess} />
             <EventDetailsTab
               event={event}
               signedIn={!!currentUser?.pk}

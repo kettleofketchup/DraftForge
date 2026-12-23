@@ -30,6 +30,7 @@ const EditIconButton = React.forwardRef<HTMLButtonElement, EditIconButtonProps>(
       <Button
         ref={ref}
         size="icon"
+        touch={false}
         data-testid={dataTestId}
         className={cn(
           'rounded-full',

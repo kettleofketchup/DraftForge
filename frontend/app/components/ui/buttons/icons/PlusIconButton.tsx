@@ -28,6 +28,7 @@ const PlusIconButton = React.forwardRef<HTMLButtonElement, PlusIconButtonProps>(
       <Button
         ref={ref}
         size="icon"
+        touch={false}
         className={cn(
           'rounded-full',
           brandGradient,

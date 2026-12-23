@@ -2,7 +2,10 @@ import tsParser from '@typescript-eslint/parser';
 import { RuleTester } from 'eslint';
 import { describe, it } from 'vitest';
 
-import { noButtonSizeOverride } from '../../eslint-rules/button-sizing.js';
+import {
+  iconOnlyButtonSize,
+  noButtonSizeOverride,
+} from '../../eslint-rules/button-sizing.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -140,6 +143,52 @@ tester.run('no-button-size-override', noButtonSizeOverride, {
     {
       code: 'import { Button } from "~/components/ui/button"; const C = () => <Button asChild size="sm"><a className={cn("w-full", compact && "pb-0")} /></Button>;',
       errors: [error],
+    },
+  ],
+});
+
+const base = "import { Button } from '~/components/ui/button';";
+const icon = "import { Undo2 } from 'lucide-react';";
+const collapsed = (suggest: string) => ({
+  messageId: 'collapsedText',
+  data: { suggest },
+});
+const touchError = { messageId: 'iconTouch' };
+
+tester.run('icon-only-button-size', iconOnlyButtonSize, {
+  valid: [
+    `${imported} ${icon} const C = () => <PrimaryButton size="icon-mobile" aria-label="Undo"><Undo2 /><span className="hidden sm:inline">Undo</span></PrimaryButton>;`,
+    `${imported} ${icon} const C = () => <PrimaryButton size="icon-mobile-sm" aria-label="Undo"><Undo2 /><span className="hidden sm:inline">Undo</span></PrimaryButton>;`,
+    `${imported} ${icon} const C = () => <PrimaryButton><Undo2 /><span className="sm:hidden">U</span><span className="hidden sm:inline">Undo</span></PrimaryButton>;`,
+    `${imported} ${icon} const C = () => <PrimaryButton><Undo2 />Undo<span className="hidden sm:inline"> last pick</span></PrimaryButton>;`,
+    `${imported} ${icon} const C = () => <PrimaryButton><Undo2 /><span className="hidden lg:inline">Undo</span></PrimaryButton>;`,
+    `${imported} ${icon} const C = () => <PrimaryButton asChild><a><Undo2 /><span className="hidden sm:inline">Undo</span></a></PrimaryButton>;`,
+    `${base} const C = () => <Button size="icon" touch aria-label="x" />;`,
+    `${base} const C = () => <Button size="icon-sm" touch={false} aria-label="x" />;`,
+    `${base} const C = () => <Button size="icon-xs" aria-label="x" />;`,
+    `${imported} const C = () => <PrimaryButton size="icon" aria-label="x" />;`,
+    `${icon} const Button = () => null; const C = () => <Button><Undo2 /><span className="hidden sm:inline">Undo</span></Button>;`,
+  ],
+  invalid: [
+    {
+      code: `${imported} ${icon} const C = () => <PrimaryButton><Undo2 /><span className="hidden sm:inline">Undo</span></PrimaryButton>;`,
+      errors: [collapsed('icon-mobile')],
+    },
+    {
+      code: `${imported} ${icon} const C = () => <PrimaryButton size="sm"><Undo2 /><span className="hidden sm:flex">Undo</span></PrimaryButton>;`,
+      errors: [collapsed('icon-mobile-sm')],
+    },
+    {
+      code: `${base} ${icon} const C = () => <Button variant="outline"><Undo2 />{' '}<span className="hidden sm:block">Undo</span></Button>;`,
+      errors: [collapsed('icon-mobile')],
+    },
+    {
+      code: `${base} const C = () => <Button size="icon" aria-label="x" />;`,
+      errors: [touchError],
+    },
+    {
+      code: `${base} const C = () => <Button size="icon-mobile-sm" aria-label="x" />;`,
+      errors: [touchError],
     },
   ],
 });

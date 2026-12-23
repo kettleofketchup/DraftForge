@@ -117,6 +117,24 @@ describe('brand button size contract', () => {
     );
   });
 
+  it('collapses icon-mobile-sm to the touch square, small text size from sm', () => {
+    render(
+      <TooltipProvider>
+        <SecondaryButton size="icon-mobile-sm" aria-label="Small collapsing">
+          <svg />
+          <span className="hidden sm:inline">Label</span>
+        </SecondaryButton>
+      </TooltipProvider>,
+    );
+    expect(sizingClasses('Small collapsing')).toEqual(['size-11', 'sm:h-8']);
+    const classes = screen
+      .getByRole('button', { name: 'Small collapsing' })
+      .className.split(/\s+/);
+    expect(classes).toEqual(
+      expect.arrayContaining(['px-0', 'sm:px-2.5', 'sm:w-auto']),
+    );
+  });
+
   it('grows content sizes with wrapped labels above the touch floor', () => {
     render(
       <TooltipProvider>

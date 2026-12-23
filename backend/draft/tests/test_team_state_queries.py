@@ -546,8 +546,13 @@ class PickEndpointQueryTests(PickHelpers):
             # each event goes to the draft_<id> and tournament_<id> groups
             types = [m["payload"]["event_type"] for m in layer.messages[::2]]
             self.assertEqual(types, ["player_picked", "round_started"])
-            states = {dumps(m["draft_state"]) for m in layer.messages}
+            states = {dumps(m["draft_state"]) for m in layer.messages[::2]}
             self.assertEqual(len(states), 1)
+            for m in layer.messages[1::2]:
+                self.assertEqual(set(m), {"type", "payload", "draft_state"})
+                self.assertEqual(
+                    m["draft_state"], {"pk": layer.messages[0]["draft_state"]["pk"]}
+                )
 
     def test_pick_queries_do_not_grow_with_pool_size(self) -> None:
         counts = []

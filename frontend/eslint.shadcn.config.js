@@ -70,6 +70,7 @@ export default defineConfig([
       'draftforge/no-arbitrary-color-literals': 'error',
       // Button height and vertical padding come from the size variants.
       'draftforge/no-button-size-override': 'error',
+      'draftforge/icon-only-button-size': 'error',
 
       // Off: conflicts with the brand guide or is a design decision, not a lint one.
       'shadcn/no-restyle': 'off',

@@ -45,6 +45,7 @@ const ZoomIconButton = React.forwardRef<HTMLButtonElement, ZoomIconButtonProps>(
         ref={ref}
         variant="ghost"
         size="icon"
+        touch={false}
         className={cn(className)}
         {...props}
       >

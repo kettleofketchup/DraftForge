@@ -38,6 +38,7 @@ export function UserSearchInput({
           type="button"
           variant="ghost"
           size="icon-sm"
+          touch={false}
           aria-label="Clear search"
           onClick={() => onChange('')}
           className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
