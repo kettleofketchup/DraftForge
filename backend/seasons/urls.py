@@ -7,7 +7,11 @@ from seasons.views.matches import (
     match_reject_report,
     match_report,
     match_report_respond,
+    match_reschedule,
     match_result,
+    match_schedule,
+    reschedule_respond,
+    reschedule_withdraw,
     schedule_generate,
     season_match,
     season_matches,
@@ -52,4 +56,14 @@ urlpatterns = [
     path("<int:season_id>/matches/<int:match_id>/reject-report/", match_reject_report),
     path("<int:season_id>/matches/<int:match_id>/result/", match_result),
     path("<int:season_id>/matches/<int:match_id>/cancel/", match_cancel),
+    path("<int:season_id>/matches/<int:match_id>/schedule/", match_schedule),
+    path("<int:season_id>/matches/<int:match_id>/reschedule/", match_reschedule),
+    path(
+        "<int:season_id>/matches/<int:match_id>/reschedule/<int:proposal_id>/respond/",
+        reschedule_respond,
+    ),
+    path(
+        "<int:season_id>/matches/<int:match_id>/reschedule/<int:proposal_id>/withdraw/",
+        reschedule_withdraw,
+    ),
 ]

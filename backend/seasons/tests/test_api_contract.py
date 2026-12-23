@@ -7,6 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 from seasons.api_schemas import (
     DivisionOut,
     EligibleUsersOut,
+    ProposalOut,
     SeasonDetail,
     SeasonListOut,
     SeasonMatchOut,
@@ -28,6 +29,9 @@ from seasons.tests.test_permissions_matrix import (
     divisions_url,
     eligible_url,
     match_url,
+    proposal_respond_url,
+    proposal_withdraw_url,
+    propose_url,
     report_url,
     respond_url,
     season_url,
@@ -249,3 +253,69 @@ class ReportedMatchContractTest(MatrixCase):
         parsed = SeasonMatchOut.model_validate(confirmed.json())
         self.assertEqual(len(parsed.games), 2)
         self.assertIsNone(parsed.reported_games)
+
+
+class RescheduleContractTest(MatrixCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 0)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        cls.opponent = make_team(cls.season, cls.roles["member"])
+        start_season(cls.season)
+        cls.match = SeasonMatch.objects.get(
+            Q(team_a=cls.teams["captain"], team_b=cls.opponent)
+            | Q(team_a=cls.opponent, team_b=cls.teams["captain"]),
+            season=cls.season,
+        )
+        cls.slot = (timezone.now() + timedelta(days=3)).replace(microsecond=0)
+        SeasonMatch.objects.filter(pk=cls.match.pk).update(
+            default_slot_at=cls.slot, scheduled_at=cls.slot
+        )
+
+    def propose(self) -> ProposalOut:
+        response = self.client_for("captain").post(
+            propose_url(self.match),
+            {"proposed_at": (self.slot + timedelta(days=1)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return ProposalOut.model_validate(response.json())
+
+    def test_proposal_responses_match_model(self) -> None:
+        first = self.propose()
+        self.assertEqual(first.status, "pending")
+        self.assertIsNone(first.responded_at)
+        proposal = RescheduleProposal.objects.get(pk=first.pk)
+        withdrawn = self.client_for("captain").post(
+            proposal_withdraw_url(proposal), {}, format="json"
+        )
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.content)
+        self.assertEqual(
+            ProposalOut.model_validate(withdrawn.json()).status, "withdrawn"
+        )
+        second = RescheduleProposal.objects.get(pk=self.propose().pk)
+        for role, flags in (
+            ("captain", (False, False, True)),
+            ("member", (False, True, False)),
+            ("staff", (False, False, False)),
+            ("anon", (False, False, False)),
+        ):
+            with self.subTest(role=role):
+                data = self.client_for(role).get(match_url(self.match)).json()
+                viewer = SeasonMatchOut.model_validate(data).viewer
+                self.assertEqual(
+                    (
+                        viewer.can_propose_reschedule,
+                        viewer.can_respond_reschedule,
+                        viewer.can_withdraw_reschedule,
+                    ),
+                    flags,
+                )
+        accepted = self.client_for("member").post(
+            proposal_respond_url(second), {"accept": True}, format="json"
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        parsed = ProposalOut.model_validate(accepted.json())
+        self.assertEqual(parsed.status, "accepted")
+        self.assertIsNotNone(parsed.responded_at)
