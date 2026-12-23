@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import unittest
 from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest import mock
@@ -29,6 +28,7 @@ from draft.serializers.team import (
 )
 from draft.services.hero import new_herodraft_for_game
 from draft.services.team_broadcast import broadcast_event
+from draft.services.team_state import recent_draft_events
 from league.models import League
 from org.models import Organization
 from steam.models import Match
@@ -518,7 +518,6 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
                     frame, {"type": "draft_event", "event": DRAFT_EVENT_PAYLOAD}
                 )
 
-    @unittest.expectedFailure
     @override_settings(CACHEOPS_ENABLED=False)
     def test_real_broadcast_sends_public_actor(self) -> None:
         users = [
@@ -554,7 +553,6 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
         self.assertEqual(frame["draft_state"], {"pk": draft.pk})
         self.assertLess(len(json.dumps(frame)), 2048)
 
-    @unittest.expectedFailure
     @override_settings(CACHEOPS_ENABLED=False)
     def test_initial_events_send_public_actor(self) -> None:
         DraftOptions.ensure_for(self.tournament, timer_enabled=False)
@@ -578,6 +576,22 @@ class TournamentDraftEventFrameTests(TransactionTestCase):
         self.assertEqual(set(events[actor_event.pk]["actor"]), PUBLIC_ACTOR_KEYS)
         self.assertIsNone(events[system_event.pk]["actor"])
         self.assertEqual(private_keys_in(frame), set())
+
+    @override_settings(CACHEOPS_ENABLED=False)
+    def test_recent_draft_events_returns_public_actor(self) -> None:
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
+        for i in range(2):
+            DraftEvent.objects.create(
+                draft=draft,
+                event_type="player_picked",
+                payload={"round": i + 1},
+                actor=make_sensitive_user(f"recent_actor_{i}"),
+            )
+        events = recent_draft_events(self.tournament.pk)
+        self.assertEqual(len(events), 2)
+        for event in events:
+            self.assertEqual(set(event["actor"]), PUBLIC_ACTOR_KEYS)
+        self.assertEqual(private_keys_in(list(events)), set())
 
     def test_public_serializers_shape(self) -> None:
         draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")

@@ -16,7 +16,7 @@ from django.db import DEFAULT_DB_ALIAS, connection, connections, transaction
 from django.db.backends.base.base import BaseDatabaseWrapper
 
 from draft.models import Draft
-from draft.serializers.team import DraftEventSerializer
+from draft.serializers.team import DraftEventSerializer, PublicDraftEventSerializer
 from draft.services.team_state import build_draft_state
 from telemetry.logging import get_logger
 
@@ -173,7 +173,7 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
 
         tournament_message: dict[str, Any] = {
             "type": "draft.event",
-            "payload": payload,
+            "payload": PublicDraftEventSerializer(event).data,
         }
         if draft_state:
             tournament_message["draft_state"] = {"pk": event.draft_id}

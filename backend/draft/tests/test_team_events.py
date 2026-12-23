@@ -2,17 +2,24 @@ from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIRequestFactory
 
 from app.models import CustomUser
+from draft.consumers.team import DraftConsumer
 from draft.models import Draft, DraftEvent, DraftOptions, DraftRound
-from draft.serializers.team import DraftEventSerializer
+from draft.serializers.team import (
+    PUBLIC_EVENT_ACTOR_FIELDS,
+    DraftEventSerializer,
+    PublicDraftEventSerializer,
+)
 from draft.services.shuffle import assign_next_shuffle_captain, build_shuffle_rounds
 from draft.services.team_broadcast import broadcast_event
 from draft.views.team_picks import pick_player_for_round, undo_last_pick
 from tests.legacy_team_data import legacy_round_choice
 from tournament.models import Team, Tournament
 from user.models import PositionsModel
+from user.serializers import TournamentUserSerializer
 
 
 class DraftEventModelTest(TestCase):
@@ -428,10 +435,32 @@ class BroadcastEventTest(TestCase):
         mock_get_channel_layer.return_value = layer
         return layer
 
+    def sensitive_actor(self, username: str = "sensitive_actor") -> CustomUser:
+        return CustomUser.objects.create_user(
+            username=username,
+            password="x",
+            discordId="990000000000012345",
+            discordNickname=f"{username} display",
+            steamid=76561197960287931,
+            positions=PositionsModel.objects.create(),
+            steam_account_verified_at=timezone.now(),
+        )
+
     def picked_event(self) -> DraftEvent:
         return DraftEvent.objects.create(
-            draft=self.draft, event_type="player_picked", payload={"round": 1}
+            draft=self.draft,
+            event_type="player_picked",
+            payload={"round": 1},
+            actor=self.sensitive_actor(),
         )
+
+    def draft_message(self, mock_layer: MagicMock) -> dict:
+        (call,) = [
+            c
+            for c in mock_layer.group_send.call_args_list
+            if c.args[0] == f"draft_{self.draft.pk}"
+        ]
+        return call.args[1]
 
     @patch("draft.services.team_broadcast.get_channel_layer")
     def test_tournament_message_carries_only_draft_id(
@@ -440,14 +469,22 @@ class BroadcastEventTest(TestCase):
         layer = self.recording_layer(mock_get_channel_layer)
         event = self.picked_event()
         broadcast_event(event)
+        message = self.tournament_message(layer)
         self.assertEqual(
-            self.tournament_message(layer),
+            message,
             {
                 "type": "draft.event",
-                "payload": DraftEventSerializer(event).data,
+                "payload": PublicDraftEventSerializer(event).data,
                 "draft_state": {"pk": self.draft.pk},
             },
         )
+        full = DraftEventSerializer(event).data
+        public = message["payload"]
+        self.assertEqual(set(public), set(full))
+        for key in set(full) - {"actor"}:
+            with self.subTest(key=key):
+                self.assertEqual(public[key], full[key])
+        self.assertEqual(set(public["actor"]), set(PUBLIC_EVENT_ACTOR_FIELDS))
 
     @patch("draft.services.team_broadcast.get_channel_layer")
     def test_tournament_message_without_state_has_no_draft_id(
@@ -458,7 +495,7 @@ class BroadcastEventTest(TestCase):
         broadcast_event(event, include_draft_state=False)
         self.assertEqual(
             self.tournament_message(layer),
-            {"type": "draft.event", "payload": DraftEventSerializer(event).data},
+            {"type": "draft.event", "payload": PublicDraftEventSerializer(event).data},
         )
 
     @patch("draft.services.team_broadcast.get_channel_layer")
@@ -474,5 +511,46 @@ class BroadcastEventTest(TestCase):
             broadcast_event(event)
         self.assertEqual(
             self.tournament_message(layer),
-            {"type": "draft.event", "payload": DraftEventSerializer(event).data},
+            {"type": "draft.event", "payload": PublicDraftEventSerializer(event).data},
+        )
+
+    @patch("draft.services.team_broadcast.get_channel_layer")
+    def test_draft_group_keeps_full_actor(
+        self, mock_get_channel_layer: MagicMock
+    ) -> None:
+        layer = self.recording_layer(mock_get_channel_layer)
+        event = self.picked_event()
+        broadcast_event(event)
+        payload = self.draft_message(layer)["payload"]
+        self.assertEqual(payload, DraftEventSerializer(event).data)
+        self.assertEqual(set(payload["actor"]), set(TournamentUserSerializer().fields))
+
+    def test_draft_consumer_recent_events_keep_full_actor(self) -> None:
+        self.picked_event()
+        events = DraftConsumer.get_recent_events.__wrapped__(
+            DraftConsumer(), self.draft.pk
+        )
+        self.assertEqual(len(events), 1)
+        self.assertEqual(
+            set(events[0]["actor"]), set(TournamentUserSerializer().fields)
+        )
+
+    @patch("draft.services.team_broadcast.log")
+    @patch("draft.services.team_broadcast.PublicDraftEventSerializer")
+    @patch("draft.services.team_broadcast.get_channel_layer")
+    def test_public_serialize_failure_keeps_draft_group(
+        self,
+        mock_get_channel_layer: MagicMock,
+        mock_public_serializer: MagicMock,
+        mock_log: MagicMock,
+    ) -> None:
+        layer = self.recording_layer(mock_get_channel_layer)
+        mock_public_serializer.side_effect = RuntimeError("boom")
+        event = self.picked_event()
+        broadcast_event(event)
+        targets = [c.args[0] for c in layer.group_send.call_args_list]
+        self.assertEqual(targets, [f"draft_{self.draft.pk}"])
+        self.assertIn(
+            "broadcast_failed",
+            [c.args[0] for c in mock_log.warning.call_args_list if c.args],
         )
