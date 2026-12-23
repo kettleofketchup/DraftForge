@@ -29,6 +29,8 @@ from seasons.models.choices import (
     TeamStatus,
     Tiebreaker,
 )
+from seasons.selectors import roster_at_withdrawal
+from seasons.services.withdrawal import withdraw_team
 from seasons.tests.fixtures import (
     make_match,
     make_org_league,
@@ -154,6 +156,30 @@ class SeasonModelTests(TestCase):
         member.save()
         member.refresh_from_db()
         self.assertEqual(member.season_id, self.season.pk)
+
+    def test_roster_at_withdrawal_query(self) -> None:
+        third = make_org_member(self.org)
+        team = make_team(self.season, self.captain, [self.other])
+        SeasonTeamMember.objects.create(team=team, user=third, role="substitute")
+        removed = make_org_member(self.org)
+        SeasonTeamMember.objects.create(
+            team=team, user=removed, active=False, left_reason="removed"
+        )
+        active_ids = set(
+            SeasonTeamMember.objects.filter(team=team, active=True).values_list(
+                "pk", flat=True
+            )
+        )
+
+        withdraw_team(team, None)
+
+        team.refresh_from_db()
+        self.assertEqual(team.status, TeamStatus.WITHDRAWN)
+        roster = list(roster_at_withdrawal(team))
+        self.assertEqual({m.pk for m in roster}, active_ids)
+        for member in roster:
+            self.assertFalse(member.active)
+            self.assertEqual(member.left_at, team.withdrawn_at)
 
     def test_one_pending_proposal_per_match(self) -> None:
         a = make_team(self.season, self.captain)
