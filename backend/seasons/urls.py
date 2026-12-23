@@ -1,7 +1,17 @@
 from django.urls import path
 
 from seasons.views.divisions import season_division, season_divisions
-from seasons.views.matches import schedule_generate, season_match, season_matches
+from seasons.views.matches import (
+    match_cancel,
+    match_confirm,
+    match_reject_report,
+    match_report,
+    match_report_respond,
+    match_result,
+    schedule_generate,
+    season_match,
+    season_matches,
+)
 from seasons.views.seasons import season_detail, season_transition
 from seasons.views.teams import (
     eligible_users,
@@ -33,4 +43,13 @@ urlpatterns = [
     path("<int:season_id>/schedule/generate/", schedule_generate),
     path("<int:season_id>/matches/", season_matches),
     path("<int:season_id>/matches/<int:match_id>/", season_match),
+    path("<int:season_id>/matches/<int:match_id>/report/", match_report),
+    path(
+        "<int:season_id>/matches/<int:match_id>/report/respond/",
+        match_report_respond,
+    ),
+    path("<int:season_id>/matches/<int:match_id>/confirm/", match_confirm),
+    path("<int:season_id>/matches/<int:match_id>/reject-report/", match_reject_report),
+    path("<int:season_id>/matches/<int:match_id>/result/", match_result),
+    path("<int:season_id>/matches/<int:match_id>/cancel/", match_cancel),
 ]

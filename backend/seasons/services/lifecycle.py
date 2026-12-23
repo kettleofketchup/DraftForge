@@ -81,7 +81,7 @@ ALLOWED: dict[str, set[str]] = {
         SeasonStatus.REGULAR_SEASON,
         SeasonStatus.CANCELLED,
     },
-    SeasonStatus.REGULAR_SEASON: {SeasonStatus.CANCELLED},
+    SeasonStatus.REGULAR_SEASON: {SeasonStatus.COMPLETED, SeasonStatus.CANCELLED},
     SeasonStatus.PLAYOFFS: {SeasonStatus.CANCELLED},
 }
 PLAYOFF_SIZE_LOWERING_STATUSES: frozenset[str] = frozenset(
@@ -266,7 +266,7 @@ def delete_season(season: Season, actor: Actor) -> None:
     )
 
 
-def _check_transition(season: Season, to: str) -> None:
+def _check_transition(season: Season, to: str, now: datetime) -> None:
     if season.status == SeasonStatus.DRAFT and to == SeasonStatus.CANCELLED:
         raise errors.season_error(
             errors.BAD_TRANSITION, "Delete the draft instead of cancelling it."
@@ -286,6 +286,31 @@ def _check_transition(season: Season, to: str) -> None:
             )
     if to == SeasonStatus.REGULAR_SEASON:
         _check_start(season)
+    if to == SeasonStatus.COMPLETED and season.status == SeasonStatus.REGULAR_SEASON:
+        if season.playoff_size > 0:
+            raise errors.season_error(
+                errors.BAD_TRANSITION,
+                "This season has playoffs; move it to playoffs instead.",
+            )
+        _check_regular_done(season, now)
+
+
+def _check_regular_done(season: Season, now: datetime) -> None:
+    if SeasonMatch.objects.filter(
+        season=season, stage=MatchStage.REGULAR, status__in=OPEN_MATCH_STATUSES
+    ).exists():
+        raise errors.season_error(
+            errors.MATCHES_OPEN, "Every regular-season match must be finished first."
+        )
+    if season.format != SeasonFormat.SWISS:
+        return
+    for division, _ in schedule.divisions_with_teams(season):
+        if schedule.division_current_round(season, division, now) < (
+            season.swiss_rounds or 0
+        ):
+            raise errors.season_error(
+                errors.ROUNDS_REMAINING, "Every Swiss round must be played first."
+            )
 
 
 def _check_start(season: Season) -> None:
@@ -379,7 +404,7 @@ def transition(
     with transaction.atomic():
         locked = Season.objects.select_for_update().get(pk=season.pk)
         previous = locked.status
-        _check_transition(locked, to)
+        _check_transition(locked, to, now)
         details: dict[str, Any] = {"from": previous, "to": to, "at": now.isoformat()}
         if to == SeasonStatus.REGULAR_SEASON:
             details["matches"] = len(schedule.generate_regular_schedule(locked, actor))

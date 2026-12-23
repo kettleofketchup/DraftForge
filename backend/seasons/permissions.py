@@ -1,6 +1,8 @@
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, NotAuthenticated, PermissionDenied
 from rest_framework.permissions import BasePermission
@@ -14,8 +16,8 @@ from org.discord_sync.access import is_departed_org_member
 from org.models import OrgUser
 from org.permissions import can_view_org_members
 from seasons import errors
-from seasons.models import Season, SeasonTeam, SeasonTeamMember
-from seasons.models.choices import SeasonStatus
+from seasons.models import Season, SeasonMatch, SeasonTeam, SeasonTeamMember
+from seasons.models.choices import LeftReason, SeasonStatus
 from seasons.selectors import ACTIVE_TEAM_STATUSES, roster_locked
 
 AnyUser = CustomUser | AnonymousUser
@@ -93,6 +95,60 @@ def registration_error(
             errors.ALREADY_ON_TEAM, "You are already on a team this season."
         )
     return None
+
+
+def _conflict_rows_q() -> Q:
+    return Q(active=True) | Q(left_reason=LeftReason.TEAM_WITHDRAWN)
+
+
+def has_conflict(user: AnyUser, match: SeasonMatch) -> bool:
+    if not user.is_authenticated:
+        return False
+    teams = [t for t in (match.team_a_id, match.team_b_id) if t is not None]
+    return (
+        SeasonTeamMember.objects.filter(team_id__in=teams, user_id=user.pk)
+        .filter(_conflict_rows_q())
+        .exists()
+    )
+
+
+@dataclass(frozen=True)
+class MatchViewer:
+    authenticated: bool = False
+    staff: bool = False
+    admin: bool = False
+    captain_team_ids: frozenset[int] = field(default_factory=frozenset)
+    roster_team_ids: frozenset[int] = field(default_factory=frozenset)
+
+    def is_party_captain(self, match: SeasonMatch) -> bool:
+        return bool({match.team_a_id, match.team_b_id} & self.captain_team_ids)
+
+    def conflicted(self, match: SeasonMatch) -> bool:
+        return bool({match.team_a_id, match.team_b_id} & self.roster_team_ids)
+
+
+def build_match_viewer(user: AnyUser, season: Season) -> MatchViewer:
+    if not user or not user.is_authenticated:
+        return MatchViewer()
+    league = season.league
+    teams = SeasonTeam.objects.filter(
+        season=season, captain_id=user.pk, status__in=ACTIVE_TEAM_STATUSES
+    )
+    captained: set[int] = set()
+    for team in teams:
+        team.season = season
+        if is_captain(user, team):
+            captained.add(team.pk)
+    roster = SeasonTeamMember.objects.filter(season=season, user_id=user.pk).filter(
+        _conflict_rows_q()
+    )
+    return MatchViewer(
+        authenticated=True,
+        staff=can_staff(user, league),
+        admin=can_manage(user, league),
+        captain_team_ids=frozenset(captained),
+        roster_team_ids=frozenset(roster.values_list("team_id", flat=True)),
+    )
 
 
 def can_register(user: AnyUser, season: Season, now: datetime) -> bool:
