@@ -243,7 +243,7 @@ async function renderDialog() {
   }
   await screen.findByTestId('org-settings-policy-select');
   await screen.findByText('Prior show rate');
-  openTab('defaults-event');
+  openTab('defaults-rosters');
   await screen.findByTestId('org-defaults-max-players-input');
   openTab('general');
   rendered();
@@ -299,7 +299,7 @@ describe('OrgSettingsDialog renders', { timeout: 20_000 }, () => {
     ]);
 
     type('org-defaults-max-players-input', '12');
-    expect(rendered()).toEqual(['Max Players']);
+    expect(rendered()).toEqual(['Max players']);
 
     chooseOption(byId('org-settings-policy-select'), /confirm/i);
     expect(rendered()).toEqual(['Staff override policy']);

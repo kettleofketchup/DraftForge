@@ -304,7 +304,7 @@ const isActive = (value: string) =>
 
 // The defaults fields mount only once the form holds the loaded values.
 async function defaultsLoaded() {
-  fireEvent.mouseDown(tab('defaults-event'), { button: 0 });
+  fireEvent.mouseDown(tab('defaults-rosters'), { button: 0 });
   await screen.findByTestId('org-defaults-max-players-input');
 }
 
@@ -392,6 +392,7 @@ describe('OrgSettingsDialog', () => {
       'org-settings-tab-defaults-tournament',
       'org-settings-tab-defaults-lobby',
       'org-settings-tab-defaults-approval',
+      'org-settings-tab-defaults-rosters',
       'org-settings-tab-defaults-discord',
       'org-settings-tab-defaults-ready',
     ]);
