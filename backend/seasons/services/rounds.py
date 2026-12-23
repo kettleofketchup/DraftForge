@@ -14,7 +14,7 @@ PRE_START_STATUSES: frozenset[str] = frozenset(
 )
 
 
-def _last_regular_round(season: Season, division_id: int | None = None) -> int:
+def last_regular_round(season: Season, division_id: int | None = None) -> int:
     matches = SeasonMatch.objects.filter(season=season, stage=MatchStage.REGULAR)
     if division_id is not None:
         matches = matches.filter(division_id=division_id)
@@ -22,7 +22,7 @@ def _last_regular_round(season: Season, division_id: int | None = None) -> int:
 
 
 def division_current_round(season: Season, division: Division, now: datetime) -> int:
-    last = _last_regular_round(season, division.pk)
+    last = last_regular_round(season, division.pk)
     if (
         last == 0
         or season.status != SeasonStatus.REGULAR_SEASON
@@ -53,7 +53,7 @@ def season_current_round(season: Season, now: datetime) -> int | None:
 def total_regular_rounds(season: Season) -> int | None:
     if season.status in PRE_START_STATUSES:
         return None
-    last = _last_regular_round(season)
+    last = last_regular_round(season)
     if last == 0:
         return None
     if season.format == SeasonFormat.SWISS:

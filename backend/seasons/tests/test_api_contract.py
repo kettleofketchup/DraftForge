@@ -13,10 +13,13 @@ from seasons.api_schemas import (
     SeasonMatchOut,
     SeasonSettingsOut,
     SeasonTeamOut,
+    StandingsOut,
 )
 from seasons.models import Division, RescheduleProposal, SeasonGame, SeasonMatch
 from seasons.serializers.users import UserSlimSerializer
+from seasons.services.lifecycle import transition
 from seasons.tests.fixtures import (
+    complete_round,
     make_closed_season,
     make_season,
     make_team,
@@ -319,3 +322,50 @@ class RescheduleContractTest(MatrixCase):
         parsed = ProposalOut.model_validate(accepted.json())
         self.assertEqual(parsed.status, "accepted")
         self.assertIsNotNone(parsed.responded_at)
+
+
+class StandingsContractTest(MatrixCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 3, playoff_size=2)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        start_season(cls.season)
+        for round_n in sorted(
+            set(
+                SeasonMatch.objects.filter(season=cls.season).values_list(
+                    "round", flat=True
+                )
+            )
+        ):
+            complete_round(cls.season, round_n)
+        transition(cls.season, "playoffs", None)
+        final = SeasonMatch.objects.get(season=cls.season, stage="playoff")
+        SeasonMatch.objects.filter(pk=final.pk).update(
+            status="forfeit",
+            forfeit_by=final.team_b,
+            winner=final.team_a,
+            team_a_wins=2,
+        )
+        transition(cls.season, "completed", None)
+        cls.champion_id = final.team_a_id
+
+    def test_standings_match_model(self) -> None:
+        for role in CONTRACT_ROLES:
+            with self.subTest(role=role):
+                response = self.client_for(role).get(
+                    f"/api/seasons/{self.season.pk}/standings/"
+                )
+                self.assertEqual(response.status_code, 200)
+                parsed = StandingsOut.model_validate(response.json())
+                self.assertEqual(len(parsed.divisions[0].rows), 5)
+
+    def test_list_with_champion_matches_model(self) -> None:
+        for role in CONTRACT_ROLES:
+            with self.subTest(role=role):
+                listed = SeasonListOut.model_validate(
+                    self.client_for(role).get(seasons_url(self.league)).json()
+                )
+                item = next(i for i in listed.results if i.pk == self.season.pk)
+                assert item.champion is not None
+                self.assertEqual(item.champion.pk, self.champion_id)

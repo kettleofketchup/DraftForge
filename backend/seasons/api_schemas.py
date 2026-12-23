@@ -246,6 +246,12 @@ class SeasonDetail(SeasonSchema):
     viewer: ViewerBlock
 
 
+class TeamSlimOut(SeasonSchema):
+    pk: int
+    name: str
+    status: TeamStatusLiteral
+
+
 class SeasonListItem(SeasonSchema):
     pk: int
     number: int
@@ -258,6 +264,7 @@ class SeasonListItem(SeasonSchema):
     current_round: int | None
     total_regular_rounds: int | None
     viewer_can_register: bool
+    champion: TeamSlimOut | None
 
 
 class LeagueSeasonsViewer(SeasonSchema):
@@ -389,12 +396,6 @@ class ScheduleGenerate(SeasonSchema):
     round: Annotated[StrictInt, Field(ge=1, le=64)] | None = None
 
 
-class TeamSlimOut(SeasonSchema):
-    pk: int
-    name: str
-    status: TeamStatusLiteral
-
-
 class GameOut(SeasonSchema):
     number: int
     winner_id: int
@@ -521,6 +522,31 @@ class SeasonMatchOut(SeasonSchema):
     viewer: MatchViewerOut
 
 
+class StandingsRowOut(SeasonSchema):
+    rank: int
+    team: TeamSlimOut
+    withdrawn: bool
+    played: int
+    wins: int
+    draws: int
+    losses: int
+    game_wins: int
+    game_losses: int
+    game_diff: int
+    points: int
+    byes: int
+    tiebreak: dict[str, float]
+
+
+class StandingsDivisionOut(SeasonSchema):
+    division_id: int
+    rows: list[StandingsRowOut]
+
+
+class StandingsOut(SeasonSchema):
+    divisions: list[StandingsDivisionOut]
+
+
 class SeasonErrorOut(SeasonSchema):
     detail: str
     code: str
@@ -556,4 +582,5 @@ class SeasonApi(SeasonSchema):
     reschedule_respond: RescheduleRespond
     schedule_set: ScheduleSet
     proposal: ProposalOut
+    standings: StandingsOut
     error: SeasonErrorOut
