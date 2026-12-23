@@ -133,8 +133,7 @@ class GameView(viewsets.ModelViewSet):
         elif self.action in ["update", "partial_update", "destroy"]:
             self.permission_classes = [CanManageGame]
         else:
-            # For create, require league staff access
-            # This is checked in perform_create
+            # perform_create enforces league staff access.
             self.permission_classes = [IsAuthenticated]
         return super(GameView, self).get_permissions()
 
