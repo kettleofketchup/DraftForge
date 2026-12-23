@@ -35,6 +35,7 @@ SIGNUP_MODULES = frozenset(
         "merge",
         "on_behalf",
         "overrides",
+        "placement",
         "recording",
         "records",
         "registration",

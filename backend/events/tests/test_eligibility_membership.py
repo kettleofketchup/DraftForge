@@ -419,7 +419,13 @@ class WebMembershipTests(MembershipTestCase):
     def test_staff_add_bypasses_membership(self) -> None:
         event = self.members_only("org_member")
         user = self.outsider("staff_added")
-        signup = staff_add_signup(event, user, actor=SignupActor.system())
+        signup = staff_add_signup(
+            event,
+            user,
+            actor=SignupActor.system(),
+            acknowledged_codes=["not_a_member"],
+            reason="Guest",
+        )
         self.assertNotEqual(signup.status, SignupStatus.CANCELLED)
 
 

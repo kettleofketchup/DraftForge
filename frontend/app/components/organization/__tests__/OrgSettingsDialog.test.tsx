@@ -385,6 +385,7 @@ describe('OrgSettingsDialog', () => {
       'org-settings-tab-admins',
       'org-settings-tab-staff-placement',
       'org-settings-tab-signup-records',
+      'org-settings-tab-surveys',
       'org-settings-tab-discord',
       'org-settings-tab-discord-server-management',
       'org-settings-tab-defaults-event',

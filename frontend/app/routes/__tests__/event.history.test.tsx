@@ -360,7 +360,12 @@ describe('EventPage history wiring', () => {
     fireEvent.click(screen.getByTestId('mock-add-user'));
 
     await waitFor(() =>
-      expect(h.adminAddSignup).toHaveBeenCalledWith(EVENT_ID, 5, undefined),
+      expect(h.adminAddSignup).toHaveBeenCalledWith(
+        EVENT_ID,
+        5,
+        undefined,
+        undefined,
+      ),
     );
     await waitFor(() =>
       expect(historyQueries(client).every((q) => q.state.isInvalidated)).toBe(
