@@ -62,8 +62,21 @@ class HistoryBroadcastTests(TransactionTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def states(self) -> list[dict]:
-        return [m["draft_state"] for _, m in self.layer.sent if "draft_state" in m]
+    def states(self, draft_pk: int | None = None) -> list[dict]:
+        group = f"draft_{draft_pk if draft_pk is not None else self.fx.draft.pk}"
+        return [
+            m["draft_state"]
+            for g, m in self.layer.sent
+            if g == group and "draft_state" in m
+        ]
+
+    def assert_tournament_slim(self, tournament_pk: int, draft_pk: int) -> None:
+        sent = [m for g, m in self.layer.sent if g == f"tournament_{tournament_pk}"]
+        self.assertTrue(sent)
+        for message in sent:
+            self.assertEqual(set(message), {"type", "payload", "draft_state"})
+            self.assertEqual(message["type"], "draft.event")
+            self.assertEqual(message["draft_state"], {"pk": draft_pk})
 
     def test_pick_broadcast_keeps_envelope_and_adds_committed_ids(self) -> None:
         rnd = self.fx.round(1)
@@ -75,9 +88,13 @@ class HistoryBroadcastTests(TransactionTestCase):
         self.assertEqual(
             groups, {f"draft_{self.fx.draft.pk}", f"tournament_{self.fx.tournament.pk}"}
         )
-        for _, message in self.layer.sent:
+        for group, message in self.layer.sent:
+            if group != f"draft_{self.fx.draft.pk}":
+                continue
             self.assertEqual(set(message), {"type", "payload", "draft_state"})
             self.assertEqual(message["type"], "draft.event")
+            self.assertIn("_users", message["draft_state"])
+        self.assert_tournament_slim(self.fx.tournament.pk, self.fx.draft.pk)
         state = self.states()[0]
         self.assertEqual(
             state["history"],
@@ -107,6 +124,7 @@ class HistoryBroadcastTests(TransactionTestCase):
         self.assertIsNotNone(undone.available_pool)
         for _, message in self.layer.sent:
             self.assertFalse(keys_of(message) & FORBIDDEN_KEYS)
+        self.assert_tournament_slim(self.fx.tournament.pk, self.fx.draft.pk)
 
     def test_timeout_skip_broadcast_reports_new_sequence(self) -> None:
         timed = TimedDraftFixture(prefix="hwsskip")
@@ -118,12 +136,14 @@ class HistoryBroadcastTests(TransactionTestCase):
             skip_turn(draft, DraftRound.objects.nocache().get(pk=active.pk))
         skipped = run_checkpoints(timed.draft.pk)[-1]
         self.assertEqual(skipped.kind, "pick_skipped")
-        self.assertTrue(self.states())
+        self.assertTrue(self.states(timed.draft.pk))
         self.assertEqual(
-            self.states()[-1]["history"]["latest_sequence"], skipped.sequence
+            self.states(timed.draft.pk)[-1]["history"]["latest_sequence"],
+            skipped.sequence,
         )
         for _, message in self.layer.sent:
             self.assertFalse(keys_of(message) & FORBIDDEN_KEYS)
+        self.assert_tournament_slim(timed.tournament.pk, timed.draft.pk)
 
     def test_rolled_back_pick_sends_nothing(self) -> None:
         before = len(run_checkpoints(self.fx.draft.pk))
