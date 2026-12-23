@@ -25,6 +25,7 @@ import {
   usePublishSurveyTemplate,
   useSurveyTemplates,
 } from '~/features/surveys/managementQueries';
+import { cn } from '~/lib/utils';
 function templateBody(t: TemplateResult): TemplatePublishBody {
   return {
     questionnaire: t.questionnaire,
@@ -133,18 +134,36 @@ export function useSurveySettingsSection(
           intents are not deleted.
         </p>
         {(templates.isError || connections.isError) && (
-          <p role="alert">
+          <p role="alert" className="text-sm text-destructive">
             Survey settings or export connections could not be loaded.
           </p>
         )}
-        {templates.isPending && <p role="status">Loading survey templates…</p>}
-        <div className="flex flex-wrap gap-2">
+        {templates.isPending && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading survey templates…
+          </p>
+        )}
+        {templates.data?.length === 0 &&
+          !Object.keys(drafts).some((id) => id.startsWith('new:')) && (
+            <p
+              className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground"
+              data-testid="survey-templates-empty"
+            >
+              No survey templates yet. Create one to collect feedback after your
+              events.
+            </p>
+          )}
+        <div className="flex flex-wrap gap-2 empty:hidden">
           {templates.data?.map((t) => (
             <SecondaryButton
               key={t.id}
               type="button"
               disabled={t.archived || publish.isPending || archive.isPending}
-              className="max-w-full truncate"
+              aria-pressed={selected === t.id}
+              className={cn(
+                'max-w-full truncate',
+                selected === t.id && 'ring-2 ring-primary',
+              )}
               title={t.questionnaire.title}
               onClick={() => setSelected(t.id)}
             >
@@ -159,7 +178,11 @@ export function useSurveySettingsSection(
                 type="button"
                 key={id}
                 disabled={publish.isPending || archive.isPending}
-                className="max-w-full truncate"
+                aria-pressed={selected === id}
+                className={cn(
+                  'max-w-full truncate',
+                  selected === id && 'ring-2 ring-primary',
+                )}
                 title={drafts[id].questionnaire.title || 'New template'}
                 onClick={() => setSelected(id)}
               >
@@ -169,6 +192,7 @@ export function useSurveySettingsSection(
         </div>
         <PrimaryButton
           type="button"
+          className="self-start"
           data-testid="survey-template-create"
           disabled={!templates.data || publish.isPending || archive.isPending}
           onClick={() => {
@@ -197,7 +221,7 @@ export function useSurveySettingsSection(
         {value && selected && (
           <fieldset
             disabled={publish.isPending || archive.isPending}
-            className="flex min-w-0 flex-col gap-4"
+            className="flex min-w-0 flex-col gap-4 rounded-xl border border-border p-4"
           >
             <SurveyTemplateEditor
               value={value}
@@ -209,6 +233,7 @@ export function useSurveySettingsSection(
             {current && (
               <SecondaryButton
                 type="button"
+                className="self-start"
                 disabled={archive.isPending || !!drafts[current.id]}
                 data-testid="survey-template-archive"
                 onClick={() => setConfirm(current)}
