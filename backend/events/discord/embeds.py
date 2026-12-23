@@ -132,7 +132,7 @@ CONFIRMED_STATUSES = {"confirmed", "approved"}
 
 
 def _shows_tentative(event: "EmbedEvent", tentative: Sequence[object]) -> bool:
-    """On the fill list, Maybe rows are listed there; legacy tentative rows still show."""
+    """Fill-list events show Maybes on the waitlist; Tentative shows only legacy rows."""
     return bool(tentative) or event.maybe_placement != MaybePlacement.FILL_LIST
 
 
