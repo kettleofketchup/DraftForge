@@ -453,6 +453,8 @@ CACHEOPS = {
     # Member notification policy and preferences; MessageDelivery is not cached.
     "notifications.orgnotificationpolicy": {"ops": "all", "timeout": 60 * 60},
     "notifications.notificationpreference": {"ops": "all", "timeout": 60 * 60},
+    # Profile only: a @cached_as sample on the league retrieve; rows are not cached.
+    "seasons.leagueseasonsettings": {"ops": (), "timeout": 60 * 60},
 }
 
 # DISABLE_CACHE turns off all cacheops Redis I/O (no connection attempts). We

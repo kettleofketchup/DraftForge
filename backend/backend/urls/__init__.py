@@ -198,6 +198,7 @@ urlpatterns = [
     path("api/discord/", include("discordbot.urls")),
     path("api/events/", include("events.urls")),
     path("api/surveys/", include("surveys.urls")),
+    path("api/seasons/", include("seasons.urls")),
     path("api/internal/surveys/", include("surveys.internal_urls")),
     path("api/mmr-requests/", include("org.mmr_requests.urls")),
     # Hero and team draft endpoints
@@ -335,6 +336,7 @@ urlpatterns = [
         "api/leagues/<int:league_id>/mmr-requests/",
         include(mmr_league_urlpatterns),
     ),
+    path("api/leagues/<int:league_id>/seasons/", include("seasons.urls_league")),
     # League admin team
     path(
         "api/leagues/<int:league_id>/admins/",
