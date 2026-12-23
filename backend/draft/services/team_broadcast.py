@@ -140,7 +140,7 @@ def broadcast_event(event: "DraftEvent", include_draft_state: bool = True) -> No
     payload = DraftEventSerializer(event).data
     tournament_id = event.draft.tournament_id
 
-    # Include the full draft state so clients can update without additional API calls
+    # Full state for the draft group, so its clients can update without refetching
     draft_state = None
     if include_draft_state:
         try:
