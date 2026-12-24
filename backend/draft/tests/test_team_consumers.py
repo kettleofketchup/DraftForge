@@ -1,13 +1,19 @@
 """Tests for Team Draft WebSocket consumer (DraftConsumer)."""
 
+import json
 from datetime import date
+from typing import Any
+from unittest.mock import AsyncMock, patch
 
 from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
 from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.backends.utils import CursorWrapper
 from django.test import TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import re_path
 
 from draft.consumers.team import DraftConsumer
@@ -22,9 +28,7 @@ from tournament.models import Team, Tournament
 User = get_user_model()
 
 
-class DraftConsumerTestCase(TransactionTestCase):
-    """Test cases for DraftConsumer WebSocket consumer."""
-
+class DraftConsumerFixtures(TransactionTestCase):
     def setUp(self):
         """Set up test fixtures."""
         self.captain1 = User.objects.create_user(
@@ -99,6 +103,10 @@ class DraftConsumerTestCase(TransactionTestCase):
         if user is not None and user.pk == self.captain1.pk:
             await read_until_type(communicator, "draft_event")
         return communicator, initial_state, initial_events
+
+
+class DraftConsumerTestCase(DraftConsumerFixtures):
+    """Test cases for DraftConsumer WebSocket consumer."""
 
     # =========================================================================
     # Connection Tests
@@ -373,3 +381,159 @@ class DraftConsumerTestCase(TransactionTestCase):
 
         await comm1.disconnect()
         await comm2.disconnect()
+
+
+class DraftConsumerUsersOmissionTests(DraftConsumerFixtures):
+    async def say_hello(self, comm: WebsocketCommunicator) -> None:
+        # Only valid while _users_request_answered is False (after connect or a relayed state).
+        await comm.send_json_to({"type": "hello", "features": ["omit_unchanged_users"]})
+        await comm.send_json_to({"type": "users_request"})
+        await read_until_type(comm, "users_map")
+
+    async def send_state(self, v: str, users: dict[str, dict]) -> None:
+        await get_channel_layer().group_send(
+            f"draft_{self.draft.pk}",
+            {
+                "type": "draft.event",
+                "payload": {"event_type": "player_picked"},
+                "draft_state": {"pk": self.draft.pk, "_users_v": v, "_users": users},
+            },
+        )
+
+    @staticmethod
+    def users_of(initial_state: dict[str, Any]) -> tuple[str, dict[str, dict]]:
+        state = initial_state["draft_state"]
+        return state["_users_v"], state["_users"]
+
+    async def test_without_hello_users_always_forwarded(self) -> None:
+        comm, initial_state, _ = await self.connect_to_draft(user=self.spectator)
+        v, users = self.users_of(initial_state)
+        for _ in range(2):
+            await self.send_state(v, users)
+            frame = await read_until_type(comm, "draft_event")
+            self.assertEqual(frame["draft_state"]["_users"], users)
+        await comm.disconnect()
+
+    async def test_hello_omits_unchanged_users(self) -> None:
+        comm, initial_state, _ = await self.connect_to_draft(user=self.spectator)
+        v, users = self.users_of(initial_state)
+        await self.say_hello(comm)
+        await self.send_state(v, users)
+        frame = await read_until_type(comm, "draft_event")
+        self.assertNotIn("_users", frame["draft_state"])
+        self.assertEqual(frame["draft_state"]["_users_v"], v)
+        await comm.disconnect()
+
+    async def test_changed_version_forwards_then_omits(self) -> None:
+        comm, initial_state, _ = await self.connect_to_draft(user=self.spectator)
+        _, users = self.users_of(initial_state)
+        await self.say_hello(comm)
+        new_v = "ffffffffffffffff"
+        await self.send_state(new_v, users)
+        frame = await read_until_type(comm, "draft_event")
+        self.assertEqual(frame["draft_state"]["_users"], users)
+        await self.send_state(new_v, users)
+        frame = await read_until_type(comm, "draft_event")
+        self.assertNotIn("_users", frame["draft_state"])
+        self.assertEqual(frame["draft_state"]["_users_v"], new_v)
+        await comm.disconnect()
+
+    async def test_users_request_reply_and_extra_request(self) -> None:
+        comm, initial_state, _ = await self.connect_to_draft(user=self.spectator)
+        v, users = self.users_of(initial_state)
+        await comm.send_json_to({"type": "hello", "features": ["omit_unchanged_users"]})
+
+        real_execute = CursorWrapper.execute
+        with (
+            patch("draft.consumers.team.build_draft_state") as build,
+            patch.object(
+                CursorWrapper, "execute", autospec=True, side_effect=real_execute
+            ) as execute,
+        ):
+            ctx = CaptureQueriesContext(connection)
+            await database_sync_to_async(ctx.__enter__)()
+            await comm.send_json_to({"type": "users_request"})
+            reply = await read_until_type(comm, "users_map")
+            await database_sync_to_async(ctx.__exit__)(None, None, None)
+        self.assertEqual(reply, {"type": "users_map", "_users_v": v, "_users": users})
+        build.assert_not_called()
+        execute.assert_not_called()
+        self.assertEqual(len(ctx.captured_queries), 0)
+
+        await comm.send_json_to({"type": "users_request"})
+        await assert_no_frame_except_ping(comm, 0.5)
+
+        await self.send_state(v, users)
+        frame = await read_until_type(comm, "draft_event")
+        self.assertEqual(frame["draft_state"]["_users"], users)
+
+        await self.send_state(v, users)
+        frame = await read_until_type(comm, "draft_event")
+        self.assertNotIn("_users", frame["draft_state"])
+        await comm.disconnect()
+
+    async def test_two_consumers_one_hello(self) -> None:
+        comm_a, initial_state, _ = await self.connect_to_draft(user=self.spectator)
+        comm_b, _, _ = await self.connect_to_draft(user=self.player1)
+        v, users = self.users_of(initial_state)
+        await self.say_hello(comm_a)
+        await self.send_state(v, users)
+        frame_a = await read_until_type(comm_a, "draft_event")
+        frame_b = await read_until_type(comm_b, "draft_event")
+        self.assertNotIn("_users", frame_a["draft_state"])
+        self.assertEqual(frame_b["draft_state"]["_users"], users)
+        await comm_a.disconnect()
+        await comm_b.disconnect()
+
+    async def test_non_captain_heartbeat_still_ignored(self) -> None:
+        with patch.object(
+            DraftConsumer, "handle_heartbeat", new_callable=AsyncMock
+        ) as heartbeat:
+            comm, _, _ = await self.connect_to_draft(user=self.spectator)
+            await comm.send_json_to({"type": "heartbeat"})
+            await assert_no_frame_except_ping(comm, 0.5)
+            heartbeat.assert_not_awaited()
+            await comm.disconnect()
+
+    async def test_malformed_hello_is_ignored(self) -> None:
+        comm, initial_state, _ = await self.connect_to_draft(user=self.spectator)
+        v, users = self.users_of(initial_state)
+        await comm.send_json_to([1, 2])
+        await comm.send_json_to({"type": "hello", "features": "omit_unchanged_users"})
+        await comm.send_json_to({"type": "hello"})
+        await assert_no_frame_except_ping(comm, 0.5)
+        await self.send_state(v, users)
+        frame = await read_until_type(comm, "draft_event")
+        self.assertEqual(frame["draft_state"]["_users"], users)
+        await comm.disconnect()
+
+    async def test_draft_event_does_not_mutate_group_message(self) -> None:
+        v = "0123456789abcdef"
+        users = {"1": {"pk": 1, "username": "a"}}
+        event = {
+            "type": "draft.event",
+            "payload": {"event_type": "player_picked"},
+            "draft_state": {"pk": self.draft.pk, "_users_v": v, "_users": users},
+        }
+
+        def make() -> DraftConsumer:
+            consumer = DraftConsumer()
+            consumer.draft_id = self.draft.pk
+            consumer.channel_name = "test.channel"
+            consumer._tick_wanted = False
+            consumer.send = AsyncMock()
+            return consumer
+
+        a = make()
+        a._omit_unchanged_users = True
+        a._sent_users_v = v
+        b = make()
+
+        await a.draft_event(event)
+        await b.draft_event(event)
+
+        self.assertIn("_users", event["draft_state"])
+        sent_a = json.loads(a.send.await_args.kwargs["text_data"])
+        sent_b = json.loads(b.send.await_args.kwargs["text_data"])
+        self.assertNotIn("_users", sent_a["draft_state"])
+        self.assertEqual(sent_b["draft_state"]["_users"], users)

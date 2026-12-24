@@ -13,8 +13,8 @@ from app.cache_utils import invalidate_after_commit
 from events.constants import EventState, SignupStatus
 from events.discord.dispatch import notify_signup_changed
 from events.models import Event, EventSignup
+from events.rosters.placement import refill_event
 from events.signups.capacity import free_seats
-from events.signups.waitlist import _promote_from_waitlist
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -51,7 +51,7 @@ class Command(BaseCommand):
                 if dry_run:
                     count = _would_promote(event)
                 else:
-                    count = len(_promote_from_waitlist(event, cause=None))
+                    count = len(refill_event(event, cause=None))
                     invalidate_after_commit(event)
                     if count:
                         transaction.on_commit(lambda e=event: notify_signup_changed(e))

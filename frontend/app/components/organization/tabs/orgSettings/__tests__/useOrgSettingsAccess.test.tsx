@@ -85,6 +85,8 @@ describe('useOrgSettingsAccess', () => {
       visibleSectionIds: [
         'staff-placement',
         'signup-records',
+        'surveys',
+        'api-access',
         'discord-server-management',
       ],
     });
@@ -100,6 +102,8 @@ describe('useOrgSettingsAccess', () => {
           'staff-placement',
           'signup-records',
           'conduct',
+          'surveys',
+          'api-access',
           'discord-server-management',
         ],
       },
@@ -110,6 +114,8 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
+      'api-access',
       'discord-server-management',
     ]);
   });
@@ -136,6 +142,8 @@ describe('useOrgSettingsAccess', () => {
       'staff-placement',
       'signup-records',
       'leadership',
+      'surveys',
+      'api-access',
       'discord-server-management',
     ]);
     expect(
@@ -148,17 +156,20 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
+      'api-access',
       'discord-server-management',
     ]);
   });
 
-  it('shows the api access section only while mmr_sync is on', () => {
+  it('shows connections for surveys independently of mmr_sync', () => {
     expect(
       access(org({ owner_id: VIEWER, features: ['mmr_sync'] }))
         .visibleSectionIds,
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
       'api-access',
       'discord-server-management',
     ]);
@@ -167,6 +178,8 @@ describe('useOrgSettingsAccess', () => {
     ).toEqual([
       'staff-placement',
       'signup-records',
+      'surveys',
+      'api-access',
       'discord-server-management',
     ]);
   });

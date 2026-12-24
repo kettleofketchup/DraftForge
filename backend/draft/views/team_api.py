@@ -93,6 +93,8 @@ class DraftView(viewsets.ModelViewSet):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "discord_logs":
             self.permission_classes = [CanEditTournament]
+        elif self.action == "list":
+            self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
         elif self.action in ["update", "partial_update", "destroy"]:
@@ -166,6 +168,8 @@ class DraftRoundView(viewsets.ModelViewSet):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "discord_logs":
             self.permission_classes = [CanEditTournament]
+        elif self.action == "list":
+            self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
         elif self.action in ["update", "partial_update", "destroy"]:

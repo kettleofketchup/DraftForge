@@ -282,6 +282,8 @@ class TeamView(viewsets.ModelViewSet):
             "destroy",
         }:
             self.permission_classes = [CanEditTeam]
+        elif self.action == "list":
+            self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
         else:

@@ -1,0 +1,86 @@
+import type { EventRosterOut } from '~/components/events/rosters.generated';
+import type { EventSignupType } from '~/components/events/schemas';
+
+export type WaitlistHold = 'awaiting_sort' | 'out_of_range';
+
+export const WAITLIST_HOLD_LABELS: Record<WaitlistHold, string> = {
+  awaiting_sort: 'Awaiting sort',
+  out_of_range: 'Out of range',
+};
+
+export interface WaitlistRow {
+  signup: EventSignupType;
+  /** Position in its roster's fill order; null for held rows. */
+  rank: number | null;
+  tier: number | null;
+  hold: WaitlistHold | null;
+  /** Heading of the group this row starts, when it starts one. */
+  heading: string | null;
+}
+
+const HOLDS: WaitlistHold[] = ['awaiting_sort', 'out_of_range'];
+const LAST = Number.MAX_SAFE_INTEGER;
+
+export function heldPlacement(signup: EventSignupType): WaitlistHold | null {
+  return HOLDS.find((hold) => hold === signup.placement) ?? null;
+}
+
+function fillLineCompare(a: EventSignupType, b: EventSignupType): number {
+  return (
+    (a.fill_tier ?? 0) - (b.fill_tier ?? 0) ||
+    (a.line_rank ?? LAST) - (b.line_rank ?? LAST) ||
+    (a.signed_up_at ?? '').localeCompare(b.signed_up_at ?? '') ||
+    (a.waitlist_position ?? LAST) - (b.waitlist_position ?? LAST) ||
+    a.id - b.id
+  );
+}
+
+/** Waitlist in the Discord post's order: per roster by fill tier then line, held last. */
+export function orderWaitlist(
+  signups: EventSignupType[],
+  rosters: EventRosterOut[] = [],
+): WaitlistRow[] {
+  const ordered = [...rosters].sort((a, b) => a.order - b.order || a.id - b.id);
+  const fill = signups
+    .filter((s) => heldPlacement(s) === null)
+    .sort(fillLineCompare);
+  const groups: { heading: string | null; rows: EventSignupType[] }[] = [];
+  if (ordered.length > 1) {
+    const first = ordered[0].id;
+    const known = new Set(ordered.map((r) => r.id));
+    for (const roster of ordered) {
+      const rows = fill.filter((s) => (s.roster ?? first) === roster.id);
+      if (rows.length) groups.push({ heading: roster.name, rows });
+    }
+    const stray = fill.filter((s) => !known.has(s.roster ?? first));
+    if (stray.length) groups.push({ heading: 'Waitlist', rows: stray });
+  } else if (fill.length) {
+    groups.push({ heading: null, rows: fill });
+  }
+
+  const result: WaitlistRow[] = groups.flatMap(({ heading, rows }) =>
+    rows.map((signup, i) => ({
+      signup,
+      rank: i + 1,
+      tier: signup.fill_tier ? signup.fill_tier : null,
+      hold: null,
+      heading: i === 0 ? heading : null,
+    })),
+  );
+  for (const hold of HOLDS) {
+    const rows = signups
+      .filter((s) => s.placement === hold)
+      .sort(fillLineCompare);
+    rows.forEach((signup, i) =>
+      result.push({
+        signup,
+        rank: null,
+        tier: null,
+        hold,
+        heading:
+          i === 0 && ordered.length > 1 ? WAITLIST_HOLD_LABELS[hold] : null,
+      }),
+    );
+  }
+  return result;
+}

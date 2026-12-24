@@ -1,7 +1,7 @@
-"""Give events without rosters a roster and map their signups' status to a placement.
+"""Give events without rosters a roster and map unplaced signups' status to a placement.
 
 Same mapping as migration 0057_rosters_data, for rows written outside the
-migration (test populate today; the placement engine's own backfill later).
+placement engine (test populate, fixtures, scripts).
 """
 
 from django.db import transaction
@@ -19,12 +19,12 @@ from events.rosters.materialize import materialize_rosters
 
 @transaction.atomic
 def backfill_event_rosters(events: QuerySet[Event]) -> int:
-    """Materialize rosters for events that have none; returns how many were filled."""
+    """Materialize rosters for events that have none and place unplaced signups.
+
+    Returns how many events got rosters."""
     missing = list(events.nocache().filter(rosters__isnull=True).order_by("pk"))
     for event in missing:
         materialize_rosters(event)
-    if not missing:
-        return 0
     first_roster = Subquery(
         EventRoster.objects.nocache()
         .filter(event_id=OuterRef("event_id"))
@@ -32,7 +32,9 @@ def backfill_event_rosters(events: QuerySet[Event]) -> int:
         .values("pk")[:1]
     )
     unplaced = EventSignup.objects.nocache().filter(
-        event__in=missing, roster__isnull=True
+        event__in=events.nocache().values("pk"),
+        roster__isnull=True,
+        placement=RosterPlacement.NONE,
     )
     unplaced.filter(status__in=SEAT_HOLDING_STATUSES).update(
         roster=first_roster, placement=RosterPlacement.MAIN, fill_tier=None

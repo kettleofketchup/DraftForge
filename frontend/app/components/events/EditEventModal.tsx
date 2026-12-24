@@ -31,12 +31,19 @@ import {
   readyCheckResetValues,
   TimezoneField,
 } from './form';
+import { applyRosterTemplateErrors } from './form/applyRosterTemplateErrors';
 import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
 } from './form/applyServerFieldErrors';
 import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
+import {
+  ROSTER_CONFIG_DEFAULTS,
+  rosterConfigFrom,
+  withDerivedMaxPlayers,
+} from './rosterConfig';
+import { RosterConfigSection } from './RosterConfigSection';
 import type { EditEventFormInput, EventType } from './schemas';
 import {
   DISCORD_CONFIG_DEFAULTS,
@@ -131,6 +138,7 @@ export function EditEventModal({
       ...draftSettingsToFormInput(null),
       ...SIGNUP_OPEN_DEFAULTS,
       ...SIGNUP_WINDOW_DEFAULTS,
+      ...ROSTER_CONFIG_DEFAULTS,
     },
   });
 
@@ -157,6 +165,7 @@ export function EditEventModal({
         ...discordResetValues(event),
         ...signupRulesFrom(event),
         ...signupLineFrom(event),
+        ...rosterConfigFrom(event),
         // Single events have no subscriber list — force signup_reminder off
         // for them so the superRefine in eventSchema doesn't reject.
         // Repeater-occurrence events keep the persisted value.
@@ -224,7 +233,7 @@ export function EditEventModal({
         ...rest
       } = data;
       const payload = {
-        ...rest,
+        ...withDerivedMaxPlayers(rest),
         ...draftSettingsFormToEventFields(
           {
             draft_timer_enabled,
@@ -268,6 +277,8 @@ export function EditEventModal({
     } catch (error) {
       if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
         tabs.current?.selectTab('tournament');
+      } else if (applyRosterTemplateErrors(form, error)) {
+        tabs.current?.selectTab('rosters');
       }
       toast.error('Failed to update event');
     } finally {
@@ -357,6 +368,16 @@ export function EditEventModal({
               />
               <SignupLineConfigSection control={form.control} />
             </div>
+          ),
+        },
+        {
+          value: 'rosters',
+          content: (
+            <RosterConfigSection
+              control={form.control}
+              organizationId={event?.organization ?? 0}
+              syncNote="event"
+            />
           ),
         },
         {

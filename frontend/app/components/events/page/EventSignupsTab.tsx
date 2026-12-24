@@ -11,7 +11,13 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { toast } from 'sonner';
 import type { AddMemberPayload } from '~/components/api/api';
 import { isStaffReasonRequiredError } from '~/components/api/overridesAPI';
@@ -27,6 +33,7 @@ import {
 import { SignupInLineSince } from '~/components/events/SignupInLineSince';
 import { StaffReasonDialog } from '~/components/events/StaffReasonDialog';
 import { TransferSpotDialog } from '~/components/events/TransferSpotDialog';
+import type { EventRosterOut } from '~/components/events/rosters.generated';
 import type {
   EventSignupType,
   EventType,
@@ -47,8 +54,16 @@ import {
   staffCanPlace,
   useStaffPlacement,
 } from '~/components/events/useStaffPlacement';
+import {
+  heldPlacement,
+  orderWaitlist,
+  WAITLIST_HOLD_LABELS,
+  type WaitlistHold,
+  type WaitlistRow,
+} from '~/components/events/waitlistOrder';
 import { orgUsersQueryKey } from '~/components/organization/hooks/useOrgUsersQuery';
 import type { OrganizationType } from '~/components/organization/schemas';
+import { Badge } from '~/components/ui/badge';
 import {
   DestructiveButton,
   PrimaryButton,
@@ -84,6 +99,13 @@ interface SpotTransferContext {
   signups: EventSignupType[];
 }
 
+const HELD_APPROVE_HINT: Record<WaitlistHold, string> = {
+  awaiting_sort:
+    'Fits more than one roster. Place them on a roster before approving.',
+  out_of_range:
+    "Outside every roster's range. Place them on a roster before approving.",
+};
+
 /** Signups tab showing participants and admin actions */
 export function EventSignupsTab({
   signups,
@@ -103,7 +125,10 @@ export function EventSignupsTab({
   staffReasonPolicy,
   organization,
   spotTransfer,
+  rosters,
 }: {
+  /** Set on the Waitlist tab: orders rows like the Discord post, grouped per roster. */
+  rosters?: EventRosterOut[];
   organization?: OrganizationType | null;
   spotTransfer?: SpotTransferContext;
   currentUserId: number | undefined;
@@ -173,6 +198,19 @@ export function EventSignupsTab({
   const entityContext = useMemo(() => ({ orgId }), [orgId]);
   const { mutateAsync: adminAdd } = signupActions.adminAdd;
   const placement = useStaffPlacement(adminAdd);
+  const rows: WaitlistRow[] = useMemo(
+    () =>
+      rosters === undefined
+        ? signups.map((signup) => ({
+            signup,
+            rank: null,
+            tier: null,
+            hold: heldPlacement(signup),
+            heading: null,
+          }))
+        : orderWaitlist(signups, rosters),
+    [signups, rosters],
+  );
   const { place } = placement;
   const handleAddUser = useCallback(
     async (payload: AddMemberPayload): Promise<UserType> => {
@@ -279,11 +317,31 @@ export function EventSignupsTab({
         </div>
       )}
       <div className="space-y-1.5">
-        {signups.map((signup, index) => {
+        {rows.map(({ signup, rank, tier, hold, heading }, index) => {
           const user = userMap.get(signup.user);
-          const position = signup.waitlist_position ?? index + 1;
+          const position =
+            rosters !== undefined
+              ? rank
+              : hold
+                ? null
+                : (signup.waitlist_position ?? index + 1);
+          const withHeading = (row: ReactNode) =>
+            heading ? (
+              <Fragment key={signup.id}>
+                <h3
+                  className="pt-3 text-sm font-semibold text-muted-foreground"
+                  data-testid="waitlist-group-heading"
+                >
+                  {heading}
+                </h3>
+                {row}
+              </Fragment>
+            ) : (
+              row
+            );
           // "Waitlist" fires the server's `demote` mutation
           // (approved/rsvp → waitlisted); named so the label/mutation gap is explicit.
+          const held = hold !== null;
           const handleWaitlist = () =>
             void run('demote', signup, (reason) =>
               signupActions.demote.mutateAsync({
@@ -402,7 +460,7 @@ export function EventSignupsTab({
                   </TooltipContent>
                 </Tooltip>
               )}
-              {signup.status === 'waitlisted' && (
+              {signup.status === 'waitlisted' && !held && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <SecondaryButton
@@ -417,6 +475,28 @@ export function EventSignupsTab({
                     </SecondaryButton>
                   </TooltipTrigger>
                   <TooltipContent className="lg:hidden">Approve</TooltipContent>
+                </Tooltip>
+              )}
+              {signup.status === 'waitlisted' && hold && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={0}
+                      className="inline-flex"
+                      data-testid={`approve-held-hint-${signup.id}`}
+                    >
+                      <SecondaryButton
+                        color="green"
+                        size="sm"
+                        data-testid={`approve-signup-${signup.id}`}
+                        disabled
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span className="hidden lg:inline ml-1">Approve</span>
+                      </SecondaryButton>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{HELD_APPROVE_HINT[hold]}</TooltipContent>
                 </Tooltip>
               )}
               {canRestoreSignup(signup.status) && (
@@ -533,9 +613,30 @@ export function EventSignupsTab({
               data-testid={`event-signup-status-${signup.id}`}
             >
               <span className="inline-flex items-center gap-2">
-                <span className="text-xs font-mono text-muted-foreground">
-                  #{position}
-                </span>
+                {position != null && (
+                  <span
+                    className="text-xs font-mono text-muted-foreground"
+                    data-testid={`signup-rank-${signup.id}`}
+                  >
+                    #{position}
+                  </span>
+                )}
+                {hold && (
+                  <Badge
+                    variant="outline"
+                    data-testid={`signup-placement-hold-${signup.id}`}
+                  >
+                    {WAITLIST_HOLD_LABELS[hold]}
+                  </Badge>
+                )}
+                {tier != null && (
+                  <Badge
+                    variant="secondary"
+                    data-testid={`signup-tier-${signup.id}`}
+                  >
+                    Tier {tier}
+                  </Badge>
+                )}
                 <EventStateBadge state={signup.status} />
               </span>
               <SignupInLineSince
@@ -596,7 +697,7 @@ export function EventSignupsTab({
                     battle_cup_tier: null,
                   } as DotaProfileData)
                 : null;
-            return (
+            return withHeading(
               <UserEventStrip
                 key={signup.id}
                 data-testid={`event-signup-row-${signup.id}`}
@@ -605,12 +706,12 @@ export function EventSignupsTab({
                 selfReportedRank={signup.self_reported_rank}
                 contextSlot={statusSlot}
                 actionSlot={adminActions}
-              />
+              />,
             );
           }
 
           // Fallback for signups not yet in cache
-          return (
+          return withHeading(
             <div
               key={signup.id}
               className="flex items-center gap-3 rounded-lg p-2 border border-border/50 bg-muted/25"
@@ -625,7 +726,7 @@ export function EventSignupsTab({
               </div>
               {statusSlot}
               {adminActions}
-            </div>
+            </div>,
           );
         })}
       </div>

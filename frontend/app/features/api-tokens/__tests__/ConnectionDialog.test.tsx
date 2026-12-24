@@ -502,6 +502,7 @@ describe('ConnectionDialog', () => {
     ['push', 'MMR push'],
     ['pull', 'MMR pull'],
     ['promotion', 'Promotion push'],
+    ['surveys', 'Survey push'],
   ])(
     'names the %s panel consistently with its navigation',
     async (value, heading) => {

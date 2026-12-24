@@ -21,7 +21,7 @@ from django.db.models.functions import RowNumber
 from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
-from events.constants import LINE_EXCLUDED_STATUSES, SignupStatus
+from events.constants import LINE_EXCLUDED_STATUSES, RosterPlacement, SignupStatus
 from events.exceptions import ImmutableFieldError
 from telemetry.logging import get_logger
 
@@ -30,6 +30,11 @@ if TYPE_CHECKING:
     from events.schemas import SignupSnapshot
 
 log = get_logger(__name__)
+
+# Listed but never ranked on the waitlist: awaiting sort or out of range.
+HELD_PLACEMENTS: frozenset[str] = frozenset(
+    {RosterPlacement.AWAITING_SORT, RosterPlacement.OUT_OF_RANGE}
+)
 
 FIRST_FIELDS: tuple[str, ...] = (
     "first_signed_up_at",
@@ -152,6 +157,7 @@ def waitlist_ranks(event: Event) -> dict[int, int]:
     pks = (
         event.signups.nocache()
         .filter(status=SignupStatus.WAITLISTED)
+        .exclude(placement__in=HELD_PLACEMENTS)
         .order_by(*line_order_by())
         .values_list("pk", flat=True)
     )
@@ -167,7 +173,7 @@ def ranks_if_waitlisted(
 
 
 def waitlist_rank(signup: EventSignup) -> int | None:
-    if signup.status != SignupStatus.WAITLISTED:
+    if signup.status != SignupStatus.WAITLISTED or signup.placement in HELD_PLACEMENTS:
         return None
     if signup.line_seq is None:
         ahead = Q(line_seq__isnull=False) | Q(line_seq__isnull=True, pk__lt=signup.pk)
@@ -175,12 +181,17 @@ def waitlist_rank(signup: EventSignup) -> int | None:
         ahead = Q(line_seq__lt=signup.line_seq) | Q(
             line_seq=signup.line_seq, pk__lt=signup.pk
         )
-    waiting = signup.event.signups.nocache().filter(status=SignupStatus.WAITLISTED)
+    waiting = (
+        signup.event.signups.nocache()
+        .filter(status=SignupStatus.WAITLISTED)
+        .exclude(placement__in=HELD_PLACEMENTS)
+    )
     return waiting.filter(ahead).count() + 1
 
 
 def same_gate_distance(a: EventSignup, b: EventSignup) -> bool:
-    return True
+    """Both on the same fill tier; seated rows count as tier 0."""
+    return (a.fill_tier or 0) == (b.fill_tier or 0)
 
 
 class EventSignupQuerySet(QuerySet):
@@ -205,10 +216,11 @@ class EventSignupQuerySet(QuerySet):
         )
 
     def annotate_waitlist_rank(self) -> Self:
-        waiting = When(status=SignupStatus.WAITLISTED, then=Value(1))
+        ranked = Q(status=SignupStatus.WAITLISTED) & ~Q(placement__in=HELD_PLACEMENTS)
+        waiting = When(ranked, then=Value(1))
         return self.annotate(
             waitlist_rank=Case(
-                When(~Q(status=SignupStatus.WAITLISTED), then=Value(None)),
+                When(~ranked, then=Value(None)),
                 default=Window(
                     RowNumber(),
                     partition_by=[

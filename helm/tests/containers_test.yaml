@@ -37,6 +37,22 @@ tests:
           path: "spec.template.spec.initContainers[?(@.name == \"seed\")].env"
           content: {name: DISABLE_CACHE, value: "true"}
 
+  - it: keeps the seed off Redis with an in-memory Celery broker and result store
+    template: templates/backend.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set:
+      seed.enabled: true
+    asserts:
+      - contains:
+          path: "spec.template.spec.initContainers[?(@.name == \"seed\")].env"
+          content: {name: CELERY_BROKER_URL, value: "memory://"}
+      - contains:
+          path: "spec.template.spec.initContainers[?(@.name == \"seed\")].env"
+          content: {name: CELERY_RESULT_BACKEND, value: "cache+memory://"}
+      - notContains:
+          path: "spec.template.spec.initContainers[?(@.name == \"migrate\")].env"
+          content: {name: CELERY_RESULT_BACKEND, value: "cache+memory://"}
+
   - it: leaves the daphne entrypoint alone (no args on the backend container)
     template: templates/backend.yaml
     documentSelector: {path: kind, value: Deployment}
