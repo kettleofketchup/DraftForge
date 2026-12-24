@@ -8,25 +8,35 @@ import { toast } from 'sonner';
 import { extractApiError, extractApiErrorCode } from '~/lib/apiError';
 import { getLogger } from '~/lib/logger';
 import {
+  addTeamMember,
   assignTeamDivision,
+  changeMemberRole,
   createDivision,
   createSeason,
   decideTeam,
   deleteDivision,
+  registerTeam,
+  removeTeamMember,
+  renameTeam,
   transitionSeason,
   updateDivision,
   updateSeason,
+  withdrawTeam,
 } from './api';
 import { useSeasonViewerPk } from './queries';
 import { seasonKeys } from './queryKeys';
 import type {
   DivisionCreate,
   DivisionUpdate,
+  MemberAdd,
+  MemberRole,
   SeasonCreate,
   SeasonDetail,
   SeasonStatus,
   SeasonUpdatePatch,
   TeamDecision,
+  TeamRegistration,
+  TeamRename,
 } from './schemas';
 
 const log = getLogger('Seasons');
@@ -166,4 +176,93 @@ export function useDivisionMutations(season: SeasonRef) {
     onSuccess,
   });
   return { create, update, remove };
+}
+
+export function useRegisterTeam(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (body: TeamRegistration) => registerTeam(season.pk, body),
+    onSuccess: () => invalidate(client, teamWriteKeys(viewerPk, season)),
+  });
+}
+
+function rosterKeys(viewerPk: number | null, season: SeasonRef): QueryKey[] {
+  return [
+    seasonKeys.season(viewerPk, season.pk),
+    seasonKeys.teams(viewerPk, season.pk),
+  ];
+}
+
+export interface AddMemberVars {
+  teamId: number;
+  body: MemberAdd;
+}
+
+export function useAddMember(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: ({ teamId, body }: AddMemberVars) =>
+      addTeamMember(season.pk, teamId, body),
+    onSuccess: () => invalidate(client, rosterKeys(viewerPk, season)),
+  });
+}
+
+export interface MemberVars {
+  teamId: number;
+  userId: number;
+}
+
+export function useRemoveMember(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: ({ teamId, userId }: MemberVars) =>
+      removeTeamMember(season.pk, teamId, userId),
+    onSuccess: () => invalidate(client, rosterKeys(viewerPk, season)),
+  });
+}
+
+export interface ChangeRoleVars extends MemberVars {
+  role: MemberRole;
+}
+
+export function useChangeRole(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: ({ teamId, userId, role }: ChangeRoleVars) =>
+      changeMemberRole(season.pk, teamId, userId, { role }),
+    onSuccess: () => invalidate(client, rosterKeys(viewerPk, season)),
+  });
+}
+
+export interface RenameTeamVars {
+  teamId: number;
+  body: TeamRename;
+}
+
+export function useRenameTeam(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: ({ teamId, body }: RenameTeamVars) =>
+      renameTeam(season.pk, teamId, body),
+    onSuccess: () => invalidate(client, rosterKeys(viewerPk, season)),
+  });
+}
+
+export function useWithdrawTeam(season: SeasonRef) {
+  const client = useQueryClient();
+  const viewerPk = useSeasonViewerPk();
+  return useMutation({
+    mutationFn: (teamId: number) => withdrawTeam(season.pk, teamId),
+    onSuccess: () =>
+      invalidate(client, [
+        ...teamWriteKeys(viewerPk, season),
+        seasonKeys.matchesAll(viewerPk, season.pk),
+        seasonKeys.standings(viewerPk, season.pk),
+      ]),
+  });
 }

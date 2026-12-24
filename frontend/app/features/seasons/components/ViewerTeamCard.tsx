@@ -10,6 +10,8 @@ interface Props {
   isCaptain: boolean;
   rosterLocked: boolean;
   actions?: ReactNode;
+  /** Replaces the read-only roster (and its lock badge), e.g. the captain's editor. */
+  roster?: ReactNode;
 }
 
 export function ViewerTeamCard({
@@ -17,6 +19,7 @@ export function ViewerTeamCard({
   isCaptain,
   rosterLocked,
   actions,
+  roster,
 }: Props) {
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="season-viewer-team">
@@ -27,16 +30,20 @@ export function ViewerTeamCard({
           {TEAM_STATUS_LABELS[team.status]}
         </Badge>
         {isCaptain && <Badge variant="secondary">You are captain</Badge>}
-        {rosterLocked && <Badge variant="outline">Roster locked</Badge>}
+        {rosterLocked && !roster && (
+          <Badge variant="outline">Roster locked</Badge>
+        )}
       </div>
       {team.status_reason && (
         <p className="text-sm text-muted-foreground">{team.status_reason}</p>
       )}
-      <RosterList
-        members={team.members}
-        captainPk={team.captain?.pk}
-        testIdPrefix="season-viewer-roster"
-      />
+      {roster ?? (
+        <RosterList
+          members={team.members}
+          captainPk={team.captain?.pk}
+          testIdPrefix="season-viewer-roster"
+        />
+      )}
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </Card>
   );
