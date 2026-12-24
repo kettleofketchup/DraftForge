@@ -11,6 +11,8 @@ describe('eventTabForField', () => {
     ['discord_event_title', 'discord'],
     ['min_mmr', 'approval'],
     ['name', 'event'],
+    ['roster_template', 'rosters'],
+    ['max_players', 'rosters'],
   ])('%s -> %s', (field, tab) => {
     expect(eventTabForField(field)).toBe(tab);
   });

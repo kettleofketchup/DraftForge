@@ -285,12 +285,14 @@ describe('useOrgFeatureAccess API tokens', () => {
     },
   );
 
-  it('does not let the contributions feature alone unlock tokens', () => {
+  it('allows admin survey connections without unlocking MMR or promotion', () => {
     setUser();
     const { result } = renderHook(() =>
       useOrgFeatureAccess(tokenOrg(['contributions'], { admin_ids: [5] })),
     );
-    expect(result.current.canUseApiTokens).toBe(false);
+    expect(result.current.canUseApiTokens).toBe(true);
+    expect(result.current.canUseMmrSync).toBe(false);
+    expect(result.current.promotionEnabled).toBe(false);
   });
 
   it('reports which token features are unlocked', () => {
@@ -306,12 +308,14 @@ describe('useOrgFeatureAccess API tokens', () => {
     expect(result.current.canUseMmrSync).toBe(false);
   });
 
-  it('hides tokens from org admins while no token feature is unlocked', () => {
+  it('allows admin survey connections while MMR and promotion are locked', () => {
     setUser();
     const { result } = renderHook(() =>
       useOrgFeatureAccess(tokenOrg(['conduct'], { admin_ids: [5] })),
     );
-    expect(result.current.canUseApiTokens).toBe(false);
+    expect(result.current.canUseApiTokens).toBe(true);
+    expect(result.current.canUseMmrSync).toBe(false);
+    expect(result.current.promotionEnabled).toBe(false);
   });
 
   it('hides tokens from org staff who are not admins', () => {

@@ -1,33 +1,18 @@
+import { Tooltip } from '@radix-ui/react-tooltip';
+import { motion } from 'framer-motion';
 import { Beer, Binary, Code, Gamepad2, HeartPlus } from 'lucide-react';
 import { Badge } from '~/components/ui/badge';
 import { PrimaryButton } from '~/components/ui/buttons';
-import { UserAvatar } from '~/components/user/UserAvatar';
-import { useResolvedUsers } from '~/hooks/useResolvedUsers';
-import { getLogger } from '~/lib/logger';
-import { useUserStore } from '~/store/userStore';
-
 import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
-const log = getLogger('MaintainerSection');
+import { UserAvatar } from '~/components/user/UserAvatar';
+import { useMaintainers } from '~/hooks/useMaintainers';
 
-import { Tooltip } from '@radix-ui/react-tooltip';
-import { motion } from 'framer-motion';
-import { useEffect } from 'react';
 export function MaintainerSection() {
-  log.debug('Rendering MaintainerSection component');
-  const globalUserPks = useUserStore((state) => state.globalUserPks);
-  const users = useResolvedUsers(globalUserPks);
-  const getUsers = useUserStore((state) => state.getUsers);
-  const getKettle = () =>
-    users.find((user) => user.username === 'kettleofketchup');
-  useEffect(() => {
-    if (!getKettle()) {
-      getUsers();
-    }
-  }, []);
+  const { data } = useMaintainers();
 
   const buymeabeerContent = () => {
     'https://buymeabeer.com/kettleofketchup';
@@ -68,7 +53,7 @@ export function MaintainerSection() {
         <div className="flex flex-col gap-2 p-6">
           <div className="flex items-center gap-4 mb-6">
             <div className="hover:animate-spin">
-              <UserAvatar user={getKettle()} size="xl" />
+              <UserAvatar user={data?.[0]} size="xl" />
             </div>
             <div>
               <h2 className="text-role-admin text-xl font-semibold leading-snug">

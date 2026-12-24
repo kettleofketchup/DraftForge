@@ -23,10 +23,7 @@ export interface OrgFeatureAccess {
   canUseMmrSync: boolean;
   /** The promotion feature is unlocked for this org. */
   promotionEnabled: boolean;
-  /**
-   * Org admins while any feature an app token can be granted is unlocked
-   * (MMR sync or promotion), or a site admin.
-   */
+  /** Org admins can manage connections; individual MMR/promotion directions remain gated. */
   canUseApiTokens: boolean;
   standingTracks: TrackInfo[];
 }
@@ -45,7 +42,7 @@ export function useOrgFeatureAccess(
     settled && value === true;
   const mmrSyncEnabled = flag(org?.features?.includes('mmr_sync'));
   const promotionEnabled = flag(org?.features?.includes('promotion'));
-  const anyTokenFeature = mmrSyncEnabled || promotionEnabled;
+  // Survey outbound connections do not require an MMR or promotion unlock.
   return {
     settled,
     viewerPk,
@@ -62,7 +59,7 @@ export function useOrgFeatureAccess(
     mmrSyncEnabled,
     canUseMmrSync: settled && isOrgAdmin && (isSiteAdmin || mmrSyncEnabled),
     promotionEnabled,
-    canUseApiTokens: settled && isOrgAdmin && (isSiteAdmin || anyTokenFeature),
+    canUseApiTokens: settled && isOrgAdmin,
     standingTracks: (settled && org?.standing_tracks) || NO_TRACKS,
   };
 }
