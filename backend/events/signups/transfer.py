@@ -24,7 +24,7 @@ from events.eligibility.context import MembershipFacts
 from events.eligibility.membership import membership_facts
 from events.eligibility_contract.reasons import EligibilityResult, ReasonCode, Severity
 from events.exceptions import SpotTransferRefused
-from events.models import Event, EventSignup, ReadyCheck
+from events.models import Event, EventRosterSeat, EventSignup, ReadyCheck
 from events.ready_check_constants import (
     REMOVED_SIGNUP_STATUSES,
     ReadyCheckEntryState,
@@ -183,6 +183,7 @@ TRANSFER_REFUSAL_MESSAGES: dict[str, str] = {
     "gate_distance": "That place is too far from this one to transfer.",
     "not_org_member": "That member is not part of this organization.",
     "recipient_ineligible": "That member is not eligible for this event.",
+    "special_seat": "Staff granted this seat, so it can't be transferred.",
 }
 
 
@@ -272,6 +273,11 @@ def _transfer_guard(
     if not same_gate_distance(giver, target):
         return "gate_distance"
     return None
+
+
+def _in_special_seat(giver: EventSignup, target: EventSignup) -> bool:
+    pks = [row.pk for row in (giver, target) if row.pk is not None]
+    return EventRosterSeat.objects.nocache().filter(signup_id__in=pks).exists()
 
 
 def _is_org_member(event: Event, user: CustomUser) -> bool:
@@ -578,6 +584,8 @@ def transfer_spot(
         is_staff=is_staff,
         swap=swap,
     )
+    if code is None and _in_special_seat(giver, target):
+        code = "special_seat"
     if code is not None:
         raise _refuse_transfer(
             code, event=locked, actor=actor, recipient_user=recipient_user

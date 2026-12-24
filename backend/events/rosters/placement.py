@@ -120,18 +120,25 @@ def _seated_q(roster: EventRoster, first: bool) -> Q:
     return Q(status__in=SEAT_HOLDING_STATUSES) & on_roster
 
 
-def open_general_seats(event: Event, roster: EventRoster, *, first: bool) -> int | None:
+def special_seat_count(roster: EventRoster) -> int:
+    return EventRosterSeat.objects.nocache().filter(roster=roster).count()
+
+
+def open_general_seats(
+    event: Event, roster: EventRoster, *, first: bool, specials: int | None = None
+) -> int | None:
     """Capacity minus every special seat minus seated members outside special seats."""
     capacity = roster_capacity(event, roster, first)
     if capacity is None:
         return None
-    specials = EventRosterSeat.objects.nocache().filter(roster=roster).count()
+    if specials is None:
+        specials = special_seat_count(roster)
     seated = (
         EventSignup.objects.nocache()
         .filter(Q(event=event) & _seated_q(roster, first))
         .aggregate(
             total=Count("pk"),
-            special=Count("pk", filter=Q(roster_seat__isnull=False)),
+            special=Count("pk", filter=Q(roster_seat__roster=roster)),
         )
     )
     return max(0, capacity - specials - (seated["total"] - seated["special"]))
@@ -299,6 +306,11 @@ def demote_placement(signup: EventSignup, event: Event) -> list[str]:
     return _to_fill(signup, event, locked=True)
 
 
+def requeue_placement(signup: EventSignup, event: Event) -> list[str]:
+    """Back on its roster's fill list at its gate distance, open to promotion."""
+    return _to_fill(signup, event, locked=False)
+
+
 def _to_fill(signup: EventSignup, event: Event, *, locked: bool) -> list[str]:
     rosters = event_rosters(event)
     roster = roster_of(signup, rosters)
@@ -387,7 +399,10 @@ def fill_open_seats(
     locked = lock_event(roster.event)
     rosters = event_rosters(locked)
     first = roster.pk == rosters[0].pk
-    free = open_general_seats(locked, roster, first=first)
+    specials = special_seat_count(roster)
+    if specials:
+        vacate_departed_seats(roster, first=first)
+    free = open_general_seats(locked, roster, first=first, specials=specials)
     if free == 0:
         return []
     line = _promotion_candidates(locked, roster, first=first, exclude=exclude)
@@ -430,6 +445,46 @@ def fill_open_seats(
     if promoted:
         invalidate_after_commit(locked)
     return promoted
+
+
+def vacate_departed_seats(roster: EventRoster, *, first: bool) -> list[EventRosterSeat]:
+    """Empty the special seats whose occupant no longer holds a seat on the roster."""
+    on_roster = (
+        Q(signup__roster=roster) | Q(signup__roster__isnull=True)
+        if first
+        else Q(signup__roster=roster)
+    )
+    stale = list(
+        EventRosterSeat.objects.nocache()
+        .filter(roster=roster, signup__isnull=False)
+        .exclude(Q(signup__status__in=SEAT_HOLDING_STATUSES) & on_roster)
+    )
+    for seat in stale:
+        signup_id = seat.signup_id
+        empty_seat(seat)
+        log.info(
+            "seat_vacated",
+            system="events",
+            subsystem="rosters",
+            event_id=roster.event_id,
+            roster_id=roster.pk,
+            seat_id=seat.pk,
+            signup_id=signup_id,
+        )
+    return stale
+
+
+def vacate_seats_of(signups: Collection[EventSignup]) -> None:
+    """Empty the departed rows' special seats where no refill runs to do it."""
+    for seat in EventRosterSeat.objects.nocache().filter(signup__in=list(signups)):
+        empty_seat(seat)
+
+
+def empty_seat(seat: EventRosterSeat) -> None:
+    seat.signup = None
+    seat.granted_by = None
+    seat.granted_at = None
+    seat.save(update_fields=["signup", "granted_by", "granted_at"])
 
 
 def _on_promoted(signup: EventSignup, event: Event, roster: EventRoster) -> None:

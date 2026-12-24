@@ -349,8 +349,8 @@ describe('meansLabel', () => {
 });
 
 describe('action labels', () => {
-  it('cover all 22 ledger actions', () => {
-    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(22);
+  it('cover all 24 ledger actions', () => {
+    expect(SIGNUP_LEDGER_ACTIONS).toHaveLength(24);
     expect(Object.keys(SIGNUP_ACTION_LABELS).sort()).toEqual(
       [...SIGNUP_LEDGER_ACTIONS].sort(),
     );
