@@ -30,6 +30,7 @@ from org.models import OrgUser
 from org.permissions import has_org_staff_access
 from org.promotion.services import release_earning_sends
 from org.standing import api as standing
+from seasons import hooks as season_hooks
 from surveys import hooks as survey_hooks
 from telemetry.logging import get_logger
 from user.cache import serialize_user_core
@@ -168,6 +169,7 @@ class UserView(viewsets.ModelViewSet):
             standing.on_user_deleted(instance, actor=self.request.user)
             clear_mmr_verifier(instance)
             survey_hooks.identity_forgotten(instance.pk)
+            season_hooks.identity_forgotten(instance.pk)
             instance.delete()
 
     @action(detail=True, methods=["post"])

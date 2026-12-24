@@ -3,8 +3,8 @@ from datetime import datetime
 from django.db.models import Count, Q, QuerySet
 
 from league.models import League
-from seasons.models import LeagueSeasonSettings, Season
-from seasons.models.choices import SeasonStatus, TeamStatus
+from seasons.models import LeagueSeasonSettings, Season, SeasonTeam, SeasonTeamMember
+from seasons.models.choices import LeftReason, SeasonStatus, TeamStatus
 
 LOCKED_STATUSES: frozenset[str] = frozenset(
     {
@@ -40,4 +40,10 @@ def public_team_q(prefix: str = "") -> Q:
 def with_team_count(queryset: QuerySet[Season]) -> QuerySet[Season]:
     return queryset.annotate(
         team_count=Count("teams", filter=public_team_q("teams__"), distinct=True)
+    )
+
+
+def roster_at_withdrawal(team: SeasonTeam) -> QuerySet[SeasonTeamMember]:
+    return SeasonTeamMember.objects.filter(
+        team=team, left_reason=LeftReason.TEAM_WITHDRAWN
     )

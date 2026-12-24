@@ -110,16 +110,19 @@ STAFF_PUT_OPEN_QUERIES = 32
 # Seasons user relations (captain, roster, attribution) add 24 queries to
 # the Discord merge, 12 to the claim merge, user deletes and promotion release, 14
 # to admin deletion and two to the admin confirmation.
-MERGE_DISCORD_QUERIES = 318
-MERGE_CLAIM_QUERIES = 284
-DELETE_API_QUERIES = 174
-DELETE_ADMIN_QUERIES = 236
-DELETE_ADMIN_CONFIRM_QUERIES = 64
+# The seasons identity hooks add 13 to the Discord merge, 15 to the claim merge,
+# six to user deletes and promotion release, eight to admin deletion and two
+# to the admin confirmation.
+MERGE_DISCORD_QUERIES = 331
+MERGE_CLAIM_QUERIES = 299
+DELETE_API_QUERIES = 180
+DELETE_ADMIN_QUERIES = 244
+DELETE_ADMIN_CONFIRM_QUERIES = 66
 # A send to an org member settles pool membership with one OrgUser EXISTS
 # instead of the recent-tournament lookups.
 PROMO_SEND_QUERIES = 29
 PROMO_UNDO_QUERIES = 13
-PROMO_RELEASE_QUERIES = 191
+PROMO_RELEASE_QUERIES = 197
 LEADERBOARD_MEMBER_QUERIES = 8
 LEADERBOARD_ANON_QUERIES = 3
 LEADERBOARD_OWN_ROW_QUERIES = 8
