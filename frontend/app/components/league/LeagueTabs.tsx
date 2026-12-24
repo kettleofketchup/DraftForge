@@ -3,6 +3,7 @@ import type { TournamentType } from '~/components/tournament/types';
 import { Badge } from '~/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { MmrRequestsTab, useMmrPendingCount } from '~/features/mmr-requests';
+import { SeasonsTab } from '~/features/seasons';
 import { memberCountDisplay } from '~/lib/memberCountDisplay';
 import { useLeagueStore } from '~/store/leagueStore';
 import type { LeagueType } from './schemas';
@@ -24,12 +25,13 @@ interface Props {
   lobbyBotsAccessSettled: boolean;
 }
 
-// Five or six labels do not fit one row on a tablet; they wrap to two rows of three.
+// Five or more labels do not fit one row on a tablet; they wrap to two rows.
 const GRID_COLS: Record<number, string> = {
   3: 'grid-cols-3',
   4: 'grid-cols-4',
   5: 'grid-cols-3 lg:grid-cols-5',
   6: 'grid-cols-3 lg:grid-cols-6',
+  7: 'grid-cols-4 lg:grid-cols-7',
 };
 
 export const LeagueTabs: React.FC<Props> = ({
@@ -66,7 +68,8 @@ export const LeagueTabs: React.FC<Props> = ({
     3 +
     (canViewMembers ? 1 : 0) +
     (canReviewMmr ? 1 : 0) +
-    (canManageLobbyBots ? 1 : 0);
+    (canManageLobbyBots ? 1 : 0) +
+    (league.seasons_enabled ? 1 : 0);
 
   return (
     <Tabs value={activeTab} onValueChange={onTabChange} className="w-full">
@@ -86,6 +89,11 @@ export const LeagueTabs: React.FC<Props> = ({
         <TabsTrigger value="matches" data-testid="league-tab-matches">
           Matches
         </TabsTrigger>
+        {league.seasons_enabled && (
+          <TabsTrigger value="seasons" data-testid="league-tab-seasons">
+            Seasons
+          </TabsTrigger>
+        )}
         {canReviewMmr && (
           <TabsTrigger
             value="mmr-requests"
@@ -130,6 +138,12 @@ export const LeagueTabs: React.FC<Props> = ({
       <TabsContent value="matches" className="mt-6">
         {league.pk && <MatchesTab leaguePk={league.pk} />}
       </TabsContent>
+
+      {league.seasons_enabled && league.pk && (
+        <TabsContent value="seasons" className="mt-6">
+          <SeasonsTab leagueId={league.pk} />
+        </TabsContent>
+      )}
 
       {canReviewMmr && league.pk && (
         <TabsContent value="mmr-requests" className="mt-6">

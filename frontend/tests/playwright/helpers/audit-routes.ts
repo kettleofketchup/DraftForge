@@ -53,6 +53,9 @@ export interface AuditSeed {
   tournamentPk: number;
   repeaterId: number;
   heroDraftPk: number;
+  seasonId: number;
+  /** The league that owns `seasonId`; the season route pairs them. */
+  seasonLeaguePk: number;
   invitationId?: string;
 }
 
@@ -77,17 +80,34 @@ export const PARAM_RESOLVERS: Record<string, Resolver> = {
   // Seeded profile with a full match history.
   'user/:pk': () => '1003',
   'herodraft/:id': (s) => String(s.heroDraftPk),
+  'seasons/:seasonId': (s) => String(s.seasonId),
   ':tab?': () => '',
   '*': () => '',
 };
+
+/**
+ * Whole-pattern overrides, consulted before PARAM_RESOLVERS: a param whose value must
+ * match another param of the same route (a season belongs to one league).
+ */
+export const ROUTE_PARAM_OVERRIDES: Record<string, Record<string, Resolver>> = {
+  '/leagues/:leagueId/seasons/:seasonId/:tab?': {
+    ':leagueId': (s) => String(s.seasonLeaguePk),
+  },
+};
+
+function patternOf(segments: string[]): string {
+  return `/${segments.join('/')}`;
+}
 
 function resolverFor(segments: string[], i: number): Resolver | undefined {
   const seg = segments[i];
   const prev = segments[i - 1];
   return (
+    ROUTE_PARAM_OVERRIDES[patternOf(segments)]?.[seg] ??
     (prev && !prev.startsWith(':')
       ? PARAM_RESOLVERS[`${prev}/${seg}`]
-      : undefined) ?? PARAM_RESOLVERS[seg]
+      : undefined) ??
+    PARAM_RESOLVERS[seg]
   );
 }
 
@@ -152,6 +172,23 @@ export async function resolveAuditSeed(browser: Browser): Promise<AuditSeed> {
         "Repeater 'Weekly Inhouse' not found. Run `just db::populate::all`.",
       );
     }
+    const seasonLeaguePk = await leaguePkByName(
+      ctx,
+      'Season Fixture League Regular',
+    );
+    const seasonsResp = await ctx.request.get(
+      `${API_URL}/leagues/${seasonLeaguePk}/seasons/`,
+    );
+    const season = (
+      (await seasonsResp.json()) as {
+        results: Array<{ pk: number; name: string }>;
+      }
+    ).results.find((s) => s.name === 'Season Fixture Regular');
+    if (!season) {
+      throw new Error(
+        "Season 'Season Fixture Regular' not found. Run `just db::populate::all`.",
+      );
+    }
     const draft = await getHeroDraftByKey(ctx, 'two_captain_test');
     if (!draft) {
       throw new Error(
@@ -165,6 +202,8 @@ export async function resolveAuditSeed(browser: Browser): Promise<AuditSeed> {
       tournamentPk: tournament.pk,
       repeaterId: series.id,
       heroDraftPk: draft.pk,
+      seasonId: season.pk,
+      seasonLeaguePk,
     };
   } finally {
     await ctx.close();

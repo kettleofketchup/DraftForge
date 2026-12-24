@@ -1,0 +1,211 @@
+import type {
+  MemberOut,
+  SeasonDetail,
+  SeasonListItem,
+  SeasonListOut,
+  SeasonMatchOut,
+  SeasonTeamOut,
+  StandingsOut,
+  StandingsRowOut,
+  TeamSlimOut,
+  UserSlimOut,
+} from '../schemas';
+
+export function userSlim(
+  pk: number,
+  over: Partial<UserSlimOut> = {},
+): UserSlimOut {
+  return {
+    pk,
+    username: `user${pk}`,
+    nickname: null,
+    avatar: null,
+    avatarUrl: null,
+    discordId: null,
+    discordNickname: null,
+    ...over,
+  };
+}
+
+export function seasonDetail(over: Partial<SeasonDetail> = {}): SeasonDetail {
+  return {
+    pk: 7,
+    league_id: 3,
+    number: 2,
+    name: 'Season 2',
+    description: '',
+    status: 'regular_season',
+    registration_opens_at: '2026-11-01T18:00:00Z',
+    registration_closes_at: '2026-11-20T18:00:00Z',
+    roster_lock_at: '2026-11-25T18:00:00Z',
+    season_starts_at: '2026-12-01T00:00:00Z',
+    roster_min: 5,
+    roster_max: 7,
+    mmr_cap: 4000,
+    format: 'swiss',
+    swiss_rounds: 5,
+    match_best_of: 2,
+    points_model: 'game_points',
+    tiebreakers: [
+      'head_to_head',
+      'game_diff',
+      'buchholz_or_sb',
+      'coin_flip_seed',
+    ],
+    match_weekday: 0,
+    match_time: '19:00:00',
+    timezone: 'America/New_York',
+    reschedule_window_days: 3,
+    playoff_size: 4,
+    playoff_best_of: 3,
+    divisions: [
+      { pk: 11, name: 'Main', order: 0, is_default: true, mmr_cap: null },
+    ],
+    team_count: 6,
+    current_round: 2,
+    viewer: {
+      pk: null,
+      can_manage: false,
+      can_staff: false,
+      team_id: null,
+      is_captain: false,
+      can_register: false,
+      roster_locked: true,
+    },
+    ...over,
+  };
+}
+
+export function seasonListItem(
+  over: Partial<SeasonListItem> = {},
+): SeasonListItem {
+  return {
+    pk: 7,
+    number: 2,
+    name: 'Season 2',
+    status: 'regular_season',
+    registration_closes_at: '2026-11-20T18:00:00Z',
+    season_starts_at: '2026-12-01T00:00:00Z',
+    format: 'swiss',
+    team_count: 6,
+    current_round: 2,
+    total_regular_rounds: 5,
+    viewer_can_register: false,
+    champion: null,
+    ...over,
+  };
+}
+
+export function seasonList(
+  results: SeasonListItem[],
+  canManage = false,
+): SeasonListOut {
+  return { viewer: { can_manage: canManage }, results };
+}
+
+export function teamSlim(
+  pk: number,
+  over: Partial<TeamSlimOut> = {},
+): TeamSlimOut {
+  return { pk, name: `Team ${pk}`, status: 'approved', ...over };
+}
+
+export function member(
+  pk: number | null,
+  over: Partial<MemberOut> = {},
+): MemberOut {
+  return {
+    user: pk === null ? null : userSlim(pk),
+    role: 'player',
+    league_mmr: null,
+    is_league_member: null,
+    ...over,
+  };
+}
+
+export function seasonTeam(
+  pk: number,
+  over: Partial<SeasonTeamOut> = {},
+): SeasonTeamOut {
+  return {
+    pk,
+    name: `Team ${pk}`,
+    status: 'approved',
+    status_reason: '',
+    division_id: 11,
+    seed: null,
+    captain: userSlim(pk * 10),
+    members: [member(pk * 10), member(pk * 10 + 1)],
+    average_mmr: null,
+    effective_mmr_cap: null,
+    registered_at: '2026-11-05T12:00:00Z',
+    ...over,
+  };
+}
+
+const NO_ACTIONS = {
+  can_staff: false,
+  can_report: false,
+  can_respond: false,
+  can_propose_reschedule: false,
+  can_respond_reschedule: false,
+  can_withdraw_reschedule: false,
+};
+
+export function seasonMatch(
+  pk: number,
+  over: Partial<SeasonMatchOut> = {},
+): SeasonMatchOut {
+  return {
+    pk,
+    stage: 'regular',
+    round: 1,
+    position: 1,
+    division_id: 11,
+    best_of: 2,
+    team_a: teamSlim(1),
+    team_b: teamSlim(2),
+    scheduled_at: '2026-12-07T00:00:00Z',
+    default_slot_at: '2026-12-07T00:00:00Z',
+    status: 'scheduled',
+    team_a_wins: 0,
+    team_b_wins: 0,
+    winner_id: null,
+    forfeit_by_id: null,
+    double_forfeit: false,
+    games: [],
+    reported_games: null,
+    pending_reschedule: null,
+    reported_by_team_id: null,
+    report_response: null,
+    report_dispute_reason: null,
+    viewer: NO_ACTIONS,
+    ...over,
+  };
+}
+
+export function standingsRow(
+  rank: number,
+  over: Partial<StandingsRowOut> = {},
+): StandingsRowOut {
+  return {
+    rank,
+    team: teamSlim(rank),
+    withdrawn: false,
+    played: 2,
+    wins: 1,
+    draws: 1,
+    losses: 0,
+    game_wins: 3,
+    game_losses: 1,
+    game_diff: 2,
+    points: 3,
+    byes: 0,
+    tiebreak: { head_to_head: 1, game_diff: 2, buchholz_or_sb: 4.5 },
+    ...over,
+  };
+}
+
+export function standings(rows: StandingsRowOut[]): StandingsOut {
+  return { divisions: [{ division_id: 11, rows }] };
+}

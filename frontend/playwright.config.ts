@@ -90,8 +90,8 @@ export default defineConfig({
       // share a single seeded event PK from getEventsTestData and race on
       // start_roll_call / resetEventsData when workers > 1 in the same shard),
       // layout specs (layout project), dota-lobby specs
-      // (dota-lobby-sequential) and org-features specs
-      // (org-features-sequential).
+      // (dota-lobby-sequential), org-features specs
+      // (org-features-sequential) and seasons specs (seasons-sequential).
       testIgnore: [
         /e2e\/herodraft\//,
         /e2e\/mobile\//,
@@ -99,6 +99,7 @@ export default defineConfig({
         /e2e\/layout\//,
         /e2e\/dota-lobby\//,
         /e2e\/org-features\//,
+        /e2e\/seasons\//,
       ],
       use: {
         ...devices['Desktop Chrome'],
@@ -185,6 +186,29 @@ export default defineConfig({
       },
       // Every org-features file resets the same seeded orgs, ledger and
       // promo sends (/api/tests/org-features/reset/): one worker, in order.
+      dependencies: ['chromium'],
+      fullyParallel: false,
+      workers: 1,
+    },
+    {
+      name: 'seasons-sequential',
+      testMatch: /e2e\/seasons\/.*\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        headless: true,
+        launchOptions: {
+          executablePath:
+            process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+          args: [
+            '--no-sandbox',
+            '--disable-gpu',
+            '--disable-dev-shm-usage',
+            '--disable-setuid-sandbox',
+          ],
+        },
+      },
+      // The seasons specs reset fixed-pk scenarios
+      // (/api/tests/seasons/reset/): one worker, in order.
       dependencies: ['chromium'],
       fullyParallel: false,
       workers: 1,

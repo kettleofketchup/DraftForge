@@ -157,6 +157,13 @@ export default function LeaguePage() {
     }
   }, [lobbyBotsAccessSettled, canEdit, activeTab]);
 
+  const seasonsEnabled = !!league?.seasons_enabled;
+  useEffect(() => {
+    if (league && !seasonsEnabled && activeTab === 'seasons') {
+      setActiveTab('info');
+    }
+  }, [league, seasonsEnabled, activeTab]);
+
   const breadcrumbSegments = useMemo((): BreadcrumbSegment[] => {
     if (!league) return [];
     const segments: BreadcrumbSegment[] = [];
@@ -199,6 +206,7 @@ export default function LeaguePage() {
         ? [{ value: 'users', label: `${userCountDisplay} Users` }]
         : []),
       { value: 'matches', label: 'Matches' },
+      ...(seasonsEnabled ? [{ value: 'seasons', label: 'Seasons' }] : []),
       ...(canReviewMmr
         ? [
             {
@@ -216,6 +224,7 @@ export default function LeaguePage() {
       canReviewMmr,
       mmrPendingCount,
       canEdit,
+      seasonsEnabled,
     ],
   );
 

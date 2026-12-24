@@ -9,6 +9,7 @@ import { SurveyScenarioSchema } from '../playwright/fixtures/surveys';
 import {
   discoverAuditRoutes,
   resolveRoutePath,
+  ROUTE_PARAM_OVERRIDES,
   unresolvedParams,
   type AuditSeed,
 } from '../playwright/helpers/audit-routes';
@@ -20,6 +21,8 @@ const seed: AuditSeed = {
   tournamentPk: 4,
   repeaterId: 5,
   heroDraftPk: 6,
+  seasonId: 7,
+  seasonLeaguePk: 8,
 };
 
 const invitationId = '00000000-0000-4000-8000-000000000001';
@@ -43,6 +46,26 @@ describe('private survey layout route', () => {
   it('refuses to audit an invitation without its private fixture', () => {
     expect(() => resolveRoutePath('/surveys/:invitationId', seed)).toThrow(
       'Survey layout audit requires a respondent invitation',
+    );
+  });
+});
+
+describe('season route', () => {
+  const pattern = '/leagues/:leagueId/seasons/:seasonId/:tab?';
+
+  it('is discovered and fully resolvable', () => {
+    expect(discoverAuditRoutes()).toContain(pattern);
+    expect(unresolvedParams(pattern)).toEqual([]);
+  });
+
+  it('pairs the season with its own league through the override map', () => {
+    expect(Object.keys(ROUTE_PARAM_OVERRIDES)).toContain(pattern);
+    expect(resolveRoutePath(pattern, seed)).toBe('/leagues/8/seasons/7');
+  });
+
+  it('leaves other league routes on the default league', () => {
+    expect(resolveRoutePath('/leagues/:leagueId/:tab?', seed)).toBe(
+      '/leagues/3',
     );
   });
 });
