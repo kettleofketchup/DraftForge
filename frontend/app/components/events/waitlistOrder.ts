@@ -4,9 +4,22 @@ import { Commitment, type EventSignupType } from '~/components/events/schemas';
 export type WaitlistHold = 'awaiting_sort' | 'out_of_range';
 
 export const WAITLIST_HOLD_LABELS: Record<WaitlistHold, string> = {
-  awaiting_sort: 'Awaiting sort',
-  out_of_range: 'Out of range',
+  awaiting_sort: 'Awaiting roster',
+  out_of_range: 'Outside skill range',
 };
+
+export const WAITLIST_HOLD_HINTS: Record<WaitlistHold, string> = {
+  awaiting_sort:
+    'Fits more than one roster. Waits here until staff pick one; not moved up automatically.',
+  out_of_range:
+    "Outside every roster's skill range. Only staff can give them a seat.",
+};
+
+export const MAYBE_HINT: string =
+  "Said Maybe: not sure they can make it, but wants to play. This is what they told us, not where they're placed.";
+
+export const tierHint = (tier: number): string =>
+  `${tier} ${tier === 1 ? 'step' : 'steps'} outside the roster's skill range. Waits behind everyone closer to the range.`;
 
 export interface WaitlistRow {
   signup: EventSignupType;

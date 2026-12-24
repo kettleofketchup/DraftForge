@@ -298,7 +298,7 @@ The bot explicitly enables the non-privileged `voice_states` intent. It caches w
 |-------|---------|-------|-------------|
 | `roll_call_enabled` | false | | Mandatory RSVP Confirmation on or off. Cannot be on together with `auto_confirm` |
 | `roll_call_mode` | `manual` | `manual`, `automatic` | Staff-verified or Automatic |
-| `ready_check_scope` | `main_only` | `main_only`, `main_and_fill` | Who is asked: the main roster only, or the main roster and the fill list |
+| `ready_check_scope` | `main_only` | `main_only`, `main_and_fill` | Who is asked: the main roster only, or the main roster and the waitlist (*Main roster and waitlist*) |
 | `ready_check_open_minutes` | 120 | 1–1440 | Minutes before start that the check opens |
 | `ready_check_escalation_minutes` | 30 | 0–1440 | Minutes before start to DM unconfirmed members a nudge; 0 turns it off |
 | `ready_check_close_minutes` | 10 | 0–1440 | Minutes before start that the check closes |

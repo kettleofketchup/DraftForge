@@ -126,17 +126,17 @@ export function MySignupActions({
           data-testid="event-signup-btn"
         >
           <CheckCircle2 className="h-4 w-4 mr-1.5" />
-          Sign Up
+          I&apos;m in
         </PrimaryButton>
         <SecondaryButton
           size="icon-mobile-sm"
-          aria-label="Tentative"
+          aria-label="Maybe"
           onClick={() => onSignup('tentative')}
           disabled={signupDisabled}
           data-testid="event-tentative-btn"
         >
           <HelpCircle className="h-4 w-4" />
-          <span className="hidden sm:inline">Tentative</span>
+          <span className="hidden sm:inline">Maybe</span>
         </SecondaryButton>
       </>
     );
@@ -150,7 +150,7 @@ export function MySignupActions({
             className="text-sm text-muted-foreground"
             data-testid="event-my-signup-maybe"
           >
-            Maybe, on the fill list
+            You said Maybe · on the waitlist
           </span>
         )}
         {allowUserSignups && (
@@ -161,7 +161,7 @@ export function MySignupActions({
             data-testid="event-upgrade-rsvp-btn"
           >
             <CheckCircle2 className="h-4 w-4 mr-1.5" />
-            Sign Up
+            I&apos;m in
           </PrimaryButton>
         )}
         {transferButton}

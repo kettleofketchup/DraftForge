@@ -221,7 +221,7 @@ describe('diffPartText', () => {
   it('describes commitment, waitlist place and sign-up time', () => {
     expect(
       diffPartText({ field: 'commitment', from: 'main', to: 'maybe' }, 'x'),
-    ).toBe('Main → Maybe');
+    ).toBe('Yes → Maybe');
     expect(
       diffPartText({ field: 'waitlist_position', from: null, to: 2 }, 'x'),
     ).toBe('#2 on the waitlist');

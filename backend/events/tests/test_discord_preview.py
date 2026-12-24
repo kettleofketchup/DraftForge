@@ -511,8 +511,8 @@ class PreviewBranchTest(_PreviewTestCase):
             for row in response.messages[0].components
             for button in getattr(row, "components", [])
         ]
-        self.assertIn("Sign Up", labels)
-        self.assertIn("Tentative", labels)
+        self.assertIn("I'm in", labels)
+        self.assertIn("Maybe", labels)
 
     def test_announcement_notice_fallback_branch(self) -> None:
         Event.objects.filter(pk=self.ev.pk).update(discord_post_signups=False)

@@ -118,7 +118,7 @@ test.describe('Maybe RSVPs on the fill list (@cicd)', () => {
     await visitAndWaitForHydration(page, `/events/${eventId}`);
     await page.getByTestId('event-tentative-btn').click();
     await expect(page.getByTestId('event-my-signup-maybe')).toHaveText(
-      'Maybe, on the fill list',
+      'You said Maybe · on the waitlist',
       { timeout: 10000 },
     );
     await expect(page.getByTestId('event-upgrade-rsvp-btn')).toBeVisible();
@@ -153,7 +153,7 @@ test.describe('Maybe RSVPs on the fill list (@cicd)', () => {
       expect(preview.ok(), await preview.text()).toBeTruthy();
       const body = JSON.stringify(await preview.json());
       expect(body).toContain('*(Maybe)*');
-      expect(body).not.toContain('Tentative (');
+      expect(body).not.toContain('\u2753 Maybe (');
     } finally {
       await admin.close();
     }

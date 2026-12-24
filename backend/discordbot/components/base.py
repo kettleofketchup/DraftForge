@@ -321,11 +321,11 @@ class EventSignupView(ui.View):
 
 
 class SignupButton(ui.Button):
-    """Green 'Sign Up' button. custom_id='event_signup:{event_id}'"""
+    """Green "I'm in" button. custom_id='event_signup:{event_id}'"""
 
     def __init__(self, event_id: int) -> None:
         super().__init__(
-            label="Sign Up",
+            label="I'm in",
             style=discord.ButtonStyle.success,
             custom_id=SignupId(event_id=event_id).encode(),
             emoji="✅",
@@ -438,11 +438,11 @@ class NotifyButton(ui.Button):
 
 
 class TentativeButton(ui.Button):
-    """Grey 'Tentative' button. custom_id='event_tentative:{event_id}'"""
+    """Grey 'Maybe' button. custom_id='event_tentative:{event_id}'"""
 
     def __init__(self, event_id: int) -> None:
         super().__init__(
-            label="Tentative",
+            label="Maybe",
             style=discord.ButtonStyle.secondary,
             custom_id=TentativeId(event_id=event_id).encode(),
             emoji="❓",
@@ -471,7 +471,7 @@ class TentativeButton(ui.Button):
                         with_notice(
                             f"❓ {result['message']}"
                             if result.get("fill_list")
-                            else "❓ Marked as tentative. We'll count you as interested!",
+                            else "❓ You're signed up as a Maybe. We'll count you as interested!",
                             result.get("notice"),
                         )
                     ),

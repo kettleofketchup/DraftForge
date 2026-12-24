@@ -22,16 +22,16 @@ export type MultiRosterFit = (typeof MULTI_ROSTER_FITS)[number];
 export type PreCullPromotion = (typeof PRE_CULL_PROMOTIONS)[number];
 
 export const MAYBE_PLACEMENT_LABELS: Record<MaybePlacement, string> = {
-  separate: 'In their own Maybe list',
-  fill_list: 'On the fill list, after Main RSVPs',
+  separate: 'Keep Maybes in their own list',
+  fill_list: 'Put Maybes on the waitlist',
 };
 export const MULTI_ROSTER_FIT_LABELS: Record<MultiRosterFit, string> = {
-  awaiting_sort: 'Wait for staff to pick a roster',
-  first_roster: 'Join the first roster they fit',
+  awaiting_sort: 'Hold them until staff pick a roster',
+  first_roster: 'Put them on the first roster they fit',
 };
 export const PRE_CULL_PROMOTION_LABELS: Record<PreCullPromotion, string> = {
-  line_order: 'Anyone on the fill list, lowest tier first',
-  main_tier0_only: 'Only Main RSVPs inside every gate',
+  line_order: 'Next in line, closest tier first (Yes or Maybe)',
+  main_tier0_only: 'Only members who said Yes and fit every range',
 };
 
 export const TEMPLATE_SEAT_KINDS = ['reserved', 'captain', 'priority'] as const;
@@ -45,12 +45,12 @@ export const SEAT_FILL_MODE_LABELS: Record<
   SpecialSeatSpec['fill_mode'],
   string
 > = {
-  staff_grant: 'Staff grant it',
+  staff_grant: 'Staff assign it',
   auto_role: 'Members with the role take it',
 };
 export const ON_MISSING_LABELS: Record<GateSpec['on_missing'], string> = {
-  out_of_range: 'Out of range',
-  last_tier: 'Last fill tier',
+  out_of_range: 'Outside the range (staff place them)',
+  last_tier: 'Last waitlist tier',
 };
 
 export const MAX_ROSTERS = 8;

@@ -210,7 +210,7 @@ When the stale repeater cleanup script moves a signup to another event, it write
 Event staff can read an event's signup record on the event page. Event staff are the staff of the event's organization, or of its league for a league event. Members and visitors never see it: the tab and the row buttons are hidden for them, and the API refuses them.
 
 - **History tab:** the last tab on the event page lists every entry for the event, newest first. **Load more** fetches older entries.
-- **Row button:** each signup row on the Signups, Tentative, Waitlist and Removed tabs has a history button. It opens a side sheet with the same list, filtered to that member.
+- **Row button:** each signup row on the Signups, Maybe, Waitlist and Removed tabs has a history button. It opens a side sheet with the same list, filtered to that member.
 
 Each row shows:
 

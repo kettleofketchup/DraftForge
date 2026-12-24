@@ -44,11 +44,13 @@ describe('SignupLineConfigSection', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByLabelText('Switching Main/Maybe gives up your place'),
+      screen.getByLabelText(
+        'Switching between Yes and Maybe gives up your place',
+      ),
     ).toBeChecked();
     expect(
       screen.getByText(
-        'Moving between Main and Maybe sends the signup to the back of the line. When off, it keeps its place.',
+        "Changing between I'm in and Maybe sends the signup to the back of the line. When off, it keeps its place.",
       ),
     ).toBeInTheDocument();
   });

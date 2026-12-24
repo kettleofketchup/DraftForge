@@ -317,15 +317,17 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       ],
     },
     line_switch_restamps: {
-      label: 'Switching Main/Maybe gives up your place',
+      label: 'Switching between Yes and Maybe gives up your place',
       description:
-        'Moving between Main and Maybe sends the signup to the back of the line. When off, it keeps its place.',
+        "Changing between I'm in and Maybe sends the signup to the back of the line. When off, it keeps its place.",
       keywords: [
         'line',
         'line order',
         'back of the line',
         'maybe',
         'tentative',
+        'main',
+        'switching main/maybe',
       ],
     },
     allow_spot_transfer: {
@@ -368,20 +370,45 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       ],
     },
     maybe_placement: {
-      label: 'Maybe RSVPs are listed',
-      keywords: ['maybe', 'tentative', 'fill list'],
+      label: 'Where do Maybes go?',
+      description:
+        "A Maybe never takes an open seat when signing up. In their own list they are counted but never seated automatically; on the waitlist they wait in line and can move up when a seat frees. Example: 10 seats and 9 said I'm in, so a Maybe waits on the waitlist for the next seat that frees.",
+      keywords: [
+        'maybe',
+        'tentative',
+        'fill list',
+        'waitlist',
+        'maybe placement',
+        'maybe rsvps are listed',
+      ],
     },
     multi_roster_fit: {
-      label: 'A member who fits several rosters',
-      keywords: ['awaiting sort', 'first roster'],
+      label: 'When a member fits more than one roster',
+      description:
+        'Example: a 4000 MMR member fits both a 3500+ roster and a 2500 to 4500 roster. Members outside every range but tied between rosters always wait for staff.',
+      keywords: [
+        'awaiting sort',
+        'awaiting roster',
+        'first roster',
+        'several rosters',
+      ],
     },
     pre_cull_promotion: {
-      label: 'Before the start cull, open seats go to',
-      keywords: ['promotion', 'fill list', 'tier'],
+      label: 'Who moves up when a seat opens',
+      description:
+        'Applies until the start cull; after it, seats go to the next in line either way. Tier 0 is inside every skill range; each tier after it is one step further outside. Example: with "Only members who said Yes", a Maybe at #1 on the waitlist is passed over for a Yes at #2.',
+      keywords: [
+        'promotion',
+        'fill list',
+        'waitlist',
+        'tier',
+        'start cull',
+        'open seats go to',
+      ],
     },
     allow_single_game_signups: {
-      label: 'Members may sign up for a single game',
-      keywords: ['single game', 'one game'],
+      label: 'Let members sign up for just one game',
+      keywords: ['single game', 'one game', 'members may sign up'],
     },
   },
   ready: {
@@ -400,7 +427,7 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
     },
     ready_check_scope: {
       label: 'Who is asked',
-      keywords: ['main roster', 'fill list'],
+      keywords: ['main roster', 'fill list', 'waitlist'],
     },
     ready_check_open_minutes: {
       label: 'Opens (minutes)',

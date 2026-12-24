@@ -86,7 +86,7 @@ The organization's event defaults form has Preview buttons, but they open a shor
 │ │ ▌ Weekly 5v5 inhouse. Bring a mic.                           ││
 │ │ ▌ When            Max Players     Event Page                 ││
 │ │ ▌ Fri, Dec 4 6PM  10              View                       ││
-│ │ [ Sign Up ] [ Tentative ] [ Decline ]                        ││
+│ │ [ I'm in ] [ Maybe ] [ Decline ]                             ││
 │ └──────────────────────────────────────────────────────────────┘│
 │ Later signup changes update this post's embed and buttons only.│
 │                                                       [ Close ] │

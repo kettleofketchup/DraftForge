@@ -150,7 +150,7 @@ export function describeDiff(entry: SignupHistoryEntry): HistoryDiff {
 }
 
 const COMMITMENT_LABELS: Record<string, string> = {
-  main: 'Main',
+  main: 'Yes',
   maybe: 'Maybe',
 };
 

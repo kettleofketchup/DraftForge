@@ -26,7 +26,7 @@ DISCORD_NOT_FOUND_MESSAGE: Final = (
 )
 TENTATIVE_NOT_FOUND_MESSAGE: Final = (
     "Steam has no account with Friend ID {id}. Update your Friend ID on your "
-    "DraftForge profile, then press Tentative again."
+    "DraftForge profile, then press Maybe again."
 )
 NEEDS_DETAILS_MESSAGE: Final = (
     "Your signup needs a few more details. Press the button to continue."

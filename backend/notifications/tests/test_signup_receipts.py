@@ -109,7 +109,7 @@ class SignupRendererTests(TestCase):
         self.assertIn("tentative", maybe)
         self.assertNotIn(MANDATORY_READY_DM, maybe)
         fill = signup_receipt(self.event, SignupStatus.WAITLISTED, maybe=True)
-        self.assertIn("on the fill list as a Maybe for **Friday Inhouse**", fill)
+        self.assertIn("on the waitlist as a Maybe for **Friday Inhouse**", fill)
         self.assertIn(MANDATORY_READY_DM, fill)
 
 
