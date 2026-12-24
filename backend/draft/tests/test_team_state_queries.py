@@ -38,6 +38,7 @@ from draft.services.team_state import (
     build_draft_state,
     draft_state_queryset,
     recent_draft_events,
+    users_fingerprint,
 )
 from draft.tests.team_fixtures import (
     MID_DRAFT_BASE,
@@ -144,6 +145,7 @@ class DraftStateOutputTests(TestCase):
         data["_users"] = {
             str(k): v for k, v in legacy_users_dict(draft.tournament).items()
         }
+        data["_users_v"] = users_fingerprint(data["_users"])
         return data
 
     def test_fixture_covers_picks_skip_and_pause(self) -> None:
@@ -261,9 +263,37 @@ class DraftRoundTeamTests(TestCase):
         data["_users"] = {
             str(k): v for k, v in legacy_users_dict(lazy.tournament).items()
         }
+        data["_users_v"] = users_fingerprint(data["_users"])
         self.assertEqual(
             dumps(build_draft_state(self.fx.draft.pk, fresh=True)), dumps(data)
         )
+
+
+class UsersFingerprintTests(TestCase):
+    def setUp(self) -> None:
+        self.fx = mid_draft_fixture(4, "fp")
+
+    def test_stable_across_insertion_order(self) -> None:
+        a = {"1": {"pk": 1, "mmr": 3000}, "2": {"pk": 2, "mmr": 4000}}
+        b = {"2": {"mmr": 4000, "pk": 2}, "1": {"mmr": 3000, "pk": 1}}
+        self.assertEqual(users_fingerprint(a), users_fingerprint(b))
+        self.assertRegex(users_fingerprint(a), r"^[0-9a-f]{16}$")
+
+    def test_changes_on_mmr_or_nickname(self) -> None:
+        base = {"1": {"pk": 1, "mmr": 3000, "nickname": "a"}}
+        self.assertNotEqual(
+            users_fingerprint(base),
+            users_fingerprint({"1": {**base["1"], "mmr": 3001}}),
+        )
+        self.assertNotEqual(
+            users_fingerprint(base),
+            users_fingerprint({"1": {**base["1"], "nickname": "b"}}),
+        )
+
+    def test_present_in_fresh_and_cached_builds(self) -> None:
+        for fresh in (True, False):
+            state = build_draft_state(self.fx.draft.pk, fresh=fresh)
+            self.assertEqual(state["_users_v"], users_fingerprint(state["_users"]))
 
 
 class DraftStateQueryCountTests(TestCase):

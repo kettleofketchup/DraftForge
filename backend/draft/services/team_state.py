@@ -11,6 +11,8 @@ a write (broadcasts, endpoint responses) so the payload never depends on the
 ordering of post-commit invalidations.
 """
 
+import hashlib
+import json
 from typing import Any
 
 from django.db import connection, transaction
@@ -22,6 +24,11 @@ from tournament.models import Tournament
 from tournament.serializers.draft import DraftSerializerSlim
 from tournament.serializers.users import build_users_dict_with_org
 from tournament.state import draft_round_prefetch, qs, tournament_prefetches
+
+
+def users_fingerprint(users: dict[str, dict]) -> str:
+    payload = json.dumps(users, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 def draft_state_queryset(*, fresh: bool) -> QuerySet[Draft]:
@@ -60,6 +67,7 @@ def _build_draft_state(draft_id: int, *, fresh: bool) -> dict | None:
     data["organization_pk"] = org.pk if org else None
     # msgpack strict mode in the channel layer forbids int map keys
     data["_users"] = {str(k): v for k, v in users.items()}
+    data["_users_v"] = users_fingerprint(data["_users"])
     return data
 
 

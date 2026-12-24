@@ -97,6 +97,28 @@ class TournamentUserSerializer(serializers.ModelSerializer):
         )
 
 
+class PublicUserSerializer(serializers.ModelSerializer):
+    positions = PositionsSerializer(read_only=True)
+    steam_account_id = serializers.IntegerField(read_only=True)
+    nickname = serializers.CharField(read_only=True, allow_null=True)
+    avatar = serializers.CharField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = CustomUser
+        fields = (
+            "pk",
+            "username",
+            "nickname",
+            "discordNickname",
+            "avatar",
+            "avatarUrl",
+            "discordId",
+            "steam_account_id",
+            "positions",
+        )
+        read_only_fields = fields
+
+
 class UserSerializer(serializers.ModelSerializer):
     positions = PositionsSerializer(many=False, read_only=False, required=False)
     default_organization = serializers.PrimaryKeyRelatedField(
