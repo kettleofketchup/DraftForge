@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
 
 from cacheops import cached_as
+from django.core.paginator import EmptyPage, Paginator
 from django.db import transaction
 from django.db.models import BooleanField, Case, Count, Q, QuerySet, Value, When
 from rest_framework import generics, viewsets
 from rest_framework.decorators import action, permission_classes
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.request import Request
@@ -34,6 +37,11 @@ from tournament.buckets import (
     upcoming_q,
     upcoming_rank,
     utc_day_start,
+)
+from tournament.full_list import (
+    INVALID_PAGE_MESSAGE,
+    FullListParams,
+    parse_full_list_params,
 )
 from tournament.listing import (
     ArchiveCursor,
@@ -63,6 +71,46 @@ from user.models import BaseUserProfile, DotaUserProfile
 
 log = get_logger(__name__)
 
+TOURNAMENT_FULL_LIST_CACHE_PREFIX = "tournament_full_list_v1"
+TOURNAMENTS_BASIC_LIST_CACHE_PREFIX = "tournaments_basic_list_v1"
+FULL_LIST_ORDERING: tuple[str, ...] = ("-date_played", "-pk")
+
+
+def paginated_full_list(
+    request: Request,
+    params: FullListParams,
+    queryset: QuerySet[Tournament],
+    serialize: Callable[[Any], Any],
+    *,
+    dependencies: tuple[Any, ...],
+    cache_prefix: str,
+) -> Response:
+    """Cache ``{count, results}`` per normalized params; links follow the request."""
+
+    @cached_as(
+        *dependencies,
+        extra=params.cache_key(cache_prefix),
+        timeout=60 * 10,
+    )
+    def get_page() -> dict[str, Any]:
+        paginator = Paginator(queryset, params.page_size)
+        try:
+            page = paginator.page(params.page)
+        except EmptyPage as exc:
+            raise NotFound(INVALID_PAGE_MESSAGE) from exc
+        return {"count": paginator.count, "results": serialize(page.object_list)}
+
+    data = get_page()
+    return Response(
+        build_page_envelope(
+            request,
+            count=data["count"],
+            page=params.page,
+            page_size=params.page_size,
+            results=data["results"],
+        )
+    )
+
 
 @permission_classes((IsStaff,))
 class TournamentView(viewsets.ModelViewSet):
@@ -80,13 +128,7 @@ class TournamentView(viewsets.ModelViewSet):
     ]
 
     def get_queryset(self) -> QuerySet[Tournament]:
-        queryset = Tournament.objects.all().order_by("-date_played")
-        org_id = self.request.query_params.get("organization")
-        league_id = self.request.query_params.get("league")
-        if org_id:
-            queryset = queryset.filter(league__organization__pk=org_id)
-        if league_id:
-            queryset = queryset.filter(league_id=league_id)
+        queryset = Tournament.objects.all().order_by(*FULL_LIST_ORDERING)
         return queryset.prefetch_related(
             "source_event",
             "source_event__event_repeater",
@@ -107,27 +149,31 @@ class TournamentView(viewsets.ModelViewSet):
         )
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        cache_key = f"tournament_list:{request.get_full_path()}"
-
-        @cached_as(
-            Tournament,
-            Team,
-            CustomUser,
-            BaseUserProfile,
-            DotaUserProfile,
-            Draft,
-            Game,
-            DraftRound,
-            extra=cache_key,
-            timeout=60 * 10,
+        params = parse_full_list_params(
+            request.query_params, filters=("organization", "league")
         )
-        def get_data() -> Any:
-            queryset = self.filter_queryset(self.get_queryset())
-            serializer = self.get_serializer(queryset, many=True)
-            return serializer.data
-
-        data = get_data()
-        return Response(data)
+        queryset = self.get_queryset()
+        if params.organization is not None:
+            queryset = queryset.filter(league__organization__pk=params.organization)
+        if params.league is not None:
+            queryset = queryset.filter(league_id=params.league)
+        return paginated_full_list(
+            request,
+            params,
+            queryset,
+            lambda rows: self.get_serializer(rows, many=True).data,
+            dependencies=(
+                Tournament,
+                Team,
+                CustomUser,
+                BaseUserProfile,
+                DotaUserProfile,
+                Draft,
+                Game,
+                DraftRound,
+            ),
+            cache_prefix=TOURNAMENT_FULL_LIST_CACHE_PREFIX,
+        )
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs["pk"]
@@ -200,8 +246,6 @@ class TournamentView(viewsets.ModelViewSet):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "discord_logs":
             self.permission_classes = [CanEditTournament]
-        elif self.action == "list":
-            self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
         elif self.action in ["update", "partial_update", "destroy"]:
@@ -258,31 +302,22 @@ class TournamentsBasicView(viewsets.ModelViewSet):
         "get",
     ]
 
-    def get_permissions(self) -> list[BasePermission]:
-        if self.action == "list":
-            return [IsStaff()]
-        return super().get_permissions()
-
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        cache_key = f"tournaments_list:{request.get_full_path()}"
-
-        @cached_as(
-            Tournament.objects.all(),
-            Team,
-            CustomUser,
-            BaseUserProfile,
-            DotaUserProfile,
-            Game,
-            extra=cache_key,
-            timeout=60 * 10,
+        return paginated_full_list(
+            request,
+            parse_full_list_params(request.query_params),
+            self.get_queryset().order_by(*FULL_LIST_ORDERING),
+            lambda rows: self.get_serializer(rows, many=True).data,
+            dependencies=(
+                Tournament.objects.all(),
+                Team,
+                CustomUser,
+                BaseUserProfile,
+                DotaUserProfile,
+                Game,
+            ),
+            cache_prefix=TOURNAMENTS_BASIC_LIST_CACHE_PREFIX,
         )
-        def get_data() -> Any:
-            queryset = self.filter_queryset(self.get_queryset())
-            serializer = self.get_serializer(queryset, many=True)
-            return serializer.data
-
-        data = get_data()
-        return Response(data)
 
 
 @permission_classes((AllowAny,))

@@ -8,7 +8,6 @@ import {
   fetchUsers,
   get_dtx_members,
   getTournaments,
-  getTournamentsBasic,
 } from '~/components/api/api';
 import type { LeagueType } from '~/components/league/schemas';
 import type { OrganizationType } from '~/components/organization/schemas';
@@ -78,7 +77,6 @@ interface UserState {
   userAPIError: any;
   tournamentPK: number | null;
   getTournaments: () => Promise<void>;
-  getTournamentsBasic: () => Promise<void>;
 
   getCurrentTournament: () => Promise<void>;
   getDraft: () => Promise<void>;
@@ -350,15 +348,6 @@ export const useUserStore = create<UserState>()(
         }
       },
 
-      getTournamentsBasic: async () => {
-        try {
-          const response = await getTournamentsBasic();
-          set({ tournaments: response as TournamentType[] });
-          log.debug('TournamentsBasic fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching tournaments:', error);
-        }
-      },
       setTeam: (team: TeamType) => set({ team }),
       hasHydrated: false,
 
