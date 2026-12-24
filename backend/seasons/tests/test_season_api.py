@@ -27,6 +27,10 @@ VIEWER_FLAGS: dict[str, tuple[bool, bool]] = {
     "site_admin": (True, True),
 }
 
+ORG_MEMBER_ROLES: frozenset[str] = frozenset(
+    {"member", "staff", "league_admin", "org_admin"}
+)
+
 
 class SeasonApiTest(MatrixCase):
     def admin(self) -> APIClient:
@@ -321,7 +325,7 @@ class SeasonApiTest(MatrixCase):
         self.assert_code(client.delete(division_url(default)), 400, "default_division")
 
         captain = make_org_member(self.org)
-        for status in ("pending", "approved", "rejected", "withdrawn"):
+        for status in ("pending", "approved"):
             with self.subTest(status=status):
                 team = make_team(season, captain, status=status, division=upper)
                 self.assert_code(
@@ -345,6 +349,33 @@ class SeasonApiTest(MatrixCase):
             400,
             "season_frozen",
         )
+
+    def test_division_delete_reassigns_rejected_and_withdrawn_to_default(
+        self,
+    ) -> None:
+        season = make_season(self.league, status="registration_open")
+        client = self.admin()
+        default = season.divisions.get(is_default=True)
+        upper = Division.objects.create(season=season, name="Upper", order=1)
+        rejected = make_team(
+            season, make_org_member(self.org), status="rejected", division=upper
+        )
+        withdrawn = make_team(
+            season, make_org_member(self.org), status="withdrawn", division=upper
+        )
+        pending = make_team(
+            season, make_org_member(self.org), status="pending", division=upper
+        )
+        self.assert_code(client.delete(division_url(upper)), 400, "division_not_empty")
+        rejected.refresh_from_db()
+        self.assertEqual(rejected.division_id, upper.pk)
+        pending.members.all().delete()
+        pending.delete()
+        self.assertEqual(client.delete(division_url(upper)).status_code, 204)
+        for team in (rejected, withdrawn):
+            team.refresh_from_db()
+            self.assertEqual(team.division_id, default.pk)
+        self.assertFalse(Division.objects.filter(pk=upper.pk).exists())
 
     def test_list_item_team_count(self) -> None:
         season = make_season(self.league, status="registration_open")
@@ -387,7 +418,7 @@ class SeasonApiTest(MatrixCase):
                 self.assertEqual(viewer["pk"], user.pk if user else None)
                 self.assertIsNone(viewer["team_id"])
                 self.assertFalse(viewer["is_captain"])
-                self.assertFalse(viewer["can_register"])
+                self.assertEqual(viewer["can_register"], role in ORG_MEMBER_ROLES)
 
     def test_list_envelope_viewer_can_manage(self) -> None:
         for role, (manage, _) in VIEWER_FLAGS.items():

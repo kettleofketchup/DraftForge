@@ -45,7 +45,9 @@ def league_seasons(request: Request, league_id: int) -> Response:
         season = lifecycle.create_season(league, request.user, data)
         return season_detail_response(request, season.pk, status=201)
 
-    seasons = with_team_count(Season.objects.filter(league=league)).order_by("-number")
+    seasons = with_team_count(
+        Season.objects.filter(league=league).select_related("league")
+    ).order_by("-number")
     if not manage:
         seasons = seasons.exclude(status=SeasonStatus.DRAFT)
     results = SeasonListItemSerializer(

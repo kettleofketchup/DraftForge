@@ -27,11 +27,20 @@ class SeasonApiSchemaTest(SimpleTestCase):
             "LeagueSeasonsViewer",
             "ViewerBlock",
             "SeasonSettingsBody",
+            "MemberRef",
+            "TeamRegistration",
+            "MemberAdd",
+            "TeamDecision",
+            "SeasonTeamOut",
+            "EligibleUsersOut",
         ):
             self.assertIn(name, definitions)
         self.assertEqual(definitions["SeasonDetail"]["additionalProperties"], False)
         self.assertEqual(
             definitions["SeasonCreate"]["properties"]["name"]["maxLength"], 100
+        )
+        self.assertEqual(
+            definitions["TeamRegistration"]["properties"]["name"]["maxLength"], 64
         )
 
     def test_export_runs_without_django(self) -> None:
