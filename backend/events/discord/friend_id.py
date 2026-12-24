@@ -66,7 +66,7 @@ def reentry_payload(
 
 
 def needs_modal_followup(event: Event, prefill: dict[str, Any]) -> dict[str, Any]:
-    """A deferred Sign Up that turned out to need the modal: offer a button for it."""
+    """A deferred sign-up that turned out to need the modal: offer a button for it."""
     return {
         "action": "needs_modal_followup",
         "message": NEEDS_DETAILS_MESSAGE,

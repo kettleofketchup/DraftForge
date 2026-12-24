@@ -562,7 +562,7 @@ def build_announcement_v2(
         }
     )
 
-    # Tentative
+    # Maybe
     tentative = [s for s in all_signups if s.status == "tentative"]
     if _shows_tentative(event, tentative):
         fields.append(
@@ -775,7 +775,7 @@ def _build_reminder_embed(
     if include_buttons:
         row = {"type": 1, "components": []}
 
-        # Sign Up button
+        # I'm in button
         row["components"].append(
             {
                 "type": 2,

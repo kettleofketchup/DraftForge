@@ -200,7 +200,7 @@ async def respond_to_signup_refusal(
 async def send_modal_followup(
     interaction: discord.Interaction, result: Mapping[str, Any], *, event_id: int
 ) -> None:
-    """A deferred Sign Up that needs the modal: a button that opens it."""
+    """A deferred sign-up that needs the modal: a button that opens it."""
     view = FriendIdReentryView(event_id, CONTINUE_SIGNUP_LABEL)
     content = f"ℹ️ {result.get('message') or ''}"
     if interaction.response.is_done():
@@ -287,7 +287,7 @@ class EventSignupView(ui.View):
     """Persistent view attached to event announcement messages.
 
     Components:
-    - Sign Up button (green)
+    - I'm in button (green)
     - Notify Me button (grey, only if event has a repeater)
     - View Event button (link to site)
     """
@@ -300,7 +300,6 @@ class EventSignupView(ui.View):
     ) -> None:
         super().__init__(timeout=None)  # Persistent
 
-        # Sign Up button
         self.add_item(SignupButton(event_id))
 
         # Notify Me — only for repeater events
