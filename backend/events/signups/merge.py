@@ -8,10 +8,10 @@ from django.db import transaction
 
 from events.constants import SignupAction
 from events.models import EventSignup, SignupLedgerEntry
+from events.rosters.placement import refill_event
 from events.signups.capacity import seat_holding_statuses
 from events.signups.ledger import SignupActor, record_signup_change, snapshot
 from events.signups.line import waitlist_rank
-from events.signups.waitlist import _promote_from_waitlist
 
 if TYPE_CHECKING:
     from app.models import CustomUser
@@ -79,7 +79,7 @@ def merge_user_signups(
             after=after,
         )
         if freed_seat:
-            _promote_from_waitlist(event, cause=entry)
+            refill_event(event, cause=entry)
         written += 1
     SignupLedgerEntry.objects.filter(subject_user=drop).update(subject_user=keep)
     SignupLedgerEntry.objects.filter(actor_user=drop).update(actor_user=keep)

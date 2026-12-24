@@ -17,13 +17,14 @@ from events.constants import (
     ActorRole,
     Commitment,
     MembershipRequirement,
+    RosterPlacement,
     SignupAction,
     SignupMeans,
     SignupStatus,
 )
 from events.discord.components import build_announcement_components
 from events.eligibility.context import MembershipFacts
-from events.models import Event, EventSignup, SignupLedgerEntry
+from events.models import Event, EventRoster, EventSignup, SignupLedgerEntry
 from events.schemas import EventTaskSchema
 from events.signups.admission import SignupRefused, decide_on_behalf
 from events.signups.ledger import SignupActor
@@ -203,6 +204,22 @@ class OnBehalfAdmissionTests(OnBehalfTestCase):
         event = self.on_behalf_event(require_mmr_verified=True)
         signup = process_rsvp(event, self.target, actor=web(self.actor))
         self.assertEqual(signup.status, SignupStatus.PENDING_APPROVAL)
+
+    def test_placement_engine_seats_and_waitlists_like_self_signup(self) -> None:
+        event = self.on_behalf_event(max_players=1)
+        seated = process_rsvp(event, self.target, actor=web(self.actor))
+        waiting = process_rsvp(event, self.member(), actor=web(self.actor))
+        main = EventRoster.objects.get(event=event, key="main")
+        seated.refresh_from_db()
+        waiting.refresh_from_db()
+        self.assertEqual(
+            (seated.status, seated.placement, seated.roster_id),
+            (SignupStatus.APPROVED, RosterPlacement.MAIN, main.pk),
+        )
+        self.assertEqual(
+            (waiting.status, waiting.placement, waiting.roster_id, waiting.fill_tier),
+            (SignupStatus.WAITLISTED, RosterPlacement.FILL, main.pk, 0),
+        )
 
     def test_a_member_cannot_be_signed_up_twice(self) -> None:
         event = self.on_behalf_event()

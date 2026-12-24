@@ -74,6 +74,7 @@ from tests.populate.organizations import (
     populate_organizations_and_leagues,
 )
 from tests.populate.proof_requirements import populate_proof_requirements_data
+from tests.populate.roster_config import populate_roster_config_data
 from tests.populate.rsvp_restrictions import populate_rsvp_restrictions_data
 from tests.populate.shuffle_tie import populate_shuffle_tie_data
 from tests.populate.signup_delivery import populate_signup_delivery
@@ -165,6 +166,8 @@ def populate_all(force: bool = False) -> None:
         # Explicit pks (org 97, users 9670-9672), after every auto-pk step.
         ("Staff Placement Data", populate_staff_placement_data),
         ("On-Behalf Signups Data", populate_on_behalf_signups_data),
+        # Explicit pks (org 103, user 9720), after every auto-pk step.
+        ("Roster Config Data", populate_roster_config_data),
         # Explicit pks (org 95, users 9900-9903), after every auto-pk step.
         ("Eligibility UI Data", populate_eligibility_ui_data),
         # Explicit pks (org 93, users 9700-9702), after every auto-pk step.
@@ -240,6 +243,7 @@ __all__ = [
     "populate_members_only_signups_data",
     "populate_staff_placement_data",
     "populate_on_behalf_signups_data",
+    "populate_roster_config_data",
     "populate_eligibility_ui_data",
     "populate_rsvp_restrictions_data",
     "populate_proof_requirements_data",

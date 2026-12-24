@@ -80,7 +80,11 @@ export function pullBlockedReason(
 
 export interface DirectionSwitchProps {
   form: Form;
-  name: 'mmr_push_enabled' | 'mmr_pull_enabled' | 'promotion_push_enabled';
+  name:
+    | 'mmr_push_enabled'
+    | 'mmr_pull_enabled'
+    | 'promotion_push_enabled'
+    | 'survey_push_enabled';
   label: string;
   help: string;
   readOnly: boolean;

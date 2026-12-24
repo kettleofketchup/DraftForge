@@ -16,6 +16,7 @@ from events.constants import (
 )
 from events.models import Event, EventSignup, EventTeam, SignupLedgerEntry
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
+from events.rosters.placement import refill_event
 from events.schemas import SignupSnapshot
 from events.signups.capacity import count_seats
 from events.signups.lifecycle import (
@@ -28,7 +29,7 @@ from events.signups.lifecycle import (
 )
 from events.signups.reinstate import reinstate_signup
 from events.signups.void import RESTORE_OVER_CAPACITY_MESSAGE
-from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.base import EventTestCase
 from events.tests.test_signup_ledger_contract import LedgerContractMixin
 from events.tournament_sync import create_tournament_for_event
@@ -124,7 +125,7 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
         event, _seated, (w1, w2, _w3) = self._full_event(seats=1, waiting=3)
         Event.objects.filter(pk=event.pk).update(max_players=3)
 
-        _promote_from_waitlist(event, cause=None)
+        refill_event(event, cause=None)
 
         promoted = self._promoted(event)
         self.assertEqual([e.signup_id for e in promoted], [w1.pk, w2.pk])
@@ -141,7 +142,7 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
             return [*ordered[1:], ordered[0]]
 
         with patch("org.standing.api.promotion_order", defer_first):
-            _promote_from_waitlist(event, cause=None)
+            refill_event(event, cause=None)
 
         promoted = self._promoted(event)
         self.assertEqual([e.signup_id for e in promoted], [w2.pk, w3.pk])
@@ -159,11 +160,12 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
         self.assertGreater(seat.line_seq, w1.line_seq)
         self.assertGreater(seat.line_seq, before_seq)
         self.assertEqual(seat.waitlist_position, 2)
-        self.assertEqual(self._waiting_line(event), [w1.pk, seat.pk])
-
-        _promote_from_waitlist(event, cause=None)
-
+        # The freed seat goes to the member ahead in line.
         self.assertNotEqual(self._status(w1), SignupStatus.WAITLISTED)
+        self.assertEqual(self._waiting_line(event), [seat.pk])
+
+        refill_event(event, cause=None)
+
         self.assertEqual(self._status(seat), SignupStatus.WAITLISTED)
 
     def test_two_demotes_keep_fifo(self, _notify: Any) -> None:
@@ -172,15 +174,16 @@ class PromotionLineOrderTests(LedgerContractMixin, EventTestCase):
         demote_to_waitlist(b, actor=self.staff_actor)
         demote_to_waitlist(a, actor=self.staff_actor)
 
-        self.assertEqual(self._waiting_line(event), [w1.pk, b.pk, a.pk])
+        self.assertNotEqual(self._status(w1), SignupStatus.WAITLISTED)
+        self.assertEqual(self._waiting_line(event), [b.pk, a.pk])
         a.refresh_from_db()
         b.refresh_from_db()
         self.assertEqual((b.waitlist_position, a.waitlist_position), (2, 3))
 
-        _promote_from_waitlist(event, cause=None)
+        # Demoted rows are staff-placed: promotion leaves them for staff.
+        refill_event(event, cause=None)
 
-        self.assertNotEqual(self._status(w1), SignupStatus.WAITLISTED)
-        self.assertNotEqual(self._status(b), SignupStatus.WAITLISTED)
+        self.assertEqual(self._status(b), SignupStatus.WAITLISTED)
         self.assertEqual(self._status(a), SignupStatus.WAITLISTED)
 
     def test_demote_ledger_records_computed_rank(self, _notify: Any) -> None:

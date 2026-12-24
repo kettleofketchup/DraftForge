@@ -779,6 +779,7 @@ export default function EventPage() {
           <TabsContent value="waitlist">
             <EventSignupsTab
               signups={waitlistedSignups}
+              rosters={event.rosters ?? []}
               spotTransfer={spotTransfer}
               isAdmin={isAdmin}
               signupActions={signupActions}

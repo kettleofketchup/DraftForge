@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { UserType } from '~/components/user/types';
 import { useUserStore } from '~/store/userStore';
 import { EventSurveySelection } from '../components/EventSurveySelection';
+import { SurveyResponses } from '../components/SurveyResults';
 import { SurveyTemplateEditor } from '../components/SurveyTemplateEditor';
 import { invitation, revisionId } from './fixtures';
 const { get, put, post } = vi.hoisted(() => ({
@@ -143,6 +144,108 @@ it('shows delivery-start lock and never claims a conflicting save succeeded', as
   mount(<EventSurveySelection eventId={3} access={access} />);
   await screen.findByText(/in-app publication or DM send-start/i);
   expect(screen.getByTestId('survey-selection-save')).toBeDisabled();
+});
+const earlierRevision = '90000000-0000-4000-8000-000000000009';
+const response = {
+  response_id: 'f57297c2-462a-4c55-9d6a-3dc015fd2b11',
+  revision_id: revisionId,
+  questionnaire: body.questionnaire,
+  answers: {},
+  event_name: 'Event',
+  template_title: 'Feedback',
+};
+const summary = {
+  response_count: 1,
+  invitation_count: 2,
+  completion_count: 1,
+  invitation_states: { sent: 2 },
+  reminder_states: {},
+  export_states: { in_flight: 1 },
+  revisions: [
+    {
+      revision_id: revisionId,
+      questionnaire: body.questionnaire,
+      response_count: 1,
+      questions: [],
+    },
+    {
+      revision_id: earlierRevision,
+      questionnaire: body.questionnaire,
+      response_count: 0,
+      questions: [],
+    },
+  ],
+};
+const surveyInstance = {
+  id: revisionId,
+  template_id: revisionId,
+  event_name: 'Event',
+  template_title: 'Feedback',
+  revision_id: revisionId,
+  questionnaire: body.questionnaire,
+  state: 'open',
+  selection_active: true,
+  future_invitations: true,
+};
+function mockResults() {
+  get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path.includes('/summary/')
+        ? summary
+        : path.includes('/results/')
+          ? { responses: [response], next_cursor: null }
+          : {
+              event_id: 3,
+              template_ids: [],
+              selection_editable: false,
+              selection_lock_reason: 'delivery_started',
+              surveys: [surveyInstance],
+            },
+    }),
+  );
+}
+it('separates results by revision and never renders respondent identities', async () => {
+  mockResults();
+  const view = mount(
+    <SurveyResponses
+      surveyId={revisionId}
+      access={{ ...access, canManage: false }}
+    />,
+  );
+  await screen.findByText(response.response_id);
+  expect(view.container.querySelector('[data-sentry-block]')).not.toBeNull();
+  expect(screen.queryByText(/close survey/i)).toBeNull();
+  expect(screen.getByTestId('survey-result-revisions')).toBeInTheDocument();
+  expect(screen.getByTestId('survey-responses-table')).toBeInTheDocument();
+  expect(screen.queryByText('First page')).toBeNull();
+});
+it('opens a staff survey workspace from a compact event row', async () => {
+  mockResults();
+  mount(
+    <EventSurveySelection
+      eventId={3}
+      access={{ ...access, canManage: false }}
+    />,
+  );
+  expect(
+    await screen.findByTestId(`survey-instance-counts-${revisionId}`),
+  ).toHaveTextContent('1 of 2 completed · 1 response');
+  expect(screen.queryByTestId('survey-results')).toBeNull();
+  fireEvent.click(screen.getByTestId(`survey-open-${revisionId}`));
+  const dialog = await screen.findByTestId('survey-workspace');
+  expect(dialog).toHaveTextContent('Feedback');
+  expect(await screen.findByTestId('survey-stat-rate')).toHaveTextContent(
+    '50%',
+  );
+  expect(
+    screen.getByTestId('survey-export_states-row-in_flight'),
+  ).toHaveTextContent('In flight');
+  expect(screen.queryByTestId('survey-workspace-tab-delivery')).toBeNull();
+  expect(screen.queryByTestId('survey-workspace-tab-manage')).toBeNull();
+  fireEvent.mouseDown(screen.getByTestId('survey-workspace-tab-responses'), {
+    button: 0,
+  });
+  expect(await screen.findByText(response.response_id)).toBeInTheDocument();
 });
 it('edits exact future-template timing without nesting a form', () => {
   const onChange = vi.fn();

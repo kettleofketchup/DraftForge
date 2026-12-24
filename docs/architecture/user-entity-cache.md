@@ -215,6 +215,10 @@ Key features:
 - **Reference preservation** — unchanged entities keep their object identity (prevents React re-renders)
 - **Secondary indexes** — fast O(1) lookups by Discord ID, Steam Account ID, etc.
 
+Rows from the public roster (`GET /api/users/`) carry only the public subset (`pk`, names,
+avatar, `discordId`, `steam_account_id`, `positions`), enough for these indexes. Privilege and
+role fields come from `/api/current_user` or the per-user detail endpoint, never from the roster.
+
 ```typescript
 const adapter = createEntityAdapter<UserEntry>({
   schema: CoreUserSchema,

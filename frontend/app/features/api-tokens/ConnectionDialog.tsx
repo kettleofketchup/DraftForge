@@ -48,6 +48,7 @@ import {
 } from './ConnectionPromotionTab';
 import { ConnectionRecoveryPanel } from './ConnectionRecoveryPanel';
 import { ConnectionRunsTab } from './ConnectionRunsTab';
+import { ConnectionSurveyPushTab } from './ConnectionSurveyPushTab';
 import { TokenSecret } from './TokenSecret';
 import {
   canManageConnections,
@@ -558,6 +559,9 @@ function ConnectionEditor({
         bindingDraft={bindingDraft}
         onBindingDraftChange={setBindingDraft}
       />
+    ),
+    surveys: (
+      <ConnectionSurveyPushTab form={form} saved={latest} readOnly={readOnly} />
     ),
     runs: latest && (
       <ConnectionRunsTab

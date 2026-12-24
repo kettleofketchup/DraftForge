@@ -257,8 +257,10 @@ class SignupLineStampingTests(TestCase):
         d = process_rsvp(event, self.users[3], actor=SYSTEM)
         self.assertEqual(d.status, SignupStatus.WAITLISTED)
         demote_to_waitlist(a, actor=SYSTEM)
-        self.assertEqual(self._list_order(event), [d.pk, a.pk])
-        self.assertEqual(self._waitlist_order(event), [d.pk, a.pk])
+        d.refresh_from_db()
+        self.assertNotEqual(d.status, SignupStatus.WAITLISTED)
+        self.assertEqual(self._list_order(event), [a.pk])
+        self.assertEqual(self._waitlist_order(event), [a.pk])
 
     def test_reinstate_to_waitlist_converges_line_with_waitlist_order(self) -> None:
         event = self._event(max_players=3)

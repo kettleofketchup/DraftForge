@@ -1,6 +1,5 @@
 import { Lock } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '~/components/ui/badge';
 import { PrimaryButton, SecondaryButton } from '~/components/ui/buttons';
 import {
   Card,
@@ -9,44 +8,14 @@ import {
   CardHeader,
   CardTitle,
 } from '~/components/ui/card';
-import { cn } from '~/lib/utils';
 import type { SurveyAccess } from '../access';
 import {
   useEventSurveys,
   useSetSurveySelection,
   useSurveyTemplates,
 } from '../managementQueries';
-import { ActiveSurveyEditor } from './ActiveSurveyEditor';
 import { SurveyToggle } from './SurveyFields';
-const STATES: Record<string, { label: string; className: string }> = {
-  waiting: {
-    label: 'Waiting for the event to end',
-    className: 'border-border text-muted-foreground',
-  },
-  scheduled: {
-    label: 'Scheduled',
-    className: 'border-primary/50 text-primary',
-  },
-  open: { label: 'Open', className: 'border-success/50 text-success' },
-  paused: { label: 'Paused', className: 'border-warning/50 text-warning' },
-  closed: { label: 'Closed', className: 'border-border text-muted-foreground' },
-  cancelled: {
-    label: 'Cancelled',
-    className: 'border-destructive/50 text-destructive',
-  },
-};
-function SurveyStateBadge({ state }: { state: string }) {
-  const known = STATES[state];
-  return (
-    <Badge
-      variant="outline"
-      className={cn(known?.className)}
-      data-testid="event-survey-state"
-    >
-      {known?.label ?? state}
-    </Badge>
-  );
-}
+import { SurveyInstanceRow } from './SurveyInstanceRow';
 export function EventSurveySelection({
   eventId,
   access,
@@ -176,18 +145,7 @@ function EventSurveyPanel({
         {data.surveys
           .filter((s) => s.selection_active)
           .map((s) => (
-            <section
-              key={s.id}
-              className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-base-500 p-4"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <h4 className="font-semibold">{s.template_title}</h4>
-                <SurveyStateBadge state={s.state} />
-              </div>
-              {access.canManage && (
-                <ActiveSurveyEditor survey={s} access={access} />
-              )}
-            </section>
+            <SurveyInstanceRow key={s.id} survey={s} access={access} />
           ))}
       </CardContent>
     </Card>
