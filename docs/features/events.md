@@ -62,6 +62,8 @@ For Dota 2 the configuration includes the hosted-lobby settings (off, manual or 
 
 Org admins configure default settings per organization in the **New Event Defaults** sections of the [organization settings modal](organization-settings.md#the-settings-modal), opened from the cog in the organization header. Org staff who are not admins cannot edit them. When creating new events, the form pre-fills from these defaults — no need to re-enter Discord channels, tournament config, or approval settings each time.
 
+Max players and the [roster settings](events/rosters.md#configuring-rosters) are copied too, so a new event starts with the default rosters, gates and special seats.
+
 Ready check settings (Mandatory RSVP Confirmation, its timings and the start cull) can be saved as defaults too. The create form copies them, including `roll_call_enabled` and `roll_call_mode`, but never `auto_confirm`. See [Mandatory RSVP Confirmation](events/roll-call.md#mandatory-rsvp-confirmation).
 
 ### Extra Sessions on a Series
@@ -420,7 +422,7 @@ See [Roll Call](events/roll-call.md) for the dedicated roll call feature documen
 | POST | `/api/events/` | Create event (org staff only) |
 | GET | `/api/events/{id}/` | Event detail |
 | POST | `/api/events/{id}/signup/` | Canonical signup. Body: `{"intent": "rsvp" \| "tentative", "profile": {...SignupInputPatch}}`. Replaces the deleted `/rsvp/` and `/tentative/` actions. |
-| POST | `/api/events/{id}/admin-signup/` | Staff signs another user up (e.g. via Discord interaction or manual add) |
+| POST | `/api/events/{id}/admin-signup/` | Staff signs another user up (e.g. via Discord interaction or manual add); overridden eligibility rules return the staff override `409`, see [Staff placement](events/signup-admission.md#staff-placement) |
 | POST | `/api/events/{id}/open_signups/` | Transition to signups_open |
 | POST | `/api/events/{id}/start_roll_call/` | Transition to roll_call |
 | POST | `/api/events/{id}/start_tournament/` | Start tournament with the confirmed roster |

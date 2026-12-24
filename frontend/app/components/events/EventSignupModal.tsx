@@ -97,9 +97,14 @@ export function buildSignupModalTitle(
     : `Mark Tentative for ${eventName}`;
 }
 
-export function buildSignupModalBanner(intent: 'rsvp' | 'tentative'): string {
-  return intent === 'rsvp'
-    ? "You're committing to play this event. We'll add you to the signup list."
+export function buildSignupModalBanner(
+  intent: 'rsvp' | 'tentative',
+  maybePlacement: EventType['maybe_placement'] = 'separate',
+): string {
+  if (intent === 'rsvp')
+    return "You're committing to play this event. We'll add you to the signup list.";
+  return maybePlacement === 'fill_list'
+    ? "You're signing up as a Maybe — you join the fill list and may get a seat if one opens."
     : "You're marking yourself tentative — we count you as interested but not committed.";
 }
 
@@ -381,7 +386,7 @@ export function EventSignupModal({
   }
 
   const title = buildSignupModalTitle(intent, event.name);
-  const banner = buildSignupModalBanner(intent);
+  const banner = buildSignupModalBanner(intent, event.maybe_placement);
 
   const errorMessage =
     mutation.error &&

@@ -40,6 +40,7 @@ export function connectionDirections(row: ApiConnection): string[] {
   if (row.mmr_push_enabled) directions.push('MMR push');
   if (row.mmr_pull_enabled) directions.push('MMR pull');
   if (row.promotion_push_enabled) directions.push('Promotion push');
+  if (row.survey_push_enabled) directions.push('Survey push');
   return directions;
 }
 

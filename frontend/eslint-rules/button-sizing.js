@@ -89,6 +89,59 @@ function importKind(source, filename) {
   return null;
 }
 
+function buttonMatcher(context) {
+  const { sourceCode } = context;
+  function variable(node) {
+    for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
+      const found = scope.set.get(node.name);
+      if (found) return found;
+    }
+    return null;
+  }
+  function initializer(node) {
+    const definition = variable(node)?.defs[0];
+    return definition?.type === 'Variable' &&
+      definition.parent.kind === 'const' &&
+      definition.node.id.type === 'Identifier'
+      ? definition.node.init
+      : null;
+  }
+  function isButton(name) {
+    const namespace = name.type === 'JSXMemberExpression';
+    const root = namespace ? name.object : name;
+    if (root.type !== 'JSXIdentifier') return null;
+    const definition = variable(root)?.defs[0];
+    if (definition?.type !== 'ImportBinding') return null;
+    const kind = importKind(definition.parent.source.value, context.filename);
+    if (!kind) return null;
+    const specifier = definition.node;
+    if (namespace) {
+      if (specifier.type !== 'ImportNamespaceSpecifier') return null;
+      return (
+        kind === 'base'
+          ? name.property.name === 'Button'
+          : /Button$/.test(name.property.name)
+      )
+        ? kind
+        : null;
+    }
+    if (specifier.type === 'ImportSpecifier') {
+      const imported = keyOf(specifier.imported);
+      return (
+        kind === 'base' ? imported === 'Button' : /Button$/.test(imported)
+      )
+        ? kind
+        : null;
+    }
+    return specifier.type === 'ImportDefaultSpecifier' &&
+      kind === 'brand' &&
+      /Button(?:\.[jt]sx?)?$/.test(definition.parent.source.value)
+      ? kind
+      : null;
+  }
+  return { initializer, isButton };
+}
+
 export const noButtonSizeOverride = {
   meta: {
     type: 'problem',
@@ -100,49 +153,7 @@ export const noButtonSizeOverride = {
     schema: [],
   },
   create(context) {
-    const { sourceCode } = context;
-    function variable(node) {
-      for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
-        const found = scope.set.get(node.name);
-        if (found) return found;
-      }
-      return null;
-    }
-    function initializer(node) {
-      const definition = variable(node)?.defs[0];
-      return definition?.type === 'Variable' &&
-        definition.parent.kind === 'const' &&
-        definition.node.id.type === 'Identifier'
-        ? definition.node.init
-        : null;
-    }
-    function isButton(name) {
-      const namespace = name.type === 'JSXMemberExpression';
-      const root = namespace ? name.object : name;
-      if (root.type !== 'JSXIdentifier') return false;
-      const definition = variable(root)?.defs[0];
-      if (definition?.type !== 'ImportBinding') return false;
-      const kind = importKind(definition.parent.source.value, context.filename);
-      if (!kind) return false;
-      const specifier = definition.node;
-      if (namespace) {
-        if (specifier.type !== 'ImportNamespaceSpecifier') return false;
-        return kind === 'base'
-          ? name.property.name === 'Button'
-          : /Button$/.test(name.property.name);
-      }
-      if (specifier.type === 'ImportSpecifier') {
-        const imported = keyOf(specifier.imported);
-        return kind === 'base'
-          ? imported === 'Button'
-          : /Button$/.test(imported);
-      }
-      return (
-        specifier.type === 'ImportDefaultSpecifier' &&
-        kind === 'brand' &&
-        /Button(?:\.[jt]sx?)?$/.test(definition.parent.source.value)
-      );
-    }
+    const { initializer, isButton } = buttonMatcher(context);
     function resolve(node, seen = new Set()) {
       const n = unwrap(node);
       if (!n || seen.has(n)) return [];
@@ -286,6 +297,116 @@ export const noButtonSizeOverride = {
           (c) => c.type === 'JSXElement',
         );
         if (children.length === 1) checkAttributes(children[0].openingElement);
+      },
+    };
+  },
+};
+
+const TEXT_SIZES = new Set([
+  'xs',
+  'sm',
+  'default',
+  'lg',
+  'content',
+  'content-sm',
+]);
+const TOUCH_ICON_SIZES = new Set([
+  'icon',
+  'icon-sm',
+  'icon-mobile',
+  'icon-mobile-sm',
+]);
+const SM_REVEAL = /^sm:(?:inline|inline-flex|block|flex)$/;
+
+function attribute(node, name) {
+  return node.attributes.find(
+    (a) => a.type === 'JSXAttribute' && keyOf(a.name) === name,
+  );
+}
+
+function literalValue(attr) {
+  if (!attr) return undefined;
+  if (attr.value === null) return true;
+  const v =
+    attr.value.type === 'JSXExpressionContainer'
+      ? attr.value.expression
+      : attr.value;
+  if (v.type === 'Literal') return v.value;
+  if (v.type === 'TemplateLiteral' && v.expressions.length === 0)
+    return v.quasis[0].value.cooked;
+  return null;
+}
+
+function classTokens(element) {
+  const value = literalValue(attribute(element.openingElement, 'className'));
+  return typeof value === 'string' ? value.split(/\s+/) : [];
+}
+
+function hidesBelowSm(element) {
+  const tokens = classTokens(element);
+  return tokens.includes('hidden') && tokens.some((t) => SM_REVEAL.test(t));
+}
+
+// Text still shown below sm: bare text, expressions, or a lowercase element
+// that is not itself hidden there.
+function labelBelowSm(child) {
+  if (child.type === 'JSXText') return child.value.trim() !== '';
+  if (child.type === 'JSXExpressionContainer') {
+    const e = child.expression;
+    if (e.type === 'JSXEmptyExpression') return false;
+    return !(e.type === 'Literal' && String(e.value).trim() === '');
+  }
+  if (child.type !== 'JSXElement') return false;
+  const name = child.openingElement.name;
+  if (name.type !== 'JSXIdentifier' || !/^[a-z]/.test(name.name)) return false;
+  return !classTokens(child).includes('hidden');
+}
+
+export const iconOnlyButtonSize = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Size buttons that are icon-only on phones as icon buttons with a touch target',
+    },
+    messages: {
+      collapsedText:
+        'The label is hidden below sm, so this button is icon-only on phones but keeps a text size. Use size="{{suggest}}".',
+      iconTouch:
+        'Icon Button without touch sizing renders below the 44px phone target used by brand buttons. Add `touch`, or `touch={false}` for a dense control.',
+    },
+    schema: [],
+  },
+  create(context) {
+    const { isButton } = buttonMatcher(context);
+    return {
+      JSXOpeningElement(node) {
+        const kind = isButton(node.name);
+        if (!kind || attribute(node, 'asChild')) return;
+        const sizeAttr = attribute(node, 'size');
+        const size = sizeAttr ? literalValue(sizeAttr) : 'default';
+        const children = node.parent.children;
+        if (
+          typeof size === 'string' &&
+          TEXT_SIZES.has(size) &&
+          children.some((c) => c.type === 'JSXElement' && hidesBelowSm(c)) &&
+          !children.some(labelBelowSm)
+        )
+          context.report({
+            node,
+            messageId: 'collapsedText',
+            data: {
+              suggest: ['xs', 'sm', 'content-sm'].includes(size)
+                ? 'icon-mobile-sm'
+                : 'icon-mobile',
+            },
+          });
+        if (
+          kind === 'base' &&
+          TOUCH_ICON_SIZES.has(size) &&
+          !attribute(node, 'touch')
+        )
+          context.report({ node: sizeAttr, messageId: 'iconTouch' });
       },
     };
   },

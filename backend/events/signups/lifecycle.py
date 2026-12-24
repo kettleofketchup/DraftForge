@@ -1,9 +1,10 @@
 """Signup lifecycle actions, from sign-up through approval to withdrawal."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser
@@ -24,14 +25,29 @@ from events.ready_check_constants import (
 )
 from events.ready_check_core import enrol_signup_if_live, live_ready_check
 from events.roster import _roster_add_if_joins, _roster_remove_if_left
+from events.rosters.maybe import is_maybe_in_line
+from events.rosters.placement import (
+    HELD_PLACEMENTS,
+    clear_placement,
+    event_rosters,
+    has_open_seat_for,
+    release_and_refill,
+    seat_on,
+)
 from events.signups.admission import (
     NOT_ACCEPTING_MESSAGE,
     admit_signup,
 )
-from events.signups.capacity import lock_event, seat_holding_statuses
+from events.signups.capacity import lock_event
 from events.signups.creation import _create_action as _create_action
 from events.signups.creation import create_main_signup
 from events.signups.ledger import SignupActor, require_staff_reason, snapshot
+from events.signups.overrides import (
+    OverrideRequired,
+    check_overrides,
+    org_override_settings,
+)
+from events.signups.placement import placement_violations, staff_placement_states
 from events.signups.recording import (
     _by_member,
     _ranked_snapshot,
@@ -39,7 +55,6 @@ from events.signups.recording import (
     _require_reason,
 )
 from events.signups.reread import _reread_event, _reread_signup
-from events.signups.waitlist import _promote_from_waitlist
 from notifications.signup_receipts import enqueue_web_signup_receipt
 from org.membership import resolve_or_create_org_user
 from org.mmr import game_for_event
@@ -70,7 +85,10 @@ def _existing_signup_or_refuse(event: Event, user: CustomUser) -> EventSignup | 
         )
         if existing.status == SignupStatus.DROPPED:
             raise ValueError(DROPPED_SIGNUP_MESSAGE)
-        if existing.status not in _RETURNABLE_STATUSES:
+        returnable = existing.status in _RETURNABLE_STATUSES or (
+            existing.status == SignupStatus.WAITLISTED and is_maybe_in_line(existing)
+        )
+        if not returnable:
             raise ValueError("User has already signed up for this event.")
     return existing
 
@@ -84,6 +102,7 @@ def _create_signup(
     actor: SignupActor,
     for_staff_placement: bool = False,
     reason: str = "",
+    rules_overridden: Sequence[str] = (),
 ) -> EventSignup:
     """Internal: create a signup, or bring the user's CANCELLED, REJECTED or
     TENTATIVE row back in place, with no state check.
@@ -107,6 +126,7 @@ def _create_signup(
         event_team=event_team,
         for_staff_placement=for_staff_placement,
         reason=reason,
+        rules_overridden=rules_overridden,
     )
 
 
@@ -222,6 +242,7 @@ def decline_signup(
     if existing.status in REMOVED_SIGNUP_STATUSES:
         raise ValueError("Already declined")
     before = _ranked_snapshot(existing)
+    prior_roster_id = existing.roster_id
     prior_status = _withdraw(existing, by_member=_by_member(actor))
     entry = _record_leaf(
         existing,
@@ -230,11 +251,48 @@ def decline_signup(
         action=SignupAction.DECLINED,
         before=before,
     )
-    if prior_status in seat_holding_statuses(event):
-        _promote_from_waitlist(event, cause=entry)
+    release_and_refill(
+        existing,
+        prior_status=prior_status,
+        prior_roster_id=prior_roster_id,
+        cause=entry,
+    )
     invalidate_after_commit(existing, event)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(event))
     return existing
+
+
+def _placement_overrides(
+    event: Event,
+    user: CustomUser,
+    *,
+    actor: SignupActor,
+    reason: str,
+    acknowledged_codes: Collection[str],
+    membership: MembershipFacts | None,
+) -> list[str]:
+    violations = placement_violations(
+        event, user, actor=actor.user, now=timezone.now(), membership=membership
+    )
+    try:
+        return check_overrides(
+            violations,
+            org_settings=org_override_settings(event.organization_id)
+            if event.organization_id
+            else None,
+            acknowledged=acknowledged_codes,
+            reason=reason,
+        )
+    except OverrideRequired as exc:
+        logger.info(
+            "staff_placement_override_required",
+            system="events",
+            subsystem="services",
+            event_id=event.pk,
+            user_id=user.pk,
+            codes=[v.code for v in exc.violations],
+        )
+        raise
 
 
 @transaction.atomic
@@ -245,11 +303,23 @@ def staff_add_signup(
     *,
     actor: SignupActor,
     reason: str = "",
+    acknowledged_codes: Collection[str] = (),
+    membership: MembershipFacts | None = None,
 ) -> EventSignup:
-    """Staff-path signup. Allowed during SIGNUPS_OPEN or ROLL_CALL."""
-    if event.state not in (EventState.SIGNUPS_OPEN, EventState.ROLL_CALL):
+    """Staff placement: overrides every eligibility rule once staff confirm
+    them with a reason (OverrideRequired / OverrideReasonRequired otherwise).
+    Allowed in the states the close mode accepts, and always in roll call."""
+    if event.state not in staff_placement_states(event):
         raise ValueError(NOT_ACCEPTING_MESSAGE)
     _existing_signup_or_refuse(event, user)
+    overridden = _placement_overrides(
+        event,
+        user,
+        actor=actor,
+        reason=reason,
+        acknowledged_codes=acknowledged_codes,
+        membership=membership,
+    )
     reason = require_staff_reason(
         event_id=event.pk,
         policy=event.staff_reason_policy,
@@ -270,6 +340,7 @@ def staff_add_signup(
         actor=actor,
         for_staff_placement=True,
         reason=reason,
+        rules_overridden=overridden,
     )
     if event.state == EventState.ROLL_CALL:
         lock_event(event)
@@ -297,6 +368,7 @@ def approve_signup(
     _reread_signup(signup)
     if signup.status not in APPROVABLE_STATUSES:
         raise ValueError(f"Cannot approve signup in '{signup.status}' status.")
+    _check_seat_for_approval(signup)
     reason = _require_reason(
         signup, actor=actor, action=SignupAction.APPROVED, reason=reason
     )
@@ -323,7 +395,10 @@ def approve_signup(
     signup.status = SignupStatus.APPROVED
     signup.waitlist_position = None
     cleared = clear_eligibility(signup)
-    signup.save(update_fields=["status", "waitlist_position", *cleared, "updated_at"])
+    placed = seat_on(signup, signup.roster or event_rosters(signup.event)[0])
+    signup.save(
+        update_fields=["status", "waitlist_position", *cleared, *placed, "updated_at"]
+    )
     _roster_add_if_joins(signup)
     _record_leaf(
         signup,
@@ -341,6 +416,20 @@ def approve_signup(
     return signup
 
 
+NOT_SORTED_MESSAGE = "Place this member on a roster first."
+NO_OPEN_SEAT_MESSAGE = "No open seat on this roster."
+
+
+def _check_seat_for_approval(signup: EventSignup) -> None:
+    """A fill-list member is approved only into an open seat."""
+    if signup.status != SignupStatus.WAITLISTED:
+        return
+    if signup.placement in HELD_PLACEMENTS:
+        raise ValueError(NOT_SORTED_MESSAGE)
+    if not has_open_seat_for(signup.event, signup):
+        raise ValueError(NO_OPEN_SEAT_MESSAGE)
+
+
 @transaction.atomic
 def reject_signup(
     signup: EventSignup, *, actor: SignupActor, reason: str = ""
@@ -352,10 +441,12 @@ def reject_signup(
         signup, actor=actor, action=SignupAction.REJECTED, reason=reason
     )
     before = _ranked_snapshot(signup)
-    prior_status = signup.status
+    prior_status, prior_roster_id = signup.status, signup.roster_id
+    lock_event(signup.event)
     signup.status = SignupStatus.REJECTED
     signup.waitlist_position = None
-    signup.save(update_fields=["status", "waitlist_position", "updated_at"])
+    cleared = clear_placement(signup)
+    signup.save(update_fields=["status", "waitlist_position", *cleared, "updated_at"])
     _roster_remove_if_left(signup)
     entry = _record_leaf(
         signup,
@@ -365,8 +456,12 @@ def reject_signup(
         before=before,
         reason=reason,
     )
-    if prior_status in seat_holding_statuses(signup.event):
-        _promote_from_waitlist(signup.event, cause=entry)
+    release_and_refill(
+        signup,
+        prior_status=prior_status,
+        prior_roster_id=prior_roster_id,
+        cause=entry,
+    )
     invalidate_after_commit(signup, signup.event)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup
@@ -416,9 +511,11 @@ def _check_withdrawable(signup: EventSignup) -> None:
 def _withdraw(signup: EventSignup, *, by_member: bool) -> str:
     _check_withdrawable(signup)
     prior_status = signup.status
+    lock_event(signup.event)
     signup.status = SignupStatus.CANCELLED
     signup.waitlist_position = None
-    signup.save(update_fields=["status", "waitlist_position", "updated_at"])
+    cleared = clear_placement(signup)
+    signup.save(update_fields=["status", "waitlist_position", *cleared, "updated_at"])
     standing.on_signup_withdrawn(signup, prior_status=prior_status, by_member=by_member)
     _roster_remove_if_left(signup)
     # Log on commit, not on entry — same reason as signup_created in process_rsvp:
@@ -448,6 +545,7 @@ def cancel_signup(
         signup, actor=actor, action=SignupAction.WITHDREW, reason=reason
     )
     before = _ranked_snapshot(signup)
+    prior_roster_id = signup.roster_id
     prior_status = _withdraw(signup, by_member=_by_member(actor))
     entry = _record_leaf(
         signup,
@@ -457,8 +555,12 @@ def cancel_signup(
         before=before,
         reason=reason,
     )
-    if prior_status in seat_holding_statuses(signup.event):
-        _promote_from_waitlist(signup.event, cause=entry)
+    release_and_refill(
+        signup,
+        prior_status=prior_status,
+        prior_roster_id=prior_roster_id,
+        cause=entry,
+    )
     invalidate_after_commit(signup, signup.event)
     transaction.on_commit(lambda: events_discord.notify_signup_changed(signup.event))
     return signup

@@ -33,12 +33,20 @@ import {
   SeriesScheduleFields,
   TimezoneField,
 } from './form';
+import { applyRosterTemplateErrors } from './form/applyRosterTemplateErrors';
 import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
 } from './form/applyServerFieldErrors';
 import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
+import {
+  ROSTER_CONFIG_DEFAULTS,
+  rosterConfigFrom,
+  rosterConfigSchema,
+  withDerivedMaxPlayers,
+} from './rosterConfig';
+import { RosterConfigSection } from './RosterConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
   discordConfigSchema,
@@ -87,6 +95,7 @@ const editRepeaterSchema = eventIdentitySchema
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
   .merge(signupWindowSchema)
+  .merge(rosterConfigSchema)
   .superRefine((values, ctx) => {
     refineLobbyPassword(values, ctx);
     refineSignupWindow(values, ctx);
@@ -147,6 +156,7 @@ export function EditRepeaterModal({
       ...draftSettingsToFormInput(null),
       ...SIGNUP_OPEN_DEFAULTS,
       ...SIGNUP_WINDOW_DEFAULTS,
+      ...ROSTER_CONFIG_DEFAULTS,
     },
   });
 
@@ -176,6 +186,7 @@ export function EditRepeaterModal({
         ...discordResetValues(repeater),
         ...signupRulesFrom(repeater),
         ...signupLineFrom(repeater),
+        ...rosterConfigFrom(repeater),
         ...signupOpenFrom(repeater),
         ...signupWindowFrom(repeater),
         ...dotaLobbyResetValues(repeater, { savedFromMode: true }),
@@ -217,7 +228,7 @@ export function EditRepeaterModal({
         ...rest
       } = data;
       await mutation.mutateAsync({
-        ...rest,
+        ...withDerivedMaxPlayers(rest),
         ...draftSettingsFormToEventFields(
           {
             draft_timer_enabled,
@@ -251,6 +262,8 @@ export function EditRepeaterModal({
     } catch (error) {
       if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
         tabs.current?.selectTab('tournament');
+      } else if (applyRosterTemplateErrors(form, error)) {
+        tabs.current?.selectTab('rosters');
       }
       toast.error('Failed to update repeating event');
     } finally {
@@ -326,6 +339,16 @@ export function EditRepeaterModal({
                 organizationId={repeater?.organization ?? 0}
               />
             </div>
+          ),
+        },
+        {
+          value: 'rosters',
+          content: (
+            <RosterConfigSection
+              control={form.control}
+              organizationId={repeater?.organization ?? 0}
+              syncNote="series"
+            />
           ),
         },
         {

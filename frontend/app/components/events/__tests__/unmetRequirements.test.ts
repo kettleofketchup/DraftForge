@@ -68,6 +68,15 @@ describe('signupHoldReason', () => {
 });
 
 describe('signupSuccessMessage', () => {
+  it('says the fill list for a waitlisted Maybe', () => {
+    expect(signupSuccessMessage('tentative', 'waitlisted')).toBe(
+      'On the fill list as a Maybe',
+    );
+    expect(signupSuccessMessage('tentative', 'tentative')).toBe(
+      'Marked as tentative!',
+    );
+  });
+
   it('says pending approval when the signup is held', () => {
     expect(signupSuccessMessage('rsvp', 'pending_approval')).toBe(
       'Signed up, pending approval',

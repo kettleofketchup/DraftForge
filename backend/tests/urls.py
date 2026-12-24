@@ -102,6 +102,7 @@ from .test_proof_requirements import (
     proof_requirements_data,
     reset_proof_requirements,
 )
+from .test_roster_config import reset_roster_config
 from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
@@ -112,6 +113,7 @@ from .test_signup_records_export import (
 )
 from .test_signup_refusals import reset_signup_refusals, signup_refusals_data
 from .test_signup_windows import reset_signup_windows
+from .test_staff_placement import reset_staff_placement
 from .test_steam import create_test_match
 from .test_team_history import reset_team_history, team_history_data
 from .test_teamdraft import expire_draft_clock, stale_draft_heartbeat
@@ -527,9 +529,19 @@ urlpatterns = [
         name="test-members-only-signups-reset",
     ),
     path(
+        "staff-placement/reset/",
+        reset_staff_placement,
+        name="test-staff-placement-reset",
+    ),
+    path(
         "on-behalf-signups/reset/",
         reset_on_behalf_signups,
         name="test-on-behalf-signups-reset",
+    ),
+    path(
+        "roster-config/reset/",
+        reset_roster_config,
+        name="test-roster-config-reset",
     ),
     path(
         "eligibility-ui/data/",

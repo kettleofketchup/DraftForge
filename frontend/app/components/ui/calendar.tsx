@@ -188,6 +188,7 @@ function CalendarDayButton({
       ref={ref}
       variant="ghost"
       size="icon"
+      touch={false}
       data-testid={`calendar-day-${dayNumber}`}
       data-day={day.date.toLocaleDateString()}
       data-selected-single={

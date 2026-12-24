@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import json
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest import mock
 
 from asgiref.sync import async_to_sync
+from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
 from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
+from django.core.serializers.json import DjangoJSONEncoder
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import path
 from django.utils import timezone
@@ -17,8 +20,10 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from app.models import CustomUser
-from draft.models import HeroDraft
+from draft.models import Draft, DraftEvent, DraftOptions, HeroDraft
+from draft.serializers.team import DraftEventSerializer
 from draft.services.hero import new_herodraft_for_game
+from draft.services.team_broadcast import broadcast_event
 from league.models import League
 from org.models import Organization
 from steam.models import Match
@@ -352,3 +357,131 @@ class TournamentSocketUpdateTests(TransactionTestCase):
         with mock.patch("tournament.broadcast.get_channel_layer", return_value=layer):
             broadcast.send(1, {"type": "bracket.update", "game_id": None})
         layer.group_send.assert_awaited_once()
+
+
+DRAFT_EVENT_PAYLOAD: dict[str, Any] = {
+    "pk": 9,
+    "event_type": "player_picked",
+    "payload": {"round": 1},
+}
+
+
+@override_settings(
+    CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+)
+class TournamentDraftEventFrameTests(TransactionTestCase):
+    def setUp(self) -> None:
+        self.tournament = Tournament.objects.create(
+            name="Frame Cup", date_played=timezone.now()
+        )
+        self.application = URLRouter(
+            [path("api/tournament/<int:tournament_id>/", TournamentConsumer.as_asgi())]
+        )
+
+    def receive_after(self, trigger: Callable[[], Awaitable[None]]) -> dict[str, Any]:
+        async def scenario() -> dict[str, Any]:
+            comm = WebsocketCommunicator(
+                self.application, f"/api/tournament/{self.tournament.pk}/"
+            )
+            connected, _ = await comm.connect()
+            self.assertTrue(connected)
+            await comm.receive_json_from()
+            await trigger()
+            frame = await comm.receive_json_from()
+            await comm.disconnect()
+            return frame
+
+        return async_to_sync(scenario)()
+
+    def frame_for(self, message: dict[str, Any]) -> dict[str, Any]:
+        async def send() -> None:
+            await get_channel_layer().group_send(
+                f"tournament_{self.tournament.pk}", message
+            )
+
+        return self.receive_after(send)
+
+    def test_stub_state_forwards_pk_only(self) -> None:
+        frame = self.frame_for(
+            {
+                "type": "draft.event",
+                "payload": DRAFT_EVENT_PAYLOAD,
+                "draft_state": {"pk": 123},
+            }
+        )
+        self.assertEqual(
+            frame,
+            {
+                "type": "draft_event",
+                "event": DRAFT_EVENT_PAYLOAD,
+                "draft_state": {"pk": 123},
+            },
+        )
+
+    def test_legacy_full_state_is_reduced_to_pk(self) -> None:
+        full = {
+            "pk": 123,
+            "draft_rounds": [],
+            "_users": {"7": {"pk": 7, "username": "x"}},
+            "organization_pk": 1,
+        }
+        frame = self.frame_for(
+            {"type": "draft.event", "payload": DRAFT_EVENT_PAYLOAD, "draft_state": full}
+        )
+        self.assertEqual(
+            frame,
+            {
+                "type": "draft_event",
+                "event": DRAFT_EVENT_PAYLOAD,
+                "draft_state": {"pk": 123},
+            },
+        )
+        self.assertNotIn("_users", json.dumps(frame))
+
+    def test_no_state_sends_event_only(self) -> None:
+        frame = self.frame_for({"type": "draft.event", "payload": DRAFT_EVENT_PAYLOAD})
+        self.assertEqual(frame, {"type": "draft_event", "event": DRAFT_EVENT_PAYLOAD})
+
+    def test_state_without_pk_sends_event_only(self) -> None:
+        for state in (None, {}, {"draft_rounds": []}):
+            with self.subTest(state=state):
+                frame = self.frame_for(
+                    {
+                        "type": "draft.event",
+                        "payload": DRAFT_EVENT_PAYLOAD,
+                        "draft_state": state,
+                    }
+                )
+                self.assertEqual(
+                    frame, {"type": "draft_event", "event": DRAFT_EVENT_PAYLOAD}
+                )
+
+    @override_settings(CACHEOPS_ENABLED=False)
+    def test_real_broadcast_reaches_tournament_socket_slim(self) -> None:
+        users = [
+            CustomUser.objects.create_user(username=f"frame_u{i}", password="x")
+            for i in range(3)
+        ]
+        self.tournament.users.set(users)
+        DraftOptions.ensure_for(self.tournament, timer_enabled=False)
+        draft = Draft.objects.create(tournament=self.tournament, draft_style="shuffle")
+        event = DraftEvent.objects.create(
+            draft=draft, event_type="player_picked", payload={"round": 1}
+        )
+
+        async def send() -> None:
+            await database_sync_to_async(broadcast_event)(event)
+
+        frame = self.receive_after(send)
+        expected_event = json.loads(
+            json.dumps(DraftEventSerializer(event).data, cls=DjangoJSONEncoder)
+        )
+        self.assertEqual(
+            frame,
+            {
+                "type": "draft_event",
+                "event": expected_event,
+                "draft_state": {"pk": draft.pk},
+            },
+        )
+        self.assertLess(len(json.dumps(frame)), 2048)

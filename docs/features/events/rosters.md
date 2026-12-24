@@ -1,9 +1,9 @@
 # Rosters
 
 An event can seat members on several independent rosters, each with its own capacity,
-skill gates and special seats. This page describes the data model. The placement engine
-that seats members on rosters comes later (#520); until then signups are seated exactly as
-before, by `max_players` and the waiting list.
+skill gates and special seats. This page describes the data model and the placement
+engine that seats members on them. One roster without gates (the default) seats members
+exactly as `max_players` and the waiting list always have.
 
 ## Roster template
 
@@ -43,8 +43,8 @@ with its location, for example `rosters.0: Special seats (4) exceed capacity (3)
 The frontend binding is generated: `just py::gen-event-rosters` writes
 `frontend/app/components/events/rosters.generated.ts`.
 
-The same mixin adds four settings that later issues act on. They are stored and copied
-through series like every other event setting, and have no effect yet.
+The same mixin adds four settings. They are stored and copied through series like every
+other event setting.
 
 | Setting | Values (default first) | Used by |
 |---|---|---|
@@ -52,6 +52,37 @@ through series like every other event setting, and have no effect yet.
 | `multi_roster_fit` | `awaiting_sort`, `first_roster` | placement engine (#520) |
 | `pre_cull_promotion` | `line_order`, `main_tier0_only` | placement engine (#520) |
 | `allow_single_game_signups` | `false`, `true` | single-game signups |
+
+## Configuring rosters
+
+Staff edit the template and the four settings in the **Rosters** section of the event,
+series and one-off event forms, and of the organization's **New Event Defaults**
+(`frontend/app/components/events/RosterConfigSection.tsx`). A new event starts from the
+org defaults; a one-off series event, like every generated one, starts from its series.
+
+- **Single roster (max players)** keeps the template null and edits `max_players`.
+- **Custom rosters** lists up to 8 rosters. Each has a name, a capacity, gates and
+  special seats, and can be moved up or down or removed. Keys are made when a roster is
+  added and never edited, because a renamed key would remove the roster and add a new one.
+  Max players becomes read-only and is saved as the summed capacity.
+- A gate picks its metric from `GET /api/events/gate-metrics/`; picking one fills a blank
+  unit with the metric's default. It has min, max, band size, fill bands (`band_count`)
+  and what happens with no value (`on_missing`).
+- A special seat has a kind (reserved, captain or priority role), a count, a label, a
+  Discord role (required for priority seats), whether a Maybe RSVP may take it, and for
+  priority seats who fills it (staff grant, or members with the role).
+- Below the rosters sit `maybe_placement`, `multi_roster_fit` (custom rosters only),
+  `pre_cull_promotion` and `allow_single_game_signups`.
+
+The form checks the same rules as the backend before saving, each at the field that
+fixes it: a gate with no bound or min above max at its min, a priority seat without a
+role at its role, and seats over capacity at the capacity. A 400 from the backend is
+mapped the same way (`form/applyRosterTemplateErrors.ts`): `rosters.1: Special seats
+(4) exceed capacity (3).` is shown under the second roster's capacity.
+
+The event form warns that once the event has signups, added or removed rosters and
+changed special seats are skipped (see below); the series form warns that upcoming
+events with signups keep theirs.
 
 ## Event rosters
 
@@ -91,11 +122,119 @@ Migration `events` 0057 gives every existing event a `main` roster and maps each
 | `tentative` | `none`, commitment `maybe` |
 | `cancelled`, `rejected`, `dropped` | `none` |
 
-!!! warning "Not authoritative yet"
-    Nothing writes placement after the migration until the placement engine lands (#520).
-    Signups made or changed in between keep `placement=none` or a stale value, so read
-    `status` for seating. The engine re-runs the same mapping
-    (`events.rosters.backfill.backfill_event_rosters`) before it takes over.
+Migration `events` 0060 applies the same mapping again to rows changed after 0057, and
+the placement engine keeps placement current from then on.
+`events.rosters.backfill.backfill_event_rosters` applies it to unplaced rows written
+outside the engine (populate, fixtures, scripts).
+
+## Placement engine
+
+`backend/events/rosters/placement.py` decides where a Main signup goes and who fills a
+free seat. Every write runs under the event row lock (`lock_event`).
+
+### Gates and gate metrics
+
+A gate measures one metric from the `GATE_METRICS` registry
+(`backend/events/rosters/metrics.py`, listed by `GET /api/events/gate-metrics/`):
+
+| Metric | Value |
+|---|---|
+| `dota_mmr_verified` | Org Dota MMR, only while the member's MMR is actively verified |
+| `dota_mmr_reported` | Self-reported MMR on the member's Dota profile |
+| `dota_mmr_effective` | Verified MMR, else reported |
+| `dota_battle_cup_tier` | Battle cup tier on the Dota profile |
+| `dota_medal_ordinal` | The medal's position in the medal table (Herald 1 is 1; a bare tier name counts as its first star) |
+
+`gate_distance(gate, value)` (`rosters/gates.py`) is 0 inside `[min, max]`, otherwise
+`ceil(outside / band_size)`, and none (out of range) past `band_count`. A missing value
+is out of range, or on the last tier with `on_missing=last_tier`. A roster's distance is
+the largest over its gates, so failing any one gate keeps a member off it (rule
+every-gate). `classify(event, org_user)` returns the distance for each roster.
+
+### Where a new signup goes
+
+| Distances | Placement |
+|---|---|
+| One roster at 0 | That roster: main when a general seat is open, else its fill list at tier 0 |
+| Several rosters at 0 | `awaiting_sort`, or the first of them with `multi_roster_fit=first_roster` |
+| None at 0, one nearest at N | That roster's fill list at tier N |
+| None at 0, nearest tied | `awaiting_sort` |
+| Every roster out of range | `out_of_range` |
+
+General capacity is the roster's capacity minus every special seat on it (reserved,
+held, captain or priority, filled or not) minus the members seated outside special
+seats. The default roster's capacity follows `max_players` (0 or empty is unlimited).
+Late self sign-ups (during roll call or a running event) never take a seat directly.
+
+Status stays the source of truth for holding a seat. A member holds one when their
+status is RSVP, pending approval, approved or confirmed; the seat is on their roster, or
+on the first roster for an unplaced row. Fill-list, awaiting-sort and out-of-range
+members are all `waitlisted`. Only the fill list gets a `waitlist_position` and a
+waitlist rank. Out-of-range members are left out of ready checks.
+
+### Filling a seat
+
+Every departure refills the event's rosters: a withdrawal, rejection or decline, a switch
+to Maybe, a demotion, a ready-check drop, a merged duplicate, a void or a reinstatement.
+`fill_open_seats(roster, phase=...)` takes the fill list in line order: fill tier first,
+then the line, reordered by the org's standing tracks as before.
+
+| `pre_cull_promotion` | Promoted before the cull |
+|---|---|
+| `line_order` | Anyone on the fill list, lowest tier first |
+| `main_tier0_only` | Only Main RSVPs on tier 0 |
+
+`phase="post_cull"` ignores the setting and fills by line order across tiers. Neither
+phase touches `placement_locked`, awaiting-sort or out-of-range rows. A staff demotion
+puts the member on the fill list locked, so they wait for staff while the freed seat
+goes to the next member in line.
+
+A member staff added over eligibility (`staff_placed`, see
+[signup admission](signup-admission.md)) is placed like any Main signup: on a full
+roster they join the fill list, and promotion seats them as approved without
+re-checking eligibility. They are not `placement_locked`, so a refill still promotes
+them in line order.
+
+Approving a fill-list member needs an open general seat on their roster
+("No open seat on this roster."). Awaiting-sort and out-of-range members must be placed
+on a roster first.
+
+The engine logs `placement_decided`, `seat_promoted` and `seat_released`
+(`system=events`, `subsystem=rosters`). It sends the `seat_assigned`, `signup_promoted`
+and `seat_released` signals (`events/signals_rosters.py`) after commit.
+
+### Maybe RSVPs (`maybe_placement`)
+
+With `separate` (the default) a Maybe RSVP is `tentative`, off every list, and shown
+under Tentative. With `fill_list` (rule maybe-on-fill, `backend/events/rosters/maybe.py`)
+it is a member in line:
+
+| Action | Result |
+|---|---|
+| Maybe RSVP (web Tentative, Discord Tentative button) | `waitlisted`, commitment `maybe`, placed at its gate tier with no seat, even when one is open |
+| Main to Maybe, holding a seat | Same row; the seat (and any special seat) is released and refilled by someone else |
+| Main to Maybe, waitlisted | Same row; commitment flips, place in line and lock kept |
+| Maybe to Main, waitlisted | Same row; placement runs again, so an open seat seats them |
+| Maybe to Main, seated | Same row; commitment flips, seat kept |
+
+Each switch is a `switched_commitment` ledger entry and restamps the line by the line
+rules. Promotion treats a Maybe like any fill row under `line_order`; `main_tier0_only`
+passes it over before the cull and the post-cull fill includes it. A promoted Maybe keeps
+commitment `maybe`. A member restricted to Maybe-only RSVPs joins the fill list locked,
+so only staff can seat them. `may_take_special_seat(signup, seat)` refuses a Maybe a
+special seat unless the seat has `maybe_allowed` (rule maybe-no-special-seat).
+
+The Waitlist tab and the Discord waitlist mark Maybe rows (`Maybe` badge,
+`*(Maybe)*` or `*(tier 1, Maybe)*`), and the Tentative tab and field are left out while
+nobody is tentative. The Tentative button replies "You're on the fill list as a Maybe."
+
+### Read model
+
+`roster_view(event)` (`rosters/read_model.py`) returns each roster's capacity, special
+seats, open seats, main list and fill list (in promotion order), plus the event's
+awaiting-sort and out-of-range lists. Event staff read it at
+`GET /api/events/<id>/rosters/`. `ready_check_population(event)` is the seated members
+plus those awaiting sort, never those out of range.
 
 ## API
 

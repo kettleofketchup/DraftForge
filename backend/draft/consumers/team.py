@@ -43,6 +43,10 @@ class DraftConsumer(BaseDraftConsumer):
     PING_ENABLED = True
     kick_duplicate_captain_connections = False
     clear_heartbeat_on_disconnect = False
+    _omit_unchanged_users: bool = False
+    _sent_users_v: str | None = None
+    _sent_users: dict[str, dict] | None = None
+    _users_request_answered: bool = False
 
     def get_room_group_prefix(self) -> str:
         return "draft"
@@ -243,6 +247,7 @@ class DraftConsumer(BaseDraftConsumer):
                 }
             )
         )
+        self._record_sent_users(initial_state)
         await self.send(
             text_data=json.dumps(
                 {
@@ -283,41 +288,97 @@ class DraftConsumer(BaseDraftConsumer):
         await self.base_disconnect(close_code)
 
     async def receive(self, text_data: str | None) -> None:
-        if not self._is_captain:
-            return
-
         try:
             data = json.loads(text_data)
-            msg_type = data.get("type", "unknown")
-
-            async with self.traced_message(msg_type):
-                if msg_type == "heartbeat":
-                    await self.handle_heartbeat()
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, TypeError):
             log.warning(
                 "ws_malformed_message",
                 system="teamdraft",
                 subsystem="connection",
                 draft_id=getattr(self, "draft_id", None),
             )
+            return
+        if not isinstance(data, dict):
+            return
+        msg_type = data.get("type", "unknown")
+
+        async with self.traced_message(str(msg_type)):
+            if msg_type == "hello":
+                await self.handle_hello(data)
+                return
+            if msg_type == "users_request":
+                await self.handle_users_request()
+                return
+            if not self._is_captain:
+                return
+            if msg_type == "heartbeat":
+                await self.handle_heartbeat()
+
+    def _record_sent_users(self, state: dict | None) -> None:
+        self._sent_users_v = state.get("_users_v") if state else None
+        self._sent_users = state.get("_users") if state else None
+        self._users_request_answered = False
+
+    async def handle_hello(self, data: dict[str, Any]) -> None:
+        features = data.get("features")
+        self._omit_unchanged_users = (
+            isinstance(features, list) and "omit_unchanged_users" in features
+        )
+
+    async def handle_users_request(self) -> None:
+        if self._users_request_answered or self._sent_users is None:
+            self._sent_users_v = None
+            log.warning(
+                "teamdraft_users_request_extra",
+                system="teamdraft",
+                subsystem="connection",
+                draft_id=self.draft_id,
+                channel_name=self.channel_name,
+            )
+            return
+        await self.send(
+            text_data=json.dumps(
+                {
+                    "type": "users_map",
+                    "_users_v": self._sent_users_v,
+                    "_users": self._sent_users,
+                }
+            )
+        )
+        self._users_request_answered = True
 
     async def draft_event(self, event: dict[str, Any]) -> None:
-        """Handle draft.event messages from channel layer."""
+        """Relay a draft.event, leaving out `_users` this socket already holds.
+
+        One consumer handles messages sequentially and writes one ordered stream,
+        and omits `_users` only when `_users_v == self._sent_users_v`, so an
+        omitted frame always refers to the last full `_users` this connection
+        wrote. The group message is shared and is never mutated.
+        """
+        message: dict[str, Any] = {
+            "type": "draft_event",
+            "event": event["payload"],
+        }
+        users_omitted = False
+        if "draft_state" in event:
+            state = event["draft_state"]
+            v = state.get("_users_v") if state else None
+            if self._omit_unchanged_users and v is not None and v == self._sent_users_v:
+                state = {k: val for k, val in state.items() if k != "_users"}
+                users_omitted = True
+            else:
+                self._record_sent_users(state)
+            self._users_request_answered = False
+            message["draft_state"] = state
+            self._tick_wanted = self.should_start_tick_broadcaster(state)
         log.debug(
             "draft_event_send",
             system="teamdraft",
             subsystem="connection",
             draft_id=self.draft_id,
             channel_name=self.channel_name,
+            users_omitted=users_omitted,
         )
-        message = {
-            "type": "draft_event",
-            "event": event["payload"],
-        }
-        # Include draft state if available (allows clients to update without API calls)
-        if "draft_state" in event:
-            message["draft_state"] = event["draft_state"]
-            self._tick_wanted = self.should_start_tick_broadcaster(event["draft_state"])
         await self.send(text_data=json.dumps(message))
 
     async def force_disconnect(self, event: dict[str, Any]) -> None:

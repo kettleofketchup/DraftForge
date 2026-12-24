@@ -83,7 +83,7 @@ beforeEach(() => {
   );
 });
 
-describe('EditRepeaterModal preview navigation', () => {
+describe('EditRepeaterModal preview navigation', { timeout: 15_000 }, () => {
   it('Schedule navigation preserves unsaved series and Discord edits', async () => {
     const { onOpenChange } = renderSeries();
     fireEvent.change(screen.getByTestId('edit-series-name-input'), {

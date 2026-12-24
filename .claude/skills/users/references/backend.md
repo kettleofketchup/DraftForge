@@ -37,6 +37,15 @@ are not searches and stay as they are.
 - `league_id`: with `org_id`, marks league members.
 - Returns at most 20 `TournamentUserSerializer` rows.
 
+## Public roster
+
+`GET /api/users/` (list) and `GET /api/users/maintainers/` are open to anyone and
+serialize with `PublicUserSerializer` (`user/serializers.py`), selected by
+`UserView.PUBLIC_ACTIONS`. Do not add privileged fields to it (`is_staff`,
+`is_superuser`, `email`, org/league role ids, Steam verification state): those
+belong on `UserSerializer`, served by `current_user` and the detail endpoint. The
+list is cached under a constant key, so a new field needs a bumped `user_list:vN`.
+
 ## `/api/discord/search-discord-members/`
 
 `discordbot/services/users.py: search_discord_members`, behind

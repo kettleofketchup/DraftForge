@@ -475,7 +475,7 @@ class CoreImportTests(EventTestCase):
         self.assertTrue(
             {
                 "events.signups.lifecycle",
-                "events.signups.waitlist",
+                "events.rosters.placement",
                 "events.signups.reinstate",
                 "events.signups.void",
                 "events.tournament_sync",

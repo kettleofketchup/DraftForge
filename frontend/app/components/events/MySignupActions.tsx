@@ -14,7 +14,7 @@ import { needsFriendId } from '~/features/signup-friend-id/needsFriendId';
 import { EventStateBadge } from './EventStateBadge';
 import type { EventSignupType } from './schemas';
 import { SignupStatus } from './schemas';
-import { isRemovedSignup } from './signupPartitions';
+import { isRemovedSignup, isWaitingMaybe } from './signupPartitions';
 import { describeUnmet } from './unmetRequirements';
 
 export type SignupIntent = 'rsvp' | 'tentative';
@@ -129,21 +129,30 @@ export function MySignupActions({
           Sign Up
         </PrimaryButton>
         <SecondaryButton
-          size="sm"
+          size="icon-mobile-sm"
+          aria-label="Tentative"
           onClick={() => onSignup('tentative')}
           disabled={signupDisabled}
           data-testid="event-tentative-btn"
         >
-          <HelpCircle className="h-4 w-4 mr-1.5" />
+          <HelpCircle className="h-4 w-4" />
           <span className="hidden sm:inline">Tentative</span>
         </SecondaryButton>
       </>
     );
   }
 
-  if (mySignup.status === SignupStatus.TENTATIVE) {
+  if (isWaitingMaybe(mySignup)) {
     return (
       <>
+        {mySignup.status === SignupStatus.WAITLISTED && (
+          <span
+            className="text-sm text-muted-foreground"
+            data-testid="event-my-signup-maybe"
+          >
+            Maybe, on the fill list
+          </span>
+        )}
         {allowUserSignups && (
           <PrimaryButton
             size="sm"

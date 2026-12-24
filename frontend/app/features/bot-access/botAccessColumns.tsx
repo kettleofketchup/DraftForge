@@ -131,7 +131,7 @@ function IdentityCell({
       </a>
       <SecondaryButton
         type="button"
-        size="sm"
+        size="icon-mobile-sm"
         className="shrink-0"
         aria-label={`Copy link for Bot ${r.position}`}
         data-testid={`bot-access-copy-${r.position}`}
