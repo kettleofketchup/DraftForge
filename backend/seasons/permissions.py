@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AnonymousUser
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -15,6 +16,13 @@ def can_manage(user: CustomUser | AnonymousUser, league: League) -> bool:
 
 def can_staff(user: CustomUser | AnonymousUser, league: League) -> bool:
     return has_league_staff_access(user, league)
+
+
+def require_manage(request: Request, league: League) -> None:
+    if not request.user or not request.user.is_authenticated:
+        raise NotAuthenticated
+    if not can_manage(request.user, league):
+        raise PermissionDenied
 
 
 class IsLeagueSeasonAdmin(BasePermission):

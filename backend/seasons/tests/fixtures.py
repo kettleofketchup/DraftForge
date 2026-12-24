@@ -6,6 +6,7 @@ from app.models import CustomUser
 from common.game import GameType
 from league.models import League, LeagueUser
 from org.models import Organization, OrgUser, OrgUserGameMmr
+from seasons.api_schemas import SeasonCreate
 from seasons.models import (
     Division,
     LeagueSeasonSettings,
@@ -14,6 +15,7 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
+from seasons.services.lifecycle import create_season
 
 _seq = count(1)
 
@@ -59,17 +61,14 @@ def make_org_member(
 
 
 def make_season(league: League, **overrides: Any) -> Season:
-    number = (
-        Season.objects.filter(league=league)
-        .order_by("-number")
-        .values_list("number", flat=True)
-        .first()
-        or 0
-    ) + 1
-    fields: dict[str, Any] = {"number": number, "name": f"Season {number}"}
-    fields.update(overrides)
-    season = Season.objects.create(league=league, **fields)
-    Division.objects.create(season=season, name="Main", order=0, is_default=True)
+    create_fields = {
+        k: v for k, v in overrides.items() if k in SeasonCreate.model_fields
+    }
+    extra = {k: v for k, v in overrides.items() if k not in create_fields}
+    season = create_season(league, None, SeasonCreate.model_validate(create_fields))
+    if extra:
+        Season.objects.filter(pk=season.pk).update(**extra)
+        season.refresh_from_db()
     return season
 
 
