@@ -7,6 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 from seasons.api_schemas import (
     DivisionOut,
     EligibleUsersOut,
+    ProposalOut,
     SeasonDetail,
     SeasonListOut,
     SeasonMatchOut,
@@ -15,13 +16,24 @@ from seasons.api_schemas import (
 )
 from seasons.models import Division, RescheduleProposal, SeasonGame, SeasonMatch
 from seasons.serializers.users import UserSlimSerializer
-from seasons.tests.fixtures import make_closed_season, make_season, start_season
+from seasons.tests.fixtures import (
+    make_closed_season,
+    make_season,
+    make_team,
+    start_season,
+)
 from seasons.tests.test_permissions_matrix import (
     MatrixCase,
     attach_role_teams,
+    confirm_url,
     divisions_url,
     eligible_url,
     match_url,
+    proposal_respond_url,
+    proposal_withdraw_url,
+    propose_url,
+    report_url,
+    respond_url,
     season_url,
     seasons_url,
     settings_url,
@@ -191,3 +203,119 @@ class MatchApiContractTest(MatrixCase):
                 item = next(i for i in listed.results if i.pk == self.season.pk)
                 self.assertIsNotNone(item.current_round)
                 self.assertIsNotNone(item.total_regular_rounds)
+
+
+class ReportedMatchContractTest(MatrixCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 0)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        cls.opponent = make_team(cls.season, cls.roles["member"])
+        start_season(cls.season)
+        cls.match = SeasonMatch.objects.get(
+            Q(team_a=cls.teams["captain"], team_b=cls.opponent)
+            | Q(team_a=cls.opponent, team_b=cls.teams["captain"]),
+            season=cls.season,
+        )
+
+    def test_reported_match_matches_model(self) -> None:
+        captain = self.teams["captain"]
+        reported = self.client_for("captain").post(
+            report_url(self.match),
+            {"games": [{"winner_team_id": captain.pk, "steam_match_id": 99}] * 2},
+            format="json",
+        )
+        self.assertEqual(reported.status_code, 200, reported.content)
+        parsed = SeasonMatchOut.model_validate(reported.json())
+        self.assertFalse(parsed.viewer.can_respond)
+        responded = self.client_for("member").post(
+            respond_url(self.match), {"agree": False, "reason": "lag"}, format="json"
+        )
+        self.assertEqual(responded.status_code, 200, responded.content)
+        SeasonMatchOut.model_validate(responded.json())
+        for role, sees in (
+            ("captain", True),
+            ("member", True),
+            ("staff", True),
+            ("anon", False),
+        ):
+            with self.subTest(role=role):
+                data = self.client_for(role).get(match_url(self.match)).json()
+                parsed = SeasonMatchOut.model_validate(data)
+                self.assertEqual(parsed.report_response == "disputed", sees)
+                self.assertEqual(parsed.reported_by_team_id == captain.pk, sees)
+                self.assertEqual(parsed.viewer.can_staff, role == "staff")
+        confirmed = self.client_for("staff").post(
+            confirm_url(self.match), {}, format="json"
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        parsed = SeasonMatchOut.model_validate(confirmed.json())
+        self.assertEqual(len(parsed.games), 2)
+        self.assertIsNone(parsed.reported_games)
+
+
+class RescheduleContractTest(MatrixCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 0)
+        cls.teams = attach_role_teams(cls.roles, cls.season)
+        cls.opponent = make_team(cls.season, cls.roles["member"])
+        start_season(cls.season)
+        cls.match = SeasonMatch.objects.get(
+            Q(team_a=cls.teams["captain"], team_b=cls.opponent)
+            | Q(team_a=cls.opponent, team_b=cls.teams["captain"]),
+            season=cls.season,
+        )
+        cls.slot = (timezone.now() + timedelta(days=3)).replace(microsecond=0)
+        SeasonMatch.objects.filter(pk=cls.match.pk).update(
+            default_slot_at=cls.slot, scheduled_at=cls.slot
+        )
+
+    def propose(self) -> ProposalOut:
+        response = self.client_for("captain").post(
+            propose_url(self.match),
+            {"proposed_at": (self.slot + timedelta(days=1)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return ProposalOut.model_validate(response.json())
+
+    def test_proposal_responses_match_model(self) -> None:
+        first = self.propose()
+        self.assertEqual(first.status, "pending")
+        self.assertIsNone(first.responded_at)
+        proposal = RescheduleProposal.objects.get(pk=first.pk)
+        withdrawn = self.client_for("captain").post(
+            proposal_withdraw_url(proposal), {}, format="json"
+        )
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.content)
+        self.assertEqual(
+            ProposalOut.model_validate(withdrawn.json()).status, "withdrawn"
+        )
+        second = RescheduleProposal.objects.get(pk=self.propose().pk)
+        for role, flags in (
+            ("captain", (False, False, True)),
+            ("member", (False, True, False)),
+            ("staff", (False, False, False)),
+            ("anon", (False, False, False)),
+        ):
+            with self.subTest(role=role):
+                data = self.client_for(role).get(match_url(self.match)).json()
+                viewer = SeasonMatchOut.model_validate(data).viewer
+                self.assertEqual(
+                    (
+                        viewer.can_propose_reschedule,
+                        viewer.can_respond_reschedule,
+                        viewer.can_withdraw_reschedule,
+                    ),
+                    flags,
+                )
+        accepted = self.client_for("member").post(
+            proposal_respond_url(second), {"accept": True}, format="json"
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        parsed = ProposalOut.model_validate(accepted.json())
+        self.assertEqual(parsed.status, "accepted")
+        self.assertIsNotNone(parsed.responded_at)
