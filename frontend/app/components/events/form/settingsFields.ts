@@ -105,7 +105,6 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       label: 'Generate Days Ahead',
       keywords: ['create in advance', 'schedule'],
     },
-    max_players: { label: 'Max Players', keywords: ['limit', 'capacity'] },
     auto_approve: { label: 'Auto-approve signups' },
   },
   tournament: {
@@ -347,6 +346,42 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
         'justification',
         'history',
       ],
+    },
+  },
+  rosters: {
+    max_players: {
+      label: 'Max players',
+      description:
+        'With custom rosters this is their combined capacity. Leave blank for no limit.',
+      keywords: ['limit', 'capacity'],
+    },
+    roster_template: {
+      label: 'Rosters',
+      description:
+        'One roster, or up to 8 with their own capacity, skill gates and special seats',
+      keywords: [
+        'gate',
+        'mmr band',
+        'special seat',
+        'captain',
+        'priority role',
+      ],
+    },
+    maybe_placement: {
+      label: 'Maybe RSVPs are listed',
+      keywords: ['maybe', 'tentative', 'fill list'],
+    },
+    multi_roster_fit: {
+      label: 'A member who fits several rosters',
+      keywords: ['awaiting sort', 'first roster'],
+    },
+    pre_cull_promotion: {
+      label: 'Before the start cull, open seats go to',
+      keywords: ['promotion', 'fill list', 'tier'],
+    },
+    allow_single_game_signups: {
+      label: 'Members may sign up for a single game',
+      keywords: ['single game', 'one game'],
     },
   },
   ready: {

@@ -102,6 +102,7 @@ from .test_proof_requirements import (
     proof_requirements_data,
     reset_proof_requirements,
 )
+from .test_roster_config import reset_roster_config
 from .test_rsvp_restrictions import reset_rsvp_restrictions, rsvp_restrictions_data
 from .test_signup_friend_id_fixture import signup_friend_id_setup
 from .test_signup_history import reset_signup_history, signup_history_data
@@ -536,6 +537,11 @@ urlpatterns = [
         "on-behalf-signups/reset/",
         reset_on_behalf_signups,
         name="test-on-behalf-signups-reset",
+    ),
+    path(
+        "roster-config/reset/",
+        reset_roster_config,
+        name="test-roster-config-reset",
     ),
     path(
         "eligibility-ui/data/",

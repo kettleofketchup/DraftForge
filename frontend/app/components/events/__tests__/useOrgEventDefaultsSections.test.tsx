@@ -176,6 +176,7 @@ describe('useOrgEventDefaultsSections sections', () => {
       'defaults-tournament',
       'defaults-lobby',
       'defaults-approval',
+      'defaults-rosters',
       'defaults-discord',
       'defaults-ready',
     ]);
@@ -304,7 +305,7 @@ describe('useOrgEventDefaultsSections scoping and load errors', () => {
     vi.mocked(api.getOrgEventDefaults).mockRejectedValueOnce(new Error('nope'));
     renderHarness();
     const errors = await screen.findAllByTestId('org-defaults-error');
-    expect(errors).toHaveLength(6);
+    expect(errors).toHaveLength(7);
     expect(errors[0]).toHaveTextContent(/nope|Failed to load event defaults/);
   });
 });

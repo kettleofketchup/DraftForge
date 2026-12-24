@@ -53,6 +53,37 @@ other event setting.
 | `pre_cull_promotion` | `line_order`, `main_tier0_only` | placement engine (#520) |
 | `allow_single_game_signups` | `false`, `true` | single-game signups |
 
+## Configuring rosters
+
+Staff edit the template and the four settings in the **Rosters** section of the event,
+series and one-off event forms, and of the organization's **New Event Defaults**
+(`frontend/app/components/events/RosterConfigSection.tsx`). A new event starts from the
+org defaults; a one-off series event, like every generated one, starts from its series.
+
+- **Single roster (max players)** keeps the template null and edits `max_players`.
+- **Custom rosters** lists up to 8 rosters. Each has a name, a capacity, gates and
+  special seats, and can be moved up or down or removed. Keys are made when a roster is
+  added and never edited, because a renamed key would remove the roster and add a new one.
+  Max players becomes read-only and is saved as the summed capacity.
+- A gate picks its metric from `GET /api/events/gate-metrics/`; picking one fills a blank
+  unit with the metric's default. It has min, max, band size, fill bands (`band_count`)
+  and what happens with no value (`on_missing`).
+- A special seat has a kind (reserved, captain or priority role), a count, a label, a
+  Discord role (required for priority seats), whether a Maybe RSVP may take it, and for
+  priority seats who fills it (staff grant, or members with the role).
+- Below the rosters sit `maybe_placement`, `multi_roster_fit` (custom rosters only),
+  `pre_cull_promotion` and `allow_single_game_signups`.
+
+The form checks the same rules as the backend before saving, each at the field that
+fixes it: a gate with no bound or min above max at its min, a priority seat without a
+role at its role, and seats over capacity at the capacity. A 400 from the backend is
+mapped the same way (`form/applyRosterTemplateErrors.ts`): `rosters.1: Special seats
+(4) exceed capacity (3).` is shown under the second roster's capacity.
+
+The event form warns that once the event has signups, added or removed rosters and
+changed special seats are skipped (see below); the series form warns that upcoming
+events with signups keep theirs.
+
 ## Event rosters
 
 `materialize_rosters(event)` (`backend/events/rosters/materialize.py`) turns the template

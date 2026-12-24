@@ -12,6 +12,7 @@ import type {
   StartMentionScope,
 } from '~/components/events/schemas';
 
+import type { RosterSettings } from '~/components/events/rosterConfig';
 import axios from './axios';
 
 // --- EventRepeater ---
@@ -21,7 +22,7 @@ export type ReadyCheckSettings = Omit<
   'roll_call_enabled' | 'roll_call_mode' | 'auto_confirm'
 >;
 
-export interface EventRepeaterType extends ReadyCheckSettings {
+export interface EventRepeaterType extends ReadyCheckSettings, RosterSettings {
   id: number;
   organization: number;
   organization_name: string;
