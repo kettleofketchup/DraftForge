@@ -45,7 +45,7 @@ export const SEAT_FILL_MODE_LABELS: Record<
   SpecialSeatSpec['fill_mode'],
   string
 > = {
-  staff_grant: 'Staff assign it',
+  staff_grant: 'Staff grant it',
   auto_role: 'Members with the role take it',
 };
 export const ON_MISSING_LABELS: Record<GateSpec['on_missing'], string> = {

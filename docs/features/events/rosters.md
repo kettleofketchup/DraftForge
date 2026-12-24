@@ -92,7 +92,7 @@ org defaults; a one-off series event, like every generated one, starts from its 
   outside the range.
 - A special seat has a kind (reserved, captain or priority role), a count, a label, a
   Discord role (required for priority seats), **Members who said Maybe can take it**,
-  and for priority seats **Filled by** (*Staff assign it* or *Members with the role
+  and for priority seats **Filled by** (*Staff grant it* or *Members with the role
   take it*).
 - Below the rosters, under **Seats and the waitlist**, each setting is phrased as the
   staff decision, with help text and an example:
