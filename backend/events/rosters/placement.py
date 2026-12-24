@@ -269,7 +269,7 @@ def seat_on(signup: EventSignup, roster: EventRoster | None) -> list[str]:
 def return_placement(signup: EventSignup, event: Event) -> list[str]:
     """Seat a row coming back (reinstate, void) on the roster its gates pick.
 
-    Awaiting sort or out of range, it is waitlisted there for staff to place.
+    Awaiting sort or out of range, it is waitlisted for staff to place.
     """
     if signup.roster_id is not None:
         return seat_on(signup, signup.roster)
