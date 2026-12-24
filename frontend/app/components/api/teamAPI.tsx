@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import type { TeamsType, TeamType } from '~/index';
+import type { TeamType } from '~/index';
 import axios from './axios';
 
 // TeamUsage in backend/app/services/team_references.py
@@ -28,11 +28,6 @@ export type TeamUsageCheck = z.infer<typeof TeamUsageCheckSchema>;
 export async function createTeam(data: Partial<TeamType>): Promise<TeamType> {
   const response = await axios.post(`/team/register`, data);
   return response.data as TeamType;
-}
-
-export async function getTeams(): Promise<TeamsType> {
-  const response = await axios.get<TeamsType>(`/teams/`);
-  return response.data as TeamsType;
 }
 
 export async function fetchTeam(pk: number): Promise<TeamType> {

@@ -36,12 +36,17 @@ Returns user details and sets session cookies.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/users/` | List users |
+| GET | `/api/users/` | Public roster, open to anyone: a plain list of `pk`, `username`, `nickname`, `discordNickname`, `avatar`, `avatarUrl`, `discordId`, `steam_account_id`, `positions` |
+| GET | `/api/users/maintainers/` | Site maintainers shown on the About page, same public fields as the roster |
 | GET | `/api/users/{id}/` | Get user details |
 | PUT | `/api/users/{id}/` | Update user |
 | GET | `/api/current_user` | Signed-in user's profile and role IDs |
 | GET, POST | `/api/users/{id}/steam-verification/` | Read or set Friend ID verification (see below) |
 | GET | `/api/users/search/` | Search users by name or Steam ID (see below) |
+| POST | `/api/avatars/refresh/` | Queue a refresh of every user's Discord avatar, at most once an hour. Site staff only; daily Celery beat jobs keep avatars fresh |
+
+The roster leaves out privilege, account, role and verification fields. Read those for the
+signed-in user from `/api/current_user`, or for one user from `/api/users/{id}/`.
 
 ### Current User
 
@@ -227,7 +232,7 @@ tournament's signups are open as defined above.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/teams/` | List teams |
+| GET | `/api/teams/` | List teams (site staff only) |
 | POST | `/api/teams/` | Create team (tournament staff; site staff for a team with no tournament) |
 | GET | `/api/teams/{id}/` | Get team |
 | PATCH / PUT | `/api/teams/{id}/` | Update team (tournament staff) |
@@ -615,7 +620,7 @@ A successful Save returns the new `version`. A Save without `version` is not che
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/games/` | List games |
+| GET | `/api/games/` | List games (site staff only) |
 | POST | `/api/games/` | Create game |
 | GET | `/api/games/{id}/` | Get game |
 
@@ -1876,13 +1881,49 @@ Real-time bidding via Daphne WebSocket (same pattern as HeroDraft).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/drafts/` | List drafts |
+| GET | `/api/drafts/` | List drafts (site staff only) |
 | GET | `/api/drafts/{id}/` | Get draft details |
 | PUT | `/api/drafts/{id}/` | Update draft (e.g., change style) |
 | POST | `/api/tournaments/init-draft` | Start or restart the draft for a tournament |
 | POST | `/api/tournaments/draft-rebuild` | Rebuild team rosters from the draft rounds; `409 team_changes_logged` when staff changed a team (audit log) and rounds exist |
 | POST | `/api/tournaments/pick_player` | Pick player for draft round |
 | POST | `/api/tournaments/undo-pick` | Undo the last pick (`draft_pk`); `409 pick_is_captain` when the picked player is now the team's captain |
+
+### Draft socket users map
+
+The team-draft socket (`/api/draft/{id}/`, and `/api/discord/activity/team-draft/{id}/`
+for the Discord Activity) sends `initial_state` on connect and a `draft_event` for each
+change. Every `draft_state` carries `_users` (the tournament's users, keyed by pk) and
+`_users_v`, a 16-character fingerprint of that map.
+
+A client that can fill in a missing map announces it once per connection:
+
+```json
+{"type": "hello", "features": ["omit_unchanged_users"]}
+```
+
+After that, a `draft_event.draft_state` leaves out `_users` when its `_users_v` equals
+the version of the last map this connection was sent. The client keeps the last map it
+received and uses it for that state. `initial_state` always carries the full map.
+Clients that never send `hello` always get `_users`. Any connection may send `hello`,
+captain or not; it sends no reply, and unknown features are ignored.
+
+If the client gets a state whose `_users_v` it has no map for, it asks for the
+connection's last map:
+
+```json
+{"type": "users_request"}
+```
+
+The reply goes to that socket only:
+
+```json
+{"type": "users_map", "_users_v": "3f2a9c0d1b7e4a65", "_users": {"7": {"pk": 7, "...": "..."}}}
+```
+
+The server answers once per sent state, from memory, with no database read. A further
+request gets no reply, and the next `draft_event` on that connection carries the full
+`_users` again.
 
 ### Draft history
 
@@ -1917,7 +1958,7 @@ never included.
 
 `checkpoints/{checkpoint_id}/` returns `{checkpoint, states, people}`.
 
-Live draft responses (`/api/drafts/` and the socket's `draft_state`) add
+Live draft responses (`/api/drafts/{id}/` and the socket's `draft_state`) add
 `history: {active_run_id, latest_sequence}`, and each round adds
 `committed_checkpoint_id` and `history_availability`. Pick, undo and timeout broadcasts
 on the draft socket (`/api/draft/<id>/`) carry the new sequence. The tournament socket's

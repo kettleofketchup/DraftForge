@@ -1,0 +1,1 @@
+- Creating an event now copies the org default max players; it used to be left blank (#525).

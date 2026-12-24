@@ -30,6 +30,7 @@ import type {
   DraftPausedPayload,
   PlayerPickedPayload,
   TieRollPayload,
+  UsersMap,
   WebSocketDraftState,
   WebSocketMessage,
 } from '~/types/draftEvent';
@@ -176,6 +177,61 @@ function draftOrgId(draftState: WebSocketDraftState): number | undefined {
   return tournament.organization_pk ?? undefined;
 }
 
+let lastUsers: UsersMap | null = null;
+let lastUsersV: string | null = null;
+
+/** The last map this socket's consumer sent, which an omitted `_users` refers to. */
+function recordUsers(users: UsersMap, v: string | null): void {
+  lastUsers = users;
+  lastUsersV = v;
+}
+
+function resolveUsersMap(slim: WebSocketDraftState): UsersMap | null {
+  if (slim._users) return slim._users;
+  if (slim._users_v != null && slim._users_v === lastUsersV) return lastUsers;
+  return null;
+}
+
+function canHydrate(slim: WebSocketDraftState): boolean {
+  return resolveUsersMap(slim) !== null || slim._users_v == null;
+}
+
+export const USERS_REQUEST_TIMEOUT_MS = 5000;
+
+interface HeldState {
+  state: WebSocketDraftState;
+  statePk: number;
+  jump: boolean;
+}
+
+let held: HeldState | null = null;
+let usersRequestTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearUsersHold(): void {
+  if (usersRequestTimer !== null) clearTimeout(usersRequestTimer);
+  usersRequestTimer = null;
+  held = null;
+}
+
+/** Only on initial_state: a reused socket keeps its consumer and that consumer's last map. */
+function resetUsersSync(): void {
+  clearUsersHold();
+  lastUsers = null;
+  lastUsersV = null;
+}
+
+/** Never queued: a request replayed on a new socket would reach a consumer that sent nothing. */
+function requestUsersMap(connectionId: string): void {
+  if (usersRequestTimer !== null) return;
+  const manager = getWebSocketManager();
+  if (manager.getState(connectionId)?.status !== 'connected') return;
+  manager.send(connectionId, { type: 'users_request' });
+  usersRequestTimer = setTimeout(() => {
+    usersRequestTimer = null;
+    if (held) requestUsersMap(connectionId);
+  }, USERS_REQUEST_TIMEOUT_MS);
+}
+
 /**
  * Hydrate slim WS draft state (pk-only user references) back to full user
  * objects using the _users dict. This ensures downstream consumers that
@@ -183,7 +239,7 @@ function draftOrgId(draftState: WebSocketDraftState): number | undefined {
  * and tournament.teams.members continue to work correctly.
  */
 function hydrateSlimDraftState(slim: WebSocketDraftState): WebSocketDraftState {
-  const usersMap = slim._users;
+  const usersMap = resolveUsersMap(slim);
   if (!usersMap) return slim;
 
   const resolve = (ref: unknown): unknown => {
@@ -200,6 +256,7 @@ function hydrateSlimDraftState(slim: WebSocketDraftState): WebSocketDraftState {
 
   return {
     ...slim,
+    _users: usersMap,
     users_remaining: resolveArray(
       slim.users_remaining,
     ) as WebSocketDraftState['users_remaining'],
@@ -279,6 +336,21 @@ let pending: PendingDraftEvents | null = null;
 let receiveSeq = 0;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+function applyState(
+  state: WebSocketDraftState,
+  statePk: number | null,
+  jump: boolean,
+): Partial<DraftWebSocketState> {
+  const hydrated = hydrateSlimDraftState(withValidHistory(state));
+  ingestDraftStateUsers(hydrated);
+  return {
+    draftState: hydrated,
+    _lastStateEventPk: statePk,
+    _draftStateSeq: ++receiveSeq,
+    ...(jump ? { forceJumpToRoundPk: state.latest_round } : {}),
+  };
+}
+
 function clearPending(): void {
   if (flushTimer !== null) clearTimeout(flushTimer);
   flushTimer = null;
@@ -313,6 +385,7 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
       if (current._unsubscribe) {
         current._unsubscribe();
       }
+      clearUsersHold();
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${window.location.host}/api/draft/${draftId}/`;
@@ -352,8 +425,14 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
           get().flushDraftEvents();
 
         if (message.type === 'initial_state') {
+          resetUsersSync();
           if (message.draft_state) {
             log.debug('Updating draft state from initial_state');
+            if (message.draft_state._users)
+              recordUsers(
+                message.draft_state._users,
+                message.draft_state._users_v ?? null,
+              );
             ingestDraftStateUsers(message.draft_state);
             const clock = seedClockOffset(
               get()._offsetSamples,
@@ -372,12 +451,21 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
               _draftStateSeq: ++receiveSeq,
             });
           }
+          manager.send(connectionId, {
+            type: 'hello',
+            features: ['omit_unchanged_users'],
+          });
         } else if (message.type === 'initial_events' && message.events) {
           log.debug(`Received ${message.events.length} initial events`);
           set({ events: message.events });
         } else if (message.type === 'draft_event' && message.event) {
           const newEvent = message.event;
           log.debug('Received draft event:', newEvent.event_type);
+          if (message.draft_state?._users)
+            recordUsers(
+              message.draft_state._users,
+              message.draft_state._users_v ?? null,
+            );
           showEventToast(newEvent);
 
           const buf: PendingDraftEvents = pending ?? {
@@ -475,6 +563,19 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
                 }
               : {}),
           }));
+        } else if (message.type === 'users_map') {
+          if (message._users) recordUsers(message._users, message._users_v);
+          if (usersRequestTimer !== null) clearTimeout(usersRequestTimer);
+          usersRequestTimer = null;
+          const h = held;
+          if (
+            h &&
+            h.state._users_v === message._users_v &&
+            h.statePk > (get()._lastStateEventPk ?? -Infinity)
+          ) {
+            held = null;
+            set(applyState(h.state, h.statePk, h.jump));
+          }
         } else if (message.type === 'captain_heartbeat') {
           set((state) =>
             state.captainFresh[message.captain_id] === message.fresh
@@ -554,7 +655,21 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
       const buf = pending;
       clearPending();
       if (!buf) return;
-      if (buf.state) ingestDraftStateUsers(buf.state);
+      let stateUpdate: Partial<DraftWebSocketState> = {};
+      if (buf.state && buf.statePk !== null && !canHydrate(buf.state)) {
+        held = { state: buf.state, statePk: buf.statePk, jump: buf.jump };
+        log.warn('draft users map missing for version', {
+          usersV: buf.state._users_v,
+          lastUsersV,
+          statePk: buf.statePk,
+        });
+        const connectionId = get()._connectionId;
+        if (connectionId) requestUsersMap(connectionId);
+      } else if (buf.state) {
+        stateUpdate = applyState(buf.state, buf.statePk, buf.jump);
+        if (held && buf.statePk !== null && held.statePk <= buf.statePk)
+          clearUsersHold();
+      }
       set((state) => {
         const captainFresh = buf.staleCaptains.length
           ? {
@@ -568,22 +683,14 @@ export const useDraftWebSocketStore = create<DraftWebSocketState>(
           hasNewEvent: true,
           captainFresh,
           ...(buf.tie ? { pendingTieResolution: buf.tie } : {}),
-          ...(buf.state
-            ? {
-                draftState: hydrateSlimDraftState(withValidHistory(buf.state)),
-                _lastStateEventPk: buf.statePk,
-                _draftStateSeq: ++receiveSeq,
-                ...(buf.jump
-                  ? { forceJumpToRoundPk: buf.state.latest_round }
-                  : {}),
-              }
-            : {}),
+          ...stateUpdate,
         };
       });
     },
 
     disconnect: () => {
       clearPending();
+      clearUsersHold();
       get().stopHeartbeat();
       const { _unsubscribe } = get();
 

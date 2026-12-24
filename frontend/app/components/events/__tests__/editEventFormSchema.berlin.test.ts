@@ -1,6 +1,7 @@
 process.env.TZ = 'Europe/Berlin';
 
 import { describe, expect, it } from 'vitest';
+import { ROSTER_CONFIG_DEFAULTS } from '../rosterConfig';
 import {
   DISCORD_CONFIG_DEFAULTS,
   DOTA_LOBBY_CONFIG_DEFAULTS,
@@ -46,6 +47,7 @@ describe('edit form prefill in a Berlin browser', () => {
       ...DOTA_LOBBY_CONFIG_DEFAULTS,
       ...SIGNUP_OPEN_DEFAULTS,
       ...SIGNUP_WINDOW_DEFAULTS,
+      ...ROSTER_CONFIG_DEFAULTS,
     });
     expect(result.error?.issues ?? []).toEqual([]);
     expect(result.success).toBe(true);

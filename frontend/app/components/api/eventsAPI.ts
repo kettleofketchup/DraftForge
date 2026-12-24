@@ -40,6 +40,7 @@ import {
 
 import { getLogger } from '~/lib/logger';
 
+import type { RosterSettings } from '~/components/events/rosterConfig';
 import axios from './axios';
 import type { ReadyCheckSettings } from './eventRepeatersAPI';
 
@@ -476,9 +477,23 @@ export function getSpotTransferRefusal(
   return parsed.success ? parsed.data : null;
 }
 
+// backend/events/views EventViewSet.gate_metrics
+export const gateMetricSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  default_unit: z.string(),
+});
+export type GateMetric = z.infer<typeof gateMetricSchema>;
+
+export async function getGateMetrics(): Promise<GateMetric[]> {
+  const { data } = await axios.get('/events/gate-metrics/');
+  return z.array(gateMetricSchema).parse(data);
+}
+
 // --- OrgEventDefaults ---
 
-export interface OrgEventDefaultsType extends ReadyCheckSettings {
+export interface OrgEventDefaultsType
+  extends ReadyCheckSettings, RosterSettings {
   id: number;
   organization: number;
   tournament_name: string;
