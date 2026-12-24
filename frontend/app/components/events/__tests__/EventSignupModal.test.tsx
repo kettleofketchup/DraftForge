@@ -30,6 +30,15 @@ describe('buildSignupModalBanner', () => {
     expect(buildSignupModalBanner('rsvp')).toContain('committing to play');
   });
 
+  it('fill-list tentative banner says the member joins the fill list', () => {
+    expect(buildSignupModalBanner('tentative', 'fill_list')).toContain(
+      'join the fill list',
+    );
+    expect(buildSignupModalBanner('rsvp', 'fill_list')).toContain(
+      'committing to play',
+    );
+  });
+
   it('tentative banner mentions interested but not committed', () => {
     expect(buildSignupModalBanner('tentative')).toContain(
       'interested but not committed',

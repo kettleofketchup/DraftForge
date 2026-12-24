@@ -11,7 +11,6 @@ import { useForm, type FieldErrors, type UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { getOrgEventDefaults } from '~/components/api/api';
-import { IntegerInput } from '~/components/patterns/IntegerInput';
 import type {
   SettingsDialogHandle,
   SettingsSection,
@@ -57,6 +56,7 @@ import {
   TimezoneField,
   type EventFormTabValue,
 } from './form';
+import { applyRosterTemplateErrors } from './form/applyRosterTemplateErrors';
 import {
   applyServerFieldErrors,
   HERO_DRAFT_CONFIG_ERROR_PATHS,
@@ -64,6 +64,13 @@ import {
 import { EVENT_SECTION_FIELDS } from './form/settingsFields';
 import { MembershipRequirementSection } from './MembershipRequirementSection';
 import { ReadyCheckConfigSection } from './ReadyCheckConfigSection';
+import {
+  ROSTER_CONFIG_DEFAULTS,
+  rosterConfigFrom,
+  rosterConfigSchema,
+  withDerivedMaxPlayers,
+} from './rosterConfig';
+import { RosterConfigSection } from './RosterConfigSection';
 import {
   DISCORD_CONFIG_DEFAULTS,
   discordConfigSchema,
@@ -93,7 +100,13 @@ export const ORG_DEFAULTS_GROUP = 'New Event Defaults';
 
 type DefaultsTab = Extract<
   EventFormTabValue,
-  'event' | 'tournament' | 'lobby' | 'approval' | 'discord' | 'ready'
+  | 'event'
+  | 'tournament'
+  | 'lobby'
+  | 'approval'
+  | 'rosters'
+  | 'discord'
+  | 'ready'
 >;
 
 export const ORG_DEFAULTS_TABS: readonly DefaultsTab[] = [
@@ -101,6 +114,7 @@ export const ORG_DEFAULTS_TABS: readonly DefaultsTab[] = [
   'tournament',
   'lobby',
   'approval',
+  'rosters',
   'discord',
   'ready',
 ];
@@ -119,10 +133,10 @@ const orgDefaultsSchema = z
     // EventConfig
     timezone: z.string(),
     game_mode: z.string(),
-    max_players: z.number().int().min(1).nullable(),
     auto_approve: z.boolean(),
   })
   .merge(discordConfigSchema)
+  .merge(rosterConfigSchema)
   .merge(DraftSettingsFormSchema)
   .merge(readyCheckConfigSchema)
   .merge(signupOpenSchema)
@@ -141,9 +155,9 @@ const FORM_DEFAULTS: OrgDefaultsFormInput = {
   number_of_teams: null,
   timezone: 'America/New_York',
   game_mode: 'normal',
-  max_players: null,
   auto_approve: false,
   ...DISCORD_CONFIG_DEFAULTS,
+  ...ROSTER_CONFIG_DEFAULTS,
   ...draftSettingsToFormInput(null),
   ...READY_CHECK_CONFIG_DEFAULTS,
   ...SIGNUP_OPEN_DEFAULTS,
@@ -160,9 +174,9 @@ function valuesFrom(defaults: OrgDefaults): OrgDefaultsFormInput {
     number_of_teams: defaults.number_of_teams,
     timezone: defaults.timezone,
     game_mode: defaults.game_mode,
-    max_players: defaults.max_players,
     auto_approve: defaults.auto_approve,
     ...discordResetValues(defaults),
+    ...rosterConfigFrom(defaults),
     ...signupRulesFrom(defaults),
     ...signupLineFrom(defaults),
     ...eventFieldsToDraftSettingsFormInput(defaults),
@@ -249,7 +263,7 @@ export function useOrgEventDefaultsSections(
       ...rest
     } = data;
     const payload = {
-      ...rest,
+      ...withDerivedMaxPlayers(rest),
       ...draftSettingsFormToEventFields(
         {
           draft_timer_enabled,
@@ -277,6 +291,8 @@ export function useOrgEventDefaultsSections(
     } catch (error) {
       if (applyServerFieldErrors(form, error, HERO_DRAFT_CONFIG_ERROR_PATHS)) {
         sectionsRef.current?.selectSection(sectionFor('hero_draft_config'));
+      } else if (applyRosterTemplateErrors(form, error)) {
+        sectionsRef.current?.selectSection(sectionFor('roster_template'));
       }
       toast.error('Failed to update defaults');
       return false;
@@ -374,29 +390,6 @@ function defaultsContent({
           triggerTestId="org-defaults-timezone-input"
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField
-            control={form.control}
-            name="max_players"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Max Players</FormLabel>
-                <FormControl>
-                  <IntegerInput
-                    data-testid="org-defaults-max-players-input"
-                    min={1}
-                    nullable
-                    name={field.name}
-                    ref={field.ref}
-                    onBlur={field.onBlur}
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    placeholder="No limit"
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
           <div className="flex flex-col gap-3">
             <FormField
               control={form.control}
@@ -424,6 +417,13 @@ function defaultsContent({
         <SignupWindowSection control={form.control} preview="series" />
         <SignupLineConfigSection control={form.control} />
       </>,
+    ),
+    rosters: wrap(
+      <RosterConfigSection
+        control={form.control}
+        organizationId={organizationId}
+        maxPlayersTestId="org-defaults-max-players-input"
+      />,
     ),
     approval: wrap(
       <>

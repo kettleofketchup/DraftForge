@@ -21,6 +21,7 @@ from events.constants import (
     SignupStatus,
 )
 from events.models import Event, EventSignup, SignupLedgerEntry
+from events.rosters.placement import refill_event
 from events.signups.ledger import SignupActor
 from events.signups.lifecycle import (
     _create_action,
@@ -36,7 +37,7 @@ from events.signups.lifecycle import (
     unconfirm_signup,
 )
 from events.signups.reinstate import reinstate_signup
-from events.signups.waitlist import _promote_from_waitlist, demote_to_waitlist
+from events.signups.waitlist import demote_to_waitlist
 from events.tests.actors import SYSTEM
 from events.tests.base import EventTestCase
 from org.mmr import game_for_event
@@ -74,7 +75,7 @@ class SignupSignatureContractTests(SimpleTestCase):
                 _assert_required_keyword_only(self, fn, "actor")
 
     def test_promote_cause_is_required_keyword_only(self) -> None:
-        _assert_required_keyword_only(self, _promote_from_waitlist, "cause")
+        _assert_required_keyword_only(self, refill_event, "cause")
 
 
 class SignupCallWithoutActorTests(EventTestCase):
@@ -452,18 +453,22 @@ class WithdrawRejectLedgerTests(LedgerContractMixin, EventTestCase):
                 self.assertNotEqual(first.status, SignupStatus.WAITLISTED)
                 self.assertIsNone(promoted.after["waitlist_position"])
 
-    def test_demote_leaves_the_seat_for_staff(self, _notify: Any) -> None:
+    def test_demote_refills_the_seat_from_the_line(self, _notify: Any) -> None:
         event, seated = self._seated_event(waitlisted=2)
         demote_to_waitlist(seated, actor=self.staff_actor)
-        self.assertEqual([e.action for e in self.ledger(event)], [SignupAction.DEMOTED])
+        self.assertEqual(
+            [e.action for e in self.ledger(event)],
+            [SignupAction.DEMOTED, SignupAction.PROMOTED],
+        )
         self.assertEqual(
             EventSignup.objects.filter(
                 event=event, status=SignupStatus.WAITLISTED
             ).count(),
-            3,
+            2,
         )
         seated.refresh_from_db()
         self.assertEqual(seated.waitlist_position, 3)
+        self.assertTrue(seated.placement_locked)
 
     def test_consecutive_demotes_keep_both_waitlisted(self, _notify: Any) -> None:
         for max_players in (2, None):
@@ -996,7 +1001,7 @@ class PromotionQueryCostTests(EventTestCase):
             )
         Event.objects.filter(pk=event.pk).update(max_players=2 + n)
         with CaptureQueriesContext(connection) as ctx:
-            promoted = _promote_from_waitlist(event, cause=None)
+            promoted = refill_event(event, cause=None)
         self.assertEqual(len(promoted), n)
         self.assertEqual(
             SignupLedgerEntry.objects.filter(
@@ -1013,14 +1018,15 @@ class PromotionQueryCostTests(EventTestCase):
         self._promote(1)
         q1, q2, q3 = (self._promote(n) for n in (1, 2, 3))
         # Each promotion adds one signup ledger entry and one indexed UPDATE
-        # that marks its event's live Discord reminders dirty.
+        # that marks its event's live Discord reminders dirty; the open-seat
+        # count is read once per refill, not per promoted row.
         live_update = f'UPDATE "{LiveDiscordMessage._meta.db_table}"'
         for count, queries in enumerate((q1, q2, q3), start=1):
             self.assertEqual(
                 sum(q["sql"].startswith(live_update) for q in queries), count
             )
-        self.assertEqual(len(q2) - len(q1), BASE_PER_ROW + 2)
-        self.assertEqual(len(q3) - len(q2), BASE_PER_ROW + 2)
+        self.assertEqual(len(q2) - len(q1), BASE_PER_ROW + 1)
+        self.assertEqual(len(q3) - len(q2), BASE_PER_ROW + 1)
 
         def profile_reads(queries: list[dict[str, str]]) -> int:
             return sum(profile_table in q["sql"] for q in queries)

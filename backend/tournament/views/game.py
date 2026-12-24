@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from app.models import CustomUser
+from app.permissions import IsStaff
 from league.models import League
 from league.permissions import has_league_staff_access
 from tournament.models import Game, Team, Tournament
@@ -127,6 +128,8 @@ class GameView(viewsets.ModelViewSet):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "discord_logs":
             self.permission_classes = [CanEditTournament]
+        elif self.action == "list":
+            self.permission_classes = [IsStaff]
         elif self.request.method == "GET":
             self.permission_classes = [AllowAny]
         elif self.action in ["update", "partial_update", "destroy"]:

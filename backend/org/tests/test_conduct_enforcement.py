@@ -20,6 +20,7 @@ from events.discord.handlers import handle_signup_button
 from events.discord.reactions import handle_reaction_signup
 from events.eligibility import Unmet, evaluate_signup, refresh_unmet_requirements
 from events.models import Event, EventSignup, SignupLedgerEntry
+from events.rosters.placement import refill_event
 from events.signups.admission import SignupRefused, ensure_self_serve
 from events.signups.lifecycle import (
     cancel_signup,
@@ -27,7 +28,6 @@ from events.signups.lifecycle import (
     process_rsvp,
     staff_add_signup,
 )
-from events.signups.waitlist import _promote_from_waitlist
 from events.tests.actors import SYSTEM
 from org.conduct.constants import CONDUCT_BLOCK_MESSAGE, Outcome, Tier
 from org.conduct.enforcement import (
@@ -655,7 +655,7 @@ class QueryBudgetTest(ConductTestCase):
             gates_built=1,
         )
 
-    def test_promote_from_waitlist(self) -> None:
+    def test_refill_event(self) -> None:
         event = self.make_event(max_players=2)
         for position in (1, 2, 3):
             EventSignup.objects.create(
@@ -666,7 +666,7 @@ class QueryBudgetTest(ConductTestCase):
             )
 
         self.assert_budget(
-            lambda: _promote_from_waitlist(event, cause=None),
+            lambda: refill_event(event, cause=None),
             lambda: self._signups(event),
             gates_built=1,
         )
@@ -688,7 +688,7 @@ class QueryBudgetTest(ConductTestCase):
             )
 
         with CaptureQueriesContext(connection) as ctx:
-            promoted = _promote_from_waitlist(event, cause=None)
+            promoted = refill_event(event, cause=None)
 
         self.assertEqual(len(promoted), 2)
         score_queries = [

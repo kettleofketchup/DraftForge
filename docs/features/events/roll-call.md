@@ -261,7 +261,7 @@ When a check closes, [Conduct](../organization-conduct.md) records members who c
 
 #### Known gaps until line placement ships
 
-- "Maybe" (tentative) RSVPs are never asked.
+- "Maybe" RSVPs are asked only on the fill list (`maybe_placement=fill_list`) with the main-and-fill scope; tentative ones never are.
 - There is no out-of-range exclusion: everyone in scope is asked.
 - Seats freed by drops are filled from the waitlist in line order, with no line tiers yet.
 - A promoted member who has not confirmed when the tournament starts stays on the event but misses the starting teams. Promotion never skips manual approval.

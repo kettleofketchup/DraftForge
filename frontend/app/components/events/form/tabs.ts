@@ -4,6 +4,7 @@ import {
   ListChecks,
   ShieldCheck,
   Trophy,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { DiscordIcon } from '../DiscordConfigSection';
@@ -14,6 +15,7 @@ export type EventFormTabValue =
   | 'tournament'
   | 'lobby'
   | 'approval'
+  | 'rosters'
   | 'ready'
   | 'discord';
 
@@ -55,6 +57,25 @@ export const EVENT_TAB_META: Record<
       'friend id',
       'proof',
       'refuse',
+    ],
+  },
+  rosters: {
+    label: 'Rosters',
+    icon: Users,
+    keywords: [
+      'roster',
+      'capacity',
+      'max players',
+      'gate',
+      'mmr band',
+      'tier',
+      'special seat',
+      'captain',
+      'reserved',
+      'priority',
+      'maybe',
+      'fill list',
+      'single game',
     ],
   },
   ready: {

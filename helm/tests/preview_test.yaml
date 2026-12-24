@@ -156,7 +156,10 @@ tests:
           value: [{configMapRef: {name: draftforge-env}}, {secretRef: {name: draftforge-env}}]
       - equal:
           path: "spec.template.spec.initContainers[?(@.name == \"seed\")].env"
-          value: [{name: DISABLE_CACHE, value: "true"}]
+          value:
+            - {name: DISABLE_CACHE, value: "true"}
+            - {name: CELERY_BROKER_URL, value: "memory://"}
+            - {name: CELERY_RESULT_BACKEND, value: "cache+memory://"}
       - lengthEqual: {path: spec.template.spec.initContainers, count: 2}
       - lengthEqual: {path: spec.template.spec.containers, count: 1}
 

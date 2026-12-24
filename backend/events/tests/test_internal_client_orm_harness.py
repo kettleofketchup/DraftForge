@@ -10,7 +10,6 @@ from events.tests._internal_client_orm import (
     DiscordTestMixin,
     _owner,
 )
-from events.tests.test_discord_integration import _PATCH_MODULES
 
 
 class InternalClientOrmHarnessTests(SimpleTestCase):
@@ -47,8 +46,3 @@ class InternalClientOrmHarnessTests(SimpleTestCase):
         for (mod_name, n), (m, fn) in originals.items():
             with self.subTest(module=mod_name, name=n):
                 self.assertIs(getattr(m, n), fn)
-
-    def test_integration_patch_modules_import(self) -> None:
-        for path in _PATCH_MODULES:
-            with self.subTest(path=path):
-                importlib.import_module(path)

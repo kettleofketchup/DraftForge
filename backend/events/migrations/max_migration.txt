@@ -1,1 +1,1 @@
-0059_eventsignup_staff_placed
+0060_placement_resync
