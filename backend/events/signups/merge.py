@@ -9,7 +9,8 @@ from django.db import transaction
 from events.constants import SignupAction
 from events.models import EventSignup, SignupLedgerEntry
 from events.rosters.placement import refill_event
-from events.signups.capacity import seat_holding_statuses
+from events.rosters.seats import carry_seat_on_merge
+from events.signups.capacity import lock_event, seat_holding_statuses
 from events.signups.ledger import SignupActor, record_signup_change, snapshot
 from events.signups.line import waitlist_rank
 
@@ -27,6 +28,7 @@ def merge_user_signups(
         EventSignup.objects.nocache()
         .filter(user=drop)
         .select_related("event", "user__base_profile")
+        .order_by("event_id", "pk")
     )
     keep_rows = {
         row.event_id: row
@@ -37,7 +39,9 @@ def merge_user_signups(
     origin = {"from_user_id": drop.pk}
     written = 0
     for row in drop_rows:
-        event = row.event
+        event = lock_event(row.event)
+        row.event = event
+        seat_extra: dict[str, object] = {}
         kept = keep_rows.get(row.event_id)
         freed_seat = False
         seats = seat_holding_statuses(event)
@@ -57,6 +61,8 @@ def merge_user_signups(
                 waitlist_rank=waitlist_rank(discarded),
             )
             freed_seat = discarded.status in seats
+            if not seated_drop:
+                seat_extra = carry_seat_on_merge(discarded, kept)
             discarded.delete()
             if seated_drop:
                 kept = None
@@ -68,7 +74,10 @@ def merge_user_signups(
                 snapshot(row, extra=origin, waitlist_rank=waitlist_rank(row)),
             )
         else:
-            signup, after = kept, snapshot(kept, waitlist_rank=waitlist_rank(kept))
+            signup, after = (
+                kept,
+                snapshot(kept, extra=seat_extra, waitlist_rank=waitlist_rank(kept)),
+            )
         entry = record_signup_change(
             event=event,
             subject=keep,

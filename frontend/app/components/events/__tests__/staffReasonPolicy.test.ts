@@ -59,6 +59,8 @@ describe('staffReasonMode', () => {
     expect([...PLACEMENT_ACTIONS].sort()).toEqual([
       'demoted',
       'reinstated',
+      'seat_granted',
+      'seat_released',
       'staff_added',
       'swapped',
       'transferred_in',

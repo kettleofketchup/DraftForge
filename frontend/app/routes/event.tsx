@@ -739,6 +739,8 @@ export default function EventPage() {
           <TabsContent value="signups">
             <EventSignupsTab
               signups={activeSignups}
+              seatRosters={event.rosters ?? []}
+              allSignups={signups ?? []}
               spotTransfer={spotTransfer}
               autoApprove={event.auto_approve}
               isAdmin={isAdmin}

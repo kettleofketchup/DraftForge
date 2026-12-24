@@ -43,6 +43,37 @@ export const EventRosterOutSchema = z.object({
 });
 export type EventRosterOut = z.infer<typeof EventRosterOutSchema>;
 
+export const GrantSeatInSchema = z
+  .object({ signup_id: z.number().int(), reason: z.string().max(2000) })
+  .strict();
+export type GrantSeatIn = z.infer<typeof GrantSeatInSchema>;
+
+export const HoldSeatInSchema = z
+  .object({
+    discord_id: z.union([
+      z.string().regex(new RegExp('^\\d{17,20}$')),
+      z.null(),
+    ]),
+    note: z.string().min(1).max(200),
+  })
+  .strict();
+export type HoldSeatIn = z.infer<typeof HoldSeatInSchema>;
+
+export const ReleaseSeatInSchema = z
+  .object({ reason: z.string().max(2000), to: z.enum(['fill', 'none']) })
+  .strict();
+export type ReleaseSeatIn = z.infer<typeof ReleaseSeatInSchema>;
+
+export const RosterSeatViewSchema = z.object({
+  id: z.number().int(),
+  kind: z.enum(['reserved', 'held', 'captain', 'priority']),
+  label: z.string(),
+  signup: z.union([z.number().int(), z.null()]),
+  held_for_discord_id: z.string(),
+  held_for_note: z.string(),
+});
+export type RosterSeatView = z.infer<typeof RosterSeatViewSchema>;
+
 export const SpecialSeatSpecSchema = z
   .object({
     kind: z.enum(['reserved', 'captain', 'priority']),
@@ -74,5 +105,9 @@ export type RosterTemplate = z.infer<typeof RosterTemplateSchema>;
 export const EventRostersApiSchema = z.object({
   roster_template: RosterTemplateSchema,
   event_roster: EventRosterOutSchema,
+  roster_seat_view: RosterSeatViewSchema,
+  hold_seat_in: HoldSeatInSchema,
+  grant_seat_in: GrantSeatInSchema,
+  release_seat_in: ReleaseSeatInSchema,
 });
 export type EventRostersApi = z.infer<typeof EventRostersApiSchema>;

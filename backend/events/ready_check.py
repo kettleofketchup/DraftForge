@@ -65,7 +65,7 @@ from events.roster import (
     _roster_remove_if_left,
     add_user_to_tournament,
 )
-from events.rosters.placement import refill_event
+from events.rosters.placement import refill_event, vacate_seats_of
 from events.signups.capacity import lock_event
 from events.signups.ledger import (
     SignupActor,
@@ -791,6 +791,8 @@ def _drop(
             promoted.pk
             for promoted in refill_event(locked, cause=first_drop, actor=actor)
         ]
+    elif dropped_signups:
+        vacate_seats_of(dropped_signups)
     if dropped_signups:
         invalidate_after_commit(locked, *dropped_signups)
     return dropped_user_ids, promoted_signup_ids

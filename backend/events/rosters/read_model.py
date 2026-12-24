@@ -2,12 +2,18 @@
 
 from datetime import datetime
 
-from django.db.models import Count, Q, QuerySet
+from django.db.models import F, Q, QuerySet
 from pydantic import BaseModel
 
-from events.constants import SEAT_HOLDING_STATUSES, RosterPlacement, SignupStatus
+from events.constants import (
+    SEAT_HOLDING_STATUSES,
+    RosterPlacement,
+    SeatKind,
+    SignupStatus,
+)
 from events.models import Event, EventRosterSeat, EventSignup
 from events.rosters.placement import event_rosters, roster_capacity
+from events.rosters.schemas import RosterSeatView
 from events.signups.line import HELD_PLACEMENTS
 from org.standing import api as standing
 from org.standing.cache import StandingCache
@@ -26,6 +32,7 @@ class RosterEntry(BaseModel):
     signed_up_at: datetime | None
     placed_at: datetime | None
     in_special_seat: bool
+    seat_kind: str | None
 
 
 class RosterListView(BaseModel):
@@ -38,6 +45,9 @@ class RosterListView(BaseModel):
     open_seats: int | None
     main: list[RosterEntry]
     fill: list[RosterEntry]
+    # Reserved, captain and priority seats; their occupants are also in main.
+    seats: list[RosterSeatView]
+    held: list[RosterSeatView]
 
 
 class RosterView(BaseModel):
@@ -59,7 +69,19 @@ def _entry(signup: EventSignup) -> RosterEntry:
         line_seq=signup.line_seq,
         signed_up_at=signup.signed_up_at,
         placed_at=signup.placed_at,
-        in_special_seat=getattr(signup, "in_special_seat", False),
+        in_special_seat=getattr(signup, "seat_kind", None) is not None,
+        seat_kind=getattr(signup, "seat_kind", None),
+    )
+
+
+def _seat_view(seat: EventRosterSeat) -> RosterSeatView:
+    return RosterSeatView(
+        id=seat.pk,
+        kind=seat.kind,
+        label=seat.label,
+        signup=seat.signup_id,
+        held_for_discord_id=seat.held_for_discord_id,
+        held_for_note=seat.held_for_note,
     )
 
 
@@ -67,20 +89,14 @@ def roster_view(event: Event) -> RosterView:
     """Seating follows status (see placement); held lists follow placement."""
     rosters = event_rosters(event)
     first_pk = rosters[0].pk
-    specials = dict(
-        EventRosterSeat.objects.nocache()
-        .filter(roster__event=event)
-        .values("roster_id")
-        .annotate(n=Count("pk"))
-        .values_list("roster_id", "n")
-    )
+    seats_by_roster: dict[int, list[EventRosterSeat]] = {}
+    for seat in EventRosterSeat.objects.nocache().filter(roster__event=event):
+        seats_by_roster.setdefault(seat.roster_id, []).append(seat)
     rows = list(
         EventSignup.objects.nocache()
         .filter(event=event)
         .filter(Q(status__in=SEAT_HOLDING_STATUSES) | Q(status=SignupStatus.WAITLISTED))
-        .annotate(
-            in_special_seat=Count("roster_seat", filter=Q(roster_seat__isnull=False))
-        )
+        .annotate(seat_kind=F("roster_seat__kind"))
         .in_line_order()
     )
     held = [r for r in rows if r.status == SignupStatus.WAITLISTED]
@@ -104,9 +120,10 @@ def roster_view(event: Event) -> RosterView:
             r for r in rows if r.status in SEAT_HOLDING_STATUSES and on(r, roster.pk)
         ]
         capacity = roster_capacity(event, roster, roster.pk == first_pk)
-        n_special = specials.get(roster.pk, 0)
+        seats = seats_by_roster.get(roster.pk, [])
+        n_special = len(seats)
         general = None if capacity is None else max(0, capacity - n_special)
-        in_general = sum(1 for r in main if not r.in_special_seat)
+        in_general = sum(1 for r in main if r.seat_kind is None)
         views.append(
             RosterListView(
                 id=roster.pk,
@@ -118,6 +135,8 @@ def roster_view(event: Event) -> RosterView:
                 open_seats=None if general is None else max(0, general - in_general),
                 main=[_entry(r) for r in main],
                 fill=[_entry(r) for r in fill_rows if on(r, roster.pk)],
+                seats=[_seat_view(s) for s in seats if s.kind != SeatKind.HELD],
+                held=[_seat_view(s) for s in seats if s.kind == SeatKind.HELD],
             )
         )
     return RosterView(

@@ -20,6 +20,7 @@ from events.constants import (
     EventState,
     MaybePlacement,
     RosterPlacement,
+    SeatKind,
     SignupCloseMode,
     SignupRank,
 )
@@ -453,6 +454,74 @@ def build_waitlist_fields(
     return fields
 
 
+SEAT_KIND_LABELS: dict[str, str] = {
+    SeatKind.RESERVED: "Reserved",
+    SeatKind.CAPTAIN: "Captain",
+    SeatKind.PRIORITY: "Priority",
+    SeatKind.HELD: "Held",
+}
+OPEN_SEATS_HEADING = "\U0001f39f\ufe0f Open staff seats"
+HELD_SEATS_HEADING = "\U0001f512 Held seats"
+
+
+class _SeatRow:
+    """ORM seats name the occupant ``signup_id``; API seats name it ``signup``."""
+
+    def __init__(self, kind: str, label: str, signup: int | None, seat_id: int) -> None:
+        self.kind, self.label, self.signup, self.id = kind, label, signup, seat_id
+
+    @classmethod
+    def of(cls, seat: Any) -> "_SeatRow":
+        signup = getattr(seat, "signup_id", None)
+        if signup is None and isinstance(getattr(seat, "signup", None), int):
+            signup = seat.signup
+        return cls(str(seat.kind), seat.label, signup, seat.id)
+
+
+def special_seats(event: "EmbedEvent") -> list[tuple[str, _SeatRow]]:
+    """(roster name, seat) for every special seat; the name only with 2+ rosters."""
+    if getattr(event, "pk", None) is None:
+        return []
+    rosters = getattr(event, "rosters", None)
+    if rosters is None:
+        return []
+    items = list(rosters.all() if hasattr(rosters, "all") else rosters)
+    items.sort(key=lambda r: (r.order, r.id))
+    named = len(items) > 1
+    out: list[tuple[str, _SeatRow]] = []
+    for roster in items:
+        seats = roster.seats.all() if hasattr(roster.seats, "all") else roster.seats
+        for seat in sorted(seats, key=lambda seat: seat.id):
+            out.append((roster.name if named else "", _SeatRow.of(seat)))
+    return out
+
+
+def _seat_name(seat: _SeatRow) -> str:
+    return seat.label or SEAT_KIND_LABELS.get(seat.kind, seat.kind.title())
+
+
+def build_open_seat_fields(
+    seats: Sequence[tuple[str, _SeatRow]],
+) -> list[dict[str, Any]]:
+    """Empty special seats: staff seats and held seats in their own fields."""
+    groups: list[tuple[str, list[str]]] = [
+        (OPEN_SEATS_HEADING, []),
+        (HELD_SEATS_HEADING, []),
+    ]
+    for roster_name, seat in seats:
+        if seat.signup:
+            continue
+        line = f"> {_seat_name(seat)}"
+        if roster_name:
+            line = f"{line} \u00b7 {roster_name}"
+        groups[1 if seat.kind == SeatKind.HELD else 0][1].append(line)
+    fields: list[dict[str, Any]] = []
+    for heading, lines in groups:
+        if lines:
+            fields.extend(_split_field(f"{heading} ({len(lines)})", lines))
+    return fields
+
+
 def build_announcement_embed(event: "EmbedEvent") -> dict[str, Any]:
     """Backward-compatible single embed (returns first embed only).
 
@@ -533,15 +602,24 @@ def build_announcement_v2(
     count = len(active)
     max_display = str(event.max_players) if event.max_players else "\u221e"
 
+    seats = special_seats(event)
+    seat_tags = {
+        seat.signup: _seat_name(seat) for _roster, seat in seats if seat.signup
+    }
+
     class _PendingStrip:
         """Wraps signup with blockquote + pending suffix for non-confirmed."""
 
         def __init__(self, s: _Listed, idx: int) -> None:
             self.status = s.status
+            name = s.display_name
+            tag = seat_tags.get(getattr(s, "id", None))
+            if tag:
+                name = f"{name} \u00b7 {tag}"
             if s.status in CONFIRMED_STATUSES:
-                self.display_name = f"> {idx}. {s.display_name}"
+                self.display_name = f"> {idx}. {name}"
             else:
-                self.display_name = f"> {idx}. *{s.display_name} (pending)*"
+                self.display_name = f"> {idx}. *{name} (pending)*"
 
     pending_signups = [_PendingStrip(s, i) for i, s in enumerate(active, 1)]
     for field in build_user_list_fields(
@@ -551,6 +629,7 @@ def build_announcement_v2(
         numbered=False,
     ):
         fields.append(field)
+    fields.extend(build_open_seat_fields(seats))
 
     # Declined
     declined = [s for s in all_signups if s.status in DECLINED_STATUSES]

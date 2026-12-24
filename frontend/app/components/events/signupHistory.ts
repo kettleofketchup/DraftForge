@@ -28,6 +28,8 @@ export const SIGNUP_ACTION_LABELS: Record<SignupLedgerAction, string> = {
   account_merged: 'Account merged',
   moved_event: 'Moved event',
   event_cancelled: 'Event cancelled',
+  seat_granted: 'Seat granted',
+  seat_released: 'Seat released',
 };
 
 const titleCase = (slug: string): string => {
@@ -72,6 +74,8 @@ export const ACTION_TONE: Record<SignupLedgerAction, string> = {
   swapped: TONE_INFO,
   account_merged: TONE_INFO,
   moved_event: TONE_INFO,
+  seat_granted: TONE_SUCCESS,
+  seat_released: TONE_WARNING,
 };
 
 export function actionTone(action: string): string {

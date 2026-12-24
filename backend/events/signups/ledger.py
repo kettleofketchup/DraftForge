@@ -72,6 +72,8 @@ PLACEMENT_ACTIONS: frozenset[str] = frozenset(
         SignupAction.TRANSFERRED_OUT,
         SignupAction.TRANSFERRED_IN,
         SignupAction.SWAPPED,
+        SignupAction.SEAT_GRANTED,
+        SignupAction.SEAT_RELEASED,
     }
 )
 
