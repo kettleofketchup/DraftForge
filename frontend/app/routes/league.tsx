@@ -313,7 +313,7 @@ export default function LeaguePage() {
           open={editModalOpen}
           onOpenChange={setEditModalOpen}
           league={league}
-          onSuccess={refetch}
+          onSuccess={() => refetch({ silent: true })}
           onDeleted={() => {
             const orgPk =
               typeof league.organization === 'object'

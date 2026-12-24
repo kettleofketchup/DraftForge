@@ -22,6 +22,8 @@ export const seasonKeys = {
   ) => [...seasonKeys.matchesAll(viewerPk, seasonId), filters] as const,
   standings: (viewerPk: ViewerPk, seasonId: number) =>
     [...seasonKeys.season(viewerPk, seasonId), 'standings'] as const,
+  settings: (viewerPk: ViewerPk, leagueId: number) =>
+    [ROOT, viewerPk, 'settings', leagueId] as const,
   /** Outside the season prefix, so season writes never re-run (and re-charge) lookups. */
   eligibleUsers: (viewerPk: ViewerPk, seasonId: number, term: string) =>
     [ROOT, viewerPk, 'eligible-users', seasonId, term] as const,

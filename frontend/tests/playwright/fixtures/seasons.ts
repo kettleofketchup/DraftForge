@@ -33,3 +33,30 @@ export async function resetSeasonScenario(
   expect(response.status()).toBe(200);
   return SeasonScenarioDataSchema.parse(await response.json());
 }
+
+const MatchRefSchema = z.object({
+  pk: z.number().int(),
+  round: z.number().int(),
+  position: z.number().int(),
+  team_a: z.object({ pk: z.number().int(), name: z.string() }).nullable(),
+  team_b: z.object({ pk: z.number().int(), name: z.string() }).nullable(),
+});
+export type SeasonMatchRef = z.infer<typeof MatchRefSchema>;
+
+/** A season's matches of one stage and round, by position (public read). */
+export async function seasonRoundMatches(
+  request: APIRequestContext,
+  seasonPk: number,
+  stage: 'regular' | 'playoff',
+  round: number,
+): Promise<SeasonMatchRef[]> {
+  const response = await request.get(
+    `${API_URL}/seasons/${seasonPk}/matches/`,
+    { params: { stage, round } },
+  );
+  expect(response.status()).toBe(200);
+  return z
+    .array(MatchRefSchema.passthrough())
+    .parse(await response.json())
+    .sort((a, b) => a.position - b.position);
+}
