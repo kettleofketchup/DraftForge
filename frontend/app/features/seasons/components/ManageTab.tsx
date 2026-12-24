@@ -1,0 +1,52 @@
+import { Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { SecondaryButton } from '~/components/ui/buttons';
+import { useSeasonTeams } from '../queries';
+import type { SeasonDetail } from '../schemas';
+import { ApprovalsSection } from './ApprovalsSection';
+import { DivisionsSection } from './DivisionsSection';
+import { LifecycleBar } from './LifecycleBar';
+import { SeasonFormDialog } from './SeasonFormDialog';
+
+interface Props {
+  season: SeasonDetail;
+}
+
+/** League admins' controls for one season. */
+export function ManageTab({ season }: Props) {
+  const [editing, setEditing] = useState(false);
+  const { data: teams, isLoading, isError } = useSeasonTeams(season.pk);
+  return (
+    <div className="flex flex-col gap-6" data-testid="season-manage">
+      <LifecycleBar season={season} />
+      <div>
+        <SecondaryButton
+          size="sm"
+          onClick={() => setEditing(true)}
+          data-testid="season-edit"
+        >
+          Edit season
+        </SecondaryButton>
+      </div>
+      {isLoading ? (
+        <div className="flex justify-center py-4">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        </div>
+      ) : isError || !teams ? (
+        <p className="text-sm text-destructive">Could not load the teams.</p>
+      ) : (
+        <>
+          <ApprovalsSection season={season} teams={teams} />
+          <DivisionsSection season={season} teams={teams} />
+        </>
+      )}
+      {editing && (
+        <SeasonFormDialog
+          open={editing}
+          onOpenChange={setEditing}
+          mode={{ kind: 'edit', season }}
+        />
+      )}
+    </div>
+  );
+}

@@ -58,7 +58,22 @@ describe('SeasonsTab', () => {
     expect(await screen.findByText('No seasons yet.')).toBeInTheDocument();
   });
 
-  it('renders no management or registration controls, even when allowed', async () => {
+  it('shows New season only when the envelope allows managing', async () => {
+    renderTab(seasonList([seasonListItem()], true));
+    await screen.findByTestId('season-row-7');
+    expect(
+      screen.getByRole('button', { name: /new season/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides New season from viewers who cannot manage', async () => {
+    renderTab(seasonList([seasonListItem()], false));
+    await screen.findByTestId('season-row-7');
+    expect(screen.queryByRole('button', { name: /new season/i })).toBeNull();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('renders no registration or row management controls, even when allowed', async () => {
     renderTab(
       seasonList(
         [
@@ -71,8 +86,8 @@ describe('SeasonsTab', () => {
       ),
     );
     await screen.findByTestId('season-row-7');
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
-    for (const name of [/new season/i, /register/i, /manage/i]) {
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    for (const name of [/register/i, /manage/i]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
       expect(screen.queryByRole('link', { name })).toBeNull();
     }

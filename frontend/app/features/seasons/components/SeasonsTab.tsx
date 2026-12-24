@@ -1,12 +1,15 @@
 import { Loader2 } from 'lucide-react';
 import { useLeagueSeasons } from '../queries';
+import { NewSeasonButton } from './NewSeasonButton';
 import { SeasonListRow } from './SeasonListRow';
 
 interface Props {
   leagueId: number;
+  /** New seasons default to the league's timezone. */
+  leagueTimezone?: string;
 }
 
-export function SeasonsTab({ leagueId }: Props) {
+export function SeasonsTab({ leagueId, leagueTimezone = 'UTC' }: Props) {
   const { data, isLoading, isError } = useLeagueSeasons(leagueId);
 
   if (isLoading) {
@@ -26,7 +29,15 @@ export function SeasonsTab({ leagueId }: Props) {
 
   return (
     <section className="flex flex-col gap-3" data-testid="seasons-tab">
-      <h2 className="text-lg font-semibold">Seasons</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Seasons</h2>
+        {data.viewer.can_manage && (
+          <NewSeasonButton
+            leagueId={leagueId}
+            leagueTimezone={leagueTimezone}
+          />
+        )}
+      </div>
       {data.results.length === 0 ? (
         <p
           className="py-8 text-center text-muted-foreground"
