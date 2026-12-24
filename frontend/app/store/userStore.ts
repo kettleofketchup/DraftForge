@@ -7,8 +7,6 @@ import {
   fetchTournament,
   fetchUsers,
   get_dtx_members,
-  getGames,
-  getTeams,
   getTournaments,
   getTournamentsBasic,
 } from '~/components/api/api';
@@ -54,9 +52,7 @@ interface UserState {
   getUsers: () => Promise<void>;
   createUser: (user: UserType) => Promise<void>;
   game: GameType;
-  games: GameType[];
   team: TeamType;
-  teams: TeamType[];
   tournament: TournamentType;
   draft: DraftType | null;
   setDraft: (draft: DraftType | null) => void;
@@ -65,8 +61,6 @@ interface UserState {
   setCurDraftRound: (round: DraftRoundType) => void;
 
   resetSelection: () => void;
-  setGames: (games: GameType[]) => void;
-  setTeams: (teams: TeamType[]) => void;
   setTeam: (teams: TeamType) => void;
   addTournament: (tourn: TournamentType) => void;
   delTournament: (tourn: TournamentType) => void;
@@ -86,8 +80,6 @@ interface UserState {
   getTournaments: () => Promise<void>;
   getTournamentsBasic: () => Promise<void>;
 
-  getTeams: () => Promise<void>;
-  getGames: () => Promise<void>;
   getCurrentTournament: () => Promise<void>;
   getDraft: () => Promise<void>;
   getCurrentDraftRound: () => Promise<void>;
@@ -139,8 +131,6 @@ export const useUserStore = create<UserState>()(
       setDraft: (draft: DraftType | null) => set({ draft }),
       tournaments: [] as TournamentType[],
       game: {} as GameType,
-      games: [] as GameType[],
-      teams: [] as TeamType[],
       team: {} as TeamType,
 
       updateCurrentDraft: async () => {
@@ -330,25 +320,6 @@ export const useUserStore = create<UserState>()(
 
         return tourns;
       },
-      setGames: (games) => set({ games }),
-      getGames: async () => {
-        try {
-          const response = await getGames();
-          set({ games: response as GameType[] });
-          log.debug('Games fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching games:', error);
-        }
-      },
-      getTeams: async () => {
-        try {
-          const response = await getTeams();
-          set({ teams: response as TeamType[] });
-          log.debug('Teams fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching teams:', error);
-        }
-      },
       setTournamentPK: (pk: number) => set({ tournamentPK: pk }),
       tournamentPK: null,
       getCurrentTournament: async () => {
@@ -388,8 +359,6 @@ export const useUserStore = create<UserState>()(
           log.error('Error fetching tournaments:', error);
         }
       },
-      setTeams: (teams: TeamType[]) => set({ teams }),
-
       setTeam: (team: TeamType) => set({ team }),
       hasHydrated: false,
 
