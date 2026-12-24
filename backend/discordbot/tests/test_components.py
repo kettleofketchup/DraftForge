@@ -585,7 +585,7 @@ class SubmitOnceGuardTest(IsolatedAsyncioTestCase):
 
 class UnexpectedModalResultTest(IsolatedAsyncioTestCase):
     """Defensive catch-all: a modal that gets an action it has no branch for
-    (bot/backend protocol drift) still ACKs with a "press Sign Up again"
+    (bot/backend protocol drift) still ACKs with a "sign up again"
     reply. A game change between open and submit is rejected by the backend
     before dispatch, so these mock an action the real backend would not send
     to that modal."""

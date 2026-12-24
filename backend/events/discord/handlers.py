@@ -204,7 +204,7 @@ def handle_signup_modal_submit(
     Dispatch resolves from ``event.game_type`` (server truth). ``game_type`` is
     the game the modal was built for when it opened; if the event's game
     changed since then the modal's fields no longer match the handler, so the
-    submit is rejected with a "press Sign Up again" error instead of feeding
+    submit is rejected with a "sign up again" error instead of feeding
     one game's values to another game's handler.
 
     ``None`` means the modal came from the fallback provider (a game with no

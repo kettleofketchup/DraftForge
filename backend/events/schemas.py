@@ -45,7 +45,8 @@ from user.schemas import TournamentUserSchema
 # was built for a different game than the event's current one. The bot's
 # modals prefix it with "❌ " like every other error message.
 STALE_MODAL_MESSAGE = (
-    "This event changed since you opened the form. Please press Sign Up again."
+    "This event changed since you opened the form. "
+    "Please sign up again from the event post."
 )
 
 
