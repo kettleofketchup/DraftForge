@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime, time, timedelta
 from itertools import count
 from typing import Any
 
@@ -15,7 +16,7 @@ from seasons.models import (
     SeasonTeam,
     SeasonTeamMember,
 )
-from seasons.services.lifecycle import create_season
+from seasons.services.lifecycle import create_season, transition
 
 _seq = count(1)
 
@@ -127,3 +128,51 @@ def make_match(
         status=status,
         **kw,
     )
+
+
+SCHEDULE_START = datetime(2026, 1, 4, tzinfo=UTC)
+
+
+def round_slot(round_n: int) -> datetime:
+    return datetime(2026, 1, 4, 19, tzinfo=UTC) + timedelta(weeks=round_n - 1)
+
+
+def make_closed_season(
+    org: Organization,
+    league: League,
+    teams: int,
+    *,
+    start: datetime | None = SCHEDULE_START,
+    division: Division | None = None,
+    **overrides: Any,
+) -> tuple[Season, list[SeasonTeam]]:
+    overrides.setdefault("roster_min", 1)
+    season = make_season(
+        league,
+        season_starts_at=start,
+        match_weekday=0,
+        match_time=time(19, 0),
+        timezone="UTC",
+        **overrides,
+    )
+    Season.objects.filter(pk=season.pk).update(status="registration_closed")
+    season.refresh_from_db()
+    built = [
+        make_team(season, make_org_member(org), division=division) for _ in range(teams)
+    ]
+    return season, built
+
+
+def start_season(season: Season, now: datetime | None = None) -> Season:
+    return transition(season, "regular_season", None, now=now)
+
+
+def complete_round(season: Season, round_n: int) -> None:
+    for match in SeasonMatch.objects.filter(
+        season=season, round=round_n, status="scheduled", team_b__isnull=False
+    ):
+        match.status = "completed"
+        match.winner_id = match.team_a_id
+        match.team_a_wins = (match.best_of + 2) // 2
+        match.team_b_wins = 0
+        match.save()

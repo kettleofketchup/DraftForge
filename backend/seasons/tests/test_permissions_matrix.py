@@ -12,14 +12,18 @@ from seasons.models import (
     Division,
     LeagueSeasonSettings,
     Season,
+    SeasonMatch,
     SeasonTeam,
     SeasonTeamMember,
 )
 from seasons.tests.fixtures import (
+    complete_round,
+    make_closed_season,
     make_org_league,
     make_org_member,
     make_season,
     make_team,
+    start_season,
 )
 from tests.cache import flush_run_cache
 
@@ -668,3 +672,67 @@ class TeamsMatrixTest(MatrixCase):
 
 def _suffix() -> int:
     return SeasonTeam.objects.count() + SeasonTeamMember.objects.count()
+
+
+def matches_url(season: Season) -> str:
+    return f"/api/seasons/{season.pk}/matches/"
+
+
+def match_url(match: SeasonMatch) -> str:
+    return f"/api/seasons/{match.season_id}/matches/{match.pk}/"
+
+
+def generate_url(season: Season) -> str:
+    return f"/api/seasons/{season.pk}/schedule/generate/"
+
+
+GENERATE_ROWS: list[Row] = rows(ADMINS, ok=201)
+
+
+class MatchesMatrixTest(MatrixCase):
+    season: Season
+    match: SeasonMatch
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.season, _ = make_closed_season(cls.org, cls.league, 4)
+        start_season(cls.season)
+        cls.match = SeasonMatch.objects.filter(season=cls.season).first()
+
+    def swiss_ready(self) -> Season:
+        season, _ = make_closed_season(
+            self.org, self.league, 4, format="swiss", swiss_rounds=3
+        )
+        start_season(season)
+        complete_round(season, 1)
+        return season
+
+    def test_match_reads_public(self) -> None:
+        self.assert_rows(PUBLIC_ROWS, lambda c: c.get(matches_url(self.season)))
+        self.assert_rows(PUBLIC_ROWS, lambda c: c.get(match_url(self.match)))
+
+    def test_generate(self) -> None:
+        self.assert_rows(
+            GENERATE_ROWS,
+            lambda c: c.post(generate_url(self.swiss_ready()), {}, format="json"),
+        )
+
+    def test_draft_season_match_routes_hidden(self) -> None:
+        Season.objects.filter(pk=self.season.pk).update(status="draft")
+        self.assert_rows(draft_rows(200), lambda c: c.get(matches_url(self.season)))
+        self.assert_rows(draft_rows(200), lambda c: c.get(match_url(self.match)))
+        self.assert_rows(
+            draft_rows(400),
+            lambda c: c.post(generate_url(self.season), {}, format="json"),
+        )
+
+    def test_disabled_league_match_routes(self) -> None:
+        ready = self.swiss_ready()
+        LeagueSeasonSettings.objects.filter(league=self.league).update(enabled=False)
+        self.assert_rows(PUBLIC_ROWS, lambda c: c.get(matches_url(self.season)))
+        self.assert_rows(PUBLIC_ROWS, lambda c: c.get(match_url(self.match)))
+        self.assert_rows(
+            NOT_FOUND_ROWS, lambda c: c.post(generate_url(ready), {}, format="json")
+        )
+        self.assertFalse(SeasonMatch.objects.filter(season=ready, round=2).exists())

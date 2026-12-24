@@ -37,6 +37,15 @@ export const DivisionUpdateSchema = z
   .strict();
 export type DivisionUpdate = z.infer<typeof DivisionUpdateSchema>;
 
+export const GameOutSchema = z
+  .object({
+    number: z.number().int(),
+    winner_id: z.number().int(),
+    steam_match_id: z.union([z.number().int(), z.null()]),
+  })
+  .strict();
+export type GameOut = z.infer<typeof GameOutSchema>;
+
 export const LeagueSeasonsViewerSchema = z
   .object({ can_manage: z.boolean() })
   .strict();
@@ -73,6 +82,28 @@ export const MemberRoleChangeSchema = z
   .object({ role: z.enum(['player', 'substitute']) })
   .strict();
 export type MemberRoleChange = z.infer<typeof MemberRoleChangeSchema>;
+
+export const PendingRescheduleSchema = z
+  .object({
+    pk: z.number().int(),
+    proposed_at: z.string().datetime({ offset: true }),
+    proposed_by_team_id: z.number().int(),
+  })
+  .strict();
+export type PendingReschedule = z.infer<typeof PendingRescheduleSchema>;
+
+export const ReportedGameSchema = z
+  .object({
+    winner_team_id: z.number().int().gte(1),
+    steam_match_id: z.union([z.number().int().gte(1), z.null()]),
+  })
+  .strict();
+export type ReportedGame = z.infer<typeof ReportedGameSchema>;
+
+export const ScheduleGenerateSchema = z
+  .object({ round: z.union([z.number().int().gte(1).lte(64), z.null()]) })
+  .strict();
+export type ScheduleGenerate = z.infer<typeof ScheduleGenerateSchema>;
 
 export const SeasonCreateSchema = z
   .object({
@@ -157,6 +188,8 @@ export const SeasonListItemSchema = z
     ]),
     format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
     team_count: z.number().int(),
+    current_round: z.union([z.number().int(), z.null()]),
+    total_regular_rounds: z.union([z.number().int(), z.null()]),
     viewer_can_register: z.boolean(),
   })
   .strict();
@@ -272,6 +305,46 @@ export const TeamRenameSchema = z
   })
   .strict();
 export type TeamRename = z.infer<typeof TeamRenameSchema>;
+
+export const TeamSlimOutSchema = z
+  .object({
+    pk: z.number().int(),
+    name: z.string(),
+    status: z.enum(['pending', 'approved', 'rejected', 'withdrawn']),
+  })
+  .strict();
+export type TeamSlimOut = z.infer<typeof TeamSlimOutSchema>;
+
+export const SeasonMatchOutSchema = z
+  .object({
+    pk: z.number().int(),
+    stage: z.enum(['regular', 'playoff']),
+    round: z.number().int(),
+    position: z.number().int(),
+    division_id: z.number().int(),
+    best_of: z.number().int(),
+    team_a: z.union([TeamSlimOutSchema, z.null()]),
+    team_b: z.union([TeamSlimOutSchema, z.null()]),
+    scheduled_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    default_slot_at: z.union([z.string().datetime({ offset: true }), z.null()]),
+    status: z.enum([
+      'scheduled',
+      'reported',
+      'completed',
+      'forfeit',
+      'cancelled',
+    ]),
+    team_a_wins: z.number().int(),
+    team_b_wins: z.number().int(),
+    winner_id: z.union([z.number().int(), z.null()]),
+    forfeit_by_id: z.union([z.number().int(), z.null()]),
+    double_forfeit: z.boolean(),
+    games: z.array(GameOutSchema),
+    reported_games: z.union([z.array(ReportedGameSchema), z.null()]),
+    pending_reschedule: z.union([PendingRescheduleSchema, z.null()]),
+  })
+  .strict();
+export type SeasonMatchOut = z.infer<typeof SeasonMatchOutSchema>;
 
 export const TransitionRequestSchema = z
   .object({
@@ -407,6 +480,7 @@ export const SeasonDetailSchema = z
     playoff_best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]),
     divisions: z.array(DivisionOutSchema),
     team_count: z.number().int(),
+    current_round: z.union([z.number().int(), z.null()]),
     viewer: ViewerBlockSchema,
   })
   .strict();
@@ -433,6 +507,8 @@ export const SeasonApiSchema = z
     division_assign: DivisionAssignSchema,
     season_team: SeasonTeamOutSchema,
     eligible_users: EligibleUsersOutSchema,
+    schedule_generate: ScheduleGenerateSchema,
+    season_match: SeasonMatchOutSchema,
     error: SeasonErrorOutSchema,
   })
   .strict();
