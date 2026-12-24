@@ -206,6 +206,7 @@ export function EventSignupsTab({
             rank: null,
             tier: null,
             hold: heldPlacement(signup),
+            maybe: false,
             heading: null,
           }))
         : orderWaitlist(signups, rosters),
@@ -317,7 +318,7 @@ export function EventSignupsTab({
         </div>
       )}
       <div className="space-y-1.5">
-        {rows.map(({ signup, rank, tier, hold, heading }, index) => {
+        {rows.map(({ signup, rank, tier, hold, maybe, heading }, index) => {
           const user = userMap.get(signup.user);
           const position =
             rosters !== undefined
@@ -635,6 +636,14 @@ export function EventSignupsTab({
                     data-testid={`signup-tier-${signup.id}`}
                   >
                     Tier {tier}
+                  </Badge>
+                )}
+                {maybe && (
+                  <Badge
+                    variant="outline"
+                    data-testid={`signup-maybe-${signup.id}`}
+                  >
+                    Maybe
                   </Badge>
                 )}
                 <EventStateBadge state={signup.status} />

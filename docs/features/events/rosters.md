@@ -203,6 +203,31 @@ The engine logs `placement_decided`, `seat_promoted` and `seat_released`
 (`system=events`, `subsystem=rosters`). It sends the `seat_assigned`, `signup_promoted`
 and `seat_released` signals (`events/signals_rosters.py`) after commit.
 
+### Maybe RSVPs (`maybe_placement`)
+
+With `separate` (the default) a Maybe RSVP is `tentative`, off every list, and shown
+under Tentative. With `fill_list` (rule maybe-on-fill, `backend/events/rosters/maybe.py`)
+it is a member in line:
+
+| Action | Result |
+|---|---|
+| Maybe RSVP (web Tentative, Discord Tentative button) | `waitlisted`, commitment `maybe`, placed at its gate tier with no seat, even when one is open |
+| Main to Maybe, holding a seat | Same row; the seat (and any special seat) is released and refilled by someone else |
+| Main to Maybe, waitlisted | Same row; commitment flips, place in line and lock kept |
+| Maybe to Main, waitlisted | Same row; placement runs again, so an open seat seats them |
+| Maybe to Main, seated | Same row; commitment flips, seat kept |
+
+Each switch is a `switched_commitment` ledger entry and restamps the line by the line
+rules. Promotion treats a Maybe like any fill row under `line_order`; `main_tier0_only`
+passes it over before the cull and the post-cull fill includes it. A promoted Maybe keeps
+commitment `maybe`. A member restricted to Maybe-only RSVPs joins the fill list locked,
+so only staff can seat them. `may_take_special_seat(signup, seat)` refuses a Maybe a
+special seat unless the seat has `maybe_allowed` (rule maybe-no-special-seat).
+
+The Waitlist tab and the Discord waitlist mark Maybe rows (`Maybe` badge,
+`*(Maybe)*` or `*(tier 1, Maybe)*`), and the Tentative tab and field are left out while
+nobody is tentative. The Tentative button replies "You're on the fill list as a Maybe."
+
 ### Read model
 
 `roster_view(event)` (`rosters/read_model.py`) returns each roster's capacity, special

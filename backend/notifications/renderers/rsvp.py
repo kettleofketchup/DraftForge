@@ -42,10 +42,12 @@ def event_url(event: Event) -> str:
     return f"{settings.SITE_URL.rstrip('/')}/events/{event.pk}"
 
 
-def signup_receipt(event: Event, status: str) -> str:
+def signup_receipt(event: Event, status: str, *, maybe: bool = False) -> str:
     """The DM a member gets after signing up on the web."""
     if status == SignupStatus.TENTATIVE:
         text = f"❓ You're marked as tentative for **{event.name}**."
+    elif maybe:
+        text = f"❓ You're on the fill list as a Maybe for **{event.name}**."
     elif status == SignupStatus.PENDING_APPROVAL:
         text = f"✅ Your RSVP for **{event.name}** is pending staff approval."
     else:

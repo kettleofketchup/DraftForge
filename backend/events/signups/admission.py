@@ -34,6 +34,7 @@ from events.eligibility_contract.reasons import (
 )
 from events.models import Event, EventSignup, EventTeam
 from events.ready_check_constants import DROPPED_SIGNUP_MESSAGE
+from events.rosters.maybe import is_maybe_in_line
 from events.signup_windows import has_rank_windows
 from events.signups.capacity import lock_event
 from events.signups.creation import create_main_signup, create_maybe_signup
@@ -95,10 +96,10 @@ def _duplicate_reason(
             DROPPED_SIGNUP_MESSAGE,
         )
     duplicate = (
-        existing.status == SignupStatus.TENTATIVE
+        is_maybe_in_line(existing)
         if intent == Commitment.MAYBE
-        else existing.status
-        not in {SignupStatus.TENTATIVE, SignupStatus.CANCELLED, SignupStatus.REJECTED}
+        else not is_maybe_in_line(existing)
+        and existing.status not in {SignupStatus.CANCELLED, SignupStatus.REJECTED}
     )
     if not duplicate:
         return None
@@ -211,7 +212,7 @@ def decide_signup(
             *((duplicate,) if duplicate else ()),
         ),
     )
-    if existing is not None and existing.status == SignupStatus.TENTATIVE:
+    if existing is not None and is_maybe_in_line(existing):
         return AdmissionDecision(
             _without_maybe_fix(decision.result), decision.admissible
         )

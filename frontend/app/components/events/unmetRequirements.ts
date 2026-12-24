@@ -66,6 +66,8 @@ export function signupSuccessMessage(
   status: string | undefined,
 ): string {
   if (status === 'pending_approval') return 'Signed up, pending approval';
+  if (intent === 'tentative' && status === 'waitlisted')
+    return 'On the fill list as a Maybe';
   return intent === 'rsvp' ? 'Signed up!' : 'Marked as tentative!';
 }
 

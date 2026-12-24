@@ -16,7 +16,9 @@ from app.models import GameType
 from discordbot.payloads import V2_FLAG
 from events.constants import (
     SEAT_HOLDING_STATUSES,
+    Commitment,
     EventState,
+    MaybePlacement,
     RosterPlacement,
     SignupCloseMode,
     SignupRank,
@@ -127,6 +129,11 @@ def signup_window_lines(event: "EmbedEvent") -> list[str]:
 
 DECLINED_STATUSES = {"cancelled", "rejected", "dropped"}
 CONFIRMED_STATUSES = {"confirmed", "approved"}
+
+
+def _shows_tentative(event: "EmbedEvent", tentative: Sequence[object]) -> bool:
+    """Fill-list events show Maybes on the waitlist; Tentative shows only legacy rows."""
+    return bool(tentative) or event.maybe_placement != MaybePlacement.FILL_LIST
 
 
 def _holds_seat(signup: _SeatListed) -> bool:
@@ -325,13 +332,14 @@ def build_announcement_embeds(
     )
 
     tentative = [s for s in all_signups if s.status == "tentative"]
-    participant_fields.append(
-        {
-            "name": f"\u2753 Tentative ({len(tentative)})",
-            "value": _user_list(tentative),
-            "inline": True,
-        }
-    )
+    if _shows_tentative(event, tentative):
+        participant_fields.append(
+            {
+                "name": f"\u2753 Tentative ({len(tentative)})",
+                "value": _user_list(tentative),
+                "inline": True,
+            }
+        )
 
     participants_embed = {
         "color": COLOR_ANNOUNCEMENT,
@@ -374,8 +382,11 @@ def _roster_names(event: "EmbedEvent") -> list[tuple[int, str]]:
 
 def _waitlist_line(signup: "EventSignupSchema", idx: int | None) -> str:
     name = signup.display_name
-    if signup.fill_tier:
-        name = f"{name} *(tier {signup.fill_tier})*"
+    notes = [f"tier {signup.fill_tier}"] if signup.fill_tier else []
+    if signup.commitment == Commitment.MAYBE:
+        notes.append("Maybe")
+    if notes:
+        name = f"{name} *({', '.join(notes)})*"
     return f"> {idx}. {name}" if idx is not None else f"> {name}"
 
 
@@ -553,13 +564,14 @@ def build_announcement_v2(
 
     # Tentative
     tentative = [s for s in all_signups if s.status == "tentative"]
-    fields.append(
-        {
-            "name": f"\u2753 Tentative ({len(tentative)})",
-            "value": _user_list_quoted(tentative),
-            "inline": True,
-        }
-    )
+    if _shows_tentative(event, tentative):
+        fields.append(
+            {
+                "name": f"\u2753 Tentative ({len(tentative)})",
+                "value": _user_list_quoted(tentative),
+                "inline": True,
+            }
+        )
 
     waitlisted = [s for s in all_signups if s.status == "waitlisted"]
     fields.extend(build_waitlist_fields(event, waitlisted))
