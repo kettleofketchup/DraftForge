@@ -199,6 +199,12 @@ Approving a fill-list member needs an open general seat on their roster
 ("No open seat on this roster."). Awaiting-sort and out-of-range members must be placed
 on a roster first.
 
+Reinstating or voiding a removed Main signup seats it on the roster its gates pick, and
+void's capacity check counts that roster. When the gates leave it awaiting sort (several
+rosters at 0 under `awaiting_sort`) or out of range, it is waitlisted there for staff
+instead. A reinstated Maybe stays a Maybe: on the fill list with `fill_list`, tentative
+with `separate`.
+
 The engine logs `placement_decided`, `seat_promoted` and `seat_released`
 (`system=events`, `subsystem=rosters`). It sends the `seat_assigned`, `signup_promoted`
 and `seat_released` signals (`events/signals_rosters.py`) after commit.
@@ -233,8 +239,8 @@ nobody is tentative. The Tentative button replies "You're on the fill list as a 
 `roster_view(event)` (`rosters/read_model.py`) returns each roster's capacity, special
 seats, open seats, main list and fill list (in promotion order), plus the event's
 awaiting-sort and out-of-range lists. Event staff read it at
-`GET /api/events/<id>/rosters/`. `ready_check_population(event)` is the seated members
-plus those awaiting sort, never those out of range.
+`GET /api/events/<id>/rosters/`. `ready_check_population(event, scope)` is the members
+in the check's scope, never those out of range.
 
 ## API
 

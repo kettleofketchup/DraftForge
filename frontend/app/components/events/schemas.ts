@@ -838,7 +838,7 @@ export const eventSignupSchema = z.object({
   rsvp_class: z.string().default('standard'),
   first_signed_up_at: z.string().nullable().default(null),
   line_rank: z.number().int().nullable().default(null),
-  // Stored by the roster model; not kept current until the placement engine lands.
+  // Kept current by the placement engine.
   roster: z.number().int().nullable().default(null),
   placement: z.enum(ROSTER_PLACEMENTS).default('none'),
   fill_tier: z.number().int().nullable().default(null),

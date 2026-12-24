@@ -259,11 +259,11 @@ Promoters can run it only if they also hold one of those roles. The same people 
 
 When a check closes, [Conduct](../organization-conduct.md) records members who confirmed as attended through the ready check. With a staff-verified check, members who are not confirmed when the event ends stay pending for staff to decide, including members approved after the check closed and members staff unconfirmed after it closed. Once automatic mode is live, a member dropped by a binding close (whether the host, a helper or staff closed it) is recorded as a no-show; staff can still override any outcome from the Attendance panel.
 
-#### Known gaps until line placement ships
+#### Who is asked and who fills a dropped seat
 
-- "Maybe" RSVPs are asked only on the fill list (`maybe_placement=fill_list`) with the main-and-fill scope; tentative ones never are.
-- There is no out-of-range exclusion: everyone in scope is asked.
-- Seats freed by drops are filled from the waitlist in line order, with no line tiers yet.
+- Out-of-range members are never asked, whatever the scope. Awaiting-sort members are waitlisted, so only the main-and-fill scope asks them.
+- A seated Maybe is asked like any seated member. A Maybe on the fill list (`maybe_placement=fill_list`) is asked only with the main-and-fill scope; tentative ones never are.
+- Seats freed by drops are refilled by the [placement engine](rosters.md#filling-a-seat): on each roster, lowest fill tier first, then line order, following `pre_cull_promotion`.
 - A promoted member who has not confirmed when the tournament starts stays on the event but misses the starting teams. Promotion never skips manual approval.
 
 ### Start cull and voice
