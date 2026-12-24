@@ -237,45 +237,6 @@ export const SeasonErrorOutSchema = z
   .strict();
 export type SeasonErrorOut = z.infer<typeof SeasonErrorOutSchema>;
 
-export const SeasonListItemSchema = z
-  .object({
-    pk: z.number().int(),
-    number: z.number().int(),
-    name: z.string(),
-    status: z.enum([
-      'draft',
-      'registration_open',
-      'registration_closed',
-      'regular_season',
-      'playoffs',
-      'completed',
-      'cancelled',
-    ]),
-    registration_closes_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
-    season_starts_at: z.union([
-      z.string().datetime({ offset: true }),
-      z.null(),
-    ]),
-    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
-    team_count: z.number().int(),
-    current_round: z.union([z.number().int(), z.null()]),
-    total_regular_rounds: z.union([z.number().int(), z.null()]),
-    viewer_can_register: z.boolean(),
-  })
-  .strict();
-export type SeasonListItem = z.infer<typeof SeasonListItemSchema>;
-
-export const SeasonListOutSchema = z
-  .object({
-    viewer: LeagueSeasonsViewerSchema,
-    results: z.array(SeasonListItemSchema),
-  })
-  .strict();
-export type SeasonListOut = z.infer<typeof SeasonListOutSchema>;
-
 export const SeasonSettingsBodySchema = z
   .object({ enabled: z.boolean() })
   .strict();
@@ -388,6 +349,46 @@ export const TeamSlimOutSchema = z
   .strict();
 export type TeamSlimOut = z.infer<typeof TeamSlimOutSchema>;
 
+export const SeasonListItemSchema = z
+  .object({
+    pk: z.number().int(),
+    number: z.number().int(),
+    name: z.string(),
+    status: z.enum([
+      'draft',
+      'registration_open',
+      'registration_closed',
+      'regular_season',
+      'playoffs',
+      'completed',
+      'cancelled',
+    ]),
+    registration_closes_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    season_starts_at: z.union([
+      z.string().datetime({ offset: true }),
+      z.null(),
+    ]),
+    format: z.enum(['single_round_robin', 'double_round_robin', 'swiss']),
+    team_count: z.number().int(),
+    current_round: z.union([z.number().int(), z.null()]),
+    total_regular_rounds: z.union([z.number().int(), z.null()]),
+    viewer_can_register: z.boolean(),
+    champion: z.union([TeamSlimOutSchema, z.null()]),
+  })
+  .strict();
+export type SeasonListItem = z.infer<typeof SeasonListItemSchema>;
+
+export const SeasonListOutSchema = z
+  .object({
+    viewer: LeagueSeasonsViewerSchema,
+    results: z.array(SeasonListItemSchema),
+  })
+  .strict();
+export type SeasonListOut = z.infer<typeof SeasonListOutSchema>;
+
 export const SeasonMatchOutSchema = z
   .object({
     pk: z.number().int(),
@@ -425,6 +426,38 @@ export const SeasonMatchOutSchema = z
   })
   .strict();
 export type SeasonMatchOut = z.infer<typeof SeasonMatchOutSchema>;
+
+export const StandingsRowOutSchema = z
+  .object({
+    rank: z.number().int(),
+    team: TeamSlimOutSchema,
+    withdrawn: z.boolean(),
+    played: z.number().int(),
+    wins: z.number().int(),
+    draws: z.number().int(),
+    losses: z.number().int(),
+    game_wins: z.number().int(),
+    game_losses: z.number().int(),
+    game_diff: z.number().int(),
+    points: z.number().int(),
+    byes: z.number().int(),
+    tiebreak: z.record(z.string(), z.number()),
+  })
+  .strict();
+export type StandingsRowOut = z.infer<typeof StandingsRowOutSchema>;
+
+export const StandingsDivisionOutSchema = z
+  .object({
+    division_id: z.number().int(),
+    rows: z.array(StandingsRowOutSchema),
+  })
+  .strict();
+export type StandingsDivisionOut = z.infer<typeof StandingsDivisionOutSchema>;
+
+export const StandingsOutSchema = z
+  .object({ divisions: z.array(StandingsDivisionOutSchema) })
+  .strict();
+export type StandingsOut = z.infer<typeof StandingsOutSchema>;
 
 export const TransitionRequestSchema = z
   .object({
@@ -597,6 +630,7 @@ export const SeasonApiSchema = z
     reschedule_respond: RescheduleRespondSchema,
     schedule_set: ScheduleSetSchema,
     proposal: ProposalOutSchema,
+    standings: StandingsOutSchema,
     error: SeasonErrorOutSchema,
   })
   .strict();

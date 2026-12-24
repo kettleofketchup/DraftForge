@@ -133,6 +133,17 @@ def test_hashes_the_signup_write_path() -> None:
     } <= listed
 
 
+def test_hashes_the_seasons_write_path() -> None:
+    listed = set(_list(ROOT))
+    assert {
+        f"backend/seasons/engine/{name}.py"
+        for name in ("bracket", "results", "round_robin", "slots", "standings", "swiss")
+    } | {
+        "backend/seasons/services/standings.py",
+        "backend/seasons/services/withdrawal.py",
+    } <= listed
+
+
 def _list(cwd: Path) -> list[str]:
     return _hash(cwd, "--list").splitlines()
 

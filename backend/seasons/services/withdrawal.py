@@ -6,7 +6,6 @@ from django.db.models import Q
 from django.utils import timezone
 
 from app.models import CustomUser
-from seasons.engine.standings import sweep_wins
 from seasons.log_actions import SeasonLogAction
 from seasons.models import SeasonMatch, SeasonTeam, SeasonTeamMember
 from seasons.models.choices import (
@@ -16,46 +15,14 @@ from seasons.models.choices import (
     MemberRole,
     TeamStatus,
 )
+from seasons.services import playoffs
 from seasons.services.audit import Actor, log_season
+from seasons.services.forfeits import apply_forfeit
 from seasons.services.reschedule import supersede_pending_for
 from seasons.services.rounds import division_current_round
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
-
-FORFEIT_FIELDS: list[str] = [
-    "status",
-    "forfeit_by",
-    "double_forfeit",
-    "winner",
-    "team_a_wins",
-    "team_b_wins",
-    "reported_games",
-    "reported_by_team",
-    "report_response",
-    "report_dispute_reason",
-]
-
-
-def clear_report(match: SeasonMatch) -> None:
-    match.reported_games = None
-    match.reported_by_team = None
-    match.report_response = ""
-    match.report_dispute_reason = ""
-
-
-def apply_forfeit(match: SeasonMatch, team: SeasonTeam, *, save: bool = True) -> None:
-    sweep = sweep_wins(match.best_of)
-    team_is_a = match.team_a_id == team.pk
-    match.status = MatchStatus.FORFEIT
-    match.forfeit_by = team
-    match.double_forfeit = False
-    match.winner_id = match.team_b_id if team_is_a else match.team_a_id
-    match.team_a_wins = 0 if team_is_a else sweep
-    match.team_b_wins = sweep if team_is_a else 0
-    clear_report(match)
-    if save:
-        match.save(update_fields=FORFEIT_FIELDS)
 
 
 def _withdraw_matches(team: SeasonTeam, now: datetime) -> dict[str, Any]:
@@ -113,6 +80,9 @@ def withdraw_team(
             team.status_reason = reason
             fields.append("status_reason")
         team.save(update_fields=fields)
+        playoff_ids = playoffs.resolve_team_matches(team)
+        if playoff_ids:
+            matches["forfeited_playoff_match_ids"] = playoff_ids
         log_season(
             team.season,
             actor,

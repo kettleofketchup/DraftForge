@@ -17,6 +17,7 @@ from seasons.views.matches import (
     season_matches,
 )
 from seasons.views.seasons import season_detail, season_transition
+from seasons.views.standings import playoffs_generate, season_standings
 from seasons.views.teams import (
     eligible_users,
     season_team,
@@ -45,6 +46,8 @@ urlpatterns = [
     path("<int:season_id>/teams/<int:team_id>/decision/", team_decision),
     path("<int:season_id>/teams/<int:team_id>/division/", team_division),
     path("<int:season_id>/schedule/generate/", schedule_generate),
+    path("<int:season_id>/standings/", season_standings),
+    path("<int:season_id>/playoffs/generate/", playoffs_generate),
     path("<int:season_id>/matches/", season_matches),
     path("<int:season_id>/matches/<int:match_id>/", season_match),
     path("<int:season_id>/matches/<int:match_id>/report/", match_report),

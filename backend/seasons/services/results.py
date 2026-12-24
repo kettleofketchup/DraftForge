@@ -18,7 +18,9 @@ from seasons.models.choices import (
     TeamStatus,
 )
 from seasons.permissions import MatchViewer, build_match_viewer
+from seasons.services import playoffs
 from seasons.services.audit import Actor, actor_id, log_season
+from seasons.services.forfeits import apply_forfeit, clear_report
 from seasons.services.guards import (
     lock_match,
     match_closed_error,
@@ -28,7 +30,6 @@ from seasons.services.guards import (
     staff_denial,
 )
 from seasons.services.reschedule import supersede_pending
-from seasons.services.withdrawal import apply_forfeit, clear_report
 from telemetry.logging import get_logger
 
 log = get_logger(__name__)
@@ -208,7 +209,7 @@ def _finish(
 
 
 def on_match_decided(match: SeasonMatch) -> None:
-    return None
+    playoffs.advance(match)
 
 
 def report(
@@ -313,6 +314,8 @@ def reject_report(
         ]
         if len(withdrawn) == 2 and m.stage == MatchStage.REGULAR:
             _double_forfeit(m)
+        elif len(withdrawn) == 2:
+            apply_forfeit(m, playoffs.lower_seed(m), save=False)
         elif withdrawn:
             apply_forfeit(m, withdrawn[0], save=False)
         else:
@@ -330,6 +333,10 @@ def reject_report(
 def _check_correction(m: SeasonMatch, viewer: MatchViewer) -> None:
     if not viewer.admin:
         raise PermissionDenied()
+    if m.season.status == SeasonStatus.COMPLETED:
+        raise errors.season_error(
+            errors.BRACKET_LOCKED, "Results are final once the season is completed."
+        )
     if m.stage == MatchStage.REGULAR:
         if m.season.status != SeasonStatus.REGULAR_SEASON:
             raise errors.season_error(
@@ -353,8 +360,13 @@ def enter_result(
 ) -> SeasonMatch:
     now = now or timezone.now()
     with transaction.atomic():
-        m, viewer = _staff_locked(match, actor)
+        m = lock_match(match)
+        viewer = build_match_viewer(actor, m.season)
+        raise_if(staff_denial(viewer, m))
         correction = m.status in DECIDED_STATUSES
+        if correction and m.season.status == SeasonStatus.COMPLETED:
+            _check_correction(m, viewer)
+        raise_if(season_live_error(m.season, RESULTS_FROZEN) or match_ready_error(m))
         if correction:
             _check_correction(m, viewer)
         elif m.status not in OPEN_STATUSES:
