@@ -87,7 +87,6 @@ export const UserCard: React.FC<Props> = memo(
     // The page's game only; null (org and global pages) shows every game.
     const gameType = useGameType() ?? undefined;
     const currentUser: UserType = useUserStore((state) => state.currentUser);
-    const getUsers = useUserStore((state) => state.getUsers);
     // gameType-aware positions over the list-populated entity adapter; fall back
     // to the passed user.positions off-Dota / pre-cache so display is unchanged.
     const positions = usePlayerPositions(user.pk ?? -1) ?? user.positions;
@@ -181,10 +180,11 @@ export const UserCard: React.FC<Props> = memo(
 
     useEffect(() => {
       if (!user.pk) {
-        log.error('User does not have a primary key (pk)');
-        getUsers();
+        log.error('User does not have a primary key (pk)', {
+          username: user.username,
+        });
       }
-    }, [user.pk, getUsers]);
+    }, [user.pk, user.username]);
 
     const hasError = () => {
       return missingMmr;

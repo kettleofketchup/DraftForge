@@ -88,6 +88,37 @@ class SyncProdUsersCommandTest(TestCase):
         self.assertTrue(CustomUser.objects.filter(discordId="d12").exists())
         self.assertFalse(CustomUser.objects.filter(discordId="d99").exists())
 
+    def test_update_preserves_staff_flags_when_absent(self) -> None:
+        local = CustomUser.objects.create(
+            username="local", discordId="d21", is_staff=True, is_superuser=True
+        )
+        Organization.objects.create(name="Owned Org", owner=local)
+
+        self.run_command([prod_user(21, "d21"), prod_user(23, "d23")])
+
+        user = CustomUser.objects.get(discordId="d21")
+        self.assertEqual(user.pk, local.pk)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
+        created = CustomUser.objects.get(discordId="d23")
+        self.assertFalse(created.is_staff)
+        self.assertFalse(created.is_superuser)
+
+    def test_update_applies_staff_flags_when_present(self) -> None:
+        local = CustomUser.objects.create(
+            username="local", discordId="d22", is_staff=True, is_superuser=True
+        )
+        Organization.objects.create(name="Owned Org", owner=local)
+
+        self.run_command(
+            [{**prod_user(22, "d22"), "is_staff": False, "is_superuser": False}]
+        )
+
+        user = CustomUser.objects.get(discordId="d22")
+        self.assertEqual(user.pk, local.pk)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+
     def test_failed_user_does_not_roll_back_the_rest(self) -> None:
         clash = {**prod_user(12, "d12"), "username": "prod_11"}
 
