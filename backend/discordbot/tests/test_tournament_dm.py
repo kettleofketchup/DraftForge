@@ -501,11 +501,9 @@ class DiscordTournamentLogSuccessNullableTest(TestCase):
         self.assertIsNone(log.success)
 
     def test_internal_view_writes_success_null_via_orm(self):
-        """The internal view at tournament.views.internal.create_tournament_log
-        forwards request.data fields (filtered by its ALLOWED_FIELDS) directly into
-        DiscordTournamentLog.objects.create. Verify the ORM path
-        the view ultimately calls accepts success=None — covers what the view does
-        without going through the IP-whitelisted internal HTTP auth layer."""
+        """tournament.views.internal.create_tournament_log passes its ALLOWED_FIELDS
+        straight to DiscordTournamentLog.objects.create; check that call accepts
+        success=None, bypassing the internal HTTP auth layer."""
 
         # Mirror the keys the internal view passes through (it filters to
         # ALLOWED_FIELDS but is otherwise a thin .create wrapper).
