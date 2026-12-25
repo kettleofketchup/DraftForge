@@ -38,7 +38,7 @@ Returns user details and sets session cookies.
 |--------|----------|-------------|
 | GET | `/api/users/` | Public roster, open to anyone: a plain list of `pk`, `username`, `nickname`, `discordNickname`, `avatar`, `avatarUrl`, `discordId`, `steam_account_id`, `positions` |
 | GET | `/api/users/maintainers/` | Site maintainers shown on the About page, same public fields as the roster |
-| GET | `/api/users/{id}/` | Get user details |
+| GET | `/api/users/{id}/` | Get a user: full profile for the user themselves and site staff, public fields (same as the roster) for everyone else |
 | PUT | `/api/users/{id}/` | Update user |
 | GET | `/api/current_user` | Signed-in user's profile and role IDs |
 | GET, POST | `/api/users/{id}/steam-verification/` | Read or set Friend ID verification (see below) |
@@ -46,7 +46,9 @@ Returns user details and sets session cookies.
 | POST | `/api/avatars/refresh/` | Queue a refresh of every user's Discord avatar, at most once an hour. Site staff only; daily Celery beat jobs keep avatars fresh |
 
 The roster leaves out privilege, account, role and verification fields. Read those for the
-signed-in user from `/api/current_user`, or for one user from `/api/users/{id}/`.
+signed-in user from `/api/current_user`. `GET /api/users/{id}/` returns them only to that user
+and to site staff; other viewers, signed in or not, get the public fields. `PATCH`/`PUT` still
+return the full profile to any allowed editor, including org staff (#1335).
 
 ### Current User
 

@@ -79,19 +79,10 @@ class PublicUserListTests(TestCase):
         self.assertIn("positions", row)
         self.assertIsNone(row["positions"])
 
-    def test_anonymous_retrieve_keeps_full_shape(self) -> None:
+    def test_anonymous_retrieve_is_public_shape(self) -> None:
         response = self.client.get(f"{USERS_URL}{self.staff.pk}/")
         self.assertEqual(response.status_code, 200)
-        body = response.json()
-        for key in (
-            "is_staff",
-            "is_superuser",
-            "is_active",
-            "date_joined",
-            "admin_organization_ids",
-            "steam_account_verified",
-        ):
-            self.assertIn(key, body)
+        self.assertEqual(set(response.json()), PUBLIC_FIELDS)
 
 
 @override_settings(CACHEOPS_ENABLED=False)
