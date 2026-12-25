@@ -1336,8 +1336,6 @@ INTERNAL_API_AUTH = MovedSlice(
         {
             ("app.auth", n)
             for n in (
-                "DEFAULT_ALLOWED_IPS",
-                "DEFAULT_TRUSTED_PROXIES",
                 "_ip_in_allowlist",
                 "_get_client_ip",
                 "InternalServiceUser",
@@ -1351,16 +1349,7 @@ INTERNAL_API_AUTH = MovedSlice(
             for n in (
                 "InternalServiceAuthTest",
                 "IsInternalServiceTest",
-                "TOKEN",
-                "PUBLIC_CLIENT",
-                "LOBBY_EGRESS",
-                "NGINX_PEER",
-                "CF_EDGE",
-                "CF_WORKER",
-                "DEFAULT_NETWORKS",
-                "TRUSTED_WITH_CLOUDFLARE",
-                "ALLOWED_WITH_LOBBY",
-                "_request",
+                "_auth_request",
                 "InternalServiceAuthForwardedForTest",
                 "InternalServiceAuthBehindCdnTest",
                 "InternalServiceAllowlistEntryTest",
@@ -2784,6 +2773,7 @@ class AppBoundaryTests(SimpleTestCase):
             ),
             [],
         )
+        self.assertNotIn("common", ALLOWED_BACK_EDGES)
 
     def test_name_collisions_not_stale(self) -> None:
         moved = {name for s in MOVED_SLICES for _old, name in s.moved}
