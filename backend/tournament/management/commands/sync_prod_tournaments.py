@@ -28,6 +28,7 @@ from user.management.prod_payload import steam_account_id
 log = get_logger(__name__)
 
 PROD_API_URL = "https://df.events/api/tournaments/"
+PROD_LIST_URL = "https://df.events/api/tournaments-list/"
 
 
 class Command(BaseCommand):
@@ -49,34 +50,45 @@ class Command(BaseCommand):
             "--url",
             type=str,
             default=PROD_API_URL,
-            help=f"Production API URL (default: {PROD_API_URL})",
+            help=f"Tournament detail base URL (default: {PROD_API_URL})",
+        )
+        parser.add_argument(
+            "--list-url",
+            type=str,
+            default=PROD_LIST_URL,
+            help=f"Tournament listing URL (default: {PROD_LIST_URL})",
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
         dry_run = options.get("dry_run", False)
         api_url = options.get("url", PROD_API_URL)
+        list_url = options.get("list_url", PROD_LIST_URL)
 
-        self.stdout.write(f"Fetching tournaments from {api_url}...")
+        self.stdout.write(f"Fetching tournaments from {list_url}...")
 
         try:
-            response = requests.get(api_url, timeout=60)
+            response = requests.get(list_url, timeout=60)
             response.raise_for_status()
-            prod_tournaments = response.json()
+            listing: list[dict[str, Any]] = response.json()
         except requests.RequestException as e:
             self.stdout.write(self.style.ERROR(f"Failed to fetch tournaments: {e}"))
             raise
 
-        self.stdout.write(f"Found {len(prod_tournaments)} tournaments in production")
+        self.stdout.write(f"Found {len(listing)} tournaments in production")
 
         if dry_run:
             self.stdout.write(self.style.WARNING("DRY RUN - No changes will be made"))
-            for t in prod_tournaments:
-                teams = t.get("teams", [])
-                self.stdout.write(f"  Would sync: {t.get('name')} ({len(teams)} teams)")
+            for t in listing:
+                self.stdout.write(
+                    f"  Would sync: {t.get('name')} ({t.get('user_count', 0)} users)"
+                )
             return
 
-        # The list endpoint has no _users dict; the detail endpoint does.
-        prod_tournaments = [self._with_users(api_url, t) for t in prod_tournaments]
+        prod_tournaments = [
+            detail
+            for t in listing
+            if (detail := self._fetch_detail(api_url, t)) is not None
+        ]
 
         self._build_user_map()
 
@@ -120,19 +132,31 @@ class Command(BaseCommand):
                 )
             )
 
-    def _with_users(self, api_url: str, data: dict[str, Any]) -> dict[str, Any]:
-        pk = data.get("pk")
-        if "_users" in data or not isinstance(pk, int):
-            return data
+    def _fetch_detail(
+        self, api_url: str, listed: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        pk = listed.get("pk")
+        if not isinstance(pk, int):
+            return None
         try:
             response = requests.get(f"{api_url.rstrip('/')}/{pk}/", timeout=60)
             response.raise_for_status()
             return response.json()
         except requests.RequestException as e:
-            self.stdout.write(
-                self.style.WARNING(f"Failed to fetch tournament {pk} detail: {e}")
+            log.warning(
+                "prod_tournament_detail_fetch_failed",
+                system="app",
+                subsystem="prod_import",
+                tournament_id=pk,
+                error=str(e),
             )
-            return data
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Skipped tournament {listed.get('name')} ({pk}): "
+                    f"detail fetch failed: {e}"
+                )
+            )
+            return None
 
     def _build_user_map(self) -> None:
         """Build a map of production user identifiers to local users."""

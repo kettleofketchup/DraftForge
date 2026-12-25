@@ -93,4 +93,26 @@ test.describe('Scope permissions (@cicd)', () => {
     ).toBeVisible();
     await expect(page.locator('[data-testid="edit-user-mmr"]')).toHaveCount(0);
   });
+
+  test('anonymous detail of another user has only public fields', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    const resp = await context.request.get(`${API_URL}/users/${targetUserPk}/`);
+    expect(resp.status()).toBe(200);
+    const body = await resp.json();
+    expect(body).toHaveProperty('pk', targetUserPk);
+    expect(body).toHaveProperty('username', TARGET_USERNAME);
+    for (const key of [
+      'email',
+      'is_staff',
+      'is_superuser',
+      'date_joined',
+      'admin_organization_ids',
+      'steam_account_verified',
+    ]) {
+      expect(body).not.toHaveProperty(key);
+    }
+    await context.close();
+  });
 });

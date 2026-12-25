@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from cacheops import cached_as
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
+from django.http import Http404
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import (
@@ -54,7 +55,7 @@ MAINTAINER_USERNAMES: tuple[str, ...] = ("kettleofketchup",)
 class UserView(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     PUBLIC_ACTIONS: frozenset[str] = frozenset({"list", "maintainers"})
-    # Non-public actions: prefetch the M2M reverse relations that
+    # Full-shape views: prefetch the M2M reverse relations that
     # UserSerializer exposes as role-membership lists, else its four
     # SerializerMethodFields fire 4·N extra queries. base_profile is required
     # because nickname/avatar resolve via the @property on CustomUser.
@@ -80,13 +81,26 @@ class UserView(viewsets.ModelViewSet):
         "trace",
     ]
 
+    def _retrieve_audience(self) -> Literal["public", "full"]:
+        user = self.request.user
+        if not user.is_authenticated:
+            return "public"
+        if user.is_staff or user.is_superuser:
+            return "full"
+        return "full" if str(user.pk) == str(self.kwargs.get("pk")) else "public"
+
+    def _is_public_view(self) -> bool:
+        return self.action in self.PUBLIC_ACTIONS or (
+            self.action == "retrieve" and self._retrieve_audience() == "public"
+        )
+
     def get_serializer_class(self) -> type[BaseSerializer]:
-        if self.action in self.PUBLIC_ACTIONS:
+        if self._is_public_view():
             return PublicUserSerializer
         return super().get_serializer_class()
 
     def get_queryset(self) -> QuerySet[CustomUser]:
-        if self.action in self.PUBLIC_ACTIONS:
+        if self._is_public_view():
             return with_user_profiles(CustomUser.objects.all(), dota=True).order_by(
                 "pk"
             )
@@ -118,16 +132,17 @@ class UserView(viewsets.ModelViewSet):
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pk = kwargs["pk"]
-        cache_key = f"user_detail:{pk}"
+        if not str(pk).isdecimal():
+            raise Http404
+        cache_key = f"user_detail:{pk}:{self._retrieve_audience()}"
 
         @cached_as(
             CustomUser.objects.filter(pk=pk),
             BaseUserProfile,
             DotaUserProfile,
             # No keep_fresh: its deferred eviction served a stale nickname/avatar
-            # after a profile edit. This is the `/api/users/<pk>/` payload the
-            # profile header reads — strict eviction makes edits reflect without
-            # a manual refresh.
+            # after a profile edit. Keyed by audience so a full payload never
+            # reaches a public viewer.
             extra=cache_key,
             timeout=60 * 60,
         )

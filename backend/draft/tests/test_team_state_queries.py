@@ -186,6 +186,20 @@ class DraftStateOutputTests(TestCase):
     def test_missing_draft_returns_none(self) -> None:
         self.assertIsNone(build_draft_state(10_000_000, fresh=True))
 
+    def test_roster_extras_are_pks_resolvable_from_users(self) -> None:
+        dropin, left = self.fx.players[-1], self.fx.players[-2]
+        self.fx.tournament.users.remove(dropin, left)
+        for fresh in (True, False):
+            with self.subTest(fresh=fresh):
+                state = build_draft_state(self.fx.draft.pk, fresh=fresh)
+                teams = {t["pk"]: t for t in state["tournament"]["teams"]}
+                self.assertEqual(
+                    teams[self.fx.teams[1].pk]["dropin_members"], [dropin.pk]
+                )
+                self.assertEqual(teams[self.fx.teams[2].pk]["left_members"], [left.pk])
+                self.assertIn(str(dropin.pk), state["_users"])
+                self.assertIn(str(left.pk), state["_users"])
+
 
 class RecentDraftEventsTests(TestCase):
     def test_recent_draft_events_returns_newest_first_and_limits(self) -> None:

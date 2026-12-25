@@ -273,11 +273,28 @@ class PromoterRoleDoesNotLeakTest(TestCase):
         )
         self.org = Organization.objects.create(name="Leak Org", owner=self.owner)
         self.org.promoters.add(self.promoter)
+        self.staff = CustomUser.objects.create_user(
+            username="leak_staff", password="x", is_staff=True
+        )
         self.client = APIClient()
 
     def test_anonymous_user_detail_has_no_promoter_key(self) -> None:
         response = self.client.get(f"/api/users/{self.promoter.pk}/")
         self.assertEqual(response.status_code, 200)
+        self.assertFalse([k for k in _keys(response.json()) if "promoter" in k.lower()])
+
+    def test_self_user_detail_has_no_promoter_key(self) -> None:
+        self.client.force_authenticate(self.promoter)
+        response = self.client.get(f"/api/users/{self.promoter.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("admin_organization_ids", response.json())
+        self.assertFalse([k for k in _keys(response.json()) if "promoter" in k.lower()])
+
+    def test_staff_user_detail_has_no_promoter_key(self) -> None:
+        self.client.force_authenticate(self.staff)
+        response = self.client.get(f"/api/users/{self.promoter.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("admin_organization_ids", response.json())
         self.assertFalse([k for k in _keys(response.json()) if "promoter" in k.lower()])
 
     def test_current_user_payload_has_no_promoter_key(self) -> None:

@@ -93,7 +93,6 @@ class TournamentUserSerializer(serializers.ModelSerializer):
             "steam_account_id",
             *STEAM_VERIFICATION_READ_FIELDS,
             "avatarUrl",
-            "positions",
         )
 
 
@@ -141,14 +140,13 @@ class UserSerializer(serializers.ModelSerializer):
             )
         ],
     )
-    # Role memberships used by frontend permission hooks to gate create
-    # actions without needing a follow-up fetch (e.g. Create Tournament
-    # button on the global /tournaments/ page). Empty lists for users with
-    # no affiliations — never null.
     steam_account_verified = serializers.BooleanField(read_only=True)
     steam_account_verified_at = serializers.DateTimeField(read_only=True)
     steam_account_exists_checked = serializers.BooleanField(read_only=True)
     steam_account_not_found = serializers.BooleanField(read_only=True)
+    # Role memberships frontend permission hooks use to gate create actions
+    # without a follow-up fetch. Empty lists, never null, for users with no
+    # affiliations.
     admin_organization_ids = serializers.SerializerMethodField()
     staff_organization_ids = serializers.SerializerMethodField()
     admin_league_ids = serializers.SerializerMethodField()

@@ -38,7 +38,7 @@ Returns user details and sets session cookies.
 |--------|----------|-------------|
 | GET | `/api/users/` | Public roster, open to anyone: a plain list of `pk`, `username`, `nickname`, `discordNickname`, `avatar`, `avatarUrl`, `discordId`, `steam_account_id`, `positions` |
 | GET | `/api/users/maintainers/` | Site maintainers shown on the About page, same public fields as the roster |
-| GET | `/api/users/{id}/` | Get user details |
+| GET | `/api/users/{id}/` | Get a user: full profile for the user themselves and site staff, public fields (same as the roster) for everyone else |
 | PUT | `/api/users/{id}/` | Update user |
 | GET | `/api/current_user` | Signed-in user's profile and role IDs |
 | GET, POST | `/api/users/{id}/steam-verification/` | Read or set Friend ID verification (see below) |
@@ -46,7 +46,9 @@ Returns user details and sets session cookies.
 | POST | `/api/avatars/refresh/` | Queue a refresh of every user's Discord avatar, at most once an hour. Site staff only; daily Celery beat jobs keep avatars fresh |
 
 The roster leaves out privilege, account, role and verification fields. Read those for the
-signed-in user from `/api/current_user`, or for one user from `/api/users/{id}/`.
+signed-in user from `/api/current_user`. `GET /api/users/{id}/` returns them only to that user
+and to site staff; other viewers, signed in or not, get the public fields. `PATCH`/`PUT` still
+return the full profile to any allowed editor, including org staff (#1335).
 
 ### Current User
 
@@ -124,15 +126,44 @@ The Zod binding is generated from `backend/user/steam_verification/schemas.py` w
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/tournaments/` | List tournaments |
+| GET | `/api/tournaments/` | Paginated tournaments with nested teams, games and drafts (see [Full tournament lists](#full-tournament-lists)) |
 | POST | `/api/tournaments/` | Create tournament |
 | GET | `/api/tournaments/{id}/` | Get tournament |
 | GET | `/api/tournaments/{id}/viewer/` | What the requesting user may do: `{"can_edit_tournament": bool}`. Uncached, unlike the detail payload |
 | PUT | `/api/tournaments/{id}/` | Update tournament |
 | DELETE | `/api/tournaments/{id}/` | Delete tournament |
 | GET | `/api/tournaments-list/` | Lightweight tournament list (the `/tournaments` page) |
+| GET | `/api/tournaments-basic/` | Paginated tournaments with teams (see [Full tournament lists](#full-tournament-lists)) |
 | POST | `/api/tournaments/{id}/members/` | Add one player (`user_id` or a Discord member) |
 | DELETE | `/api/tournaments/{id}/members/{user_id}/` | Remove one player and leave the rest. `404` `not_a_member` if they aren't in the tournament. Use this rather than a `PATCH` of the whole `user_ids` list, which drops players other admins added meanwhile |
+
+### Full tournament lists
+
+`GET /api/tournaments/` and `GET /api/tournaments-basic/` are public and always paginated,
+newest `date_played` first, then by `pk` descending, so pages never overlap. For the
+`/tournaments` page use `/api/tournaments-list/`, whose rows carry no nested teams or users.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | int | 1 | Page number. A value that is not a positive integer, or a page past the end, returns `404` `{"detail": "Invalid page."}` |
+| `page_size` | int | 24 | Results per page, capped at 100. An invalid value falls back to 24 |
+| `organization` | int | | `/api/tournaments/` only: filter by the league's organization ID. A non-integer returns 400 |
+| `league` | int | | `/api/tournaments/` only: filter by league ID. A non-integer returns 400 |
+
+The response is DRF's page-number envelope. Before this change both endpoints returned a bare
+array of every tournament; callers that need all rows follow `next` until it is `null`.
+
+```json
+{
+  "count": 57,
+  "next": "https://.../api/tournaments/?page=2",
+  "previous": null,
+  "results": [{"pk": 900, "name": "Weekly Cup", "teams": [], "games": []}]
+}
+```
+
+The cache key holds only the parameters above, so other query parameters share one entry;
+`next` and `previous` are built from each request's own URL.
 
 ### Tournament List
 
@@ -1963,6 +1994,14 @@ Live draft responses (`/api/drafts/{id}/` and the socket's `draft_state`) add
 on the draft socket (`/api/draft/<id>/`) carry the new sequence. The tournament socket's
 `draft_event` carries only `draft_state: {pk}`. The channel groups are unchanged, and
 older checkpoints are only loaded over HTTP.
+
+The tournament socket (`/api/tournament/<id>/`) accepts anonymous viewers. Its
+`draft_event.event` and each of `initial_events.events[]` hold only
+`{pk, event_type, payload, actor, created_at}`, where `actor` is
+`{pk, username, nickname, discordNickname, avatar, avatarUrl}` or `null` for system
+events, and user fields outside that set are removed from `payload`. The draft socket
+(`/api/draft/<id>/`) is unchanged and still sends the full actor; this shape
+applies to the tournament socket only.
 
 ### Start or Restart Draft
 

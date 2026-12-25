@@ -1,0 +1,2 @@
+- Reinstating a removed Maybe keeps it a Maybe: tentative, or back on the fill list with `maybe_placement=fill_list`. It used to come back as a Main signup (#1355).
+- On events with several rosters, reinstating or voiding a removed member places them on the roster their gates pick, and void checks that roster's capacity. They used to land on the first roster (#1358).

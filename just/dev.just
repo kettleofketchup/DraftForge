@@ -11,6 +11,7 @@ slots := quote(python) + " -m scripts.slots --root " + quote(root)
 db_dir := env("DF_DB_DIR", root / "backend")
 compose := in_env + " - . " + slots + " compose --stack dev"
 container_access := quote(root / "scripts/container-access.sh")
+musl_binaries := "python3 -I " + quote(root / "scripts/frontend_musl_binaries.py") + " --root " + quote(root)
 # The slot guard tests point this at a temp dir
 media_dir := env("DF_MEDIA_DIR", root / "backend/media")
 # The slot guard tests point this at a temp file
@@ -21,6 +22,7 @@ backend_env := env("DF_BACKEND_ENV_FILE", root / "backend/.env")
 debug:
     {{just}} db::migrate::dev
     {{container_access}} dir {{quote(media_dir)}}
+    {{musl_binaries}}
     {{just}} docker::ensure-stack-images
     {{in_env}} dev . {{slots}} compose --stack dev --ansi always up --no-attach nginx --remove-orphans
 
@@ -47,6 +49,7 @@ up *args:
     done
     {{container_access}} db {{quote(db_dir / "dev.db.sqlite3")}}
     {{container_access}} dir {{quote(media_dir)}}
+    {{musl_binaries}}
     {{just}} docker::ensure-stack-images
     if [[ "$sync" != true ]]; then
         exec {{compose}} up --remove-orphans
@@ -99,6 +102,7 @@ up *args:
 # Start the dev stack detached
 [group('dev')]
 upd:
+    {{musl_binaries}}
     {{just}} docker::ensure-stack-images
     {{compose}} up -d --remove-orphans
 

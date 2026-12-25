@@ -342,7 +342,7 @@ WebSocket consumers join channel groups for targeted broadcasting:
 | Group Pattern | Description |
 |---------------|-------------|
 | `draft_{id}` | Player draft events (snake/shuffle), each with the full draft state; each connection then drops an unchanged `_users` for clients that sent `hello` ([users map](../api/endpoints.md#draft-socket-users-map)) |
-| `tournament_{id}` | Tournament-wide events; draft events arrive as `draft_event` with the `event` and a `draft_state: {pk}` id stub (only when the draft group got a state) |
+| `tournament_{id}` | Tournament-wide events; draft events arrive as `draft_event` with the `event` and a `draft_state: {pk}` id stub (only when the draft group got a state); the event `actor` is reduced to the public user shape |
 | `herodraft_{id}` | Hero draft tick updates |
 
 ### Tick Data Structure

@@ -66,7 +66,7 @@ A transfer is not a withdrawal: the giver's cancel writes no `withdrew` entry, s
 
 ## Commitment
 
-Each signup is either a **main** or a **maybe** signup (`commitment`). A tentative signup is a maybe; every other signup is a main. A tentative signup that is cancelled and then reinstated by a staff member comes back as a main, unless the cancel is on record and staff restore its exact place (see [Voided withdrawals](#voided-withdrawals)); then it comes back as a maybe. Each signup also has an RSVP class (`rsvp_class`), which is `standard` for every signup today.
+Each signup is either a **main** or a **maybe** signup (`commitment`). A tentative signup is a maybe; every other signup is a main. A cancelled maybe that is reinstated comes back as a maybe: tentative, or on the fill list with `maybe_placement=fill_list`. When the cancel is on record and staff restore its exact place (see [Voided withdrawals](#voided-withdrawals)), the recorded commitment comes back with it. Each signup also has an RSVP class (`rsvp_class`), which is `standard` for every signup today.
 
 ## Original sign-up
 
