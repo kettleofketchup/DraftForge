@@ -49,13 +49,13 @@ Every log MUST include `system` and `subsystem` kwargs. These are the primary Gr
 | `avatars` | `refresh` | — | `user/tasks/avatar_refresh.py::refresh_avatars_batched` | Daily Celery beat: read guild-member cache, diff against DB, POST bulk-update |
 | `avatars` | `single` | — | `user/tasks/avatar_refresh.py::refresh_single_user_avatar` + helpers | Single-user refresh: Discord API fetch + per-user `update_user_avatar` |
 | `avatars` | `legacy` | — | `user/tasks/avatar_refresh.py::refresh_discord_avatars` / `refresh_all_discord_data` | Older per-user fanout tasks (predates the batched path) |
-| `discord` | `lease` | — | `discordbot/tasks.py`, `app/views/internal.py` | DiscordMessageLog stale-lease sweep (pending NULL >5min, failed >1h) |
+| `discord` | `lease` | — | `discordbot/tasks.py`, `discordbot/internal_message_log_views.py` | DiscordMessageLog stale-lease sweep (pending NULL >5min, failed >1h) |
 | `discord` | `interaction` | `["events","signup"]` | `discordbot/components/{base,dota,deadlock,default,registry}.py`, `discordbot/signup_responses.py`, `discordbot/log_context.py`, `events/discord/providers/`, `events/discord/handlers.py`, `events/discord/_shared.py` | Discord-bot UI plumbing (per-game provider modules) + response delivery + signup-flow business logic: button/modal/select callbacks and their handlers. Per-game flows are tag-differentiated, NOT new subsystems. |
 | `discord` | `dispatch` | `["events","signup"]` | `events/discord/dispatch.py`, `events/signup_post_lock.py` (mark/clear pending), `discordbot/internal_voice_views.py` | `notify_*` dispatch visibility (queued vs skipped); threads `interaction_id` to Celery |
 | `discord` | `celery` | `["events","signup"]` | `events/tasks.py` (Discord-dispatching tasks), `events/signup_post_lock.py` (acquire/release lock) | `celery_task_started/finished/failed/retry` bookend logs |
 | `cache` | `invalidate` | — | `app/cache_utils.py` | Per-object cacheops invalidation fired from `transaction.on_commit` |
 | `websocket` | `broadcast` | — | `draft/services/team_broadcast.py`, `draft/services/hero_broadcast.py` | Draft / herodraft event + state broadcast to channel groups (`kind` field distinguishes draft/herodraft/herodraft_state) |
-| `auth` | `internal` | — | `app/auth.py` | Internal-service auth (X-Internal-Token): IP-allowlist rejects, invalid-token failures |
+| `auth` | `internal` | — | `common/internal_api/auth.py` | Internal-service auth (X-Internal-Token): IP-allowlist rejects, invalid-token failures |
 | `auth` | `social` | — | `user/pipelines.py` | Discord OAuth social-auth pipeline: account reclaim/merge, username matching |
 | `auth` | `merge` | — | `user/discord_accounts.py` | Discord account de-dup / merge |
 | `tournament` | `draft`, `registration`, `user` | — | `app/models.py`, `tournament/functions.py`, `user/views_avatar.py`, `draft/models/team.py`, `draft/views/team_setup.py`, `draft/views/team_picks.py` | Draft build/pick/rebuild, captain/team registration, per-user avatar refresh |
