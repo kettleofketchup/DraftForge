@@ -13,11 +13,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfileButton } from '../login';
 
-function render(view: ReactElement) {
+function render(view: ReactElement, client: QueryClient = new QueryClient()) {
   return renderView(
-    <QueryClientProvider client={new QueryClient()}>
-      {view}
-    </QueryClientProvider>,
+    <QueryClientProvider client={client}>{view}</QueryClientProvider>,
   );
 }
 
@@ -79,15 +77,36 @@ describe('ProfileButton logout', () => {
 
   it('still clears the user when the logout request fails', async () => {
     logout.mockRejectedValue(new Error('network'));
+    const client = new QueryClient();
+    client.setQueryData(['user', 42], { pk: 42, email: 'x@example.test' });
     render(
       <MemoryRouter>
         <ProfileButton />
       </MemoryRouter>,
+      client,
     );
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('navbarLogoutButton'));
     });
     expect(clearUser).toHaveBeenCalledTimes(1);
+    expect(client.getQueryData(['user', 42])).toBeUndefined();
+  });
+
+  it('removes cached user detail queries on logout', async () => {
+    let finish: () => void = () => {};
+    logout.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    const client = new QueryClient();
+    client.setQueryData(['user', 42], { pk: 42, email: 'x@example.test' });
+    render(
+      <MemoryRouter>
+        <ProfileButton />
+      </MemoryRouter>,
+      client,
+    );
+
+    fireEvent.click(screen.getByTestId('navbarLogoutButton'));
+    await act(async () => finish());
+    expect(client.getQueryData(['user', 42])).toBeUndefined();
   });
 });

@@ -1,1 +1,0 @@
-- Reorganized the internal API client's shared HTTP layer without changing external behavior.

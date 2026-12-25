@@ -89,6 +89,7 @@ export const ProfileButton: React.FC = () => {
       log.warn('logout_failed', { err });
     } finally {
       await invalidatePermissionChecks(queryClient, {}, 'remove');
+      queryClient.removeQueries({ queryKey: ['user'] });
       clearUser();
     }
   };

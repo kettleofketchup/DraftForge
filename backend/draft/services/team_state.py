@@ -13,12 +13,13 @@ ordering of post-commit invalidations.
 
 import hashlib
 import json
+from typing import Any
 
 from django.db import connection, transaction
 from django.db.models import Prefetch, QuerySet
 
 from draft.models import Draft, DraftEvent
-from draft.serializers.team import DraftEventSerializer
+from draft.serializers.team import PublicDraftEventSerializer
 from tournament.models import Tournament
 from tournament.serializers.draft import DraftSerializerSlim
 from tournament.serializers.users import build_users_dict_with_org
@@ -70,10 +71,10 @@ def _build_draft_state(draft_id: int, *, fresh: bool) -> dict | None:
     return data
 
 
-def recent_draft_events(tournament_id: int, limit: int = 20) -> list[dict]:
+def recent_draft_events(tournament_id: int, limit: int = 20) -> list[dict[str, Any]]:
     try:
         draft = Draft.objects.get(tournament_id=tournament_id)
         events = DraftEvent.objects.filter(draft=draft)[:limit]
-        return DraftEventSerializer(events, many=True).data
+        return PublicDraftEventSerializer(events, many=True).data
     except Draft.DoesNotExist:
         return []

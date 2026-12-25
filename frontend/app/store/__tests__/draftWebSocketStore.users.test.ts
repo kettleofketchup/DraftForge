@@ -310,3 +310,67 @@ describe('draftWebSocketStore users map recovery', () => {
     expect(manager.send).not.toHaveBeenCalledWith('conn-1', USERS_REQUEST);
   });
 });
+
+describe('draftWebSocketStore roster extras', () => {
+  const rosterUsers = (mmr9 = 3900) => ({
+    ...users(),
+    8: { pk: 8, username: 'ashwalker', mmr: 3700 },
+    9: { pk: 9, username: 'frostbite', mmr: mmr9 },
+  });
+  const rosterTeam = {
+    pk: 1,
+    captain: 5,
+    members: [7],
+    dropin_members: [8],
+    left_members: [9],
+  };
+  const rosterState = (o: Record<string, unknown> = {}) =>
+    state({
+      tournament: { pk: 5, teams: [rosterTeam] },
+      draft_rounds: [
+        { pk: 100, pick_number: 1, captain: 5, choice: 7, team: rosterTeam },
+      ],
+      ...o,
+    });
+  const team = () =>
+    applied().tournament!.teams[0] as unknown as Record<string, unknown>;
+
+  it('resolves dropin and left members after a draft event', () => {
+    emit({
+      type: 'initial_state',
+      draft_state: rosterState({ _users: rosterUsers(), _users_v: 'v1' }),
+    });
+    emit(draftEvent(10, rosterState({ _users_v: 'v1' })));
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+
+    expect(team().dropin_members).toEqual([rosterUsers()[8]]);
+    expect(team().left_members).toEqual([rosterUsers()[9]]);
+    const roundTeam = applied().draft_rounds[0].team as Record<string, unknown>;
+    expect(roundTeam.dropin_members).toEqual([rosterUsers()[8]]);
+    expect(roundTeam.left_members).toEqual([rosterUsers()[9]]);
+  });
+
+  it('resolves held dropin and left members once users_map arrives', () => {
+    emit({
+      type: 'initial_state',
+      draft_state: rosterState({ _users: users(), _users_v: 'v1' }),
+    });
+    emit(draftEvent(12, rosterState({ _users_v: 'v9' })));
+    vi.advanceTimersByTime(DRAFT_EVENT_FLUSH_MS);
+    expect(useDraftWebSocketStore.getState()._lastStateEventPk).toBeNull();
+
+    emit({ type: 'users_map', _users_v: 'v9', _users: rosterUsers(4100) });
+    expect(team().dropin_members).toEqual([rosterUsers()[8]]);
+    expect(team().left_members).toEqual([rosterUsers(4100)[9]]);
+  });
+
+  it('falls back to a pk stub for roster extras missing from the map', () => {
+    emit({
+      type: 'initial_state',
+      draft_state: rosterState({ _users: users(), _users_v: 'v1' }),
+    });
+    expect(team().members).toEqual([users()[7]]);
+    expect(team().dropin_members).toEqual([{ pk: 8 }]);
+    expect(team().left_members).toEqual([{ pk: 9 }]);
+  });
+});

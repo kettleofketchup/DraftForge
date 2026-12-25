@@ -1,1 +1,0 @@
-- `just test::pw::headless <filters>` no longer fails when the filters match tests in only one of its two phases (chromium, then the sequential projects): the empty phase is skipped. It still fails when nothing matches at all.

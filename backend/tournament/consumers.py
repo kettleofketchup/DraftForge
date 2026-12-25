@@ -1,14 +1,45 @@
 """Tournament-wide WebSocket consumer."""
 
 import json
-from typing import Any
+from typing import Any, Final
 
 from channels.generic.websocket import AsyncWebsocketConsumer
 
 from common.consumer_db import consumer_db
+from draft.serializers.team import PRIVATE_EVENT_USER_FIELDS, PUBLIC_EVENT_ACTOR_FIELDS
 from draft.services.team_state import recent_draft_events
 from telemetry.websocket import TelemetryConsumerMixin
 from tournament.models import Tournament
+
+PUBLIC_EVENT_KEYS: Final[frozenset[str]] = frozenset(
+    {"pk", "event_type", "payload", "actor", "created_at"}
+)
+
+
+def _strip_private(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _strip_private(item)
+            for key, item in value.items()
+            if key not in PRIVATE_EVENT_USER_FIELDS
+        }
+    if isinstance(value, list):
+        return [_strip_private(item) for item in value]
+    return value
+
+
+def public_draft_event(event: dict[str, Any]) -> dict[str, Any]:
+    public = {key: value for key, value in event.items() if key in PUBLIC_EVENT_KEYS}
+    actor = public.get("actor")
+    if isinstance(actor, dict):
+        public["actor"] = {
+            key: value
+            for key, value in actor.items()
+            if key in PUBLIC_EVENT_ACTOR_FIELDS
+        }
+    if "payload" in public:
+        public["payload"] = _strip_private(public["payload"])
+    return public
 
 
 class TournamentConsumer(TelemetryConsumerMixin, AsyncWebsocketConsumer):
@@ -32,7 +63,7 @@ class TournamentConsumer(TelemetryConsumerMixin, AsyncWebsocketConsumer):
             text_data=json.dumps(
                 {
                     "type": "initial_events",
-                    "events": recent_events,
+                    "events": [public_draft_event(e) for e in recent_events],
                 }
             )
         )
@@ -46,8 +77,11 @@ class TournamentConsumer(TelemetryConsumerMixin, AsyncWebsocketConsumer):
         pass
 
     async def draft_event(self, event: dict[str, Any]) -> None:
-        """Forward a draft.event with only the draft id, never the full state."""
-        message: dict[str, Any] = {"type": "draft_event", "event": event["payload"]}
+        """Forward a draft.event as the public event plus only the draft id."""
+        message: dict[str, Any] = {
+            "type": "draft_event",
+            "event": public_draft_event(event["payload"]),
+        }
         pk = (event.get("draft_state") or {}).get("pk")
         if pk is not None:
             message["draft_state"] = {"pk": pk}
@@ -93,5 +127,7 @@ class TournamentConsumer(TelemetryConsumerMixin, AsyncWebsocketConsumer):
         return Tournament.objects.filter(pk=tournament_id).exists()
 
     @consumer_db
-    def get_recent_events(self, tournament_id: int, limit: int = 20) -> list[dict]:
+    def get_recent_events(
+        self, tournament_id: int, limit: int = 20
+    ) -> list[dict[str, Any]]:
         return recent_draft_events(tournament_id, limit)

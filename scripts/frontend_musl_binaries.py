@@ -20,21 +20,31 @@ from pathlib import Path
 
 
 def musl_binaries(frontend: Path) -> list[tuple[str, bool]]:
-    """(name@version, installed) for each locked musl/linux/x64 package."""
+    """(name@version, installed) for each locked musl/linux/x64 package name.
+
+    npm can only place a --no-save install at the top level, so a name locked at
+    several depths yields its top-level entry; nested copies resolve to it.
+    """
     lock = frontend / "package-lock.json"
     if not lock.is_file() or not (frontend / "node_modules").is_dir():
         return []
     packages: dict[str, dict[str, object]] = json.loads(lock.read_text())["packages"]
+    chosen: dict[str, tuple[int, str]] = {}
+    for path, meta in packages.items():
+        if not (
+            path.startswith("node_modules/")
+            and meta.get("libc") == ["musl"]
+            and meta.get("os") == ["linux"]
+            and meta.get("cpu") == ["x64"]
+        ):
+            continue
+        name = path.rsplit("node_modules/", 1)[1]
+        depth = path.count("node_modules/")
+        if name not in chosen or depth < chosen[name][0]:
+            chosen[name] = (depth, str(meta["version"]))
     return [
-        (
-            f"{path.rsplit('node_modules/', 1)[1]}@{meta['version']}",
-            (frontend / path).is_dir(),
-        )
-        for path, meta in sorted(packages.items())
-        if path.startswith("node_modules/")
-        and meta.get("libc") == ["musl"]
-        and meta.get("os") == ["linux"]
-        and meta.get("cpu") == ["x64"]
+        (f"{name}@{version}", (frontend / "node_modules" / name).is_dir())
+        for name, (_, version) in sorted(chosen.items())
     ]
 
 

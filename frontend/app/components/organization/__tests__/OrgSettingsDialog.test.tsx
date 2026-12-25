@@ -361,7 +361,7 @@ describe('OrgSettingsDialog', () => {
     await waitFor(() => expect(isActive('defaults-discord')).toBe(true));
     await screen.findByTestId('discord-subsection-server-event');
   });
-  it('admin sees the three group headings and all fifteen sections in order', async () => {
+  it('admin sees the three group headings and every section in order', async () => {
     renderDialog();
     expect(screen.getByTestId('org-settings-modal')).toBeInTheDocument();
     expect(

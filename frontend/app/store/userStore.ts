@@ -8,7 +8,6 @@ import {
   fetchUsers,
   get_dtx_members,
   getTournaments,
-  getTournamentsBasic,
 } from '~/components/api/api';
 import type { LeagueType } from '~/components/league/schemas';
 import type { OrganizationType } from '~/components/organization/schemas';
@@ -49,6 +48,8 @@ interface UserState {
   addUser: (user: UserType) => void;
   /** Remove a user from cache + global pk array */
   delUser: (user: UserType) => void;
+  /** Set when the last getUsers call failed; cleared when one starts. */
+  usersError: string | null;
   getUsers: () => Promise<void>;
   createUser: (user: UserType) => Promise<void>;
   game: GameType;
@@ -78,7 +79,6 @@ interface UserState {
   userAPIError: any;
   tournamentPK: number | null;
   getTournaments: () => Promise<void>;
-  getTournamentsBasic: () => Promise<void>;
 
   getCurrentTournament: () => Promise<void>;
   getDraft: () => Promise<void>;
@@ -245,7 +245,9 @@ export const useUserStore = create<UserState>()(
           tournaments: get().tournaments.filter((t) => t?.pk !== tourn.pk),
         }),
 
+      usersError: null,
       getUsers: async () => {
+        set({ usersError: null });
         try {
           const response = await fetchUsers();
           useUserCacheStore.getState().upsert(response);
@@ -257,6 +259,10 @@ export const useUserStore = create<UserState>()(
           log.debug('Users fetched successfully:', response.length);
         } catch (error) {
           log.error('Error fetching users:', error);
+          set({
+            usersError:
+              error instanceof Error ? error.message : 'Failed to load users',
+          });
         }
       },
 
@@ -350,15 +356,6 @@ export const useUserStore = create<UserState>()(
         }
       },
 
-      getTournamentsBasic: async () => {
-        try {
-          const response = await getTournamentsBasic();
-          set({ tournaments: response as TournamentType[] });
-          log.debug('TournamentsBasic fetched successfully:', response);
-        } catch (error) {
-          log.error('Error fetching tournaments:', error);
-        }
-      },
       setTeam: (team: TeamType) => set({ team }),
       hasHydrated: false,
 
