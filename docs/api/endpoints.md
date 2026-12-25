@@ -1993,6 +1993,14 @@ on the draft socket (`/api/draft/<id>/`) carry the new sequence. The tournament 
 `draft_event` carries only `draft_state: {pk}`. The channel groups are unchanged, and
 older checkpoints are only loaded over HTTP.
 
+The tournament socket (`/api/tournament/<id>/`) accepts anonymous viewers. Its
+`draft_event.event` and each of `initial_events.events[]` hold only
+`{pk, event_type, payload, actor, created_at}`, where `actor` is
+`{pk, username, nickname, discordNickname, avatar, avatarUrl}` or `null` for system
+events, and user fields outside that set are removed from `payload`. The draft socket
+(`/api/draft/<id>/`) is unchanged and still sends the full actor; this shape
+applies to the tournament socket only.
+
 ### Start or Restart Draft
 
 `POST /api/tournaments/init-draft` resets the tournament's teams in place and

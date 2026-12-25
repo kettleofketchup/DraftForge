@@ -1,5 +1,7 @@
 """Team draft REST serializers."""
 
+from typing import Final
+
 from rest_framework import serializers
 
 from app.models import CustomUser
@@ -181,3 +183,30 @@ class DraftEventSerializer(serializers.ModelSerializer):
             "actor",
             "created_at",
         )
+
+
+PUBLIC_EVENT_ACTOR_FIELDS: Final[tuple[str, ...]] = (
+    "pk",
+    "username",
+    "nickname",
+    "discordNickname",
+    "avatar",
+    "avatarUrl",
+)
+PRIVATE_EVENT_USER_FIELDS: Final[frozenset[str]] = frozenset(
+    TournamentUserSerializer.Meta.fields
+) - frozenset(PUBLIC_EVENT_ACTOR_FIELDS)
+
+
+class PublicEventActorSerializer(serializers.ModelSerializer):
+    nickname = serializers.CharField(allow_null=True, allow_blank=True, read_only=True)
+    avatar = serializers.CharField(allow_null=True, allow_blank=True, read_only=True)
+
+    class Meta:
+        model = CustomUser
+        fields = PUBLIC_EVENT_ACTOR_FIELDS
+        read_only_fields = PUBLIC_EVENT_ACTOR_FIELDS
+
+
+class PublicDraftEventSerializer(DraftEventSerializer):
+    actor = PublicEventActorSerializer(read_only=True)
