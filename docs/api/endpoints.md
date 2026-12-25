@@ -124,15 +124,44 @@ The Zod binding is generated from `backend/user/steam_verification/schemas.py` w
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/tournaments/` | List tournaments |
+| GET | `/api/tournaments/` | Paginated tournaments with nested teams, games and drafts (see [Full tournament lists](#full-tournament-lists)) |
 | POST | `/api/tournaments/` | Create tournament |
 | GET | `/api/tournaments/{id}/` | Get tournament |
 | GET | `/api/tournaments/{id}/viewer/` | What the requesting user may do: `{"can_edit_tournament": bool}`. Uncached, unlike the detail payload |
 | PUT | `/api/tournaments/{id}/` | Update tournament |
 | DELETE | `/api/tournaments/{id}/` | Delete tournament |
 | GET | `/api/tournaments-list/` | Lightweight tournament list (the `/tournaments` page) |
+| GET | `/api/tournaments-basic/` | Paginated tournaments with teams (see [Full tournament lists](#full-tournament-lists)) |
 | POST | `/api/tournaments/{id}/members/` | Add one player (`user_id` or a Discord member) |
 | DELETE | `/api/tournaments/{id}/members/{user_id}/` | Remove one player and leave the rest. `404` `not_a_member` if they aren't in the tournament. Use this rather than a `PATCH` of the whole `user_ids` list, which drops players other admins added meanwhile |
+
+### Full tournament lists
+
+`GET /api/tournaments/` and `GET /api/tournaments-basic/` are public and always paginated,
+newest `date_played` first, then by `pk` descending, so pages never overlap. For the
+`/tournaments` page use `/api/tournaments-list/`, whose rows carry no nested teams or users.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | int | 1 | Page number. A value that is not a positive integer, or a page past the end, returns `404` `{"detail": "Invalid page."}` |
+| `page_size` | int | 24 | Results per page, capped at 100. An invalid value falls back to 24 |
+| `organization` | int | | `/api/tournaments/` only: filter by the league's organization ID. A non-integer returns 400 |
+| `league` | int | | `/api/tournaments/` only: filter by league ID. A non-integer returns 400 |
+
+The response is DRF's page-number envelope. Before this change both endpoints returned a bare
+array of every tournament; callers that need all rows follow `next` until it is `null`.
+
+```json
+{
+  "count": 57,
+  "next": "https://.../api/tournaments/?page=2",
+  "previous": null,
+  "results": [{"pk": 900, "name": "Weekly Cup", "teams": [], "games": []}]
+}
+```
+
+The cache key holds only the parameters above, so other query parameters share one entry;
+`next` and `previous` are built from each request's own URL.
 
 ### Tournament List
 

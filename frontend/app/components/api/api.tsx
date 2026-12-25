@@ -13,7 +13,6 @@ export {
   fetchDiscordTournamentLogs,
   fetchTournament,
   getTournaments,
-  getTournamentsBasic,
   getTournamentsPage,
   removeTournamentMember,
   updateTournament,
