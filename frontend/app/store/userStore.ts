@@ -49,6 +49,8 @@ interface UserState {
   addUser: (user: UserType) => void;
   /** Remove a user from cache + global pk array */
   delUser: (user: UserType) => void;
+  /** Set when the last getUsers call failed; cleared when one starts. */
+  usersError: string | null;
   getUsers: () => Promise<void>;
   createUser: (user: UserType) => Promise<void>;
   game: GameType;
@@ -245,7 +247,9 @@ export const useUserStore = create<UserState>()(
           tournaments: get().tournaments.filter((t) => t?.pk !== tourn.pk),
         }),
 
+      usersError: null,
       getUsers: async () => {
+        set({ usersError: null });
         try {
           const response = await fetchUsers();
           useUserCacheStore.getState().upsert(response);
@@ -257,6 +261,10 @@ export const useUserStore = create<UserState>()(
           log.debug('Users fetched successfully:', response.length);
         } catch (error) {
           log.error('Error fetching users:', error);
+          set({
+            usersError:
+              error instanceof Error ? error.message : 'Failed to load users',
+          });
         }
       },
 
