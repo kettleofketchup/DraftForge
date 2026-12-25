@@ -1,1 +1,0 @@
-- Hardened the public tournament live-update socket: draft events on it now carry only the acting user's public name and avatar fields (#1318).

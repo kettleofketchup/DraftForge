@@ -1,1 +1,0 @@
-- Long user names in the mobile menu now end in an ellipsis instead of running off the edge of the drawer.
