@@ -310,8 +310,14 @@ export function MmrApprovalModal({
           onKeyDown={handleKeyDown}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            mmrInputRef.current?.focus();
-            mmrInputRef.current?.select();
+            const input = mmrInputRef.current;
+            if (!input) return;
+            input.focus({ preventScroll: true });
+            input.select();
+            // After the open animation's first frame, so the measurement is settled.
+            requestAnimationFrame(() =>
+              input.scrollIntoView?.({ block: 'nearest' }),
+            );
           }}
         >
           <DialogHeader>
@@ -403,6 +409,8 @@ export function MmrApprovalModal({
                         type="number"
                         placeholder="e.g. 3000"
                         data-testid="mmr-input"
+                        // Clears the sticky footer when scrolled into view.
+                        className="scroll-mb-24"
                         {...field}
                         ref={(el) => {
                           field.ref(el);
