@@ -1,5 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -121,6 +128,7 @@ export function MmrApprovalModal({
   const [submitting, setSubmitting] = useState(false);
   const mmrSchema = useMemo(() => buildMmrSchema(gameType), [gameType]);
   const formId = useId();
+  const mmrInputRef = useRef<HTMLInputElement | null>(null);
   // 3-generic useForm because z.coerce.number() genuinely splits input/output:
   // input is `unknown` (coerce accepts anything), output is `number`.
   // See https://github.com/react-hook-form/resolvers/issues/792.
@@ -239,6 +247,42 @@ export function MmrApprovalModal({
     return base;
   })();
 
+  const rejectDisabled = !onReject || isApproving || isRejecting;
+
+  // ↵ approves from anywhere in the dialog; ⇧R rejects. Plain R stays inert
+  // because it sits under the digit keys used to type the MMR.
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const target = event.target as HTMLElement;
+    // Nested portals (proof panel dialogs) bubble through the React tree.
+    if (!event.currentTarget.contains(target)) return;
+    const typing =
+      target.tagName === 'TEXTAREA' ||
+      target.isContentEditable ||
+      (target.tagName === 'INPUT' && target.dataset.testid !== 'mmr-input');
+
+    if (
+      event.key === 'Enter' &&
+      !typing &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !target.closest('button, a[href], [role="button"], form')
+    ) {
+      event.preventDefault();
+      if (!isApproving && !isRejecting) void form.handleSubmit(handleSubmit)();
+    } else if (
+      event.key.toLowerCase() === 'r' &&
+      event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !typing
+    ) {
+      event.preventDefault();
+      if (!rejectDisabled) onReject?.(signup.id);
+    }
+  };
+
   // Show the MMR being approved on the strip's badge — acts as a visual
   // recap alongside the textual summary below.
   const stripUser = user ? ({ ...user, mmr: watchedMmr } as UserType) : null;
@@ -260,7 +304,15 @@ export function MmrApprovalModal({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md max-h-[90svh] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+        <DialogContent
+          className="sm:max-w-md max-h-[90svh] grid-cols-[minmax(0,1fr)] overflow-y-auto"
+          onKeyDown={handleKeyDown}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            mmrInputRef.current?.focus();
+            mmrInputRef.current?.select();
+          }}
+        >
           <DialogHeader>
             <div className="flex items-center gap-3">
               <UserAvatar
@@ -351,6 +403,10 @@ export function MmrApprovalModal({
                         placeholder="e.g. 3000"
                         data-testid="mmr-input"
                         {...field}
+                        ref={(el) => {
+                          field.ref(el);
+                          mmrInputRef.current = el;
+                        }}
                         // field.value is `unknown` (coerce input). Narrow to
                         // number|'' so the <input> value prop typechecks.
                         value={
@@ -425,6 +481,7 @@ export function MmrApprovalModal({
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={isApproving || isRejecting}
+              hotkey="⎋"
               data-testid="mmr-modal-close"
             >
               Close
@@ -435,6 +492,9 @@ export function MmrApprovalModal({
                 variant="destructive"
                 loading={isRejecting}
                 disabled={isApproving}
+                hotkey="⇧R"
+                hotkeyTooltip="Press Shift+R to reject"
+                aria-keyshortcuts="Shift+R"
                 onClick={() => onReject(signup.id)}
                 data-testid="mmr-modal-reject"
               >
@@ -445,6 +505,7 @@ export function MmrApprovalModal({
               form={formId}
               loading={isApproving}
               disabled={isRejecting}
+              hotkey="↵"
               data-testid="mmr-modal-approve"
             >
               Approve
