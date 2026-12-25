@@ -20,6 +20,7 @@ import {
   serverNowISO,
   startHeartbeatLoop,
 } from '~/lib/draftClock';
+import { hydrateDraftFields, hydrateTeam } from '~/lib/hydrateTournament';
 import { getLogger } from '~/lib/logger';
 import type { ConnectionStatus, Unsubscribe } from '~/lib/websocket';
 import { getWebSocketManager } from '~/lib/websocket';
@@ -232,65 +233,19 @@ function requestUsersMap(connectionId: string): void {
   }, USERS_REQUEST_TIMEOUT_MS);
 }
 
-/**
- * Hydrate slim WS draft state (pk-only user references) back to full user
- * objects using the _users dict. This ensures downstream consumers that
- * access .mmr, .username, .pk on users_remaining, draft_rounds.captain/choice,
- * and tournament.teams.members continue to work correctly.
- */
+/** Resolve the pk-only user references of a slim WS draft state from its users map. */
 function hydrateSlimDraftState(slim: WebSocketDraftState): WebSocketDraftState {
   const usersMap = resolveUsersMap(slim);
   if (!usersMap) return slim;
-
-  const resolve = (ref: unknown): unknown => {
-    if (typeof ref === 'number') return usersMap[ref] ?? { pk: ref };
-    return ref;
-  };
-
-  const resolveArray = (refs: unknown): unknown[] => {
-    if (!Array.isArray(refs)) return [];
-    return refs.map((r) =>
-      typeof r === 'number' ? (usersMap[r] ?? { pk: r }) : r,
-    );
-  };
-
   return {
-    ...slim,
+    ...hydrateDraftFields(slim, usersMap),
     _users: usersMap,
-    users_remaining: resolveArray(
-      slim.users_remaining,
-    ) as WebSocketDraftState['users_remaining'],
-    draft_rounds: (slim.draft_rounds ?? []).map((round) => ({
-      ...round,
-      captain: resolve(round.captain),
-      choice: resolve(round.choice),
-      // Hydrate nested team if present
-      ...(round.team && typeof round.team === 'object'
-        ? {
-            team: {
-              ...(round.team as Record<string, unknown>),
-              members: resolveArray(
-                (round.team as Record<string, unknown>).members,
-              ),
-              captain: resolve((round.team as Record<string, unknown>).captain),
-              deputy_captain: resolve(
-                (round.team as Record<string, unknown>).deputy_captain,
-              ),
-            },
-          }
-        : {}),
-    })),
     tournament: slim.tournament
       ? {
           ...slim.tournament,
-          teams: (slim.tournament.teams ?? []).map((team) => ({
-            ...team,
-            members: resolveArray((team as Record<string, unknown>).members),
-            captain: resolve((team as Record<string, unknown>).captain),
-            deputy_captain: resolve(
-              (team as Record<string, unknown>).deputy_captain,
-            ),
-          })),
+          teams: (slim.tournament.teams ?? []).map(
+            (team) => hydrateTeam(team, usersMap) as typeof team,
+          ),
         }
       : undefined,
   };

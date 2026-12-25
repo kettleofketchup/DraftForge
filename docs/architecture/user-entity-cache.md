@@ -440,7 +440,7 @@ sequenceDiagram
 | `frontend/app/lib/entityAdapter.ts` | Generic entity adapter (schema-driven, indexed) |
 | `frontend/app/lib/entityAdapter.test.ts` | Unit tests for the adapter |
 | `frontend/app/lib/hydrateTournament.ts` | Resolves PK references using `_users` dict |
-| `frontend/app/store/draftWebSocketStore.ts` | Keeps the last draft-socket `_users` map and fills omitted ones from `_users_v`; sends `users_request` when it has no matching map |
+| `frontend/app/store/draftWebSocketStore.ts` | Keeps the last draft-socket `_users` map and fills omitted ones from `_users_v`; sends `users_request` when it has no matching map; hydrates teams with `hydrateTeam` from `lib/hydrateTournament.ts` |
 | `frontend/app/store/userCacheStore.ts` | Zustand store with scoped upsert and staleness |
 | `frontend/app/store/userCacheTypes.ts` | `UserEntry`, `OrgUserData`, `LeagueUserData`, `UpsertContext` |
 | `frontend/app/store/selectOrgMmr.ts` | `selectOrgMmr` / `useOrgMmr`: org MMR for one game |
