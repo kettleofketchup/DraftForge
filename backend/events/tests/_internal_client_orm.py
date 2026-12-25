@@ -453,7 +453,7 @@ def _create_or_update_announcement_orm(**data):
 def _get_repeater_subscribers_orm(repeater_id):
     """Read RepeaterSubscriptions from the ORM and return RepeaterSubscriberSchema list.
 
-    Mirrors what app/views/internal.py exposes — only subscribers with a
+    Mirrors what events/views/internal.py exposes — only subscribers with a
     non-empty discord_id are returned (DM target has to exist).
     """
 

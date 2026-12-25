@@ -1451,10 +1451,6 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             "earning sends, revokes connection authority, revisions MMR verifier "
             "removal and records standing on user deletion",
         ),
-        "app/views/internal.py": BackEdge(
-            frozenset({"OrgUser"}),
-            "repeater subscriber endpoint reports each subscriber's org membership",
-        ),
     },
     "league": {
         "app/views_main.py": BackEdge(
