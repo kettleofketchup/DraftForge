@@ -93,9 +93,10 @@ describe('MmrApprovalModal keyboard shortcuts', () => {
     expect(onReject).toHaveBeenCalledWith(7);
   });
 
-  it('plain R does not reject', async () => {
+  it('plain R neither rejects nor reaches the MMR input', () => {
     const { onReject } = renderModal();
-    await key(mmrInput(), { key: 'r' });
+    expect(fireEvent.keyDown(mmrInput(), { key: 'r' })).toBe(false);
+    expect(fireEvent.keyDown(mmrInput(), { key: '4' })).toBe(true);
     expect(onReject).not.toHaveBeenCalled();
   });
 

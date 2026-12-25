@@ -250,17 +250,18 @@ export function MmrApprovalModal({
   const rejectDisabled = !onReject || isApproving || isRejecting;
 
   // ↵ submits (opening the confirm step) unless focus is on a control that
-  // handles Enter itself; ⇧R rejects. Plain R stays inert because it sits
-  // under the digit keys used to type the MMR.
+  // handles Enter itself; ⇧R rejects. The MMR input drops other non-digit
+  // keys, so a stray letter can't wipe the selected suggestion.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const target = event.target as HTMLElement;
     // Nested portals (proof panel dialogs) bubble through the React tree.
     if (!event.currentTarget.contains(target)) return;
+    const inMmr = target === mmrInputRef.current;
     const typing =
       target.tagName === 'TEXTAREA' ||
       target.isContentEditable ||
-      (target.tagName === 'INPUT' && target.dataset.testid !== 'mmr-input');
+      (target.tagName === 'INPUT' && !inMmr);
 
     if (
       event.key === 'Enter' &&
@@ -281,6 +282,15 @@ export function MmrApprovalModal({
     ) {
       event.preventDefault();
       if (!rejectDisabled) onReject?.(signup.id);
+    } else if (
+      inMmr &&
+      event.key.length === 1 &&
+      !/\d/.test(event.key) &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
     }
   };
 
@@ -314,10 +324,19 @@ export function MmrApprovalModal({
             if (!input) return;
             input.focus({ preventScroll: true });
             input.select();
-            // After the open animation's first frame, so the measurement is settled.
             requestAnimationFrame(() =>
               input.scrollIntoView?.({ block: 'nearest' }),
             );
+          }}
+          // The open slide-in makes the input look in view mid-animation, so
+          // scroll again once it settles; the rAF above covers reduced motion.
+          onAnimationEnd={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              event.currentTarget.dataset.state === 'open'
+            ) {
+              mmrInputRef.current?.scrollIntoView?.({ block: 'nearest' });
+            }
           }}
         >
           <DialogHeader>
