@@ -158,6 +158,18 @@ def has_open_seat_for(event: Event, signup: EventSignup) -> bool:
     return free is None or free > 0
 
 
+def has_returning_seat_for(event: Event, signup: EventSignup) -> bool:
+    """Whether a row coming back seated would fit on the roster its gates pick."""
+    if signup.roster_id is not None:
+        return has_open_seat_for(event, signup)
+    roster = decide_placement(event, signup.user_id, can_seat=False).roster
+    if roster is None:
+        return True
+    first = roster.pk == event_rosters(event)[0].pk
+    free = open_general_seats(event, roster, first=first)
+    return free is None or free > 0
+
+
 def decide_placement(
     event: Event, user_id: int, *, can_seat: bool = True
 ) -> PlacementDecision:
@@ -261,6 +273,21 @@ def seat_on(signup: EventSignup, roster: EventRoster | None) -> list[str]:
     return list(PLACEMENT_FIELDS)
 
 
+def return_placement(signup: EventSignup, event: Event) -> list[str]:
+    """Seat a row coming back (reinstate, void) on the roster its gates pick.
+
+    Awaiting sort or out of range, it is waitlisted for staff to place.
+    """
+    if signup.roster_id is not None:
+        return seat_on(signup, signup.roster)
+    decision = decide_placement(event, signup.user_id, can_seat=False)
+    if decision.roster is None:
+        return apply_decision(
+            signup, decision, seated_status=SignupStatus.WAITLISTED, event=event
+        )
+    return seat_on(signup, decision.roster)
+
+
 def clear_placement(signup: EventSignup) -> list[str]:
     """A row leaving the line (withdrawn, rejected, dropped, Maybe) is on no roster."""
     signup.roster = None
@@ -272,14 +299,14 @@ def clear_placement(signup: EventSignup) -> list[str]:
 
 
 def sync_placement_from_status(signup: EventSignup, event: Event) -> list[str]:
-    """Mirror status onto placement for paths that set status directly."""
+    """Mirror status onto placement for paths that set status directly.
+
+    A seated row the gates can't place (awaiting sort, out of range) is waitlisted.
+    """
     if signup.status in SEAT_HOLDING_STATUSES:
         if signup.placement == RosterPlacement.MAIN and signup.roster_id is not None:
             return []
-        if signup.roster_id is not None:
-            return seat_on(signup, signup.roster)
-        decision = decide_placement(event, signup.user_id, can_seat=False)
-        return seat_on(signup, decision.roster or event_rosters(event)[0])
+        return return_placement(signup, event)
     if signup.status == SignupStatus.WAITLISTED:
         if signup.placement in HELD_PLACEMENTS:
             return []
