@@ -1,1 +1,0 @@
-- The full team, game, draft and draft-round list endpoints (`/api/teams/`, `/api/games/`, `/api/drafts/`, `/api/draftrounds/`) are now site-staff only; detail endpoints are unchanged.

@@ -1,1 +1,0 @@
-- Stand-ins and dropouts on a team now show as players instead of bare ids after a live draft update (#1324).
