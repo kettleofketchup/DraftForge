@@ -249,8 +249,9 @@ export function MmrApprovalModal({
 
   const rejectDisabled = !onReject || isApproving || isRejecting;
 
-  // ↵ approves from anywhere in the dialog; ⇧R rejects. Plain R stays inert
-  // because it sits under the digit keys used to type the MMR.
+  // ↵ submits (opening the confirm step) unless focus is on a control that
+  // handles Enter itself; ⇧R rejects. Plain R stays inert because it sits
+  // under the digit keys used to type the MMR.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const target = event.target as HTMLElement;
