@@ -7,7 +7,6 @@ from app.views.internal import (
     create_event_dm,
     create_or_update_announcement,
     create_or_update_signup_message,
-    create_tournament_log,
     generate_repeater_events,
     get_active_repeaters,
     get_discord_event_state,
@@ -21,7 +20,6 @@ from app.views.internal import (
     update_discord_event,
     update_event_dm,
     update_scheduled_event,
-    update_tournament_log,
 )
 from discordbot.internal_message_log_views import (
     check_message_log_exists,
@@ -42,9 +40,11 @@ from events.signups.views_records import (
     internal_signup_records_purge,
 )
 from tournament.views.internal import (
+    create_tournament_log,
     get_match_participants,
     get_tournament_for_task,
     get_tournament_participants,
+    update_tournament_log,
 )
 from user.internal.avatar import (
     bulk_update_user_avatars,

@@ -33,7 +33,6 @@ from discordbot.models import (
     DiscordEventMsgAnnouncement,
     DiscordEventMsgSignup,
     DiscordMessageLog,
-    DiscordTournamentLog,
     ScheduledEvent,
 )
 from discordbot.signup_delivery import (
@@ -266,52 +265,6 @@ def create_discord_event_log(request: Request) -> Response:
     discord_event = DiscordEvent.objects.get(pk=request.data["discord_event_id"])
     entry = DiscordEventLog.objects.create(discord_event=discord_event, **data)
     return Response({"id": entry.pk}, status=status.HTTP_201_CREATED)
-
-
-# ---------------------------------------------------------------------------
-# DiscordTournamentLog (NOT cached — no invalidation needed)
-# ---------------------------------------------------------------------------
-
-
-@api_view(["POST"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def create_tournament_log(request: Request) -> Response:
-    """Create DiscordTournamentLog entry."""
-
-    ALLOWED_FIELDS = {
-        "tournament_id",
-        "category",
-        "notification_type",
-        "message",
-        "recipient_count",
-        "success",
-    }
-    err = validate_required(
-        request.data, ["tournament_id", "notification_type", "message"]
-    )
-    if err:
-        return err
-    data = {k: v for k, v in request.data.items() if k in ALLOWED_FIELDS}
-    entry = DiscordTournamentLog.objects.create(**data)
-    return Response({"id": entry.pk}, status=status.HTTP_201_CREATED)
-
-
-TOURNAMENT_LOG_UPDATE_FIELDS = {"recipient_count", "message", "success"}
-
-
-@api_view(["PATCH"])
-@authentication_classes(_auth)
-@permission_classes(_perm)
-def update_tournament_log(request: Request, pk: int) -> Response:
-    """Update DiscordTournamentLog entry (recipient_count, message, success)."""
-
-    log = DiscordTournamentLog.objects.get(pk=pk)
-    for field in TOURNAMENT_LOG_UPDATE_FIELDS:
-        if field in request.data:
-            setattr(log, field, request.data[field])
-    log.save()
-    return Response({"id": log.pk})
 
 
 # ---------------------------------------------------------------------------
