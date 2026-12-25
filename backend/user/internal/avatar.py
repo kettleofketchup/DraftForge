@@ -24,8 +24,8 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
 from app.cache_utils import invalidate_after_commit, invalidate_obj
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from org.models import Organization
 from telemetry.logging import get_logger
 from user.models import BaseUserProfile

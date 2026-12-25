@@ -12,9 +12,9 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
 from app.cache_utils import invalidate_after_commit
-from app.internal_validation import validate_required
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.validation import validate_required
 from discordbot.delivery_types import valid_discord_id
 from discordbot.models import (
     ChannelType,

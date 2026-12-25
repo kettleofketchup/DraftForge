@@ -10,7 +10,7 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot.models import ScheduledEvent
 from events.completion import close_event
 from events.constants import EventState

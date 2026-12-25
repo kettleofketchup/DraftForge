@@ -1328,6 +1328,61 @@ INTERNAL_TRANSPORT = MovedSlice(
     back_edge_modules=frozenset({"common.internal_client.transport"}),
 )
 
+INTERNAL_API_AUTH = MovedSlice(
+    name="internal-api-auth",
+    source_app="app",
+    new_app="common",
+    moved=frozenset(
+        {
+            ("app.auth", n)
+            for n in (
+                "DEFAULT_ALLOWED_IPS",
+                "DEFAULT_TRUSTED_PROXIES",
+                "_ip_in_allowlist",
+                "_get_client_ip",
+                "InternalServiceUser",
+                "InternalServiceAuth",
+                "IsInternalService",
+            )
+        }
+        | {("app.internal_validation", "validate_required")}
+        | {
+            ("app.tests.test_internal_auth", n)
+            for n in (
+                "InternalServiceAuthTest",
+                "IsInternalServiceTest",
+                "TOKEN",
+                "PUBLIC_CLIENT",
+                "LOBBY_EGRESS",
+                "NGINX_PEER",
+                "CF_EDGE",
+                "CF_WORKER",
+                "DEFAULT_NETWORKS",
+                "TRUSTED_WITH_CLOUDFLARE",
+                "ALLOWED_WITH_LOBBY",
+                "_request",
+                "InternalServiceAuthForwardedForTest",
+                "InternalServiceAuthBehindCdnTest",
+                "InternalServiceAllowlistEntryTest",
+                "TrustingCdnRangesTest",
+            )
+        }
+        | {("app.tests.test_internal_client", "InternalClientAuthRoundTripTest")}
+    ),
+    retired_modules=frozenset(
+        {
+            "app.auth",
+            "app.internal_validation",
+            "app.tests.test_internal_auth",
+            "app.tests.test_internal_client",
+        }
+    ),
+    model_labels=frozenset(),
+    move_migration=None,
+    cached_labels=frozenset(),
+    back_edge_modules=frozenset({"common.internal_api"}),
+)
+
 STEAM_VERIFICATION = MovedSlice(
     name="steam-verification",
     source_app="app",
@@ -1386,6 +1441,7 @@ MOVED_SLICES: tuple[MovedSlice, ...] = (
     WEBSOCKET_INFRA,
     STEAM_VERIFICATION,
     INTERNAL_TRANSPORT,
+    INTERNAL_API_AUTH,
 )
 
 # Installed for the web only: nothing worker-reachable imports them.
@@ -1451,6 +1507,10 @@ RETIRED_MODULE_HOMES: dict[str, str | None] = {
     "app.internal_client.tournaments": "tournament.internal_client",
     "app.views.admin_team": "tournament.views.members",
     "app.tests.test_tournament_migration": "tournament.tests.test_tournament_fields",
+    "app.auth": "common.internal_api.auth",
+    "app.internal_validation": "common.internal_api.validation",
+    "app.tests.test_internal_auth": "common.tests.test_internal_api_auth",
+    "app.tests.test_internal_client": "common.tests.test_internal_api_roundtrip",
 }
 
 # target app -> production file (relative to backend/) -> what it may import from that app
@@ -2712,6 +2772,18 @@ class AppBoundaryTests(SimpleTestCase):
                 observed.setdefault(new_app, {})[rel] = names
         violations.extend(find_stale_back_edges(observed))
         self.assertEqual(violations, [])
+
+    def test_internal_api_auth_import_from_app_is_a_back_edge(self) -> None:
+        self.assertNotEqual(
+            find_violations(
+                "from common.internal_api.auth import IsInternalService\n",
+                "app/views/x.py",
+                slices=(INTERNAL_API_AUTH,),
+                back_edges={},
+                collisions={},
+            ),
+            [],
+        )
 
     def test_name_collisions_not_stale(self) -> None:
         moved = {name for s in MOVED_SLICES for _old, name in s.moved}

@@ -2,7 +2,7 @@ from django.http import HttpRequest
 from django.test import TestCase, override_settings
 from rest_framework.test import APIRequestFactory
 
-from app.auth import (
+from common.internal_api.auth import (
     InternalServiceAuth,
     InternalServiceUser,
     IsInternalService,

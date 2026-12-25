@@ -8,8 +8,8 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from discordbot.internal_message_log_views import sweep_stale_discord_leases
 from discordbot.models import (
     DiscordEvent,

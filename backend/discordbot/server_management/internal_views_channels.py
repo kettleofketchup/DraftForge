@@ -10,7 +10,7 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
 from discordbot.server_management import channels_service, jobs
 from discordbot.server_management.constants import org_lease_key
 from discordbot.server_management.internal_schemas import LeaseResponse

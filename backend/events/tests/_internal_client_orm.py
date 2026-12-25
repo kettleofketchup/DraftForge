@@ -35,7 +35,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from app.auth import InternalServiceUser
+from common.internal_api.auth import InternalServiceUser
 from common.internal_client import transport
 from discordbot import internal_event_views
 from discordbot import internal_signup_delivery_views as delivery_views
