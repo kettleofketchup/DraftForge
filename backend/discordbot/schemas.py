@@ -45,7 +45,7 @@ DiscordId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,20}$")]
 
 
 class SyncDiscordStateSchema(BaseModel):
-    """Validates: get_sync_discord_state() (app/views/internal.py)"""
+    """Validates: get_sync_discord_state() (discordbot/internal_event_views.py)"""
 
     active_events: list[dict]
     existing_logs: list[list]  # [[source, source_id], ...]
@@ -74,7 +74,7 @@ class MessageLogSchema(BaseModel):
 
 
 class DiscordEventStateSchema(BaseModel):
-    """Validates: get_discord_event_state() (app/views/internal.py).
+    """Validates: get_discord_event_state() (discordbot/internal_event_views.py).
 
     Channel-routing fields determine how the embed-edit PATCH is addressed:
 

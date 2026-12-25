@@ -36,8 +36,8 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from app.auth import InternalServiceUser
-from app.views import internal as internal_views
 from common.internal_client import transport
+from discordbot import internal_event_views
 from discordbot import internal_signup_delivery_views as delivery_views
 from discordbot.delivery_types import ClaimResult
 from discordbot.internal_client import discord_state
@@ -78,7 +78,7 @@ _INTERNAL_VIEWS: dict[str, Callable[..., Any]] = {
     "/discord/signup-delivery/sending/": delivery_views.mark_signup_delivery_sending,
     "/discord/signup-delivery/complete/": delivery_views.complete_signup_delivery,
     "/discord/signup-delivery/blocked/": delivery_views.signup_delivery_blocked,
-    "/discord/signup-message/clear/": internal_views.clear_event_signup_state,
+    "/discord/signup-message/clear/": internal_event_views.clear_event_signup_state,
 }
 
 
