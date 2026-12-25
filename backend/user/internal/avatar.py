@@ -7,8 +7,8 @@ Worker flow (see `user/tasks/avatar_refresh.py::refresh_avatars_batched`):
   3. (worker calls Discord guild-members API directly per guild)
   4. POST /api/internal/users/avatars/bulk-update/ send diffed updates
 
-These endpoints live in the `user` app so they can grow without bloating
-`app/views/internal.py`. All require InternalServiceAuth.
+These endpoints live in the `user` app (tests: `user/tests/test_internal_avatar.py`).
+All require InternalServiceAuth.
 """
 
 from typing import Any

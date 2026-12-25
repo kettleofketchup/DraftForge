@@ -1,6 +1,5 @@
 from django.urls import include, path
 
-from app.views.internal import sweep_stale_discord_leases
 from discordbot.internal_event_views import (
     clear_event_signup_state,
     create_discord_event_log,
@@ -19,6 +18,7 @@ from discordbot.internal_message_log_views import (
     create_discord_message_log,
     finalize_discord_message_log,
     search_message_logs,
+    sweep_stale_discord_leases,
 )
 from discordbot.internal_signup_delivery_views import (
     begin_signup_delivery,

@@ -123,6 +123,34 @@ INTERNAL_CLIENT_DOMAINS = RetiredPaths(
     },
 )
 
+INTERNAL_API_SERVER = RetiredPaths(
+    name="internal-api-server",
+    retired_modules=frozenset(
+        {
+            "app.views.internal",
+            "app.tests.test_internal_endpoints",
+            "app.tests.test_internal_avatar_and_sweep",
+        }
+    ),
+    homes={
+        "app.views.internal": (
+            "discordbot.internal_event_views",
+            "discordbot.internal_message_log_views",
+            "events.views.internal",
+            "tournament.views.internal",
+        ),
+        "app.tests.test_internal_endpoints": (
+            "discordbot.tests.test_internal_event_endpoints",
+            "discordbot.tests.test_internal_message_log_endpoints",
+            "events.tests.test_internal_endpoints",
+            "draft.tests.test_hero_internal_endpoints",
+        ),
+        "app.tests.test_internal_avatar_and_sweep": (
+            "discordbot.tests.test_internal_message_log_endpoints",
+        ),
+    },
+)
+
 
 @dataclass(frozen=True)
 class BackEdge:
@@ -1938,7 +1966,11 @@ def _retired_module_present(base: Path, module: str) -> bool:
     return rel.with_suffix(".py").exists() or (rel.is_dir() and any(rel.rglob("*.py")))
 
 
-RETIRED_PATHS: tuple[RetiredPaths, ...] = (EVENTS_SIGNUPS, INTERNAL_CLIENT_DOMAINS)
+RETIRED_PATHS: tuple[RetiredPaths, ...] = (
+    EVENTS_SIGNUPS,
+    INTERNAL_CLIENT_DOMAINS,
+    INTERNAL_API_SERVER,
+)
 
 FIXTURE_RETIRED = RetiredPaths(
     name="fixture-retired",
