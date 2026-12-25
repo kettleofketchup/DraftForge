@@ -22,16 +22,16 @@ export type MultiRosterFit = (typeof MULTI_ROSTER_FITS)[number];
 export type PreCullPromotion = (typeof PRE_CULL_PROMOTIONS)[number];
 
 export const MAYBE_PLACEMENT_LABELS: Record<MaybePlacement, string> = {
-  separate: 'Keep Maybes in their own list',
-  fill_list: 'Put Maybes on the waitlist',
+  separate: 'Under Maybe, not on the waitlist',
+  fill_list: 'On the waitlist, marked Maybe',
 };
 export const MULTI_ROSTER_FIT_LABELS: Record<MultiRosterFit, string> = {
   awaiting_sort: 'Hold them until staff pick a roster',
   first_roster: 'Put them on the first roster they fit',
 };
 export const PRE_CULL_PROMOTION_LABELS: Record<PreCullPromotion, string> = {
-  line_order: 'Next in line, closest tier first (Yes or Maybe)',
-  main_tier0_only: 'Only members who said Yes and fit every range',
+  line_order: 'Next in line, closest tier first (signed up or Maybe)',
+  main_tier0_only: 'Only members who signed up (not Maybe) and fit every range',
 };
 
 export const TEMPLATE_SEAT_KINDS = ['reserved', 'captain', 'priority'] as const;

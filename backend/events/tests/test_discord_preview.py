@@ -511,7 +511,7 @@ class PreviewBranchTest(_PreviewTestCase):
             for row in response.messages[0].components
             for button in getattr(row, "components", [])
         ]
-        self.assertIn("I'm in", labels)
+        self.assertIn("Sign Up", labels)
         self.assertIn("Maybe", labels)
 
     def test_announcement_notice_fallback_branch(self) -> None:

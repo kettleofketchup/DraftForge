@@ -13,15 +13,18 @@ they are; only the words differ.
 
 | In code | Members and staff see | Meaning |
 |---|---|---|
-| commitment `main` | **I'm in** (button), "said Yes" | Can make it and plans to |
-| commitment `maybe` | **Maybe** (button and badge) | Not sure they can make it, but wants to |
+| commitment `main` | **Sign Up** (button), "Signed up" | Can make it and plans to |
+| commitment `maybe` | **Maybe** (button, badge and tab; never "Tentative") | Not sure they can make it, but wants to |
 | a seat-holding status | the status badge (RSVP, Approved, Confirmed) | Has a seat |
 | placement `fill` | **Waitlisted**, `#N` and **Tier N** | On the waitlist; the tier is how many steps outside the skill range |
 | placement `awaiting_sort` | **Awaiting roster** | Fits more than one roster; waits for staff |
 | placement `out_of_range` | **Outside skill range** | Outside every roster's range; only staff seat them |
 
 The engine's "fill list" is the **waitlist** in every member-facing string. A waitlist is
-always a status, never something a member picks. The Waitlist tab's badges carry a
+always a status, never something a member picks. Maybe and Waitlist never stand in for
+each other: Maybe is what a member said, the Waitlist is where someone waits for a seat.
+A Maybe with `maybe_placement=separate` is listed under **Maybe**, not on the waitlist;
+with `fill_list` they are on the waitlist with a **Maybe** badge. The Waitlist tab's badges carry a
 tooltip with the meaning above (`frontend/app/components/events/waitlistOrder.ts`).
 
 ## Roster template
@@ -99,9 +102,9 @@ org defaults; a one-off series event, like every generated one, starts from its 
 
 | Setting | Label | Options |
 |---|---|---|
-| `maybe_placement` | Where do Maybes go? | `separate`: *Keep Maybes in their own list*; `fill_list`: *Put Maybes on the waitlist* |
+| `maybe_placement` | Where do Maybes go? | `separate`: *Under Maybe, not on the waitlist*; `fill_list`: *On the waitlist, marked Maybe* |
 | `multi_roster_fit` (several rosters only) | When a member fits more than one roster | `awaiting_sort`: *Hold them until staff pick a roster*; `first_roster`: *Put them on the first roster they fit* |
-| `pre_cull_promotion` | Who moves up when a seat opens | `line_order`: *Next in line, closest tier first (Yes or Maybe)*; `main_tier0_only`: *Only members who said Yes and fit every range* |
+| `pre_cull_promotion` | Who moves up when a seat opens | `line_order`: *Next in line, closest tier first (signed up or Maybe)*; `main_tier0_only`: *Only members who signed up (not Maybe) and fit every range* |
 | `allow_single_game_signups` | Let members sign up for just one game | |
 
 The settings search matches the new labels and the old ones ("fill list", "Maybe RSVPs
@@ -235,8 +238,8 @@ on a roster first.
 Reinstating or voiding a removed Main signup seats it on the roster its gates pick, and
 void's capacity check counts that roster. When the gates leave it awaiting sort (several
 rosters at 0 under `awaiting_sort`) or out of range, it is waitlisted there for staff
-instead. A reinstated Maybe stays a Maybe: on the fill list with `fill_list`, tentative
-with `separate`.
+instead. A reinstated Maybe stays a Maybe: on the waitlist with `fill_list`, under Maybe
+(status `tentative`) with `separate`.
 
 The engine logs `placement_decided`, `seat_promoted` and `seat_released`
 (`system=events`, `subsystem=rosters`). It sends the `seat_assigned`, `signup_promoted`
@@ -265,7 +268,7 @@ special seat unless the seat has `maybe_allowed` (rule maybe-no-special-seat).
 
 The Waitlist tab and the Discord waitlist mark Maybe rows (`Maybe` badge,
 `*(Maybe)*` or `*(tier 1, Maybe)*`), and the Maybe tab and field are left out while
-nobody is tentative. The Maybe button replies "You're signed up as a Maybe and on the
+nobody is under Maybe. The Maybe button replies "You're signed up as a Maybe and on the
 waitlist. You can move up if a seat opens." and the event page shows "You said Maybe ·
 on the waitlist". On the Discord post, held rows are listed under **⏳ Awaiting roster**
 and **🚫 Outside skill range**.

@@ -1,7 +1,7 @@
 /**
  * Maybe RSVPs on the fill list (#521): with maybe_placement=fill_list a Maybe
  * waits on the waitlist (never seated, even with a seat open) with a Maybe
- * badge, the Tentative tab stays hidden, the Discord signup post marks the row,
+ * badge, the Maybe tab stays hidden, the Discord signup post marks the row,
  * and upgrading to Sign Up keeps the same signup and seats it.
  *
  * Builds a temp event in the Events Test Org with two seats, seats one seeded

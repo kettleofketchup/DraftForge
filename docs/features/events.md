@@ -152,7 +152,7 @@ The Discord section of the event, series and organization defaults forms is spli
 
 Each message toggle has a **Preview** button that shows exactly what Discord will receive for the values in the form, without sending or saving anything. See [Discord Message Preview](events/discord-message-preview.md).
 
-**Discord signup pipeline** (Dota events): clicking *I'm in* either signs the user up directly (profile complete) or opens a modal with rank-status select → position select view → optional medal+star follow-up → optional screenshot upload. Each step routes through `events.signups.input.apply_signup_input` — the **same service the web `/signup/` endpoint uses** — so the two paths converge on identical writes. Deadlock signups take a separate Discord-only branch that writes `PlayerDeadlockProfile.rank` directly.
+**Discord signup pipeline** (Dota events): clicking *Sign Up* either signs the user up directly (profile complete) or opens a modal with rank-status select → position select view → optional medal+star follow-up → optional screenshot upload. Each step routes through `events.signups.input.apply_signup_input` — the **same service the web `/signup/` endpoint uses** — so the two paths converge on identical writes. Deadlock signups take a separate Discord-only branch that writes `PlayerDeadlockProfile.rank` directly.
 
 #### Signup post delivery
 
@@ -175,7 +175,7 @@ Players RSVP from the event page (web) or via the Discord signup post. The signu
 - **Manual approval** — admin reviews and approves each signup
 - **Waitlist** — when max players is reached, new signups are waitlisted. A signup's waitlist position is its rank among the waitlisted signups in line order, and promotion takes the next waitlisted signup in line
 - **Re-RSVP** — cancelled, declined and rejected signups can sign up again. The same signup is reused, so its history stays in one place
-- **Main/Maybe switch** — switching between RSVP (Main) and tentative (Maybe) changes the same signup. Moving from Main to Maybe frees the seat for the next waitlisted signup
+- **Sign Up/Maybe switch** — switching between **Sign Up** (commitment `main`) and **Maybe** (`maybe`) changes the same signup. Moving from Sign Up to Maybe frees the seat for the next waitlisted signup
 - **Spot transfer** — when the event allows it, a member can give their place in line to another eligible member, or swap places with a member who already holds one. See [Spot transfer](#spot-transfer)
 
 Web and Discord signups share one admission decision. A refused signup lists every unmet rule with a next step, and the event's **ineligible signup handling** decides whether approval rules hold a signup for staff (default) or refuse it: see [Signup Admission and Refusals](events/signup-admission.md).

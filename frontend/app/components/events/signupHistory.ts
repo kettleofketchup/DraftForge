@@ -154,7 +154,7 @@ export function describeDiff(entry: SignupHistoryEntry): HistoryDiff {
 }
 
 const COMMITMENT_LABELS: Record<string, string> = {
-  main: 'Yes',
+  main: 'Signed up',
   maybe: 'Maybe',
 };
 
@@ -232,7 +232,7 @@ export function causePhrase(
     case 'declined':
       return `after ${name} declined`;
     case 'switched_commitment':
-      return `after ${name} went tentative`;
+      return `after ${name} switched to Maybe`;
     default:
       return `after ${name}: ${actionLabel(cause.action)}`;
   }

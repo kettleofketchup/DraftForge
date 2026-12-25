@@ -126,7 +126,7 @@ export function MySignupActions({
           data-testid="event-signup-btn"
         >
           <CheckCircle2 className="h-4 w-4 mr-1.5" />
-          I&apos;m in
+          Sign Up
         </PrimaryButton>
         <SecondaryButton
           size="icon-mobile-sm"
@@ -161,7 +161,7 @@ export function MySignupActions({
             data-testid="event-upgrade-rsvp-btn"
           >
             <CheckCircle2 className="h-4 w-4 mr-1.5" />
-            I&apos;m in
+            Sign Up
           </PrimaryButton>
         )}
         {transferButton}

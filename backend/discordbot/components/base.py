@@ -287,7 +287,7 @@ class EventSignupView(ui.View):
     """Persistent view attached to event announcement messages.
 
     Components:
-    - I'm in button (green)
+    - Sign Up button (green)
     - Notify Me button (grey, only if event has a repeater)
     - View Event button (link to site)
     """
@@ -320,11 +320,11 @@ class EventSignupView(ui.View):
 
 
 class SignupButton(ui.Button):
-    """Green "I'm in" button. custom_id='event_signup:{event_id}'"""
+    """Green 'Sign Up' button. custom_id='event_signup:{event_id}'"""
 
     def __init__(self, event_id: int) -> None:
         super().__init__(
-            label="I'm in",
+            label="Sign Up",
             style=discord.ButtonStyle.success,
             custom_id=SignupId(event_id=event_id).encode(),
             emoji="✅",

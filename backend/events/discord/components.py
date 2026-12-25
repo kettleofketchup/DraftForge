@@ -35,8 +35,8 @@ def build_announcement_components(
 ) -> list[dict[str, Any]]:
     """Build action row components for event announcement message.
 
-    Row 1: I'm in (green) | Maybe (blue) | Sign up a member (link) |
-    Decline (red). I'm in and Maybe show only while self-serve
+    Row 1: Sign Up (green) | Maybe (blue) | Sign up a member (link) |
+    Decline (red). Sign Up and Maybe show only while self-serve
     signups are accepted; Sign up a member also needs the event's on-behalf
     setting and opens the event page's member picker, since on-behalf signups
     happen on the website only. Decline shows until the event starts. The row
@@ -47,7 +47,7 @@ def build_announcement_components(
         {
             "type": 2,  # Button
             "style": 3,  # Success (green)
-            "label": "I'm in",
+            "label": "Sign Up",
             "custom_id": f"event_signup:{event.pk}",
             "emoji": {"name": "\u2705"},
         },

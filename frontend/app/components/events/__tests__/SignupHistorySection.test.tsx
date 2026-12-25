@@ -595,7 +595,7 @@ describe('SignupHistorySection diff rendering', () => {
     const changed = within(
       await screen.findByTestId('signup-history-row-2'),
     ).getByTestId('signup-history-diff');
-    expect(changed.textContent).toContain('Yes → Maybe');
+    expect(changed.textContent).toContain('Signed up → Maybe');
     expect(
       within(row(1)).getByTestId('signup-history-diff').textContent,
     ).toContain('#2 on the waitlist');

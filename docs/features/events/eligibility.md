@@ -48,7 +48,7 @@ label restores the default.
 
 ## What members see
 
-Pressing **I'm in** (or **Maybe**) first asks the server whether the member can sign
+Pressing **Sign Up** (or **Maybe**) first asks the server whether the member can sign
 up. When they can't, and the signup form could not fix it, a dialog lists every unmet
 rule with its fixes instead of opening the form:
 

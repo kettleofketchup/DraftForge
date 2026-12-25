@@ -56,7 +56,7 @@ Each reason carries a primary `fix` and the full ordered `fixes` list:
 |---|---|
 | `steam_id_missing` | `link_steam`: the profile editor (`/edit-profile`). There is no Steam sign-in link. See [Steam ID and Proof](proof-requirements.md). |
 | `proof_missing`, `proof_stale` | `submit_proof`: the profile page (`/profile`). See [Steam ID and Proof](proof-requirements.md). |
-| `steam_account_not_found` | `link_steam`: the profile editor, to fix the Friend ID. The web modal also shows the error on its Friend ID field; Discord adds a **Re-enter Friend ID** button to an I'm in refusal. |
+| `steam_account_not_found` | `link_steam`: the profile editor, to fix the Friend ID. The web modal also shows the error on its Friend ID field; Discord adds a **Re-enter Friend ID** button to a Sign Up refusal. |
 | `profile_incomplete` | `update_profile`: the profile page (`/profile`) |
 | `already_signed_up` | `view_event`: the event page, to manage the RSVP |
 | `event_not_accepting_signups` | `wait_until`: when signups open, if the event is upcoming and has a future opening time |

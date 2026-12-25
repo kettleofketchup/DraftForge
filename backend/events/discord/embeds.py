@@ -854,12 +854,12 @@ def _build_reminder_embed(
     if include_buttons:
         row = {"type": 1, "components": []}
 
-        # I'm in button
+        # Sign Up button
         row["components"].append(
             {
                 "type": 2,
                 "style": 3,  # Success (green)
-                "label": "I'm in",
+                "label": "Sign Up",
                 "custom_id": f"event_signup:{event.pk}",
                 "emoji": {"name": "\u2705"},
             }
@@ -994,7 +994,7 @@ def build_subscriber_dm_v2(event: "EmbedEvent", *, signup_count: int) -> dict[st
             {
                 "type": 2,
                 "style": 3,
-                "label": "I'm in",
+                "label": "Sign Up",
                 "custom_id": f"event_signup:{event.pk}",
                 "emoji": {"name": "✅"},
             }

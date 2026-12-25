@@ -51,7 +51,7 @@ def self_serve_open_q() -> Q:
 
 
 def self_serve_offered(event: SupportsAdmission, now: datetime | None = None) -> bool:
-    """Whether signup posts show the I'm in and Maybe buttons."""
+    """Whether signup posts show the Sign Up and Maybe buttons."""
     if self_serve_refusal(event) is not None:
         return False
     closed = closes_at(event)

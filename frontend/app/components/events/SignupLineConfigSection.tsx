@@ -45,9 +45,9 @@ const RULES: ReadonlyArray<{
   },
   {
     name: 'line_switch_restamps',
-    label: 'Switching between Yes and Maybe gives up your place',
+    label: 'Switching between Sign Up and Maybe gives up your place',
     description:
-      "Changing between I'm in and Maybe sends the signup to the back of the line. When off, it keeps its place.",
+      'Changing between Sign Up and Maybe sends the signup to the back of the line. When off, it keeps its place.',
   },
   {
     name: 'allow_spot_transfer',

@@ -50,7 +50,7 @@ describe('MySignupActions', () => {
     expect(screen.queryByText('You were dropped from this event')).toBeNull();
   });
 
-  it("offers I'm in and Maybe when not signed up", () => {
+  it('offers Sign Up and Maybe when not signed up', () => {
     const props = renderActions(undefined);
     fireEvent.click(screen.getByTestId('event-signup-btn'));
     fireEvent.click(screen.getByTestId('event-tentative-btn'));

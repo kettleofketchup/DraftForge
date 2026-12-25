@@ -257,7 +257,7 @@ counts as a success.
 
 ### Signup replies
 
-Every signup-flow result reply (I'm in, Maybe, Decline, screenshot upload,
+Every signup-flow result reply (Sign Up, Maybe, Decline, screenshot upload,
 refusals) goes through `notifications.interaction.reply_to_member(interaction, key, *,
 event, result, content, embed, view)`; `reply_to_signup`, `reply_signed_up` and
 `reply_refused` pick the key and build the content. It defers with

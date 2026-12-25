@@ -317,9 +317,9 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
       ],
     },
     line_switch_restamps: {
-      label: 'Switching between Yes and Maybe gives up your place',
+      label: 'Switching between Sign Up and Maybe gives up your place',
       description:
-        "Changing between I'm in and Maybe sends the signup to the back of the line. When off, it keeps its place.",
+        'Changing between Sign Up and Maybe sends the signup to the back of the line. When off, it keeps its place.',
       keywords: [
         'line',
         'line order',
@@ -372,7 +372,7 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
     maybe_placement: {
       label: 'Where do Maybes go?',
       description:
-        "A Maybe never takes an open seat when signing up. In their own list they are counted but never seated automatically; on the waitlist they wait in line and can move up when a seat frees. Example: 10 seats and 9 said I'm in, so a Maybe waits on the waitlist for the next seat that frees.",
+        'Maybe is what a member said; the waitlist is the line for a seat. Under Maybe, they are listed on the Maybe tab and counted, but never seated automatically. On the waitlist, they wait in line marked Maybe and can move up when a seat frees. Saying Maybe never takes an open seat. Example: 10 seats and 9 members signed up: a new Maybe does not take the 10th seat.',
       keywords: [
         'maybe',
         'tentative',
@@ -380,6 +380,7 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
         'waitlist',
         'maybe placement',
         'maybe rsvps are listed',
+        'maybe list',
       ],
     },
     multi_roster_fit: {
@@ -396,7 +397,7 @@ export const EVENT_SECTION_FIELDS: SectionFieldMeta = {
     pre_cull_promotion: {
       label: 'Who moves up when a seat opens',
       description:
-        'Applies until the start cull; after it, seats go to the next in line either way. Tier 0 is inside every skill range; each tier after it is one step further outside. Example: with "Only members who said Yes", a Maybe at #1 on the waitlist is passed over for a Yes at #2.',
+        'Applies until the start cull; after it, seats go to the next in line either way. Tier 0 is inside every skill range; each tier after it is one step further outside. Example: with "Only members who signed up", a Maybe at #1 on the waitlist is passed over for a member who signed up at #2.',
       keywords: [
         'promotion',
         'fill list',

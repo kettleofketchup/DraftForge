@@ -87,7 +87,7 @@ def handle_signup_button(
     member_role_ids: list[str] | None = None,
     guild_id: str | None = None,
 ) -> dict[str, Any]:
-    """Handle I'm in button click. Returns action dict.
+    """Handle Sign Up button click. Returns action dict.
 
     The first, undeferred call never waits on Steam: when the stored Friend
     ID needs a lookup it returns ``confirm_signup`` and the bot defers and
@@ -472,7 +472,7 @@ def handle_tentative_button(
     member_role_ids: list[str] | None = None,
     guild_id: str | None = None,
 ) -> dict[str, Any]:
-    """Handle Tentative button click. Routes through create_tentative_signup.
+    """Handle Maybe button click. Routes through create_tentative_signup.
 
     Game-agnostic.
     """

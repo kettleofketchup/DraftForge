@@ -32,7 +32,7 @@ describe('buildSignupModalBanner', () => {
 
   it('fill-list tentative banner says the member joins the waitlist', () => {
     expect(buildSignupModalBanner('tentative', 'fill_list')).toContain(
-      'join the waitlist as a Maybe',
+      'signed up as a Maybe and join the waitlist',
     );
     expect(buildSignupModalBanner('rsvp', 'fill_list')).toContain(
       'You can make it',

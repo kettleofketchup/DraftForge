@@ -47,7 +47,9 @@ def signup_receipt(event: Event, status: str, *, maybe: bool = False) -> str:
     if status == SignupStatus.TENTATIVE:
         text = f"❓ You're signed up as a Maybe for **{event.name}**."
     elif maybe:
-        text = f"❓ You're on the waitlist as a Maybe for **{event.name}**."
+        text = (
+            f"❓ You're signed up as a Maybe for **{event.name}** and on the waitlist."
+        )
     elif status == SignupStatus.PENDING_APPROVAL:
         text = f"✅ Your RSVP for **{event.name}** is pending staff approval."
     else:

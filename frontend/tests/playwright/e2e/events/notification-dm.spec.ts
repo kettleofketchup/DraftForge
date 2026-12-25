@@ -152,7 +152,7 @@ test.describe('Event Notification DM (@cicd)', () => {
     expect(notif.embed.title).toContain('Event Reminder');
     expect(notif.embed.title).toContain('DM Notification Test');
 
-    // Buttons should be present in components (I'm in + View Event)
+    // Buttons should be present in components (Sign Up + View Event)
     const buttons =
       notif.components?.flatMap(
         (row: { components: { label: string }[] }) =>
@@ -160,7 +160,7 @@ test.describe('Event Notification DM (@cicd)', () => {
       ) ?? [];
     expect(buttons).toContain('View Event');
     if (discordReady) {
-      expect(buttons).toContain("I'm in");
+      expect(buttons).toContain('Sign Up');
     }
   });
 });
