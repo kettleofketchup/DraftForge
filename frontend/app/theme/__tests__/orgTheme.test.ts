@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import floors from '../../../tests/unit/fixtures/neon-contrast-floors.json';
 import {
+  colorsIn,
   domainTokens,
   evalColor,
   layerColors,
   measurePair,
+  paint,
   resolveValue,
   themeTokens,
   type TokenMap,
@@ -241,6 +243,21 @@ function mainButtonProblems(theme: OrgThemeConfig, tokens: TokenMap): string[] {
   return problems;
 }
 
+/** A plain control shows its hover state on at least one end of its gradient. */
+function controlProblems(tokens: TokenMap): string[] {
+  const onCard = (token: string) =>
+    paint(tokens, [{ token: '--card' }, { token }]).map((c) => c.rgb);
+  return ['--brand-control-bg', '--brand-secondary-bg'].flatMap((token) => {
+    const hovers = onCard(`${token}-hover`);
+    const change = Math.max(
+      ...onCard(token).map((end, i) => contrast(end, hovers[i])),
+    );
+    return change >= MIN_STATE_CONTRAST - 1e-9
+      ? []
+      : [`${token} hover changes ${change.toFixed(3)}`];
+  });
+}
+
 /** Failures of every theme, a few of each kind being enough to act on. */
 function failures(
   themes: readonly OrgThemeConfig[],
@@ -282,9 +299,10 @@ describe.each(CASES)('$base tinted $background_tint', (scope) => {
     const ids = pairs.dependent.map(({ id }) => id);
     expect(ids).toEqual(expect.arrayContaining(ACCENT_PAIRS));
     expect(
-      failures(all('accent'), (theme, tokens) =>
-        contrastProblems(theme, tokens, pairs),
-      ),
+      failures(all('accent'), (theme, tokens) => [
+        ...contrastProblems(theme, tokens, pairs),
+        ...controlProblems(tokens),
+      ]),
     ).toEqual([]);
   });
 
@@ -305,6 +323,7 @@ describe.each(CASES)('$base tinted $background_tint', (scope) => {
     expect(
       failures(themes, (theme, tokens) => [
         ...contrastProblems(theme, tokens, pairs),
+        ...controlProblems(tokens),
         ...mainButtonProblems(theme, tokens),
       ]),
     ).toEqual([]);
@@ -368,6 +387,19 @@ describe('buildOrgThemeVars', () => {
     expect(
       varsOf(config({ primary: '#db2777' }))['--primary-fill-border'],
     ).toBe('transparent');
+  });
+
+  it.each([
+    ['aegis', '--card-edge'],
+    ['aegis', '--accent-ink'],
+    ['tidal', '--selection'],
+  ] as const)('carries the primary into the %s %s', (base, name) => {
+    const shown = (tokens: TokenMap) =>
+      colorsIn(resolveValue(tokens, name))[0].rgb;
+    const theme = config({ base, primary: '#3b82f6' });
+    expect(
+      oklabDistance(shown(tokensOf(theme)), shown(themeTokens(base))),
+    ).toBeGreaterThan(MIN_DISTANCE);
   });
 
   it('gives a gradient base a second end, and a flat one none', () => {

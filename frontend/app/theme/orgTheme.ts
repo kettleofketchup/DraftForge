@@ -271,7 +271,7 @@ function accentVars(config: OrgThemeConfig, accent: Rgb): OrgVars {
   const { c, h } = rgbToOklch(accent);
   const { gradient, textSurface } = themeDef(config.base);
   // Gradient controls mix these thinly, so they need more light to show a state.
-  const quiet = textSurface[0] + (gradient ? 0.13 : 0);
+  const quiet = textSurface[0] + (gradient ? 0.157 : 0);
   const tone = (l: number, most: number) =>
     formatRgb(solid({ l, c: Math.min(c, most), h }));
   const ink = asText(accent, surfacesOf(config));

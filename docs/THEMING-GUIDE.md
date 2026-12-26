@@ -273,7 +273,8 @@ apart from the status, side and draft colors, `--secondary` apart from the main 
 `--base-200` at lightness 0.32 or less.
 
 Values that repeat a color should refer to it, `var(--primary)` or
-`color-mix(in oklab, var(--primary) 50%, transparent)`, so one edit carries.
+`color-mix(in oklab, var(--primary) 50%, transparent)`, so one edit carries, and so does an
+organization's own color.
 
 ### Change the default
 
