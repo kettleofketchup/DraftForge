@@ -284,7 +284,7 @@ function TeamCard({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <CardTitle
-                className="text-lg text-white truncate"
+                className="text-lg text-foreground-strong truncate"
                 data-testid="team-card-name"
               >
                 {team.name}
@@ -433,7 +433,7 @@ export function CompletedTeamDraftView({
       className="flex-1 flex flex-col items-center p-4 md:p-8"
       data-testid="completed-team-draft-view"
     >
-      <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 md:mb-8">
+      <h2 className="text-2xl md:text-3xl font-bold text-foreground-strong mb-6 md:mb-8">
         Team Draft Complete
       </h2>
       <p

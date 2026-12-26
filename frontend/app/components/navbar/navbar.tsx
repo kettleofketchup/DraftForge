@@ -331,7 +331,7 @@ const NavLinks = ({ className }: { className?: string }) => {
         title={t('nav.organizations')}
         subtitle={t('nav.organizations_subtitle')}
         tier="main"
-        className="[&_svg]:text-secondary"
+        className="[&_svg]:text-secondary-ink"
       />
       <NavItem
         to="/leagues"
@@ -347,7 +347,7 @@ const NavLinks = ({ className }: { className?: string }) => {
         title={t('nav.events')}
         subtitle={t('signup_here')}
         tier="main"
-        className="[&_svg]:text-accent"
+        className="[&_svg]:text-accent-ink"
       />
       {currentUser?.is_staff && (
         <NavItem

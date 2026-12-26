@@ -56,7 +56,7 @@ export function MaintainerSection() {
               <UserAvatar user={data?.[0]} size="xl" />
             </div>
             <div>
-              <h2 className="text-role-admin text-xl font-semibold leading-snug">
+              <h2 className="text-role-admin-ink text-xl font-semibold leading-snug">
                 KettleOfKetchup
               </h2>
               <p className="text-base-content/70">Site Owner & Developer</p>
@@ -64,7 +64,7 @@ export function MaintainerSection() {
           </div>
 
           <div className="bg-base-content/5 rounded-lg p-6 border border-base-content/10">
-            <h3 className="text-xl font-semibold text-role-admin mb-3">
+            <h3 className="text-xl font-semibold text-role-admin-ink mb-3">
               About Me
             </h3>
             <p className="text-base-content mb-4">
@@ -75,11 +75,11 @@ export function MaintainerSection() {
               DraftForge remains a cutting-edge solution for gaming communities.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Badge className="bg-role-staff text-white">
+              <Badge className="bg-role-staff text-on-media">
                 <Code />
                 Software Developer
               </Badge>
-              <Badge className="bg-role-admin text-white">
+              <Badge className="bg-role-admin text-on-media">
                 <Binary />
                 Exploitation Dev
               </Badge>

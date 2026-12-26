@@ -16,6 +16,12 @@ export const NEON_BASE_EXPR: Record<string, string> = {
   '--secondary-ink-hover': 'var(--secondary-hover)',
   '--on-media': '#ffffff',
   '--on-bright': '#000000',
+  '--ban-ink': 'var(--ban)',
+  '--discord-ink': 'var(--discord)',
+  '--draft-normal-ink': 'var(--draft-normal)',
+  '--draft-shuffle-ink': 'var(--draft-shuffle)',
+  '--role-admin-ink': 'var(--role-admin)',
+  '--role-staff-ink': 'var(--role-staff)',
 
   // Status
   '--error-strong-bg': mix('--error', 30),
@@ -246,6 +252,12 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
   '--secondary-ink-hover': text('text-secondary-hover'),
   '--on-media': text('text-white'),
   '--on-bright': text('text-black'),
+  '--ban-ink': text('text-ban'),
+  '--discord-ink': text('text-discord'),
+  '--draft-normal-ink': text('text-draft-normal'),
+  '--draft-shuffle-ink': text('text-draft-shuffle'),
+  '--role-admin-ink': text('text-role-admin'),
+  '--role-staff-ink': text('text-role-staff'),
 
   '--error-strong-bg': fill('bg-error/30'),
 

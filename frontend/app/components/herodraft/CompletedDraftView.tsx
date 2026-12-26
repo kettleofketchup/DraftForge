@@ -53,7 +53,7 @@ function TeamPicks({ team, picks, side }: TeamPicksProps) {
             className="h-16 w-16 md:h-20 md:w-20"
           />
         </div>
-        <h3 className="text-lg md:text-xl font-bold text-white">
+        <h3 className="text-lg md:text-xl font-bold text-foreground-strong">
           {displayName}
         </h3>
         <span className={cn('text-sm font-medium', colors.textClassName)}>
@@ -143,7 +143,7 @@ export function CompletedDraftView({
       className="flex-1 flex flex-col items-center justify-center p-4 md:p-8"
       data-testid="completed-draft-view"
     >
-      <h2 className="text-2xl md:text-3xl font-bold text-white mb-2">
+      <h2 className="text-2xl md:text-3xl font-bold text-foreground-strong mb-2">
         Draft Complete
       </h2>
       <p

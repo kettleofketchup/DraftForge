@@ -45,7 +45,9 @@ export function UserPopover({
               user={{ nickname, username, avatar, discordId }}
               size="lg"
             />
-            <div className="font-semibold text-white">{displayName}</div>
+            <div className="font-semibold text-foreground-strong">
+              {displayName}
+            </div>
           </div>
           {isLoading ? (
             <div className="text-sm text-muted-foreground">

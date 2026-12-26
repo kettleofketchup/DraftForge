@@ -129,7 +129,7 @@ export function DraftClockBar({
                 : 'none'
         }
         className={cn(
-          'rounded-lg px-4 py-3 text-white',
+          'rounded-lg px-4 py-3 text-foreground-strong',
           brandBg,
           reserveDraining && 'ring-2 ring-error',
         )}
@@ -213,7 +213,7 @@ export function DraftClockBar({
                   className={cn(
                     'flex min-w-[7rem] flex-col items-center gap-1 rounded-r-lg px-4 py-2',
                     !inReserve && 'opacity-40',
-                    reserveDraining && 'bg-error/30',
+                    reserveDraining && 'bg-error-strong-bg',
                   )}
                 >
                   <span

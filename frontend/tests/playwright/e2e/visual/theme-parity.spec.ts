@@ -144,6 +144,14 @@ const TOURNAMENT_DISCORD_FILES = [
   'app/components/tournament/create/DiscordTournamentConfigSection.tsx',
   'app/components/tournament/settings/DiscordActivityLog.tsx',
 ];
+const STATUS_TEXT_FILES = [
+  `${TD}/liveView.tsx`,
+  'app/components/events/RepeatersList.tsx',
+];
+const STATUS_MENU_FILES = [
+  'app/components/user/SteamVerificationBadge.tsx',
+  `${UI}/mobile-actions-dropdown.tsx`,
+];
 const NAVBAR_FILES = [
   'app/components/navbar/navbar.tsx',
   'app/components/navbar/NavItem.tsx',
@@ -259,6 +267,21 @@ export const COVERS: Record<string, { files: string[]; states: State[] }> = {
     files: TOURNAMENT_DISCORD_FILES,
     states: ['hover'],
   },
+  'status-text': { files: STATUS_TEXT_FILES, states: ['rest'] },
+  'status-text-hover': { files: STATUS_TEXT_FILES, states: ['hover'] },
+  'status-text-disabled': { files: STATUS_TEXT_FILES, states: ['disabled'] },
+  ...Object.fromEntries(
+    ['steam-menu', 'mobile-actions-menu'].flatMap((name, i) => [
+      [name, { files: [STATUS_MENU_FILES[i]], states: ['open'] as State[] }],
+      [
+        `${name}-hover`,
+        {
+          files: [STATUS_MENU_FILES[i]],
+          states: ['open', 'hover', 'focus'] as State[],
+        },
+      ],
+    ]),
+  ),
   'dota-profile': {
     files: ['app/components/player/DotaProfileCard.tsx'],
     states: ['rest'],
@@ -1059,6 +1082,7 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
       'tables',
       'domain',
       'tournament-discord',
+      'status-text',
       'dota-profile',
     ]) {
       test(section, async ({ page }) => {
@@ -1076,6 +1100,26 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
         vp,
       );
       await capture(await mountGallery(page, 'bracket'), 'bracket', vp);
+    });
+
+    test('status text in controls', async ({ page }) => {
+      await capture(
+        await mountGallery(page, 'status-text-disabled'),
+        'status-text-disabled',
+        vp,
+      );
+      for (const [name, trigger, items] of [
+        ['steam-menu', 'steam-verification-menu', 1],
+        ['mobile-actions-menu', 'parity-mobile-actions', 3],
+      ] as const) {
+        await mountGallery(page, 'status-text');
+        await page.locator('#parity-gallery').getByTestId(trigger).click();
+        await expect(page.getByRole('menuitem')).toHaveCount(items);
+        await park(page);
+        await capture(page, name, vp);
+        await force(page, '[role="menu"]', ['hover', 'focus']);
+        await capture(page, `${name}-hover`, vp);
+      }
     });
 
     test('reserve clock', async ({ page }) => {

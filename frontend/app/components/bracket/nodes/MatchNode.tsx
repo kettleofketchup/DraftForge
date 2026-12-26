@@ -33,7 +33,7 @@ import { getRoundLabel } from '../utils/doubleElimination';
 
 const statusConfig = {
   pending: { label: 'Upcoming', className: 'bg-muted text-muted-foreground' },
-  live: { label: 'LIVE', className: 'bg-live text-white animate-pulse' },
+  live: { label: 'LIVE', className: 'bg-live text-on-media animate-pulse' },
   completed: { label: 'Final', className: 'bg-success/20 text-success' },
 };
 

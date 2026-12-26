@@ -168,7 +168,7 @@ export function DocsDropdown(): React.JSX.Element {
           data-testid="nav-changelog-full-link"
           to="/changelog"
           onClick={close}
-          className="flex items-center gap-1 px-4 py-2 text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex items-center gap-1 px-4 py-2 text-sm text-primary [text-decoration-line:var(--link-cue)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {t('nav.full_changelog')}
           <ArrowRight aria-hidden="true" className="size-3.5" />

@@ -11,10 +11,12 @@ import { createRoot } from 'react-dom/client';
 import { useForm } from 'react-hook-form';
 import { MemoryRouter } from 'react-router';
 import { toast } from 'sonner';
+import type { EventRepeaterListItem } from '~/components/api/api';
 import { BracketBadge } from '~/components/bracket/BracketBadge';
 import { BracketEdge } from '~/components/bracket/edges/BracketEdge';
 import { DiscordComponents } from '~/components/discord/DiscordComponents';
 import { DiscordMarkdown } from '~/components/discord/DiscordMarkdown';
+import { RepeatersList } from '~/components/events/RepeatersList';
 import { GameCard } from '~/components/game/gameCard/gameCard';
 import type { GameType } from '~/components/game/types';
 import { ChatComposer } from '~/components/herodraft/chat/ChatComposer';
@@ -42,6 +44,7 @@ import { TeamModal } from '~/components/team/TeamModal';
 import { TeamPopoverContent } from '~/components/team/TeamPopoverContent';
 import { TeamTable } from '~/components/team/teamTable/teamTable';
 import { InitDraftButton } from '~/components/teamdraft/buttons/initDraftDialog';
+import { LiveAutoButtons } from '~/components/teamdraft/liveView';
 import { DraftTable } from '~/components/teamdraft/roundView/draftTable';
 import { TeamPositionCoverageRow } from '~/components/teamdraft/TeamPositionCoverage';
 import { TieRollPopup } from '~/components/teamdraft/TieRollPopup';
@@ -141,6 +144,7 @@ import {
   ItemTitle,
 } from '~/components/ui/item';
 import { Kbd } from '~/components/ui/kbd';
+import { MobileActionsDropdown } from '~/components/ui/mobile-actions-dropdown';
 import { MobileNavDropdown } from '~/components/ui/mobile-nav-dropdown';
 import { NodeStatusIndicator } from '~/components/ui/node-status-indicator';
 import { Progress } from '~/components/ui/progress';
@@ -168,6 +172,7 @@ import { Textarea } from '~/components/ui/textarea';
 import { Toggle } from '~/components/ui/toggle';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { UserPicker } from '~/components/user/search/UserPicker';
+import { SteamVerificationBadge } from '~/components/user/SteamVerificationBadge';
 import type { UserType } from '~/components/user/types';
 import { UserCard } from '~/components/user/userCard';
 import { UserEventStrip } from '~/components/user/UserEventStrip';
@@ -179,6 +184,7 @@ import type { MmrChangeRequest } from '~/features/mmr-requests/schemas';
 import { ScreenshotInput } from '~/features/mmr-requests/ScreenshotInput';
 import HeroDraftPage from '~/pages/herodraft/HeroDraftPage';
 import MediaTab from '~/pages/tournament/tabs/MediaTab';
+import { useTournamentStore } from '~/store/tournamentStore';
 import { useUserStore } from '~/store/userStore';
 
 const noop = () => {};
@@ -960,6 +966,52 @@ function TournamentDiscord() {
   );
 }
 
+const REPEATERS = [true, false].map(
+  (is_subscribed, i): EventRepeaterListItem =>
+    ({
+      id: i + 1,
+      name: `Parity Weekly ${i + 1}`,
+      frequency: 'weekly',
+      day_of_week: 2,
+      time_of_day: '19:00:00',
+      is_active: true,
+      subscriber_count: 3,
+      discord_notify_new_events: true,
+      is_subscribed,
+    }) as EventRepeaterListItem,
+);
+
+/** Status colours on buttons and menu items, whose own states set another colour. */
+function StatusText() {
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <LiveAutoButtons isPolling />
+      <RepeatersList repeaters={REPEATERS} loading={false} />
+      <Row>
+        <SteamVerificationBadge
+          userPk={990001}
+          steamAccountId={100001}
+          verified
+          existsChecked
+          canVerify
+        />
+        <MobileActionsDropdown
+          actions={(['default', 'primary', 'destructive'] as const).map(
+            (variant) => ({
+              key: variant,
+              icon: <Trophy />,
+              label: variant,
+              onClick: noop,
+              variant,
+            }),
+          )}
+          data-testid="parity-mobile-actions"
+        />
+      </Row>
+    </div>
+  );
+}
+
 function Reserve() {
   return (
     <DraftClockBar
@@ -1171,6 +1223,12 @@ const SECTIONS: Record<string, () => ReactElement> = {
   tables: () => <Tables />,
   domain: () => <Domain />,
   'tournament-discord': () => <TournamentDiscord />,
+  'status-text': () => <StatusText />,
+  'status-text-disabled': () => (
+    <fieldset disabled>
+      <StatusText />
+    </fieldset>
+  ),
   // Without a draft id in the route the page stays on its loading text.
   'hero-draft-loading': () => <HeroDraftPage />,
   'dota-profile': () => (
@@ -1378,6 +1436,8 @@ export function mount(el: HTMLElement): void {
       curDraftRound: { captain: PLAYERS[0] } as never,
     });
   }
+  if (name.startsWith('status-text'))
+    useTournamentStore.setState({ autoAdvance: true });
   // Stops the polling of the logs seeded below.
   if (name === 'tournament-discord') focusManager.setFocused(false);
   const client = new QueryClient({

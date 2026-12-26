@@ -313,12 +313,12 @@ export const UserCard: React.FC<Props> = memo(
             {!compact && (user.is_staff || user.is_superuser) && (
               <CardDescription className="flex gap-1">
                 {user.is_staff && (
-                  <Badge className="bg-role-staff text-white text-[10px] px-1.5 py-0">
+                  <Badge className="bg-role-staff text-on-media text-[10px] px-1.5 py-0">
                     Staff
                   </Badge>
                 )}
                 {user.is_superuser && (
-                  <Badge className="bg-role-admin text-white text-[10px] px-1.5 py-0">
+                  <Badge className="bg-role-admin text-on-media text-[10px] px-1.5 py-0">
                     Admin
                   </Badge>
                 )}

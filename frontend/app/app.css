@@ -617,23 +617,6 @@ body {
   }
 }
 
-/* Text color utilities for status */
-.text-error {
-  color: var(--destructive);
-}
-
-.text-success {
-  color: var(--success);
-}
-
-.text-warning {
-  color: var(--warning);
-}
-
-.text-info {
-  color: var(--info);
-}
-
 /* Container with responsive width */
 .container-responsive {
   width: 100%;
@@ -670,23 +653,6 @@ body {
     0.5px -0.5px 0 var(--base-400),
     -0.5px 0.5px 0 var(--base-400),
     0.5px 0.5px 0 var(--base-400);
-}
-
-/* Accent text colors */
-.text-accent {
-  color: var(--accent);
-}
-
-.text-interactive {
-  color: var(--interactive);
-}
-
-.text-selection {
-  color: var(--selection);
-}
-
-@utility text-secondary-hover {
-  color: var(--secondary-hover);
 }
 
 /* Theme line along a surface's edge. Tailwind's composed list, so it adds to

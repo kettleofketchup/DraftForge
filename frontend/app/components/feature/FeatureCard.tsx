@@ -337,7 +337,7 @@ export const FeatureCard = ({
                     </div>
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                    <span className="text-xs text-white/80">
+                    <span className="text-xs text-on-media/80">
                       Click to view
                       {hasBothTabs && ' (GIF & Video)'}
                     </span>
@@ -431,7 +431,7 @@ export const FeatureCard = ({
               href={docsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary/80 transition-colors"
+              className="inline-flex items-center gap-1 text-sm text-primary [text-decoration-line:var(--link-cue)] hover:text-primary/80 transition-colors"
             >
               <BookOpen className="w-4 h-4" />
               View documentation

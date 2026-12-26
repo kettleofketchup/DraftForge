@@ -237,6 +237,7 @@ const MAIN_TEXT = [
 ];
 
 const TEXT: ContrastPair[] = [
+  ...grid('text', ['--foreground-strong'], ['--base-800', '--base-950']),
   ...grid('text', MAIN_TEXT, ['--base-50', '--base-100', ...TEXT_SURFACES]),
   ...grid(
     'text',
@@ -274,8 +275,13 @@ const TEXT: ContrastPair[] = [
 
 const TINT_SURFACES = ['--background', '--card', '--base-300'];
 
-const ownTint = (group: Group, ink: string, percents: readonly number[]) =>
-  percents.flatMap((n) => grid(group, [ink], TINT_SURFACES, [`${ink}/${n}`]));
+const ownTint = (
+  group: Group,
+  tint: string,
+  percents: readonly number[],
+  ink = tint,
+) =>
+  percents.flatMap((n) => grid(group, [ink], TINT_SURFACES, [`${tint}/${n}`]));
 
 const TINTS: ContrastPair[] = [
   '--primary',
@@ -291,7 +297,7 @@ const TINTS: ContrastPair[] = [
   .concat(
     ownTint('tint', '--warning', [5]),
     ownTint('tint', '--error', [30]),
-    ownTint('tint', '--secondary', [20]),
+    ownTint('tint', '--accent-ink', [20]),
     grid('tint', ['--error'], TINT_SURFACES, ['--error-strong-bg']),
   );
 
@@ -329,6 +335,7 @@ const LABELS: ContrastPair[] = [
     '--destructive-fill',
     [50, 60, 75, 80, 90, 100],
   ),
+  ...label('--foreground', ['--destructive-fill']),
   ...label('--fill-foreground', ['--accent-fill-hover'], HOVER_FILTER),
   ...labelOn('--on-bright', '--warning', [80, 95]),
 
@@ -393,6 +400,13 @@ const LABELS: ContrastPair[] = [
     ['--brand-close-bg-hover'],
   ),
   ...labelOn('--foreground', '--primary', [15, 25]),
+
+  // White today, on something other than a page surface
+  ...labelOn('--foreground-strong', '--primary', [20]),
+  ...labelOn('--foreground-strong', '--secondary', [100]),
+  ...label('--foreground-strong', ['--brand-bg']),
+  ...label('--foreground-strong', ['--brand-error-bg']),
+  ...label('--foreground-strong', ['--error-strong-bg']),
 ];
 
 const DISABLED: ContrastPair[] = grid(
@@ -454,10 +468,14 @@ const TIERS = [
 ];
 
 /** Text on its own dark surface, solid and as it is thinned out in the app. */
-const onSurface = (name: string, percents: readonly number[] = []) => [
-  pair('domain', `--${name}`, [`--${name}-surface`]),
+const onSurface = (
+  name: string,
+  percents: readonly number[] = [],
+  ink = `--${name}`,
+) => [
+  pair('domain', ink, [`--${name}-surface`]),
   ...percents.flatMap((n) =>
-    grid('domain', [`--${name}`], TINT_SURFACES, [`--${name}-surface/${n}`]),
+    grid('domain', [ink], TINT_SURFACES, [`--${name}-surface/${n}`]),
   ),
 ];
 
@@ -465,19 +483,19 @@ const DOMAIN: ContrastPair[] = [
   ...grid(
     'domain',
     [
-      '--ban',
+      '--ban-ink',
       '--dire',
-      '--discord',
-      '--draft-normal',
-      '--draft-shuffle',
+      '--discord-ink',
+      '--draft-normal-ink',
+      '--draft-shuffle-ink',
       '--draft-snake',
       '--medal-gold',
       '--pick',
       '--radiant',
       '--rank-ranked',
       '--rank-unranked',
-      '--role-admin',
-      '--role-staff',
+      '--role-admin-ink',
+      '--role-staff-ink',
       '--side-first',
       '--side-second',
       '--signup-tentative',
@@ -488,12 +506,12 @@ const DOMAIN: ContrastPair[] = [
     TINT_SURFACES,
   ),
 
-  ...ownTint('domain', '--discord', [10, 20]),
-  ...ownTint('domain', '--ban', [20]),
+  ...ownTint('domain', '--discord', [10, 20], '--discord-ink'),
+  ...ownTint('domain', '--ban', [20], '--ban-ink'),
   ...ownTint('domain', '--pick', [20]),
-  ...['--draft-normal', '--draft-shuffle', '--draft-snake'].flatMap((ink) =>
-    ownTint('domain', ink, [15]),
-  ),
+  ...ownTint('domain', '--draft-normal', [15], '--draft-normal-ink'),
+  ...ownTint('domain', '--draft-shuffle', [15], '--draft-shuffle-ink'),
+  ...ownTint('domain', '--draft-snake', [15]),
   ...ownTint('domain', '--signup-tentative', [20]),
   ...TIERS.flatMap((tier) => [
     ...grid('domain', [`--tier-${tier}`], TINT_SURFACES),
@@ -505,7 +523,7 @@ const DOMAIN: ContrastPair[] = [
   ...onSurface('side-first', [60]),
   ...onSurface('side-second', [60]),
   ...onSurface('pick', [30, 60]),
-  ...onSurface('ban', [60]),
+  ...onSurface('ban', [60], '--ban-ink'),
   pair('domain', '--turn', ['--pick-surface']),
   pair('domain', '--turn', ['--ban-surface']),
   ...POSITIONS.flatMap((position) => [

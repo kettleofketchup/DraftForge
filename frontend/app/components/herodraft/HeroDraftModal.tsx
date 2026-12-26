@@ -287,7 +287,7 @@ export function HeroDraftModal({
             {/* Connection status */}
             {!isConnected && !wasKicked && (
               <div
-                className="absolute top-2 right-2 bg-destructive/80 text-white px-3 py-2 rounded text-sm flex items-center gap-2"
+                className="absolute top-2 right-2 bg-destructive-fill/80 text-fill-foreground px-3 py-2 rounded text-sm flex items-center gap-2"
                 data-testid="herodraft-reconnecting"
               >
                 <span>{connectionError || 'Reconnecting...'}</span>
@@ -295,7 +295,7 @@ export function HeroDraftModal({
                   variant="ghost"
                   size="xs"
                   onClick={reconnect}
-                  className="hover:bg-destructive"
+                  className="hover:bg-destructive-fill"
                   data-testid="herodraft-reconnect-inline-btn"
                 >
                   Retry

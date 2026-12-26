@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { appSources, classStrings, splitClass } from './support/classStrings';
 import { colorsIn, parseRules, splitTop } from './support/themeCss';
 
 const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));
@@ -106,18 +107,62 @@ function shadowedUtilities(all: Source[]): string[] {
     .map(([name, file]) => `${file}: .${name}`);
 }
 
-// --- The app's CSS ----------------------------------------------------------
+// --- Links shown by the primary colour alone --------------------------------
 
-/** Removed with their call sites' fixed ink; must be empty afterwards. */
-const UNLAYERED_INK = [
-  'error',
-  'success',
-  'warning',
-  'info',
-  'accent',
-  'interactive',
-  'selection',
-].map((name) => `app.css: .text-${name}`);
+const CUE = '[text-decoration-line:var(--link-cue)]';
+const PRIMARY = /^text-primary(\/\d+)?$/;
+const STATE = /(?:hover|focus|active)[a-z-]*(?:\/[\w-]+)?:$/;
+
+/**
+ * Text that only turns primary, without `--link-cue` in the same state. A row
+ * named `group/x` may put the cue on its text with `group-hover/x:`.
+ */
+function missingCues(source: string): string[] {
+  if (!source.includes('text-primary')) return [];
+  return classStrings(source).flatMap(({ classes, own, conditional }) => {
+    const names = classes.split(/\s+/).map(splitClass);
+    const cued = (variant: string) =>
+      names.some(
+        (n) => n.utility === CUE && (n.variant === '' || n.variant === variant),
+      );
+    const group = /(?:^|\s)group(\/[\w-]+)/.exec(classes)?.[1];
+    const inGroup = group && source.includes(`group-hover${group}:${CUE}`);
+    const rest = (text: string) =>
+      text.split(/\s+/).some((name) => PRIMARY.test(name));
+
+    const onHover = names.some(
+      ({ variant, utility }) =>
+        PRIMARY.test(utility) &&
+        STATE.test(variant) &&
+        !cued(variant) &&
+        !(variant === 'hover:' && inGroup),
+    );
+    const underlined = names.some(
+      ({ variant, utility }) => variant === 'hover:' && utility === 'underline',
+    );
+    const link = rest(classes) && underlined && !cued('');
+    const branch =
+      conditional && rest(own) && !/(?:^|\s)(?:bg|border)-/.test(own);
+    return onHover || link || (branch && !cued('')) ? [classes] : [];
+  });
+}
+
+const CUE_EXCEPTIONS: { file: string; reason: string }[] = [
+  {
+    file: 'components/bracket/modals/LinkSteamMatchModal.tsx',
+    reason: 'the header behind the day is tinted separately',
+  },
+  {
+    file: 'components/events/EventSignupModal/RankStatusRadioGroup.tsx',
+    reason: 'icon only; the selected card has a ring',
+  },
+  {
+    file: 'components/tournament/card/TournamentCard.tsx',
+    reason: 'icon only',
+  },
+];
+
+// --- The app's CSS ----------------------------------------------------------
 
 it('colours live in the theme files and domain.css', () => {
   expect(
@@ -130,7 +175,18 @@ it('no rgb() or hsl() wraps a variable', () => {
 });
 
 it('no unlayered rule redefines a class of a theme token', () => {
-  expect(shadowedUtilities(sources).sort()).toEqual(UNLAYERED_INK.sort());
+  expect(shadowedUtilities(sources)).toEqual([]);
+});
+
+it('text that only turns primary carries the link cue', () => {
+  const missing = appSources().flatMap(({ file, source }) =>
+    missingCues(source).map((classes) => ({ file, classes })),
+  );
+  const excepted = CUE_EXCEPTIONS.map(({ file }) => file);
+  expect(missing.filter(({ file }) => !excepted.includes(file))).toEqual([]);
+  expect([...new Set(missing.map(({ file }) => file))].sort()).toEqual(
+    excepted,
+  );
 });
 
 // --- The rules themselves ---------------------------------------------------
@@ -178,5 +234,31 @@ describe('rules', () => {
         `),
       ]),
     ).toEqual(['x.css: .bg-primary', 'x.css: .rounded-lg']);
+  });
+
+  it.each([
+    `'p-2 hover:text-primary'`,
+    `'group-hover/row:text-primary'`,
+    `'text-primary hover:underline'`,
+    `'text-primary hover:underline hover:${CUE}'`,
+    `cn('p-2', on ? 'text-primary' : 'text-foreground')`,
+    `cn('p-2', on && 'text-primary')`,
+    "`p-2 ${on ? 'text-primary font-medium' : ''}`",
+    `'group/name hover:text-primary'`,
+  ])('reports %s', (source) => {
+    expect(missingCues(source)).toHaveLength(1);
+  });
+
+  it.each([
+    `'text-primary'`,
+    `'hover:text-primary hover:${CUE}'`,
+    `'hover:text-primary/80 ${CUE}'`,
+    `'text-primary ${CUE} hover:underline'`,
+    `cn(on ? 'text-primary ${CUE}' : 'p-2')`,
+    `cn(on ? 'bg-primary/20 text-primary' : 'p-2')`,
+    `'hover:text-primary-foreground'`,
+    `['group/name hover:text-primary', 'group-hover/name:${CUE}']`,
+  ])('allows %s', (source) => {
+    expect(missingCues(source)).toEqual([]);
   });
 });

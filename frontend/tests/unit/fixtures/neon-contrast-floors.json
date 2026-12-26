@@ -19,6 +19,18 @@
     "tinted": 3.73,
     "untinted": 3.86
   },
+  "domain: --ban-ink on --base-300": {
+    "tinted": 4.29,
+    "untinted": 4.39
+  },
+  "domain: --ban-ink on --base-300 + --ban/20": {
+    "tinted": 3.29,
+    "untinted": 3.4
+  },
+  "domain: --ban-ink on --card + --ban/20": {
+    "tinted": 3.73,
+    "untinted": 3.86
+  },
   "domain: --current-pick-foreground on --current-pick": {
     "tinted": 3.08,
     "untinted": 3.08
@@ -63,6 +75,42 @@
     "tinted": 2.62,
     "untinted": 2.63
   },
+  "domain: --discord-ink on --background": {
+    "tinted": 3.9,
+    "untinted": 3.98
+  },
+  "domain: --discord-ink on --background + --discord/10": {
+    "tinted": 3.53,
+    "untinted": 3.6
+  },
+  "domain: --discord-ink on --background + --discord/20": {
+    "tinted": 3.15,
+    "untinted": 3.19
+  },
+  "domain: --discord-ink on --base-300": {
+    "tinted": 2.77,
+    "untinted": 2.83
+  },
+  "domain: --discord-ink on --base-300 + --discord/10": {
+    "tinted": 2.54,
+    "untinted": 2.57
+  },
+  "domain: --discord-ink on --base-300 + --discord/20": {
+    "tinted": 2.31,
+    "untinted": 2.32
+  },
+  "domain: --discord-ink on --card": {
+    "tinted": 3.21,
+    "untinted": 3.27
+  },
+  "domain: --discord-ink on --card + --discord/10": {
+    "tinted": 2.92,
+    "untinted": 2.94
+  },
+  "domain: --discord-ink on --card + --discord/20": {
+    "tinted": 2.62,
+    "untinted": 2.63
+  },
   "domain: --draft-normal on --base-300": {
     "tinted": 4.29,
     "untinted": 4.39
@@ -72,6 +120,18 @@
     "untinted": 3.69
   },
   "domain: --draft-normal on --card + --draft-normal/15": {
+    "tinted": 4.05,
+    "untinted": 4.22
+  },
+  "domain: --draft-normal-ink on --base-300": {
+    "tinted": 4.29,
+    "untinted": 4.39
+  },
+  "domain: --draft-normal-ink on --base-300 + --draft-normal/15": {
+    "tinted": 3.55,
+    "untinted": 3.69
+  },
+  "domain: --draft-normal-ink on --card + --draft-normal/15": {
     "tinted": 4.05,
     "untinted": 4.22
   },
@@ -99,6 +159,30 @@
     "tinted": 3.05,
     "untinted": 3.06
   },
+  "domain: --draft-shuffle-ink on --background": {
+    "tinted": 4.24,
+    "untinted": 4.33
+  },
+  "domain: --draft-shuffle-ink on --background + --draft-shuffle/15": {
+    "tinted": 3.7,
+    "untinted": 3.72
+  },
+  "domain: --draft-shuffle-ink on --base-300": {
+    "tinted": 3.01,
+    "untinted": 3.08
+  },
+  "domain: --draft-shuffle-ink on --base-300 + --draft-shuffle/15": {
+    "tinted": 2.68,
+    "untinted": 2.69
+  },
+  "domain: --draft-shuffle-ink on --card": {
+    "tinted": 3.49,
+    "untinted": 3.56
+  },
+  "domain: --draft-shuffle-ink on --card + --draft-shuffle/15": {
+    "tinted": 3.05,
+    "untinted": 3.06
+  },
   "domain: --draft-snake on --base-300 + --draft-snake/15": {
     "tinted": 4.25,
     "untinted": 4.43
@@ -123,6 +207,18 @@
     "tinted": 3.01,
     "untinted": 3.07
   },
+  "domain: --role-admin-ink on --background": {
+    "tinted": 3.66,
+    "untinted": 3.74
+  },
+  "domain: --role-admin-ink on --base-300": {
+    "tinted": 2.6,
+    "untinted": 2.66
+  },
+  "domain: --role-admin-ink on --card": {
+    "tinted": 3.01,
+    "untinted": 3.07
+  },
   "domain: --role-staff on --background": {
     "tinted": 3.32,
     "untinted": 3.39
@@ -132,6 +228,18 @@
     "untinted": 2.41
   },
   "domain: --role-staff on --card": {
+    "tinted": 2.73,
+    "untinted": 2.78
+  },
+  "domain: --role-staff-ink on --background": {
+    "tinted": 3.32,
+    "untinted": 3.39
+  },
+  "domain: --role-staff-ink on --base-300": {
+    "tinted": 2.36,
+    "untinted": 2.41
+  },
+  "domain: --role-staff-ink on --card": {
     "tinted": 2.73,
     "untinted": 2.78
   },
@@ -282,6 +390,10 @@
     "tinted": 3.35,
     "untinted": 3.35
   },
+  "label: --foreground on --base-200 + --destructive-fill": {
+    "tinted": 3.42,
+    "untinted": 3.42
+  },
   "label: --foreground on --card + --control-hover-base + --brand-error-bg with --primary-fill-hover-filter": {
     "tinted": 3.08,
     "untinted": 3.08
@@ -293,6 +405,18 @@
   "label: --foreground on --card + --control-hover-base + --brand-secondary-bg-hover": {
     "tinted": 3.4,
     "untinted": 3.4
+  },
+  "label: --foreground on --card + --destructive-fill": {
+    "tinted": 3.42,
+    "untinted": 3.42
+  },
+  "label: --foreground-strong on --base-200 + --secondary": {
+    "tinted": 2.26,
+    "untinted": 2.26
+  },
+  "label: --foreground-strong on --card + --secondary": {
+    "tinted": 2.26,
+    "untinted": 2.26
   },
   "label: --primary-fill-foreground on --base-200 + --primary-fill": {
     "tinted": 4.4,
@@ -472,6 +596,18 @@
   "text: --text-secondary on --base-50": {
     "tinted": 4.27,
     "untinted": 4.38
+  },
+  "tint: --accent-ink on --background + --accent-ink/20": {
+    "tinted": 2.76,
+    "untinted": 2.85
+  },
+  "tint: --accent-ink on --base-300 + --accent-ink/20": {
+    "tinted": 2.03,
+    "untinted": 2.08
+  },
+  "tint: --accent-ink on --card + --accent-ink/20": {
+    "tinted": 2.3,
+    "untinted": 2.36
   },
   "tint: --destructive on --background + --destructive/10": {
     "tinted": 4.32,

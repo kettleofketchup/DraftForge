@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,6 +10,12 @@ import {
 } from '../../app/theme/contract';
 import type { ThemeId } from '../../app/theme/registry';
 import {
+  appSources,
+  classStrings,
+  joinedClasses,
+  splitClass,
+} from './support/classStrings';
+import {
   baseNeonTokens,
   currentNeonTokens,
   measurePair,
@@ -18,7 +23,6 @@ import {
   themeTokens,
 } from './support/themeCss';
 
-const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));
 const FIXTURE = fileURLToPath(
   new URL('./fixtures/neon-contrast-floors.json', import.meta.url),
 );
@@ -260,90 +264,101 @@ it('neon meets every minimum, or its recorded floor', () => {
   expect(failures).toEqual([]);
 });
 
-type OwnTint = { token: string; alpha: number; classes: string };
+/** A colour behind text, as the classes of the app write it. */
+type Fill = { token: string; alpha?: number; classes: string };
 
-/**
- * Class strings in a source. A string nested in a template literal is joined to
- * the text around it, but not to its siblings: they are branches of a condition.
- */
-function classStrings(source: string): string[] {
-  const found: string[] = [];
-  const visit = (node: ts.Node, around: string): void => {
-    if (ts.isStringLiteralLike(node)) {
-      found.push(`${around} ${node.text}`.trim());
-    } else if (ts.isTemplateExpression(node)) {
-      const text = [
-        around,
-        node.head.text,
-        ...node.templateSpans.map((s) => s.literal.text),
-      ].join(' ');
-      found.push(text.trim());
-      for (const span of node.templateSpans) visit(span.expression, text);
-    } else {
-      ts.forEachChild(node, (child) => visit(child, around));
-    }
-  };
-  visit(
-    ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, false),
-    '',
-  );
-  return found;
-}
+/** `--x` or `--x-ink`: domain colours have a separate text form. */
+const inksOf = (token: string) => [token, `${token}-ink`];
 
-/** Each `bg-X/N` that shares a class string with `text-X`. */
-function ownTints(source: string): OwnTint[] {
-  const found: OwnTint[] = [];
-  if (!/bg-[a-z][\w-]*\/\d/.test(source)) return found;
-  for (const classes of classStrings(source)) {
-    const names = classes
-      .split(/\s+/)
-      .map((c) => c.replace(/^.*:(?=!?[a-z-])/, '').replace(/^!|!$/g, ''));
-    for (const name of names) {
+/** Each `bg-X/N` that shares a class string with `text-X` or `text-X-ink`. */
+function ownTints(source: string): Fill[] {
+  if (!/bg-[a-z][\w-]*\/\d/.test(source)) return [];
+  return classStrings(source).flatMap(({ classes }) => {
+    const names = classes.split(/\s+/).map((c) => splitClass(c).utility);
+    return names.flatMap((name) => {
       const tint = /^bg-([a-z][\w-]*)\/(\d+)$/.exec(name);
-      if (!tint) continue;
-      const ink = new RegExp(`^text-${tint[1]}(/\\d+)?$`);
-      if (names.some((n) => ink.test(n)))
-        found.push({
-          token: `--${tint[1]}`,
-          alpha: Number(tint[2]) / 100,
-          classes,
-        });
-    }
-  }
-  return found;
+      if (!tint) return [];
+      const ink = new RegExp(`^text-${tint[1]}(-ink)?(/\\d+)?$`);
+      return names.some((n) => ink.test(n))
+        ? [{ token: `--${tint[1]}`, alpha: Number(tint[2]) / 100, classes }]
+        : [];
+    });
+  });
 }
 
-// Plain white is not a theme token. `bg-background/N text-background` inverts a
-// Kbd inside a tooltip; no tooltip holds one.
-const NOT_INK = ['--white', '--background'];
-
-const covered = ({ token, alpha }: OwnTint) =>
-  CONTRAST_PAIRS.some((p) => {
-    const top = p.on[p.on.length - 1];
-    return p.fg.token === token && top.token === token && top.alpha === alpha;
+/** Each `bg-*-fill` under the shared label colour. */
+function labelledFills(source: string): Fill[] {
+  if (!source.includes('text-fill-foreground')) return [];
+  return joinedClasses(source).flatMap((classes) => {
+    const names = classes.split(/\s+/).map((c) => splitClass(c).utility);
+    if (!names.includes('text-fill-foreground')) return [];
+    return names.flatMap((name) => {
+      const fill = /^bg-([a-z-]+-fill(?:-hover)?)(?:\/(\d+))?$/.exec(name);
+      if (!fill) return [];
+      const alpha = fill[2] ? Number(fill[2]) / 100 : undefined;
+      return [{ token: `--${fill[1]}`, alpha, classes }];
+    });
   });
+}
+
+const isOn = (p: ContrastPair, { token, alpha }: Fill) => {
+  const top = p.on[p.on.length - 1];
+  return top.token === token && top.alpha === alpha;
+};
+
+const tintCovered = (tint: Fill) =>
+  CONTRAST_PAIRS.some(
+    (p) => inksOf(tint.token).includes(p.fg.token) && isOn(p, tint),
+  );
+
+const fillCovered = (fill: Fill) =>
+  CONTRAST_PAIRS.some(
+    (p) =>
+      p.group === 'label' &&
+      p.fg.token === '--fill-foreground' &&
+      isOn(p, fill),
+  );
+
+const listed = (fills: Fill[]) =>
+  fills.map(({ token, alpha }) => `${token}/${alpha ?? 1}`);
+
+const uncovered = (
+  find: (source: string) => Fill[],
+  covered: (fill: Fill) => boolean,
+) =>
+  appSources().flatMap(({ file, source }) =>
+    find(source)
+      .filter((fill) => !covered(fill))
+      .map((fill) => `${file}: ${fill.classes}`),
+  );
+
+// `bg-background/N text-background` inverts a Kbd inside a tooltip; no tooltip
+// holds one.
+const NOT_INK = ['--background'];
 
 describe('text on its own tint', () => {
-  it('finds variants, important marks and any quote style', () => {
-    const tints = (source: string) =>
-      ownTints(source).map(({ token, alpha }) => `${token}/${alpha}`);
-    expect(tints(`'p-2 bg-info/15 text-info'`)).toEqual(['--info/0.15']);
+  it('finds variants, important marks, inks and any quote style', () => {
+    expect(listed(ownTints(`'p-2 bg-info/15 text-info'`))).toEqual([
+      '--info/0.15',
+    ]);
     expect(
-      tints('`hover:bg-error/20 data-[state=open]:!text-error ${x}`'),
+      listed(
+        ownTints('`hover:bg-error/20 data-[state=open]:!text-error ${x}`'),
+      ),
     ).toEqual(['--error/0.2']);
-    expect(tints(`"bg-info/15 text-info-foreground"`)).toEqual([]);
-    expect(tints(`['bg-info/15', 'text-info']`)).toEqual([]);
+    expect(listed(ownTints(`'bg-ban/20 text-ban-ink'`))).toEqual(['--ban/0.2']);
+    expect(ownTints(`"bg-info/15 text-info-foreground"`)).toEqual([]);
+    expect(ownTints(`['bg-info/15', 'text-info']`)).toEqual([]);
   });
 
   it('reads strings nested in a template, one branch at a time', () => {
-    const tints = (source: string) =>
-      ownTints(source).map(({ token, alpha }) => `${token}/${alpha}`);
+    const tints = (source: string) => listed(ownTints(source));
     expect(tints("`x ${a ? 'bg-info/15 text-info' : ''}`")).toEqual([
       '--info/0.15',
     ]);
     expect(
-      tints("`x ${a ? 'bg-ban/20 text-ban' : 'bg-pick/20 text-pick'} y`"),
-    ).toEqual(['--ban/0.2', '--pick/0.2']);
+      tints("`x ${a ? 'bg-error/20 text-error' : 'bg-pick/20 text-pick'} y`"),
+    ).toEqual(['--error/0.2', '--pick/0.2']);
     expect(tints("`bg-info/15 ${a ? 'text-info' : 'p-2'}`")).toEqual([
       '--info/0.15',
     ]);
@@ -355,18 +370,50 @@ describe('text on its own tint', () => {
 
   it('notices a combination without a pair', () => {
     const [tint] = ownTints(`'bg-info/37 text-info'`);
-    expect(covered(tint)).toBe(false);
-    expect(covered({ ...tint, alpha: 0.15 })).toBe(true);
+    expect(tintCovered(tint)).toBe(false);
+    expect(tintCovered({ ...tint, alpha: 0.15 })).toBe(true);
   });
 
   it('has a contrast pair for every combination in the app', () => {
-    const missing = readdirSync(APP_DIR, { recursive: true, encoding: 'utf8' })
-      .filter((f) => /\.tsx?$/.test(f) && !/__tests__|\.test\./.test(f))
-      .flatMap((file) =>
-        ownTints(readFileSync(`${APP_DIR}${file}`, 'utf8'))
-          .filter((t) => !NOT_INK.includes(t.token) && !covered(t))
-          .map((t) => `${file}: ${t.classes}`),
-      );
-    expect(missing).toEqual([]);
+    expect(
+      uncovered(ownTints, (t) => NOT_INK.includes(t.token) || tintCovered(t)),
+    ).toEqual([]);
+  });
+});
+
+describe('labels on coloured fills', () => {
+  it('finds fills in strings, variants, templates and cn() calls', () => {
+    expect(
+      listed(
+        labelledFills(
+          `'bg-success-fill/45 hover:bg-accent-fill-hover text-fill-foreground'`,
+        ),
+      ),
+    ).toEqual(['--success-fill/0.45', '--accent-fill-hover/1']);
+    expect(
+      listed(
+        labelledFills(
+          "cn('text-fill-foreground', on && 'dark:bg-destructive-fill')",
+        ),
+      ),
+    ).toEqual(['--destructive-fill/1']);
+    expect(
+      listed(
+        labelledFills("`text-fill-foreground ${a ? 'bg-info-fill' : ''}`"),
+      ),
+    ).toEqual(['--info-fill/1']);
+    expect(
+      labelledFills(`['bg-info-fill', 'text-fill-foreground', 'bg-info-fill']`),
+    ).toEqual([]);
+  });
+
+  it('notices a fill without a pair', () => {
+    const [fill] = labelledFills(`'bg-success-fill/37 text-fill-foreground'`);
+    expect(fillCovered(fill)).toBe(false);
+    expect(fillCovered({ ...fill, alpha: 0.45 })).toBe(true);
+  });
+
+  it('every label on a coloured fill has a contrast pair', () => {
+    expect(uncovered(labelledFills, fillCovered)).toEqual([]);
   });
 });

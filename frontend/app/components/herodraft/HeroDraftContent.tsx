@@ -803,7 +803,7 @@ function SupportedContent({
             >
               <div className="text-left space-y-2 max-w-xs">
                 <div className="text-3xl">🚧</div>
-                <h2 className="text-lg font-bold text-white">
+                <h2 className="text-lg font-bold text-foreground-strong">
                   Mobile View Under Construction
                 </h2>
                 <p className="text-muted-foreground text-sm">
@@ -1104,7 +1104,7 @@ function SupportedContent({
         description={
           <>
             Are you sure you want to choose{' '}
-            <span className="font-semibold text-white">
+            <span className="font-semibold text-foreground-strong">
               {pendingChoice
                 ? getChoiceLabel(pendingChoice.type, pendingChoice.value)
                 : ''}
