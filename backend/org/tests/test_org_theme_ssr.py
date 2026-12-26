@@ -151,7 +151,7 @@ class OrgThemeSSRTests(TestCase):
         event = self._event(self.org, tournament=event_only)
         league_draft = self._hero_draft(with_league)
         event_draft = self._hero_draft(event_only)
-        # Before the theme: 1 for each payload, 3 for the hero draft's prefetches.
+        # Without the theme: 1 for each payload, 3 for the hero draft's prefetches.
         for kind, pk, queries in (
             ("organizations", self.org.pk, 2),
             ("leagues", self.league.pk, 2),
