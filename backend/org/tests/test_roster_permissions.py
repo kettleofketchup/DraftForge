@@ -1,8 +1,8 @@
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from org.models import Organization
 from org.permissions import (
     is_org_roster_admin,

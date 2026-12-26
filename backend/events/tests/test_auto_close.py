@@ -149,7 +149,7 @@ class AutoCloseEndpointTest(EventTestCase):
             )
             return close_event(event, **kwargs)
 
-        with patch("app.views.internal.close_event", side_effect=move_then_close):
+        with patch("events.views.internal.close_event", side_effect=move_then_close):
             resp = self._post(ev.pk, **HEADERS)
 
         self.assertEqual(resp.status_code, 200)

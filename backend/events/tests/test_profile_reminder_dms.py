@@ -7,8 +7,8 @@ import requests
 from django.test import override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from app.auth import InternalServiceUser
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceUser
 from common.internal_client import transport
 from discordbot.dm_keys import profile_reminder_key
 from discordbot.models import (

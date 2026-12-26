@@ -467,7 +467,10 @@ class SignupCompletionTest(TestCase):
             now += timedelta(minutes=delay)
         with (
             self.settings(INTERNAL_SERVICE_TOKEN="synthetic-token"),
-            patch("app.views.internal.tz.now", return_value=now + timedelta(hours=2)),
+            patch(
+                "discordbot.internal_message_log_views.tz.now",
+                return_value=now + timedelta(hours=2),
+            ),
         ):
             response = APIClient().post(
                 "/api/internal/discord/sweep-stale-leases/",

@@ -1,27 +1,16 @@
 from django.urls import include, path
 
-from app.views.internal import (
-    auto_close_event,
+from discordbot.internal_event_views import (
     clear_event_signup_state,
     create_discord_event_log,
     create_event_dm,
     create_or_update_announcement,
     create_or_update_signup_message,
-    create_tournament_log,
-    generate_repeater_events,
-    get_active_repeaters,
     get_discord_event_state,
-    get_due_scheduled_events,
-    get_event_for_task,
     get_or_create_discord_event,
-    get_repeater_subscribers,
     get_sync_discord_state,
-    sweep_stale_discord_leases,
-    transition_event_state,
     update_discord_event,
     update_event_dm,
-    update_scheduled_event,
-    update_tournament_log,
 )
 from discordbot.internal_message_log_views import (
     check_message_log_exists,
@@ -29,6 +18,7 @@ from discordbot.internal_message_log_views import (
     create_discord_message_log,
     finalize_discord_message_log,
     search_message_logs,
+    sweep_stale_discord_leases,
 )
 from discordbot.internal_signup_delivery_views import (
     begin_signup_delivery,
@@ -41,10 +31,22 @@ from events.signups.views_records import (
     InternalSignupRecordsView,
     internal_signup_records_purge,
 )
+from events.views.internal import (
+    auto_close_event,
+    generate_repeater_events,
+    get_active_repeaters,
+    get_due_scheduled_events,
+    get_event_for_task,
+    get_repeater_subscribers,
+    transition_event_state,
+    update_scheduled_event,
+)
 from tournament.views.internal import (
+    create_tournament_log,
     get_match_participants,
     get_tournament_for_task,
     get_tournament_participants,
+    update_tournament_log,
 )
 from user.internal.avatar import (
     bulk_update_user_avatars,

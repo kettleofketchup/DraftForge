@@ -6,7 +6,7 @@ and assert the task assembled the right update payload, picked the
 right guilds, and exited cleanly on the early-out branches.
 
 DB-side correctness of the wrapper endpoints is covered separately by
-`test_internal_avatar_and_sweep.py`.
+`user/tests/test_internal_avatar.py`.
 """
 
 from unittest.mock import patch

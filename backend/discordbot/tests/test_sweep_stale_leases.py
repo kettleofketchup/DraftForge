@@ -2,7 +2,7 @@
 sweep endpoint.
 
 DB-side correctness (which rows get reaped at which thresholds) lives
-in app/tests/test_internal_avatar_and_sweep::SweepStaleDiscordLeasesTest
+in discordbot/tests/test_internal_message_log_endpoints::SweepStaleDiscordLeasesTest
 since the actual delete is server-side now. These tests cover the
 task-level contract: it forwards the right thresholds and returns the
 total count.

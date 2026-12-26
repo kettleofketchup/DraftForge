@@ -11,10 +11,10 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 from structlog.testing import capture_logs
 
-from app.auth import InternalServiceUser
-from app.views.internal import sweep_stale_discord_leases
+from common.internal_api.auth import InternalServiceUser
 from discordbot.delivery_types import ClaimResult
 from discordbot.internal_client import discord_state
+from discordbot.internal_message_log_views import sweep_stale_discord_leases
 from discordbot.models import DiscordEvent, DiscordEventLog, DiscordMessageLog
 from discordbot.utils import DISCORD_API_BASE
 from events.models import Event

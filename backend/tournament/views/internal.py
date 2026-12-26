@@ -1,4 +1,4 @@
-"""Internal tournament reads for Celery tasks and the Discord bot.
+"""Internal tournament reads and Discord tournament-log writes for Celery tasks and the Discord bot.
 
 All endpoints require InternalServiceAuth (X-Internal-Token header).
 """
@@ -12,8 +12,10 @@ from rest_framework.decorators import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.auth import InternalServiceAuth, IsInternalService
 from app.models import CustomUser
+from common.internal_api.auth import InternalServiceAuth, IsInternalService
+from common.internal_api.validation import validate_required
+from discordbot.models import DiscordTournamentLog
 from tournament.models import Game, Tournament
 
 _auth = [InternalServiceAuth]
@@ -108,3 +110,49 @@ def get_match_participants(request: Request, game_id: int) -> Response:
             for u in users
         ]
     )
+
+
+# ---------------------------------------------------------------------------
+# DiscordTournamentLog (NOT cached — no invalidation needed)
+# ---------------------------------------------------------------------------
+
+
+@api_view(["POST"])
+@authentication_classes(_auth)
+@permission_classes(_perm)
+def create_tournament_log(request: Request) -> Response:
+    """Create DiscordTournamentLog entry."""
+
+    ALLOWED_FIELDS = {
+        "tournament_id",
+        "category",
+        "notification_type",
+        "message",
+        "recipient_count",
+        "success",
+    }
+    err = validate_required(
+        request.data, ["tournament_id", "notification_type", "message"]
+    )
+    if err:
+        return err
+    data = {k: v for k, v in request.data.items() if k in ALLOWED_FIELDS}
+    entry = DiscordTournamentLog.objects.create(**data)
+    return Response({"id": entry.pk}, status=status.HTTP_201_CREATED)
+
+
+TOURNAMENT_LOG_UPDATE_FIELDS = {"recipient_count", "message", "success"}
+
+
+@api_view(["PATCH"])
+@authentication_classes(_auth)
+@permission_classes(_perm)
+def update_tournament_log(request: Request, pk: int) -> Response:
+    """Update DiscordTournamentLog entry (recipient_count, message, success)."""
+
+    log = DiscordTournamentLog.objects.get(pk=pk)
+    for field in TOURNAMENT_LOG_UPDATE_FIELDS:
+        if field in request.data:
+            setattr(log, field, request.data[field])
+    log.save()
+    return Response({"id": log.pk})
