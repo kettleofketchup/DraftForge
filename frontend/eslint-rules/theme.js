@@ -17,6 +17,11 @@ const THEMED = [
 
 const FIXED_INK =
   /^(?:text|fill|stroke|caret|decoration|placeholder)-(?:white|black)(?:\/\S+)?$/;
+/** text-shadow in either arbitrary form, holding a colour of any kind. */
+const FIXED_SHADOW =
+  /^(?:\[text-shadow:|text-shadow-\[).*(?:#[0-9a-f]{3,8}\b|(?<![a-z-])(?:(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?:black|white)(?![a-z-])))/i;
+/** Tailwind's own text shadows are black in every theme. */
+const NAMED_SHADOW = /^text-shadow-(?:2xs|xs|sm|md|lg|black|white)(?:\/\S+)?$/;
 const THEME_STOP = new RegExp(
   `^(?:from|via|to)-(?:${THEMED})(?:-[a-z-]+)?(?:/\\S+)?$`,
 );
@@ -90,11 +95,15 @@ function classRule(description, messages, find) {
 }
 
 export const noFixedInk = classRule(
-  'Black or white text and icons, which only suit some themes',
+  'Black or white text and icons, and fixed label shadows, which only suit some themes',
   {
     ink: '"{{token}}" is the same in every theme. By what is under it: foreground-strong (page, card), fill-foreground (a *-fill), primary-fill-foreground (the main gradient), text-on-media (photo, scrim, domain color) or text-on-bright (bright data color). See docs/THEMING-GUIDE.md.',
+    shadow:
+      '"{{token}}" is the same in every theme, and wrong under a dark label. Use [text-shadow:var(--label-shadow)], var(--label-shadow-soft) or var(--label-shadow-tint). See docs/THEMING-GUIDE.md.',
   },
-  () => (name) => FIXED_INK.test(name) && 'ink',
+  () => (name) =>
+    (FIXED_INK.test(name) && 'ink') ||
+    ((FIXED_SHADOW.test(name) || NAMED_SHADOW.test(name)) && 'shadow'),
 );
 
 export const noInlineThemeGradient = classRule(

@@ -199,6 +199,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                               )}
                             </>
                           ) : (
+                            // eslint-disable-next-line draftforge/no-fixed-ink -- domain ink on its own domain surface
                             <div className="w-full h-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold bg-ban-surface/60 text-ban-ink [text-shadow:0_0_4px_rgba(0,0,0,0.8)]">
                               BAN
                             </div>
@@ -230,6 +231,7 @@ export function DraftPanel({ draft, currentRound }: DraftPanelProps) {
                           className="w-full h-full text-[9px] sm:text-[10px] lg:text-xs"
                         />
                       ) : (
+                        // eslint-disable-next-line draftforge/no-fixed-ink -- domain ink on its own domain surface
                         <div className="w-full h-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold bg-pick-surface/60 text-pick [text-shadow:0_0_4px_rgba(0,0,0,0.8)]">
                           PICK
                         </div>

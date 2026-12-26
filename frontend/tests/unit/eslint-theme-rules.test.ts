@@ -79,6 +79,32 @@ run(
 );
 
 run(
+  'no-fixed-ink (label shadow)',
+  noFixedInk,
+  'shadow',
+  [
+    '[text-shadow:var(--label-shadow-soft)]',
+    '[text-shadow:0_0_4px_var(--black-ish)]',
+    '[text-shadow:0_0_4px_color-mix(in_oklab,var(--ban)_50%,transparent)]',
+    'disabled:[text-shadow:none]',
+    'text-shadow-none',
+    'shadow-[0_1px_2px_rgba(0,0,0,0.5)]',
+  ],
+  Object.fromEntries(
+    [
+      '[text-shadow:_0_1px_2px_rgba(0,0,0,0.5)]',
+      'data-[state=active]:[text-shadow:0_1px_2px_#000]',
+      '[text-shadow:0_1px_2px_black]',
+      '[text-shadow:0_1px_2px_oklch(0_0_0/50%)]',
+      'text-shadow-[0_1px_2px_rgb(0_0_0/0.5)]',
+      'text-shadow-[0_1px_var(--x,#fff)]',
+      'text-shadow-sm',
+      'hover:text-shadow-black/50',
+    ].map((token) => [token, [token]]),
+  ),
+);
+
+run(
   'no-inline-theme-gradient',
   noInlineThemeGradient,
   'gradient',
