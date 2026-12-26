@@ -196,6 +196,7 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.SessionAuthentication",
         "common.internal_api.auth.InternalServiceAuth",
     ],
+    "DEFAULT_CONTENT_NEGOTIATION_CLASS": "orgsites.negotiation.SiteContentNegotiation",
     "EXCEPTION_HANDLER": "app.exception_handler.exception_handler",
     "DEFAULT_THROTTLE_RATES": {"discord_permission_refresh": "5/min"},
 }
