@@ -24,11 +24,14 @@ The site is dark only. Four themes ship:
 | `frontend/app/theme/registry.ts` | `THEMES` and `DEFAULT_THEME_ID` |
 | `frontend/app/theme/contract.ts` | `REQUIRED_TOKENS`, `RECIPE_TOKENS`, `TINTABLE_TOKENS` and `CONTRAST_PAIRS` |
 | `frontend/app/theme/resolve.ts` | `resolveTheme()`, the one place that decides which theme a page shows |
+| `frontend/app/theme/orgTheme.ts` | `buildOrgThemeVars()`: the variables an organization's choices become |
 | `frontend/app/features/themes/` | The `/themes` page and `ThemeSpecimen` |
+| `frontend/app/features/org-theme/` | The organization theme's API client and its editor |
 
-The server always renders `<html data-theme>` with `DEFAULT_THEME_ID`, so cached and
+The server renders `<html data-theme>` with the page's organization theme, or with
+`DEFAULT_THEME_ID` where there is none. It never uses the viewer's choice, so cached and
 prerendered HTML is the same for every viewer. See [How a viewer's theme is
-applied](#how-a-viewers-theme-is-applied). Tailwind v4 reads its theme from
+applied](#how-a-viewers-theme-is-applied) and [Organization themes](#organization-themes). Tailwind v4 reads its theme from
 CSS: `frontend/tailwind.config.js` holds no tokens and changing it does nothing.
 
 ---
@@ -234,6 +237,9 @@ themselves. Do not set a font on them.
 6. Run `just test::pw::spec themes`: it checks shapes, fonts and controls in every theme, and
    the layout of five dense pages in every theme but neon. Add the theme's font files to
    `THEME_FONTS` in `themes-page.spec.ts`; TypeScript reports a missing entry.
+7. Decide whether organizations may pick it. A test fails until the registry and the backend
+   agree. Either set `orgSelectable: false` in the registry entry, or
+   [offer it to organizations](#offer-a-theme-to-organizations).
 
 ### Preview a theme
 
@@ -276,6 +282,60 @@ Values that repeat a color should refer to it, `var(--primary)` or
 `color-mix(in oklab, var(--primary) 50%, transparent)`, so one edit carries, and so does an
 organization's own color.
 
+### Organization themes
+
+An organization can pick one of the themes as a base and override a few values. Its admins do
+that under **Appearance**, described in
+[Organization Settings](features/organization-settings.md#appearance).
+
+`resolveTheme()` picks the first that applies: the editor's preview, the theme of the page's
+organization, the viewer's own choice, the site default. An organization's pages are its own
+page and those of its leagues, events, event series, tournaments and hero drafts.
+
+| Step | Where |
+|------|-------|
+| The backend validates and stores a base theme plus `primary`, `accent`, `background_tint`, `radius` and `heading_font`. No other names, no CSS | `backend/org/theme/` |
+| Server-rendered pages carry the theme as `org_theme` and render its variables on `<html>` | `backend/org/theme/`, `root.tsx` |
+| `pageOrg.ts` finds the page's organization, `ThemeController` loads its current theme | `frontend/app/theme/` |
+| `buildOrgThemeVars()` derives every other value: readable text shades, button labels, hovers, outlines | `theme/orgTheme.ts` |
+
+Colors with a fixed meaning (Radiant, ban, success, ...) are never set by an organization. The
+derivation corrects a color that would be hard to read instead of refusing it, and
+`orgThemeNotes()` says what it changed. A component needs no code for any of this as long as it
+reads tokens.
+
+Viewers can turn organization themes off for their browser with the switch on `/themes`. It
+stores `df-org-themes=off`, which the head script also honors before the first paint. The
+Discord Activity cannot see that cookie and has its own **Show organization theme** menu item.
+
+nginx caches server-rendered HTML, so for up to 10 minutes after a change the first paint can
+still show the old theme. The page requests the current one as soon as it loads.
+
+#### Offer a theme to organizations
+
+1. Add the id to `ThemeId` in `backend/org/theme/schemas.py`.
+2. Add it to `RELEASED_VALUES` in `backend/org/tests/test_org_theme_schema.py`.
+3. Run `just py::gen-org-theme-api` to regenerate `features/org-theme/api.generated.ts`. The
+   editor lists the new theme from there.
+
+`npx vitest run tests/unit/org-theme-registry.test.ts` compares the registry with the
+generated list. A corner style or heading font works the same way with `Radius` and
+`HeadingFont`; add its values to the table in `theme/orgTheme.ts`, where TypeScript reports a
+missing entry.
+
+#### Retire a value
+
+Stored themes keep the names they were saved with, so a removed theme, corner style or font
+needs a replacement. Do not remove it from `RELEASED_VALUES`.
+
+1. Remove the value from its type in `schemas.py`.
+2. Add it to `RETIRED_VALUES` there: `{"base": {"oldname": "slate"}}`. `base` needs a
+   replacement; for another field `None` drops the override.
+3. Regenerate the Zod file, then remove the theme or table entry from the frontend.
+
+Stored rows are translated when they are read and rewritten the next time an admin saves. An
+older page that still offers the value gets a `400`, which the editor shows on that field.
+
 ### Change the default
 
 Set `DEFAULT_THEME_ID` in `frontend/app/theme/registry.ts`. Nothing else names a default.
@@ -289,6 +349,7 @@ new one. Tests that need a gradient or another trait of one theme set the `df-th
 - **Rename:** change the file name, the selector and the registry `id` together. If it is the
   default, change `DEFAULT_THEME_ID` too; TypeScript reports it.
 - **Remove:** delete the file and the registry entry. If it was the default, choose another.
+- **Either way,** if organizations could pick it, [retire the old id](#retire-a-value).
 - **Neon** is also the subject of `theme-parity.test.ts` and the neon checks in
   `theme-contrast.test.ts`, which hold it to recorded values, and it is the fallback for an
   unknown `data-theme`. Changing its look, renaming it or removing it means updating those

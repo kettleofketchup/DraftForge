@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
 import { activityOrgThemesAllowed } from './cookies';
-import { subscribeThemeInputs, viewerThemeInputs } from './inputs';
+import {
+  subscribeThemeInputs,
+  themePreview,
+  viewerThemeInputs,
+} from './inputs';
 import type { ThemeId } from './registry';
 
 export const SITE_DEFAULT = 'site-default';
@@ -29,3 +33,11 @@ export const useOrgThemesAllowed = (): boolean =>
 
 export const useActivityOrgThemesAllowed = (): boolean =>
   useSyncExternalStore(subscribeThemeInputs, activityOrgThemesAllowed, allowed);
+
+/** Whether the theme editor's draft restyles the page now. */
+export const useThemePreviewed = (): boolean =>
+  useSyncExternalStore(
+    subscribeThemeInputs,
+    () => themePreview() !== undefined,
+    () => false,
+  );

@@ -383,6 +383,7 @@ describe('OrgSettingsDialog', () => {
       'org-settings-tab-members',
       'org-settings-tab-rules',
       'org-settings-tab-admins',
+      'org-settings-tab-appearance',
       'org-settings-tab-staff-placement',
       'org-settings-tab-signup-records',
       'org-settings-tab-surveys',

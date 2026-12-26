@@ -14,6 +14,9 @@ A theme is one CSS file of custom properties. Components read tokens and never n
 | Required tokens and contrast pairs | `frontend/app/theme/contract.ts` |
 | Which theme a page shows | `resolveTheme()` in `frontend/app/theme/resolve.ts` |
 | The `/themes` page and its samples | `frontend/app/features/themes/` |
+| What an organization's colors turn into | `buildOrgThemeVars()` in `frontend/app/theme/orgTheme.ts` |
+| What an organization may choose | `backend/org/theme/schemas.py`, then `just py::gen-org-theme-api` |
+| The Appearance editor | `frontend/app/features/org-theme/` |
 
 `frontend/tailwind.config.js` is not a token source. Findings that point there are wrong.
 
@@ -66,9 +69,12 @@ Review has to catch the rest: literal radii, font families and elevation, a toke
 - [ ] It was looked at on `/themes`, and `just test::pw::spec themes` passes.
 - [ ] Overlays use the `components/ui` wrappers, which follow `PortalContainerContext`; a bare Radix `Portal` takes the page's theme inside a specimen.
 - [ ] The server never reads the `df-theme` cookie: cached HTML is shared by all viewers.
+- [ ] A theme organizations may pick is in the backend's `ThemeId`; any other has `orgSelectable: false`. A removed or renamed value is in `RETIRED_VALUES`.
+- [ ] Organization input stays structured: no CSS, URLs or variable names from the API. Fixed-meaning colors are not in `ORG_VARIABLES`.
+- [ ] A new kind of page that belongs to an organization is in `frontend/app/theme/pageOrg.ts`.
 - [ ] No light mode: `className="dark"` stays on `<html>`.
 
-How to add, rename or remove a theme, or add a token: [`THEMING-GUIDE.md` §"Working With Themes"](../../../THEMING-GUIDE.md#working-with-themes).
+How to add, rename or remove a theme, or add a token: [`THEMING-GUIDE.md` §"Working With Themes"](../../../THEMING-GUIDE.md#working-with-themes). How organization themes work: [§"Organization themes"](../../../THEMING-GUIDE.md#organization-themes).
 
 ## Severity
 
