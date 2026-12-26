@@ -229,7 +229,7 @@ class HandleSignupModalSubmitTest(EventTestCase):
     def test_modal_built_for_other_game_is_rejected_without_writes(self):
         """A modal opened for Deadlock but submitted after the event became
         Dota must not feed Deadlock fields to DotaHandler; the user is told to
-        press Sign Up again."""
+        sign up again."""
         from unittest.mock import patch as mock_patch
 
         from events.discord import handle_signup_modal_submit

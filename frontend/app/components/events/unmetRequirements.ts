@@ -67,8 +67,8 @@ export function signupSuccessMessage(
 ): string {
   if (status === 'pending_approval') return 'Signed up, pending approval';
   if (intent === 'tentative' && status === 'waitlisted')
-    return 'On the fill list as a Maybe';
-  return intent === 'rsvp' ? 'Signed up!' : 'Marked as tentative!';
+    return 'Signed up as a Maybe, on the waitlist';
+  return intent === 'rsvp' ? 'Signed up!' : 'Signed up as a Maybe';
 }
 
 export function unmetLabel(code: string, fallback: string): string {

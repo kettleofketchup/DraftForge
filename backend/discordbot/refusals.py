@@ -2,7 +2,7 @@
 
 Pure: input is the backend's wire payload, never an ORM object. Every
 displayed string is escaped, link buttons only point at the configured site or
-Discord, the only other button is the event's existing tentative button, and
+Discord, the only other button is the event's existing Maybe button, and
 the embed stays inside Discord's size limits.
 """
 
@@ -189,7 +189,7 @@ def build_fix_view(
         links = {url: links[url] for url in keep}
     view = discord.ui.View(timeout=None)
     if maybe is not None:
-        # Routed by interaction_router like the event post's Tentative button.
+        # Routed by interaction_router like the event post's Maybe button.
         view.add_item(
             discord.ui.Button(
                 style=discord.ButtonStyle.secondary,

@@ -51,7 +51,10 @@ from telemetry.logging import get_logger
 
 log = get_logger(__name__)
 
-FILL_LIST_MAYBE_MESSAGE = "You're on the fill list as a Maybe."
+FILL_LIST_MAYBE_MESSAGE = (
+    "You're signed up as a Maybe and on the waitlist. "
+    "You can move up if a seat opens."
+)
 
 
 def _dota_handler(event: Any, event_id: int, handler_name: str) -> DotaHandler | None:
@@ -201,7 +204,7 @@ def handle_signup_modal_submit(
     Dispatch resolves from ``event.game_type`` (server truth). ``game_type`` is
     the game the modal was built for when it opened; if the event's game
     changed since then the modal's fields no longer match the handler, so the
-    submit is rejected with a "press Sign Up again" error instead of feeding
+    submit is rejected with a "sign up again" error instead of feeding
     one game's values to another game's handler.
 
     ``None`` means the modal came from the fallback provider (a game with no
@@ -469,7 +472,7 @@ def handle_tentative_button(
     member_role_ids: list[str] | None = None,
     guild_id: str | None = None,
 ) -> dict[str, Any]:
-    """Handle Tentative button click. Routes through create_tentative_signup.
+    """Handle Maybe button click. Routes through create_tentative_signup.
 
     Game-agnostic.
     """
@@ -539,7 +542,7 @@ def handle_tentative_button(
     # hook — do NOT call directly.
     result: dict[str, Any] = {
         "action": "tentative",
-        "message": "Marked as tentative.",
+        "message": "Signed up as a Maybe.",
         "event_id": event.pk,
         "event": event_presentation(event).model_dump(mode="json"),
     }

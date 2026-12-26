@@ -78,9 +78,9 @@ Each signup remembers when and how the member first signed up for the event:
 | `first_commitment` | Their commitment at that first sign-up |
 | `first_rsvp_class` | Their RSVP class at that first sign-up |
 
-These fields never change once set. If a member cancels and signs up again, or switches between tentative and RSVP, the signup keeps the original values while the [line rules](#line-rules) decide its place in line. The app refuses any change to them, and the Django admin shows them as read-only.
+These fields never change once set. If a member cancels and signs up again, or switches between Sign Up and Maybe, the signup keeps the original values while the [line rules](#line-rules) decide its place in line. The app refuses any change to them, and the Django admin shows them as read-only.
 
-A member who declines without having signed up has a declined signup with these fields empty, because a decline is not a sign-up. They are filled in the first time that member signs up, goes tentative or is reinstated. The upgrade treats an existing cancelled signup as a decline of this kind when it was never changed after it was created.
+A member who declines without having signed up has a declined signup with these fields empty, because a decline is not a sign-up. They are filled in the first time that member signs up, says Maybe or is reinstated. The upgrade treats an existing cancelled signup as a decline of this kind when it was never changed after it was created.
 
 ## Signup record
 
@@ -118,8 +118,8 @@ Each signup change writes one entry (moving a signup to another event writes one
 | Action | Written when |
 |---|---|
 | `signed_up` | A member signs up or goes tentative for the first time. A member who only declined before still gets `signed_up`, because a decline is not a sign-up. A sign-up that lands on the waitlist is still `signed_up`, with the waitlist status in the after snapshot. |
-| `resigned_up` | A member who signed up before, then cancelled or was rejected, signs up or goes tentative again |
-| `switched_commitment` | A member switches between tentative (maybe) and RSVP (main) |
+| `resigned_up` | A member who signed up before, then cancelled or was rejected, signs up or says Maybe again |
+| `switched_commitment` | A member switches between Maybe (`maybe`) and Sign Up (`main`) |
 | `staff_added` | A staff member adds someone to the event |
 | `declined` | A member declines, with or without an earlier signup |
 | `withdrew` | A signup is cancelled, by the member or by staff |
@@ -143,7 +143,7 @@ The role and means show who acted and how:
 |---|---|---|
 | A member on their own signup, on the website | `member` | `web` |
 | A staff member on someone else's signup, on the website | `staff` | `web` |
-| A member using a Discord button (sign up, decline, tentative) | `member` | `discord_button` |
+| A member using a Discord button (Sign Up, Maybe, Decline) | `member` | `discord_button` |
 | A member adding or removing a Discord reaction | `member` | `discord_reaction` |
 | A member confirmed through the bot's voice feed | `member` | `discord_voice` |
 | An operator setting voice presence by hand | `staff` | `web` |
@@ -153,7 +153,7 @@ A staff member acting on their own signup is recorded as `member`. When they use
 
 ### Promotions
 
-When a cancel, decline, rejection, switch to tentative or account merge frees a seat, the waitlisted signups that take it, in line order, each get their own `promoted` entry. Moving a signup to the waitlist promotes nobody; staff fill that seat by hand. Its `caused_by` points at the entry for the change that freed the seat, and it shares that entry's correlation id. Promotions from the `rebalance_event_waitlists` command have no cause.
+When a cancel, decline, rejection, switch to Maybe or account merge frees a seat, the waitlisted signups that take it, in line order, each get their own `promoted` entry. Moving a signup to the waitlist promotes nobody; staff fill that seat by hand. Its `caused_by` points at the entry for the change that freed the seat, and it shares that entry's correlation id. Promotions from the `rebalance_event_waitlists` command have no cause.
 
 When a ready check close or resolve drops members, the promotions into their seats point at the step's first `dropped` entry and are recorded as the operator who ran the step, not the system. Every other promotion is a system entry.
 
@@ -210,7 +210,7 @@ When the stale repeater cleanup script moves a signup to another event, it write
 Event staff can read an event's signup record on the event page. Event staff are the staff of the event's organization, or of its league for a league event. Members and visitors never see it: the tab and the row buttons are hidden for them, and the API refuses them.
 
 - **History tab:** the last tab on the event page lists every entry for the event, newest first. **Load more** fetches older entries.
-- **Row button:** each signup row on the Signups, Tentative, Waitlist and Removed tabs has a history button. It opens a side sheet with the same list, filtered to that member.
+- **Row button:** each signup row on the Signups, Maybe, Waitlist and Removed tabs has a history button. It opens a side sheet with the same list, filtered to that member.
 
 Each row shows:
 

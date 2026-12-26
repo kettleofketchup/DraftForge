@@ -75,6 +75,8 @@ export const EVENT_TAB_META: Record<
       'priority',
       'maybe',
       'fill list',
+      'waitlist',
+      'awaiting roster',
       'single game',
     ],
   },

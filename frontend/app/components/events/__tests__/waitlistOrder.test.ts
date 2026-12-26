@@ -83,7 +83,7 @@ describe('orderWaitlist', () => {
       [5, 2, null],
       [1, 1, 'Lower'],
       [3, 2, null],
-      [4, null, 'Awaiting sort'],
+      [4, null, 'Awaiting roster'],
     ]);
   });
 });

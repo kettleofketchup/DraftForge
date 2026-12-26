@@ -214,7 +214,7 @@ def tentative_button(
     payload.update(_hint(member_role_ids, guild_id))
     return _validated(
         transport.post("/discord/tentative-button/", payload),
-        default={"action": "error", "message": "Tentative service unavailable."},
+        default={"action": "error", "message": "Signup service unavailable."},
     )
 
 

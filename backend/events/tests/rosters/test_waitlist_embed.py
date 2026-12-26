@@ -74,8 +74,8 @@ class GatedWaitlistEmbedTest(RosterTestCase):
                     "\U0001f4cb Waitlisted \u00b7 Lower (2)",
                     ["> 1. lower_fill", "> 2. lower_t1 *(tier 1)*"],
                 ),
-                ("\u23f3 Awaiting sort (1)", ["> tie"]),
-                ("\U0001f6ab Out of range (1)", ["> unranked"]),
+                ("\u23f3 Awaiting roster (1)", ["> tie"]),
+                ("\U0001f6ab Outside skill range (1)", ["> unranked"]),
             ],
         )
 
@@ -110,7 +110,7 @@ class SingleRosterGatedWaitlistTest(RosterTestCase):
             _waitlist_fields(_post_fields(event)),
             [
                 ("\U0001f4cb Waitlisted (2)", ["> 1. fill", "> 2. near *(tier 1)*"]),
-                ("\U0001f6ab Out of range (1)", ["> unranked"]),
+                ("\U0001f6ab Outside skill range (1)", ["> unranked"]),
             ],
         )
 

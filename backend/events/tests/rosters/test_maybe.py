@@ -16,7 +16,7 @@ from events.constants import (
     SignupStatus,
 )
 from events.discord.embeds import build_announcement_v2
-from events.discord.handlers import handle_tentative_button
+from events.discord.handlers import FILL_LIST_MAYBE_MESSAGE, handle_tentative_button
 from events.discord.state import load_signups_for_embed
 from events.exceptions import SpotTransferRefused
 from events.models import Event, EventRosterSeat, EventSignup, SignupLedgerEntry
@@ -106,7 +106,7 @@ class FillListPlacementTests(MaybeCase):
         event = self.make_event(max_players=2, **FILL)
         user = self.make_user()
         self.maybe(event, user)
-        with self.assertRaisesMessage(SignupRefused, "Already marked as tentative"):
+        with self.assertRaisesMessage(SignupRefused, "Already signed up as a Maybe"):
             create_tentative_signup(event, user, actor=SYSTEM)
 
     def test_decline_withdraws_the_fill_maybe(self, _n: Any) -> None:
@@ -347,7 +347,7 @@ class DiscordTentativeTests(MaybeCase):
         event = self.make_event(max_players=2)
         result = self._click(event)
         self.assertEqual(result["action"], "tentative")
-        self.assertEqual(result["message"], "Marked as tentative.")
+        self.assertEqual(result["message"], "Signed up as a Maybe.")
         self.assertNotIn("fill_list", result)
         signup = EventSignup.objects.get(event=event, user__discordId=DISCORD_ID)
         self.assertEqual(signup.status, SignupStatus.TENTATIVE)
@@ -357,7 +357,7 @@ class DiscordTentativeTests(MaybeCase):
         result = self._click(event)
         self.assertEqual(result["action"], "tentative")
         self.assertTrue(result["fill_list"])
-        self.assertEqual(result["message"], "You're on the fill list as a Maybe.")
+        self.assertEqual(result["message"], FILL_LIST_MAYBE_MESSAGE)
         signup = EventSignup.objects.get(event=event, user__discordId=DISCORD_ID)
         self.assertEqual(
             (signup.status, signup.placement),
@@ -390,7 +390,7 @@ class MaybeEmbedTests(MaybeCase):
         self.rsvp(event, self._named("main_t0", 4300))
         fields = self._fields(event)
         names = [f["name"] for f in fields]
-        self.assertFalse(any(n.startswith("\u2753 Tentative") for n in names))
+        self.assertFalse(any(n.startswith("\u2753 Maybe") for n in names))
         waitlist = next(f for f in fields if f["name"].startswith("\U0001f4cb"))
         self.assertEqual(
             waitlist["value"].splitlines(),
@@ -406,4 +406,4 @@ class MaybeEmbedTests(MaybeCase):
         self.maybe(event, self._named("maybe"))
         fields = self._fields(event)
         tentative = next(f for f in fields if f["name"].startswith("\u2753"))
-        self.assertEqual(tentative["name"], "\u2753 Tentative (1)")
+        self.assertEqual(tentative["name"], "\u2753 Maybe (1)")

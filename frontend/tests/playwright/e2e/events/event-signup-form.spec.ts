@@ -6,7 +6,7 @@
  *   - Modal opens for incomplete profile with all expected sections
  *   - rank_status="never" reveals Battle Cup Tier (not Medal/Star)
  *   - Screenshot-required event surfaces URL field
- *   - Tentative path uses same modal with different submit label
+ *   - Maybe path uses same modal with different submit label
  *   - Linked Steam account satisfies Friend ID (Deadlock event fast path)
  *   - Upgrade tentative -> rsvp re-runs gap evaluation, keeping the signup row
  *   - Re-sign-up after cancelling keeps the signup row (#493)
@@ -240,7 +240,7 @@ test.describe('Event Signup Form (@cicd)', () => {
     const modal = page.getByTestId('event-signup-modal');
     await expect(modal).toBeVisible();
     await expect(modal.getByTestId('event-signup-submit-btn')).toContainText(
-      'Mark Tentative',
+      'Sign up as Maybe',
     );
   });
 
