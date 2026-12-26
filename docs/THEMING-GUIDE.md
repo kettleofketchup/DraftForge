@@ -211,9 +211,9 @@ themselves. Do not set a font on them.
 
 ### Add a theme
 
-1. Copy `frontend/app/styles/themes/neon.css` to `themes/<id>.css`. Replace the selector
-   with `[data-theme='<id>']` alone; `:where(:root)` stays with neon, as the fallback for an
-   unknown `data-theme`.
+1. Copy `frontend/app/styles/themes/slate.css` to `themes/<id>.css` and put the new id in the
+   selector. Do not start from `neon.css`: it is exempt from several contrast checks, and a
+   copy fails them.
 2. Change the values. A font comes from its `@fontsource` package, imported at the top of
    the theme file. There is no import line to add for the theme file itself:
    `styles/themes.ts` loads every file in the folder.
@@ -225,6 +225,7 @@ themselves. Do not set a font on them.
     ```bash
     npx vitest run tests/unit/theme-contract.test.ts tests/unit/theme-css.test.ts \
       tests/unit/theme-contrast.test.ts tests/unit/theme-utilities.test.ts
+    npm run typecheck
     ```
 
 5. Look at it on [`/themes`](#preview-a-theme), where the registry entry adds a tile.

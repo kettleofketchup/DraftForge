@@ -186,6 +186,22 @@ it.each<[string, Layer[], number]>([
   expect(Math.abs(measured - expected)).toBeLessThanOrEqual(0.05);
 });
 
+/** A pale error colour mixed over a surface of the opposite hue comes out grey.
+ * Neon's error surface fades into violet on purpose. */
+it.each(
+  THEMES.filter(({ id }) => id !== 'neon').flatMap(({ id }) =>
+    ['--brand-error-bg', '--error-strong-bg'].flatMap((token) =>
+      ['--background', '--card'].map((surface) => ({ id, token, surface })),
+    ),
+  ),
+)('$id $token stays red on $surface', ({ id, token, surface }) => {
+  const painted = paint(themeTokens(id), [{ token: surface }, { token }]);
+  for (const { rgb } of painted) {
+    const [r, g] = rgb;
+    expect(r - g).toBeGreaterThan(0.03);
+  }
+});
+
 const TINT_CHROMAS = [0.015, 0.03, MAX_TINT_CHROMA];
 const TINT_HUES = Array.from({ length: 72 }, (_, i) => i * 5);
 

@@ -66,7 +66,11 @@
   --error-foreground: oklch(0.18 0.04 20);
   --error-surface: oklch(0.3 0.06 20);
   --error-tint: oklch(0.97 0.02 20);
-  --error-strong-bg: color-mix(in oklab, var(--error) 20%, transparent);
+  --error-strong-bg: color-mix(
+    in oklab,
+    var(--destructive-fill) 26%,
+    transparent
+  );
   --info: oklch(0.81 0.09 245);
   --info-foreground: oklch(0.18 0.03 245);
   --destructive: oklch(0.8 0.123 20);
@@ -128,12 +132,12 @@
   --brand-destructive-bg: none;
   --brand-warning-bg: none;
   --brand-error-bg: linear-gradient(
-    color-mix(in oklab, var(--error) 12%, transparent),
-    color-mix(in oklab, var(--error) 12%, transparent)
+    color-mix(in oklab, var(--destructive-fill) 30%, transparent),
+    color-mix(in oklab, var(--destructive-fill) 30%, transparent)
   );
   --brand-error-bg-hover: linear-gradient(
-    color-mix(in oklab, var(--error) 22%, transparent),
-    color-mix(in oklab, var(--error) 22%, transparent)
+    color-mix(in oklab, var(--destructive-fill) 42%, transparent),
+    color-mix(in oklab, var(--destructive-fill) 42%, transparent)
   );
   --brand-hero-bg: none;
   --brand-cta-bg: none;
