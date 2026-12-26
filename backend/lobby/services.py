@@ -26,6 +26,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Exists, OuterRef, QuerySet
 
 from app.cache_utils import invalidate_after_commit
 from app.models import CustomUser, GameType
@@ -33,6 +34,7 @@ from lobby import broadcast, refs, states
 from lobby.models import GameLobby
 from lobby.passwords import generate_password
 from lobby.tasks import close_dota_lobby, create_dota_lobby
+from org.models import Organization, OrgUser
 from telemetry.logging import get_logger
 from tournament.choices import DotaLobbyMode, GameMode
 from tournament.models import Game, GameLineupRevision, Team, TeamState, Tournament
@@ -321,6 +323,53 @@ def _league_id(game: Game) -> int | None:
     return int(league_id) if league_id else None
 
 
+def _not_departed(
+    users: QuerySet[CustomUser], org_id: int | None
+) -> QuerySet[CustomUser]:
+    if org_id is None:
+        return users
+    departed = OrgUser.objects.nocache().filter(
+        organization_id=org_id, user_id=OuterRef("pk"), is_active=False
+    )
+    return users.filter(~Exists(departed))
+
+
+def _staff_organization(tournament: Tournament) -> Organization | None:
+    if tournament.league_id:
+        return tournament.league.organization
+    event = tournament.source_event.nocache().select_related("organization").first()
+    return event.organization if event is not None else None
+
+
+def lobby_admins(tournament: Tournament) -> list[int]:
+    """Steam account IDs of the tournament's editors (can_edit_tournament),
+    allowed admin commands in the lobby chat, such as cancelling a start.
+
+    Site staff are left out: dota_lobby's own lobby.admins covers them.
+    """
+    org = _staff_organization(tournament)
+    user_ids: set[int] = set()
+    if org is not None:
+        if org.owner_id is not None:
+            user_ids.add(org.owner_id)
+        user_ids.update(org.admins.values_list("pk", flat=True))
+        user_ids.update(
+            _not_departed(org.staff.all(), org.pk).values_list("pk", flat=True)
+        )
+    league = tournament.league if tournament.league_id else None
+    if league is not None:
+        for role in (league.admins, league.staff):
+            user_ids.update(
+                _not_departed(role.all(), league.organization_id).values_list(
+                    "pk", flat=True
+                )
+            )
+    accounts = CustomUser.objects.filter(
+        pk__in=user_ids, steam_account_id__isnull=False
+    ).values_list("steam_account_id", flat=True)
+    return sorted({int(a) for a in accounts})
+
+
 def build_request(game: Game, game_lobby: GameLobby) -> dict[str, Any]:
     """The create body for `game_lobby`, without the password.
 
@@ -345,6 +394,7 @@ def build_request(game: Game, game_lobby: GameLobby) -> dict[str, Any]:
         "launch": tournament.dota_lobby_launch,
         "tv_delay_seconds": TV_DELAY_SECONDS,
         "kick_strangers": True,
+        "admins": lobby_admins(tournament),
         "metadata": {
             "draftforge_game_id": str(game.pk),
             "tournament_id": str(tournament.pk),

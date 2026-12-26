@@ -2,6 +2,8 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import GameType
+from events.models import Event
+from league.models import League
 from lobby import services, states
 from lobby.models import GameLobby
 from lobby.tests.helpers import (
@@ -12,6 +14,7 @@ from lobby.tests.helpers import (
     make_tournament,
     make_user,
 )
+from org.models import Organization, OrgUser
 from tournament.choices import DotaLobbyLaunch, DotaLobbyMode, GameMode
 
 
@@ -266,3 +269,72 @@ class BuildRequestTests(TestCase):
         ).game_lobby
         self.assertEqual(len(row.request["teams"]["dire"]["players"]), 5)
         self.assertEqual(row.trigger, "manual")
+
+
+@lobby_settings
+class LobbyAdminsTests(TestCase):
+    """Tournament staff go in the lobby's admins so they can run admin chat
+    commands, such as cancelling a start countdown."""
+
+    def setUp(self):
+        self.owner = make_user()
+        self.org = Organization.objects.create(name="Lobby Org", owner=self.owner)
+        self.league = League.objects.create(name="Lobby League", organization=self.org)
+        self.tournament = make_tournament(league=self.league)
+        self.game = make_game(self.tournament)
+
+    def _admins(self):
+        return services.claim_lobby(self.game.pk).game_lobby.request["admins"]
+
+    def test_league_and_org_staff_are_lobby_admins(self):
+        org_admin, org_staff, league_admin, league_staff = (
+            make_user() for _ in range(4)
+        )
+        self.org.admins.add(org_admin)
+        self.org.staff.add(org_staff)
+        self.league.admins.add(league_admin)
+        self.league.staff.add(league_staff)
+        expected = sorted(
+            int(u.steam_account_id)
+            for u in (self.owner, org_admin, org_staff, league_admin, league_staff)
+        )
+        self.assertEqual(self._admins(), expected)
+
+    def test_outsiders_and_site_staff_are_not_lobby_admins(self):
+        outsider = make_user()
+        site_staff = make_user()
+        site_staff.is_staff = True
+        site_staff.save()
+        other_org = Organization.objects.create(name="Other Org", owner=outsider)
+        other_org.staff.add(make_user())
+        self.assertEqual(self._admins(), [int(self.owner.steam_account_id)])
+
+    def test_departed_staff_and_staff_without_steam_are_left_out(self):
+        departed = make_user()
+        self.org.staff.add(departed)
+        self.league.staff.add(departed)
+        OrgUser.objects.create(user=departed, organization=self.org, is_active=False)
+        self.org.staff.add(make_user(steam=False))
+        self.assertEqual(self._admins(), [int(self.owner.steam_account_id)])
+
+    def test_leagueless_tournament_uses_the_source_event_org(self):
+        tournament = make_tournament()
+        event_owner, event_staff = make_user(), make_user()
+        event_org = Organization.objects.create(name="Event Org", owner=event_owner)
+        event_org.staff.add(event_staff)
+        Event.objects.create(
+            organization=event_org,
+            name="Night 4",
+            scheduled_at=timezone.now(),
+            tournament=tournament,
+            created_by=event_owner,
+        )
+        self.game = make_game(tournament)
+        self.assertEqual(
+            self._admins(),
+            sorted(int(u.steam_account_id) for u in (event_owner, event_staff)),
+        )
+
+    def test_tournament_without_an_org_has_no_lobby_admins(self):
+        self.game = make_game(make_tournament())
+        self.assertEqual(self._admins(), [])
