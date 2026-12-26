@@ -77,6 +77,7 @@ export const REQUIRED_TOKENS: readonly string[] = [
     'primary-fill',
     'end',
     'foreground',
+    'muted',
     'border',
     'hover',
     'hover-end',
@@ -337,6 +338,10 @@ const LABELS: ContrastPair[] = [
     '--primary-fill-hover',
     '--primary-fill-inset-hover',
   ]),
+  ...label('--primary-fill-muted', ['--primary-fill']),
+  ...label('--primary-fill-muted', ['--primary-fill-end']),
+  ...label('--primary-fill-muted', ['--primary-fill-hover'], HOVER_FILTER),
+  ...label('--primary-fill-muted', ['--primary-fill-hover-end'], HOVER_FILTER),
 
   // Coloured buttons and badges
   ...labelOn('--fill-foreground', '--success-fill', [40, 45, 55, 60, 80, 95]),

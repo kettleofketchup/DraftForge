@@ -458,6 +458,38 @@
     "tinted": 3.33,
     "untinted": 3.33
   },
+  "label: --primary-fill-muted on --base-200 + --primary-fill": {
+    "tinted": 2.19,
+    "untinted": 2.19
+  },
+  "label: --primary-fill-muted on --base-200 + --primary-fill-end": {
+    "tinted": 2,
+    "untinted": 2
+  },
+  "label: --primary-fill-muted on --base-200 + --primary-fill-hover with --primary-fill-hover-filter": {
+    "tinted": 2.33,
+    "untinted": 2.33
+  },
+  "label: --primary-fill-muted on --base-200 + --primary-fill-hover-end with --primary-fill-hover-filter": {
+    "tinted": 2.1,
+    "untinted": 2.1
+  },
+  "label: --primary-fill-muted on --card + --primary-fill": {
+    "tinted": 2.19,
+    "untinted": 2.19
+  },
+  "label: --primary-fill-muted on --card + --primary-fill-end": {
+    "tinted": 2,
+    "untinted": 2
+  },
+  "label: --primary-fill-muted on --card + --primary-fill-hover with --primary-fill-hover-filter": {
+    "tinted": 2.33,
+    "untinted": 2.33
+  },
+  "label: --primary-fill-muted on --card + --primary-fill-hover-end with --primary-fill-hover-filter": {
+    "tinted": 2.1,
+    "untinted": 2.1
+  },
   "non-text: --field-border on --card": {
     "tinted": 1.38,
     "untinted": 1.41

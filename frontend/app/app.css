@@ -253,6 +253,7 @@ body {
   --color-primary-fill: var(--primary-fill);
   --color-primary-fill-end: var(--primary-fill-end);
   --color-primary-fill-foreground: var(--primary-fill-foreground);
+  --color-primary-fill-muted: var(--primary-fill-muted);
   --color-primary-fill-border: var(--primary-fill-border);
   --color-primary-fill-hover: var(--primary-fill-hover);
   --color-primary-fill-hover-end: var(--primary-fill-hover-end);

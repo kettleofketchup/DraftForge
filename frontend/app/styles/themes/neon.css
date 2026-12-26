@@ -79,6 +79,11 @@
   --primary-fill: oklch(0.606 0.25 292.717);
   --primary-fill-end: oklch(0.623 0.214 259.815);
   --primary-fill-foreground: #ffffff;
+  --primary-fill-muted: color-mix(
+    in oklab,
+    var(--primary-fill-foreground) 50%,
+    transparent
+  );
   --primary-fill-border: transparent;
   --primary-fill-hover: var(--primary-fill);
   --primary-fill-hover-end: var(--primary-fill-end);

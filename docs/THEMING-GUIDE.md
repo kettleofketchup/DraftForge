@@ -85,6 +85,7 @@ Text and icon colors whose surface twin would be hard to read as text.
 |--------|-----|
 | `--primary-fill`, `--primary-fill-end` | The two ends of the main button's gradient; equal in a flat theme |
 | `--primary-fill-foreground` | Its label and icons |
+| `--primary-fill-muted` | Small caption on it, such as the one above the page menu on phones |
 | `--primary-fill-border` | Its outline, or `transparent` |
 | `--primary-fill-inset`, `--primary-fill-inset-hover` | Film over the main fill behind the page menu on phones, or `transparent` |
 | `--primary-fill-hover`, `--primary-fill-hover-end` | The two ends while hovered |

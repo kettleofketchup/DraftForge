@@ -30,6 +30,7 @@ export const NEON_BASE_EXPR: Record<string, string> = {
   '--primary-fill': 'oklch(0.606 0.25 292.717)',
   '--primary-fill-end': 'oklch(0.623 0.214 259.815)',
   '--primary-fill-foreground': '#ffffff',
+  '--primary-fill-muted': mix('--primary-fill-foreground', 50),
   '--primary-fill-border': 'transparent',
   '--primary-fill-hover': 'var(--primary-fill)',
   '--primary-fill-hover-end': 'var(--primary-fill-end)',
@@ -270,6 +271,7 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
   '--primary-fill': { ...image(brandGradient), pick: colorAt(0) },
   '--primary-fill-end': { ...image(brandGradient), pick: colorAt(1) },
   '--primary-fill-foreground': text('text-white'),
+  '--primary-fill-muted': text('text-white/50'),
   '--primary-fill-border': {
     none: 'the main button has no visible border today',
   },

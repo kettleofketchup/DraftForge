@@ -69,9 +69,7 @@ export function MobileNavDropdown({
         <div
           className={cn(
             'text-[10px] font-medium uppercase tracking-wider px-3 pt-2',
-            isPrimary
-              ? 'text-primary-fill-foreground/50'
-              : 'text-foreground-strong/50',
+            isPrimary ? 'text-primary-fill-muted' : 'text-foreground-strong/50',
           )}
         >
           {label}
