@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { contrast, oklabDistance, type Rgb } from '../../app/theme/color';
 import {
+  MIN_DISTANCE,
   MIN_STATE_CONTRAST,
   RECIPE_TOKENS,
   REQUIRED_TOKENS,
@@ -213,6 +214,17 @@ function flatProblems(tokens: TokenMap): string[] {
   return problems;
 }
 
+/** `none` in a list of shadows drops the whole box-shadow. */
+const absentShadows = (tokens: TokenMap): string[] =>
+  [
+    '--card-edge',
+    '--card-shadow',
+    '--card-shadow-hover',
+    '--card-shadow-active',
+    '--button-highlight',
+    '--button-highlight-tint',
+  ].filter((token) => /\bnone\b/.test(resolveValue(tokens, token)));
+
 const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [1, 1, 1];
 
@@ -233,14 +245,11 @@ function darkLabelShadows(tokens: TokenMap): string[] {
   );
 }
 
-/** OKLab distance below which colour alone does not mark a link. */
-const LINK_DISTANCE = 0.12;
-
 function linkCueProblem(tokens: TokenMap): string | null {
   const [primary, foreground] = ['--primary', '--foreground'].map(
     (token) => evalColor(resolveValue(tokens, token)).rgb,
   );
-  const near = oklabDistance(primary, foreground) < LINK_DISTANCE;
+  const near = oklabDistance(primary, foreground) < MIN_DISTANCE;
   return near && tokens.get('--link-cue') !== 'underline'
     ? '--link-cue must be underline: primary looks like body text'
     : null;
@@ -339,6 +348,10 @@ describe.each(THEMES.map(({ id }) => id))('%s', (id) => {
       expect(flatProblems(tokens)).toEqual([]);
     },
   );
+
+  it('writes an absent shadow as a transparent one', () => {
+    expect(absentShadows(tokens)).toEqual([]);
+  });
 
   it('has no dark shadow under a dark label', () => {
     expect(darkLabelShadows(tokens)).toEqual([]);

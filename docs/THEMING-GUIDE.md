@@ -220,9 +220,11 @@ themselves. Do not set a font on them.
 5. Look at it: set `document.documentElement.dataset.theme = '<id>'` in the browser console.
 
 Text needs 4.5:1 on what is under it. Edges, icons and disabled labels need 3:1.
-`CONTRAST_PAIRS` lists every combination in use. `theme-contrast.test.ts` measures neon
-only, and lets the pairs in `neon-contrast-floors.json` stay below the minimum. A new theme
-gets no such exceptions: measure it in the same test.
+`CONTRAST_PAIRS` lists every combination in use, and `theme-contrast.test.ts` measures every
+registered theme, also under every background tint an organization can set. Only neon may stay
+below a minimum, on the pairs in `neon-contrast-floors.json`. The test also keeps `--primary`
+apart from the status, side and draft colors, `--secondary` apart from the main button, and
+`--base-200` at lightness 0.32 or less.
 
 Values that repeat a color should refer to it, `var(--primary)` or
 `color-mix(in oklab, var(--primary) 50%, transparent)`, so one edit carries.

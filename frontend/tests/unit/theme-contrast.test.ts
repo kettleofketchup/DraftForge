@@ -3,12 +3,16 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { contrast, oklabDistance, type Rgb } from '../../app/theme/color';
 import {
   CONTRAST_PAIRS,
   type ContrastPair,
+  DISTINCT_FROM_PRIMARY,
   type Layer,
+  MAX_TINT_CHROMA,
+  MIN_DISTANCE,
 } from '../../app/theme/contract';
-import type { ThemeId } from '../../app/theme/registry';
+import { themeDef, type ThemeId, THEMES } from '../../app/theme/registry';
 import {
   appSources,
   classStrings,
@@ -18,8 +22,11 @@ import {
 import {
   baseNeonTokens,
   currentNeonTokens,
+  evalColor,
   measurePair,
   mergeFrozen,
+  paint,
+  resolveValue,
   themeTokens,
 } from './support/themeCss';
 
@@ -179,7 +186,7 @@ it.each<[string, Layer[], number]>([
   expect(Math.abs(measured - expected)).toBeLessThanOrEqual(0.05);
 });
 
-const TINT_CHROMAS = [0.015, 0.03, 0.045];
+const TINT_CHROMAS = [0.015, 0.03, MAX_TINT_CHROMA];
 const TINT_HUES = Array.from({ length: 72 }, (_, i) => i * 5);
 
 /** The worst value of every pair over all tints, by pair id. */
@@ -262,6 +269,83 @@ it('neon meets every minimum, or its recorded floor', () => {
     }),
   );
   expect(failures).toEqual([]);
+});
+
+// --- Every other theme: no exceptions ---------------------------------------
+
+const MAX_TEXT_SURFACE_LIGHTNESS = 0.32;
+const MAX_DISABLED_CONTRAST = 1.5;
+/** Tells primary from red without seeing hue. */
+const MIN_RED_CONTRAST = 1.25;
+const REDS = ['--destructive', '--ban', '--dire'];
+const MIN_SECONDARY_DISTANCE = 0.3;
+
+const shortfalls = (values: ReadonlyMap<string, number>) =>
+  CONTRAST_PAIRS.flatMap(({ id, min }) => {
+    const value = values.get(id) ?? 0;
+    return value >= min ? [] : [`${id}: ${value.toFixed(2)}, needs ${min}`];
+  });
+
+describe.each(
+  THEMES.map(({ id }): ThemeId => id).filter((id) => id !== 'neon'),
+)('%s', (id) => {
+  const tokens = themeTokens(id);
+  const rgb = (token: string): Rgb =>
+    evalColor(resolveValue(tokens, token)).rgb;
+  const near = (token: string, others: readonly string[]) =>
+    others.flatMap((other) => {
+      const distance = oklabDistance(rgb(token), rgb(other));
+      return distance >= MIN_DISTANCE
+        ? []
+        : [`${token} is ${distance.toFixed(3)} from ${other}`];
+    });
+
+  it('meets every contrast pair', () => {
+    expect(
+      shortfalls(
+        new Map(CONTRAST_PAIRS.map((p) => [p.id, measurePair(tokens, p)])),
+      ),
+    ).toEqual([]);
+  });
+
+  it('meets every contrast pair under every tint', () => {
+    expect(shortfalls(measureTinted(id))).toEqual([]);
+  });
+
+  it('keeps a disabled button quiet on a card', () => {
+    const [card] = paint(tokens, [{ token: '--card' }]);
+    for (const { rgb: fill } of paint(tokens, [
+      { token: '--card' },
+      { token: '--disabled-bg' },
+    ]))
+      expect(contrast(fill, card.rgb)).toBeLessThanOrEqual(
+        MAX_DISABLED_CONTRAST,
+      );
+  });
+
+  it('keeps the lightest text surface dark', () => {
+    // theme-contract ties the registry entry to --base-200.
+    const [l] = themeDef(id).textSurface;
+    expect(l).toBeLessThanOrEqual(MAX_TEXT_SURFACE_LIGHTNESS);
+  });
+
+  it('has a primary that nothing else can be taken for', () => {
+    expect(near('--primary', DISTINCT_FROM_PRIMARY)).toEqual([]);
+    for (const red of REDS)
+      expect(contrast(rgb('--primary'), rgb(red)), red).toBeGreaterThanOrEqual(
+        MIN_RED_CONTRAST,
+      );
+  });
+
+  it('keeps secondary away from the main action and inks from status', () => {
+    expect(
+      oklabDistance(rgb('--secondary'), rgb('--primary-fill')),
+    ).toBeGreaterThanOrEqual(MIN_SECONDARY_DISTANCE);
+    for (const ink of ['--interactive', '--secondary-ink', '--accent-ink'])
+      expect(near(ink, ['--success', '--warning', '--destructive'])).toEqual(
+        [],
+      );
+  });
 });
 
 /** A colour behind text, as the classes of the app write it. */

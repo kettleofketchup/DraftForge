@@ -22,6 +22,15 @@ export const THEMES = [
     textSurface: [0.35, 0.04, 260],
     tintSurface: [0.32, 0.042, 260],
   },
+  {
+    id: 'slate',
+    name: 'Slate',
+    description:
+      'Near-black and flat, with hairline borders and a white accent',
+    gradient: false,
+    textSurface: [0.27, 0, 0],
+    tintSurface: [0.25, 0, 0],
+  },
 ] as const satisfies readonly ThemeDef[];
 
 export type ThemeId = (typeof THEMES)[number]['id'];
