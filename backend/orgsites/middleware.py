@@ -1,15 +1,10 @@
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from typing import Any, Final
 from urllib.parse import urlsplit
 
 from asgiref.sync import iscoroutinefunction, markcoroutinefunction, sync_to_async
 from django.conf import settings
-from django.http import (
-    HttpRequest,
-    HttpResponse,
-    HttpResponseRedirect,
-    JsonResponse,
-)
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 
 from common.site_scope import site_organization_id, site_scope
 from orgsites.hosts import (
@@ -22,10 +17,9 @@ from orgsites.hosts import (
     site_canonical_url,
     site_replacement_url,
 )
+from orgsites.policy.engine import enforce
+from orgsites.refusals import not_on_this_site, refuse
 from orgsites.site_urls import canonical_hosts
-from telemetry.logging import get_logger
-
-log = get_logger(__name__)
 
 SITE_HOST_HEADER: Final = "X-DF-Site-Host"
 INTERNAL_HOST: Final = "backend"
@@ -78,32 +72,6 @@ def _is_api_path(path: str) -> bool:
     return any(path == root or path.startswith(f"{root}/") for root in API_ROOTS)
 
 
-def _refuse(
-    request: HttpRequest,
-    code: str,
-    detail: str,
-    status: int = 404,
-    extra: Mapping[str, str | None] | None = None,
-) -> HttpResponse:
-    match = request.resolver_match
-    log.info(
-        "org_site_refused",
-        system="org",
-        subsystem="site",
-        route=match.route if match else request.path,
-        reason=code,
-        method=request.method,
-        org_id=request.org_site.organization_id,
-    )
-    return JsonResponse(
-        {"detail": detail, "code": code, **(extra or {})}, status=status
-    )
-
-
-def _not_on_this_site(request: HttpRequest) -> HttpResponse:
-    return _refuse(request, "not_on_this_site", "Not found.")
-
-
 def _answer_dead_host(request: HttpRequest, site: Site) -> HttpResponse | None:
     if request.method == "GET" and request.path_info == f"/{SITE_ROUTE}":
         return None
@@ -115,7 +83,7 @@ def _answer_dead_host(request: HttpRequest, site: Site) -> HttpResponse | None:
                 replacement.rstrip("/") + request.get_full_path()
             )
         return HttpResponseRedirect(canonical)
-    return _refuse(
+    return refuse(
         request,
         "org_site_unavailable",
         "This address is not in use.",
@@ -168,7 +136,7 @@ class OrgSiteMiddleware:
         if site.kind is SiteKind.DEAD:
             return _answer_dead_host(request, site)
         if is_cross_site(request, site, hostname):
-            return _refuse(
+            return refuse(
                 request,
                 "cross_site_request",
                 "This request came from another site.",
@@ -184,7 +152,7 @@ class OrgSiteMiddleware:
             and request.resolver_match is None
             and response.status_code == 404
         ):
-            return _not_on_this_site(request)
+            return not_on_this_site(request)
         return response
 
     def process_view(
@@ -194,9 +162,6 @@ class OrgSiteMiddleware:
         view_args: tuple[Any, ...],
         view_kwargs: dict[str, Any],
     ) -> HttpResponse | None:
-        if (
-            request.org_site.kind is SiteKind.CANONICAL
-            or request.resolver_match.route == SITE_ROUTE
-        ):
+        if request.org_site.kind is SiteKind.CANONICAL:
             return None
-        return _not_on_this_site(request)
+        return enforce(request, view_func, view_args, view_kwargs, request.org_site)
