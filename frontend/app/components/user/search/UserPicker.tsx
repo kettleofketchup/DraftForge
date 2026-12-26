@@ -15,7 +15,7 @@ import { cn } from '~/lib/utils';
 
 import { UserSearchOption } from './UserSearchOption';
 
-// Matches BrandSelectItem's focus highlight instead of the shadcn cyan accent.
+// Matches BrandSelectItem's focus highlight instead of the shadcn accent.
 const pickerItem = cn(
   'min-h-11 sm:min-h-9 cursor-pointer',
   'data-[selected=true]:bg-brand-control-hover data-[selected=true]:text-foreground',

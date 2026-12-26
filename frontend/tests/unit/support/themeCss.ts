@@ -530,7 +530,7 @@ export function themeTokens(
 
 // --- neon at the base commit ------------------------------------------------
 
-/** `app.css` before the theming refactor. Needs the base commit: writers only. */
+/** `app.css` at BASE_COMMIT, which CI does not have: fixture writers only. */
 export function baseCss(): string {
   return execFileSync('git', ['show', `${BASE_COMMIT}:frontend/app/app.css`], {
     cwd: APP_DIR,

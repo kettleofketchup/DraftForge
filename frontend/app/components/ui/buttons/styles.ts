@@ -2,9 +2,9 @@
  * Shared button style constants — flat surfaces with a soft-shadow lift.
  */
 
-// Brand gradient - single source of truth for primary action buttons. An
-// arbitrary property, so tailwind-merge keeps bg-primary under it; it names its
-// image for `disabled:bg-disabled`, as the bg-brand-* utilities do.
+// The theme's main action fill. An arbitrary property, so tailwind-merge keeps
+// bg-primary under it; it names its image for `disabled:bg-disabled`, as the
+// bg-brand-* utilities do.
 export const brandGradient =
   '[--control-image:var(--brand-gradient)] [background-image:var(--brand-gradient)] hover:[background-image:var(--brand-gradient-hover)] hover:[filter:var(--primary-fill-hover-filter)] inset-ring inset-ring-primary-fill-border text-primary-fill-foreground';
 
@@ -18,10 +18,9 @@ export const brandLabelOnGradient =
 export const brandSecondary =
   'bg-brand-secondary hover:bg-brand-secondary-hover inset-ring inset-ring-secondary-edge text-foreground';
 
-// Brand surface background - subtle purple gradient overlay matching homepage.
-// Defined as --brand-bg in the theme files. Uses arbitrary property [background-image:...]
-// instead of a bg-* utility so tailwind-merge doesn't strip coexisting bg-{color} classes
-// (e.g. bg-background on dialogs). Applied by default to Dialog and AlertDialog content.
+// The theme's surface overlay (--brand-bg). An arbitrary property, so tailwind-merge
+// keeps a bg-{color} beside it (e.g. bg-background on dialogs). Applied by default to
+// Dialog and AlertDialog content.
 export const brandBg = '[background-image:var(--brand-bg)]';
 
 // Glow plus a 1px inner-top highlight under the brand gradient (app.css).
@@ -31,9 +30,8 @@ export const brandGlowLift = 'shadow-brand-lift';
 // Defined as --shadow-brand-glow in @theme (app.css) for use with variants
 export const brandGlow = 'shadow-brand-glow';
 
-// Brand success surface - emerald-to-violet gradient for confirm dialogs and success containers.
-// Defined as --brand-success-bg in the theme files. Uses arbitrary property to avoid
-// tailwind-merge conflicts with bg-* (background-color).
+// Success surface for confirm dialogs and success containers (--brand-success-bg in
+// the theme files). An arbitrary property, so tailwind-merge keeps a bg-{color} beside it.
 export const brandSuccessBg = '[background-image:var(--brand-success-bg)]';
 
 // Destructive / warning tints for confirm dialogs. Pair with an opaque
@@ -75,16 +73,16 @@ export const brandReadableWarning =
 export const brandReadableDestructive =
   '!text-error-tint font-medium tracking-[0.005em]';
 
-// Brand toxic - selection-to-success gradient for edit affordances. Used by <EditButton> /
-// <EditIconButton> so edits stand out without competing with the primary CTA.
+// Edit affordances. Used by <EditButton> / <EditIconButton> so edits stand out
+// without competing with the primary CTA.
 export const brandToxic =
   'bg-brand-edit hover:bg-brand-edit-hover text-fill-foreground';
 export const brandToxicGlowLift = 'shadow-success/5';
 
-// Brand error surfaces - error-to-selection tints for error containers.
+// Tints for error containers.
 export const brandErrorBg = 'bg-brand-error border border-error/20';
 export const brandErrorCard = 'bg-error-strong-bg border border-error/15';
-// Brand error primary - lighter red for interactive error elements (buttons, close icons)
+// Interactive error elements (buttons, close icons).
 export const brandErrorPrimary =
   'bg-brand-error-action hover:bg-brand-error-action-hover text-fill-foreground';
 
@@ -106,7 +104,7 @@ export const buttonDisabled =
   'disabled:shadow-none disabled:bg-disabled disabled:text-disabled-foreground disabled:cursor-not-allowed disabled:opacity-(--disabled-opacity)';
 
 // Disabled brand-gradient buttons: drop the gradient for a muted surface so the
-// label stays legible instead of dark text on violet.
+// label stays legible.
 export const brandGradientDisabled =
   'disabled:bg-none disabled:bg-base-200 disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none disabled:inset-ring disabled:inset-ring-border disabled:[text-shadow:none] disabled:[&_svg]:text-muted-foreground disabled:[&_svg]:drop-shadow-none';
 
