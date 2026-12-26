@@ -104,7 +104,7 @@ def _duplicate_reason(
     if not duplicate:
         return None
     message = (
-        "Already marked as tentative"
+        "Already signed up as a Maybe"
         if intent == Commitment.MAYBE
         else "User has already signed up for this event."
     )

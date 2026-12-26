@@ -19,7 +19,7 @@ export function eventTabOptions(
     { value: 'details', label: 'Details' },
     { value: 'signups', label: `${counts.active} Signups` },
     ...(counts.tentative > 0
-      ? [{ value: 'tentative', label: `${counts.tentative} Tentative` }]
+      ? [{ value: 'tentative', label: `${counts.tentative} Maybe` }]
       : []),
     { value: 'waitlist', label: `${counts.waitlisted} Waitlist` },
     ...(counts.removed > 0
