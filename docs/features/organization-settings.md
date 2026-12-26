@@ -140,7 +140,7 @@ other pages keep the viewer's own theme.
 | **Theme**           | **Site default** (no organization theme), or one of the themes shown on `/themes` as a base |
 | **Main colour**     | Main buttons, links and active tabs                                                         |
 | **Second colour**   | Secondary buttons, selections and highlights                                                |
-| **Background tint** | A slight tint of the dark background                                                        |
+| **Background tint** | A slight tint of the dark background, its borders and other quiet surfaces                  |
 | **Corners**         | From **Square** to **Round**                                                                |
 | **Heading font**    | One of the fonts the themes use                                                             |
 

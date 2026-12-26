@@ -26,19 +26,21 @@
   --card-foreground: oklch(0.985 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --base-content: oklch(0.985 0 0);
-  --muted-foreground: oklch(0.72 0 0);
+  --muted-foreground: oklch(
+    0.72 var(--surface-chroma, 0) var(--surface-hue, 0)
+  );
   --text-primary: oklch(0.985 0 0);
   --text-secondary: oklch(0.86 0 0);
-  --text-muted: oklch(0.72 0 0);
+  --text-muted: oklch(0.72 var(--surface-chroma, 0) var(--surface-hue, 0));
 
   /* Colors */
   --primary: oklch(0.94 0 0);
   --primary-hover: oklch(1 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-hover: oklch(0.33 0 0);
+  --secondary: oklch(0.269 var(--surface-chroma, 0) var(--surface-hue, 0));
+  --secondary-hover: oklch(0.33 var(--surface-chroma, 0) var(--surface-hue, 0));
   --secondary-foreground: oklch(0.985 0 0);
-  --accent: oklch(0.29 0 0);
+  --accent: oklch(0.29 var(--surface-chroma, 0) var(--surface-hue, 0));
   --accent-foreground: oklch(0.985 0 0);
   --interactive: oklch(0.86 0 0);
   --interactive-foreground: oklch(0.205 0 0);
@@ -72,7 +74,9 @@
   --destructive-hover: oklch(0.8 0.12 22);
   --selection: oklch(0.8 0 0);
   --selection-foreground: oklch(0.205 0 0);
-  --selection-surface: oklch(0.3 0 0);
+  --selection-surface: oklch(
+    0.3 var(--surface-chroma, 0) var(--surface-hue, 0)
+  );
 
   /* Main action */
   --primary-fill: oklch(0.94 0 0);
@@ -188,10 +192,12 @@
   /* Edges, fields and focus. A field needs 3:1 on a card; a hairline does not. */
   --secondary-edge: var(--border);
   --select-edge: var(--field-border);
-  --select-edge-hover: oklch(0.62 0 0);
+  --select-edge-hover: oklch(
+    0.62 var(--surface-chroma, 0) var(--surface-hue, 0)
+  );
   --select-edge-open: var(--primary);
-  --node-edge: oklch(0.5 0 0);
-  --field-border: oklch(0.53 0 0);
+  --node-edge: oklch(0.5 var(--surface-chroma, 0) var(--surface-hue, 0));
+  --field-border: oklch(0.53 var(--surface-chroma, 0) var(--surface-hue, 0));
   --field-border-quiet: var(--field-border);
   --ring: oklch(0.8 0 0);
   --focus-halo: color-mix(in oklab, var(--ring) 70%, transparent);
@@ -238,7 +244,7 @@
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.205 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent: oklch(0.269 var(--surface-chroma, 0) var(--surface-hue, 0));
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);

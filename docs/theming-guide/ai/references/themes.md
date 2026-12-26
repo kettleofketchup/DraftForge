@@ -49,7 +49,7 @@ A theme is one CSS file of custom properties. Components read tokens and never n
 | `draftforge/no-inline-theme-gradient` | `from-`, `via-` and `to-` with a theme color |
 | `draftforge/no-surface-as-ink` | `text-accent`, `text-secondary`; `bg-destructive` under a label |
 | `draftforge/no-arbitrary-color-literals` | Color literals inside `[...]` |
-| `theme-contract.test.ts` | Missing or unknown tokens, `var()` of nothing, hue-named tokens, `--color-*` aliases, the default theme named outside the registry |
+| `theme-contract.test.ts` | Missing or unknown tokens, neutrals that ignore a background tint, `var()` of nothing, hue-named tokens, `--color-*` aliases, the default theme named outside the registry |
 | `theme-css.test.ts` | Color values in CSS outside the theme files, unlayered rules that shadow a utility, `hover:text-primary` without the link cue |
 | `theme-contrast.test.ts` | `bg-x/N text-x` and `bg-x-fill/N text-fill-foreground` without a contrast pair |
 | `theme-utilities.test.ts` | What the named utilities compile to |
@@ -60,7 +60,7 @@ Review has to catch the rest: literal radii, font families and elevation, a toke
 
 - [ ] The change is in the theme's file and the registry, with no component edit. A component that needs one had a hard-wired value: fix that separately.
 - [ ] `textSurface` and `tintSurface` in the registry equal `--base-200` and `--base-300`, and `colors` equals the tokens of the same names.
-- [ ] Tintable surfaces keep `var(--surface-chroma, …)` and `var(--surface-hue, …)`.
+- [ ] Tintable surfaces, and the borders, quiet fills and muted text in `NEUTRAL_TOKENS`, keep `var(--surface-chroma, …)` and `var(--surface-hue, …)`.
 - [ ] Values that repeat a color refer to it with `var()` or `color-mix()`.
 - [ ] A flat theme uses one-color gradients for `--brand-*` control backgrounds and `--brand-title-bg`, not `none`: they carry hover, open and checked states.
 - [ ] "No shadow" is `0 0 #0000` inside a shadow list and `0 0 0 transparent` for `--icon-shadow*`, never `none`.

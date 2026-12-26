@@ -22,7 +22,7 @@ The site is dark only. Four themes ship:
 | `frontend/app/styles/domain.css` | Colors with a fixed meaning (Radiant, ban, carry, ...) |
 | `frontend/app/app.css` | The `@theme inline` mapping from tokens to utilities, base rules, named utilities, animations. No color values except neutral black and white |
 | `frontend/app/theme/registry.ts` | `THEMES` and `DEFAULT_THEME_ID` |
-| `frontend/app/theme/contract.ts` | `REQUIRED_TOKENS`, `RECIPE_TOKENS`, `TINTABLE_TOKENS` and `CONTRAST_PAIRS` |
+| `frontend/app/theme/contract.ts` | `REQUIRED_TOKENS`, `RECIPE_TOKENS`, `TINTABLE_TOKENS`, `NEUTRAL_TOKENS` and `CONTRAST_PAIRS` |
 | `frontend/app/theme/resolve.ts` | `resolveTheme()`, the one place that decides which theme a page shows |
 | `frontend/app/theme/orgTheme.ts` | `buildOrgThemeVars()`: the variables an organization's choices become |
 | `frontend/app/features/themes/` | The `/themes` page and `ThemeSpecimen` |
@@ -70,6 +70,12 @@ variables can tint them all while their lightness stays with the theme:
 ```css
 --card: oklch(0.279 var(--surface-chroma, 0.041) var(--surface-hue, 260));
 ```
+
+Write the quiet tokens around them the same way: `--border`, `--field-border`,
+`--muted-foreground`, `--secondary`, `--accent`, `--sidebar-accent` and the rest of
+`NEUTRAL_TOKENS`. Otherwise an organization's tint leaves borders and badges in the theme's own
+hue. Exempt are a brand color (neon's cyan `--secondary`), white, and a colorless film such as
+slate's `--border`.
 
 ### Ink
 

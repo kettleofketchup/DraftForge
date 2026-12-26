@@ -5,10 +5,16 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { contrast, oklabDistance, type Rgb } from '../../app/theme/color';
+import {
+  contrast,
+  oklabDistance,
+  type Rgb,
+  rgbToOklch,
+} from '../../app/theme/color';
 import {
   MIN_DISTANCE,
   MIN_STATE_CONTRAST,
+  NEUTRAL_TOKENS,
   RECIPE_TOKENS,
   REQUIRED_TOKENS,
   TINTABLE_TOKENS,
@@ -256,6 +262,9 @@ function linkCueProblem(tokens: TokenMap): string | null {
     : null;
 }
 
+/** Above it, a theme gave the token a brand colour. */
+const MAX_NEUTRAL_CHROMA = 0.06;
+
 // --- Registry and files -----------------------------------------------------
 
 describe('registry', () => {
@@ -330,6 +339,24 @@ describe.each(THEMES.map(({ id }) => id))('%s', (id) => {
       expect(resolveValue(tinted, token), token).toMatch(
         /^oklch\(\s*[\d.]+ 0\.0321 123\s*\)$/,
       );
+  });
+
+  it('leaves no neutral in its own hue under a tint', () => {
+    const tinted = themeTokens(id, {
+      '--surface-hue': '123',
+      '--surface-chroma': '0.0321',
+    });
+    const stale = NEUTRAL_TOKENS.filter((token) => {
+      const { rgb, a } = evalColor(resolveValue(tokens, token));
+      const { l, c } = rgbToOklch(rgb);
+      const whiteOrFilm = c < 0.001 && (a < 1 || l > 0.999);
+      return (
+        c <= MAX_NEUTRAL_CHROMA &&
+        !whiteOrFilm &&
+        !resolveValue(tinted, token).includes(' 0.0321 123')
+      );
+    });
+    expect(stale).toEqual([]);
   });
 
   it('has the surfaces its registry entry names', () => {

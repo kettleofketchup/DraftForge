@@ -432,6 +432,26 @@ describe('buildOrgThemeVars', () => {
     },
   );
 
+  it('carries the tint to edges, unless a second colour sets them', () => {
+    const theme = config({ base: 'aegis', background_tint: '#1e3a5f' });
+    const tokens = tokensOf(theme);
+    const channels = (map: TokenMap, name: string) =>
+      /^oklch\(\s*[\d.]+ ([\d.]+ [\d.]+)\s*\)$/.exec(
+        resolveValue(map, name),
+      )?.[1] ?? null;
+    const tint = channels(tokens, '--card');
+    expect(tint).not.toBeNull();
+    for (const name of ['--border', '--sidebar-border', '--field-border'])
+      expect(channels(tokens, name), name).toBe(tint);
+    expect(channels(tokens, '--secondary')).toBe(tint);
+
+    const accent = { ...theme, accent: '#7c2d12' };
+    for (const name of ['--accent', '--secondary'])
+      expect(resolveValue(tokensOf(accent), name), name).toBe(
+        varsOf(accent)[name],
+      );
+  });
+
   it('sets no status or domain colour', () => {
     const status = REQUIRED_TOKENS.filter((name) =>
       /^--(success|warning|error|info|destructive)/.test(name),

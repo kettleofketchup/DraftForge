@@ -32,6 +32,30 @@ export const TINTABLE_TOKENS: readonly string[] = [
   '--sidebar',
 ];
 
+/**
+ * Quiet surfaces, edges and text beside those surfaces. They follow the tint
+ * too, unless the theme gives them a brand colour, white or a colourless film.
+ */
+export const NEUTRAL_TOKENS: readonly string[] = [
+  '--secondary',
+  '--secondary-hover',
+  '--accent',
+  '--muted-foreground',
+  '--text-muted',
+  '--border',
+  '--field-border',
+  '--field-border-quiet',
+  '--secondary-edge',
+  '--select-edge',
+  '--select-edge-hover',
+  '--node-edge',
+  '--elevated-ring',
+  '--selection-surface',
+  '--disabled-bg',
+  '--sidebar-accent',
+  '--sidebar-border',
+];
+
 /** Every token a theme must define, in its file or through RECIPE_TOKENS. */
 export const REQUIRED_TOKENS: readonly string[] = [
   ...RECIPE_TOKENS,
