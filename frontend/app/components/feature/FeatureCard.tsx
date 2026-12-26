@@ -262,7 +262,7 @@ export const FeatureCard = ({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay }}
-        className={`bg-base-200/50 backdrop-blur border border-primary/10 hover:border-primary/30 transition-all duration-300 hover:shadow-lg hover:shadow-primary/5 relative ${comingSoon ? 'opacity-75' : ''} p-8`}
+        className={`bg-base-200/50 backdrop-blur border border-primary/10 hover:border-primary/30 transition-all duration-300 hover:shadow-lg hover:shadow-primary/5 relative rounded-section card-edge ${comingSoon ? 'opacity-75' : ''} p-8`}
         onMouseEnter={handlePrefetchVideos}
       >
         {/* Status Badge - Top Right of Card */}

@@ -109,6 +109,7 @@ const SheetTitle = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Title>
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Title
+    data-slot="sheet-title"
     ref={ref}
     className={cn('text-lg font-semibold text-foreground', className)}
     {...props}

@@ -81,7 +81,7 @@ export const TeamCard: React.FC<Props> = memo(
     return (
       <div
         key={`teamCard:${getKeyName()} base`}
-        className="flex flex-grow flex-col items-center content-center justify-center w-full justify-between h-full bg-base-300 shadow-elevated p-8
+        className="flex flex-grow flex-col items-center content-center justify-center w-full justify-between h-full bg-base-300 shadow-elevated card-edge rounded-section p-8
             hover:bg-base-200 shadow-hover focus:outline-2
             focus:outline-offset-2 focus:outline-primary
             active:bg-base-200

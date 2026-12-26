@@ -80,33 +80,22 @@
 
 /* Raised card surface: bottom lip, stacked shadow, lift on hover, press on click. */
 .card-3d {
-  border-bottom: 4px solid rgba(0, 0, 0, 0.3);
-  box-shadow:
-    0 4px 6px -1px rgba(0, 0, 0, 0.2),
-    0 10px 15px -3px rgba(0, 0, 0, 0.15),
-    0 20px 25px -5px rgba(0, 0, 0, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-bottom: var(--card-lip) solid rgba(0, 0, 0, 0.3);
+  box-shadow: var(--card-edge), var(--card-shadow);
   transition:
     transform 0.15s ease-out,
     box-shadow 0.15s ease-out;
 }
 
 .card-3d:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    0 6px 8px -1px rgba(0, 0, 0, 0.25),
-    0 12px 20px -3px rgba(0, 0, 0, 0.2),
-    0 24px 30px -5px rgba(0, 0, 0, 0.15),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transform: translateY(var(--card-lift));
+  box-shadow: var(--card-edge), var(--card-shadow-hover);
 }
 
 .card-3d:active {
   transform: translateY(1px);
-  border-bottom-width: 2px;
-  box-shadow:
-    0 2px 4px -1px rgba(0, 0, 0, 0.2),
-    0 4px 6px -3px rgba(0, 0, 0, 0.15),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-bottom-width: calc(var(--card-lip) / 2);
+  box-shadow: var(--card-edge), var(--card-shadow-active);
 }
 
 body {
@@ -121,6 +110,27 @@ body {
   h1 {
     font-size: 3.2em;
     line-height: 1.1;
+  }
+}
+
+/* The weight utilities follow the heading face without touching their classes. */
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  [data-slot='card-title'],
+  [data-slot='dialog-title'],
+  [data-slot='alert-dialog-title'],
+  [data-slot='sheet-title'] {
+    --font-weight-medium: var(--heading-weight-medium);
+    --font-weight-semibold: var(--heading-weight-semibold);
+    --font-weight-bold: var(--heading-weight-bold);
+    font-family: var(--heading-font);
+    font-size-adjust: var(--heading-size-adjust);
+    letter-spacing: var(--heading-tracking);
   }
 }
 
@@ -140,11 +150,22 @@ body {
   }
 }
 
+/* Bare `rounded`; `reference` keeps this from overwriting the theme's --radius. */
+@theme inline reference {
+  --radius: var(--control-radius);
+}
+
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Capped, so a round theme cannot turn a check box into a radio button */
+  --radius-sm: min(6px, max(0px, calc(var(--radius) - 4px)));
+  --radius-md: max(0px, calc(var(--radius) - 2px));
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--panel-radius);
+  --radius-card: var(--card-radius);
+  --radius-button: var(--button-radius);
+  --radius-section: var(--section-radius);
+  --font-sans: var(--body-font);
+  --font-heading: var(--heading-font);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -337,9 +358,37 @@ body {
   --color-error-tint: var(--error-tint);
   --color-destructive-hover: var(--destructive-hover);
 
-  /* Brand shadows */
+  /* Tailwind's shadows, flattened by --elevation: 0. The tint hook is explicit:
+     Tailwind would put its own on the calc(). */
+  --shadow-xs: 0 calc(1px * var(--elevation)) calc(2px * var(--elevation))
+    var(--tw-shadow-color, rgb(0 0 0 / 0.05));
+  --shadow-sm:
+    0 calc(1px * var(--elevation)) calc(3px * var(--elevation))
+      var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 calc(1px * var(--elevation)) calc(2px * var(--elevation))
+      calc(-1px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+  --shadow-md:
+    0 calc(4px * var(--elevation)) calc(6px * var(--elevation))
+      calc(-1px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 calc(2px * var(--elevation)) calc(4px * var(--elevation))
+      calc(-2px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+  --shadow-lg:
+    0 calc(10px * var(--elevation)) calc(15px * var(--elevation))
+      calc(-3px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 calc(4px * var(--elevation)) calc(6px * var(--elevation))
+      calc(-4px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+  --shadow-xl:
+    0 calc(20px * var(--elevation)) calc(25px * var(--elevation))
+      calc(-5px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 calc(8px * var(--elevation)) calc(10px * var(--elevation))
+      calc(-6px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+  --shadow-2xl: 0 calc(25px * var(--elevation)) calc(50px * var(--elevation))
+    calc(-12px * var(--elevation)) var(--tw-shadow-color, rgb(0 0 0 / 0.25));
   --shadow-brand-glow:
-    0 4px 8px -2px rgba(0, 0, 0, 0.4), 0 8px 20px -4px rgba(0, 0, 0, 0.3);
+    0 calc(4px * var(--elevation)) calc(8px * var(--elevation))
+      calc(-2px * var(--elevation)) var(--tw-shadow-color, rgba(0, 0, 0, 0.4)),
+    0 calc(8px * var(--elevation)) calc(20px * var(--elevation))
+      calc(-4px * var(--elevation)) var(--tw-shadow-color, rgba(0, 0, 0, 0.3));
   --shadow-error-glow: 0 0 8px
     color-mix(in oklch, var(--error) 50%, transparent);
 }
@@ -357,7 +406,7 @@ body {
 }
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus-halo;
   }
   body {
     @apply bg-background text-foreground;
@@ -368,12 +417,7 @@ body {
      and bg-* as the same group, dropping the solid background-color. */
   [data-slot='dialog-content'],
   [data-slot='alert-dialog-content'] {
-    background-image: linear-gradient(
-      to bottom right,
-      color-mix(in oklch, var(--primary) 10%, transparent),
-      transparent,
-      color-mix(in oklch, var(--accent) 10%, transparent)
-    );
+    background-image: var(--brand-bg);
   }
 }
 
@@ -536,12 +580,26 @@ body {
   color: var(--secondary-hover);
 }
 
-/* Combined: dark shadow + subtle glow */
-@utility shadow-elevated {
+/* Theme line along a surface's edge. Tailwind's composed list, so it adds to
+   shadow-* and ring-* instead of replacing them. */
+@utility card-edge {
+  --tw-inset-shadow: var(--card-edge);
   box-shadow:
-    0 4px 6px -1px oklch(0 0 0 / 25%),
-    0 2px 4px -2px oklch(0 0 0 / 20%),
-    0 0 0 1px oklch(0.702 0.183 293 / 10%);
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+    var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+
+/* Dark shadow with a thin ring */
+@utility shadow-elevated {
+  --tw-shadow:
+    0 calc(4px * var(--elevation)) calc(6px * var(--elevation))
+      calc(-1px * var(--elevation)) oklch(0 0 0 / 25%),
+    0 calc(2px * var(--elevation)) calc(4px * var(--elevation))
+      calc(-2px * var(--elevation)) oklch(0 0 0 / 20%),
+    0 0 0 1px var(--elevated-ring);
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+    var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
 
 /* Hover shadow transition */
@@ -549,9 +607,13 @@ body {
   transition: box-shadow 0.2s ease;
 
   &:hover {
+    --tw-shadow:
+      0 calc(10px * var(--elevation)) calc(25px * var(--elevation))
+        calc(-5px * var(--elevation)) oklch(0 0 0 / 30%),
+      0 0 calc(15px * var(--elevation)) var(--glow-primary);
     box-shadow:
-      0 10px 25px -5px oklch(0 0 0 / 30%),
-      0 0 15px var(--glow-primary);
+      var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+      var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
 }
 

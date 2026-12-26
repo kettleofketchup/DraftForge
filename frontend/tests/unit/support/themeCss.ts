@@ -26,7 +26,7 @@ const BASE_COMMIT = '04f6007a1';
 
 // --- CSS text ---------------------------------------------------------------
 
-type Rule = { path: string[]; declarations: [string, string][] };
+export type Rule = { path: string[]; declarations: [string, string][] };
 
 /** Index just past the string or comment starting at `i`, or `i` itself. */
 function skipOpaque(css: string, i: number): number {
@@ -42,7 +42,7 @@ function skipOpaque(css: string, i: number): number {
 }
 
 /** Flat list of rules in source order; `path` is every enclosing prelude. */
-function parseRules(css: string): Rule[] {
+export function parseRules(css: string): Rule[] {
   const rules: Rule[] = [];
   const root: Rule = { path: [], declarations: [] };
   const stack = [root];

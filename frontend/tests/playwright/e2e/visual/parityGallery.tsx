@@ -668,6 +668,14 @@ function Controls({ off = false }: { off?: boolean }) {
         selected={new Date(2026, 0, 20)}
         disabled={[new Date(2026, 0, 22)]}
       />
+      <Calendar
+        mode="single"
+        captionLayout="dropdown"
+        defaultMonth={new Date(2026, 0, 1)}
+        startMonth={new Date(2025, 0, 1)}
+        endMonth={new Date(2027, 11, 1)}
+        today={new Date(2026, 0, 15)}
+      />
       <UserPicker
         query=""
         onQueryChange={noop}
@@ -1029,6 +1037,16 @@ function FocusSubjects() {
         <Calendar
           mode="single"
           defaultMonth={new Date(2026, 0, 1)}
+          today={new Date(2026, 0, 15)}
+        />
+      </Focus>
+      <Focus id="calendar-dropdown">
+        <Calendar
+          mode="single"
+          captionLayout="dropdown"
+          defaultMonth={new Date(2026, 0, 1)}
+          startMonth={new Date(2025, 0, 1)}
+          endMonth={new Date(2027, 11, 1)}
           today={new Date(2026, 0, 15)}
         />
       </Focus>

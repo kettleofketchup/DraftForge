@@ -175,6 +175,7 @@ const FOCUS: Record<string, { file: string; subject: string }> = {
     file: `${UI}/calendar.tsx`,
     subject: 'button[tabindex="0"][data-day]',
   },
+  'calendar-dropdown': { file: `${UI}/calendar.tsx`, subject: 'select' },
   radio: { file: `${UI}/radio-group.tsx`, subject: '[role=radio]' },
   switch: { file: `${UI}/switch.tsx`, subject: '[role=switch]' },
   tabs: { file: `${UI}/tabs.tsx`, subject: '[role=tab]' },
