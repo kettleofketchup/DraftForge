@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCookie } from '~/lib/cookies';
+import { readCookie, readRawCookie } from '~/lib/cookies';
 
 describe('readCookie', () => {
   const jar =
@@ -31,5 +31,13 @@ describe('readCookie', () => {
 
   it('returns the raw value when it is not valid URI encoding', () => {
     expect(readCookie('a=100%', 'a')).toBe('100%');
+  });
+});
+
+describe('readRawCookie', () => {
+  it('returns the value as sent', () => {
+    expect(readRawCookie('a=1; b=x%20y', 'b')).toBe('x%20y');
+    expect(readRawCookie('a=', 'a')).toBe('');
+    expect(readRawCookie('a=1', 'b')).toBeUndefined();
   });
 });

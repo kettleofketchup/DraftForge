@@ -27,7 +27,8 @@ import {
 import { getLogger } from '~/lib/logger';
 import { Sentry } from '~/lib/sentry';
 import { resolveSessionHint } from '~/lib/sessionHint';
-import { DEFAULT_THEME_ID } from '~/theme/registry';
+import { themeHeadScript } from '~/theme/headScript';
+import { useAppliedTheme } from '~/theme/useAppliedTheme';
 import type { Route } from './+types/root';
 import './app.css';
 import ResponsiveAppBar from './components/navbar/navbar';
@@ -41,6 +42,8 @@ import './i18n/types';
 import './styles/themes';
 
 const log = getLogger('root');
+
+const THEME_HEAD_SCRIPT = themeHeadScript();
 
 export const links: Route.LinksFunction = () => [
   {
@@ -130,10 +133,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
     pathname === '/activity' || activityEntryPath(pathname, search) !== null;
   const locale = loaderData?.locale ?? 'en';
   useChangeLanguage(locale);
+  const { htmlProps } = useAppliedTheme();
 
   return (
-    <html lang={locale} className="dark" data-theme={DEFAULT_THEME_ID}>
+    <html
+      lang={locale}
+      className="dark"
+      {...htmlProps}
+      suppressHydrationWarning
+    >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_HEAD_SCRIPT }} />
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
