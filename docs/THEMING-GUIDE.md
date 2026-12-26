@@ -6,8 +6,14 @@ A theme is a set of CSS custom properties: palette, gradients and glow, radii, b
 shadows, fonts, and button treatment. Components read tokens and never name a theme, so a
 new theme is one CSS file plus one registry entry, with no component edits.
 
-The site is dark only. The default theme is `neon`: violet and cyan glow on deep slate, a
-neon cyber esports look for a draft UI.
+The site is dark only. Four themes ship:
+
+| Theme | Look |
+|-------|------|
+| `neon` (default) | Violet and cyan glow on deep slate, a neon cyber esports look for a draft UI |
+| `slate` | Near-black and flat, hairline borders, a near-white main button, Inter |
+| `aegis` | Burnished copper on warm charcoal, square corners, condensed headings (Sofia Sans) |
+| `tidal` | Deep teal, pale aqua and sand, large radii, soft shadows, Nunito |
 
 | File | Holds |
 |------|-------|
@@ -17,8 +23,12 @@ neon cyber esports look for a draft UI.
 | `frontend/app/app.css` | The `@theme inline` mapping from tokens to utilities, base rules, named utilities, animations. No color values except neutral black and white |
 | `frontend/app/theme/registry.ts` | `THEMES` and `DEFAULT_THEME_ID` |
 | `frontend/app/theme/contract.ts` | `REQUIRED_TOKENS`, `RECIPE_TOKENS`, `TINTABLE_TOKENS` and `CONTRAST_PAIRS` |
+| `frontend/app/theme/resolve.ts` | `resolveTheme()`, the one place that decides which theme a page shows |
+| `frontend/app/features/themes/` | The `/themes` page and `ThemeSpecimen` |
 
-`root.tsx` puts `DEFAULT_THEME_ID` on `<html data-theme>`. Tailwind v4 reads its theme from
+The server always renders `<html data-theme>` with `DEFAULT_THEME_ID`, so cached and
+prerendered HTML is the same for every viewer. See [How a viewer's theme is
+applied](#how-a-viewers-theme-is-applied). Tailwind v4 reads its theme from
 CSS: `frontend/tailwind.config.js` holds no tokens and changing it does nothing.
 
 ---
@@ -217,7 +227,40 @@ themselves. Do not set a font on them.
       tests/unit/theme-contrast.test.ts tests/unit/theme-utilities.test.ts
     ```
 
-5. Look at it: set `document.documentElement.dataset.theme = '<id>'` in the browser console.
+5. Look at it on [`/themes`](#preview-a-theme), where the registry entry adds a tile.
+6. Run `just test::pw::spec themes`: it checks shapes, fonts and controls in every theme, and
+   the layout of five dense pages in every theme but neon. Add the theme's font files to
+   `THEME_FONTS` in `themes-page.spec.ts`; TypeScript reports a missing entry.
+
+### Preview a theme
+
+`/themes` shows every registered theme on the same real components: buttons, badges, tabs,
+cards, a player table, form fields, a dialog, the draft clock, a hero draft and a bracket.
+**Use** applies a theme to the whole site in that browser; **Use site default** goes back.
+**Compare** shows a theme without applying it. The account menu and the About page link there.
+
+`ThemeSpecimen` draws one theme inside a page that has another. Dialogs, selects, popovers,
+menus and tooltips mount on `<body>` by default and would take the page's theme, so the
+specimen provides its own element through `PortalContainerContext`
+(`~/components/ui/portal-container`). Use the wrappers in `components/ui`; a bare Radix
+`Portal` ignores the context. Toasts always have the applied theme.
+
+### How a viewer's theme is applied
+
+| Step | Where |
+|------|-------|
+| The choice is stored in the `df-theme` cookie for a year. No cookie means the site default, including later changes of it | `theme/cookies.ts` |
+| An inline script, first in `<head>`, reads the cookie and sets `data-theme` before the first paint | `theme/headScript.ts` |
+| After hydration React sets the same value and follows later choices | `theme/useAppliedTheme.ts` |
+
+The script and `resolveTheme()` share test cases, so they cannot disagree. An unknown cookie
+value shows the default. Never read the cookie on the server: nginx caches the HTML for all
+viewers. `frontend/scripts/theme-prod-check.sh` serves a production build behind nginx to
+check that, with the test stack up:
+
+```bash
+frontend/scripts/theme-prod-check.sh frontend/scripts/theme-cache-check.sh / /about /tournaments
+```
 
 Text needs 4.5:1 on what is under it. Edges, icons and disabled labels need 3:1.
 `CONTRAST_PAIRS` lists every combination in use, and `theme-contrast.test.ts` measures every
@@ -232,6 +275,10 @@ Values that repeat a color should refer to it, `var(--primary)` or
 ### Change the default
 
 Set `DEFAULT_THEME_ID` in `frontend/app/theme/registry.ts`. Nothing else names a default.
+
+Viewers who picked a theme keep it, also if they picked the old default. Everyone else gets the
+new one. Tests that need a gradient or another trait of one theme set the `df-theme` cookie
+(`setThemeCookies` in `tests/playwright/fixtures/theme.ts`).
 
 ### Rename or remove a theme
 

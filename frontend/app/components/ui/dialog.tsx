@@ -3,6 +3,7 @@ import { XIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { brandBg } from '~/components/ui/buttons/styles';
+import { usePortalContainer } from '~/components/ui/portal-container';
 import { cn } from '~/lib/utils';
 
 function Dialog({
@@ -18,9 +19,16 @@ function DialogTrigger({
 }
 
 function DialogPortal({
+  container,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+  return (
+    <DialogPrimitive.Portal
+      data-slot="dialog-portal"
+      container={usePortalContainer(container)}
+      {...props}
+    />
+  );
 }
 
 function DialogClose({
