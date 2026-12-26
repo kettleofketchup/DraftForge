@@ -32,6 +32,7 @@ from org.mmr_requests.urls import league_urlpatterns as mmr_league_urlpatterns
 from org.mmr_requests.urls import org_urlpatterns as mmr_org_urlpatterns
 from org.mmr_requests.views import UserMmrSummaryView
 from org.ssr import OrganizationSSRView
+from org.theme.views import org_theme_view
 from org.views import ClaimRequestViewSet
 from org.views_admin_team import (
     add_org_admin,
@@ -278,6 +279,11 @@ urlpatterns = [
         "api/organizations/<int:org_id>/settings/",
         org_settings_view,
         name="org-settings",
+    ),
+    path(
+        "api/organizations/<int:org_id>/theme/",
+        org_theme_view,
+        name="org-theme",
     ),
     path(
         "api/organizations/<int:org_id>/signup-records/",
