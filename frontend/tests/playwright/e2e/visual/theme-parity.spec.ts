@@ -764,6 +764,28 @@ async function park(page: Page): Promise<void> {
   await page.mouse.move(size.width - 1, size.height - 1);
 }
 
+/**
+ * Tailwind registers its gradient stops as `<color>`, so a stop reaches the gradient
+ * rounded to six digits; the same stop read from a theme token does not, and single pixels
+ * land one step (1/255) apart. A script registration beats `@property`, so this drops the
+ * rounding from both runs.
+ */
+async function keepGradientPrecision(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    for (const stop of ['from', 'via', 'to'])
+      CSS.registerProperty({
+        name: `--tw-gradient-${stop}`,
+        syntax: '*',
+        inherits: false,
+        initialValue: '#0000',
+      });
+  });
+}
+
+/** A viewer without a profile gets a 404, whose retry outlasts `settle`; sign-up waits for it. */
+const signupEnabled = (page: Page) =>
+  expect(page.getByTestId('event-signup-btn')).toBeEnabled({ timeout: 20_000 });
+
 async function visit(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await expect(
@@ -1007,6 +1029,7 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
     test.beforeEach(async ({ page, context }) => {
       test.setTimeout(120_000);
       trackRequests(page);
+      await keepGradientPrecision(page);
       await page.clock.setFixedTime(frozenNow());
       await loginAdmin(context);
     });
@@ -1202,6 +1225,7 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
       path: () => string;
       ready: string;
       hover?: boolean;
+      settled?: (page: Page) => Promise<void>;
     }[] = [
       { name: 'home', path: () => '/', ready: 'h1', hover: true },
       { name: 'about', path: () => '/about', ready: 'h1', hover: true },
@@ -1230,11 +1254,13 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
         name: 'event',
         path: () => `/events/${signups.event_pk}`,
         ready: 'h1',
+        settled: signupEnabled,
       },
       {
         name: 'event-signups',
         path: () => `/events/${signups.event_pk}/signups`,
         ready: '[data-testid^="event-signup-row-"]',
+        settled: signupEnabled,
       },
       {
         name: 'event-discord',
@@ -1276,6 +1302,7 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
         await expect(page.locator(p.ready).first()).toBeVisible({
           timeout: 20_000,
         });
+        await p.settled?.(page);
         await growToContent(page, vp);
         await capture(page, p.name, vp);
         if (p.hover) {
@@ -1456,6 +1483,7 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
 
     test('player card', async ({ page }) => {
       await visit(page, `/events/${signups.event_pk}/signups`);
+      await signupEnabled(page);
       const trigger = page
         .locator('[role=button][aria-label^="View profile for"]:visible')
         .first();
