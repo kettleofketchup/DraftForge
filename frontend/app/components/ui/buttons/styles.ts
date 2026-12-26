@@ -45,8 +45,8 @@ export const brandWarningBg = '[background-image:var(--brand-warning-bg)]';
 // Brand panel surface for content blocks placed *inside* a colored dialog
 // (UserStrip, recap rows, etc.). Produces a darker, opaque-enough backdrop
 // with a subtle hairline so the inner block reads as its own panel against
-// the parent dialog's gradient — works on both lighter (success/emerald)
-// and darker (destructive/red) surfaces. Compose via the caller's className
+// the parent dialog's gradient — works on both lighter (success)
+// and darker (destructive) surfaces. Compose via the caller's className
 // so the inner component (e.g. <UserStrip>) merges via cn() / tailwind-merge.
 export const brandDialogPanel = 'bg-black/40 inset-ring inset-ring-white/10';
 
@@ -57,9 +57,9 @@ export const brandDialogPanel = 'bg-black/40 inset-ring inset-ring-white/10';
 // descriptions, success/warning callouts, and any body copy that sits on a
 // branded surface where the muted-foreground default fades.
 //
-//  brandReadableSuccess     → over brandSuccessBg / emerald gradients
-//  brandReadableWarning     → over warning / orange gradients
-//  brandReadableDestructive → over destructive / red gradients
+//  brandReadableSuccess     → over brandSuccessBg
+//  brandReadableWarning     → over warning surfaces
+//  brandReadableDestructive → over destructive surfaces
 //
 // The color uses Tailwind's `!` modifier because shadcn primitives like
 // AlertDialogDescription apply their own `text-muted-foreground` via Radix

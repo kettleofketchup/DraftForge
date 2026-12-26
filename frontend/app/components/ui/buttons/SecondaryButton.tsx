@@ -40,13 +40,13 @@ const colorStyles: Record<SecondaryColor, string> = {
 };
 
 /**
- * A secondary action button with brand violet styling by default.
- * Default is translucent violet tint (same as the Stats button in team drafts).
+ * A quiet secondary action; the default surface comes from the theme's brand tokens
+ * (same as the Stats button in team drafts).
  * Pass `color` for contextual colored variants.
  *
  * @example
  * ```tsx
- * // Brand secondary (default) - translucent violet tint
+ * // Brand secondary (default)
  * <SecondaryButton onClick={handleAction}>Stats</SecondaryButton>
  *
  * // With soft-shadow lift

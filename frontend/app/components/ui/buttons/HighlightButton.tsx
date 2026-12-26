@@ -13,9 +13,7 @@ export interface HighlightButtonProps extends Omit<
 }
 
 /**
- * Cyberpunk emerald-to-violet highlight button for featured info
- * (org links, stats, callouts). Brighter teal/cyan gradient with
- * a subtle glow effect.
+ * Highlight button for featured info (org links, stats, callouts).
  *
  * @example
  * ```tsx

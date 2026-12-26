@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Pixel compare of frontend/app: base commit against HEAD. Usage: theme-parity.sh [base]
+# For refactors that must not change the look: a commit that adds UI to a captured page fails.
 set -euo pipefail
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-base=${1:-04f6007a1}
 spec=visual/theme-parity
 unset DF_PW_CONTAINER   # container mode does not forward THEME_PARITY: every test would skip and exit 0
 report=$(mktemp)
 cd "$root"
+base=${1:-$(git merge-base refs/remotes/origin/main HEAD)}
 [[ -z $(git status --porcelain -- frontend) ]] || { echo "commit frontend/ first" >&2; exit 2; }
 url=$(sed -n 's/^DF_BASE_URL=//p' docker/.env.slot)
 [[ -n $url ]] || { echo "no test stack slot; run just test::upd" >&2; exit 2; }

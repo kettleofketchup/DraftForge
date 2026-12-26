@@ -14,7 +14,7 @@ export interface EditButtonProps extends Omit<
 }
 
 /**
- * An edit button with purple theme styling and a soft-shadow lift.
+ * An edit button with the theme's edit surface and a soft-shadow lift.
  * Can toggle between "Edit" and "Done Editing" states.
  *
  * @example
