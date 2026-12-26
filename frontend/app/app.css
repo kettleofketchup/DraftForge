@@ -256,6 +256,8 @@ body {
   --color-primary-fill-border: var(--primary-fill-border);
   --color-primary-fill-hover: var(--primary-fill-hover);
   --color-primary-fill-hover-end: var(--primary-fill-hover-end);
+  --color-primary-fill-inset: var(--primary-fill-inset);
+  --color-primary-fill-inset-hover: var(--primary-fill-inset-hover);
   --color-success-fill: var(--success-fill);
   --color-warning-fill: var(--warning-fill);
   --color-interactive-fill: var(--interactive-fill);
@@ -266,12 +268,14 @@ body {
   --color-fill-foreground: var(--fill-foreground);
   --color-error-strong-bg: var(--error-strong-bg);
   --color-disabled-foreground: var(--disabled-foreground);
+  --color-disabled-icon: var(--disabled-icon);
 
   /* Edges, fields and focus */
   --color-secondary-edge: var(--secondary-edge);
   --color-select-edge: var(--select-edge);
   --color-select-edge-hover: var(--select-edge-hover);
   --color-select-edge-open: var(--select-edge-open);
+  --color-node-edge: var(--node-edge);
   --color-field: var(--field-border);
   --color-field-quiet: var(--field-border-quiet);
   --color-focus-halo: var(--focus-halo);

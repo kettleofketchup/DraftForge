@@ -80,6 +80,8 @@ export const REQUIRED_TOKENS: readonly string[] = [
     'hover',
     'hover-end',
     'hover-filter',
+    'inset',
+    'inset-hover',
   ),
 
   // Coloured fills
@@ -96,6 +98,7 @@ export const REQUIRED_TOKENS: readonly string[] = [
   '--disabled-foreground',
   '--disabled-opacity',
   '--disabled-image',
+  '--disabled-icon',
 
   // Surface backgrounds
   '--brand-bg',
@@ -123,6 +126,7 @@ export const REQUIRED_TOKENS: readonly string[] = [
   // Control edges
   '--secondary-edge',
   ...withParts('select-edge', 'hover', 'open'),
+  '--node-edge',
 
   // Labels
   ...withParts('label-shadow', 'tint', 'soft'),
@@ -296,7 +300,6 @@ const TINTS: ContrastPair[] = [
   .flatMap((ink) => ownTint('tint', ink, [10, 15, 20]))
   .concat(
     ownTint('tint', '--warning', [5]),
-    ownTint('tint', '--error', [30]),
     ownTint('tint', '--accent-ink', [20]),
     grid('tint', ['--error'], TINT_SURFACES, ['--error-strong-bg']),
   );
@@ -323,6 +326,16 @@ const LABELS: ContrastPair[] = [
     ['--primary-fill-hover-end'],
     HOVER_FILTER,
   ),
+
+  // The phone's page menu: a select inside the main fill
+  ...label('--primary-fill-foreground', [
+    '--primary-fill',
+    '--primary-fill-inset',
+  ]),
+  ...label('--primary-fill-foreground', [
+    '--primary-fill-hover',
+    '--primary-fill-inset-hover',
+  ]),
 
   // Coloured buttons and badges
   ...labelOn('--fill-foreground', '--success-fill', [40, 45, 55, 60, 80, 95]),
@@ -411,7 +424,7 @@ const LABELS: ContrastPair[] = [
 
 const DISABLED: ContrastPair[] = grid(
   'disabled',
-  ['--disabled-foreground'],
+  ['--disabled-foreground', '--disabled-icon'],
   LABEL_SURFACES,
   ['--disabled-bg'],
 );

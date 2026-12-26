@@ -63,7 +63,7 @@ const variantStyles = {
 
 // Reuse shared button lift recipes so trigger matches its sibling standalone button at rest.
 const triggerVariants = {
-  primary: `${buttonLift} ${buttonDisabled} ${brandGradient} ${brandGlowLift} ${brandLabelOnGradient} border-0`,
+  primary: `${buttonLift} ${buttonDisabled} ${brandGradient} ${brandGlowLift} ${brandLabelOnGradient} disabled:[&_svg]:text-disabled-icon border-0`,
   secondary: `${buttonLift} ${buttonDisabled} ${brandSecondary}`,
   admin: `${buttonLift} ${buttonDisabled} ${brandErrorBg} hover:bg-brand-error-hover text-foreground hover:[filter:var(--primary-fill-hover-filter)] shadow-error/10`,
 } as const;

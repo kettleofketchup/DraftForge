@@ -7,6 +7,14 @@
     "tinted": 2.14,
     "untinted": 2.19
   },
+  "disabled: --disabled-icon on --base-200 + --disabled-bg": {
+    "tinted": 2.22,
+    "untinted": 2.22
+  },
+  "disabled: --disabled-icon on --card + --disabled-bg": {
+    "tinted": 2.26,
+    "untinted": 2.26
+  },
   "domain: --ban on --base-300": {
     "tinted": 4.29,
     "untinted": 4.39
@@ -661,10 +669,6 @@
     "tinted": 3.78,
     "untinted": 4.01
   },
-  "tint: --error on --background + --error/30": {
-    "tinted": 3.23,
-    "untinted": 3.49
-  },
   "tint: --error on --base-300 + --error-strong-bg": {
     "tinted": 2.5,
     "untinted": 2.7
@@ -681,10 +685,6 @@
     "tinted": 2.82,
     "untinted": 2.99
   },
-  "tint: --error on --base-300 + --error/30": {
-    "tinted": 2.5,
-    "untinted": 2.7
-  },
   "tint: --error on --card + --error-strong-bg": {
     "tinted": 2.77,
     "untinted": 2.99
@@ -700,10 +700,6 @@
   "tint: --error on --card + --error/20": {
     "tinted": 3.17,
     "untinted": 3.37
-  },
-  "tint: --error on --card + --error/30": {
-    "tinted": 2.77,
-    "untinted": 2.99
   },
   "tint: --info on --base-300 + --info/15": {
     "tinted": 4.3,

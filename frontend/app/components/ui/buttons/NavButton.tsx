@@ -63,8 +63,8 @@ const NavButton = React.forwardRef<HTMLButtonElement, NavButtonProps>(
           brandGradient,
           brandGlowLift,
           '[text-shadow:var(--label-shadow-soft)]',
-          // Not text-current: a disabled label turns muted, its icon does not.
-          '[&_svg]:text-primary-fill-foreground [&_svg]:drop-shadow-[var(--icon-shadow-soft)]',
+          // Not text-current: a theme can mute a disabled label but not its icon.
+          '[&_svg]:text-primary-fill-foreground disabled:[&_svg]:text-disabled-icon [&_svg]:drop-shadow-[var(--icon-shadow-soft)]',
           className,
         )}
         {...props}

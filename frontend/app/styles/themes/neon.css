@@ -83,6 +83,12 @@
   --primary-fill-hover: var(--primary-fill);
   --primary-fill-hover-end: var(--primary-fill-end);
   --primary-fill-hover-filter: brightness(1.1);
+  --primary-fill-inset: color-mix(in oklab, var(--input) 30%, transparent);
+  --primary-fill-inset-hover: color-mix(
+    in oklab,
+    var(--input) 50%,
+    transparent
+  );
 
   /* Colored fills and their label */
   --success-fill: var(--success);
@@ -99,6 +105,7 @@
   --disabled-foreground: var(--base-50);
   --disabled-opacity: 0.7;
   --disabled-image: initial;
+  --disabled-icon: #ffffff;
 
   /* Glow */
   --glow-primary: color-mix(in oklab, var(--primary) 50%, transparent);
@@ -255,6 +262,7 @@
   --select-edge: color-mix(in oklab, var(--primary) 60%, transparent);
   --select-edge-hover: color-mix(in oklab, var(--primary) 80%, transparent);
   --select-edge-open: var(--primary);
+  --node-edge: #ffffff;
   --field-border: var(--border);
   --field-border-quiet: var(--input);
   --ring: var(--primary);

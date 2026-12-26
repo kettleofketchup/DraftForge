@@ -34,6 +34,8 @@ export const NEON_BASE_EXPR: Record<string, string> = {
   '--primary-fill-hover': 'var(--primary-fill)',
   '--primary-fill-hover-end': 'var(--primary-fill-end)',
   '--primary-fill-hover-filter': 'brightness(1.1)',
+  '--primary-fill-inset': mix('--input', 30),
+  '--primary-fill-inset-hover': mix('--input', 50),
 
   // Coloured fills
   '--success-fill': 'var(--success)',
@@ -50,6 +52,7 @@ export const NEON_BASE_EXPR: Record<string, string> = {
   '--disabled-foreground': 'var(--base-50)',
   '--disabled-opacity': '0.7',
   '--disabled-image': 'initial',
+  '--disabled-icon': '#ffffff',
 
   // Glow
   '--elevated-ring': mix('--primary', 10),
@@ -169,6 +172,7 @@ export const NEON_BASE_EXPR: Record<string, string> = {
   '--select-edge': mix('--primary', 60),
   '--select-edge-hover': mix('--primary', 80),
   '--select-edge-open': 'var(--primary)',
+  '--node-edge': '#ffffff',
 
   // Labels
   '--label-shadow':
@@ -285,6 +289,8 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
   '--fill-foreground': text('text-white'),
   '--accent-fill-hover': fill('hover:bg-primary/90'),
 
+  '--primary-fill-inset': fill('dark:bg-input/30'),
+  '--primary-fill-inset-hover': fill('dark:hover:bg-input/50'),
   '--disabled-bg': fill('disabled:bg-muted-foreground'),
   '--disabled-foreground': text('disabled:text-base-50'),
   '--disabled-opacity': {
@@ -295,6 +301,8 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
   '--disabled-image': {
     none: 'a disabled button keeps its own gradient, which is the fallback',
   },
+
+  '--disabled-icon': text('text-white'),
 
   '--elevated-ring': {
     classes: 'shadow-elevated',
@@ -382,6 +390,7 @@ export const NEON_BASE_SOURCE: Record<string, NeonBaseSource> = {
     classes: 'data-[state=open]:ring-primary',
     property: '--tw-ring-color',
   },
+  '--node-edge': { classes: 'border-white', property: 'border-color' },
 
   '--label-shadow': {
     classes:

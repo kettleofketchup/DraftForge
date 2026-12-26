@@ -41,22 +41,22 @@ const statusConfig = {
 const bracketTypeStyles = {
   winners: {
     bg: 'bg-background',
-    border: 'border-white/80',
+    border: 'border-node-edge/80',
     headerBg: '',
   },
   losers: {
     bg: 'bg-bracket-losers/20',
-    border: 'border-white/60',
+    border: 'border-node-edge/60',
     headerBg: 'bg-bracket-losers/30',
   },
   grand_finals: {
     bg: 'bg-bracket-grand-finals/10',
-    border: 'border-white/70',
+    border: 'border-node-edge/70',
     headerBg: 'bg-bracket-grand-finals/20',
   },
   swiss: {
     bg: 'bg-bracket-swiss/10',
-    border: 'border-white/70',
+    border: 'border-node-edge/70',
     headerBg: 'bg-bracket-swiss/20',
   },
 };

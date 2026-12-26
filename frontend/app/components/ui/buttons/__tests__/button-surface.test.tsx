@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from '~/components/ui/alert-dialog';
 import { BrandDropdownMenu } from '~/components/ui/brand-dropdown-menu';
+import { MobileNavDropdown } from '~/components/ui/mobile-nav-dropdown';
 import { cn } from '~/lib/utils';
 import {
   CancelButton,
@@ -205,6 +206,28 @@ it('the admin dropdown follows the theme on hover', () => {
   expect(classList).toContain(
     'hover:[filter:var(--primary-fill-hover-filter)]',
   );
+});
+
+it.each([
+  ['NavButton', <NavButton key="b" direction="next" disabled />],
+  ['primary dropdown', dropdown('primary')],
+])('a disabled %s takes its icon colour from the theme', (_name, element) => {
+  expect(control(element).classList).toContain(
+    'disabled:[&_svg]:text-disabled-icon',
+  );
+});
+
+it('the page menu shows the main fill, not a field, under its label', () => {
+  render(
+    <MobileNavDropdown
+      options={[{ value: 'a', label: 'A' }]}
+      value="a"
+      onValueChange={() => {}}
+    />,
+  );
+  const { classList } = screen.getByRole('combobox');
+  expect(classList).toContain('dark:bg-primary-fill-inset');
+  expect([...classList].filter((c) => c.includes('bg-input'))).toEqual([]);
 });
 
 it('a disabled NavButton names the gradient it keeps', () => {

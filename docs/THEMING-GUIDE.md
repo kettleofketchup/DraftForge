@@ -86,6 +86,7 @@ Text and icon colors whose surface twin would be hard to read as text.
 | `--primary-fill`, `--primary-fill-end` | The two ends of the main button's gradient; equal in a flat theme |
 | `--primary-fill-foreground` | Its label and icons |
 | `--primary-fill-border` | Its outline, or `transparent` |
+| `--primary-fill-inset`, `--primary-fill-inset-hover` | Film over the main fill behind the page menu on phones, or `transparent` |
 | `--primary-fill-hover`, `--primary-fill-hover-end` | The two ends while hovered |
 | `--primary-fill-hover-filter` | A CSS filter while hovered, or `none`. It changes the label too, so prefer the hover fills |
 
@@ -97,6 +98,7 @@ Text and icon colors whose surface twin would be hard to read as text.
 | `--fill-foreground` | The one label color on all of them: `text-fill-foreground` |
 | `--disabled-bg`, `--disabled-foreground`, `--disabled-opacity` | Disabled buttons, through `buttonDisabled` |
 | `--disabled-image` | `initial` keeps a disabled button's own gradient; `none` removes it |
+| `--disabled-icon` | Icon of a disabled button that otherwise shows the main fill |
 
 ### Glow
 
@@ -143,6 +145,7 @@ at least 1.1:1.
 |--------|-----|
 | `--secondary-edge` | Outline of `SecondaryButton`: `inset-ring-secondary-edge` |
 | `--select-edge`, `--select-edge-hover`, `--select-edge-open` | Outline of `BrandSelectTrigger` |
+| `--node-edge` | Outline of matches in a bracket, thinned at the call site |
 | `--field-border`, `--field-border-quiet` | Borders of inputs and text areas: `border-field`, `border-field-quiet` |
 | `--ring`¹, `--focus-halo`¹ | Focus outline, and its soft form `ring-focus-halo` |
 

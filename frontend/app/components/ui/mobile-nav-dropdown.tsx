@@ -85,7 +85,7 @@ export function MobileNavDropdown({
           className={cn(
             'w-full h-10 border-0 rounded-none bg-transparent px-3 text-base font-semibold text-left justify-start focus-visible:ring-0 focus-visible:ring-offset-0 [&>svg:last-child]:text-current [&>svg:last-child]:h-5 [&>svg:last-child]:w-5',
             isPrimary
-              ? 'text-primary-fill-foreground'
+              ? 'dark:bg-primary-fill-inset dark:hover:bg-primary-fill-inset-hover text-primary-fill-foreground'
               : 'text-foreground-strong',
           )}
         >
