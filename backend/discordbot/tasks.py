@@ -60,7 +60,7 @@ def check_scheduled_events() -> str:
             description=tpl.description,
             color=color,
             footer=(
-                {"text": "React: \u2705 Yes | \u2753 Maybe | \u274c No"}
+                {"text": "React: \u2705 Sign Up | \u2753 Maybe | \u274c No"}
                 if tpl.include_rsvp
                 else None
             ),

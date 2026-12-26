@@ -414,7 +414,7 @@ fills that go behind an accent. Use opacity modifiers for tints (`bg-radiant-sur
 | Hero attributes | `attr-str`, `attr-agi`, `attr-int`, `attr-all` | Attribute headers and tints in the hero grid | `red`/`green`/`blue`/`yellow` `-900/40` |
 | Bracket sections | `bracket-losers`, `bracket-grand-finals`, `bracket-swiss` | Section and header tints for non-winners brackets (surfaces) | `red`/`purple`/`blue` `-900`/`-950` tints |
 | Bracket edges | `bracket-edge-win`, `bracket-edge-lose`, `bracket-edge-idle` | Lines between bracket matches | Literal edge strokes |
-| Signup status | `signup-tentative` | The Tentative badge; other statuses use `info`/`warning`/`primary`/`success`/`error` | `violet-300`/`-500` |
+| Signup status | `signup-tentative` | The Maybe (tentative) badge; other statuses use `info`/`warning`/`primary`/`success`/`error` | `violet-300`/`-500` |
 | Placings | `medal-gold`, `medal-silver`, `medal-bronze`, `medal-bronze-foreground` | 1st/2nd/3rd, trophies | `yellow-500`, `gray-400`, `amber-700` |
 | Presence | `online`, `offline`, `live` | Online dots, draft connection state, live match badges | `green-500` / `gray-400`/`500` / `red-500` dots |
 | Match stats | `stat-gold`, `stat-xp` | GPM and XPM numbers | `yellow-400`, `blue-400` |

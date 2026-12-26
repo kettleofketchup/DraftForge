@@ -5,6 +5,28 @@ skill gates and special seats. This page describes the data model and the placem
 engine that seats members on them. One roster without gates (the default) seats members
 exactly as `max_players` and the waiting list always have.
 
+## Member wording: intent and status
+
+What a member said (their intent) and where the engine put them (their status) are
+shown separately everywhere members and staff read them. Code and API names stay as
+they are; only the words differ.
+
+| In code | Members and staff see | Meaning |
+|---|---|---|
+| commitment `main` | **Sign Up** (button), "Signed up" | Can make it and plans to |
+| commitment `maybe` | **Maybe** (button, badge and tab; never "Tentative") | Not sure they can make it, but wants to |
+| a seat-holding status | the status badge (RSVP, Approved, Confirmed) | Has a seat |
+| placement `fill` | **Waitlisted**, `#N` and **Tier N** | On the waitlist; the tier is how many steps outside the skill range |
+| placement `awaiting_sort` | **Awaiting roster** | Fits more than one roster; waits for staff |
+| placement `out_of_range` | **Outside skill range** | Outside every roster's range; only staff seat them |
+
+The engine's "fill list" is the **waitlist** in every member-facing string. A waitlist is
+always a status, never something a member picks. Maybe and Waitlist never stand in for
+each other: Maybe is what a member said, the Waitlist is where someone waits for a seat.
+A Maybe with `maybe_placement=separate` is listed under **Maybe**, not on the waitlist;
+with `fill_list` they are on the waitlist with a **Maybe** badge. The Waitlist tab's badges carry a
+tooltip with the meaning above (`frontend/app/components/events/waitlistOrder.ts`).
+
 ## Roster template
 
 Events, series and org defaults carry a `roster_template` (JSON, validated by the pydantic
@@ -61,18 +83,32 @@ series and one-off event forms, and of the organization's **New Event Defaults**
 org defaults; a one-off series event, like every generated one, starts from its series.
 
 - **Single roster (max players)** keeps the template null and edits `max_players`.
-- **Custom rosters** lists up to 8 rosters. Each has a name, a capacity, gates and
+- **Several rosters (skill ranges, special seats)** lists up to 8 rosters. Each has a name, a capacity, gates and
   special seats, and can be moved up or down or removed. Keys are made when a roster is
   added and never edited, because a renamed key would remove the roster and add a new one.
   Max players becomes read-only and is saved as the summed capacity.
 - A gate picks its metric from `GET /api/events/gate-metrics/`; picking one fills a blank
-  unit with the metric's default. It has min, max, band size, fill bands (`band_count`)
-  and what happens with no value (`on_missing`).
+  unit with the metric's default. It has min, max, **Tier width** (`band_size`),
+  **Waitlist tiers** (`band_count`) and **Member has no value** (`on_missing`: *Outside
+  the range (staff place them)* or *Last waitlist tier*). The help text works an
+  example: min 4000, width 500, 2 tiers puts 3700 on tier 1, 3200 on tier 2 and 2900
+  outside the range.
 - A special seat has a kind (reserved, captain or priority role), a count, a label, a
-  Discord role (required for priority seats), whether a Maybe RSVP may take it, and for
-  priority seats who fills it (staff grant, or members with the role).
-- Below the rosters sit `maybe_placement`, `multi_roster_fit` (custom rosters only),
-  `pre_cull_promotion` and `allow_single_game_signups`.
+  Discord role (required for priority seats), **Members who said Maybe can take it**,
+  and for priority seats **Filled by** (*Staff grant it* or *Members with the role
+  take it*).
+- Below the rosters, under **Seats and the waitlist**, each setting is phrased as the
+  staff decision, with help text and an example:
+
+| Setting | Label | Options |
+|---|---|---|
+| `maybe_placement` | Where do Maybes go? | `separate`: *Under Maybe, not on the waitlist*; `fill_list`: *On the waitlist, marked Maybe* |
+| `multi_roster_fit` (several rosters only) | When a member fits more than one roster | `awaiting_sort`: *Hold them until staff pick a roster*; `first_roster`: *Put them on the first roster they fit* |
+| `pre_cull_promotion` | Who moves up when a seat opens | `line_order`: *Next in line, closest tier first (signed up or Maybe)*; `main_tier0_only`: *Only members who signed up (not Maybe) and fit every range* |
+| `allow_single_game_signups` | Let members sign up for just one game | |
+
+The settings search matches the new labels and the old ones ("fill list", "Maybe RSVPs
+are listed", "open seats go to", "awaiting sort").
 
 The form checks the same rules as the backend before saving, each at the field that
 fixes it: a gate with no bound or min above max at its min, a priority seat without a
@@ -202,8 +238,8 @@ on a roster first.
 Reinstating or voiding a removed Main signup seats it on the roster its gates pick, and
 void's capacity check counts that roster. When the gates leave it awaiting sort (several
 rosters at 0 under `awaiting_sort`) or out of range, it is waitlisted there for staff
-instead. A reinstated Maybe stays a Maybe: on the fill list with `fill_list`, tentative
-with `separate`.
+instead. A reinstated Maybe stays a Maybe: on the waitlist with `fill_list`, under Maybe
+(status `tentative`) with `separate`.
 
 The engine logs `placement_decided`, `seat_promoted` and `seat_released`
 (`system=events`, `subsystem=rosters`). It sends the `seat_assigned`, `signup_promoted`
@@ -212,12 +248,12 @@ and `seat_released` signals (`events/signals_rosters.py`) after commit.
 ### Maybe RSVPs (`maybe_placement`)
 
 With `separate` (the default) a Maybe RSVP is `tentative`, off every list, and shown
-under Tentative. With `fill_list` (rule maybe-on-fill, `backend/events/rosters/maybe.py`)
+under the **Maybe** tab. With `fill_list` (rule maybe-on-fill, `backend/events/rosters/maybe.py`)
 it is a member in line:
 
 | Action | Result |
 |---|---|
-| Maybe RSVP (web Tentative, Discord Tentative button) | `waitlisted`, commitment `maybe`, placed at its gate tier with no seat, even when one is open |
+| Maybe RSVP (web or Discord **Maybe** button) | `waitlisted`, commitment `maybe`, placed at its gate tier with no seat, even when one is open |
 | Main to Maybe, holding a seat | Same row; the seat (and any special seat) is released and refilled by someone else |
 | Main to Maybe, waitlisted | Same row; commitment flips, place in line and lock kept |
 | Maybe to Main, waitlisted | Same row; placement runs again, so an open seat seats them |
@@ -231,8 +267,11 @@ so only staff can seat them. `may_take_special_seat(signup, seat)` refuses a May
 special seat unless the seat has `maybe_allowed` (rule maybe-no-special-seat).
 
 The Waitlist tab and the Discord waitlist mark Maybe rows (`Maybe` badge,
-`*(Maybe)*` or `*(tier 1, Maybe)*`), and the Tentative tab and field are left out while
-nobody is tentative. The Tentative button replies "You're on the fill list as a Maybe."
+`*(Maybe)*` or `*(tier 1, Maybe)*`), and the Maybe tab and field are left out while
+nobody is under Maybe. The Maybe button replies "You're signed up as a Maybe and on the
+waitlist. You can move up if a seat opens." and the event page shows "You said Maybe ·
+on the waitlist". On the Discord post, held rows are listed under **⏳ Awaiting roster**
+and **🚫 Outside skill range**.
 
 ### Read model
 

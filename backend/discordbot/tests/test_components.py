@@ -30,7 +30,7 @@ from discordbot.components import (
 )
 from discordbot.components.base import STALE_SIGNUP_MESSAGE, ScreenshotUploadModal
 from discordbot.custom_ids import SignupFriendId
-from events.discord.handlers import handle_save_positions
+from events.discord.handlers import FILL_LIST_MAYBE_MESSAGE, handle_save_positions
 from events.schemas import DeadlockModalConfig, DotaModalConfig, SignupInputPatch
 
 
@@ -585,7 +585,7 @@ class SubmitOnceGuardTest(IsolatedAsyncioTestCase):
 
 class UnexpectedModalResultTest(IsolatedAsyncioTestCase):
     """Defensive catch-all: a modal that gets an action it has no branch for
-    (bot/backend protocol drift) still ACKs with a "press Sign Up again"
+    (bot/backend protocol drift) still ACKs with a "sign up again"
     reply. A game change between open and submit is rejected by the backend
     before dispatch, so these mock an action the real backend would not send
     to that modal."""
@@ -916,18 +916,18 @@ class TentativeButtonFriendIdTest(IsolatedAsyncioTestCase):
         _, respond, _ = await self._press({"action": "tentative"})
         self.assertEqual(
             respond.await_args.kwargs["content"],
-            "❓ Marked as tentative. We'll count you as interested!",
+            "❓ You're signed up as a Maybe. We'll count you as interested!",
         )
         _, respond, _ = await self._press(
             {
                 "action": "tentative",
                 "fill_list": True,
-                "message": "You're on the fill list as a Maybe.",
+                "message": FILL_LIST_MAYBE_MESSAGE,
             }
         )
         self.assertEqual(
             respond.await_args.kwargs["content"],
-            "❓ You're on the fill list as a Maybe.",
+            f"❓ {FILL_LIST_MAYBE_MESSAGE}",
         )
 
     async def test_not_found_sends_no_reentry_view(self) -> None:

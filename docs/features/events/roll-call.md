@@ -113,7 +113,7 @@ When an event reaches `max_players`, new RSVPs go to the waitlist:
 | Maybe → RSVP | Switches the same signup to Main. `line_switch_restamps` decides whether it goes to the back of the line |
 | RSVP → Maybe | Switches the same signup to Maybe and frees its seat for the next waitlisted player. `line_switch_restamps` decides whether it goes to the back of the line |
 | RSVP when full | Added to the waitlist; its position is its rank in line order |
-| RSVP after being dropped | Error on the web, in Discord and for tentative RSVPs: "You were dropped from this event". The Dropped row is kept |
+| RSVP after being dropped | Error on the web, in Discord and for Maybe RSVPs: "You were dropped from this event". The Dropped row is kept |
 
 ### Dropped status
 
@@ -262,7 +262,7 @@ When a check closes, [Conduct](../organization-conduct.md) records members who c
 #### Who is asked and who fills a dropped seat
 
 - Out-of-range members are never asked, whatever the scope. Awaiting-sort members are waitlisted, so only the main-and-fill scope asks them.
-- A seated Maybe is asked like any seated member. A Maybe on the fill list (`maybe_placement=fill_list`) is asked only with the main-and-fill scope; tentative ones never are.
+- A seated Maybe is asked like any seated member. A Maybe on the fill list (`maybe_placement=fill_list`) is asked only with the main-and-fill scope; a Maybe kept under Maybe (`separate`, status `tentative`) never is.
 - Seats freed by drops are refilled by the [placement engine](rosters.md#filling-a-seat): on each roster, lowest fill tier first, then line order, following `pre_cull_promotion`.
 - A promoted member who has not confirmed when the tournament starts stays on the event but misses the starting teams. Promotion never skips manual approval.
 
@@ -298,7 +298,7 @@ The bot explicitly enables the non-privileged `voice_states` intent. It caches w
 |-------|---------|-------|-------------|
 | `roll_call_enabled` | false | | Mandatory RSVP Confirmation on or off. Cannot be on together with `auto_confirm` |
 | `roll_call_mode` | `manual` | `manual`, `automatic` | Staff-verified or Automatic |
-| `ready_check_scope` | `main_only` | `main_only`, `main_and_fill` | Who is asked: the main roster only, or the main roster and the fill list |
+| `ready_check_scope` | `main_only` | `main_only`, `main_and_fill` | Who is asked: the main roster only, or the main roster and the waitlist (*Main roster and waitlist*) |
 | `ready_check_open_minutes` | 120 | 1–1440 | Minutes before start that the check opens |
 | `ready_check_escalation_minutes` | 30 | 0–1440 | Minutes before start to DM unconfirmed members a nudge; 0 turns it off |
 | `ready_check_close_minutes` | 10 | 0–1440 | Minutes before start that the check closes |

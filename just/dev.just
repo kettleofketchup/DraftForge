@@ -233,6 +233,12 @@ release:
     fi
     echo "launching release version ${version:-<unset>}"
     {{in_env}} release . {{slots}} compose --stack release up -d
+    # Each release leaves ~2.3G of images behind; keep the running and previous versions.
+    if [[ "${DF_RELEASE_PRUNE:-1}" != 0 && -n "${version:-}" ]]; then
+        python3 -I {{quote(root / "scripts/prune_release_images.py")}} "$version" \
+            --keep-previous "${DF_RELEASE_KEEP_PREVIOUS:-1}" \
+            || echo "WARNING: old release images were not pruned; the release is up." >&2
+    fi
 
 # Launch Chrome with remote debugging for Chrome DevTools MCP
 [group('dev')]

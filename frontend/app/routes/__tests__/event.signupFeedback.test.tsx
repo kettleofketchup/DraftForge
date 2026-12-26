@@ -277,7 +277,7 @@ describe('event page direct signup feedback', () => {
     h.signup.mockResolvedValueOnce({ id: 7, status: 'tentative' });
     fireEvent.click(screen.getByTestId('event-tentative-btn'));
     await waitFor(() =>
-      expect(h.toastSuccess).toHaveBeenCalledWith('Marked as tentative!'),
+      expect(h.toastSuccess).toHaveBeenCalledWith('Signed up as a Maybe'),
     );
     expect(screen.queryByTestId('signup-feedback-dialog')).toBeNull();
   });

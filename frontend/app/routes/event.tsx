@@ -686,7 +686,7 @@ export default function EventPage() {
             </TabsTrigger>
             {tentativeSignups.length > 0 && (
               <TabsTrigger value="tentative" data-testid="event-tab-tentative">
-                Tentative ({tentativeSignups.length})
+                Maybe ({tentativeSignups.length})
               </TabsTrigger>
             )}
             <TabsTrigger value="waitlist" data-testid="event-tab-waitlist">

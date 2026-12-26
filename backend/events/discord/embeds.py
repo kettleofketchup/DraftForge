@@ -133,7 +133,7 @@ CONFIRMED_STATUSES = {"confirmed", "approved"}
 
 
 def _shows_tentative(event: "EmbedEvent", tentative: Sequence[object]) -> bool:
-    """Fill-list events show Maybes on the waitlist; Tentative shows only legacy rows."""
+    """Waitlist-Maybe events show Maybes on the waitlist; the Maybe field shows only legacy rows."""
     return bool(tentative) or event.maybe_placement != MaybePlacement.FILL_LIST
 
 
@@ -336,7 +336,7 @@ def build_announcement_embeds(
     if _shows_tentative(event, tentative):
         participant_fields.append(
             {
-                "name": f"\u2753 Tentative ({len(tentative)})",
+                "name": f"\u2753 Maybe ({len(tentative)})",
                 "value": _user_list(tentative),
                 "inline": True,
             }
@@ -365,8 +365,8 @@ def _fill_line_key(signup: "EventSignupSchema") -> tuple[int, int, str, int, int
 WAITLIST_ICON = "\U0001f4cb"
 WAITLIST_MAX_LINES = 40
 HELD_GROUPS: tuple[tuple[str, str], ...] = (
-    (RosterPlacement.AWAITING_SORT, "\u23f3 Awaiting sort"),
-    (RosterPlacement.OUT_OF_RANGE, "\U0001f6ab Out of range"),
+    (RosterPlacement.AWAITING_SORT, "\u23f3 Awaiting roster"),
+    (RosterPlacement.OUT_OF_RANGE, "\U0001f6ab Outside skill range"),
 )
 
 
@@ -641,12 +641,12 @@ def build_announcement_v2(
         }
     )
 
-    # Tentative
+    # Maybe
     tentative = [s for s in all_signups if s.status == "tentative"]
     if _shows_tentative(event, tentative):
         fields.append(
             {
-                "name": f"\u2753 Tentative ({len(tentative)})",
+                "name": f"\u2753 Maybe ({len(tentative)})",
                 "value": _user_list_quoted(tentative),
                 "inline": True,
             }

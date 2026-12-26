@@ -131,7 +131,7 @@ export function RosterConfigSection<
           {(
             [
               ['single', 'Single roster (max players)'],
-              ['custom', 'Custom rosters'],
+              ['custom', 'Several rosters (skill ranges, special seats)'],
             ] as const
           ).map(([mode, label]) => (
             <div key={mode} className="flex items-center gap-2">
@@ -210,7 +210,9 @@ export function RosterConfigSection<
       </div>
 
       <div className="flex flex-col gap-4">
-        <h4 className="text-sm font-semibold text-foreground">Placement</h4>
+        <h4 className="text-sm font-semibold text-foreground">
+          Seats and the waitlist
+        </h4>
         <EnumSelect
           control={control}
           name="maybe_placement"
@@ -309,6 +311,11 @@ function EnumSelect<
               ))}
             </BrandSelectContent>
           </BrandSelect>
+          {META[name].description && (
+            <FormDescription className="text-xs">
+              {META[name].description}
+            </FormDescription>
+          )}
           <FormMessage />
         </FormItem>
       )}
@@ -482,10 +489,12 @@ function GateList({
 
   return (
     <div className="flex flex-col gap-3">
-      <h5 className="text-sm font-medium text-foreground">Gates</h5>
+      <h5 className="text-sm font-medium text-foreground">
+        Gates (skill ranges)
+      </h5>
       {fields.length === 0 && (
         <p className="text-xs text-muted-foreground">
-          No gates: anyone can take a seat.
+          No skill range: anyone can take a seat.
         </p>
       )}
       {fields.map((gate, g) => {
@@ -574,14 +583,14 @@ function GateList({
               <NumberField
                 control={control}
                 name={`${path}.band_size`}
-                label="Band size"
+                label="Tier width"
                 min={1}
                 testId={`${gid}-band-size`}
               />
               <NumberField
                 control={control}
                 name={`${path}.band_count`}
-                label="Fill bands"
+                label="Waitlist tiers"
                 min={0}
                 testId={`${gid}-band-count`}
               />
@@ -590,7 +599,7 @@ function GateList({
                 name={`${path}.on_missing`}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>No value</FormLabel>
+                    <FormLabel>Member has no value</FormLabel>
                     <BrandSelect
                       value={field.value}
                       onValueChange={field.onChange}
@@ -621,9 +630,11 @@ function GateList({
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              Members inside min and max take seats. Each band of this size
-              outside them is one fill tier further back, up to the number of
-              fill bands; beyond that they are out of range.
+              Members inside min and max can take a seat. Members outside wait
+              on the waitlist in tiers, one tier per tier width, behind everyone
+              closer; past the last tier they are outside the range and only
+              staff can place them. Example: min 4000, width 500, 2 tiers: 3700
+              is tier 1, 3200 is tier 2, 2900 is outside.
             </p>
           </div>
         );
@@ -808,7 +819,7 @@ function SeatList({
                       />
                     </FormControl>
                     <FormLabel className="cursor-pointer text-sm font-normal">
-                      Maybe RSVPs can take it
+                      Members who said Maybe can take it
                     </FormLabel>
                   </FormItem>
                 )}

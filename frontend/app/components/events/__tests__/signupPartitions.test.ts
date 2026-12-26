@@ -139,7 +139,7 @@ describe('Maybe rows on the fill list', () => {
     commitment: 'maybe',
   } as EventSignupType;
 
-  it('lists them on the waitlist, so the Tentative tab stays hidden', () => {
+  it('lists them on the waitlist, so the Maybe tab stays hidden', () => {
     const parts = partitionSignups([maybe, signup(2, 'approved')]);
     expect(parts.waitlisted).toEqual([maybe]);
     expect(parts.tentative).toEqual([]);

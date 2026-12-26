@@ -29,13 +29,13 @@ function renderActions(
 }
 
 describe('MySignupActions', () => {
-  it('shows the dropped notice with no Cancel or Tentative action', () => {
+  it('shows the dropped notice with no Cancel or Maybe action', () => {
     renderActions(signup('dropped'));
     expect(screen.getByText('You were dropped from this event')).toBeTruthy();
     expect(screen.getByText('Dropped')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /cancel/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /tentative/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /sign up/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /maybe/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /i'm in/i })).toBeNull();
   });
 
   it('shows the dropped notice after signups close', () => {
@@ -50,7 +50,7 @@ describe('MySignupActions', () => {
     expect(screen.queryByText('You were dropped from this event')).toBeNull();
   });
 
-  it('offers Sign Up and Tentative when not signed up', () => {
+  it('offers Sign Up and Maybe when not signed up', () => {
     const props = renderActions(undefined);
     fireEvent.click(screen.getByTestId('event-signup-btn'));
     fireEvent.click(screen.getByTestId('event-tentative-btn'));
@@ -66,14 +66,14 @@ describe('MySignupActions', () => {
     expect(props.onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('treats a Maybe on the fill list like a tentative signup', () => {
+  it('treats a Maybe on the waitlist like a tentative signup', () => {
     const maybe = {
       ...signup('waitlisted'),
       commitment: 'maybe',
     } as EventSignupType;
     const props = renderActions(maybe);
     expect(screen.getByTestId('event-my-signup-maybe').textContent).toBe(
-      'Maybe, on the fill list',
+      'You said Maybe · on the waitlist',
     );
     fireEvent.click(screen.getByTestId('event-upgrade-rsvp-btn'));
     fireEvent.click(screen.getByTestId('event-cancel-tentative-btn'));

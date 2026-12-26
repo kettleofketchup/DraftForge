@@ -59,7 +59,10 @@ import {
 } from '~/components/events/useStaffPlacement';
 import {
   heldPlacement,
+  MAYBE_HINT,
   orderWaitlist,
+  tierHint,
+  WAITLIST_HOLD_HINTS,
   WAITLIST_HOLD_LABELS,
   type WaitlistHold,
   type WaitlistRow,
@@ -107,8 +110,31 @@ const HELD_APPROVE_HINT: Record<WaitlistHold, string> = {
   awaiting_sort:
     'Fits more than one roster. Place them on a roster before approving.',
   out_of_range:
-    "Outside every roster's range. Place them on a roster before approving.",
+    "Outside every roster's skill range. Place them on a roster before approving.",
 };
+
+function HintBadge({
+  hint,
+  variant = 'outline',
+  testId,
+  children,
+}: {
+  hint: string;
+  variant?: 'outline' | 'secondary';
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant={variant} tabIndex={0} data-testid={testId}>
+          {children}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** Every pill on a signup row (MMR, seat, status, hold) shares one height. */
 const ROW_BADGES = '[&_[data-slot=badge]]:h-5 [&_[data-slot=badge]]:py-0';
@@ -644,6 +670,14 @@ export function EventSignupsTab({
               className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1"
               data-testid={`event-signup-status-${signup.id}`}
             >
+              {maybe && (
+                <HintBadge
+                  hint={MAYBE_HINT}
+                  testId={`signup-maybe-${signup.id}`}
+                >
+                  Maybe
+                </HintBadge>
+              )}
               <span className="inline-flex items-center gap-2">
                 {position != null && (
                   <span
@@ -654,31 +688,24 @@ export function EventSignupsTab({
                   </span>
                 )}
                 {hold && (
-                  <Badge
-                    variant="outline"
-                    data-testid={`signup-placement-hold-${signup.id}`}
+                  <HintBadge
+                    hint={WAITLIST_HOLD_HINTS[hold]}
+                    testId={`signup-placement-hold-${signup.id}`}
                   >
                     {WAITLIST_HOLD_LABELS[hold]}
-                  </Badge>
+                  </HintBadge>
                 )}
                 {seatOf.has(signup.id) && (
                   <RosterSeatChip seat={seatOf.get(signup.id)!} />
                 )}
                 {tier != null && (
-                  <Badge
+                  <HintBadge
+                    hint={tierHint(tier)}
                     variant="secondary"
-                    data-testid={`signup-tier-${signup.id}`}
+                    testId={`signup-tier-${signup.id}`}
                   >
                     Tier {tier}
-                  </Badge>
-                )}
-                {maybe && (
-                  <Badge
-                    variant="outline"
-                    data-testid={`signup-maybe-${signup.id}`}
-                  >
-                    Maybe
-                  </Badge>
+                  </HintBadge>
                 )}
                 <EventStateBadge state={signup.status} />
               </span>

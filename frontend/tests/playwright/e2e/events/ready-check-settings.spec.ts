@@ -270,7 +270,7 @@ test.describe.serial('Events - Ready check settings (@cicd)', () => {
       '20',
     );
     await expect(page.getByTestId('ready-check-scope')).toContainText(
-      'Main roster and fill list',
+      'Main roster and waitlist',
     );
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('org-settings-modal')).not.toBeVisible();

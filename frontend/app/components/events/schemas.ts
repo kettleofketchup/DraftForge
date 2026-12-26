@@ -67,7 +67,7 @@ export const READY_CHECK_SCOPES = ['main_only', 'main_and_fill'] as const;
 export type ReadyCheckScope = (typeof READY_CHECK_SCOPES)[number];
 export const READY_CHECK_SCOPE_LABELS: Record<ReadyCheckScope, string> = {
   main_only: 'Main roster only',
-  main_and_fill: 'Main roster and fill list',
+  main_and_fill: 'Main roster and waitlist',
 };
 
 export const LOW_COMPLETION_ACTIONS = [

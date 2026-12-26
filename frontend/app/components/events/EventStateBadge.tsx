@@ -50,7 +50,7 @@ const stateConfig: Record<string, { label: string; className: string }> = {
     className: 'bg-muted text-muted-foreground border-border',
   },
   [SignupStatus.TENTATIVE]: {
-    label: 'Tentative',
+    label: 'Maybe',
     className:
       'bg-signup-tentative/20 text-signup-tentative border-signup-tentative/30',
   },
