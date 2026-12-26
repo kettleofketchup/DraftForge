@@ -1451,6 +1451,10 @@ ALLOWED_BACK_EDGES: dict[str, dict[str, BackEdge]] = {
             "earning sends, revokes connection authority, revisions MMR verifier "
             "removal and records standing on user deletion",
         ),
+        "app/serializers_ssr.py": BackEdge(
+            frozenset({"org_theme_ssr_fields"}),
+            "event SSR payload carries its organization's theme",
+        ),
         "app/views/internal.py": BackEdge(
             frozenset({"OrgUser"}),
             "repeater subscriber endpoint reports each subscriber's org membership",
