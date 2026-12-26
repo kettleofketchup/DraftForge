@@ -8,6 +8,12 @@
   "domain: --ban on --base-300": {
     "untinted": 4.39
   },
+  "domain: --ban on --base-300 + --ban/20": {
+    "untinted": 3.4
+  },
+  "domain: --ban on --card + --ban/20": {
+    "untinted": 3.86
+  },
   "domain: --current-pick-foreground on --current-pick": {
     "untinted": 3.08
   },

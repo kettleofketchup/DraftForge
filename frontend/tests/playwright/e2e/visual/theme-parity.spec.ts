@@ -137,7 +137,16 @@ const DOMAIN_FILES = [
   'app/components/discord/DiscordMarkdown.tsx',
   'app/components/discord/DiscordComponents.tsx',
   `${TD}/timer/DraftClockBar.tsx`,
+  `${TD}/timer/PickOrderReserve.tsx`,
   'app/features/mmr-requests/ScreenshotInput.tsx',
+];
+const TOURNAMENT_DISCORD_FILES = [
+  'app/components/tournament/create/DiscordTournamentConfigSection.tsx',
+  'app/components/tournament/settings/DiscordActivityLog.tsx',
+];
+const NAVBAR_FILES = [
+  'app/components/navbar/navbar.tsx',
+  'app/components/navbar/NavItem.tsx',
 ];
 
 const FOCUS: Record<string, { file: string; subject: string }> = {
@@ -243,6 +252,11 @@ export const COVERS: Record<string, { files: string[]; states: State[] }> = {
   'tables-hover': { files: TABLE_FILES, states: ['hover'] },
   domain: { files: DOMAIN_FILES, states: ['rest', 'disabled'] },
   'domain-hover': { files: DOMAIN_FILES, states: ['hover'] },
+  'tournament-discord': { files: TOURNAMENT_DISCORD_FILES, states: ['rest'] },
+  'tournament-discord-hover': {
+    files: TOURNAMENT_DISCORD_FILES,
+    states: ['hover'],
+  },
   'dota-profile': {
     files: ['app/components/player/DotaProfileCard.tsx'],
     states: ['rest'],
@@ -407,11 +421,11 @@ export const COVERS: Record<string, { files: string[]; states: State[] }> = {
       'app/pages/about/sections/TechnologyStack.tsx',
       'app/pages/about/sections/MaintainerSection.tsx',
       'app/pages/about/sections/HistorySection.tsx',
-      'app/components/navbar/navbar.tsx',
-      'app/components/navbar/NavItem.tsx',
     ],
     states: ['hover'],
   },
+  navbar: { files: NAVBAR_FILES, states: ['rest'] },
+  'navbar-hover': { files: NAVBAR_FILES, states: ['hover'] },
   'home-hover': {
     files: [
       'app/pages/home/home.tsx',
@@ -630,6 +644,10 @@ export const COVERS: Record<string, { files: string[]; states: State[] }> = {
     ],
     states: ['open'],
   },
+  'hero-draft-loading': {
+    files: ['app/pages/herodraft/HeroDraftPage.tsx'],
+    states: ['rest'],
+  },
   'hero-draft-completed': {
     files: [`${HD}/CompletedDraftView.tsx`],
     states: ['open'],
@@ -785,6 +803,11 @@ async function growToContent(page: Page, vp: Vp): Promise<void> {
 
 async function mountGallery(page: Page, section: string): Promise<Locator> {
   await visit(page, '/about');
+  // The admin has a draft to pick in; its pill would cover the section on phones.
+  await page.addStyleTag({
+    content:
+      '[data-testid="floating-draft-indicator"] { display: none !important; }',
+  });
   await page.evaluate(
     async ([url, name]) => {
       const gallery = (await import(
@@ -1010,6 +1033,7 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
       'strips',
       'tables',
       'domain',
+      'tournament-discord',
       'dota-profile',
     ]) {
       test(section, async ({ page }) => {
@@ -1267,6 +1291,25 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
       await capture(page, 'tie-roll-hover', vp);
     });
 
+    test('navbar', async ({ page }) => {
+      await page.route('https://api.github.com/repos/**', (route) =>
+        route.fulfill({
+          json: { stargazers_count: 42 },
+          headers: { 'access-control-allow-origin': '*' },
+        }),
+      );
+      // Titles and subtitles of every item show from 1920px.
+      if (vp === 'desktop')
+        await page.setViewportSize({ width: 1920, height: 900 });
+      await visit(page, '/about');
+      const nav = page.getByTestId('nav-root');
+      if (vp === 'desktop') await expect(nav.getByText('42')).toBeVisible();
+      await park(page);
+      await capture(nav, 'navbar', vp);
+      await force(page, '[data-testid="nav-root"]', ['hover']);
+      await capture(nav, 'navbar-hover', vp);
+    });
+
     test('navigation menus', async ({ page }) => {
       await visit(page, '/about');
       await page
@@ -1506,6 +1549,10 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
       ).toBeVisible();
       await park(page);
       await capture(page, 'hero-draft', vp);
+
+      const loading = await mountGallery(page, 'hero-draft-loading');
+      await expect(loading.getByTestId('herodraft-loading')).toBeVisible();
+      await capture(loading, 'hero-draft-loading', vp);
     });
 
     test('completed hero draft', async ({ page }) => {

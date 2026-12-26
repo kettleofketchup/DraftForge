@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -201,13 +202,39 @@ it('neon meets every minimum, or its recorded floor', () => {
 
 type OwnTint = { token: string; alpha: number; classes: string };
 
+/**
+ * Class strings in a source. A string nested in a template literal is joined to
+ * the text around it, but not to its siblings: they are branches of a condition.
+ */
+function classStrings(source: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node, around: string): void => {
+    if (ts.isStringLiteralLike(node)) {
+      found.push(`${around} ${node.text}`.trim());
+    } else if (ts.isTemplateExpression(node)) {
+      const text = [
+        around,
+        node.head.text,
+        ...node.templateSpans.map((s) => s.literal.text),
+      ].join(' ');
+      found.push(text.trim());
+      for (const span of node.templateSpans) visit(span.expression, text);
+    } else {
+      ts.forEachChild(node, (child) => visit(child, around));
+    }
+  };
+  visit(
+    ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, false),
+    '',
+  );
+  return found;
+}
+
 /** Each `bg-X/N` that shares a class string with `text-X`. */
 function ownTints(source: string): OwnTint[] {
   const found: OwnTint[] = [];
-  for (const [, single, double, template] of source.matchAll(
-    /'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g,
-  )) {
-    const classes = (single ?? double ?? template).trim();
+  if (!/bg-[a-z][\w-]*\/\d/.test(source)) return found;
+  for (const classes of classStrings(source)) {
     const names = classes
       .split(/\s+/)
       .map((c) => c.replace(/^.*:(?=!?[a-z-])/, '').replace(/^!|!$/g, ''));
@@ -245,7 +272,25 @@ describe('text on its own tint', () => {
       tints('`hover:bg-error/20 data-[state=open]:!text-error ${x}`'),
     ).toEqual(['--error/0.2']);
     expect(tints(`"bg-info/15 text-info-foreground"`)).toEqual([]);
-    expect(tints(`'bg-info/15' 'text-info'`)).toEqual([]);
+    expect(tints(`['bg-info/15', 'text-info']`)).toEqual([]);
+  });
+
+  it('reads strings nested in a template, one branch at a time', () => {
+    const tints = (source: string) =>
+      ownTints(source).map(({ token, alpha }) => `${token}/${alpha}`);
+    expect(tints("`x ${a ? 'bg-info/15 text-info' : ''}`")).toEqual([
+      '--info/0.15',
+    ]);
+    expect(
+      tints("`x ${a ? 'bg-ban/20 text-ban' : 'bg-pick/20 text-pick'} y`"),
+    ).toEqual(['--ban/0.2', '--pick/0.2']);
+    expect(tints("`bg-info/15 ${a ? 'text-info' : 'p-2'}`")).toEqual([
+      '--info/0.15',
+    ]);
+    expect(tints("`x ${a ? 'bg-info/15' : 'text-info'}`")).toEqual([]);
+    expect(tints("`x ${a ? `y ${b && 'bg-info/15 text-info'}` : ''}`")).toEqual(
+      ['--info/0.15'],
+    );
   });
 
   it('notices a combination without a pair', () => {

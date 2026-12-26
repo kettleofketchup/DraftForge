@@ -1,9 +1,14 @@
 /** Real components with fixed props, for the states seeded pages cannot reach. Loaded by theme-parity.spec.ts. */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { Position, ReactFlow, type Edge, type Node } from '@xyflow/react';
 import { Bold, Italic, Plus, TriangleAlert, Trophy } from 'lucide-react';
 import { createRef, type ReactElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useForm } from 'react-hook-form';
 import { MemoryRouter } from 'react-router';
 import { toast } from 'sonner';
 import { BracketBadge } from '~/components/bracket/BracketBadge';
@@ -44,7 +49,14 @@ import {
   DraftClockBar,
   type DraftClockBarProps,
 } from '~/components/teamdraft/timer/DraftClockBar';
+import { PickOrderReserve } from '~/components/teamdraft/timer/PickOrderReserve';
 import { CaptainTable } from '~/components/tournament/captains/captainTable';
+import { DiscordTournamentConfigSection } from '~/components/tournament/create/DiscordTournamentConfigSection';
+import type {
+  CreateTournamentInput,
+  DiscordTournamentLogEntry,
+} from '~/components/tournament/schemas';
+import { DiscordActivityLog } from '~/components/tournament/settings/DiscordActivityLog';
 import type { TeamType } from '~/components/tournament/types';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import {
@@ -120,6 +132,7 @@ import {
   FormDialog,
   InfoDialog,
 } from '~/components/ui/dialogs';
+import { Form } from '~/components/ui/form';
 import { Input } from '~/components/ui/input';
 import {
   Item,
@@ -164,6 +177,7 @@ import type { ProfileClaimRequest } from '~/features/claims/schemas';
 import { MmrRequestCard } from '~/features/mmr-requests/MmrRequestCard';
 import type { MmrChangeRequest } from '~/features/mmr-requests/schemas';
 import { ScreenshotInput } from '~/features/mmr-requests/ScreenshotInput';
+import HeroDraftPage from '~/pages/herodraft/HeroDraftPage';
 import MediaTab from '~/pages/tournament/tabs/MediaTab';
 import { useUserStore } from '~/store/userStore';
 
@@ -882,6 +896,58 @@ function Domain() {
         countdown={{ kind: 'unarmed' }}
       />
       <ScreenshotInput value={null} onChange={noop} error="Too large" />
+      <Row>
+        {[60_000, 10_000, 0].flatMap((ms) =>
+          [true, false].map((isCurrent) => (
+            <PickOrderReserve
+              key={`${ms}-${isCurrent}`}
+              teamPk={1}
+              isCurrent={isCurrent}
+              draftStatus="drafting"
+              reserveTotalMs={120_000}
+              countdown={{
+                kind: 'armed',
+                graceRemainingMs: 0,
+                reserveByTeamId: { 1: ms },
+                resumingRemainingMs: 0,
+                expired: false,
+              }}
+            />
+          )),
+        )}
+      </Row>
+    </div>
+  );
+}
+
+const DISCORD_LOGS: DiscordTournamentLogEntry[] = [true, false].map(
+  (success, i) => ({
+    id: i + 1,
+    category: 'tournament',
+    notification_type: success ? 'draft_link' : 'herodraft_link',
+    message: 'A fixed message',
+    recipient_count: 10,
+    success,
+    created_at: AT,
+  }),
+);
+
+function TournamentDiscord() {
+  const form = useForm<CreateTournamentInput>({
+    defaultValues: {
+      discord_send_draft_link: true,
+      discord_send_herodraft_link: false,
+      discord_send_lobby_info: false,
+      dota_lobby_mode: 'off',
+    },
+  });
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <Form {...form}>
+        <DiscordTournamentConfigSection control={form.control} />
+      </Form>
+      <DiscordActivityLog tournamentId={990500} />
+      <DiscordActivityLog tournamentId={990501} />
     </div>
   );
 }
@@ -1086,6 +1152,9 @@ const SECTIONS: Record<string, () => ReactElement> = {
   strips: () => <Strips />,
   tables: () => <Tables />,
   domain: () => <Domain />,
+  'tournament-discord': () => <TournamentDiscord />,
+  // Without a draft id in the route the page stays on its loading text.
+  'hero-draft-loading': () => <HeroDraftPage />,
   'dota-profile': () => (
     <DotaProfileCard orgId={990400} userPk={990001} isStaff />
   ),
@@ -1291,10 +1360,14 @@ export function mount(el: HTMLElement): void {
       curDraftRound: { captain: PLAYERS[0] } as never,
     });
   }
+  // Stops the polling of the logs seeded below.
+  if (name === 'tournament-discord') focusManager.setFocused(false);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(['dota-profile', 990400, 990001], DOTA_PROFILE);
+  client.setQueryData(['tournament', 990500, 'discord-logs'], DISCORD_LOGS);
+  client.setQueryData(['tournament', 990501, 'discord-logs'], []);
   createRoot(el).render(
     <MemoryRouter initialEntries={['/parity']}>
       <QueryClientProvider client={client}>

@@ -322,6 +322,8 @@ const DOMAIN: ContrastPair[] = [
   ),
 
   ...ownTint('domain', '--discord', [10, 20]),
+  ...ownTint('domain', '--ban', [20]),
+  ...ownTint('domain', '--pick', [20]),
   ...['--draft-normal', '--draft-shuffle', '--draft-snake'].flatMap((ink) =>
     ownTint('domain', ink, [15]),
   ),
