@@ -5,6 +5,7 @@ from typing import Any
 from cacheops import cached_as
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.urls import path, re_path
+from django.views import View
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -56,6 +57,16 @@ def cached_echo(request: Request) -> Response:
     return Response(build())
 
 
+def plain_function(request: HttpRequest) -> JsonResponse:
+    CALLS.append(request.method)
+    return JsonResponse({"query": dict(request.GET.lists())})
+
+
+class ClassView(View):
+    def get(self, request: HttpRequest) -> JsonResponse:
+        return JsonResponse({})
+
+
 def read_form(request: HttpRequest) -> HttpResponse | None:
     READ_FORM.append(hasattr(request, "_post"))
     if request.headers.get("X-Too-Large"):
@@ -84,6 +95,8 @@ urlpatterns = [
     path("upload/", echo),
     path("forced/", echo),
     path("cached/", cached_echo),
+    path("function/", plain_function),
+    path("class/", ClassView.as_view()),
     path("undeclared/owned/<int:pk>/", echo),
     path("undeclared/hooked/<int:pk>/", echo),
     path("undeclared/forced/<int:pk>/", echo),
@@ -120,6 +133,8 @@ POLICY: RoutePolicies = {
             query={"organization": SITE_ORG, "league": ORG}, drop=("open_signups",)
         )
     },
+    "function/": {"GET": Forced(query={"organization": SITE_ORG})},
+    "class/": {"GET": Neutral("sample")},
     "cached/": {"GET": Forced(query={"organization": SITE_ORG})},
     "undeclared/owned/<int:pk>/": {"GET": Owned()},
     "undeclared/hooked/<int:pk>/": {

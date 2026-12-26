@@ -89,6 +89,15 @@ class EngineTests(OrgSiteTestCase):
             "unsupported_media_type",
         )
 
+    def test_options_never_runs_a_plain_function(self) -> None:
+        self.assertRefused(self.client.options("/function/"))
+        self.assertRefused(self.client.options(f"/function/?organization={self.b}"))
+        self.assertEqual(
+            self.client.get(f"/function/?organization={self.b}").json()["query"],
+            {"organization": [str(self.a)]},
+        )
+        self.assertEqual(self.client.options("/class/").status_code, 200)
+
     def test_format_suffix_and_unnamed_values(self) -> None:
         self.assertRefused(self.client.get(f"/router/{self.a}.json"))
         self.assertRefused(self.client.get("/positional/5/"))

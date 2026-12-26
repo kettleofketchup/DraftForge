@@ -52,7 +52,7 @@ def enforce(
     lookup = Lookup(request, site.organization_id, "", view_kwargs, {})
     try:
         if request.method == "OPTIONS":
-            return _enforce_options(rules, lookup)
+            return _enforce_options(view_func, rules, lookup)
         rule = rules.get("GET" if request.method == "HEAD" else request.method)
         if not isinstance(rule, Served):
             return not_on_this_site(request)
@@ -77,10 +77,14 @@ def enforce(
         return refuse(request, "invalid_body", "This request can't be read.", 400)
 
 
-def _enforce_options(rules: Mapping[str, Any], lookup: Lookup) -> HttpResponse | None:
+def _enforce_options(
+    view_func: Callable[..., Any], rules: Mapping[str, Any], lookup: Lookup
+) -> HttpResponse | None:
     request = lookup.request
     served = [rule for rule in rules.values() if isinstance(rule, Served)]
-    if not served:
+    # A plain function would run its normal body, unfiltered.
+    is_class_based = hasattr(view_func, "cls") or hasattr(view_func, "view_class")
+    if not served or not is_class_based:
         return not_on_this_site(request)
     for rule in served:
         _check_path(rule, lookup)
