@@ -36,8 +36,9 @@ import {
   parseOrgTheme,
   RADIUS_OPTIONS,
 } from '../orgTheme';
-import { themeDef, type ThemeId, THEMES } from '../registry';
+import { themeDef } from '../registry';
 import type { OrgThemeConfig } from '../types';
+import { ORG_BASES, type OrgBase } from './orgBases';
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
 vi.mock('~/lib/logger', () => ({ getLogger: () => ({ warn }) }));
@@ -54,7 +55,6 @@ const config = (fields: Partial<OrgThemeConfig> = {}): OrgThemeConfig => ({
   ...fields,
 });
 
-const BASES = THEMES.map(({ id }): ThemeId => id);
 const FIXED = ['#db2777', '#0b1f3a', '#7c2d12', '#ffffff', '#000000'];
 const hexOf = (l: number, c: number, h: number) =>
   rgbToHex(oklchToRgbMapped({ l, c, h }));
@@ -72,7 +72,7 @@ const GRID = [
   ]),
 ];
 const TINTS = [null, hexOf(0.5, 0.1, 100), hexOf(0.5, 0.1, 265)];
-const CASES = BASES.flatMap((base) =>
+const CASES = ORG_BASES.flatMap((base) =>
   TINTS.map((background_tint) => ({ base, background_tint })),
 );
 
@@ -113,7 +113,7 @@ interface Split {
 }
 
 /** Splits the pairs by whether they reach a variable these samples set. */
-function split(base: ThemeId, samples: readonly OrgThemeConfig[]): Split {
+function split(base: OrgBase, samples: readonly OrgThemeConfig[]): Split {
   const all = samples.map(varsOf);
   const set = new Set(all.flatMap(Object.keys));
   const maps = [
@@ -352,7 +352,7 @@ describe.each(CASES)('$base tinted $background_tint', (scope) => {
 const LOST_WITHOUT_CHROMA =
   'label: --fill-foreground on --base-200 + --warning-fill/45';
 
-it.each(BASES)(
+it.each(ORG_BASES)(
   '%s keeps what passes untinted under its strongest tint',
   (base) => {
     const passing = CONTRAST_PAIRS.filter(
@@ -375,11 +375,11 @@ it.each(BASES)(
 
 describe('buildOrgThemeVars', () => {
   it('sets nothing for a bare base', () => {
-    for (const base of BASES) expect(varsOf(config({ base }))).toEqual({});
+    for (const base of ORG_BASES) expect(varsOf(config({ base }))).toEqual({});
   });
 
   it('keeps a dark fill and outlines it', () => {
-    for (const base of BASES) {
+    for (const base of ORG_BASES) {
       const vars = varsOf(config({ base, primary: '#0b1f3a' }));
       expect(vars['--primary-fill']).toBe('rgb(11 31 58)');
       expect(vars['--primary-fill-border']).toBe('var(--primary)');
@@ -403,7 +403,7 @@ describe('buildOrgThemeVars', () => {
   });
 
   it('gives a gradient base a second end, and a flat one none', () => {
-    for (const base of BASES) {
+    for (const base of ORG_BASES) {
       const vars = varsOf(config({ base, primary: '#db2777' }));
       expect(vars['--primary-fill'] !== vars['--primary-fill-end']).toBe(
         themeDef(base).gradient,
@@ -414,7 +414,7 @@ describe('buildOrgThemeVars', () => {
   it.each(['#808080', '#000000', '#ffffff'])(
     'makes %s, which has no hue, a neutral tint',
     (hex) => {
-      for (const base of BASES) {
+      for (const base of ORG_BASES) {
         const theme = config({
           base,
           background_tint: hex,
@@ -512,7 +512,7 @@ describe('orgThemeNotes', () => {
     expect(accent).toEqual([]);
   });
 
-  it.each(BASES)('warns about a yellow on %s', (base) => {
+  it.each(ORG_BASES)('warns about a yellow on %s', (base) => {
     const { primary } = orgThemeNotes(config({ base, primary: '#facc15' }));
     expect(primary).toEqual(
       expect.arrayContaining(['label-dark', { similarTo: 'warning' }]),
@@ -532,7 +532,7 @@ describe('orgThemeNotes', () => {
     expect(orgThemeNotes(config())).toEqual({ primary: [], accent: [] });
   });
 
-  it.each(BASES)('compares with the colours %s shows', (base) => {
+  it.each(ORG_BASES)('compares with the colours %s shows', (base) => {
     const tokens = themeTokens(base);
     for (const name of ['success', 'warning', 'dire', 'radiant', 'turn']) {
       const primary = rgbToHex(rgb(tokens, `--${name}`));

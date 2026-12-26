@@ -1,5 +1,6 @@
 import { DEFAULT_THEME_ID, THEMES, type ThemeId } from '../registry';
 import type { OrgThemeConfig } from '../types';
+import { ORG_BASES } from './orgBases';
 
 function otherTheme(): ThemeId {
   const found = THEMES.find(({ id }) => id !== DEFAULT_THEME_ID);
@@ -9,9 +10,15 @@ function otherTheme(): ThemeId {
 
 export const VIEWER_ID = otherTheme();
 
+function orgBase(): (typeof ORG_BASES)[number] {
+  const found = ORG_BASES.find((id) => id !== VIEWER_ID);
+  if (!found) throw new Error('needs an organization theme');
+  return found;
+}
+
 /** Its base differs from VIEWER_ID, so a case shows which of the two won. */
 export const ORG_THEME: OrgThemeConfig = {
-  base: DEFAULT_THEME_ID,
+  base: orgBase(),
   primary: null,
   accent: null,
   background_tint: null,
